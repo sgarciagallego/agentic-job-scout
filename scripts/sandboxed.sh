@@ -19,6 +19,7 @@
 # from git status before and after, ignored files included. A further change to a file that was
 # already changed before the command ran doesn't show there.
 #
+# It needs a git clone, not a downloaded release, to list what changed in the project folder.
 # Linux only: it needs unshare from util-linux and unprivileged user namespaces. Where those are
 # missing it stops before running anything, rather than run with the network on.
 set -euo pipefail
@@ -29,6 +30,10 @@ if ! command -v unshare >/dev/null 2>&1 || ! unshare -rn true 2>/dev/null; then
 fi
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+if ! git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "$root is not a git clone, which this script needs to list what changed there. Nothing was run." >&2
+    exit 2
+fi
 home=$(mktemp -d "${TMPDIR:-/tmp}/rolecrawl-sandbox.XXXXXX")
 mkdir -p "$home/bin" "$home/.config/rolecrawl" "$home/.local/share" "$home/.local/state" "$home/.cache"
 cp "$root/tests/config.toml" "$home/.config/rolecrawl/config.toml"

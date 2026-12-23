@@ -32,7 +32,9 @@ body:
     id: log
     attributes:
       label: Log lines
-      description: The relevant lines from ~/.local/state/rolecrawl/logs/pipeline.log.
+      description: >-
+        The relevant lines from pipeline.log in your logs folder. That is ~/.local/state/rolecrawl/logs/ on
+        Linux and macOS, and %LOCALAPPDATA%\rolecrawl\state\logs\ on Windows.
       render: text
   - type: textarea
     id: crash_report
@@ -40,14 +42,21 @@ body:
       label: Crash report
       description: >-
         When a command says "That's a bug", it names a file such as
-        ~/.local/state/rolecrawl/logs/crash-2026-12-21-093000.log holding what went wrong. Paste its
+        crash-<date>-<time>.log in the same folder, holding what went wrong. Paste its
         contents here, after checking it holds nothing personal.
       render: text
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      description: Linux, macOS or Windows, and its version.
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
       label: Version
       description: The output of ./rolecrawl --version.
-      placeholder: rolecrawl 4.3.3
+      placeholder: rolecrawl X.Y.Z
     validations:
       required: true

@@ -750,6 +750,11 @@ class SafeNames(unittest.TestCase):
                 self.assertEqual(files.safe_name(f"Senior{char}Engineer"), "Senior Engineer")
                 self.assertEqual(files.safe_name(f"Senior {char} Engineer"), "Senior Engineer")
 
+    def test_two_percent_signs_which_obsidian_reads_as_a_comment_are_removed_and_one_is_kept(self) -> None:
+        self.assertEqual(files.safe_name("Acme %%Labs%%, 100% Remote"), "Acme Labs, 100% Remote")
+        self.assertEqual(files.safe_name("Acme%%%Labs"), "AcmeLabs")
+        self.assertEqual(files.safe_name("Acme %#% Labs"), "Acme Labs")  # never two signs left by what was between
+
     def test_spaces_left_behind_are_closed_up_and_the_end_is_trimmed(self) -> None:
         self.assertEqual(files.safe_name("Next.js / TypeScript"), "Next.js TypeScript")
         self.assertEqual(files.safe_name("Acme Ltd. "), "Acme Ltd")

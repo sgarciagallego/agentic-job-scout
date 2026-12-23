@@ -1,6 +1,6 @@
 # AGENTS.md
 
-rolecrawl is a personal job search pipeline: it collects adverts, filters them by rule, has Claude review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md). This file holds only what an agent needs and the README leaves out.
+rolecrawl is a job search pipeline you run for yourself. It collects adverts, filters them by rule, has Claude review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md). This file holds only what an agent needs and the README leaves out.
 
 **Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system's packages, or from pipx where one is missing or differs, so there's no virtual environment ([CONTRIBUTING.md](CONTRIBUTING.md)). Claude is reached through the Claude Code CLI, or the optional `anthropic` package for the `api` backend. The tracker is Obsidian Bases over Markdown notes.
 
@@ -68,7 +68,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 
 **Ask first**
 
-- Before changing a format, layout or convention: find how established tools do it, and bring the user the practice and its sources.
+- Before changing a format, layout or convention: find how established tools do it, and bring the maintainer the practice and its sources.
 - Before a breaking change. It also needs `./rolecrawl init` to move the user's settings and data across. Ask first, never write over a file, and keep the original. Have other commands stop until it's done.
 - Before adding a dependency.
 - Before committing or pushing.

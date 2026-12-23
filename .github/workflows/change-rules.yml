@@ -72,11 +72,4 @@ jobs:
             exit 1
           fi
           echo "Judging against $BASE_REF at $base."
-          judge=../judge/scripts/check_change.py
-          if [ ! -f "$judge" ]; then
-            # Only the pull request that adds the script finds none on its base branch. Then, and only
-            # then, its own copy runs; every later pull request is judged by the copy already merged.
-            echo "::warning::The base branch has no scripts/check_change.py yet, so this pull request's own copy judges it."
-            judge=scripts/check_change.py
-          fi
-          python3 -I "$judge" --base "$base" --head "$HEAD_SHA"
+          python3 -I ../judge/scripts/check_change.py --base "$base" --head "$HEAD_SHA"

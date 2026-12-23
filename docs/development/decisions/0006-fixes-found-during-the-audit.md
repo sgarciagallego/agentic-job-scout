@@ -1,5 +1,5 @@
 <!-- Diátaxis: explanation -->
-# 0006. Fixes found while bringing the project up to its standards
+# 0006. Fixes to the workflow check, prompts and messages
 
 ## 🚦 Status
 
@@ -9,10 +9,10 @@ Accepted, 2026-12-21
 
 Four faults need a decision, because each one touches a path that the workflow treats as Ask.
 
-- **The workflow check judged a pull request against an old copy of its base branch.** It took the base commit from the last push. So it never saw a design note accepted after that push, and running the check again did not help.
-- **An advert could close its own block in the review prompt.** Text after that point would read as instructions ([OWASP LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)). The research prompts already used a block that an advert cannot close.
-- **The prompts asked for British English,** whatever the `locale` setting said.
-- **Messages broke the wording rules that the docs keep.** Some used negative contractions. Some told a user who installed with pipx to type `./rolecrawl`.
+- **A workflow check can judge a pull request against an old copy of its base branch.** The base commit of the last push misses a design note accepted since. Running the check again does not help.
+- **An advert can close its own block in a prompt.** Text after that point then reads as instructions ([OWASP LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)).
+- **A prompt that always asks for British English** ignores the `locale` setting.
+- **Messages can break the wording rules that the docs keep.** One may use a negative contraction. Another may tell a user who installed with pipx to type `./rolecrawl`.
 
 ## 🎯 Decision
 

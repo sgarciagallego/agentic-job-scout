@@ -25,7 +25,7 @@ from typing import Any
 
 from . import files, places
 from .common import Config, Job, StateBusyError, get, load_state, update_state
-from .gate import amounts, pay_range
+from .gate import amounts, as_dollars, coded_dollars, pay_range
 from .settings import matcher
 
 # data/market-pay.toml: where the salary source applies, and which of its pages fits a title.
@@ -73,14 +73,13 @@ def itjobswatch(title: str) -> dict[str, Any] | None:
     return data
 
 
-def market(job_title: str, text: str) -> dict[str, Any] | None:
+def market(job_title: str) -> dict[str, Any] | None:
     """Published figures for the page that fits this title, or None when none fits or it has too few salaries.
 
     The senior page is tried first for a senior title, then the page for the role at any level.
     """
     for entry in _MARKET["pages"]:
-        words = matcher(entry["titles"])
-        if not (words.search(job_title) or (entry.get("in_text") and words.search(text[:3000]))):
+        if not matcher(entry["titles"]).search(job_title):
             continue
         names = [entry["page"]]
         if SENIOR.search(job_title):
@@ -93,11 +92,31 @@ def market(job_title: str, text: str) -> dict[str, Any] | None:
     return None
 
 
+# An advert that says which dollar it means, by a code or a symbol such as "US$" or "CA$".
+NAMED_DOLLAR = re.compile(rf"\b(?:{'|'.join(['USD', *places.OTHER_DOLLARS])})|(?<![A-Za-z])(?:US|CA|C|AU|A|NZ|S)\$")
+
+
+def your_dollars(job: Job, home: dict[str, Any]) -> tuple[Job, str]:
+    """The listing with a plain "$" read as your own dollar when the role is in your country, and what to say of it.
+
+    For the note alone: the gate never guesses, as a wrong guess could drop an advert. Nothing changes when
+    your currency is no dollar or is the US one, or when the advert names a dollar.
+    """
+    code, field, text = home["currency"], job["pay"], job["text"][:6000]
+    stated = field if field.strip() else text
+    if code not in places.OTHER_DOLLARS or "$" not in stated or NAMED_DOLLAR.search(stated):
+        return job, ""
+    here = places.place_pattern([*home["places"], *places.STATES.get(home["name"], [])]).search(job["loc"])
+    if here and not places.place_pattern(places.elsewhere(home)).search(job["loc"]):
+        mine = job | ({"pay": as_dollars(field, code)} if field.strip() else {"text": as_dollars(text, code)})
+        return mine, f' The advert gives only "$", read as {code} because the role is in {home["name"]}: check it.'
+    return job, ' The advert gives only "$", read as US dollars: check it.' if "$" in field else ""
+
+
 # The fixed values of a note's pay_basis property.
-ADVERTISED, COMPANY, REPORTED, MARKET, UNKNOWN = (
+ADVERTISED, COMPANY, MARKET, UNKNOWN = (
     "Advertised",
     "Company's other adverts",
-    "Reported salaries",
     "Market rate",
     "Unknown",
 )
@@ -114,10 +133,12 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
     home = places.country(cfg)
     code, usd = home["currency"], places.rates(cfg)
     advertised = job["pay"].strip()
-    low, high = pay_range(job, code, usd)
+    read, unsure = your_dollars(job, home)
+    low, high = pay_range(read, code, usd)
     if high:
-        converted = bool(advertised) and not amounts(advertised, code, usd)
+        converted = bool(advertised) and not amounts(coded_dollars(read["pay"]), code, usd)
         detail = f"Stated in the advert ({advertised}), converted to {code}." if converted else "Stated in the advert."
+        detail += unsure
         return {
             "pay_min": low,
             "pay_max": high,
@@ -125,14 +146,20 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
             "pay_advertised": advertised,
             "detail": detail,
         }
-    same = [
-        (j["title"], j["pay"] or f"up to {places.money(r[1], code)}", r)
-        for j in all_jobs
-        if j["co"] == job["co"] and j["url"] != job["url"] and (r := pay_range(j, code, usd))[1]
-    ][:3]
+    same: list[tuple[str, str, tuple[int | None, int | None]]] = []
+    doubts: list[str] = []
+    for j in all_jobs:
+        if j["co"] != job["co"] or j["url"] == job["url"] or len(same) == 3:
+            continue
+        read, unsure = your_dollars(j, home)
+        r = pay_range(read, code, usd)
+        if r[1]:
+            same.append((j["title"], j["pay"] or f"up to {places.money(r[1], code)}", r))
+            doubts.append(unsure.replace("The advert gives", "One gives"))
     if same:
         lows = [r[0] or r[1] or 0 for _, _, r in same]
         detail = "The same company's other adverts: " + "; ".join(f"{t}: {p}" for t, p, _ in same) + "."
+        detail += "".join(dict.fromkeys(doubts))
         return {
             "pay_min": min(lows),
             "pay_max": max(r[1] or 0 for _, _, r in same),
@@ -141,7 +168,7 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
             "detail": detail,
         }
     covered = home["code"] == _MARKET["country"] and code == _MARKET["currency"]
-    m = market(job["title"], job["text"]) if covered else None
+    m = market(job["title"]) if covered else None
     if m and m.get("median"):
         detail = (
             f"UK market rate, not this company's: ITJobsWatch '{m['title']}', permanent adverts, {m['period']}: "

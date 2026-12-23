@@ -432,7 +432,7 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         "outside_field",
         "Your skills",
         "Which disciplines are outside your field?",
-        "Such as native mobile or data engineering.",
+        "Such as embedded for a web developer, or front end for a data engineer.",
         _words,
     ),
     (
@@ -464,7 +464,13 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         _claims,
     ),
     ("doc_bans", "Your CV and letters", "What must your CV and letters never contain?", "Words or punctuation.", _bans),
-    ("locale", "Your CV and letters", "Which spelling should your letters use?", "Such as en-GB or en-US.", str.strip),
+    (
+        "locale",
+        "Your CV and letters",
+        "Which language and spelling should your letters use?",
+        "Such as en-GB or en-US.",
+        str.strip,
+    ),
     (
         "writing_guides",
         "Your CV and letters",
@@ -955,7 +961,7 @@ def main() -> None:
     raw, existed = settings_file(d)
     cfg = settings.load(raw)
     move_saved_files(d or args.force)
-    scheduled = carry_on_old_schedule(cfg)  # so the question at the end isn't asked again
+    carried_on = carry_on_old_schedule(cfg)  # so the question at the end isn't asked again
     move_flat_notes(cfg, d, args.force)
     convert_role_notes(cfg, d, args.force)
     rename_statuses(cfg, d, args.force)
@@ -973,7 +979,7 @@ def main() -> None:
     offer_remove_headings(cfg, d or args.force)
 
     ui.say()
-    offer_schedule(cfg, d, scheduled)
+    offer_schedule(cfg, d, carried_on)
     next_steps(cfg)
     if problems:
         sys.exit("Fix these first: " + ", ".join(problems) + ".")
@@ -1005,21 +1011,21 @@ def options() -> argparse.Namespace:
     return args
 
 
-def carry_on_old_schedule(cfg: dict[str, Any]) -> bool:
-    """Take down the timers from before the rename, and whether the schedule was put back under the new name.
+def carry_on_old_schedule(cfg: dict[str, Any]) -> str | None:
+    """Take down the timers from before the rename, and put the schedule back under the new name if it was on.
 
-    Linux only, as every one of those timers is systemd's.
+    Returns None when it was not, "" when it is back, or what stopped it. Linux only, as every one of those timers
+    is systemd's.
     """
     if not (shutil.which("systemctl") and schedule.retired()):
-        return False
+        return None
     # An old timer would start code that no longer exists, so it goes now. If it was on, the
     # schedule carries on under the new name; if it was off, it stays off.
     ui.heading("Schedule")
     if schedule.was_on():
-        schedule.install(cfg, schedule.python_for(cfg))
-        return True
+        return schedule.install(cfg, schedule.python_for(cfg))
     schedule.retire()
-    return False
+    return None
 
 
 def move_flat_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
@@ -1264,7 +1270,10 @@ def count(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
 
-def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
+NOT_ON = "The schedule is not fully on"  # systemd may refuse one step and take the rest
+
+
+def offer_schedule(cfg: dict[str, Any], d: bool, carried_on: str | None) -> None:
     """Say when runs happen, then keep, start or stop the schedule, or give the cron lines without systemd.
 
     The same questions on every system; schedule.install_for_system picks systemd, launchd or Task Scheduler. With
@@ -1273,13 +1282,15 @@ def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
     when = schedule.describe(cfg)
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
-    if scheduled:
+    if carried_on:
+        ui.fail(NOT_ON, carried_on)
+    elif carried_on is not None:
         ui.ok("Runs on a schedule", f"{files.program()} schedule --off stops it")
     elif schedule.can_install() and schedule.is_on():
         if yes("Keep running it on a schedule?", d, default=True):
             install_schedule(cfg)
-        else:
-            schedule.off_for_system()
+        elif problem := schedule.off_for_system():
+            ui.fail("The schedule is not off", problem)
     elif yes("Run it on a schedule, and watch the board for cards you move?", d):
         if schedule.can_install():
             install_schedule(cfg)
@@ -1292,7 +1303,7 @@ def offer_schedule(cfg: dict[str, Any], d: bool, scheduled: bool) -> None:
 def install_schedule(cfg: dict[str, Any]) -> None:
     """Install the schedule, saying what stopped it, so setup still ends with its summary."""
     if problem := schedule.install_for_system(cfg):
-        ui.fail("The schedule is not on", problem)
+        ui.fail(NOT_ON, problem)
 
 
 def next_steps(cfg: dict[str, Any]) -> None:

@@ -219,6 +219,83 @@ class KeyFileComment(unittest.TestCase):
                 self.assertNotIn("Only for", (units / "rolecrawl.service").read_text(encoding="utf-8"))
 
 
+TIMER_ON = ("systemctl --user enable --now rolecrawl.timer", "systemctl --user restart rolecrawl.timer")
+WATCHER_ON = (
+    "systemctl --user enable rolecrawl-watch.service",
+    "systemctl --user restart rolecrawl-watch.service",
+)
+
+
+class SystemdUnits(unittest.TestCase):
+    """On Linux, schedule says the runs and the watcher are on only when systemd took every step."""
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.tools = SystemTools()
+        self.out, self.err = io.StringIO(), io.StringIO()
+
+    def schedule(self, *args: str) -> None:
+        with (
+            scheduling_on("linux", self.tools, self.root, systemctl=True),
+            mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch.object(sys, "argv", ["schedule", *args]),
+            contextlib.redirect_stdout(self.out),
+            contextlib.redirect_stderr(self.err),
+        ):
+            schedule.main()
+
+    def stopped(self, *args: str) -> str:
+        with self.assertRaises(SystemExit) as stop:
+            self.schedule(*args)
+        return str(stop.exception.code)
+
+    def test_scheduling_turns_the_timer_and_the_watcher_on(self) -> None:
+        self.schedule()
+        ran = [" ".join(call) for call in self.tools.calls]
+        for step in (*TIMER_ON, *WATCHER_ON):
+            self.assertIn(step, ran)
+        self.assertIn("The board is being watched", self.err.getvalue())
+
+    def test_any_step_systemd_refuses_stops_with_its_reason_and_no_line_saying_it_is_on(self) -> None:
+        for step in ("systemctl --user daemon-reload", *TIMER_ON, *WATCHER_ON):
+            self.tools, self.err = SystemTools({step: 1}), io.StringIO()
+            with self.subTest(step):
+                self.assertIn("schedule again", self.stopped())
+                self.assertIn("it said no", self.err.getvalue())
+                self.assertNotIn("is being watched", self.err.getvalue())
+                self.assertNotIn("Runs ", self.err.getvalue())
+                self.assertIn(WATCHER_ON[1], [" ".join(call) for call in self.tools.calls])  # the rest is still tried
+
+    def test_off_stops_with_the_reason_while_systemd_keeps_a_unit_on(self) -> None:
+        for unit in ("rolecrawl.timer", "rolecrawl-watch.service"):
+            for state in (
+                "ActiveState=active\nUnitFileState=disabled\n",
+                "ActiveState=inactive\nUnitFileState=enabled\n",
+            ):
+                self.tools, self.err = SystemTools({f"systemctl --user disable --now {unit}": 1}), io.StringIO()
+                self.tools.states = {unit: state}
+                with self.subTest(unit=unit, state=state):
+                    self.assertIn(f"did not turn off {unit} (it said no)", self.stopped("--off"))
+                    self.assertNotIn("are off", self.err.getvalue())
+
+    def test_off_with_nothing_installed_says_it_is_off(self) -> None:
+        self.tools.codes = {
+            f"systemctl --user disable --now {unit}": 1 for unit in ("rolecrawl.timer", "rolecrawl-watch.service")
+        }
+        gone = "ActiveState=inactive\nUnitFileState=\n"
+        self.tools.states = {"rolecrawl.timer": gone, "rolecrawl-watch.service": gone}
+        self.schedule("--off")
+        self.assertIn("are off", self.err.getvalue())
+
+    def test_off_never_says_it_is_off_when_systemd_does_not_answer_and_the_units_are_there(self) -> None:
+        self.schedule()
+        self.err = io.StringIO()
+        self.tools.codes = {"systemctl --user": 1}
+        self.assertIn("rolecrawl.timer", self.stopped("--off"))
+        self.assertNotIn("are off", self.err.getvalue())
+
+
 class LaunchAgent(unittest.TestCase):
     """On macOS, schedule writes one LaunchAgent that keeps watch --runs going (decision 0012)."""
 
@@ -319,6 +396,22 @@ class LaunchAgent(unittest.TestCase):
         self.assertEqual([p.name for p in (self.root / "LaunchAgents").iterdir()], ["someone.else.plist"])
         self.assertIn("are off", self.err.getvalue())
         self.assertEqual(self.out.getvalue(), "")
+
+    def test_off_stops_with_the_reason_while_launchd_keeps_the_watcher_running(self) -> None:
+        self.schedule()
+        self.err = io.StringIO()
+        self.tools.codes = {"launchctl bootout": 5, "launchctl print": 0}  # refused, and still loaded
+        with self.assertRaises(SystemExit) as stop:
+            self.schedule("--off")
+        self.assertIn("it said no", str(stop.exception.code))
+        self.assertIn("launchctl bootout gui/501/rolecrawl.watch", str(stop.exception.code))
+        self.assertNotIn("are off", self.err.getvalue())
+        self.assertEqual(list((self.root / "LaunchAgents").iterdir()), [])  # so it never starts at the next login
+
+    def test_off_with_no_agent_loaded_says_it_is_off(self) -> None:
+        self.tools.codes = {"launchctl bootout": 3, "launchctl print": 113}
+        self.schedule("--off")
+        self.assertIn("are off", self.err.getvalue())
 
     def test_is_on_reads_only_launchctls_exit_code_and_needs_the_plist(self) -> None:
         with scheduling_on("darwin", self.tools, self.root):
@@ -523,6 +616,14 @@ class LogonTask(unittest.TestCase):
         self.assertEqual(self.tools.ran("schtasks", "/run"), [])
         self.assertEqual(self.tools.ran("schtasks", "/end"), [])  # the watcher running before carries on
 
+    def test_a_task_that_would_not_start_stops_with_no_line_saying_the_board_is_watched(self) -> None:
+        self.tools.codes = {"schtasks /run": 1}
+        with self.assertRaises(SystemExit) as stop:
+            self.schedule()
+        self.assertIn("did not start it", str(stop.exception.code))
+        self.assertIn("it said no", self.err.getvalue())
+        self.assertNotIn("is being watched", self.err.getvalue())
+
     def test_without_pythonw_it_stops_before_registering_anything(self) -> None:
         (self.python.parent / "pythonw.exe").unlink()
         with self.assertRaises(SystemExit) as stop:
@@ -543,6 +644,7 @@ class LogonTask(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop:
             self.schedule("--off")
         self.assertIn("schtasks /delete /tn rolecrawl\\watch /f", str(stop.exception.code))
+        self.assertIn("it said no", str(stop.exception.code))
         self.assertNotIn("are off", self.err.getvalue())
 
     def test_off_with_no_task_registered_says_it_is_off(self) -> None:
@@ -735,10 +837,7 @@ class TaskOnTheWindowsRunner(unittest.TestCase):
                 self.assertIn(reported.casefold(), users)
         self.assertIsNone(theirs.find("t:Principals/t:Principal/t:Password", TASK_NS))
 
-        try:
-            schedule.task_off(self.name)
-        except SystemExit as refused:
-            self.fail(f"{refused}\n{self.said()}")
+        self.assertEqual(schedule.task_off(self.name), "", self.said())
         self.assertFalse(schedule.task_is_on(self.name), self.said())
 
 

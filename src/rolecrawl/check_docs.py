@@ -11,8 +11,8 @@ only one folder. Checks:
 - none of the `doc_bans` in config.toml (for example a tool you only tested, kept off the CV);
 - the cover letter asks nothing about location or logistics, and the CV states your
   right_to_work if config.toml has one;
-- the cover letter passes the technical-storyteller prose check (en-GB);
-- every number and tool in both documents is backed by Profile/Evidence.md, and none of
+- the cover letter passes the technical-storyteller prose check, in the spelling `locale` names;
+- every number and tool in both documents is backed by your evidence_file, and none of
   the claim rules in config.toml is broken (verify_claims.py).
 Exits non-zero if anything fails.
 """
@@ -309,6 +309,9 @@ def find(name: str) -> Path:
     raise ui.no_match(name, hits, APPS)
 
 
+PROSE_TIMEOUT = 60  # seconds: it reads one letter, so an answer later than this is never coming
+
+
 def prose_check(paras: list[str]) -> str:
     """The prose check's report on a cover letter's paragraphs."""
     _load()
@@ -343,9 +346,15 @@ def prose_check(paras: list[str]) -> str:
                 check=False,  # the prose check's findings are read from its output, whatever its exit code
                 encoding="utf-8",
                 errors="replace",
+                timeout=PROSE_TIMEOUT,
             )
         except OSError:
             sys.exit(missing)
+        except subprocess.TimeoutExpired:
+            sys.exit(
+                f"The cover letter's prose check gave no answer in {PROSE_TIMEOUT} seconds, so it was stopped. "
+                f"Check again. If it happens each time, the script at {PROSE[-1]} is at fault."
+            )
     return r.stdout
 
 
@@ -422,7 +431,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
     pages_html = [p.with_suffix(".html") for p, _, _ in documents]
     bad += unfilled(_cfg, [p for p in pages_html if p.exists()])
     warn = ([from_html_warning()] if from_html else []) + early_warn
-    # Claims: numbers, tools and rules checked against Profile/Evidence.md (see verify_claims.py).
+    # Claims: numbers, tools and rules checked against your evidence_file (see verify_claims.py).
     for name, (fails, warns) in check_folder(folder).items():
         label = "Cover letter" if "Cover letter" in name else "CV"
         bad += [f"{label}: {f}" for f in fails]
@@ -430,7 +439,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
     html_letter = letter.with_suffix(".html")
     if html_letter.exists() and PROSE:
         h = html_letter.read_text(encoding="utf-8")
-        # From where the letter starts: its own block, an older letter's role line, or else the whole body.
+        # From where the letter starts: its own block, a role line at the top of it, or else the whole body.
         starts = [
             i for i in (h.find('<div class="letter">'), h.find('<p class="role-line">'), h.find("<body")) if i >= 0
         ]

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import email.utils
 import errno
 import html
 import http.client
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import socket
@@ -19,16 +22,15 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.robotparser
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any, ClassVar, Literal, LiteralString
 
-from . import files, settings, ui
+from . import files, robots, settings, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
@@ -55,9 +57,6 @@ MY_COMPANIES = DATA / "companies.json"
 SAVED_IN = {
     "companies.json": DATA,
     "market_pay.json": DATA,
-    # Nothing reads or writes it now. scripts/standardise_notes.py, gone before 1.0.0, took it as --overrides; a
-    # user may have kept it in state/: named here, relocate.py moves it in with your data rather than state.
-    "standardise_overrides.json": DATA,
     "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
 }
 PROJECT_URL = "https://github.com/sgarciagallego/rolecrawl"
@@ -237,7 +236,8 @@ def is_web(url: str) -> bool:
 
 # Sites whose terms ban automated collection, never read by rolecrawl and blocked from Claude's research (llm.BLOCKED).
 # A project rule, not a preference, so it lives here: a user's copy of data/hosts.toml replaces the shipped one whole,
-# and a copy made to tune pacing would drop it. Each name covers its subdomains too.
+# and a copy made to tune pacing would drop it. Each name covers its subdomains too. never_read and Claude Code know a
+# country site by its name (NEVER_READ_NAMES). The API's block list takes no wildcard, so it blocks those named here.
 NEVER_READ = (
     "linkedin.com",
     "lnkd.in",  # LinkedIn's own short links
@@ -251,17 +251,42 @@ NEVER_READ = (
     "glassdoor.es",
     "glassdoor.fr",
     "glassdoor.ie",
+    "glassdoor.at",
+    "glassdoor.be",
+    "glassdoor.ch",
+    "glassdoor.co.in",
+    "glassdoor.co.nz",
+    "glassdoor.co.za",
+    "glassdoor.com.ar",
+    "glassdoor.com.br",
+    "glassdoor.com.hk",
+    "glassdoor.com.mx",
+    "glassdoor.it",
+    "glassdoor.nl",
+    "glassdoor.pl",
+    "glassdoor.pt",
+    "glassdoor.se",
+    "glassdoor.sg",
     "levels.fyi",
 )
+# Names that belong to one of those sites under any country's ending: .nl, .co.nz or .com.br. Two letters are always
+# a country, so no list of them grows old. Levels.fyi has one address, and "levels" is anyone's word.
+NEVER_READ_NAMES = ("linkedin", "indeed", "glassdoor")
+_COUNTRY_SITE = re.compile(rf"(?:^|\.)(?:{'|'.join(NEVER_READ_NAMES)})\.(?:com?\.)?[a-z]{{2}}$")
 
 
 def never_read(url: str) -> bool:
-    """Whether an address is on a site in NEVER_READ, or on one of its subdomains."""
+    """Whether an address is on a site in NEVER_READ, on its site for a country, or on a subdomain of either."""
     try:
-        host = (urllib.parse.urlsplit(url.strip()).hostname or "").rstrip(".")
+        # As urllib connects: escapes in the host are undone first, so %6c is l and %3A443 is a port.
+        netloc = urllib.parse.unquote(urllib.parse.urlsplit(url.strip()).netloc)
+        host = urllib.parse.urlsplit(f"//{netloc}").hostname or ""
     except ValueError:  # no address at all, such as http://[: nothing can fetch it
         return False
-    return any(host == site or host.endswith("." + site) for site in NEVER_READ)
+    with contextlib.suppress(UnicodeError):  # as the name is looked up: wide letters and other full stops are plain
+        host = host.encode("idna").decode("ascii").lower()
+    host = host.rstrip(".")
+    return any(host == site or host.endswith("." + site) for site in NEVER_READ) or bool(_COUNTRY_SITE.search(host))
 
 
 def version() -> str:
@@ -435,7 +460,8 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
                     new.host,
                 )
                 raise RobotsRefusedError(new.host)
-            wait_turn(new.full_url)
+            if not wait_turn(new.full_url):
+                raise urllib.error.URLError(f"{new.host} asked for fewer requests")
         return new
 
 
@@ -481,70 +507,136 @@ def read_capped(r: IO[bytes], url: str) -> bytes | None:
 
 
 _HOSTS = files.reference("hosts")
+# Your own copy of hosts.toml can be older than an entry here, so the shipped ones are always read too.
+_SHIPPED_APIS = files.read_toml(files.SHIPPED / "data/hosts.toml")["documented_apis"]
 _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}
+# What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
+LONGEST_WAIT = 60  # seconds: a site that asks for more is left alone instead
+LEFT_FOR = 3600  # seconds the watcher leaves such a site; a run leaves it until its end
+_paused: dict[str, float] = {}  # until when no thread asks it, after its first refusal
+_left: dict[str, float] = {}  # since when it is left alone, after its second
+_my_slots = threading.local()  # this thread's last turn on each host, to tell a second refusal from the same burst
 _robots_lock = threading.Lock()
-_robots: dict[str, tuple[urllib.robotparser.RobotFileParser | None, float]] = {}
+_robots: dict[str, tuple[robots.Robots | None, float]] = {}
+# When each answer above is a day old. A site out of reach has no time here, unless it said when to ask again.
+_robots_until: dict[str, float] = {}
 
 
-class _PrivateSite(urllib.robotparser.RobotFileParser):
+class _ClosedSite(robots.Robots):
+    """The rules for a site whose robots.txt is out of reach: nothing on it may be read (RFC 9309, 2.3.1.4)."""
+
+    def __init__(self) -> None:
+        super().__init__("User-agent: *\nDisallow: /\n", "rolecrawl")
+
+
+class _PrivateSite(_ClosedSite):
     """The rules for a site on a private or local network, never connected to: nothing on it may be read."""
 
-    def can_fetch(self, useragent: str, url: str) -> bool:  # noqa: ARG002 - the parser's own signature
-        return False
+
+def _robots_text(body: bytes) -> str:
+    """A robots.txt's text. One over robots.LIMIT loses the line cut there, as half a rule could close too much."""
+    if len(body) > robots.LIMIT:
+        body = body[: max(body.rfind(b"\n"), body.rfind(b"\r")) + 1]
+    return body.decode("utf-8", "replace")
 
 
-def _robots_for(origin: str) -> tuple[urllib.robotparser.RobotFileParser | None, float]:
-    """A site's robots.txt rules and its Crawl-delay, read once a day; None when every path is allowed."""
+def _robots_for(origin: str) -> tuple[robots.Robots | None, float]:
+    """A site's robots.txt rules and its Crawl-delay, read once a day; None when every path is allowed.
+
+    A site out of reach is asked once in a process, unless forget_closed_sites is called. One that answers "too many
+    requests" for its robots.txt is out of reach too, and is asked once more after the time it names.
+    """
+    found = _ask_robots(origin)
+    if isinstance(found[0], _ClosedSite) and (until := _robots_until.get(origin)):
+        time.sleep(max(0.0, until - time.time()))  # with no lock held, so other sites are read meanwhile
+        found = _ask_robots(origin)
+    return found
+
+
+def _robots_kept(status: int) -> bool:
+    """Whether robots.txt's answer holds for a day. A network or server error, or "too many requests", does not."""
+    return 0 < status < 500 and status != 429
+
+
+PRIVATE = -1  # _fetch_robots' status for a site on a private or local network
+
+
+def _fetch_robots(origin: str) -> tuple[str, int]:
+    """A site's robots.txt and the status it came with: 0 when nothing answered, or PRIVATE."""
+    parts = urllib.parse.urlsplit(origin)
+    with _pace_lock:
+        _my_slots.__dict__[parts.netloc.lower()] = time.monotonic()
+    req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
+    try:
+        with OPENER.open(req, timeout=10) as r:
+            return _robots_text(r.read(robots.LIMIT + 1)), r.status
+    except urllib.error.HTTPError as e:
+        if note_refusal(req.full_url, e):
+            _robots_until[origin] = time.time() + (retry_after(e) or 0.0)
+        return "", e.code
+    except urllib.error.URLError as e:
+        # The site itself, not one its robots.txt redirects to: that site is public, with no robots.txt to read.
+        private = isinstance(e.reason, NotPublicError) and e.reason.host.lower() == parts.hostname
+        return "", PRIVATE if private else 0
+    except Exception:  # noqa: BLE001 - unreachable: treated as RFC 9309 says
+        return "", 0
+
+
+def _ask_robots(origin: str) -> tuple[robots.Robots | None, float]:
+    """What _robots_for returns, from memory, the file or the site."""
     with _robots_lock:
-        if origin in _robots:
+        if origin in _robots and time.time() < _robots_until.get(origin, math.inf):
             return _robots[origin]
-        cache: dict[str, dict[str, Any]] = load_state("robots.json", {})
-        hit = cache.get(origin)
-        if hit and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
-            text, status = hit["text"], hit["status"]
+        _robots_until.pop(origin, None)
+        hit = load_state("robots.json", {}).get(origin)
+        # An older version could keep an answer that is not to be kept: it is asked again.
+        if hit and _robots_kept(hit["status"]) and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
+            text, status, fetched = hit["text"], hit["status"], hit["fetched"]
         else:
-            text, status = "", 0
-            host = urllib.parse.urlsplit(origin).hostname
-            req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
-            try:
-                with OPENER.open(req, timeout=10) as r:
-                    text, status = r.read(500_000).decode("utf-8", "replace"), r.status
-            except urllib.error.HTTPError as e:
-                status = e.code
-            except urllib.error.URLError as e:
-                # The site itself, not one its robots.txt redirects to: that site is public, with no robots.txt to read.
-                if isinstance(e.reason, NotPublicError) and e.reason.host.lower() == host:
-                    _robots[origin] = (_PrivateSite(), 0.0)
-                    return _robots[origin]
-            except Exception:  # noqa: BLE001 - unreachable: treated below as RFC 9309 says
-                status = 0
-            if status:  # an answer, cached for a day; a network failure is asked again next run
+            fetched = time.time()
+            text, status = _fetch_robots(origin)
+            if _robots_kept(status):
                 # Merged into the file as it is now, under the state lock, which the fetch above never holds.
-                entry = {"text": text, "status": status, "fetched": time.time()}
+                entry = {"text": text, "status": status, "fetched": fetched}
                 try:
                     update_state("robots.json", lambda now: now | {origin: entry}, {})
                 except StateBusyError:  # only a cache: use the answer now, and fetch it again next run
                     logging.getLogger(__name__).warning("robots.txt for %s was not cached: %s", origin, busy())
-        rules: urllib.robotparser.RobotFileParser | None = None
+        rules: robots.Robots | None = None
         delay = 0.0
-        if 200 <= status < 300 and text.strip():
-            rules = urllib.robotparser.RobotFileParser()
-            rules.parse(text.splitlines())
-            found = rules.crawl_delay("rolecrawl")
-            delay = min(float(found or 0), float(_HOSTS["max_gap"]))
-        elif status == 0 or status >= 500:
-            # RFC 9309 2.3.1.4: an unreachable robots.txt means the site must be treated as disallowed.
-            rules = urllib.robotparser.RobotFileParser()
-            rules.parse(["User-agent: *", "Disallow: /"])
+        if _robots_kept(status):
+            _robots_until[origin] = fetched + ROBOTS_DAYS * 86400
+            if 200 <= status < 300 and text.strip():
+                rules = robots.Robots(text, "rolecrawl")
+                delay = min(rules.delay, float(_HOSTS["max_gap"]))
+        else:
+            rules = _PrivateSite() if status == PRIVATE else _ClosedSite()
         _robots[origin] = (rules, delay)
         return _robots[origin]
+
+
+def forget_closed_sites() -> None:
+    """Let a process that runs for weeks ask a site again: one out of reach, or left alone LEFT_FOR ago.
+
+    A run leaves such a site until its end. The watcher calls this before each advert it adds.
+    """
+    with _pace_lock:
+        long_ago = time.monotonic() - LEFT_FOR
+        for host in [h for h, until in _paused.items() if until <= long_ago]:
+            del _paused[host]
+        for host in [h for h, since in _left.items() if since <= long_ago]:
+            del _left[host]
+            _paused.pop(host, None)
+    with _robots_lock:
+        for origin in [o for o, (rules, _) in _robots.items() if isinstance(rules, _ClosedSite)]:
+            del _robots[origin]
 
 
 def documented_api(url: str) -> bool:
     """Whether an address is a public API, read under the terms its operator publishes (data/hosts.toml)."""
     parts = urllib.parse.urlsplit(url)
-    apis = _HOSTS.get("documented_apis", [])
+    apis = [*_SHIPPED_APIS, *_HOSTS.get("documented_apis", [])]
     return any(parts.netloc.lower() == api["host"] and parts.path.startswith(api["path"]) for api in apis)
 
 
@@ -562,30 +654,73 @@ def allowed(url: str) -> bool:
         return True
     parts = urllib.parse.urlsplit(url)
     rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
-    return rules is None or rules.can_fetch("rolecrawl", url)
+    return rules is None or rules.allows(url)
 
 
-def wait_turn(url: str) -> None:
-    """Leave at least the site's gap between requests to it, however many threads are fetching."""
+def wait_turn(url: str) -> bool:
+    """Leave at least the site's gap between requests to it, however many threads are fetching.
+
+    A site that asked for time gets it from every thread. False when the site is left alone (see `note_refusal`).
+    """
     parts = urllib.parse.urlsplit(url)
     host = parts.netloc.lower()
     _, delay = _robots_for(f"{parts.scheme}://{parts.netloc}")
     gap = max(float(_HOSTS["gaps"].get(host, _HOSTS["default_gap"])), delay)
-    with _pace_lock:
-        now = time.monotonic()
-        slot = max(now, _next_slot.get(host, now))
-        _next_slot[host] = slot + gap
-    if slot > now:
-        time.sleep(slot - now)
+    while True:
+        with _pace_lock:
+            if host in _left:
+                return False
+            now = time.monotonic()
+            slot = max(now, _next_slot.get(host, now))
+            _next_slot[host] = slot + gap
+        if slot > now:
+            time.sleep(slot - now)
+        with _pace_lock:
+            if host in _left:
+                return False
+            if slot >= _paused.get(host, slot):  # else the site asked for time meanwhile: take a later turn
+                _my_slots.__dict__[host] = slot
+                return True
 
 
-def retry_after(e: urllib.error.HTTPError) -> int | None:
-    """Seconds to wait before asking once more, when a site says it has had too many requests or is busy.
+def retry_after(e: urllib.error.HTTPError) -> float | None:
+    """The seconds a site asks to be left for, given as a number or a date (RFC 9110, 10.2.3), or None."""
+    value = (e.headers.get("Retry-After") or "").strip()
+    if value.isascii() and value.isdigit():
+        return float(value)
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+    except (ValueError, OverflowError):  # no date at all, or one no calendar holds
+        return None
+    when = when if when.tzinfo else when.replace(tzinfo=UTC)
+    return max(0.0, math.ceil((when - datetime.now(UTC)).total_seconds()))
 
-    None when it doesn't say, or asks for more than a minute: then it's left for the next run.
+
+def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
+    """Note a site's "too many requests" or "unavailable" for every thread; whether to ask it once more.
+
+    The first time, every thread waits as long as it asks. It is left alone for the rest of the run after a second
+    refusal, when it asks for more than LONGEST_WAIT, or when it says "too many requests" and names no time. A 503
+    that names no time is one failed request, as any other error is: a hiccup must not cost a whole job board.
     """
-    wait = (e.headers.get("Retry-After") or "") if e.code in (429, 503) else ""
-    return int(wait) if wait.isdigit() and int(wait) <= 60 else None
+    if e.code not in (429, 503):
+        return False
+    wait = retry_after(e)
+    if wait is None and e.code == 503:
+        return False
+    host = urllib.parse.urlsplit(e.url or url).netloc.lower()  # where a redirect led, when it was that site
+    with _pace_lock:
+        if host in _left:
+            return False
+        paused = _paused.get(host)
+        again = paused is not None and _my_slots.__dict__.get(host, paused) >= paused
+        if wait is not None and wait <= LONGEST_WAIT and not again:
+            _paused[host] = max(paused or 0.0, time.monotonic() + wait)
+            _next_slot[host] = max(_next_slot.get(host, 0.0), _paused[host])
+            return True
+        _left[host] = time.monotonic()
+    _log.warning("%s asked for fewer requests, so it is left alone for now", host)
+    return False
 
 
 class Refusal(StrEnum):
@@ -594,6 +729,7 @@ class Refusal(StrEnum):
     NONE = ""  # it answered
     NOT_WEB = "not http or https"
     ROBOTS = "robots.txt says no"  # to the address, or to one it redirects to
+    TOO_LONG = "too long to check"  # against the site's robots.txt (robots.LONGEST_ADDRESS)
     NOT_PUBLIC = "not a public address"
     NO_ANSWER = "no answer"  # unreachable, an error status, a refused redirect or a body over MAX_BODY
 
@@ -604,6 +740,17 @@ class Fetched:
 
     body: str | None
     refused: Refusal = Refusal.NONE
+
+
+def _why_not_allowed(url: str) -> Refusal:
+    """The reason for an address that `allowed` refuses."""
+    if private_site(url):
+        return Refusal.NOT_PUBLIC
+    parts = urllib.parse.urlsplit(url)
+    rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
+    if rules and not isinstance(rules, _ClosedSite) and rules.too_long(url):
+        return Refusal.TOO_LONG
+    return Refusal.ROBOTS
 
 
 def fetch(
@@ -626,8 +773,9 @@ def fetch(
         return Fetched(None, Refusal.NOT_WEB)
     if polite:
         if not allowed(url):
-            return Fetched(None, Refusal.NOT_PUBLIC if private_site(url) else Refusal.ROBOTS)
-        wait_turn(url)
+            return Fetched(None, _why_not_allowed(url))
+        if not wait_turn(url):
+            return Fetched(None, Refusal.NO_ANSWER)
     kind = UncheckedRequest if polite and documented_api(url) else urllib.request.Request  # noqa: S310 - checked by is_web
     req = kind(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})
     for attempt in (1, 2):
@@ -638,7 +786,10 @@ def fetch(
         except RobotsRefusedError:
             return Fetched(None, Refusal.ROBOTS)
         except urllib.error.HTTPError as e:
-            if attempt == 1 and (wait := retry_after(e)) is not None:
+            if polite and note_refusal(url, e) and attempt == 1 and wait_turn(url):
+                continue
+            wait = retry_after(e) if e.code in (429, 503) else None
+            if not polite and attempt == 1 and wait is not None and wait <= LONGEST_WAIT:
                 time.sleep(wait)
                 continue
             return Fetched(None, Refusal.NO_ANSWER)
@@ -727,7 +878,7 @@ def load_state(name: str, default: Any) -> Any:
 
 
 def save_state(name: str, value: Any) -> None:
-    """Write a saved file through a temporary file and a rename, so a crash can't corrupt it.
+    """Write a saved file through a temporary file and a rename, so a crash of rolecrawl can't corrupt it.
 
     A file that a run, the watcher and an add all change (SHARED_STATE) goes through update_state instead.
     """

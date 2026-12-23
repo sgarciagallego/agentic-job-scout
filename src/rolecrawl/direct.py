@@ -1,12 +1,14 @@
 """Point roles found on job boards at the employer's own posting.
 
-Applying on the company's own careers page or ATS tends to get more replies than applying
-through a job board, so for each board listing that passes the gate:
+The employer's own page has the original advert, and shows whether it is still open. So for each
+job feed's listing that passes the gate, look for it on the employer's job board (its applicant
+tracking system, ATS):
 
-1. If the board's link is already the employer's ATS (Himalayas often links to Ashby or
-   Greenhouse), keep it and remember that board.
+1. If the board's link is already the employer's ATS, keep it and remember that board.
 2. Otherwise look for the company's board on the ATS types `collect.board` reads, by
    guessing slugs from the company name, and swap in the matching posting if one exists.
+   A feed in `collect.KEEPS_LINK` keeps its own link as the one to apply with: only the
+   posting's text and facts are used, and its address is kept as `employer_page`.
 3. A board is added to companies.json only when it holds the same role, so the company's
    later roles come direct and a wrong guess (another company with the same slug) isn't.
 4. A role with no direct posting keeps the board link and is marked `board_only`.
@@ -24,14 +26,14 @@ from __future__ import annotations
 
 import logging
 import re
-import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any
 
-from .collect import board
+from . import changes
+from .collect import KEEPS_LINK, board
 from .common import (
     NO_REDIRECT_OPENER,
     Job,
@@ -40,7 +42,7 @@ from .common import (
     is_web,
     key,
     load_state,
-    retry_after,
+    note_refusal,
     save_state,
     user_agent,
     wait_turn,
@@ -71,9 +73,8 @@ def status(url: str, timeout: float = 15) -> int | None:
     Paced and checked against robots.txt as common.get is, and connecting only to public addresses. It opens
     through NO_REDIRECT_OPENER only to see redirects: here a redirect means "no such company".
     """
-    if not is_web(url) or not allowed(url):
+    if not is_web(url) or not allowed(url) or not wait_turn(url):
         return None
-    wait_turn(url)
     for attempt in (1, 2):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": user_agent()})  # noqa: S310 - is_web
@@ -81,8 +82,7 @@ def status(url: str, timeout: float = 15) -> int | None:
                 code: int = r.status
                 return code
         except urllib.error.HTTPError as e:
-            if attempt == 1 and (wait := retry_after(e)) is not None:  # too many requests: wait as asked, once
-                time.sleep(wait)
+            if note_refusal(url, e) and attempt == 1 and wait_turn(url):  # too many requests: wait as asked, once
                 continue
             return e.code
         except Exception:  # noqa: BLE001 - unreachable for any reason means "can't tell"
@@ -107,7 +107,7 @@ def ats_of(url: str) -> dict[str, Any] | None:
 
 
 def slug_guesses(company: str) -> list[str]:
-    """Likely board slugs for a company name: savemyexams, save-my-exams, save."""
+    """Likely board slugs for a company name: acmehealthcare, acme-health-care, acme for "Acme Health Care"."""
     words = re.findall(r"[a-z0-9]+", (company or "").lower())
     words = [w for w in words if w not in {"ltd", "limited", "inc", "llc", "plc", "gmbh", "the"}]
     if not words:
@@ -133,14 +133,14 @@ def find_direct(j: Job) -> tuple[Job | None, dict[str, Any] | None]:
                 continue
             if not jobs:
                 continue
-            # Only trust a guessed slug if the same role is on it: "talent" is not Talent Journey.
+            # Only trust a guessed slug if the same role is on it: "acme" may be another Acme.
             if match := next((d for d in jobs if same_role(j, d)), None):
                 return match, entry
     return None, None
 
 
 def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
-    """Swap board listings for the employer's posting where there is one, in place.
+    """Swap board listings for the employer's posting where there is one, in place (its text alone for KEEPS_LINK).
 
     Returns the listings that are still board-only. Boards found along the way are added
     to companies.json.
@@ -168,13 +168,14 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
             found_boards.append(entry)
         if match and entry:
             log.info("direct posting for %s, %s: %s", j["co"], j["title"], match["url"])
-            j.update(
-                {k: match[k] or j[k] for k in ("url", "loc", "pay", "employment", "text", "date")},
-                via=j["src"],
-                via_url=j["url"],
-                src=entry["ats"],
-                direct=True,
-            )
+            facts = {k: match[k] or j[k] for k in ("loc", "pay", "employment", "text", "date")}
+            via = {"via": j["src"], "via_url": j["url"], "direct": True}
+            if j["src"] in KEEPS_LINK:
+                # Compared with the feed's copy next time, which the employer's words would make look edited
+                kept = {"fingerprint": changes.fingerprint(j), "employer_page": match["url"], "text_from": entry["ats"]}
+                j.update(facts, **via, **kept)
+            else:
+                j.update(facts, **via, url=match["url"] or j["url"], src=entry["ats"])
         else:
             j["board_only"] = True
             misses[j["co"].lower()] = date.today().isoformat()

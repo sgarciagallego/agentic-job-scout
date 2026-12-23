@@ -350,8 +350,11 @@ def retire() -> None:
         systemctl("reset-failed", timer, quiet=True)
 
 
-def install(cfg: Config, python: str) -> None:
-    """Write the units, retire the ones from earlier versions, and turn the timer on."""
+def install(cfg: Config, python: str) -> str:
+    """Write the units, retire the ones from earlier versions, and turn the timer and the watcher on.
+
+    Returns what to do when systemd refused a step, or "". The warnings before it give systemd's own words.
+    """
     USER_UNITS.mkdir(parents=True, exist_ok=True)
     files.make_dir(LOGS)  # systemd appends to the log but won't create its folder
     retire()
@@ -372,20 +375,56 @@ def install(cfg: Config, python: str) -> None:
         timer.unlink(missing_ok=True)
     files.write_text(timer, timer_text(cfg))
     ui.ok(f"Wrote {ui.short(timer)}")
-    systemctl("daemon-reload")
-    systemctl("enable", "--now", TIMER)
-    systemctl("restart", TIMER)  # so a changed schedule takes effect now
-    systemctl("enable", WATCHER)
-    systemctl("restart", WATCHER)  # started, or started again on the code and settings as they are now
+    done = [  # every step is tried: one that works still leaves you nearer to a working schedule
+        systemctl("daemon-reload"),
+        systemctl("enable", "--now", TIMER),
+        systemctl("restart", TIMER),  # so a changed schedule takes effect now
+        systemctl("enable", WATCHER),
+        systemctl("restart", WATCHER),  # started, or started again on the code and settings as they are now
+    ]
+    if not all(done):
+        return (
+            "systemd refused part of the schedule, so the runs, the board watcher or both may be off: see the warnings "
+            f"above. The unit files are written. Put right what systemd says, then run {files.program()} schedule again."
+        )
     ui.ok(
         "The board is being watched",
         f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; journalctl --user -u {WATCHER} shows what it did",
     )
+    return ""
 
 
-def off() -> None:
-    systemctl("disable", "--now", TIMER)
-    systemctl("disable", "--now", WATCHER, quiet=True)  # not there on an install from before the watcher
+def off() -> str:
+    """Turn the timer and the watcher off. Returns which systemd kept on and why, or ""."""
+    kept = []
+    for unit in (TIMER, WATCHER):
+        # A refusal is harmless when the unit is not there, as with a watcher on an install from before it.
+        r = tool("systemctl", "--user", "disable", "--now", unit, quiet=True)
+        if r.returncode and still_on(unit):
+            kept.append(f"{unit} ({reason(r)})")
+    if kept:
+        return (
+            f"systemd did not turn off {' or '.join(kept)}, so it may still run. Put right what systemd says, then "
+            f"run {files.program()} schedule --off again."
+        )
+    say_off()
+    return ""
+
+
+def still_on(unit: str) -> bool:
+    """Whether systemd has `unit` running or enabled. When it will not say, whether the unit's file is there.
+
+    systemctl show answers in fixed words on every system, and exits 0 for a unit that does not exist.
+    """
+    r = tool("systemctl", "--user", "show", unit, "-p", "ActiveState", "-p", "UnitFileState", quiet=True)
+    if r.returncode:
+        return (USER_UNITS / unit).exists()
+    state = dict(line.partition("=")[::2] for line in r.stdout.splitlines())
+    running = state.get("ActiveState") not in ("inactive", "failed")
+    return running or state.get("UnitFileState", "").startswith("enabled")
+
+
+def say_off() -> None:
     ui.ok("Scheduled runs and the board watcher are off", f"{files.program()} schedule turns them back on")
 
 
@@ -421,7 +460,7 @@ def main() -> None:
                 "No systemd here, so there's no timer to turn off. Remove rolecrawl's lines with crontab -e instead."
             )
             return
-        off()
+        stop_for(off())
         return
     if args.show:
         with ui.result():  # what was asked for: stdout
@@ -436,19 +475,26 @@ def main() -> None:
             else:
                 not_scheduled(cfg)
         return
-    ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     python = python_for(cfg)
     if not shutil.which("systemctl"):
+        ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
         ui.say("No systemd here. Add these lines with crontab -e instead:")
         for line in cron_line(cfg, python):
             ui.out(f"  {line}")  # lines to copy: stdout, on their own
         sys.exit(0)
-    install(cfg, python)
+    stop_for(install(cfg, python))
+    ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     if when := next_run():
         ui.ok(
             f"Next run: {when}",
             "up to 10 minutes after the time set, so runs are spread out rather than all starting at once",
         )
+
+
+def stop_for(problem: str) -> None:
+    """Stop the command when there is a problem to say."""
+    if problem:
+        sys.exit(problem)
 
 
 def not_scheduled(cfg: Config) -> None:
@@ -475,24 +521,25 @@ def install_for_system(cfg: Config) -> str:
         return launchd_install(cfg)
     if sys.platform == "win32":
         return task_install(cfg)
-    install(cfg, python_for(cfg))
-    return ""
+    return install(cfg, python_for(cfg))
 
 
-def off_for_system() -> None:
-    """Turn off what install_for_system set up, and only that."""
+def off_for_system() -> str:
+    """Turn off what install_for_system set up, and only that. Returns what is still on and why, or "".
+
+    schedule --off stops with it; init says it and carries on to its summary.
+    """
     if sys.platform == "darwin":
-        launchd_off()
-    elif sys.platform == "win32":
-        task_off()
-    else:
-        off()
+        return launchd_off()
+    if sys.platform == "win32":
+        return task_off()
+    return off()
 
 
 def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
     """schedule, --show and --off where the watcher is the scheduler (decision 0012)."""
     if turn_off:
-        off_for_system()
+        stop_for(off_for_system())
         return
     if show:
         with ui.result():  # what was asked for: stdout
@@ -507,9 +554,8 @@ def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
             else:
                 ui.warn(f"The watcher is not answering: see {ui.short(LOGS / 'watch.log')}")
         return
+    stop_for(install_for_system(cfg))
     ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
-    if problem := install_for_system(cfg):
-        sys.exit(problem)
     if slot := next_slot(cfg, datetime.now()):
         ui.ok(
             f"Next run: {in_words(slot)}",
@@ -523,6 +569,11 @@ def watcher_alive() -> bool:
         return time.time() - (LOGS / "watch.alive").stat().st_mtime < ALIVE_WITHIN
     except OSError:
         return False
+
+
+def reason(r: subprocess.CompletedProcess[str]) -> str:
+    """Why a system program failed, in its own words."""
+    return (r.stderr or r.stdout or "").strip()[-200:] or f"exit code {r.returncode}"
 
 
 def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProcess[str]:
@@ -542,7 +593,7 @@ def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProc
     except (OSError, subprocess.TimeoutExpired) as e:
         r = subprocess.CompletedProcess(cmd, 1, "", str(e))
     if r.returncode and not quiet:
-        ui.warn(f"{name} {' '.join(args)} failed", (r.stderr or r.stdout or "").strip()[-200:])
+        ui.warn(f"{name} {' '.join(args)} failed", reason(r))
     return r
 
 
@@ -611,10 +662,7 @@ def launchd_install(cfg: Config) -> str:
     ui.ok(f"Wrote {ui.short(target)}")
     service = f"{domain()}/{LABEL}"
     if launchctl("bootout", service, quiet=True):  # it was loaded: bootstrap fails until it has gone
-        for _ in range(20):
-            if not launchctl("print", service, quiet=True):
-                break
-            time.sleep(0.25)
+        unloaded(service)
     if not launchctl("bootstrap", domain(), str(target)):
         return (
             f"launchd did not load {ui.short(target)}: see the warning above. Run {files.program()} schedule from a "
@@ -630,11 +678,30 @@ def launchd_install(cfg: Config) -> str:
     return ""
 
 
-def launchd_off() -> None:
-    """Unload the LaunchAgent and delete its plist: the one file `schedule` wrote on macOS."""
-    launchctl("bootout", f"{domain()}/{LABEL}", quiet=True)  # it may not be loaded
-    agent_file().unlink(missing_ok=True)
-    ui.ok("Scheduled runs and the board watcher are off", f"{files.program()} schedule turns them back on")
+def unloaded(service: str) -> bool:
+    """Whether launchd no longer has `service`, waiting up to five seconds for it to go."""
+    for _ in range(20):
+        if not launchctl("print", service, quiet=True):
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def launchd_off() -> str:
+    """Unload the LaunchAgent and delete its plist: the one file `schedule` wrote on macOS.
+
+    Returns why launchd kept the watcher running, or "".
+    """
+    service = f"{domain()}/{LABEL}"
+    r = tool("launchctl", "bootout", service, quiet=True)  # refused too when it is not loaded
+    agent_file().unlink(missing_ok=True)  # either way, so it never starts at your next login
+    if r.returncode and not unloaded(service):
+        return (
+            f"launchd did not stop the watcher ({reason(r)}), so it runs until you log out. Its file is deleted, so it "
+            f"does not start at your next login. To stop it now, run: launchctl bootout {service}"
+        )
+    say_off()
+    return ""
 
 
 def cron_warning() -> None:
@@ -728,7 +795,11 @@ def task_install(cfg: Config) -> str:
         return f"Task Scheduler did not register {TASK}: see the warning above. Nothing was changed."
     schtasks("/end", "/tn", TASK, quiet=True)  # so the watcher starts again on this code; none may be running
     ui.ok(f"Registered the task {TASK}", "it starts the watcher when you log on, and starts it again if it fails")
-    schtasks("/run", "/tn", TASK)
+    if not schtasks("/run", "/tn", TASK):
+        return (
+            f"Task Scheduler registered {TASK} but did not start it, so nothing watches the board until you next log "
+            f"on: see the warning above. To start it now, run {files.program()} schedule again."
+        )
     ui.ok(
         "The board is being watched, and the watcher starts each run",
         f"cards you add to {names.TO_ADD} or move to {names.TO_DRAFT} or {names.NOT_APPLYING} are acted on; "
@@ -748,14 +819,20 @@ def register_task(xml: str, name: str = TASK) -> bool:
         return schtasks("/create", "/xml", str(path), "/tn", name, "/f")
 
 
-def task_off(name: str = TASK) -> None:
-    """End the watcher and delete the task: the one thing `schedule` registered on Windows."""
+def task_off(name: str = TASK) -> str:
+    """End the watcher and delete the task: the one thing `schedule` registered on Windows.
+
+    Returns why Task Scheduler kept the task, or "".
+    """
     schtasks("/end", "/tn", name, quiet=True)  # it may not be running
-    if not schtasks("/delete", "/tn", name, "/f", quiet=True) and task_is_on(name):  # refused, rather than not there
-        sys.exit(
-            f"Task Scheduler did not delete {name}, so it still starts at logon. Run: schtasks /delete /tn {name} /f"
+    r = tool("schtasks", "/delete", "/tn", name, "/f", quiet=True)
+    if r.returncode and task_is_on(name):  # refused, rather than not there
+        return (
+            f"Task Scheduler did not delete {name}, so it still starts at logon. It said: {reason(r)} "
+            f"Run: schtasks /delete /tn {name} /f"
         )
-    ui.ok("Scheduled runs and the board watcher are off", f"{files.program()} schedule turns them back on")
+    say_off()
+    return ""
 
 
 def next_run() -> str:

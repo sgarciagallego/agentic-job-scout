@@ -439,7 +439,7 @@ def long_paths() -> bool:
 
 
 # What a file or folder name built from outside text (a company, a title, your name) must never hold:
-# control characters, the characters Windows reserves, and Obsidian's link characters # ^ [ ]. Microsoft's
+# control characters, the characters Windows reserves, and Obsidian's link characters # ^ [ ]. _closed takes out %% too. Microsoft's
 # "Naming Files, Paths, and Namespaces" lists the reserved characters and names.
 UNSAFE = re.compile(r'[\x00-\x1f\\/:*?"<>|#^\[\]]')
 # Windows' device names, which it refuses as a name in any case, even with an extension after them.
@@ -451,9 +451,11 @@ RESERVED = frozenset(
 def _closed(text: str) -> str:
     """Unsafe characters removed, and the runs of spaces that can leave ("Next.js / TypeScript") closed up.
 
-    A tab or line break becomes a space first, so "Senior\tEngineer" keeps its two words apart.
+    A tab or line break becomes a space first, so "Senior\tEngineer" keeps its two words apart. "%%", which starts
+    a comment in Obsidian, goes last: taking out what stood between two "%" would make one.
     """
-    return re.sub(r"\s{2,}", " ", UNSAFE.sub("", re.sub(r"[\t\n\v\f\r]", " ", text)))
+    kept = UNSAFE.sub("", re.sub(r"[\t\n\v\f\r]", " ", text))
+    return re.sub(r"\s{2,}", " ", re.sub("%{2,}", "", kept))
 
 
 def _unreserved(body: str, whole: str) -> str:

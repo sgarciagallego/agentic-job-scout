@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Sources
 
-Every standard the checklists and development pages cite, in the form an agent reads fastest, with the ordinary page beside it for people. Link the readable form in an agent's instructions and the ordinary page in user-facing docs.
+The standards that the checklists and development pages cite, and other pages that a project choice rests on. Each is in the form an agent reads fastest, with the ordinary page beside it for people. Link the readable form in an agent's instructions and the ordinary page in user-facing docs.
 
 Each source was fetched and read on the date in the last column. When a checklist cites a source for a rule, the rule was checked against that copy. The monthly links audit reports a link that breaks or moves, and a quotation no longer in its source ([Scheduled audits](releases-and-ci.md#scheduled-audits)).
 
@@ -41,6 +41,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | Claude Code, GitHub Actions | <https://code.claude.com/docs/en/github-actions.md> | <https://code.claude.com/docs/en/github-actions> | 2026-12-21 |
 | Claude Code, CLI reference (`--tools`, `--max-turns`, `--max-budget-usd`, `--bare`, `--setting-sources`, `--settings`, `--disable-slash-commands`, `--strict-mcp-config`) | <https://code.claude.com/docs/en/cli-reference.md> | <https://code.claude.com/docs/en/cli-reference> | 2026-12-21 |
 | Claude Code, permissions (`WebFetch(domain:…)`, `dontAsk`, workspace trust in print mode) | <https://code.claude.com/docs/en/permissions.md> | <https://code.claude.com/docs/en/permissions> | 2026-12-21 |
+| Claude Code, data usage (metrics, error reports, the web fetch check) | <https://code.claude.com/docs/en/data-usage.md> | <https://code.claude.com/docs/en/data-usage> | 2026-12-22 |
 | Claude Code, headless mode and bare mode (print mode loads what is in the working directory and `~/.claude`, as an interactive session does) | <https://code.claude.com/docs/en/headless.md> | <https://code.claude.com/docs/en/headless> | 2026-12-21 |
 | Claude Code, LLM gateways | <https://code.claude.com/docs/en/llm-gateway.md> | <https://code.claude.com/docs/en/llm-gateway> | 2026-12-22 |
 | Claude Code, environment variables | <https://code.claude.com/docs/en/env-vars.md> | <https://code.claude.com/docs/en/env-vars> | 2026-12-21 |
@@ -84,7 +85,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | RFC 6761, special-use domain names (`.invalid`) | <https://www.rfc-editor.org/rfc/rfc6761.txt> | <https://www.rfc-editor.org/rfc/rfc6761.html> | 2026-12-22 |
 | OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://community.owasp.org/attacks/CSV_Injection> | 2026-12-22 |
 | GitHub, CodeQL queries for workflows | <https://docs.github.com/api/article/body?pathname=/en/code-security/reference/code-scanning/codeql/codeql-queries/actions-built-in-queries> | <https://docs.github.com/en/code-security/reference/code-scanning/codeql/codeql-queries/actions-built-in-queries> | 2026-12-22 |
-| zizmor audits | None found: `docs.zizmor.sh/llms.txt` answered 404, so HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
+| zizmor audits | None found: HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
 | GitHub, Dependabot options reference (cooldown) | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference> | <https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference> | 2026-12-21 |
 | GitHub, ecosystems Dependabot supports | <https://docs.github.com/api/article/body?pathname=/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories> | <https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories> | 2026-12-21 |
 | pip, secure installs (hash-checking mode) | <https://raw.githubusercontent.com/pypa/pip/main/docs/html/topics/secure-installs.md> | <https://pip.pypa.io/en/stable/topics/secure-installs/> | 2026-12-21 |
@@ -92,7 +93,12 @@ For a source not listed here, look for a readable form before falling back to HT
 | PyPI JSON API | <https://raw.githubusercontent.com/pypi/warehouse/main/docs/user/api/json.md> | <https://docs.pypi.org/api/json/> | 2026-12-21 |
 | Docker, build best practices (pin base images) | <https://docs.docker.com/build/building/best-practices.md> | <https://docs.docker.com/build/building/best-practices/> | 2026-12-21 |
 | Docker, test before push with GitHub Actions | <https://docs.docker.com/build/ci/github-actions/test-before-push.md> | <https://docs.docker.com/build/ci/github-actions/test-before-push/> | 2026-12-21 |
-| RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-21 |
+| Docker Engine, security (capabilities) | <https://docs.docker.com/engine/security.md> | <https://docs.docker.com/engine/security/> | 2026-12-22 |
+| OCI image specification, annotations (`licenses`) | <https://raw.githubusercontent.com/opencontainers/image-spec/main/annotations.md> | <https://github.com/opencontainers/image-spec/blob/main/annotations.md> | 2026-12-22 |
+| SPDX, licence expressions (`LicenseRef-`) | <https://raw.githubusercontent.com/spdx/spdx-spec/development/v3.0.1/docs/annexes/spdx-license-expressions.md> | <https://spdx.github.io/spdx-spec/v3.0.1/annexes/spdx-license-expressions/> | 2026-12-22 |
+| RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-22 |
+| RFC 9110, HTTP semantics (Retry-After, section 10.2.3) | <https://www.rfc-editor.org/rfc/rfc9110.txt> | <https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3> | 2026-12-22 |
+| Himalayas, API terms | <https://himalayas.app/api> | <https://himalayas.app/api> | 2026-12-22 |
 
 <a id="the-vault-and-sync-tools"></a>
 
@@ -143,6 +149,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | setuptools, dynamic metadata | <https://setuptools.pypa.io/en/latest/_sources/userguide/pyproject_config.rst.txt> | <https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html> | 2026-12-22 |
 | readme_renderer 46.0, which PyPI renders descriptions with (`_prefix_relative_links`) | The installed package's `markdown.py` | <https://github.com/pypa/readme_renderer> | 2026-12-22 |
 | TorchMetrics' `setup.py`, which points README paths at the release | <https://raw.githubusercontent.com/Lightning-AI/torchmetrics/HEAD/setup.py> | <https://github.com/Lightning-AI/torchmetrics> | 2026-12-22 |
+| PyPA, core metadata (`License-Expression`) | <https://packaging.python.org/en/latest/_sources/specifications/core-metadata.rst.txt> | <https://packaging.python.org/en/latest/specifications/core-metadata/> | 2026-12-22 |
 | PyPA, src layout | <https://packaging.python.org/en/latest/_sources/discussions/src-layout-vs-flat-layout.rst.txt> | <https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/> | 2026-12-21 |
 | TOML 1.0 | <https://raw.githubusercontent.com/toml-lang/toml/main/toml.md> | <https://toml.io/en/v1.0.0> | 2026-12-21 |
 | XDG Base Directory specification | None found: the raw file on freedesktop's GitLab sits behind a bot check | <https://specifications.freedesktop.org/basedir/latest/> | 2026-12-21 |
@@ -191,13 +198,13 @@ What other tools call an action or a thing. clig.dev and GOV.UK's A to Z style g
 | Terraform CLI commands | None found: HTML only | <https://developer.hashicorp.com/terraform/cli/commands> | 2026-12-21 |
 | apt-get | None found: HTML only | <https://manpages.debian.org/bookworm/apt/apt-get.8.en.html> | 2026-12-21 |
 | dnf5 | None found: HTML only | <https://dnf5.readthedocs.io/en/latest/dnf5.8.html> | 2026-12-21 |
-| Helm, `install` | None found: the raw file in helm-www answered 404 | <https://helm.sh/docs/helm/helm_install/> | 2026-12-21 |
+| Helm, `install` | None found: HTML only | <https://helm.sh/docs/helm/helm_install/> | 2026-12-21 |
 | Ansible, check mode | None found: HTML only | <https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html> | 2026-12-21 |
-| Angular, `ng generate` | None found: the raw file in angular-cli answered 404 | <https://angular.dev/cli/generate> | 2026-12-21 |
+| Angular, `ng generate` | None found: HTML only | <https://angular.dev/cli/generate> | 2026-12-21 |
 | Rails, migrations | <https://raw.githubusercontent.com/rails/rails/main/guides/source/active_record_migrations.md> | <https://guides.rubyonrails.org/active_record_migrations.html> | 2026-12-21 |
 | Django, `migrate` | <https://raw.githubusercontent.com/django/django/main/docs/ref/django-admin.txt> | <https://docs.djangoproject.com/en/stable/ref/django-admin/> | 2026-12-21 |
 | GitHub Docs, archiving a repository; creating and closing an issue; a pull request's stage | <https://docs.github.com/api/article/body?pathname=/en/repositories/archiving-a-github-repository/archiving-repositories>, and the same form for each page | <https://docs.github.com/en/repositories/archiving-a-github-repository/archiving-repositories> | 2026-12-21 |
-| AWS, launching an instance and `run-instances` | None found: the raw file in awsdocs answered 404 | <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-launch-instance-wizard.html>, <https://docs.aws.amazon.com/cli/latest/reference/ec2/run-instances.html> | 2026-12-21 |
+| AWS, launching an instance and `run-instances` | None found: HTML only | <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-launch-instance-wizard.html>, <https://docs.aws.amazon.com/cli/latest/reference/ec2/run-instances.html> | 2026-12-21 |
 | Google Cloud, creating an instance and `gcloud compute instances create` | None found: HTML only | <https://docs.cloud.google.com/compute/docs/instances/create-start-instance>, <https://docs.cloud.google.com/sdk/gcloud/reference/compute/instances/create> | 2026-12-21 |
 | GitHub Projects, built-in automations, layouts and archiving items | <https://docs.github.com/api/article/body?pathname=/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations>, and the same form for each page | <https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-built-in-automations> | 2026-12-21 |
 | Jira, workflows, statuses and transitions | None found: HTML only | <https://confluence.atlassian.com/adminjiraserver0819/working-with-workflows-1085206867.html>, <https://support.atlassian.com/jira-software-cloud/docs/transition-an-issue/> | 2026-12-21 |
@@ -216,7 +223,7 @@ What other tools call an action or a thing. clig.dev and GOV.UK's A to Z style g
 | Reed and Totaljobs, recruiter pages | None found: HTML only | <https://www.reed.co.uk/recruiter>, <https://www.totaljobs.com/recruiters/> | 2026-12-21 |
 | GOV.UK Design System, button, checkboxes, tag, task list, complete multiple tasks | <https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md>, and `components/button`, `components/checkboxes`, `components/task-list`, `patterns/complete-multiple-tasks` | <https://design-system.service.gov.uk/components/tag/> | 2026-12-21 |
 | Apple Human Interface Guidelines, buttons and toggles | <https://developer.apple.com/tutorials/data/design/human-interface-guidelines/buttons.json>, and `toggles.json` | <https://developer.apple.com/design/human-interface-guidelines/buttons> | 2026-12-21 |
-| Material 3 buttons, as Android publishes them (m3.material.io renders only in JavaScript) | None found: `m3.material.io/llms.txt` answered 404 | <https://developer.android.com/design/ui/tv/guides/components/buttons> | 2026-12-21 |
+| Material 3 buttons, as Android publishes them (m3.material.io renders only in JavaScript) | None found: HTML only | <https://developer.android.com/design/ui/tv/guides/components/buttons> | 2026-12-21 |
 | Microsoft Writing Style Guide (capitalisation, check box, add, restore) | <https://raw.githubusercontent.com/MicrosoftDocs/microsoft-style-guide/main/styleguide/capitalization.md>, and the same repository for the word list | <https://learn.microsoft.com/en-us/style-guide/capitalization> | 2026-12-21 |
 | Microsoft, Windows app buttons and check boxes | None found: HTML only | <https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/buttons>, <https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox> | 2026-12-21 |
 | Atlassian Design System, lozenge, button, language and grammar | None found: HTML only | <https://atlassian.design/components/lozenge/usage>, <https://atlassian.design/components/button/usage>, <https://atlassian.design/foundations/content/language-and-grammar> | 2026-12-21 |
@@ -232,7 +239,7 @@ Where files live, scheduling, printing, encoding and the other differences betwe
 | Apple, File System Programming Guide (Application Support, Caches, Logs, Preferences) | None found: HTML only | <https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html> | 2026-12-21 |
 | Microsoft, known folder IDs (`%APPDATA%`, `%LOCALAPPDATA%`) | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/shell/knownfolderid.md> | <https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid> | 2026-12-21 |
 | Microsoft, CSIDL (roaming and local application data) | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/shell/csidl.md> | <https://learn.microsoft.com/en-us/windows/win32/shell/csidl> | 2026-12-21 |
-| Microsoft, store and retrieve app data (packaged apps) | None found: the raw path answered 404, so HTML | <https://learn.microsoft.com/en-us/windows/apps/develop/data/store-and-retrieve-app-data> | 2026-12-21 |
+| Microsoft, store and retrieve app data (packaged apps) | None found: HTML only | <https://learn.microsoft.com/en-us/windows/apps/develop/data/store-and-retrieve-app-data> | 2026-12-21 |
 | platformdirs, macOS, Windows, Unix and XDG code | <https://raw.githubusercontent.com/tox-dev/platformdirs/main/src/platformdirs/macos.py>, and `windows.py`, `unix.py`, `_xdg.py` beside it | <https://github.com/tox-dev/platformdirs> | 2026-12-21 |
 | platformdirs, changelog (XDG variables on macOS, 4.6.0) | <https://raw.githubusercontent.com/tox-dev/platformdirs/main/docs/changelog.rst> | <https://platformdirs.readthedocs.io/en/latest/changelog.html> | 2026-12-21 |
 | Ruff 0.5.0 changelog and pull request 11115 (user settings moved to `~/.config` on macOS) | <https://raw.githubusercontent.com/astral-sh/ruff/main/changelogs/0.5.x.md> | <https://github.com/astral-sh/ruff/pull/11115> | 2026-12-21 |
@@ -261,7 +268,7 @@ Where files live, scheduling, printing, encoding and the other differences betwe
 | Microsoft, `schtasks /query` and `schtasks /delete` | <https://raw.githubusercontent.com/MicrosoftDocs/windowsserverdocs/main/WindowsServerDocs/administration/windows-commands/schtasks-query.md>, and `schtasks-delete.md` in the same folder | <https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/schtasks-query> | 2026-12-22 |
 | GitHub Actions, variables reference (CI, GITHUB_ACTIONS, RUNNER_ENVIRONMENT, RUNNER_OS) | <https://docs.github.com/api/article/body?pathname=/en/actions/reference/workflows-and-actions/variables> | <https://docs.github.com/en/actions/reference/workflows-and-actions/variables> | 2026-12-22 |
 | Microsoft, Task Scheduler settings and schema (ExecutionTimeLimit, StartWhenAvailable, RestartOnFailure, LogonTrigger, LogonType, Enabled) | <https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/TaskSchd/tasksettings-executiontimelimit.md>, and the other `TaskSchd/` pages | <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-start-page> | 2026-12-21 |
-| Microsoft, `New-ScheduledTaskSettingsSet` and `New-ScheduledTaskTrigger` | None found: the repository answered 404, so HTML | <https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/new-scheduledtasksettingsset> | 2026-12-21 |
+| Microsoft, `New-ScheduledTaskSettingsSet` and `New-ScheduledTaskTrigger` | None found: HTML only | <https://learn.microsoft.com/en-us/powershell/module/scheduledtasks/new-scheduledtasksettingsset> | 2026-12-21 |
 | Syncthing, starting Syncthing automatically | <https://raw.githubusercontent.com/syncthing/docs/main/users/autostart.rst> | <https://docs.syncthing.net/users/autostart.html> | 2026-12-21 |
 | Homebrew, `brew services` and the formula cookbook | <https://raw.githubusercontent.com/Homebrew/brew/main/docs/Manpage.md>, and `Formula-Cookbook.md` beside it | <https://docs.brew.sh/Manpage> | 2026-12-21 |
 | pm2 and kardianos/service (native services from one definition) | <https://raw.githubusercontent.com/Unitech/pm2/master/README.md>, https://raw.githubusercontent.com/kardianos/service/master/README.md | <https://github.com/kardianos/service> | 2026-12-21 |
@@ -396,7 +403,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 | Renovate, Dependency Dashboard | <https://raw.githubusercontent.com/renovatebot/renovate/main/docs/usage/key-concepts/dashboard.md> | <https://docs.renovatebot.com/key-concepts/dashboard/> | 2026-12-22 |
 | Python, release cycle as JSON | <https://peps.python.org/api/release-cycle.json> | <https://devguide.python.org/versions/> | 2026-12-22 |
 | npm registry API (`dist-tags` and `time`) | <https://raw.githubusercontent.com/npm/registry/main/docs/REGISTRY-API.md> | <https://github.com/npm/registry> | 2026-12-22 |
-| Fedora package API (mdapi), which returned a build still in testing | Not looked for: the JSON was read | <https://mdapi.fedoraproject.org/> | 2026-12-22 |
+| Fedora package API (mdapi), which can list a build still in testing | Not looked for: the JSON was read | <https://mdapi.fedoraproject.org/> | 2026-12-22 |
 | Claude Code, model configuration (what each alias gives) | <https://code.claude.com/docs/en/model-config.md> | <https://code.claude.com/docs/en/model-config> | 2026-12-22 |
 | Anthropic, model deprecations | <https://platform.claude.com/docs/en/about-claude/model-deprecations.md> | <https://platform.claude.com/docs/en/about-claude/model-deprecations> | 2026-12-22 |
 | Trivy action, inputs | <https://raw.githubusercontent.com/aquasecurity/trivy-action/master/README.md> | <https://github.com/aquasecurity/trivy-action> | 2026-12-22 |
@@ -409,7 +416,6 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 | pytest, link check workflow | <https://raw.githubusercontent.com/pytest-dev/pytest/main/.github/workflows/doc-check-links.yml> | <https://github.com/pytest-dev/pytest/blob/main/.github/workflows/doc-check-links.yml> | 2026-12-22 |
 | urllib3, Scorecard workflow | <https://raw.githubusercontent.com/urllib3/urllib3/main/.github/workflows/scorecards.yml> | <https://github.com/urllib3/urllib3/blob/main/.github/workflows/scorecards.yml> | 2026-12-22 |
 | pipx, tests workflow (daily run) | <https://raw.githubusercontent.com/pypa/pipx/main/.github/workflows/tests.yml> | <https://github.com/pypa/pipx/blob/main/.github/workflows/tests.yml> | 2026-12-22 |
-
 
 <a id="reference-lists"></a>
 
@@ -433,7 +439,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 
 ## 💌 Cover letters
 
-Read for the table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from).
+Some of the sources for the letter's shape. The table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from) links the others.
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -449,9 +455,7 @@ Read for the table in [Where the letter's shape comes from](../how-it-works.md#w
 
 | Source | Where it was looked for |
 |---|---|
-| Teal, job tracker | Every page answered 403 or 404, so nothing in these pages rests on it |
-| National Careers Service, cover letters | Its page answers 404 to a script, so it is not cited |
-| Material Design 3 (m3.material.io) | Renders only in JavaScript, and `llms.txt` answered 404. Android's pages stand in |
+| Material Design 3 (m3.material.io) | Renders only in JavaScript. Android's pages stand in |
 | Microsoft, which app data belongs in `%APPDATA%` and which in `%LOCALAPPDATA%` for an unpackaged program | Microsoft Learn and the MicrosoftDocs repositories: only the packaged-app page was found. The folders in `files.app_dir` rest on the known-folder descriptions |
 | Apple, notifications from `osascript` and any permission they need | Apple's scripting guide mentions only scripts and Script Editor |
 | Microsoft, Edge's `--print-to-pdf` and `--no-pdf-header-footer` | Microsoft Learn, MicrosoftDocs/edge-developer and Edge-Enterprise: no page documents them |

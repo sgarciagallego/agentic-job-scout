@@ -37,7 +37,7 @@ outside_field = ["native mobile", "backend services", "data engineering", "DevOp
 # Interests outside work you'd happily talk about, such as 'climbing'.
 # personal_interests = []
 
-# Your right to work, as your CV and letters should state it; empty to leave it out.
+# Your right to work, as your CV should state it, without nationality; empty to leave it out.
 # right_to_work = ""
 
 
@@ -60,7 +60,7 @@ employment = "permanent full-time only, no contract, freelance, part-time or fix
 # Places that count as reachable; empty means worked out from your country.
 # locations_ok = []
 
-# Places that rule a listing out; empty means worked out from your country.
+# Places that rule an advert out; empty means worked out from your country.
 # locations_blocked = []
 
 
@@ -216,10 +216,9 @@ advert_must_mention = ["react", "reactjs", "next.js"]
 # Adverts mentioning more of these are reviewed first.
 boost_keywords = [
   "next.js",
-  "headless or storyblok or prismic or contentful or datocms or cms",
+  "headless or cms",
   "accessib* or wcag",
   "design system* or design tokens or component librar*",
-  "storybook",
   "seo or core web vitals or lighthouse or structured data or redirect*",
   "typescript",
   "tailwind*",
@@ -278,13 +277,13 @@ never = [
 
 # Your proven strengths: High fit means the job's core is these.
 strengths = [
-  "React and Next.js (App Router) with TypeScript",
-  "headless CMS builds (Storyblok, Prismic, DatoCMS)",
-  "accessibility (WCAG 2.2 AA, axe-core)",
-  "design systems and tokens (Figma variables)",
-  "Storybook",
-  "technical SEO and performance (redirects, structured data, static generation, Lighthouse)",
-  "written developer content and open source",
+  "React and TypeScript for product teams",
+  "server-rendered websites in Next.js",
+  "design systems and their documentation",
+  "accessible components (WCAG 2.2 AA, axe, screen readers)",
+  "signup and onboarding flows",
+  "page performance, measured in Lighthouse",
+  "component tests in Jest and React Testing Library",
 ]
 
 # Tools close to your stack: requiring one is a soft gap, not a hard one.
@@ -414,7 +413,6 @@ doc_bans = [
 # Claims a CV or letter must never make.
 claim_rules = [
   { pattern = '\bSQL\b|PostgreSQL|Postgres', message = "claims SQL or Postgres", skip_if_gap = true },
-  { pattern = '\bAstro\b', message = "mentions Astro: say it was brief and not commercial", level = "warn", skip_if_gap = true },
   { pattern = "—", message = "contains an em dash" },
 ]
 
@@ -433,7 +431,7 @@ manual_check = []
 
 # ---- Housekeeping ----
 
-# Days to keep each run's raw listings.
+# Days to keep each run's raw adverts.
 keep_run_files_days = 7
 
 # Exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }.

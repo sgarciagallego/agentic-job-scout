@@ -3,6 +3,7 @@ the public addresses it may connect to and how much it reads."""
 
 from __future__ import annotations
 
+import email.utils
 import io
 import ipaddress
 import json
@@ -12,11 +13,12 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-import urllib.robotparser
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common
+from rolecrawl import common, robots
 
 
 def answer(body: str = "ok", status: int = 200) -> Any:
@@ -70,6 +72,84 @@ class Robots(unittest.TestCase):
             self.assertEqual(common.get("https://remotive.com/api/remote-jobs?category=x"), "page")
             self.assertIsNone(common.get("https://remotive.com/api/other"))
 
+    def test_the_himalayas_api_is_read_and_its_pages_follow_robots_txt(self) -> None:
+        with self.robots("User-Agent: *\nAllow: /\nDisallow: /jobs*&page=\n"):
+            self.assertEqual(common.get("https://himalayas.app/jobs/api/search?q=dev&country=GB&page=1"), "page")
+            self.assertIsNone(common.get("https://himalayas.app/jobs?q=dev&page=1"))
+
+    def test_robots_txt_is_read_to_500_kib_and_a_rule_cut_in_half_is_dropped(self) -> None:
+        start = "User-agent: *\n" + "#" * 511_900 + "\nDisallow: /last\n"
+        cut = "Disallow: /".rjust(512_000 - len(start), "#")  # the limit falls just after the slash
+        cut = "\n" + cut[1:].replace("#Disallow", "\nDisallow")
+        with self.robots(start + cut + "only/this\n"):
+            self.assertIsNone(common.get("https://long.example/last"))
+            self.assertEqual(common.get("https://long.example/jobs"), "page")
+
+    def test_a_last_rule_that_ends_at_500_kib_is_kept_with_no_line_end(self) -> None:
+        for size in (512_000, 511_999):
+            text = "User-agent: *\n#".ljust(size - 16, "#") + "\nDisallow: /last"
+            self.assertEqual(len(text), size)
+            with self.subTest(size), self.robots(text):
+                self.assertIsNone(common.get(f"https://exact{size}.example/last"))
+
+    def test_an_api_the_shipped_file_names_is_read_with_an_older_copy_of_your_own(self) -> None:
+        mine = [{"host": "own.example", "path": "/api", "terms": "https://own.example/terms"}]
+        with (
+            mock.patch.dict(common._HOSTS, {"documented_apis": mine}),
+            self.robots("User-agent: *\nDisallow: /\n"),
+        ):
+            self.assertEqual(common.get("https://himalayas.app/jobs/api/search?q=dev&page=1"), "page")
+            self.assertEqual(common.get("https://own.example/api/1"), "page")
+
+    def test_a_link_too_long_to_check_is_refused_for_that_and_not_for_robots_txt(self) -> None:
+        tracking = "?utm=" + "x" * 2_000
+        with self.robots("User-agent: *\nDisallow: /private\n"):
+            self.assertEqual(common.fetch(f"https://rules.example/jobs{tracking}").refused, common.Refusal.TOO_LONG)
+            self.assertEqual(common.fetch("https://rules.example/jobs").body, "page")
+            self.assertEqual(common.fetch("https://rules.example/private").refused, common.Refusal.ROBOTS)
+        with self.robots(status=404):
+            self.assertEqual(common.fetch(f"https://norules.example/jobs{tracking}").body, "page")
+        with self.robots(status=503):
+            self.assertEqual(common.fetch(f"https://down.example/jobs{tracking}").refused, common.Refusal.ROBOTS)
+
+    def test_a_server_error_on_robots_txt_is_not_kept_for_the_next_run(self) -> None:
+        with self.robots(status=503):
+            self.assertIsNone(common.get("https://down.example/jobs"))
+        self.assertNotIn("https://down.example", common.load_state("robots.json", {}))
+        saved = {"https://down.example": {"text": "", "status": 503, "fetched": time.time()}}  # as an older version did
+        common.update_state("robots.json", lambda now: now | saved, {})
+        common._robots.clear()  # the next run
+        with self.robots():
+            self.assertEqual(common.get("https://down.example/jobs"), "page")
+
+    def test_a_process_that_runs_for_weeks_reads_robots_txt_again_after_a_day(self) -> None:
+        now = time.time()
+        with self.robots("User-agent: *\nAllow: /\n"):
+            self.assertTrue(common.allowed("https://weeks.example/jobs"))
+        with self.robots("User-agent: *\nDisallow: /\n"), mock.patch("time.time") as clock:
+            clock.return_value = now + 23 * 3600
+            self.assertTrue(common.allowed("https://weeks.example/jobs"))
+            clock.return_value = now + 25 * 3600
+            self.assertFalse(common.allowed("https://weeks.example/jobs"))
+
+    def test_a_robots_txt_read_from_the_file_ages_from_when_it_was_fetched(self) -> None:
+        now = time.time()
+        saved = {"https://file.example": {"text": "", "status": 404, "fetched": now - 20 * 3600}}
+        common.update_state("robots.json", lambda kept: kept | saved, {})
+        with self.robots("User-agent: *\nDisallow: /\n"), mock.patch("time.time") as clock:
+            clock.return_value = now
+            self.assertTrue(common.allowed("https://file.example/jobs"))
+            clock.return_value = now + 5 * 3600
+            self.assertFalse(common.allowed("https://file.example/jobs"))
+
+    def test_a_site_out_of_reach_is_left_for_the_run_and_asked_again_at_the_watchers_next_add(self) -> None:
+        with self.robots(status=503):
+            self.assertFalse(common.allowed("https://back.example/jobs"))
+        with self.robots():
+            self.assertFalse(common.allowed("https://back.example/jobs"))
+            common.forget_closed_sites()
+            self.assertTrue(common.allowed("https://back.example/jobs"))
+
     def test_your_own_addresses_skip_robots_and_pacing(self) -> None:
         guarded_patch = self.robots("User-agent: *\nDisallow: /\n")
         with guarded_patch as guarded, mock.patch("urllib.request.urlopen", side_effect=self.opener) as system:
@@ -84,35 +164,177 @@ class Robots(unittest.TestCase):
         self.assertGreaterEqual(slept.call_args.args[0], 0.9)
 
 
+class Clock:
+    """time.monotonic and time.sleep on a clock of their own, so a test waits for nothing."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def forget_hosts() -> None:
+    for kept in (common._robots, common._robots_until, common._next_slot, common._paused, common._left):
+        kept.clear()
+
+
 class RateLimits(unittest.TestCase):
+    """A site that answers "too many requests" gets the time it asks for from every thread, once."""
+
     def setUp(self) -> None:
-        common._robots.clear()
-        common._robots["https://busy.example"] = (None, 0.0)
-        self.addCleanup(common._robots.clear)
+        forget_hosts()
+        self.addCleanup(forget_hosts)
+        common._robots["https://busy.example"] = common._robots["https://other.example"] = (None, 0.0)
+        self.enterContext(mock.patch.object(common._log, "disabled", True))
+        self.clock = Clock()
+        self.sent: list[float] = []
 
-    def busy(self, wait: str) -> urllib.error.HTTPError:
-        return urllib.error.HTTPError("https://busy.example/x", 429, "Too Many Requests", {"Retry-After": wait}, None)  # type: ignore[arg-type]
+    def ask(self, addresses: int, wait: str | None, code: int = 429, refusals: int = 99) -> list[str | None]:
+        """What each address on the site gives when it refuses the first `refusals` requests; self.sent has the times."""
+        self.sent = []
 
-    def test_too_many_requests_waits_as_asked_once_then_tries_again(self) -> None:
-        calls = [self.busy("2"), answer("page")]
-        with mock.patch.object(common.OPENER, "open", side_effect=calls), mock.patch("time.sleep") as slept:
-            self.assertEqual(common.get("https://busy.example/x"), "page")
-        self.assertIn(mock.call(2), slept.call_args_list)
+        def opened(req: Any, **_: Any) -> Any:
+            self.sent.append(self.clock.now - 1000)
+            if len(self.sent) > refusals:
+                return answer("page")
+            asked = {} if wait is None else {"Retry-After": wait}
+            raise urllib.error.HTTPError(req.full_url, code, "x", asked, io.BytesIO())  # type: ignore[arg-type]
 
-    def test_a_retry_after_of_zero_asks_again_at_once(self) -> None:
-        calls = [self.busy("0"), answer("page")]
-        with mock.patch.object(common.OPENER, "open", side_effect=calls), mock.patch("time.sleep") as slept:
-            self.assertEqual(common.get("https://busy.example/x"), "page")
-        self.assertIn(mock.call(0), slept.call_args_list)
-
-    def test_a_long_wait_or_a_second_refusal_leaves_the_site_for_next_time(self) -> None:
-        with mock.patch.object(common.OPENER, "open", side_effect=[self.busy("600")]), mock.patch("time.sleep"):
-            self.assertIsNone(common.get("https://busy.example/x"))
         with (
-            mock.patch.object(common.OPENER, "open", side_effect=[self.busy("1"), self.busy("1")]),
-            mock.patch("time.sleep"),
+            mock.patch.object(common.OPENER, "open", side_effect=opened),
+            mock.patch("time.sleep", self.clock.sleep),
+            mock.patch("time.monotonic", lambda: self.clock.now),
         ):
+            return [common.get(f"https://busy.example/{n}") for n in range(addresses)]
+
+    def test_one_refusal_is_waited_out_and_the_site_is_read_on(self) -> None:
+        self.assertEqual(self.ask(3, "2", refusals=1), ["page"] * 3)
+        self.assertEqual(self.sent, [0, 2, 2.25, 2.5])
+
+    def test_after_a_second_refusal_nothing_more_is_asked(self) -> None:
+        self.assertEqual(self.ask(4, "2"), [None] * 4)
+        self.assertEqual(self.sent, [0, 2])
+
+    def test_a_second_refusal_later_in_the_run_counts_too(self) -> None:
+        self.ask(1, "2", refusals=1)
+        self.assertEqual(self.ask(3, "2"), [None] * 3)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_a_wait_over_a_minute_or_no_time_at_all_leaves_the_site_at_once(self) -> None:
+        for wait in ("61", None, "soon", "²", "Wed, 99 Dec 2026 00:00:00 GMT"):
+            with self.subTest(wait):
+                common._left.clear()
+                self.assertEqual(self.ask(4, wait), [None] * 4)
+                self.assertEqual(len(self.sent), 1)
+
+    def test_a_date_is_waited_for(self) -> None:
+        ahead = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=30), usegmt=True)
+        self.assertEqual(self.ask(2, ahead, refusals=1), ["page"] * 2)
+        self.assertTrue(28 <= self.sent[1] <= 30, self.sent)
+
+    def test_a_date_gone_by_and_a_zero_ask_again_at_the_usual_pace(self) -> None:
+        for wait in ("0", "Wed, 21 Oct 2015 07:28:00 GMT"):
+            with self.subTest(wait):
+                common._paused.clear()
+                self.assertEqual(self.ask(1, wait, refusals=1), ["page"])
+                self.assertLessEqual(self.sent[1] - self.sent[0], 0.25)
+
+    def test_unavailable_is_waited_out_when_it_names_a_time_and_is_one_failed_request_when_not(self) -> None:
+        self.assertEqual(self.ask(1, "5", code=503, refusals=1), ["page"])
+        common._paused.clear()
+        self.assertEqual(self.ask(3, None, code=503, refusals=1), [None, "page", "page"])
+        self.assertEqual(self.ask(2, None, code=500, refusals=1), [None, "page"])
+
+    def ask_robots(self, answers: list[tuple[int, str | None]]) -> str | None:
+        """What a page gives when the site's robots.txt answers these statuses and waits; self.sent has the times."""
+        common.update_state("robots.json", lambda _: {}, {})
+        waiting = iter(answers)
+        self.sent = []
+
+        def opened(req: Any, **_: Any) -> Any:
+            if not req.full_url.endswith("/robots.txt"):
+                return answer("page")
+            self.sent.append(self.clock.now - 1000)
+            status, wait = next(waiting)
+            if status == 200:
+                return answer("User-agent: *\nDisallow: /private\n")
+            asked = {} if wait is None else {"Retry-After": wait}
+            raise urllib.error.HTTPError(req.full_url, status, "x", asked, io.BytesIO())  # type: ignore[arg-type]
+
+        with (
+            mock.patch.object(common.OPENER, "open", side_effect=opened),
+            mock.patch("time.sleep", self.clock.sleep),
+            mock.patch("time.monotonic", lambda: self.clock.now),
+            mock.patch("time.time", lambda: self.clock.now),
+        ):
+            found = common.get("https://limited.example/jobs")
+            self.assertIsNone(common.get("https://limited.example/private"))
+            return found
+
+    def test_robots_txt_refused_once_is_asked_again_after_the_wait(self) -> None:
+        self.assertEqual(self.ask_robots([(429, "5"), (200, None)]), "page")
+        self.assertEqual(self.sent, [0, 5])
+
+    def test_robots_txt_refused_twice_or_with_no_time_puts_the_site_out_of_reach_for_the_run(self) -> None:
+        refusals: list[list[tuple[int, str | None]]] = [[(429, "5"), (429, "5")], [(429, None)], [(429, "600")]]
+        for answers in refusals:
+            with self.subTest(answers):
+                forget_hosts()
+                self.clock.now = 1000.0
+                self.assertIsNone(self.ask_robots(answers))
+                self.assertEqual(len(self.sent), len(answers))
+                self.assertNotIn("https://limited.example", common.load_state("robots.json", {}))
+
+    def test_another_site_is_not_held_up(self) -> None:
+        self.ask(1, "600")
+        with mock.patch.object(common.OPENER, "open", return_value=answer("page")):
+            self.assertEqual(common.get("https://other.example/x"), "page")
+
+    def test_a_site_a_redirect_leads_to_is_the_one_left_alone(self) -> None:
+        elsewhere = urllib.error.HTTPError("https://other.example/x", 429, "x", {}, io.BytesIO())  # type: ignore[arg-type]
+        with mock.patch.object(common.OPENER, "open", side_effect=elsewhere):
             self.assertIsNone(common.get("https://busy.example/x"))
+        self.assertEqual(list(common._left), ["other.example"])
+
+    def test_the_watcher_asks_a_site_again_an_hour_later(self) -> None:
+        self.ask(1, "600")
+        for minutes, asked in ((59, 0), (1, 1)):
+            self.clock.now += minutes * 60
+            with mock.patch("time.monotonic", lambda: self.clock.now):
+                common.forget_closed_sites()
+            self.assertEqual(self.ask(1, "2", refusals=0), ["page"] if asked else [None])
+
+    def test_your_own_address_is_asked_once_more_and_never_left(self) -> None:
+        busy = urllib.error.HTTPError("https://busy.example/x", 429, "x", {"Retry-After": "2"}, io.BytesIO())  # type: ignore[arg-type]
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=[busy, answer("sent"), busy, busy]),
+            mock.patch("time.sleep") as slept,
+        ):
+            self.assertEqual(common.get("https://busy.example/x", polite=False), "sent")
+            self.assertIsNone(common.get("https://busy.example/x", polite=False))
+        self.assertEqual(slept.call_args_list, [mock.call(2), mock.call(2)])
+        self.assertEqual(common._left, {})
+
+    def test_every_thread_waits_for_the_first_ones_refusal(self) -> None:
+        sent: list[float] = []
+        started = time.monotonic()
+
+        def opened(req: Any, **_: Any) -> Any:
+            sent.append(time.monotonic() - started)
+            if len(sent) == 1:
+                raise urllib.error.HTTPError(req.full_url, 429, "x", {"Retry-After": "1"}, io.BytesIO())  # type: ignore[arg-type]
+            return answer("page")
+
+        with (
+            mock.patch.object(common.OPENER, "open", side_effect=opened),
+            mock.patch.dict(common._HOSTS, {"default_gap": 0.1}),
+            ThreadPoolExecutor(4) as pool,
+        ):
+            found = list(pool.map(common.get, [f"https://busy.example/{n}" for n in range(4)]))
+        self.assertEqual(found, ["page"] * 4)
+        self.assertEqual(len(sent), 5)
+        self.assertGreaterEqual(min(sent[1:]), 1)
 
 
 class Feeds(unittest.TestCase):
@@ -126,8 +348,23 @@ class Feeds(unittest.TestCase):
         ):
             self.assertTrue(collect.feeds_due())
             self.assertFalse(collect.feeds_due())
+            saved["feeds.json"] = {"read": time.time() - 5 * 3600}
+            self.assertFalse(collect.feeds_due())
             saved["feeds.json"] = {"read": time.time() - 7 * 3600}
             self.assertTrue(collect.feeds_due())
+
+    def test_a_record_that_also_lists_other_readings_does_no_harm(self) -> None:
+        from rolecrawl import collect
+
+        now = time.time()
+        saved: dict[str, Any] = {"feeds.json": {"read": now - 7 * 3600, "reads": [now - n for n in range(9)]}}
+        with (
+            mock.patch.object(collect, "load_state", side_effect=saved.get),
+            mock.patch.object(collect, "save_state", side_effect=saved.__setitem__),
+        ):
+            self.assertTrue(collect.feeds_due())
+            self.assertFalse(collect.feeds_due())
+        self.assertEqual(list(saved["feeds.json"]), ["read"])
 
 
 SMALL_LIMIT = 16 * 1024  # MAX_BODY in these tests, so none of them holds more than a few hundred kilobytes
@@ -549,16 +786,16 @@ class WhyAFetchFailed(unittest.TestCase):
 
     def test_a_redirect_is_held_to_the_robots_txt_and_the_pace_of_where_it_leads(self) -> None:
         names = {"jobs.example": [PUBLIC], "www.apply.example": [PUBLIC]}
-        for robots, refused in (("Disallow: /private", common.Refusal.NONE), ("Disallow: /", common.Refusal.ROBOTS)):
+        for rule, refused in (("Disallow: /private", common.Refusal.NONE), ("Disallow: /", common.Refusal.ROBOTS)):
             common._robots.pop("http://www.apply.example", None)
             common._next_slot.clear()
             pages = {
                 "jobs.example/": page("", 302, Location="http://www.apply.example/1"),
-                "www.apply.example/robots.txt": page(f"User-agent: *\n{robots}\n"),
+                "www.apply.example/robots.txt": page(f"User-agent: *\n{rule}\n"),
                 "www.apply.example/1": page("advert"),
             }
             with (
-                self.subTest(robots),
+                self.subTest(rule),
                 FakeNet(names, pages) as net,
                 mock.patch.object(common, "load_state", return_value={}),
             ):
@@ -569,8 +806,7 @@ class WhyAFetchFailed(unittest.TestCase):
                 self.assertEqual("www.apply.example" in common._next_slot, not refused)
 
     def test_a_redirect_on_the_same_site_to_a_path_it_disallows_is_refused(self) -> None:
-        rules = urllib.robotparser.RobotFileParser()
-        rules.parse(["User-agent: *", "Disallow: /apply"])
+        rules = robots.Robots("User-agent: *\nDisallow: /apply", "rolecrawl")
         common._robots["http://jobs.example"] = (rules, 0.0)
         with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("", 302, Location="/apply/1")}) as net:
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.ROBOTS)
@@ -586,8 +822,7 @@ class WhyAFetchFailed(unittest.TestCase):
         self.assertEqual(net.connected, [PUBLIC])
 
     def test_a_redirected_robots_txt_and_a_documented_api_are_followed_without_asking(self) -> None:
-        rules = urllib.robotparser.RobotFileParser()
-        rules.parse(["User-agent: *", "Disallow: /"])
+        rules = robots.Robots("User-agent: *\nDisallow: /", "rolecrawl")
         common._robots["http://www.example"] = (rules, 0.0)
         names = {"new.example": [PUBLIC], "www.example": [PUBLIC], "api.example": [PUBLIC]}
         pages = {
@@ -611,8 +846,7 @@ class WhyAFetchFailed(unittest.TestCase):
             self.assertEqual(common.get("http://api.example/api"), "list")
 
     def test_robots_txt_saying_no_is_its_own_reason(self) -> None:
-        rules = urllib.robotparser.RobotFileParser()
-        rules.parse(["User-agent: *", "Disallow: /"])
+        rules = robots.Robots("User-agent: *\nDisallow: /", "rolecrawl")
         common._robots["http://jobs.example"] = (rules, 0.0)
         with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page()}) as net:
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.ROBOTS)

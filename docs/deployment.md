@@ -83,6 +83,19 @@ sudo chown -R <user ID>:<group ID> config profile data documents
 
 Files you edit from every device, such as `Evidence.md` and your writing guides, can live in the vault instead of `profile/`. Point `evidence_file` and `writing_guides` at their `/vault/...` paths, and the server always reads the current version.
 
+**What the container may do.** `compose.yaml` starts the `rolecrawl` service with no Linux capabilities, and no program in it can gain more rights than it started with. The browser that makes the PDFs has no sandbox of its own there, so the container is what holds it. If you copied `compose.yaml` before they were in it, add its `init`, `cap_drop`, `security_opt` and `pids_limit` lines to yours. Then run `docker compose up -d`. Never add `pids_limit` without `init`: each PDF would leave processes behind until no more could start.
+
+`pids_limit` stops a program that starts others without end. It counts threads too, and 2048 leaves about twice the room the default settings need:
+
+| At the same time | Processes and threads |
+|---|---|
+| Three PDFs, one for each of the three `draft_workers` | 500, measured on 16 processor cores |
+| Four Claude Code processes: three for the daily run's reviews or research, one for an advert you add | 180, allowing 45 each |
+| The watcher and the daily run, with the job boards read in parallel | About 30 |
+| A draft you start by hand | 170 |
+
+That is about 900. A browser starts about one more thread for each extra core, which adds about 200 with 64 cores. If you set `draft_workers` above 6, raise `pids_limit` by 250 for each one more.
+
 <a id="settings-on-a-server"></a>
 
 ## 🔧 Settings on a server
@@ -118,6 +131,10 @@ Claude can be out of reach: a token that has expired, a usage limit, a spent bud
 
 On a subscription, rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
 
+<a id="licences-in-the-image"></a>
+
+**Licences in the image.** rolecrawl's own code is under the [MIT licence](../LICENCE), and its data lists keep the licences given in the [README](../README.md#data-sources-and-terms). Python, the Python packages, Chromium, Node.js, git, Poppler and the other Debian packages each keep their own. The image whose tag ends in `-claude-code` also holds Claude Code, unmodified. Claude Code is Anthropic's, not part of rolecrawl and not under the MIT licence: "© Anthropic PBC. All rights reserved." Your use of it is under [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance). rolecrawl is not made or endorsed by Anthropic.
+
 Keep the token in `.env`, as the table says. On the subscription, rolecrawl never passes an `ANTHROPIC_API_KEY` left in `.env` to Claude Code. If `.env` also sets `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, rolecrawl leaves those out too. Claude Code then stops going through that gateway, so remove the key if it should use it. If Claude is signed out, that stop also says a key is set. So does `./rolecrawl init`, if you run it in the container. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
 
 <a id="moving-from-your-own-computer"></a>
@@ -128,7 +145,7 @@ Do these in order, so no advert is reviewed twice and two machines never write t
 
 1. On your computer, stop the schedule and the watcher: `./rolecrawl schedule --off`.
 2. Follow the [quick start](#quick-start) on the server as far as building the image. Instead of running the setup, copy your `config.toml` to `config/rolecrawl/`. Change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
-3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen.
+3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen. On Windows they are elsewhere: see [Where your files live](reference.md#where-your-files-live).
 4. If you kept drafts in `documents_dir`, copy each role's folder to wherever drafts will live on the server ([Documents](#documents)).
 5. Start the container with `docker compose up -d`. After the next time in `run_times`, `Status.md`, beside the tracker, shows that run.
 
@@ -146,7 +163,7 @@ rolecrawl needs the vault as a folder of Markdown files on the server. How it ge
 | Obsidian Sync | Obsidian's headless client keeps a folder in step ([Obsidian Sync headless help](https://obsidian.md/help/sync/headless)) |
 | Self-hosted LiveSync | The notes are in CouchDB as chunks, not files, so something must mirror them to a folder. See below |
 
-For Self-hosted LiveSync, [Syncing a LiveSync vault to a server](vault-sync.md) has the steps. It also has the checks to make against a copy of your database before a second writer goes near the real one.
+For Self-hosted LiveSync, [Syncing your vault](vault-sync.md) has the steps. It also has the checks to make against a copy of your database before a second writer goes near the real one.
 
 <a id="documents"></a>
 
@@ -214,7 +231,7 @@ What a month costs depends on the model, how many adverts pass the rules and how
 
 Anthropic's prices are on [its pricing page](https://platform.claude.com/docs/en/about-claude/pricing). rolecrawl counts with its own copy of them, in `data/models.toml`, which says when it was read.
 
-If your Claude plan includes monthly API credit, claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
+If your Claude plan includes [monthly API credit](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers), claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
 
 <a id="alerts"></a>
 

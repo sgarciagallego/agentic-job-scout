@@ -243,6 +243,25 @@ class MissingTools(unittest.TestCase):
         self.assertIsInstance(stop.exception.code, str)
         self.assertIn("Node.js", str(stop.exception.code))
 
+    def test_a_prose_check_that_never_ends_is_stopped_with_a_message(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        from rolecrawl import check_docs
+
+        def hangs(cmd: list[str], **kwargs: object) -> None:
+            self.assertEqual(kwargs.get("timeout"), 60)
+            raise subprocess.TimeoutExpired(cmd, 60)
+
+        with (
+            mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
+            mock.patch("shutil.which", return_value="/opt/node"),
+            mock.patch("subprocess.run", side_effect=hangs),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            check_docs.prose_check(["Dear Acme,"])
+        self.assertIn("no answer in 60 seconds", str(stop.exception.code))
+
     def test_the_prose_check_finds_the_node_nvm_installed_as_a_scheduled_run_does(self) -> None:
         from unittest import mock
 
@@ -646,6 +665,23 @@ class TextFromTheHtml(unittest.TestCase):
         for missed in ("a style hides", "(in the HTML)", "secrets_file", "install poppler"):
             self.assertIn(missed, warn[0])
         self.assertEqual(sum("pdftotext" in w for w in warn), 1)  # one warning, however many documents
+
+    def test_a_document_with_too_few_pages_fails_as_one_with_too_many_does(self) -> None:
+        for pages in (0, 2):
+            with self.subTest(pages):
+                bad, _ = self.check(self.LETTER, "<p>CV</p>", pdf=(pages, "Full right to work in the UK"))
+                self.assertIn(f"CV: {pages} pages, expected 1", bad)
+
+    def test_a_ban_for_the_cv_leaves_the_letter_alone(self) -> None:
+        ban = {"pattern": "Vitest", "message": "names Vitest"}
+        for where, failed in (
+            ({"in": "CV"}, ["CV"]),
+            ({"in": "Cover letter"}, ["Cover letter"]),
+            ({}, ["CV", "Cover letter"]),
+        ):
+            with self.subTest(where):
+                bad, _ = self.check(self.LETTER, "<p>CV</p>", pdf=(1, "Tested with Vitest."), bans=[ban | where])
+                self.assertEqual([b.partition(":")[0] for b in bad if "names Vitest" in b], failed)
 
     def test_text_a_style_hides_fails_marked_as_read_from_the_html(self) -> None:
         bad, _ = self.check(self.LETTER, "<p>Full right to work in the UK.</p>")

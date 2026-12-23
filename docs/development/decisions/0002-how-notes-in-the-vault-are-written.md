@@ -32,8 +32,8 @@ The rules are in the [vault writes checklist](../checklists/vault-writes.md).
 
 We rejected:
 
-- **A temporary file and a rename for notes.** Lost updates had happened, and no torn read had been seen. The rename also brings unknowns of its own. Obsidian does not say what it does with an open note that is replaced. A sync tool may copy the temporary file to every device. The note's creation time, extended attributes or symbolic link can change. If a torn read is ever seen, a later note can look at this again with that evidence. The temporary file must then sit beside the note, because `os.replace` may fail across file systems.
-- **A lock.** Neither Obsidian nor a sync tool takes one or respects one.
+- **A temporary file and a rename for notes.** A lost update is the likelier fault: a slow step holds old text for minutes. A torn read needs a read during one short write. The rename also brings unknowns of its own. Obsidian does not say what it does with an open note that is replaced. A sync tool may copy the temporary file to every device. The note's creation time, extended attributes or symbolic link can change. If a torn read is ever seen, a later note can look at this again with that evidence. The temporary file must then sit beside the note, because `os.replace` may fail across file systems.
+- **A lock against Obsidian or a sync tool.** Neither takes one or respects one. rolecrawl's own processes do share one while they read and write a note (`common.note_lock`).
 
 ## 📈 Consequences
 

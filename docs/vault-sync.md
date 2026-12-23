@@ -1,9 +1,13 @@
 <!-- Diátaxis: how-to -->
-# Syncing a LiveSync vault to a server
+# Syncing your vault
 
-For running rolecrawl on a server, see [Running on a server](deployment.md). This page is for one case: your vault syncs with the Obsidian plugin Self-hosted LiveSync. That plugin keeps your notes in a CouchDB database. So on the server your vault is a set of database documents, not the Markdown files rolecrawl reads and writes.
+For running rolecrawl on a server, see [Running on a server](deployment.md). Most of this page is for one case: your vault syncs with the Obsidian plugin Self-hosted LiveSync. That plugin keeps your notes in a CouchDB database. So on the server your vault is a set of database documents, not the Markdown files rolecrawl reads and writes.
 
-Other sync tools keep plain files, and need nothing from this page. With [Syncthing](https://raw.githubusercontent.com/syncthing/docs/main/users/syncing.rst), a card you move reaches the server a little late: by default it collects changes for 10 seconds before it sends them. A change it did not notice waits for the full scan, once an hour. A note changed on two devices at once leaves a second copy with `.sync-conflict-` in its name, which then syncs everywhere. Compare the two, keep what you need and delete the copy.
+For iCloud Drive or OneDrive, see [the last section](#a-vault-in-icloud-drive-or-onedrive). Other sync tools keep plain files, and need nothing from this page. With [Syncthing](https://raw.githubusercontent.com/syncthing/docs/main/users/syncing.rst), a card you move reaches the server a little late: by default it collects changes for 10 seconds before it sends them. A change it did not notice waits for the full scan, once an hour. A note changed on two devices at once leaves a second copy with `.sync-conflict-` in its name, which then syncs everywhere. Compare the two, keep what you need and delete the copy.
+
+<a id="self-hosted-livesync"></a>
+
+## 🔌 Self-hosted LiveSync
 
 The plugin's author publishes a command-line client built from the same code. Its `daemon` command keeps a folder and the database in step in both directions ([the client's README](https://github.com/vrtmrz/obsidian-livesync/blob/main/src/apps/cli/README.md)). Run it as its own container, sharing the vault's folder with rolecrawl:
 
@@ -13,7 +17,7 @@ The plugin's author publishes a command-line client built from the same code. It
 
 Leave the CouchDB documents themselves alone: the format is not a stable interface, and with encryption on it cannot be written by hand.
 
-**What is tested.** The steps were run with version 1.0.57 of the client (the image tag `1.0.57-cli`) and CouchDB 3.5.3, on 70 made-up notes. Encryption and path obfuscation were on. A second client stood in for Obsidian, and podman for Docker. Not tested: the plugin itself, a phone, and the client's `resolve` command. Nor were rolecrawl's own container and watcher, the copy of `data/`, or the last two steps of [the move](#move-to-your-real-database). Your setup can behave differently, so step 3 has you check each point yourself.
+**What is tested.** The steps work with version 1.0.57 of the client (the image tag `1.0.57-cli`) and CouchDB 3.5.3, with encryption and path obfuscation on. They are tested between two clients, under Podman. Not tested: the plugin itself, a phone, and the client's `resolve` command. Nor are rolecrawl's own container and watcher, the copy of `data/`, or the last two steps of [the move](#move-to-your-real-database). Your setup can behave differently, so step 3 has you check each point yourself.
 
 A second writer on your vault can damage every device at once, because deletions sync too. People have reported faults in the client that [deleted files from the database at start-up](https://github.com/vrtmrz/obsidian-livesync/issues/1143). Before pointing it at your real database:
 
@@ -29,14 +33,14 @@ A second writer on your vault can damage every device at once, because deletions
    | Check | Why |
    |---|---|
    | Your setup URI works with your encryption and path obfuscation | It shares the plugin's code, but confirm it |
-   | A note edited on your phone changes on the server, and how long it takes | This is the delay before a moved card is seen. A setup URI can leave `liveSync` off, and an edit then took from 23 to over 90 seconds. With `"liveSync": true` in the client's `.livesync/settings.json`, it took under one. `daemon --interval 20` took 13 to 20 |
+   | A note edited on your phone changes on the server, and how long it takes | This is the delay before a moved card is seen. A setup URI can leave `liveSync` off, and an edit can then take over a minute. With `"liveSync": true` in the client's `.livesync/settings.json`, it takes about a second. With `daemon --interval 20`, it takes up to about 20 seconds |
    | A new folder with several files written at once reaches Obsidian | rolecrawl creates a folder for each role. The client [can miss files written into a folder made a moment before](https://github.com/vrtmrz/obsidian-livesync/issues/1328) |
    | Files arrive with their contents, not empty | [Empty files have been reported](https://github.com/vrtmrz/obsidian-livesync/issues/835) |
    | Restarting the client several times deletes nothing | The client can take a file for deleted while it starts |
    | A note edited on two sides at once | Changes to different lines merge. Changes to the same line, such as `status:`, do not ([A note that stops syncing](#a-note-that-stops-syncing)) |
 
 4. Name one version of the image, close to your plugin's, never `latest`.
-5. Limit how often it restarts by itself. Its start-up check stops when more than ten files look missing, or more than a tenth of them in a large vault. A restart runs the check again, and it passes as soon as fewer are missing. The files still missing are then recorded as deleted, on every device. So stop the client before you restore or move the vault ([Restore notes](#restore-notes-beside-livesync)). The check does not protect a vault of ten files or fewer. Nor does it cover files deleted while the client runs: that has no limit, and 41 went at once in our test.
+5. Limit how often it restarts by itself. Its start-up check stops when more than ten files look missing, or more than a tenth of them in a large vault. A restart runs the check again, and it passes as soon as fewer are missing. The files still missing are then recorded as deleted, on every device. So stop the client before you restore or move the vault ([Restore notes](#restore-notes-beside-livesync)). The check does not protect a vault of ten files or fewer. Nor does it cover files deleted while the client runs: that has no limit.
 6. Keep the rest of your vault out of its reach, if you can. A `.livesync/ignore` file in the vault's root lists what the client leaves alone, in both directions. It has no way to say "only this folder", so list the other folders one by one, each as `Folder/` or `Folder/**`. A bare `Folder`, or `Folder/*`, does not cover the notes in its subfolders. Restart the client after changing it.
 7. When every check passes, [move to your real database](#move-to-your-real-database).
 
@@ -104,7 +108,7 @@ When the same line of a note changes on two sides at once, neither wins. Each si
 docker run --rm -v <client folder>:/data -v <vault folder>:/vault --user <user>:<group> ghcr.io/vrtmrz/livesync-cli:<version>-cli --vault /vault info "<note>"
 ```
 
-`<note>` is the note's path in the vault. A conflict shows under `conflictCandidates`, with each revision. Save a copy of both texts before you settle it. The README's way is `resolve "<note>" <revision>`, which keeps the revision you name and has not been tested here. Then start the client again.
+`<note>` is the note's path in the vault. A conflict shows under `conflictCandidates`, with each revision. Save a copy of both texts before you settle it. The README's way is `resolve "<note>" <revision>`, which keeps the revision you name and is untested. Then start the client again.
 
 ### Restore notes beside LiveSync
 
@@ -116,7 +120,7 @@ First look for the note on another device. If it is still there, only the server
 |---|---|---|
 | **Missing on the server alone** | Stop the client, and keep it stopped until every file is back. Then start it | When it starts, a file it knew and cannot find counts as deleted. Half a restored folder looks like many deletions |
 | **Deleted everywhere** | Put the notes back on a device, in its vault folder, with Obsidian open. Or put them back on the server with the client running. Never put them back on the server with the client stopped | The database has them as deleted. A file put back while the client is stopped stays on the server alone, until you `touch` it with the client running. A file that appears while it runs is saved as a new version |
-| **One note, back to an earlier version** | Restore it with the client running | The client sees the change at once and sends it. A note restored with the client stopped was kept as well, but it ended in a conflict when a device had changed the note too |
+| **One note, back to an earlier version** | Restore it with the client running | The client sees the change at once and sends it. A note restored with the client stopped is kept as well, but it ends in a conflict when a device has changed the note too |
 
 For notes deleted everywhere, put back two or three first. Open them on another device, and restore the rest only when their text is there.
 
@@ -131,7 +135,7 @@ Two more things LiveSync does:
 
 ### What rolecrawl does to stay out of the way
 
-rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never touches what you type under "My notes" in a role's `Index`. A new research of a role does replace the text of its `Company` note and the prepared sections of `Application`. What was there moves to "Earlier research" in the same note, so keep your own remarks in My notes.
+rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never touches what you type under "My notes" in a role's `Index`. Researching a role again does replace the text of its `Company` note and the prepared sections of `Application`. What was there moves to "Earlier research" in the same note, so keep your own remarks in My notes.
 
 <a id="a-vault-in-icloud-drive-or-onedrive"></a>
 

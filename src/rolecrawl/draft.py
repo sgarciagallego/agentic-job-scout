@@ -35,7 +35,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, names, render, research, roles, safe_html, ui
+from . import files, llm, names, places, render, research, roles, safe_html, ui
 from .common import Config, config, note_lock
 from .liveness import frontmatter, set_field
 from .publish import Role
@@ -439,7 +439,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     set_aside(docs, name)
     same, this = brief(cfg, folder)
     model = str(cfg.get("draft_model") or cfg["review_model"])
-    who = {"name": cfg["first_name"], "candidate": cfg["candidate"]}
+    who = {"name": cfg["first_name"], "candidate": cfg["candidate"], "language": places.language(cfg)}
     letter_rules = files.prompt("draft-letter", words=str(WORDS_A_PAGE * cfg["letter_pages"]), **who)
     cv_rules = files.prompt("draft-cv", pages=str(cfg["cv_pages"]), **who)
     openings = other_openings(cfg, folder)

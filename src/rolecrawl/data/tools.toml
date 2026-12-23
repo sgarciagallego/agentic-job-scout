@@ -7,10 +7,12 @@
 #   what 5% or more of all respondents use.
 # - O*NET, https://www.onetcenter.org/database.html: the software it marks "In Demand" for a software or
 #   data occupation (codes starting 15, computer and mathematical). This file includes information from the
-#   O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration, used under the
-#   CC BY 4.0 licence (https://creativecommons.org/licenses/by/4.0/). Names are shortened to how adverts write them.
+#   O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA), used under
+#   the CC BY 4.0 licence (https://creativecommons.org/licenses/by/4.0/). O*NET® is a trademark of USDOL/ETA. rolecrawl
+#   has modified some of this information: names are shortened to how adverts write them. USDOL/ETA has not
+#   approved, endorsed, or tested these modifications.
 # Under each group, "Survey" and "O*NET" say which source each entry came from. An entry named under neither
-# was here before this rule. It stays, because taking one out would leave a claim unchecked.
+# has no source yet. It stays, because taking one out would leave a claim unchecked.
 #
 # Left out, though a source has them:
 # - Names too general to match: "C", "R", "Make", "Spring", "Ninja".

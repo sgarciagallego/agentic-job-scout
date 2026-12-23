@@ -7,14 +7,14 @@ Usage:
   ./rolecrawl watch --once    look once, wait for the work that starts, and stop
 
 Dragging a card to another column in Obsidian rewrites the `status` property of that role's
-Index note. This reads every Index note's status every couple of seconds and acts on two of them:
+Index note. Every couple of seconds this reads the status of every Index note and of every card
+you add, and acts on three:
 
 - To add: a card you add with the plus on that column, a note directly in Roles/ with the
   advert's link in `advert`. Once it has been unchanged for 30 seconds, it moves to Adding
   and add.add_advert fetches, reviews, prices and researches the advert, one at a time. The card then
   moves to Added, with a link to the new role, or to Add failed with the reason in
   `why_failed`. It stays where it is, and leaves the board (decision 0008).
-
 - To draft: the card moves to Drafting, the CV and cover letter are drafted and checked
   (draft.py), and it moves to Ready to apply, or to Draft failed with the reason in the role's
   Application note. Several cards are drafted at once, up to `draft_workers`.
@@ -52,7 +52,17 @@ from typing import Any
 
 from . import add, draft, files, llm, names, notify, rename, restructure, roles, run, ui
 from .collect import Outcome
-from .common import LOGS, Config, Plain, StateBusyError, config, load_state, save_state, setup_logging
+from .common import (
+    LOGS,
+    Config,
+    Plain,
+    StateBusyError,
+    config,
+    forget_closed_sites,
+    load_state,
+    save_state,
+    setup_logging,
+)
 from .liveness import frontmatter
 from .publish import write_watcher_status
 from .schedule import slots
@@ -790,6 +800,7 @@ def add_card(
     is how many times in a row it met a busy lock or a stop: at BUSY_LIMIT it fails instead of going back.
     `reviewed` is called once Claude's review is paid for.
     """
+    forget_closed_sites()  # the watcher runs for weeks, and each add is a new try
     try:
         r = add.add_advert(cfg, card.advert, card.text, card.company, card.draft_when_added, reviewed=reviewed)
     except llm.UnavailableError as e:

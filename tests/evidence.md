@@ -7,7 +7,7 @@ The fictional user of tests/config.toml, Alex Example, for the golden review cas
 - Location: Leeds, United Kingdom
 - Right to work: United Kingdom, without sponsorship
 - Notice period: one month
-- Years of professional experience: 7, all in frontend web work
+- Years of professional experience: 8, all in frontend web work
 - Salary expectation: £65,000 to £75,000
 - Working pattern: full-time, remote
 - Languages: English (native)
@@ -15,7 +15,7 @@ The fictional user of tests/config.toml, Alex Example, for the golden review cas
 
 ## Summary
 
-Frontend engineer with seven years of building React web apps for product teams. Best at design systems, accessible components and the flows where people sign up and start using a product.
+Frontend engineer with eight years of building React web apps for product teams. Best at design systems, accessible components and the flows where people sign up and start using a product.
 
 ## Acme Software, Frontend Engineer, March 2021 to now
 

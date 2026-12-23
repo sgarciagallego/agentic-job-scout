@@ -68,10 +68,10 @@ location: where the work is done, in at most six words, starting with Remote, Hy
 closes: the closing date for applications as YYYY-MM-DD, only when the advert states one; otherwise empty.
 open_to_home: whether someone living in {{country}} may do this job from there. Yes when the advert or its
 location names {{country}}, a place in it, {{region_terms}}, or anywhere in the world. No when the advert limits
-the role to somewhere that leaves {{country}} out: residence, right to work, citizenship, time zone or working
-hours in another country or region, or a remote area that doesn't include {{country}} (for example "Remote (US)",
-"must be authorised to work in the EU" for someone outside the EU, "PST hours"). Not stated when nothing says
-either way, including when the only location is the word "Remote". The employer's place and any doubt listed
+the role to somewhere that leaves {{country}} out: residence, right to work, citizenship, or a remote area that
+doesn't include {{country}} (for example "Remote (US)", "must be authorised to work in the EU" for someone outside
+the EU). Working hours in another time zone are No only when the advert names neither {{country}} nor a region
+that holds it nor anywhere in the world; otherwise put them in eligibility_note. Not stated when nothing says either way, including when the only location is the word "Remote". The employer's place and any doubt listed
 above the advert are signs, not rules: a company based abroad that says nothing about where it hires is Not
 stated, not No. A role that is No is not eligible. A role that is Not stated is still eligible on location: never
 exclude it for that alone, because it is kept and marked for them to check.

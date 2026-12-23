@@ -55,21 +55,21 @@ SETTINGS: dict[str, Setting] = {
     # About you
     "applicant_name": S("text", REQUIRED, "your full name, as on your CV; CV and letter file names start with it"),
     "first_name": S("text", "", "how the prompts address you; empty means the first word of applicant_name"),
-    "candidate": S("text", REQUIRED, "you in a few words, for Claude, such as 'a frontend engineer in Leeds'"),
-    "field": S("text", "software engineering", "the kind of work you do, such as 'frontend web development'"),
+    "candidate": S("text", REQUIRED, "you in a few words, for Claude, such as 'a data engineer in Lyon'"),
+    "field": S("text", "software engineering", "the kind of work you do, such as 'mobile development'"),
     "outside_field": S("list", [], "disciplines outside your field: a must-have in one of these is a hard gap"),
     # About you, in your own words: what makes a letter sound like you rather than anyone
     "elevator_pitch": S(
         "text", "", "who you are in two or three sentences, as you'd say it; also a sample of your voice for letters"
     ),
-    "personal_values": S("list", [], "what matters to you in work, such as 'accessibility' or 'mentoring'"),
+    "personal_values": S("list", [], "what matters to you in work, such as 'mentoring' or 'open source'"),
     "personal_interests": S("list", [], "interests outside work you'd happily talk about, such as 'climbing'"),
     "right_to_work": S(
         "text", "", "your right to work, as your CV should state it, without nationality; empty to leave it out"
     ),
     # Where you live and what you'll take
     "country": S("choice", "United Kingdom", "the country you live in", tuple(places.COUNTRIES)),
-    "home": S("text", "", "where you live, as a town or area, such as 'Leeds'; for hybrid and office roles"),
+    "home": S("text", "", "where you live, as a town or area, such as 'Lyon'; for hybrid and office roles"),
     "work_setup": S(
         "list",
         ["remote"],
@@ -111,13 +111,25 @@ SETTINGS: dict[str, Setting] = {
         "Mission only decides between roles that already fit. Never include a role for its mission alone.",
         "how much the company's mission and values count",
     ),
-    "claude_backend": S("choice", "claude-code", "how to reach Claude", ("claude-code", "api")),
+    "claude_backend": S(
+        "choice",
+        "claude-code",
+        'how to reach Claude: "claude-code" uses your Claude plan, "api" is billed by use and needs an API key',
+        ("claude-code", "api"),
+    ),
     "review_model": S("text", "sonnet", "the model for reviews: sonnet, opus, haiku or a full model ID"),
-    "review_effort": S("choice", "", "API only: thinking effort", ("", "low", "medium", "high", "xhigh", "max")),
+    "review_effort": S(
+        "choice",
+        "",
+        'only with claude_backend = "api": how much Claude thinks: low, medium, high, xhigh or max; empty for its default',
+        ("", "low", "medium", "high", "xhigh", "max"),
+    ),
     "max_reviews_per_run": S("number", 100, "adverts Claude reviews in one run"),
     "tracker_min_fit": S("choice", "Medium", "the lowest skills fit added to the tracker", ("High", "Medium")),
     "monthly_budget": S(
-        "number", 0, "API only: whole US dollars of Claude use a month at which every call stops; 0 for no limit"
+        "number",
+        0,
+        'only with claude_backend = "api": whole US dollars of use a month at which every call stops; 0 for no limit',
     ),
     "max_calls_per_day": S(
         "number",
@@ -128,10 +140,20 @@ SETTINGS: dict[str, Setting] = {
     "max_research_per_run": S("number", 10, "new roles that get light company research in one run"),
     "research_minutes": S("number", 12, "time allowed for that research"),
     "research_model": S("text", "", "the model for research; empty means review_model"),
-    "research_effort": S("choice", "", "API only: effort for research", ("", "low", "medium", "high", "xhigh", "max")),
+    "research_effort": S(
+        "choice",
+        "",
+        'only with claude_backend = "api": how much Claude thinks when it researches',
+        ("", "low", "medium", "high", "xhigh", "max"),
+    ),
     # Drafting
     "draft_model": S("text", "", "the model that drafts CVs and cover letters; empty means review_model"),
-    "draft_effort": S("choice", "", "API only: effort for drafting", ("", "low", "medium", "high", "xhigh", "max")),
+    "draft_effort": S(
+        "choice",
+        "",
+        'only with claude_backend = "api": how much Claude thinks when it drafts',
+        ("", "low", "medium", "high", "xhigh", "max"),
+    ),
     "writing_guides": S(
         "list",
         [],
@@ -167,15 +189,20 @@ SETTINGS: dict[str, Setting] = {
     # When it runs
     "run_days": S("days", "daily", '"daily", "weekdays", or a list of days such as ["Mon", "Thu"]'),
     "run_times": S("times", ["07:00"], 'times of day to run, 24-hour, such as ["07:00"] or ["07:00", "13:00"]'),
-    "discover_every_days": S("number", 1, "look for new companies before a run every this many days; 0 for never"),
+    "discover_every_days": S("number", 1, "days between searches for new companies; 0 for never"),
     # Checks on your CV and cover letter
     "cv_pages": S("number", 2, "pages a CV must have"),
     "letter_pages": S("number", 1, "pages a cover letter must have"),
-    "locale": S("text", "en-GB", "spelling for the cover letter prose check, such as en-GB or en-US"),
+    "locale": S(
+        "text",
+        "en-GB",
+        "the language and spelling Claude writes in, such as en-GB or en-US; a tailored CV keeps your master CV's language",
+    ),
     "prose_check": S(
         "path",
         "",
-        "the technical-storyteller plugin's prose-check.mjs; empty looks for the copy Claude Code installed",
+        "optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter; see "
+        "docs/configuration.md. Empty looks for the copy Claude Code installed",
     ),
     "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check leaves them alone"),
     "doc_bans": S("rules", [], "things a CV or letter must never contain"),
@@ -927,6 +954,8 @@ def _schema_of(key: str, s: Setting) -> dict[str, Any]:
         "money": {"type": "object", "additionalProperties": {"type": "number", "exclusiveMinimum": 0}},
     }
     out = dict(kinds[s.kind]) | {"description": sentence(s.help)}
+    if key == "office_days_max":
+        out |= {"minimum": 1, "maximum": 5}
     if s.default is not REQUIRED:
         out["default"] = s.default
     return out

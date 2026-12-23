@@ -19,7 +19,7 @@ We will keep one checklist for each risk area in `docs/development/checklists/`.
 
 We rejected two things:
 
-- **"Review" as what enforces a rule, wherever a check can do it.** In practice the reviewer was the agent that made the change. Tests, a hook and Ruff's limits do that work now.
+- **"Review" as what enforces a rule, wherever a check can do it.** An agent that reviews its own change is no second reader. Tests, a hook and Ruff's limits do that work.
 - **A persona for the reviewing agents.** OpenSSF's guide for AI code assistant instructions advises against it ([OpenSSF](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 
 ## 📈 Consequences
@@ -27,5 +27,5 @@ We rejected two things:
 - A contributor or an agent can tell what a change owes from AGENTS.md and one command. CI says the same.
 - A Show or an Ask change needs an issue first. An Ask change also needs a design note that the maintainer accepts before any code. That is slower for a small feature that happens to touch two modules.
 - Changes to the checks themselves are Ask tier, and the base branch's copy of the script judges them. So nobody can loosen a check quietly.
-- A check that fails on the project as it is stays off until the project passes it.
+- A new check is turned on only when the whole project passes it.
 - The reviewer is still an agent, so the maintainer reads every Ask change.

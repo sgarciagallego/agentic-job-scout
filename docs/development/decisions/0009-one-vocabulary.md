@@ -7,7 +7,7 @@ Accepted, 2026-12-21
 
 ## 🧩 Context
 
-The board, the command line and the docs used different words for one action. They also used one word, "board", for two things. Nobody had compared the names with those of the tools that users already know.
+The board, the command line and the docs can use different words for one action, or one word, such as "board", for two things. A user who learns one then cannot find the other.
 
 Job trackers, command-line tools, project boards and writing guides give some clear answers ([Sources](../sources.md#naming)):
 
@@ -30,7 +30,7 @@ We will give each concept one name, and the common one where the evidence gives 
 - **`names.py` holds each name once.** It writes the [Names](../../reference.md#names) section of Reference. The board's file, the help and the messages are built from it or tested against it.
 - **"The board" is the kanban,** and a "job board" is a site with adverts.
 - **`claims` becomes `check --claims`,** because `check` already does the rest of that work.
-- **The labels "Due", "Advert" and "Listing" become "Closes", "Advert link" and "Advert".**
+- **Three labels say what they show:** "Closes" is the closing date, "Advert link" the address, and "Advert" whether it is open or closed.
 
 We rejected:
 

@@ -583,16 +583,30 @@ class Prompts(unittest.TestCase):
             body = files.prompt_file(path.stem, shipped=True)[1]
             for words in (
                 "London", "Leeds", "GraphQL", "A/B testing", "design tokens", "content model", "Companies House", "ClickHouse",
+                "hikes", "a route", "conversion", "onboarding",
             ):  # fmt: skip
                 with self.subTest(path.stem, words=words):
                     self.assertNotIn(words, body)
 
+    def test_the_letter_and_the_research_leave_out_the_same_words(self) -> None:
+        banned = 'no words like "passionate", "inspired", "excited", "love" or "deeply"'
+        for prompt in ("draft-letter", "research-writing"):
+            with self.subTest(prompt):
+                body = " ".join(files.prompt_file(prompt, shipped=True)[1].split())
+                self.assertIn(banned, body)
+                self.assertIn("dashes used as punctuation", body)
+
     def test_the_drafting_prompts_fill_in(self) -> None:
         from rolecrawl import files
 
-        letter = files.prompt("draft-letter", name="Alex", candidate="a frontend engineer", words="330")
+        letter = files.prompt(
+            "draft-letter", name="Alex", candidate="a frontend engineer", words="330", language="Irish English"
+        )
         self.assertIn("At most 330 words", letter)
-        self.assertIn("exactly 2 pages", files.prompt("draft-cv", name="Alex", candidate="x", pages="2"))
+        self.assertIn("Write in Irish English", letter)
+        cv = files.prompt("draft-cv", name="Alex", candidate="x", pages="2", language="Irish English")
+        self.assertIn("exactly 2 pages", cv)
+        self.assertIn("translate nothing", cv)
         self.assertIn("Be strict.", files.prompt("draft-check"))
         for field in draft.LETTER_SCHEMA["required"]:
             self.assertIn(f"`{field}`", letter)
@@ -600,7 +614,7 @@ class Prompts(unittest.TestCase):
     def test_the_cv_and_coverage_prompts_name_every_field_their_schemas_require(self) -> None:
         from rolecrawl import files
 
-        cv = files.prompt("draft-cv", name="Alex", candidate="x", pages="2")
+        cv = files.prompt("draft-cv", name="Alex", candidate="x", pages="2", language="British English")
         for field in draft.CV_SCHEMA["required"]:
             with self.subTest(field):
                 self.assertIn(f"`{field}`", cv)

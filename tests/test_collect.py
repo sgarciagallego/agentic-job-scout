@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import unittest
 from typing import Any
@@ -12,7 +13,7 @@ from urllib.parse import urlsplit
 from rolecrawl import changes, collect, common, gate
 from rolecrawl.common import Job
 
-from .support import CFG
+from .support import CFG, own_state_folder
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -1072,6 +1073,24 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
         self.assertEqual([n for n, h in health.items() if not h["ok"]], ["arbeitnow:None"])
         self.assertEqual(health["arbeitnow:None"]["count"], 1)
 
+    def test_the_collect_command_leaves_the_feeds_for_the_runs_and_says_so(self) -> None:
+        own_state_folder(self)
+        with contextlib.ExitStack() as stack:
+            fakes = [mock.Mock(return_value=[], __name__=name) for name in collect.JOB_FEEDS]
+            for name, fake in zip(collect.JOB_FEEDS, fakes, strict=True):
+                stack.enter_context(mock.patch.object(collect, name, fake))
+            stack.enter_context(mock.patch.object(collect, "load_companies", return_value=[]))
+            stack.enter_context(mock.patch.object(collect, "setup_logging"))
+            stack.enter_context(mock.patch("sys.argv", ["collect"]))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            said = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+            for _ in range(5):
+                collect.main()
+            self.assertIn("The job feeds are not read", " ".join(said.getvalue().split()))
+            self.assertEqual([f.call_count for f in fakes], [0] * len(fakes))
+            collect.collect()  # a run
+            self.assertTrue(all(f.called for f in fakes))
+
 
 # ---------- one advert from its address (collect.advert) ----------
 
@@ -1471,6 +1490,12 @@ class OneAdvertFromItsPage(unittest.TestCase):
                 assert found.job is not None
                 self.assertEqual(found.job["url"], "https://acme.example/jobs/frontend")
 
+    def test_a_himalayas_page_keeps_the_link_given_whatever_its_markup_names(self) -> None:
+        page = ld_json({"title": "Frontend Engineer", "url": "https://jobs.ashbyhq.com/acme/1"})
+        found, _, _ = read_advert("https://himalayas.app/companies/acme/jobs/dev", {}, page)
+        assert found.job is not None
+        self.assertEqual(found.job["url"], "https://himalayas.app/companies/acme/jobs/dev")
+
     def test_a_greenhouse_board_embedded_on_an_employers_page_is_read_as_greenhouse(self) -> None:
         given = "https://acme.example/careers?gh_jid=4012345&utm_source=x"
         page = '<div id="grnhse_app"></div><script src="https://boards.greenhouse.io/embed/job_board/js?for=acme"></script>'
@@ -1505,6 +1530,7 @@ class OneAdvertFromItsPage(unittest.TestCase):
 
         cases = {
             common.Refusal.ROBOTS: collect.Outcome.ROBOTS,
+            common.Refusal.TOO_LONG: collect.Outcome.TOO_LONG,
             common.Refusal.NOT_PUBLIC: collect.Outcome.NOT_PUBLIC,
             common.Refusal.NO_ANSWER: collect.Outcome.NO_ANSWER,
             common.Refusal.NOT_WEB: collect.Outcome.BAD_ADDRESS,

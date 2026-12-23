@@ -21,7 +21,7 @@ Use this for a new or changed setting, or a change to what `./rolecrawl init` as
   Source: project rule; OpenSSF Best Practices `documentation_interface`, "The project MUST provide reference documentation that describes the external interface (both input and output)" ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)).
 - [ ] **`config.example.toml` and `config.schema.json` are rebuilt with `python3 scripts/build_reference.py`, never edited by hand.** A test compares them with `SETTINGS`, and a Claude Code hook refuses an edit to either.
   Source: project rule, AGENTS.md's Never list.
-- [ ] **A wrong value stops with a message that names the file, the setting and how to fix it.** Add the check to `settings.problems()`, and test it on the file's raw contents. Test it not on `config()`'s result, which adds derived paths.
+- [ ] **A wrong value stops with a message that names the file, the setting and how to fix it.** Add the check to `settings.problems()`, and test it on the file's raw contents. Never test it on `config()`'s result, which adds derived paths.
   Source: clig.dev, "Catch errors and rewrite them for humans" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); the second half is a project rule, AGENTS.md's Gotchas.
 
 <a id="files-the-program-writes"></a>

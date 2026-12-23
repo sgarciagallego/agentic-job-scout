@@ -5,11 +5,87 @@
 # Words in a location that mean anywhere in the world.
 anywhere = ["Worldwide", "Anywhere", "Global"]
 
+# The names of countries and states below come from Natural Earth (https://www.naturalearthdata.com),
+# read in December 2026: public domain, with a few everyday spellings and "New England" added. shared_names was
+# found by looking up every place in this file among its countries, states and towns. Its list of towns
+# leaves some out, so shared_names may hold a name it does not, such as Cambridge in Ontario.
+
+# Other names that are surely outside every country under [countries]. A remote advert is dropped when its
+# location names one of these, or a place in another of those countries, and none in yours. A place in no
+# list here is only unknown: the advert goes on to the review with a doubt.
+elsewhere = [
+  "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda", "Argentina",
+  "Armenia", "Austria", "Azerbaijan", "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus",
+  "Belgium", "Belize", "Benin", "Bhutan", "Bolivia", "Bosnia and Herzegovina", "Botswana",
+  "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi", "Cabo Verde", "Cape Verde",
+  "Cambodia", "Cameroon", "Central African Republic", "Chad", "Chile", "China", "Colombia",
+  "Comoros", "Congo", "Costa Rica", "Côte d'Ivoire", "Ivory Coast", "Croatia", "Cuba", "Cyprus",
+  "Czech Republic", "Czechia", "Denmark", "Djibouti", "Dominica", "Dominican Republic",
+  "Ecuador", "Egypt", "El Salvador", "Equatorial Guinea", "Eritrea", "Estonia", "Eswatini",
+  "Ethiopia", "Fiji", "Finland", "Gabon", "Gambia", "Ghana", "Greece", "Grenada", "Guatemala",
+  "Guinea", "Guinea-Bissau", "Guyana", "Haiti", "Honduras", "Hong Kong", "Hungary", "Iceland",
+  "Indonesia", "Iran", "Iraq", "Israel", "Italy", "Jamaica", "Japan", "Jordan", "Kazakhstan",
+  "Kenya", "Kiribati", "Kosovo", "Kuwait", "Kyrgyzstan", "Laos", "Latvia", "Lebanon", "Lesotho",
+  "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Macao", "Macau",
+  "Madagascar", "Malawi", "Malaysia", "Maldives", "Mali", "Malta", "Marshall Islands",
+  "Mauritania", "Mauritius", "Mexico", "Micronesia", "Moldova", "Monaco", "Mongolia",
+  "Montenegro", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nauru", "Nepal", "Nicaragua",
+  "Niger", "Nigeria", "North Korea", "North Macedonia", "Norway", "Oman", "Pakistan", "Palau",
+  "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Qatar",
+  "Romania", "Russia", "Rwanda", "Saint Kitts and Nevis", "Saint Lucia",
+  "Saint Vincent and the Grenadines", "Samoa", "San Marino", "São Tomé and Principe",
+  "Saudi Arabia", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Slovakia", "Slovenia",
+  "Solomon Islands", "Somalia", "South Africa", "South Korea", "South Sudan", "Sri Lanka",
+  "Sudan", "Suriname", "Syria", "Taiwan", "Tajikistan", "Tanzania", "Thailand", "Timor-Leste",
+  "Togo", "Tonga", "Trinidad and Tobago", "Tunisia", "Turkey", "Türkiye", "Turkmenistan",
+  "Tuvalu", "Uganda", "Ukraine", "United Arab Emirates", "UAE", "Uruguay", "Uzbekistan",
+  "Vanuatu", "Vatican", "Venezuela", "Vietnam", "Yemen", "Zambia", "Zimbabwe", "Africa",
+  "Middle East", "Central America", "South America",
+]
+
+# States and provinces that adverts often give in place of the country, spelt out: a code such as "OR" or
+# "IN" is also a word.
+[states]
+"United States" = [
+  "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut",
+  "Delaware", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas",
+  "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
+  "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New England", "New Hampshire", "New Jersey",
+  "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon",
+  "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas",
+  "Utah", "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming",
+]
+Canada = [
+  "Alberta", "British Columbia", "Manitoba", "New Brunswick", "Newfoundland and Labrador",
+  "Northwest Territories", "Nova Scotia", "Nunavut", "Ontario", "Prince Edward Island",
+  "Quebec", "Québec", "Saskatchewan", "Yukon",
+]
+Australia = [
+  "Australian Capital Territory", "New South Wales", "Northern Territory", "Queensland",
+  "South Australia", "Tasmania", "Victoria", "Western Australia",
+]
+
 # Words in a location that mean a whole region.
 [regions]
 Europe = ["Europe", "EMEA"]
 "North America" = ["North America", "Americas"]
 APAC = ["APAC", "Asia Pacific", "Asia-Pacific"]
+
+# Names in this file that two or more of the countries here have, such as London in Ontario. For someone who
+# lives in one of them, the name never drops an advert. For anyone else it is a place abroad.
+[shared_names]
+Bristol = ["United Kingdom", "United States"]
+Cambridge = ["United Kingdom", "Canada", "United States", "New Zealand"]
+Dublin = ["Ireland", "United States"]
+London = ["United Kingdom", "Canada", "United States"]
+Manchester = ["United Kingdom", "United States"]
+Melbourne = ["Australia", "United States"]
+Ontario = ["Canada", "United States"]
+Sydney = ["Australia", "Canada"]
+Vancouver = ["Canada", "United States"]
+Valencia = ["Spain", "United States"]
+Victoria = ["Australia", "Canada", "United States"]
+Wales = ["United Kingdom", "United States"]
 
 # The language each locale code names, as the review and research prompts ask for it. `locale` in
 # config.toml picks one. A code missing here is sent as its language with the code after it, such
@@ -24,18 +100,19 @@ en-AU = "Australian English"
 en-NZ = "New Zealand English"
 
 # symbol: how pay is written in your notes.
-# usd: rough US dollars per unit (December 2026), only used to check foreign pay against your floor;
-#   fx_to_usd in config.toml overrides them.
+# usd: rough US dollars per unit, only used to compare and convert foreign pay. They come from the European
+#   Central Bank's euro reference rates of 22 December 2026, to three figures
+#   (https://www.ecb.europa.eu/stats/eurofxref/). fx_to_usd in config.toml overrides them.
 # pattern: a regular expression for how adverts write the currency before a number.
 
 [currencies.GBP]
 symbol = "£"
-usd = 1.27
+usd = 1.28
 pattern = "£"
 
 [currencies.EUR]
 symbol = "€"
-usd = 1.08
+usd = 1.07
 pattern = "€"
 
 [currencies.USD]
@@ -45,22 +122,22 @@ pattern = '(?:US\$|(?<![A-Za-z])\$)'
 
 [currencies.CAD]
 symbol = "CA$"
-usd = 0.73
+usd = 0.697
 pattern = '(?<![A-Za-z])(?:CA|C)\$'
 
 [currencies.AUD]
 symbol = "A$"
-usd = 0.66
+usd = 0.65
 pattern = '(?<![A-Za-z])(?:AU|A)\$'
 
 [currencies.NZD]
 symbol = "NZ$"
-usd = 0.6
+usd = 0.538
 pattern = '(?<![A-Za-z])NZ\$'
 
 [currencies.CHF]
 symbol = "CHF "
-usd = 1.12
+usd = 1.16
 pattern = "CHF"
 
 [currencies.SEK]
@@ -70,27 +147,27 @@ pattern = "SEK"
 
 [currencies.NOK]
 symbol = "NOK "
-usd = 0.093
+usd = 0.101
 pattern = "NOK"
 
 [currencies.DKK]
 symbol = "DKK "
-usd = 0.145
+usd = 0.143
 pattern = "DKK"
 
 [currencies.PLN]
 symbol = "PLN "
-usd = 0.25
+usd = 0.241
 pattern = "PLN"
 
 [currencies.INR]
 symbol = "₹"
-usd = 0.012
+usd = 0.0108
 pattern = '₹|(?<![A-Za-z])Rs\.?(?=\s?\d)'
 
 [currencies.SGD]
 symbol = "S$"
-usd = 0.74
+usd = 0.769
 pattern = '(?<![A-Za-z])S\$'
 
 # code: the ISO 3166 two-letter code. short: how the review names it. currency: a code from

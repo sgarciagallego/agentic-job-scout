@@ -741,6 +741,7 @@ class Outcome(StrEnum):
     BAD_ADDRESS = "bad address"  # not an http or https address
     NEVER_READ = "never read"  # a site in common.NEVER_READ
     ROBOTS = "robots"  # the page's robots.txt turns rolecrawl away
+    TOO_LONG = "too long"  # the link is too long to compare with its site's robots.txt
     NOT_PUBLIC = "not public"  # the address resolves to a private or local address
     NO_ANSWER = "no answer"  # unreachable, an error status, or an answer over MAX_BODY
     NO_POSTING = "no posting"  # the page was read, and no posting on it matched the address
@@ -888,15 +889,23 @@ def _from_page(url: str, company: str) -> Advert:
     chosen = jobs[0] if len(jobs) == 1 else pick(url, jobs)
     if not chosen or not chosen["title"]:
         return Advert(Outcome.NO_POSTING)
-    if not is_web(chosen["url"]):  # the markup's own url is untrusted: a relative or odd one gives way to yours
+    # The markup's own url is untrusted: a relative or odd one gives way to yours
+    if not is_web(chosen["url"]) or keeps_link(url):
         chosen["url"] = url.strip()
     # A board address whose reader missed still names its board, so its company is added like any other.
     return Advert(Outcome.FOUND, chosen, Route.CAREERS, board=board_of(normalised(url)))
 
 
+def keeps_link(url: str) -> bool:
+    """Whether an address is on a job feed whose terms ask that its own link stays the one to apply with."""
+    host = up.urlsplit(url.strip()).hostname or ""
+    return any(host == site or host.endswith(f".{site}") for site in KEEPS_LINK.values())
+
+
 REFUSED = {
     common.Refusal.NOT_WEB: Outcome.BAD_ADDRESS,
     common.Refusal.ROBOTS: Outcome.ROBOTS,
+    common.Refusal.TOO_LONG: Outcome.TOO_LONG,
     common.Refusal.NOT_PUBLIC: Outcome.NOT_PUBLIC,
     common.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
     common.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome
@@ -928,6 +937,10 @@ def advert(url: str, text: str = "", company: str = "") -> Advert:
 
 
 # ---------- feeds and search APIs ----------
+
+# The feeds whose terms ask that their own link is the one to apply with, each with its site. Himalayas: "Use the
+# applicationLink for every Apply button, unchanged" (https://himalayas.app/api, decision 0022).
+KEEPS_LINK = {"himalayas": "himalayas.app"}
 
 
 def himalayas(q: str, page: int) -> list[Job]:
@@ -1186,14 +1199,17 @@ def feeds_due() -> bool:
     return True
 
 
-def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, dict[str, Any]]]:
-    """Every listing from the company boards, feeds and search sites, and each source's health."""
+def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[list[Job], dict[str, dict[str, Any]]]:
+    """Every listing from the company boards, feeds and search sites, and each source's health.
+
+    `feeds` is off for the `collect` command: a feed allows only a few readings a day, and they are kept for the runs.
+    """
     _load()
     companies = load_companies()
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
     tasks: list[Task] = [(board, c) for c in companies]
-    if feeds_due():
+    if feeds and feeds_due():
         # Job feeds publish how often they may be read (data/hosts.toml), so a second run the same day leaves them out.
         tasks += [(lambda a: himalayas(*a), (q, p)) for q in QUERIES for p in (1, 2, 3)]
         tasks += [(jobicy, t) for t in ("", *QUERIES[:5])]
@@ -1231,13 +1247,15 @@ def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, 
 
 def main() -> None:
     ui.parser(
-        "Download today's adverts from every job board and feed, and count them. Nothing is reviewed or saved.",
+        "Download today's adverts from every job board, and count them. Nothing is reviewed or saved. "
+        "The job feeds are left for the runs, as a feed allows only a few readings a day.",
         [f"{files.program()} collect"],
     ).parse_args()
     _load()  # a mistake in config.toml stops it before anything is printed
     setup_logging()
-    ui.say("Reading every job board and feed. This takes a few minutes.")
-    jobs, health = collect()
+    ui.say("Reading every job board. This takes a few minutes.")
+    ui.say("The job feeds are not read: a feed allows only a few readings a day, and they are kept for the runs.")
+    jobs, health = collect(feeds=False)
     down = sum(not h["ok"] for h in health.values())
     with ui.result():  # the count is what was asked for: stdout
         ui.ok(

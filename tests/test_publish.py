@@ -306,6 +306,43 @@ class Publishing(unittest.TestCase):
         copy = listing(co="Acme.example", url="https://feed.example/9")
         self.assertEqual(gate.gate([copy], self.cfg, set(), publish.known_roles(self.cfg)), ([], {"already seen": 1}))
 
+    def himalayas_role(self) -> tuple[dict[str, Any], Path]:
+        """A role found on Himalayas whose text came from the employer's own board, published."""
+        feed, ashby = "https://himalayas.app/companies/acme/jobs/dev", "https://jobs.ashbyhq.com/acme/1234567"
+        job = reviewed(src="himalayas", via="himalayas", url=feed, via_url=feed, employer_page=ashby, text_from="ashby")
+        path = publish.publish(job, self.cfg)
+        assert path is not None
+        return job, path
+
+    def test_a_himalayas_role_keeps_its_link_and_shows_the_employers_page_as_a_second_one(self) -> None:
+        job, path = self.himalayas_role()
+        text = path.read_text(encoding="utf-8")
+        self.assertEqual(liveness.frontmatter(text, "advert"), job["url"])
+        self.assertIn(f"- **Employer's own page:** [ashby](<{job['employer_page']}>).", text)
+        self.assertNotIn("leads to the employer's own page", text)
+        self.assertEqual(liveness.employer_page(text), job["employer_page"])
+        ad = path.with_name("Ad.md").read_text(encoding="utf-8")
+        self.assertIn(f'advert: "{job["url"]}"\nsource: "ashby"\nfound_on: "{job["url"]}"', ad)
+
+    def test_the_employers_copy_of_a_himalayas_role_is_the_same_role(self) -> None:
+        job, path = self.himalayas_role()
+        copy = reviewed(co="acme-inc", title="Engineer, Frontend", url=job["employer_page"])
+        self.assertEqual(publish.tracked_as(self.cfg, copy), path)
+        self.assertEqual(gate.gate([copy], self.cfg, set(), publish.known_roles(self.cfg)), ([], {"already seen": 1}))
+        with self.assertLogs("rolecrawl.publish", "INFO"):
+            self.assertIsNone(publish.publish(copy, self.cfg))
+
+    def test_a_himalayas_copy_of_a_role_tracked_by_the_employers_link_is_the_same_role(self) -> None:
+        path = publish.publish(reviewed(co="acme-inc", url="https://jobs.ashbyhq.com/acme/1234567"), self.cfg)
+        copy = reviewed(
+            title="Engineer, Frontend",
+            url="https://himalayas.app/companies/acme/jobs/dev",
+            employer_page="https://jobs.ashbyhq.com/acme/1234567",
+        )
+        self.assertEqual(publish.tracked_as(self.cfg, copy), path)
+        with self.assertLogs("rolecrawl.publish", "INFO"):
+            self.assertIsNone(publish.publish(copy, self.cfg))
+
     def test_two_boards_whose_reviews_give_the_same_placeholder_are_both_added(self) -> None:
         """Beside a role an earlier version named after that placeholder too."""
         old = self.cfg["roles_dir"] / "Not specified, Frontend Engineer - UK" / "Index.md"
@@ -405,6 +442,14 @@ class StatusNoteWriters(unittest.TestCase):
         self.assertIn("**Last run:** 2026-12-21 10:01, 2 roles added", text)
         self.assertIn("**Watcher:** last checked the board at 2026-12-21 10:00", text)
         self.assertIn("**Drafting now:** Acme.", text)
+
+    def test_the_status_note_is_not_written_again_when_nothing_in_it_changed(self) -> None:
+        publish.save_status(self.cfg, {"Last run": "today"})
+        with mock.patch("rolecrawl.files.write_text") as write:
+            publish.save_status(self.cfg, {"Last run": "today"})
+            write.assert_not_called()
+            publish.save_status(self.cfg, {"Last run": "tomorrow"})
+            write.assert_called_once()
 
     def test_a_run_write_between_the_watchers_read_and_write_is_kept(self) -> None:
         with second_writer_after(

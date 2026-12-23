@@ -547,7 +547,7 @@ class TheWorkflowFile(unittest.TestCase):
     def test_it_runs_the_base_copy_of_the_script(self) -> None:
         run = self.text.split("run: |", 1)[1]
         self.assertIn("judge/scripts/check_change.py", run)
-        self.assertIn('python3 -I "$judge"', run)
+        self.assertIn("python3 -I ../judge/scripts/check_change.py", run)
 
     def test_it_judges_against_the_base_branch_as_it_is_now_not_the_events_old_commit(self) -> None:
         # base.sha is the base branch at the pull request's last push, and a re-run or an edit keeps it.

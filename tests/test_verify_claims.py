@@ -2,9 +2,127 @@
 
 from __future__ import annotations
 
+import html
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from rolecrawl import verify_claims
+
+# Every tool the claim check has looked for since before the list was grouped by field: taking one out would
+# leave a claim unchecked.
+EARLIER_TOOLS = [
+    "React",
+    "Next.js",
+    "TypeScript",
+    "JavaScript",
+    "Node.js",
+    "Vue",
+    "Angular",
+    "Svelte",
+    "SvelteKit",
+    "Remix",
+    "Gatsby",
+    "Astro",
+    "Nuxt",
+    "Redux",
+    "Zustand",
+    "MobX",
+    "GraphQL",
+    "Apollo",
+    "tRPC",
+    "Prisma",
+    "Zod",
+    "Tailwind",
+    "Sass",
+    "Less",
+    "CSS Modules",
+    "styled-components",
+    "Emotion",
+    "Storybook",
+    "Chromatic",
+    "Jest",
+    "Vitest",
+    "Cypress",
+    "Playwright",
+    "Testing Library",
+    "axe-core",
+    "Lighthouse",
+    "Biome",
+    "ESLint",
+    "Prettier",
+    "Turborepo",
+    "pnpm",
+    "Vite",
+    "Webpack",
+    "Figma",
+    "Storyblok",
+    "Prismic",
+    "DatoCMS",
+    "Contentful",
+    "Sanity",
+    "Strapi",
+    "Payload",
+    "WordPress",
+    "Drupal",
+    "Shopify",
+    "Kentico",
+    "Vercel",
+    "Netlify",
+    "Cloudflare",
+    "AWS",
+    "Azure",
+    "GCP",
+    "Docker",
+    "Kubernetes",
+    "Terraform",
+    "PostgreSQL",
+    "Postgres",
+    "MySQL",
+    "MongoDB",
+    "Redis",
+    "Supabase",
+    "Firebase",
+    "SQL",
+    "Python",
+    "Django",
+    "PHP",
+    "Laravel",
+    "Ruby",
+    "Rails",
+    "Go",
+    "Rust",
+    "Java",
+    "Kotlin",
+    "Swift",
+    "React Native",
+    "Flutter",
+    "Express",
+    "Motion",
+    "Framer Motion",
+    "GSAP",
+    "Three.js",
+    "WebGL",
+    "D3",
+    "Amplitude",
+    "Optimizely",
+    "LaunchDarkly",
+    "Segment",
+    "Google Analytics",
+    "Algolia",
+    "Stripe",
+    "MCP",
+    "Claude Code",
+    "OpenAI",
+    "LangChain",
+    "n8n",
+    "Zapier",
+    "Sentry",
+    "Datadog",
+    "GitHub Actions",
+    "Jira",
+]
 
 
 class Claims(unittest.TestCase):
@@ -15,6 +133,15 @@ class Claims(unittest.TestCase):
             cv = Path(tmp) / "cv.html"
             cv.write_text(html, encoding="utf-8")
             return verify_claims.check_file(cv, evidence, advert, [])
+
+    def letter(
+        self, text: str, evidence: str = "", advert: str = "", employer: str = ""
+    ) -> tuple[list[str], list[str]]:
+        """The same check on a cover letter of this one paragraph."""
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "Sam Lee - Cover letter.html"
+            page.write_text(f"<p>{html.escape(text)}</p>", encoding="utf-8")
+            return verify_claims.check_file(page, evidence, advert, [], employer)
 
     def test_a_number_the_evidence_does_not_hold_fails_and_one_it_holds_passes(self) -> None:
         letter = "<p>I moved 1,200 product pages to the new templates.</p>"
@@ -30,6 +157,135 @@ class Claims(unittest.TestCase):
         self.assertIn("names Svelte", fails[0])
         self.assertIn("(it is in the advert)", fails[0])
         self.assertEqual(self.check(letter, "Built the design system in Svelte.")[0], [])
+
+    def test_a_tool_of_every_field_is_looked_for(self) -> None:
+        for tool in (
+            "NestJS", "Spring Boot", "C#", "C++", "DynamoDB", "PySpark", "MATLAB", "Assembly", "Power BI", "Xcode", "Unreal Engine",
+            "Ansible", "Selenium", "Burp Suite", "MITRE ATT&CK",
+        ):  # fmt: skip
+            with self.subTest(tool):
+                line = f"<li>Led the work in {html.escape(tool)}, with tests.</li>"
+                self.assertIn(f"names {tool}, which", self.check(line, "Led the work.")[0][0])
+                self.assertEqual(self.check(line, f"Led the work in {tool}.")[0], [])
+
+    ORDINARY = (
+        "Swift replies matter to a support team.",
+        "Express doubts early, and write them down.",
+        "Go further than the brief asks.",
+        "Less code meant fewer bugs.",
+        "Swift and clear replies matter.",
+        "Sanity tests ran each night.",
+    )
+
+    def test_an_ordinary_word_that_opens_a_letters_sentence_is_a_reread(self) -> None:
+        for sentence in self.ORDINARY:
+            with self.subTest(sentence):
+                fails, warns = self.letter(sentence)
+                self.assertEqual(fails, [])
+                self.assertIn("or an ordinary word here", warns[0])
+        for sentence in ("They chose to go on, swift to express doubts.", "In Spring 2026 the relaunch began."):
+            with self.subTest(sentence):
+                self.assertEqual(self.letter(sentence), ([], []))
+
+    def test_the_same_words_on_a_cv_always_fail(self) -> None:
+        for sentence in (*self.ORDINARY, "Rust rewrite of the billing engine.", "Go back-end for payments."):
+            with self.subTest(sentence):
+                self.assertTrue(self.check(f"<li>{sentence}</li>", "Led the work.")[0])
+
+    def test_a_letters_sentence_about_the_writer_fails(self) -> None:
+        for sentence in (
+            "Go has been my main language for five years.",
+            "Swift client for iOS, which I wrote.",
+            "Rust services we ran in production.",
+            "Express for our public API.",
+            "Go was what they gave us.",
+        ):
+            with self.subTest(sentence):
+                self.assertTrue(self.letter(sentence)[0])
+
+    def test_only_the_word_that_opens_the_sentence_can_be_an_ordinary_one(self) -> None:
+        self.assertIn("names Go,", "".join(self.letter("Go to market was rebuilt in Go.")[0]))
+
+    def test_a_name_with_a_version_is_never_an_ordinary_word(self) -> None:
+        self.assertIn("names Swift,", "".join(self.letter("Swift5 client for iOS.")[0]))
+
+    def test_a_letters_sentence_fails_when_the_advert_names_the_tool(self) -> None:
+        for sentence in ("Go and gRPC services.", "Swift client for iOS.", "Express for the public API."):
+            with self.subTest(sentence):
+                fails, _ = self.letter(sentence, advert="We use Go, Swift and Express.")
+                self.assertIn("(it is in the advert)", fails[0])
+
+    def test_a_name_that_can_only_be_the_tool_fails_in_any_letter(self) -> None:
+        for sentence in ("Swift, Kotlin and more.", "The apps are in Swift.", "Rust"):
+            with self.subTest(sentence):
+                self.assertTrue(self.letter(sentence)[0])
+
+    def test_a_surname_in_the_greeting_is_no_tool(self) -> None:
+        for greeting in (
+            "Dear Ms Jenkins,",
+            "Dear Ms. Jenkins,",
+            "Dear Dr. Jenkins:",
+            "Hello Jenkins",
+            "Dear Jenkins team,",
+        ):
+            with self.subTest(greeting):
+                self.assertEqual(self.letter(greeting), ([], []))
+        for sentence in (
+            "Hi, I ran Jenkins for years,",
+            "Dear Ms Jenkins, I ran Jenkins for years.",
+            "Dear team I ran the builds in Jenkins",
+            "Hello I use Jenkins",
+        ):
+            with self.subTest(sentence):
+                self.assertTrue(self.letter(sentence)[0])
+
+    def test_the_employers_name_is_no_tool_where_the_sentence_uses_it(self) -> None:
+        for company in ("Grafana Labs", "Unity Technologies", "SAS Institute", "Acme SAS"):
+            with self.subTest(company):
+                self.assertEqual(self.letter(f"What draws me to {company} is its work.", employer=company), ([], []))
+                self.assertEqual(self.letter(f"{company}'s work is why I write.", employer=company), ([], []))
+        for sentence in (
+            "I ran Grafana for five years.",
+            "Joining Grafana Labs suits me, as I ran Grafana for five years.",
+        ):
+            with self.subTest(sentence):
+                self.assertIn("names Grafana", self.letter(sentence, employer="Grafana Labs")[0][0])
+
+    def test_an_employers_name_inside_a_tools_name_excuses_nothing(self) -> None:
+        for company, tool in (
+            ("Google", "Google Analytics"),
+            ("GitHub", "GitHub Actions"),
+            ("Oracle", "Oracle Database"),
+        ):
+            with self.subTest(company):
+                self.assertIn(f"names {tool}", self.letter(f"I set up {tool} for 40 sites.", employer=company)[0][0])
+
+    def test_a_tool_is_the_same_whatever_its_first_letter_or_version(self) -> None:
+        for said, evidence in (
+            ("Pandas and tests.", "Cleaned data in pandas."),
+            ("Cleaned data in pandas.", "Pandas"),
+            ("Scikit-learn models.", "Models in scikit-learn."),
+            ("Services in C++17.", "C++ services."),
+            ("Services in C++.", "Services in C++17."),
+            ("Scripts in Python3.", "Python scripts."),
+        ):
+            with self.subTest(said):
+                self.assertEqual(self.check(f"<li>{said}</li>", evidence)[0], [])
+                self.assertTrue(self.check(f"<li>{said}</li>", "Led the work.")[0])
+
+    def test_a_name_that_ends_in_a_digit_takes_no_version(self) -> None:
+        self.assertEqual(self.check("<li>Reports in D365.</li>", "Led the work.")[0], [])
+
+    def test_your_own_list_with_no_ordinary_words_named_still_works(self) -> None:
+        with mock.patch.object(verify_claims, "ALSO_WORDS", frozenset()):
+            self.assertTrue(self.letter("Swift replies matter.")[0])
+
+    def test_every_ordinary_word_is_a_tool_on_the_list_and_none_is_listed_twice(self) -> None:
+        self.assertLessEqual(verify_claims.ALSO_WORDS, set(verify_claims.TOOLS))
+        self.assertEqual(len(verify_claims.TOOLS), len(set(verify_claims.TOOLS)))
+
+    def test_no_tool_has_left_the_list(self) -> None:
+        self.assertLessEqual(set(EARLIER_TOOLS), set(verify_claims.TOOLS))
 
     def test_a_tool_named_as_a_gap_you_are_closing_is_not_a_claim(self) -> None:
         fails, _ = self.check("<p>Svelte would be new to me, and I am learning it now.</p>", "React.")

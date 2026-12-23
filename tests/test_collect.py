@@ -6,8 +6,12 @@ import json
 import unittest
 from typing import Any
 from unittest import mock
+from urllib.parse import urlsplit
 
-from rolecrawl import collect, gate
+from rolecrawl import changes, collect, gate
+from rolecrawl.common import Job
+
+from .support import CFG
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -779,11 +783,143 @@ class PostingDates(unittest.TestCase):
             "</channel></rss>"
         )
         with mock.patch.object(collect, "get", return_value=rss):
-            self.assertEqual(collect.wwr(None)[0]["date"], "2026-12-01")
+            self.assertEqual(collect.wwr("front-end-programming")[0]["date"], "2026-12-01")
 
     def test_a_lever_posting_with_no_created_time_has_no_date(self) -> None:
         posting = {"text": "Frontend Engineer", "hostedUrl": "https://example.com/1"}
         self.assertEqual(read("lever", [posting])[0]["date"], "")
+
+
+def wwr_feed(*adverts: tuple[str, str, str]) -> str:
+    """A made-up We Work Remotely feed of (company and title, address, contract type)."""
+    return (
+        "<rss><channel>"
+        + "".join(
+            f"<item><title>{title}</title><region>Anywhere in the World</region><type>{kind}</type>"
+            f"<description>Build it.</description><pubDate>Tue, 01 Dec 2026 15:04:05 +0000</pubDate>"
+            f"<link>{url}</link></item>"
+            for title, url, kind in adverts
+        )
+        + "</channel></rss>"
+    )
+
+
+class RemoteJobSites(unittest.TestCase):
+    """The job sites are read for every kind of software job, and the gate keeps the ones you want."""
+
+    ACME = ("Acme: Platform Engineer", "https://example.com/1", "Full-Time")
+    BOLT = ("Bolt: Backend Engineer", "https://example.com/2", "Contract")
+    CORE = ("Core: React Developer", "https://example.com/3", "Full-Time")
+    WWR = "https://weworkremotely.com/categories/remote-{}-jobs.rss"
+
+    def collected(self, pages: dict[str, Any]) -> tuple[list[Job], dict[str, dict[str, Any]], list[str]]:
+        """Everything collected when only the feeds are read and each address answers from `pages`, and what was asked."""
+        asked: list[str] = []
+
+        def get(url: str, *_: Any, **__: Any) -> str | None:
+            asked.append(url)
+            answer = pages.get(url)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with (
+            mock.patch.object(collect, "load_companies", return_value=[]),
+            mock.patch.object(collect, "feeds_due", return_value=True),
+            mock.patch.object(collect, "get", side_effect=get),
+            mock.patch.object(collect, "get_json", side_effect=lambda url, **_: json.loads(get(url) or "null")),
+        ):
+            jobs, health = collect.collect()
+        return jobs, health, asked
+
+    def test_four_feeds_are_read_and_an_advert_in_two_of_them_is_kept_once(self) -> None:
+        jobs, health, asked = self.collected(
+            {
+                self.WWR.format("front-end-programming"): wwr_feed(self.CORE),
+                self.WWR.format("back-end-programming"): wwr_feed(self.BOLT, self.ACME),
+                self.WWR.format("full-stack-programming"): wwr_feed(self.CORE),
+                self.WWR.format("devops-sysadmin"): wwr_feed(self.ACME),
+            }
+        )
+        self.assertEqual(
+            sorted((j["co"], j["title"], j["url"], j["employment"]) for j in jobs),
+            [
+                ("Acme", "Platform Engineer", "https://example.com/1", "Full-Time"),
+                ("Bolt", "Backend Engineer", "https://example.com/2", "Contract"),
+                ("Core", "React Developer", "https://example.com/3", "Full-Time"),
+            ],
+        )
+        self.assertEqual({j["src"] for j in jobs}, {"wwr"})
+        self.assertEqual({name.split(":")[0] for name in health}, set(collect.JOB_FEEDS))
+        feeds = ("front-end-programming", "back-end-programming", "full-stack-programming", "devops-sysadmin")
+        self.assertEqual(
+            sorted(url for url in asked if urlsplit(url).hostname == "weworkremotely.com"),
+            sorted(self.WWR.format(feed) for feed in feeds),
+        )
+        self.assertEqual(health["wwr:back-end-programming"], {"count": 2, "ok": True})
+
+    def test_a_feed_behind_the_others_is_no_edit_and_the_gate_still_keeps_one_copy(self) -> None:
+        page = wwr_feed(self.ACME)
+        jobs, _, _ = self.collected(
+            {
+                self.WWR.format("back-end-programming"): page,
+                self.WWR.format("devops-sysadmin"): page.replace("Build it.", "Build it well."),
+            }
+        )
+        self.assertEqual(sorted(j["text"] for j in jobs), ["Build it well.", "Build it."])
+        for reviewed in jobs:  # whichever copy was reviewed, today's adverts hold it, so nothing goes back to Claude
+            stored = {reviewed["url"]: {"fp": changes.fingerprint(reviewed), "date": "2026-12-01"}}
+            self.assertEqual(changes.flag_edited(jobs, {reviewed["url"]}, stored), [])
+        wanted = CFG | {"job_titles": ["platform engineer"], "title_exclude": [], "advert_must_mention": []}
+        self.assertEqual(len(gate.gate(jobs, wanted, set(), set())[0]), 1)
+
+    def test_a_feed_that_fails_loses_only_its_own_adverts(self) -> None:
+        no_feed = "<html><body>Back soon</body></html>"
+        for broken in (None, "<rss><unclosed>", no_feed, OSError("the connection was reset")):
+            with self.subTest(broken):
+                jobs, health, _ = self.collected(
+                    {
+                        self.WWR.format("front-end-programming"): wwr_feed(self.CORE),
+                        self.WWR.format("back-end-programming"): broken,
+                        self.WWR.format("full-stack-programming"): wwr_feed(self.BOLT),
+                        self.WWR.format("devops-sysadmin"): wwr_feed(self.ACME),
+                    }
+                )
+                self.assertEqual(sorted(j["co"] for j in jobs), ["Acme", "Bolt", "Core"])
+                self.assertEqual(health["wwr:back-end-programming"], {"count": 0, "ok": False})
+                self.assertTrue(health["wwr:devops-sysadmin"]["ok"])
+
+    def test_a_feed_with_no_adverts_has_answered(self) -> None:
+        with mock.patch.object(collect, "get", return_value="<rss><channel></channel></rss>"):
+            self.assertEqual(collect.wwr("devops-sysadmin"), [])
+
+    def test_remotive_with_no_answer_or_no_list_of_jobs_counts_as_down(self) -> None:
+        for broken in (None, "not json", "[]", '{"error": "busy"}'):
+            with self.subTest(broken):
+                _, health, _ = self.collected({"https://remotive.com/api/remote-jobs": broken})
+                self.assertFalse(health["remotive:None"]["ok"])
+
+    def test_remotive_is_asked_for_every_job_and_the_gate_drops_the_other_kinds(self) -> None:
+        def advert(title: str) -> dict[str, str]:
+            return {
+                "company_name": "Acme",
+                "title": title,
+                "url": f"https://example.com/{title[0]}",
+                "candidate_required_location": "Worldwide",
+                "job_type": "full_time",
+                "description": "Remote, worldwide.",
+            }
+
+        address = "https://remotive.com/api/remote-jobs"
+        jobs, _, asked = self.collected(
+            {address: json.dumps({"jobs": [advert("Data Engineer"), advert("Accountant")]})}
+        )
+        self.assertEqual([url for url in asked if "remotive" in url], [address])
+        self.assertEqual(sorted(j["title"] for j in jobs), ["Accountant", "Data Engineer"])
+        wanted = CFG | {"job_titles": ["data engineer"], "title_exclude": [], "advert_must_mention": []}
+        passed, dropped = gate.gate(jobs, wanted, set(), set())
+        self.assertEqual([j["title"] for j in passed], ["Data Engineer"])
+        self.assertEqual(dropped, {"title": 1})
 
 
 class MissingParts(unittest.TestCase):

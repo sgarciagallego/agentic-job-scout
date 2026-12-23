@@ -55,7 +55,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | Command | What it does |
 |---|---|
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule) |
-| `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. For a machine with no terminal |
+| `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. `strengths` has none, so your job titles stand in until you change it. So does a missing `search_terms`, or setup stops and names it. For a machine with no terminal |
 | `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run that skips looking for new companies first |
@@ -188,7 +188,7 @@ Every `Index` note has the same properties in the same order, so the tracker can
 |---|---|---|
 | The role | `company`, `role`, `advert`, `source` | The company's name, the advert's title and link, and the job board. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host. `source` is `by hand` for a role you added with `./rolecrawl add` |
 | Where | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, London, 2 days a week" |
-| | `employment` | Permanent full-time or Not stated |
+| | `employment` | Permanent full-time, Fixed-term, Contract, Part-time, Internship or Not stated |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min` |
 | | `pay_basis` | Advertised, Company's other adverts, Reported salaries, Market rate or Unknown |
 | | `pay_advertised` | The advert's own wording, or empty |

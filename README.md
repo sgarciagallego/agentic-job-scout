@@ -26,7 +26,7 @@ To see what it does before setting it up, [try it on sample adverts](docs/tutori
 |---|---|---|---|
 | 0 | Discover | `discover.py`, when due | Sweeps about 35,000 company job boards and adds the ones with a matching role to your list, `companies.json` in your data folder. |
 | 1 | Collect | `collect.py`, straight after | Downloads every advert from the company job boards on your list (1,313 to start, more as discovery finds them) and eight job feeds. |
-| 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, contract, pay floor, stack) or were already reviewed. |
+| 2 | Gate | `gate.py` | Drops adverts that break a hard rule (title, location, employment type, pay floor, stack) or were already reviewed. |
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate that says what it's based on. |
 | 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker, and writes a run note. The folder holds its `Index`, the advert, a company profile and an application note. |
@@ -157,7 +157,7 @@ Each run writes `Runs/<date>.md` in the tracker folder:
 - **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out.
 - **Tracked adverts that changed,** and adverts **reviewed again after an edit**.
 - **Tracked roles:** which roles you're yet to apply for have closed.
-- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named.
+- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is We Work Remotely or Remotive when it gives no answer.
 - **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`.
 
 ### Following up
@@ -227,10 +227,11 @@ To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md): it has the se
 
   The limits are in `data/hosts.toml`. Remotive's robots.txt covers its API, which it publishes for others to use under [Remotive's API terms](https://github.com/remotive-com/remote-jobs-api). So that path is read under those terms. SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped.
 - **An advert you add by hand:** `./rolecrawl add` reads the one advert link you give, with the same rules. On a job board rolecrawl reads, it reads that job board as a run does. Anywhere else, it reads the page itself. LinkedIn, Indeed, Glassdoor and Levels.fyi are never read: give the advert's text with `--text` instead. With `--text`, nothing is fetched.
-- **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`), beside the employer's own advert. Himalayas, Remotive, RemoteOK and Jobicy ask for that.
+- **Credit:** an advert found on a job feed keeps the feed's link in its notes (`found_on`), beside the employer's own advert. Himalayas, Remotive, RemoteOK, Jobicy and [We Work Remotely](https://weworkremotely.com/remote-job-rss-feed) ask for that.
 - **Unofficial endpoints:** Workday job boards and Workable's search are read through the addresses their own careers pages use, which neither publishes as an API. They can change or stop working without notice.
 - **What Claude sees:** adverts, and pages found while researching a company, are sent to Claude as data. Your evidence and your name go only to requests that cannot search or read the web. Of you, those that can are sent only your country, your `personal_values` and your language. An advert you paste is sent to deep research as you pasted it, and its first line, the job title, to light research. So leave out anything about yourself. On the `claude-code` backend, each call starts in an empty folder of its own. Your own Claude Code setup is left out: your CLAUDE.md files, Claude's memory of you, your hooks, skills, plugins and MCP servers ([How it works](docs/how-it-works.md#what-claude-code-is-given)). On a claude.ai sign-in, Claude Code still adds your account's email address to every call, research that reads the web included. The `api` backend sends no such block. On a Claude plan, whether that can be used to improve Anthropic's models follows your own privacy settings at claude.ai. RemoteOK marks its content as not for AI training, so turn model improvement off if that matters to you.
 - **Pay:** ITJobsWatch, CC BY-NC-SA, fetched at most once every 30 days and credited in each estimate.
+- **Tool names:** the list the claim check uses, `data/tools.toml`, includes names from the [O*NET 31.1 Database](https://www.onetcenter.org/database.html), CC BY 4.0, some of them shortened. The file gives the full credit. Others come from the [Stack Overflow Developer Survey](https://survey.stackoverflow.co/2025/technology).
 - **Company lists:** the shipped `data/companies.json`, and the job boards discovery adds to your own `companies.json`, come from these sources. Each job board's `from` field names its source. Only job board addresses are used.
   - The career-ops employer registry, CC BY 4.0. It credits ATS Company Directory by LastRound AI and ATS Career Page URLs by Latmay, both CC BY 4.0, and kalil0321/ats-scrapers, MIT.
   - datakit457/ats-company-slugs, CC0.
@@ -244,7 +245,7 @@ rolecrawl is a tool you run for your own job search, not a service.
 
 - **It never applies for you.** You choose every role it drafts for, and you read every CV and cover letter before you send it.
 - **Claude can be wrong.** A review, a company's research or a draft can misread an advert or a page. The checks catch claims missing from your evidence, but they never replace reading.
-- **What it claims is yours.** Drafts are built only from your own `Evidence.md` and master CV. The claim check fails any number or tool missing from them. The one exception is a letter quoting the employer's own figure, which is a warning to reread.
+- **What it claims is yours.** Drafts are built only from your own `Evidence.md` and master CV. The claim check fails a draft for a number missing from them, or a tool on its list. Two things in a letter are a warning to reread instead: the employer's own figure, and a tool's name that may be an ordinary word.
 - **The sources' terms are yours to keep.** It's built to read job boards politely and within the terms they publish (see [Data sources and terms](#data-sources-and-terms)). If a source changes its terms, they win.
 - **Your notes hold other people's names.** A role's notes can name a recruiter or hiring manager the advert gave. Keep them for your own job search, and keep your vault private.
 - **No warranty,** as the [MIT licence](LICENCE) says.

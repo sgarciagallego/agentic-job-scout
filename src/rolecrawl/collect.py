@@ -945,7 +945,10 @@ def jobicy(tag: str) -> list[Job]:
 
 
 def remotive(_: object) -> list[Job]:
-    d = get_json("https://remotive.com/api/remote-jobs?category=software-dev") or {}
+    """Every active job on Remotive, whatever its category: the gate keeps the titles you want."""
+    d = must_json("https://remotive.com/api/remote-jobs")
+    if not isinstance(d, dict) or not isinstance(d.get("jobs"), list):
+        raise SourceDownError("https://remotive.com/api/remote-jobs")  # an error page, not a list with no jobs
     return [
         job(
             "remotive",
@@ -962,11 +965,23 @@ def remotive(_: object) -> list[Job]:
     ]
 
 
-def wwr(_: object) -> list[Job]:
-    body = get("https://weworkremotely.com/categories/remote-front-end-programming-jobs.rss")
+# We Work Remotely's feeds for software jobs, by the name each has in its address. Its "All Programming" feed is
+# left out: it holds only the newest adverts, where these hold every open one.
+WWR_FEEDS = ("front-end-programming", "back-end-programming", "full-stack-programming", "devops-sysadmin")
+
+
+def wwr(feed: str) -> list[Job]:
+    """One of We Work Remotely's feeds (WWR_FEEDS). An advert can be in more than one: see each_once.
+
+    Raises SourceDownError when it gives no answer or something that is no feed, so the run note names it.
+    """
+    url = f"https://weworkremotely.com/categories/remote-{feed}-jobs.rss"
     out = []
     try:
-        for it in ElementTree.fromstring(body or "").iter("item"):  # noqa: S314 - see the import
+        root = ElementTree.fromstring(get(url) or "")  # noqa: S314 - see the import
+        if root.find("channel") is None:
+            raise SourceDownError(url)
+        for it in root.iter("item"):
             t = it.findtext("title") or ""
             co, _, title = t.partition(": ")
             out.append(
@@ -977,11 +992,30 @@ def wwr(_: object) -> list[Job]:
                     it.findtext("region") or "Anywhere",
                     it.findtext("pubDate"),
                     it.findtext("link"),
+                    employment=it.findtext("type"),
                     text=it.findtext("description"),
                 )
             )
-    except ElementTree.ParseError:
-        pass
+    except ElementTree.ParseError as e:
+        raise SourceDownError(url) from e
+    return out
+
+
+def each_once(jobs: list[Job]) -> list[Job]:
+    """These listings with an advert that several We Work Remotely feeds carry kept once.
+
+    Copies whose words differ all stay: changes.flag_edited needs every one, to tell an edit from a feed that is
+    behind the others. The gate then keeps one of them, by company and title.
+    """
+    seen: set[tuple[str, ...]] = set()
+    out = []
+    for j in jobs:
+        if j["src"] == "wwr":
+            copy = tuple(j[k] for k in ("url", "title", "loc", "pay", "text"))
+            if copy in seen:
+                continue
+            seen.add(copy)
+        out.append(j)
     return out
 
 
@@ -1102,6 +1136,10 @@ def workable_search(q: str) -> list[Job]:
 Task = tuple[Callable[[Any], list[Job]], Any]
 
 
+# The job feeds and search sites, by the name collect() gives each in its health report.
+JOB_FEEDS = ("himalayas", "jobicy", "remotive", "wwr", "remoteok", "arbeitnow", "hn_hiring", "workable_search")
+
+
 def feeds_due() -> bool:
     """Whether the job feeds may be read again: not within data/hosts.toml's min_hours of the last time.
 
@@ -1125,7 +1163,8 @@ def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, 
         # Job feeds publish how often they may be read (data/hosts.toml), so a second run the same day leaves them out.
         tasks += [(lambda a: himalayas(*a), (q, p)) for q in QUERIES for p in (1, 2, 3)]
         tasks += [(jobicy, t) for t in ("", *QUERIES[:5])]
-        tasks += [(remotive, None), (wwr, None), (remoteok, None), (arbeitnow, None), (hn_hiring, None)]
+        tasks += [(remotive, None), (remoteok, None), (arbeitnow, None), (hn_hiring, None)]
+        tasks += [(wwr, feed) for feed in WWR_FEEDS]
         tasks += [(workable_search, q) for q in QUERIES[:7]]
 
     def name(t: Task) -> str:
@@ -1151,7 +1190,7 @@ def collect(extra: Iterable[dict[str, str]] = ()) -> tuple[list[Job], dict[str, 
                 log.info("read %s of %s job boards and feeds", f"{len(results):,}", f"{len(tasks):,}")
     health = {n: {"count": len(out), "ok": ok} for n, out, ok in results}
     jobs = [j for _, out, _ in results for j in out]
-    return [j for j in jobs if j["url"] and j["title"]], health
+    return each_once([j for j in jobs if j["url"] and j["title"]]), health
 
 
 def main() -> None:

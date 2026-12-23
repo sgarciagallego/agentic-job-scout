@@ -373,6 +373,14 @@ Read for [decision 0015](decisions/0015-scheduled-audits.md): what drifts with n
 | pipx, tests workflow (daily run) | <https://raw.githubusercontent.com/pypa/pipx/main/.github/workflows/tests.yml> | <https://github.com/pypa/pipx/blob/main/.github/workflows/tests.yml> | 2026-12-22 |
 
 
+## Reference lists
+
+| Source | Readable form | Ordinary page | Read |
+|---|---|---|---|
+| Stack Overflow, Developer Survey 2025, technology (the tools in `data/tools.toml`) | None found: HTML only | <https://survey.stackoverflow.co/2025/technology> | 2026-12-22 |
+| O*NET 31.1 Database, software skills (the same) | <https://www.onetcenter.org/dl_files/database/db_31_1_csv/software_skills.csv> | <https://www.onetcenter.org/database.html> | 2026-12-22 |
+| O*NET, content licence | None found: HTML only | <https://www.onetcenter.org/license_db.html> | 2026-12-22 |
+
 ## Cover letters
 
 Read for the table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from). Two rows lost their sources in December 2026. Prospects took down "5 things to avoid when writing a cover letter". The National Careers Service page answers 404 to the links audit, though it loads in a browser.

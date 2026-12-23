@@ -69,8 +69,12 @@ field = "[Your field, such as: backend software engineering]"
 # The lowest yearly pay you'd take, in your currency; 0 for no floor.
 # salary_floor = 0
 
-# What employment you accept, in words, for Claude.
-employment = "permanent full-time only, no contract, freelance, part-time or fixed-term"
+# The kinds of employment you'd take: any of permanent, fixed-term, contract, part-time and
+# internship.
+# employment_types = ["permanent"]
+
+# Anything else about employment terms, in words, for Claude; empty for nothing.
+employment = ""
 
 # Places that count as reachable; empty means worked out from your country.
 # locations_ok = []
@@ -89,7 +93,7 @@ employment = "permanent full-time only, no contract, freelance, part-time or fix
 job_titles = ["[A job title you want, such as: software engineer]"]
 
 # A job title containing any of these is dropped.
-title_exclude = ["intern", "internship*", "apprentice*", "contract*", "freelance*", "part time", "fixed term"]
+title_exclude = ["apprentice*"]
 
 # Titles that plainly name your speciality: only core_title_exclude applies to them.
 # core_titles = []
@@ -116,7 +120,7 @@ search_terms = ["[What to search job sites for, such as: software engineer]"]
 # max_age_days = 180
 
 # Kinds of role Claude must always leave out, in words.
-never = ["contract or freelance work"]
+never = []
 
 
 # ---- How Claude reviews ----

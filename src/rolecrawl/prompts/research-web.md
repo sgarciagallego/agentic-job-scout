@@ -33,7 +33,8 @@ Leave, pension, equity, learning budget, flexibility, equipment.
 What people who work or worked there say, in their own words, from forums and blogs.
 
 ## Certifications
-B Corp, carbon, accessibility or similar, with the status checked. "None found" if none.
+Independent certifications, such as B Corp or ISO 27001, with the status checked. "None
+found" if none.
 
 ## Recent news
 Funding, layoffs, launches and acquisitions from the last 12 months.

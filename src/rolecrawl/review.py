@@ -13,6 +13,7 @@ from typing import Any
 
 from . import files, llm, places
 from .common import Config, Job
+from .settings import OLD_EMPLOYMENT
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -27,7 +28,10 @@ SCHEMA: dict[str, Any] = {
         "closes": {"type": "string"},
         "open_to_home": {"type": "string", "enum": ["Yes", "No", "Not stated"]},
         "location_evidence": {"type": "string"},
-        "employment": {"type": "string", "enum": ["Permanent full-time", "Not stated"]},
+        "employment": {
+            "type": "string",
+            "enum": ["Permanent full-time", "Fixed-term", "Contract", "Part-time", "Internship", "Not stated"],
+        },
         "eligibility_note": {"type": "string"},
         "what_they_do": {"type": "string"},
         "reason": {"type": "string"},
@@ -79,6 +83,19 @@ def where_they_work(cfg: Config, country: str) -> str:
     return " or ".join(ways)
 
 
+def employment_terms(cfg: Config) -> str:
+    """The employment you accept, from employment_types and your own words: "permanent or contract, full-time only"."""
+    kinds = [k for k in cfg["employment_types"] if k != "part-time"]
+    part_time = "part-time" in cfg["employment_types"]
+    own: str = cfg["employment"].strip()
+    if own and cfg.get("employment_unset"):
+        return own  # written before employment_types, to say it all
+    if own in OLD_EMPLOYMENT and cfg["employment_types"] == ["permanent"]:
+        return own  # what rolecrawl shipped before employment_types: it says the same
+    terms = f"{' or '.join(kinds)}, full-time {'or part-time' if part_time else 'only'}"
+    return f"{terms}; {own}" if own else terms
+
+
 def advert_block(job: Job) -> str:
     """The advert as Claude sees it: the board's fields, any doubt the gate raised about the place, then the text.
 
@@ -127,12 +144,12 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         region_terms=" or ".join(places.region_terms(home)),
         name=cfg["first_name"],
         candidate=cfg["candidate"],
-        never="; ".join(cfg["never"]),
+        never="; ".join(cfg["never"]) or "nothing listed",
         off=", ".join(cfg["off_stack_must_haves"]) or "a skill their evidence lists as a gap",
         strengths="; ".join(cfg["strengths"]),
         adjacent=", ".join(cfg["adjacent_stack"]) or "none listed",
         field=cfg["field"],
-        employment=cfg["employment"],
+        employment=employment_terms(cfg),
         where=where_they_work(cfg, home["name"]),
         mission_rule=cfg["mission_rule"],
         values=", ".join(cfg.get("personal_values") or []) or "none given",

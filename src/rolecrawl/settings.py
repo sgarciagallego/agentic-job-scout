@@ -31,7 +31,7 @@ import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import files, names, places
 
@@ -80,7 +80,14 @@ SETTINGS: dict[str, Setting] = {
     "office_days_max": S("number", 5, "for hybrid roles, the most office days a week you'd do, 1 to 5"),
     "currency": S("text", "", "currency for pay; empty means your country's own"),
     "salary_floor": S("number", 0, "the lowest yearly pay you'd take, in your currency; 0 for no floor"),
-    "employment": S("text", "permanent full-time only", "what employment you accept, in words, for Claude"),
+    "employment_types": S(
+        "list",
+        ["permanent"],
+        "the kinds of employment you'd take: any of permanent, fixed-term, contract, part-time and internship",
+        ("permanent", "fixed-term", "contract", "part-time", "internship"),
+        not_empty=True,
+    ),
+    "employment": S("text", "", "anything else about employment terms, in words, for Claude; empty for nothing"),
     "locations_ok": S("list", [], "places that count as reachable; empty means worked out from your country"),
     "locations_blocked": S("list", [], "places that rule a listing out; empty means worked out from your country"),
     # What to search for
@@ -521,11 +528,105 @@ def problems(raw: dict[str, Any]) -> list[str]:
     for k in ("notify_url", "heartbeat_url", "documents_url"):
         if raw.get(k) and not str(raw[k]).lower().startswith(("http://", "https://")):
             out.append(f"{k}: {raw[k]!r} should be a web address starting with http:// or https://")
+    if raw.get("employment_types") == ["part-time"]:
+        out.append(
+            "employment_types: only part-time, which says the hours. Add the kind of contract too, such as permanent"
+        )
     out += csv_file_problems(raw.get("tracker_csv_file"))
     cur = raw.get("currency") or ""
     if cur and str(cur).upper() not in places.CURRENCIES:
         out.append(f"currency: {cur!r} is unknown: use one of {', '.join(places.CURRENCIES)}")
     return out
+
+
+# How a job board's field, or an entry of yours, names each kind in employment_types, once plain() has read it.
+KIND_WORDS = {
+    "permanent": re.compile(r"\bperm(?:anent)?\b"),
+    "fixed-term": re.compile(r"\b(?:fixed ?term|temporary|temps?)\b"),
+    # Not a smart contract, a "permanent contract", or work on contracts themselves.
+    "contract": re.compile(
+        r"(?<!smart )(?<!permanent )(?<!fixed term )\b(?:(?:sub)?contract\w*|freelanc\w*)\b(?! (?:lifecycle|manage))"
+    ),
+    "part-time": re.compile(r"\bpart ?time\b"),
+    "internship": re.compile(r"\bintern(?:s|ships?)?\b"),
+}
+# What an entry can say beside a kind of employment and still be about nothing else: "no contract work of any kind".
+FILLER = re.compile(
+    r"\b(?:no|not|or|and|of|any|all|kinds?|types?|contracts?|work|roles?|jobs?|positions?|basis)\b|[\s|]+"
+)
+# What `employment` said before employment_types: the old default, and the old example's text.
+OLD_EMPLOYMENT = (
+    "permanent full-time only",
+    "permanent full-time only, no contract, freelance, part-time or fixed-term",
+)
+
+
+@dataclass(frozen=True)
+class Overlap:
+    """Words of yours that go against `employment_types`. They still apply until you change them.
+
+    `how` says what can be done: "remove" when init can offer to take the entry out, as it says nothing else, and
+    "edit" when only you can change it. "unlisted" is `employment` accepting a kind the list leaves out, and "unset"
+    is the same with no list in the file.
+    """
+
+    setting: str
+    entry: str
+    kind: str
+    how: Literal["remove", "edit", "unlisted", "unset"]
+
+
+def plain(field: str) -> str:
+    """Words without their marks: "fulltime_permanent" and "['Part-Time']" lose them, and a choice is split by " | "."""
+    parts = re.split(
+        r"[,;/|&+]|\s[-\u2013\u2014]\s", field.lower()
+    )  # kept apart: "Permanent, Contract" is two kinds, not one
+    return " | ".join(" ".join(re.sub(r"[\W_]", " ", part).split()) for part in parts)
+
+
+def kinds_named(words: str) -> set[str]:
+    """The kinds in employment_types that plain() words name."""
+    return {kind for kind, pattern in KIND_WORDS.items() if pattern.search(words)}
+
+
+def overlaps(c: dict[str, Any]) -> list[Overlap]:
+    """The entries of a checked config that go against its employment_types, for a person to settle."""
+    accepted = c.get("employment_types", SETTINGS["employment_types"].default)
+    found = []
+    for setting in ("title_exclude", "core_title_exclude", "never"):
+        entries = c.get(setting) or []
+        for entry in [entries] if isinstance(entries, str) else entries:
+            regex = entry.strip().lower().startswith("re:")
+            words = plain(re.sub(r"\\[a-zA-Z]", " ", entry) if regex else entry)
+            named = kinds_named(words)
+            if kind := next((k for k in accepted if k in named), None):
+                for pattern in (*KIND_WORDS.values(), FILLER):
+                    words = pattern.sub("", words)
+                found.append(Overlap(setting, entry, kind, "edit" if regex or words else "remove"))
+    own = c.get("employment") or ""
+    refused = re.compile(
+        r"\b(?:no|not|never|without)\b[^.;]*", re.I
+    )  # to the end of the clause: "no contract, freelance"
+    offered = kinds_named(plain(refused.sub("", own)))
+    unset = c.get("employment_unset", "employment_types" not in c)
+    if not unset and (kind := _ruled_out(own, offered, kinds_named(plain(" ".join(refused.findall(own)))), accepted)):
+        found.append(Overlap("employment", own, kind, "remove" if own in OLD_EMPLOYMENT else "edit"))
+    if kind := next((k for k in KIND_WORDS if k in offered and k not in accepted), None):
+        found.append(Overlap("employment", own, kind, "unset" if unset else "unlisted"))
+    return found
+
+
+def _ruled_out(own: str, offered: set[str], refused: set[str], accepted: list[str]) -> str | None:
+    """The first kind you accept that your words in `employment` leave out: contract, for "permanent only"."""
+    only = re.search(r"\bonly\b", own, re.I)
+    for kind in accepted:
+        if kind == "part-time":
+            left_out = kind not in offered and re.search(r"\bfull[- ]?time\b", own, re.I) is not None
+        else:
+            left_out = kind not in offered and bool(offered - {"part-time"})
+        if kind in refused or (only and left_out):
+            return kind
+    return None
 
 
 def csv_file_problems(value: Any) -> list[str]:
@@ -635,7 +736,10 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
             summary=f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
             f"Run {files.program()} init at a terminal to see what is wrong with each.",
         )
-    return resolve(with_defaults(keep_old_tracker(raw)))
+    c = resolve(with_defaults(keep_old_tracker(raw)))
+    # Until the file has employment_types, its own words on employment go to Claude alone (review.employment_terms).
+    c["employment_unset"] = "employment_types" not in raw
+    return c
 
 
 # The tracker folder's default before version 5, from the project's old name.
@@ -806,56 +910,10 @@ def schema() -> dict[str, Any]:
 
 # ---------- upgrading an older config ----------
 
-# What the code used to hard-wire, so an upgraded config searches exactly as before.
-LEGACY_SEARCH_TERMS = [
-    "frontend engineer",
-    "front end developer",
-    "frontend developer",
-    "react developer",
-    "web developer",
-    "web engineer",
-    "next.js",
-    "typescript react",
-    "ui engineer",
-    "product engineer frontend",
-]
-LEGACY_BOOST = [
-    "re:next\\.?js",
-    "re:headless|storyblok|prismic|contentful|datocms|\\bcms\\b",
-    "re:accessib|wcag",
-    "re:design system|design tokens|component librar",
-    "re:storybook",
-    "re:\\bseo\\b|core web vitals|lighthouse|structured data|redirects",
-    "re:typescript",
-    "re:tailwind",
-    "re:marketing (web)?site|website|landing page",
-]
-LEGACY_OUTSIDE = ["native mobile", "backend services", "data engineering", "DevOps", "machine learning"]
 
-
-def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """An older config in today's form, and a line for each change made.
-
-    Regular expressions are kept exactly, as `re:` entries, so nothing searches differently.
-    """
-    c = dict(old)
-    notes = []
-
-    def regex_list(v: Any) -> list[str]:
-        return [f"re:{v}"] if isinstance(v, str) and v else list(v or [])
-
-    for was, now in RENAMED.items():
-        if was in c:
-            v = c.pop(was)
-            c[now] = regex_list(v) if now != "salary_floor" else v
-            notes.append(f"{was} is now {now}")
-    for k in ("title_exclude", "core_title_exclude", "advert_must_mention"):
-        if isinstance(c.get(k), str):
-            c[k] = regex_list(c[k])
-            notes.append(f"{k} is now a word list (your pattern is kept as a re: entry)")
-    if "fx_to_gbp" in c:
-        c.pop("fx_to_gbp")
-        notes.append("fx_to_gbp is replaced by built-in rates (override them with fx_to_usd)")
+def tracker_from_old_names(c: dict[str, Any]) -> list[str]:
+    """roles_folder and runs_folder, together or alone, as tracker_folder."""
+    notes: list[str] = []
     if "roles_folder" in c:
         roles = vault_folder(c.pop("roles_folder"))
         runs = vault_folder(c.pop("runs_folder", ""))
@@ -872,6 +930,29 @@ def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         notes.append(f"roles_folder and runs_folder are now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")
         if runs and runs.rsplit("/", 1)[0] != parent:
             notes.append(f"runs_folder was {runs!r}: run notes now go in '{parent}/Runs'")
+    if "runs_folder" in c:  # on its own: its parent is the tracker only if the roles are there and nowhere it looks now
+        runs = vault_folder(c.pop("runs_folder"))
+        parent, _, last = runs.rpartition("/")
+        tracker = keep_old_tracker(c).get("tracker_folder", SETTINGS["tracker_folder"].default)
+        vault = Path(str(c.get("vault") or "")).expanduser()
+        if c.get("vault") and "tracker_folder" not in c and not vault.is_dir():
+            raise ConfigError(
+                f"runs_folder in your config is an old setting, and which folder replaces it depends on where your "
+                f"roles are. They are looked for in your vault, {vault}, which is not there. Connect or sync it, or "
+                f"correct vault, then run {files.program()} init again."
+            )
+        beside = bool(c.get("vault")) and (vault / parent / "Roles").is_dir()
+        if last == "Runs" and "tracker_folder" not in c and beside and not (vault / tracker / "Roles").is_dir():
+            c["tracker_folder"] = parent
+            notes.append(f"runs_folder is now tracker_folder ('{parent}', with Roles/ and Runs/ in it)")
+        else:
+            notes.append(f"runs_folder was {runs!r}: run notes now go in '{tracker}/Runs' (tracker_folder)")
+    return notes
+
+
+def documents_from_old_names(c: dict[str, Any]) -> list[str]:
+    """career_dir and applications_folder, together or alone, as documents_dir."""
+    notes: list[str] = []
     if "career_dir" in c:
         career = c.pop("career_dir").rstrip("/")
         apps = c.pop("applications_folder", "Applications")
@@ -880,16 +961,71 @@ def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         if mcv and not absolute_text(mcv):
             c["master_cv"] = f"{career}/{mcv}"
         notes.append(f"career_dir and applications_folder are now documents_dir ('{c['documents_dir']}')")
-    for k, v, why in (
-        ("search_terms", LEGACY_SEARCH_TERMS, "the searches the code used to make"),
-        ("boost_keywords", LEGACY_BOOST, "the ranking words the code used to have"),
-        ("field", "frontend web work", "the field the review prompt used to assume"),
-        ("outside_field", LEGACY_OUTSIDE, "the disciplines the review prompt used to name"),
-    ):
-        if k not in c:
-            c[k] = v
-            notes.append(f"added {k}: {why}")
+    if "applications_folder" in c:  # on its own
+        apps = c.pop("applications_folder")
+        if "documents_dir" not in c and absolute_text(apps):
+            c["documents_dir"] = apps
+            notes.append(f"applications_folder is now documents_dir ('{apps}')")
+        elif "documents_dir" in c:
+            notes.append("applications_folder is gone: documents_dir already says where documents go")
+        else:
+            notes.append(
+                f"applications_folder was {apps!r}, inside a career_dir the file never names: to keep documents "
+                "there, set documents_dir to its full path. Without it they go in each role's folder"
+            )
+    return notes
+
+
+def upgrade(old: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """An older config in today's form, and a line for each change made.
+
+    Regular expressions are kept exactly, as `re:` entries, so your filters match what they did. A setting the
+    old file never had stays unset: init asks for it, or its default applies.
+    """
+    c = dict(old)
+    notes = []
+    for k in ("roles_folder", "runs_folder", "career_dir", "applications_folder"):
+        if not isinstance(c.get(k, ""), str):
+            raise ConfigError(
+                f"{k} in your config must be text in quotes. Correct it, then run {files.program()} init again."
+            )
+
+    def regex_list(v: Any) -> Any:
+        return [f"re:{v}"] if isinstance(v, str) and v else (v or [])
+
+    for was, now in RENAMED.items():
+        if was in c:
+            v = c.pop(was)
+            c[now] = regex_list(v) if now != "salary_floor" else v
+            notes.append(f"{was} is now {now}")
+    for k in ("title_exclude", "core_title_exclude", "advert_must_mention"):
+        if isinstance(c.get(k), str):
+            c[k] = regex_list(c[k])
+            notes.append(f"{k} is now a word list (your pattern is kept as a re: entry)")
+    if "fx_to_gbp" in c:
+        c.pop("fx_to_gbp")
+        notes.append("fx_to_gbp is replaced by built-in rates (override them with fx_to_usd)")
+    notes += tracker_from_old_names(c) + documents_from_old_names(c)
     return c, notes
+
+
+def plain_titles(job_titles: Any) -> list[str]:
+    """The job titles that are plain words, so a job site can be asked for them as they are.
+
+    A `re:` entry that is only words with | between them counts as those words. Any other pattern, a * or an
+    " or " is left out: a job site would search for the signs themselves.
+    """
+    if isinstance(job_titles, str):
+        job_titles = [job_titles]
+    out: list[str] = []
+    for entry in job_titles if isinstance(job_titles, list) else []:  # anything else is a mistake problems() names
+        text = str(entry).strip()
+        if text.lower().startswith("re:"):
+            words = text[3:].split("|") if re.fullmatch(r"[\w |-]+", text[3:]) else []
+        else:
+            words = [text] if re.fullmatch(r"[\w .+#/&-]+", text) and not re.search(r"\sor\s", text, re.I) else []
+        out += [w.strip() for w in words if w.strip()]
+    return list(dict.fromkeys(out))
 
 
 def order(c: dict[str, Any]) -> dict[str, Any]:

@@ -56,7 +56,7 @@ RULE_REASONS = {
     "location": "its location is outside `locations_ok`, or in `locations_blocked`",
     "remote elsewhere": "it is remote only from somewhere outside `locations_ok`",
     "not remote": "it does not read as remote, and `work_setup` needs it to",
-    "contract or part-time": "it reads as a contract or part-time role, which the gate always leaves out",
+    "employment type": "its employment type is outside `employment_types`",
     "restricted elsewhere": "it limits the role to places that leave out where you live, by `country`",
     "missing a must-mention word": "it mentions none of `advert_must_mention`",
     "pay under floor": "the pay is under `salary_floor`",

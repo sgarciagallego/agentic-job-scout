@@ -4,6 +4,14 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.9.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.9.0...v5.9.1) (2026-12-23)
+
+
+### Fixed
+
+* **claims:** warn when a tool gets your whole career's years, and read "1.000" as German does ([#305](https://github.com/sgarciagallego/rolecrawl/issues/305)) ([e72f4c4](https://github.com/sgarciagallego/rolecrawl/commit/e72f4c4f8900c12445e9cfa3eba284f06bfc1a57))
+* **draft:** write fewer letters twice for closing with "glad to talk about" ([#302](https://github.com/sgarciagallego/rolecrawl/issues/302)) ([f743f86](https://github.com/sgarciagallego/rolecrawl/commit/f743f8600001d926f92e4c48944a2dc7ca999c00))
+
 ## [5.9.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.8.0...v5.9.0) (2026-12-23)
 
 

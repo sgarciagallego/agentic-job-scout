@@ -477,14 +477,15 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 
 ## 💌 Cover letters
 
-Some of the sources for the letter's shape. The table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from) links the others.
+Some of the sources for the shape of the letter and the CV. The table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from) links the others.
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
 | The Careers Group, University of London, cover letters guide (2020, on UCL's site): no flattery, and specific enough to fail the competitor test | None found: PDF only. It answers 403 to a request with no user agent | <https://www.ucl.ac.uk/study/sites/study/files/cover_letters_and_personal_statements.pdf> | 2026-12-22 |
 | The Careers Group, effective cover letters (2019, on UCL's site): the same advice in other words | None found: PDF only | <https://www.ucl.ac.uk/study/sites/study/files/effective_cover_letters_ucg_2019.pdf> | 2026-12-22 |
 | Prospects, cover letters: use the advert's keywords | None found: HTML only | <https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/cover-letters/> | 2026-12-22 |
-| Prospects, how to write a CV: do not exaggerate, as claims are tested at interview | None found: HTML only | <https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/how-to-write-a-cv> | 2026-12-23 |
+| Prospects, how to write a CV: do not exaggerate, as claims are tested at interview. No longer than two A4 pages, and a concise profile | None found: HTML only | <https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/how-to-write-a-cv> | 2026-12-23 |
+| National Careers Service, CV sections: two pages or fewer, and a profile of a few short lines | None found: HTML only | <https://nationalcareers.service.gov.uk/careers-advice/cv-sections> | 2026-12-23 |
 | Digital Trade blog, GOV.UK, what a good job application looks like: be clear about your own part in a team's work | None found: HTML only | <https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/> | 2026-12-23 |
 | University of St Andrews, cover letters: support claims with evidence and outcomes | None found: HTML only | <https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/> | 2026-12-22 |
 | University of Pennsylvania, cover letter writing guide: describe your experience in the employer's language | None found: HTML only | <https://careerservices.upenn.edu/cover-letter-writing-guide/> | 2026-12-22 |

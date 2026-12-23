@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from rolecrawl import files
+
 from .support import CFG
 
 
@@ -136,7 +138,7 @@ class ApplicationRules(unittest.TestCase):
             ):
                 bad, _ = check_docs.check(Path(tmp))
         plain = [b for b in bad if isinstance(b, Plain)]
-        self.assertEqual(plain, ["CV: 3 pages, expected 2", "Cover letter: 3 pages, expected 1"])
+        self.assertEqual(plain, ["CV: 3 pages, expected at most 2", "Cover letter: 3 pages, expected at most 1"])
         quoting = [b for b in bad if "Leeds" in b]
         self.assertTrue(quoting, bad)
         self.assertFalse(any(isinstance(b, Plain) for b in quoting))
@@ -454,6 +456,8 @@ class Command(unittest.TestCase):
 PDFS = Path(__file__).parent / "pdfs"
 # Twelve fictional pages printed by Chromium (Skia/PDF m153): a page tree of 8 and 4 under a root of 12.
 CHROMIUM_PDF = PDFS / "chromium-twelve-pages.pdf"
+# Two pages of an invented CV printed by Chromium, with only a few lines on the second.
+LAST_PAGE_PDF = PDFS / "chromium-last-page-nearly-empty.pdf"
 # Two pages, made by hand, with the catalogue and page tree in an object stream and a cross-reference stream.
 OBJECT_STREAMS_PDF = PDFS / "object-streams.pdf"
 
@@ -521,6 +525,28 @@ class PageCount(unittest.TestCase):
             shutil, "which", side_effect=lambda name, **_: found if name.startswith("pdfinfo") else None
         ):
             self.assertEqual(check_docs.pdf(str(OBJECT_STREAMS_PDF)), (pdfinfo_pages(OBJECT_STREAMS_PDF), None))
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext, from poppler")
+    def test_how_full_the_last_page_is_comes_from_where_its_words_are(self) -> None:
+        from rolecrawl import check_docs
+
+        used = check_docs.last_page_used(str(LAST_PAGE_PDF))
+        assert used is not None
+        self.assertTrue(0 < used < check_docs.LAST_PAGE_LEAST, used)
+        full = check_docs.last_page_used(str(CHROMIUM_PDF))
+        assert full is not None
+        self.assertGreaterEqual(full, check_docs.LAST_PAGE_LEAST)
+
+    def test_how_full_the_last_page_is_stays_unknown_without_poppler_or_words_or_a_second_page(self) -> None:
+        from rolecrawl import check_docs
+
+        self.assertIsNone(check_docs.last_page_used(str(OBJECT_STREAMS_PDF)))  # two pages with no words
+        word = '<page width="1"><word xMin="1" yMin="40.0" xMax="2" yMax="90.5">x</word></page>'
+        for said in (None, "", word):
+            with self.subTest(said), mock.patch.object(check_docs, "_output", return_value=said):
+                self.assertIsNone(check_docs.last_page_used("CV.pdf"))
+        with mock.patch.object(files, "program_path", return_value=None):
+            self.assertIsNone(check_docs.last_page_used(str(LAST_PAGE_PDF)))
 
     def test_an_incremental_update_is_read_through_prev_and_its_newest_count_wins(self) -> None:
         self.assertEqual(self.count(updated(CHROMIUM_PDF.read_bytes(), 3)), 3)
@@ -628,6 +654,7 @@ class TextFromTheHtml(unittest.TestCase):
         cv: str,
         pdf: tuple[int | None, str | None] = (1, None),
         bans: list[dict[str, str]] | None = None,
+        most: dict[str, int] | None = None,
     ) -> tuple[list[str], list[str]]:
         from rolecrawl import check_docs
 
@@ -651,7 +678,8 @@ class TextFromTheHtml(unittest.TestCase):
                         "elevator_pitch": "My portfolio opens with [password].",  # so it is asked for
                         "right_to_work": "Full right to work in the UK",
                         "doc_bans": bans or [{"pattern": "Vitest", "message": "names Vitest, which you only tried"}],
-                    },
+                    }
+                    | (most or {}),
                 ),
             ):
                 return check_docs.check(Path(tmp))
@@ -666,11 +694,29 @@ class TextFromTheHtml(unittest.TestCase):
             self.assertIn(missed, warn[0])
         self.assertEqual(sum("pdftotext" in w for w in warn), 1)  # one warning, however many documents
 
-    def test_a_document_with_too_few_pages_fails_as_one_with_too_many_does(self) -> None:
-        for pages in (0, 2):
+    def test_a_document_over_its_most_pages_fails_and_a_shorter_one_passes(self) -> None:
+        for pages, fails in ((1, False), (2, False), (3, True)):
             with self.subTest(pages):
-                bad, _ = self.check(self.LETTER, "<p>CV</p>", pdf=(pages, "Full right to work in the UK"))
-                self.assertIn(f"CV: {pages} pages, expected 1", bad)
+                bad, _ = self.check(
+                    self.LETTER, "<p>CV</p>", pdf=(pages, "Full right to work in the UK"), most={"cv_pages": 2}
+                )
+                self.assertEqual(f"CV: {pages} pages, expected at most 2" in bad, fails, bad)
+
+    def test_a_pdf_that_says_it_has_no_pages_is_one_that_cannot_be_counted(self) -> None:
+        from rolecrawl import check_docs
+
+        bad, _ = self.check(self.LETTER, "<p>CV</p>", pdf=(0, "Full right to work in the UK"))
+        self.assertIn(f"CV: {check_docs.UNCOUNTED}", bad)
+
+    def test_a_nearly_empty_last_page_is_a_warning_and_never_a_failure(self) -> None:
+        from rolecrawl import check_docs
+
+        text = "Full right to work in the UK"
+        for used, warns in ((5, True), (24, True), (25, False), (None, False)):
+            with self.subTest(used), mock.patch.object(check_docs, "last_page_used", return_value=used):
+                bad, warn = self.check(self.LETTER, "<p>CV</p>", pdf=(2, text), most={"cv_pages": 2, "letter_pages": 2})
+                self.assertEqual(any("the last page is only" in w for w in warn), warns, warn)
+                self.assertFalse([b for b in bad if "page" in b])
 
     def test_a_ban_for_the_cv_leaves_the_letter_alone(self) -> None:
         ban = {"pattern": "Vitest", "message": "names Vitest"}

@@ -119,7 +119,7 @@ class SavedFiles(unittest.TestCase):
 
 class PlainFailures(unittest.TestCase):
     def test_a_plain_failure_takes_only_whole_numbers(self) -> None:
-        self.assertEqual(common.plain("CV", "{} pages, expected {}", 3, 2), "CV: 3 pages, expected 2")
+        self.assertEqual(common.plain("CV", "{} pages, expected at most {}", 3, 2), "CV: 3 pages, expected at most 2")
         self.assertIsInstance(common.plain("Cover letter", "no PDF next to the HTML"), common.Plain)
         with self.assertRaises(TypeError):
             common.plain("CV", "{}", "a line of your letter")  # type: ignore[arg-type]  # the point of the test

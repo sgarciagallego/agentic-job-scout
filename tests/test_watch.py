@@ -669,39 +669,51 @@ class TheBin(RoleBoard):
             w.look()
         empty.assert_not_called()
 
-    def test_a_role_seen_as_applied_for_is_remembered_when_its_card_moves_on(self) -> None:
+    def test_the_documents_of_a_role_you_applied_for_are_marked_before_its_card_moves_on(self) -> None:
+        self.cfg["apps_dir"] = None  # its documents are in its own folder
         index = self.role("Acme", "Applied")
         self.role("Bolt", "Shortlisted")
         self.watcher().look()
         with mock.patch.object(draft, "generate", return_value=draft.Outcome()):
             index.write_text(index.read_text(encoding="utf-8").replace("Applied", "To draft"), encoding="utf-8")
             os.utime(index, (time.time() - 60,) * 2)
-            w = self.watcher()  # another one: it is kept in bin.json, not only in memory
+            w = self.watcher()  # another one: it is kept beside the documents, not only in memory
             w.look()
             w.pool.shutdown(wait=True)
         text = index.read_text(encoding="utf-8")
         self.assertIn('status: "Drafting"', text)
-        self.assertTrue(binned.was_sent("Acme", text))
-        self.assertFalse(binned.was_sent("Bolt", (self.roles / "Bolt" / "Index.md").read_text(encoding="utf-8")))
+        self.assertTrue((self.roles / "Acme" / ".applied").exists())
+        self.assertTrue(binned.was_sent(self.cfg, "Acme", text))
+        self.assertFalse((self.roles / "Bolt" / ".applied").exists())
 
-    def test_one_that_cannot_be_saved_is_tried_again_after_a_while_and_stops_no_other_card(self) -> None:
-        self.role("Acme", "Applied")
+    def test_while_they_cannot_be_marked_the_role_is_not_drafted_and_no_other_card_waits(self) -> None:
+        index = self.role("Acme", "Applied")
         self.role("Bolt", '"Not applying"')
         w = self.watcher()
         now = [0.0]
         w.clock = lambda: now[0]
         with (
-            mock.patch.object(binned, "note_sent", side_effect=[OSError(28, "No space left"), None]) as save,
+            mock.patch.object(binned, "mark", side_effect=[OSError(28, "No space left")] * 2 + [None]) as mark,
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate,
             mock.patch.object(notify, "send") as alert,
         ):
             with self.assertLogs("watch", "WARNING") as logs:
                 self.assertTrue(w.look())
+                index.write_text(index.read_text(encoding="utf-8").replace("Applied", "To draft"), encoding="utf-8")
+                os.utime(index, (time.time() - 60,) * 2)
                 self.assertTrue(w.look())
-            self.assertEqual((save.call_count, len(logs.output)), (1, 1))
-            now[0] = watch.NOTE_AGAIN
+                self.assertEqual(mark.call_count, 1)
+                now[0] = watch.MARK_AGAIN
+                w.look()
+                self.assertEqual(mark.call_count, 2)
+            self.assertEqual(len(logs.output), 1)  # said once, however often it is tried
+            self.assertIn("cannot mark the documents of Acme as sent, so it is not drafted again", logs.output[0])
+            generate.assert_not_called()
+            self.assertIn("To draft", index.read_text(encoding="utf-8"))
+            now[0] *= 2
             w.look()
-            w.look()
-            self.assertEqual(save.call_count, 2)
+            w.pool.shutdown(wait=True)
+            generate.assert_called_once()
         alert.assert_not_called()
         self.assertFalse((self.roles / "Bolt").exists())
 

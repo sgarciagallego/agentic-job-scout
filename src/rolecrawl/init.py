@@ -1456,7 +1456,8 @@ def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> No
     ui.hint(
         f"The bin is {ui.short(binned.folder(cfg))}."
         + (" The days start when a draft is moved there." if days else "")
-        + f' Drafts of a role you applied for, or archived, go to "{binned.KEPT}" in its folder. Nothing deletes those.'
+        + f' Drafts of a role you applied for, or archived, go to "{binned.KEPT}" in its folder. So does any other page '
+        "or PDF in there. Nothing deletes those."
     )
     if not force and (d or not yes("Move them now?", d, default=True)):
         ui.hint(
@@ -1464,37 +1465,53 @@ def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> No
             f"or {files.program()} init --force from a script."
         )
         return
-    moved: dict[str, list[binned.Item]] = {}
-    kept, left = 0, 0
+    in_bin = kept = left = 0
     for folder in old:
         role = folder.parent.parent.name
         try:
-            item = binned.take_in(cfg, folder)
+            taken = binned.take_in(cfg, folder)
         except (binned.BinError, files.PathTooLong) as e:
             ui.warn(f"Left an earlier draft of {role} where it is", str(e))
             left += 1
             continue
-        if item:
-            moved.setdefault(role, []).append(item)
-        else:
-            kept += 1
-    for role, items in moved.items():
-        try:
-            draft.log(cfg, cfg["roles_dir"] / role, earlier_drafts_moved(cfg, items))
-        except (OSError, SystemExit) as e:  # the drafts are safe, and About this.txt beside them says the same
-            ui.warn(f"The Log of {role} does not say where they are", str(e))
-    if moved:
-        ui.ok(f"Moved {count(sum(map(len, moved.values())), 'earlier draft', 'earlier drafts')} to the bin")
+        log_taken(cfg, folder.parent.parent, taken)  # before the next one moves, as a stop there must leave this said
+        in_bin += bool(taken.binned)
+        kept += bool(taken.kept)
+        if taken.why:
+            where = f'What may be yours is in "{binned.KEPT}" now, and the rest is where it was.'
+            ui.warn(f"Moved part of an earlier draft of {role}", f"{where} {taken.why}")
+            left += 1
+    if in_bin:
+        ui.ok(f"Moved {count(in_bin, 'earlier draft', 'earlier drafts')} to the bin")
     if kept:
-        ui.ok(f'Moved {count(kept, "earlier draft", "earlier drafts")} to "{binned.KEPT}"', "nothing deletes them")
+        ui.ok(
+            f'Moved files of {count(kept, "earlier draft", "earlier drafts")} to "{binned.KEPT}"',
+            "nothing deletes them",
+        )
     if left:
         ui.hint(f"Run {files.program()} init again to move the rest.")
 
 
-def earlier_drafts_moved(cfg: dict[str, Any], items: list[binned.Item]) -> str:
-    """The Log's line for a role whose earlier drafts were moved to the bin."""
-    where = binned.where(cfg, items[0].folder.parent)
-    return f"{count(len(items), 'earlier draft is', 'earlier drafts are')} in the bin, `{where}`. {items[0].until}."
+def log_taken(cfg: dict[str, Any], home: Path, taken: binned.Taken) -> None:
+    """Say in a role's Log where the files of an earlier draft are now. `home` is the folder they were in.
+
+    An archived role's notes are left as they are, and so is a role's that has none.
+    """
+    role = cfg["roles_dir"] / home.name
+    if home.parent == roles.archive_dir(cfg) or not (role / f"{roles.INDEX}.md").is_file():
+        return
+    said = []
+    if taken.kept:
+        said.append(f"files of an earlier draft are in `{binned.where(cfg, taken.kept.folder)}`. {taken.kept.until}.")
+    if taken.binned:
+        said.append(
+            f"an earlier draft is in the bin, `{binned.where(cfg, taken.binned.folder)}`. {taken.binned.until}."
+        )
+    try:
+        for line in said:
+            draft.log(cfg, role, line)
+    except (OSError, SystemExit) as e:  # the drafts are safe, and About this.txt beside them says the same
+        ui.warn(f"The Log of {home.name} does not say where they are", str(e))
 
 
 def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:

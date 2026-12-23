@@ -20,7 +20,8 @@ time, start to finish:
    to see your work, when your master CV gives one with a private value.
 6. If a check fails, draft again with the failures listed, up to twice.
 
-Every draft starts from scratch: an earlier draft for the role goes to the bin (binned.py), never read.
+Every draft starts from scratch: an earlier draft for the role is never read, and goes to the bin (binned.py) once
+Claude has written both documents of the new one.
 The reasons for wanting the job that a letter relies on are inferred, so they're listed at
 the top of the Application note's "Reasons to want this job" for you to check.
 """
@@ -664,28 +665,88 @@ def preflight(cfg: Config) -> None:
 # ---------- one draft, start to finish ----------
 
 
-# How much of the company's name goes into a document's name. Cut there, before the name is built, so the
-# letter's closing ")" always stays and the checks still find it. With your name it keeps a document's name
-# well inside the 255 bytes Linux allows for one name, for any Latin-script name.
-COMPANY_IN_NAME = 100
+def company_of(folder: Path, index: str) -> str:
+    """The company in a role's Index note, or its folder's name when you cleared it."""
+    return frontmatter(index, "company") or folder.name
 
 
-def set_aside(cfg: Config, folder: Path, index: str, new: list[Path]) -> None:
-    """Take an earlier draft out of the way of the `new` files, so nothing is written over, and log where it went.
+def page_paths(cfg: Config, folder: Path, company: str) -> tuple[Path, Path]:
+    """Where the pages of a role's CV and cover letter are saved."""
+    docs = roles.documents_folder(cfg, folder.name)
+    cv, letter = roles.draft_names(cfg["applicant_name"], company)
+    return docs / cv, docs / letter
 
-    It goes to the bin. That of a role you applied for goes to a folder beside it instead, which nothing deletes.
+
+def earlier(cfg: Config, folder: Path, company: str) -> tuple[list[Path], list[Path]]:
+    """What a new draft takes the place of: the pages and PDFs of the one before it, then any other file with a name
+    it needs, which may be yours. Whatever else is in the folder is left alone.
     """
     docs = roles.documents_folder(cfg, folder.name)
-    old = binned.drafts_among(files.named(docs, cfg["applicant_name"], " - *"), new)
-    if not old:
-        return
-    if binned.was_sent(folder.name, index):
+    found = sorted(docs.iterdir()) if docs.is_dir() else []
+    drafts = binned.drafts_among(found, roles.drafted_names(cfg["applicant_name"], company))
+    new = {name for page in page_paths(cfg, folder, company) for name in (page.name, page.with_suffix(".pdf").name)}
+    return drafts, [p for p in binned.in_the_way(found, new) if p not in drafts]
+
+
+def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:
+    """Stop before Claude is paid for anything when the new draft could not be saved, or the earlier one not moved.
+
+    A path can be too long for Windows with long paths off, and one that is moved goes deeper. There too, another
+    program can hold a file of the earlier draft.
+    """
+    docs, pages = roles.documents_folder(cfg, folder.name), page_paths(cfg, folder, company)
+    called = [p.name for p in pages]
+    moved = [*binned.paths(cfg, docs, binned.DRAFT, called), *binned.kept_paths(docs, called)]
+    files.stop_if_too_long([*pages, *moved], binned.to_shorten(cfg))
+    binned.stop_if_held([p for part in earlier(cfg, folder, company) for p in part])
+
+
+def set_aside(cfg: Config, folder: Path, company: str) -> None:
+    """Take what is in the new draft's way out of it, so nothing is written over, and log where each part went.
+
+    An earlier draft goes to the bin. That of a role you applied for, and any file that may be yours, go to a folder
+    beside it instead, which nothing deletes. Those are moved first. `company` is the one the new draft is named
+    after, so a name you change meanwhile hides nothing. The Index note is read now, as you may have applied since.
+    """
+    index = folder / f"{roles.INDEX}.md"
+    if not index.exists():
+        raise SystemExit(f"{folder.name} was moved or archived while it was being drafted.")
+    docs = roles.documents_folder(cfg, folder.name)
+    drafts, others = earlier(cfg, folder, company)
+    if drafts and binned.was_sent(cfg, folder.name, files.note_text(index)):
+        aside = binned.keep(cfg, docs, [*drafts, *others])
         said_so = "you applied for this role, so the CV and cover letter from before are in"
-        aside = binned.keep(cfg, docs, old)
-    else:
-        said_so = "the CV and cover letter from before are in the bin,"
-        aside = binned.put(cfg, docs, binned.DRAFT, "A new draft of them was started.", old)
-    log(cfg, folder, f"{said_so} `{binned.where(cfg, aside.folder)}`. {aside.until}.")
+        log_aside(cfg, folder, said_so, aside)
+        return
+    if others:
+        aside = binned.keep(cfg, docs, others)
+        listed = " and ".join(f"`{p.name}`" for p in others)
+        log_aside(cfg, folder, f"{listed} had the place of the new draft, and may be yours. It is now in", aside)
+    if drafts:
+        aside = binned.put(cfg, docs, binned.DRAFT, "A new draft was ready to take their place.", drafts)
+        log_aside(cfg, folder, "the CV and cover letter from before are in the bin,", aside)
+
+
+def log_aside(cfg: Config, folder: Path, said_so: str, aside: binned.Item) -> None:
+    """Say in the Log where files were moved. A Log that cannot be written never stops the new draft from being saved."""
+    line = f"{said_so} `{binned.where(cfg, aside.folder)}`. {aside.until}."
+    try:
+        log(cfg, folder, line)
+    except (OSError, ValueError, SystemExit) as e:
+        logger.warning("%s: %s The Log could not say so: %s", folder.name, line, e)
+
+
+def in_place(cfg: Config, folder: Path) -> dict[Path, int]:
+    """The role's draft as it is in its folder now, with when each file was changed. Empty when it cannot be read."""
+    with suppress(OSError, ValueError, SystemExit):
+        drafts, _ = earlier(cfg, folder, company_of(folder, files.note_text(folder / f"{roles.INDEX}.md")))
+        return {p: p.stat().st_mtime_ns for p in drafts}
+    return {}
+
+
+def still_there(cfg: Config, folder: Path, before: dict[Path, int]) -> str:
+    """What the Log adds when a draft stopped before it touched the earlier one, which was `before`."""
+    return " The earlier draft is still where it was." if before and in_place(cfg, folder) == before else ""
 
 
 def content_failures(bad: list[str]) -> list[str]:
@@ -710,17 +771,9 @@ def draft(cfg: Config, folder: Path) -> Outcome:
 
     preflight(cfg)
     index = files.note_text(folder / f"{roles.INDEX}.md")
-    company = frontmatter(index, "company") or folder.name
-    name = cfg["applicant_name"]
-    docs = roles.documents_folder(cfg, folder.name)
-    # Both names are built from your name and the company's, so each is made safe: a "/" in a company
-    # would otherwise make a folder, and a ":" is refused on Windows.
-    employer = company[:COMPANY_IN_NAME]
-    letter_path = docs / files.safe_name(f"{name} - Cover letter ({employer})", 250, suffix=".html")
-    cv_path = docs / files.safe_name(f"{name} - {employer}", 250, suffix=".html")
-    # Windows with long paths off: stop before any research or drafting. An earlier draft in the bin goes deeper.
-    paths = [letter_path, cv_path, *binned.paths(cfg, docs.name, binned.DRAFT, [letter_path.name, cv_path.name])]
-    files.stop_if_too_long(paths, "documents_dir" if cfg.get("apps_dir") else "the vault")
+    company = company_of(folder, index)
+    cv_path, letter_path = page_paths(cfg, folder, company)
+    stop_if_stuck(cfg, folder, company)
     application_path = folder / f"{roles.APPLICATION}.md"
     wants = top_wants(files.note_text(application_path)) if application_path.is_file() else []
     if not wants:  # not researched in depth yet, or researched before the ranked list existed
@@ -731,8 +784,6 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
         raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     index = files.note_text(folder / f"{roles.INDEX}.md")  # again: you may have written in it during the research
-    docs.mkdir(parents=True, exist_ok=True)
-    set_aside(cfg, folder, index, [letter_path, cv_path])
     same, this = brief(cfg, folder, index)
     model = str(cfg.get("draft_model") or cfg["review_model"])
     who = {"name": cfg["first_name"], "candidate": cfg["candidate"], "language": places.language(cfg)}
@@ -741,10 +792,12 @@ def draft(cfg: Config, folder: Path) -> Outcome:
     openings = other_openings(cfg, folder)
     avoid = "\n".join(f"- {o[:300]}" for o in openings[-12:]) or "None yet."
     out = Outcome(yours=whose_reason(index))
-    for _ in range(ATTEMPTS):
+    for attempt in range(ATTEMPTS):
+        first = attempt == 0
+        new: dict[Path, str] = {}  # what Claude writes, held until it has written all it was asked for
         failed_letter = [b for b in content_failures(out.bad) if b.startswith("Cover letter")]
         failed_cv = [b for b in content_failures(out.bad) if b.startswith("CV")]
-        if not letter_path.exists() or failed_letter:
+        if first or not letter_path.exists() or failed_letter:
             letter = llm.verdict(
                 letter_rules,
                 f"{this}\n\n{outside('other_openings', avoid)}{to_fix(failed_letter)}\n\nWrite the letter and return the JSON.",
@@ -754,9 +807,9 @@ def draft(cfg: Config, folder: Path) -> Outcome:
                 effort=cfg.get("draft_effort"),
                 timeout=600,
             )
-            files.write_text(letter_path, letter_html(cfg, company, letter))
+            new[letter_path] = letter_html(cfg, company, letter)
             out.reasons = [str(r) for r in letter.get("reasons_used") or []]
-        if not cv_path.exists() or failed_cv:
+        if first or not cv_path.exists() or failed_cv:
             cv = llm.verdict(
                 cv_rules,
                 f"{this}{to_fix(failed_cv)}\n\nTailor the CV and return the JSON.",
@@ -767,10 +820,15 @@ def draft(cfg: Config, folder: Path) -> Outcome:
                 max_tokens=24000,
                 timeout=600,
             )
-            files.write_text(cv_path, cv_html(cfg, company, str(cv["body_html"])))
+            new[cv_path] = cv_html(cfg, company, str(cv["body_html"]))
+        if first:  # only now does the earlier draft leave its place
+            set_aside(cfg, folder, company)
+            cv_path.parent.mkdir(parents=True, exist_ok=True)
+        for page, text in new.items():
+            files.write_text(page, text)
         for page in (cv_path, letter_path):
             render.to_pdf(page, cfg)
-        out.bad, out.warn = check_docs.check(docs)
+        out.bad, out.warn = check_docs.check(cv_path.parent, (cv_path, letter_path))
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += (
             repeats(paragraphs, openings)
@@ -781,7 +839,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         out.bad, out.warn = out.bad + read[0], out.warn + read[1]
         if not any(b.startswith(("Cover letter", "CV")) for b in content_failures(out.bad)):
             break  # it passed, or only the coverage check or the page count fell short: a new draft would fix nothing
-    out.files = [p for p in files.named(docs, name, " - *") if p.suffix in (".html", ".pdf")]
+    out.files = [p for page in (cv_path, letter_path) for p in (page, page.with_suffix(".pdf")) if p.exists()]
     return out
 
 
@@ -908,6 +966,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     moved = Outcome(
         moved=f"{folder.name} was moved or archived while it was drafted, so its notes were left as they are."
     )
+    before = in_place(cfg, folder)
     try:
         out = draft(cfg, folder)
     except llm.UnavailableError as e:
@@ -916,7 +975,8 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         log(
             cfg,
             folder,
-            f"drafting is waiting: {e} The card is back in {names.TO_DRAFT} and will be drafted once that's fixed.",
+            f"drafting is waiting: {e} The card is back in {names.TO_DRAFT} and will be drafted once that's fixed."
+            f"{still_there(cfg, folder, before)}",
         )
         set_status(index, names.TO_DRAFT, only_from=names.DRAFTING)
         return Outcome(paused=str(e), paused_for_day=isinstance(e, llm.CallLimitError))
@@ -927,7 +987,8 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         log(
             cfg,
             folder,
-            f"the draft stopped: {said(e)} Move the card to {names.TO_DRAFT} to try again once that's fixed.",
+            f"the draft stopped: {said(e)} Move the card to {names.TO_DRAFT} to try again once that's fixed."
+            f"{still_there(cfg, folder, before)}",
         )
     else:
         if not index.exists():
@@ -951,13 +1012,21 @@ def main() -> None:
     index = folder / f"{roles.INDEX}.md"
     was = frontmatter(files.note_text(index), "status")
     if was in binned.SENT:  # before the card leaves that column, and with it the only sign that you applied
-        binned.note_sent(folder.name)
+        try:
+            binned.mark(cfg, folder.name)
+        except OSError as e:
+            sys.exit(
+                f"{binned.where(cfg, roles.documents_folder(cfg, folder.name) / binned.MARK)} could not be written: "
+                f"{e.strerror or e}. It keeps what you sent out of the bin, so nothing was drafted. Check that you can "
+                "write to that folder, then run the command again."
+            )
     if (work := start_work(work_name(folder))) is None:
         sys.exit(
             f"{folder.name} is already being drafted, by the watcher or another command. Its card leaves "
             f"{names.DRAFTING} when that draft ends."
         )
     ui.say(f"Drafting {folder.name}. This takes a few minutes.")
+    before = in_place(cfg, folder)
     try:
         out = generate(cfg, folder) if set_status(index, names.DRAFTING, only_from=was) else None
     except BaseException:  # Ctrl+C above all. Should this fail or be stopped too, the watcher finds the work cut off
@@ -965,7 +1034,7 @@ def main() -> None:
             # Where it was, not To draft: a running watcher would start the draft you stopped again.
             set_status(index, names.TO_DRAFT if was == names.DRAFTING else was, only_from=names.DRAFTING)
             end_work(work)
-            log(cfg, folder, "the draft was stopped before it finished.")
+            log(cfg, folder, f"the draft was stopped before it finished.{still_there(cfg, folder, before)}")
         raise
     end_work(work)
     if out is None:

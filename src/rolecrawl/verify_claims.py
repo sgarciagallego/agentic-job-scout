@@ -40,7 +40,7 @@ import html
 import re
 import sys
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -647,14 +647,14 @@ def check_file(
     return sorted(set(fails)), sorted(set(warns))
 
 
-def check_folder(folder: Path) -> dict[str, tuple[list[str], list[str]]]:
-    """Claim check results for every CV and letter HTML in an application folder."""
+def check_folder(folder: Path, only: Sequence[Path] | None = None) -> dict[str, tuple[list[str], list[str]]]:
+    """Claim check results for every CV and letter HTML in an application folder, or for `only` those given."""
     _load()
     supported, advert = sources(folder)
     employer = folder.name.split(",")[0]
     return {
         p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer)
-        for p in files.named(folder, NAME, " - *.html")
+        for p in (files.named(folder, NAME, " - *.html") if only is None else only)
     }
 
 

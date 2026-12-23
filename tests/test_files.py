@@ -1082,6 +1082,7 @@ class Encoding(unittest.TestCase):
             "common._keep": "the backups folder",
             "binned._fill": "the bin: what is said there about the files, which is no note",
             "binned._move": "the bin, for a file from another disk",
+            "binned.mark": "a hidden text file beside a role's documents, which counts even when it is empty",
             "check_docs.prose_check": "a temporary folder",
             "draft.draft": "a new CV and letter",
             "export.write": "the CSV file you name",

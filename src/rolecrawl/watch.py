@@ -77,7 +77,7 @@ from .schedule import slots
 log = logging.getLogger("watch")
 LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
 POLL = 2.0  # seconds between looks at the board
-NOTE_AGAIN = 60.0  # seconds before it is tried again to save that a role was applied for
+MARK_AGAIN = 60.0  # seconds before it is tried again to mark the documents of a role you applied for
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
@@ -196,9 +196,8 @@ class Watcher:
         # stale device writing the old name again never has a role drafted twice. Kept in watch.json across restarts.
         self.from_old: dict[str, str] = saved("from_old", is_text)
         self.emptied: date | None = None  # the day it last looked at the bin, so bin.json is not read at every look
-        # Roles bin.json holds as applied for, and when to try again, by self.clock, once it could not be saved
-        self.applied_for: set[str] = set()
-        self.save_applied_at = float("-inf")
+        # Roles you applied for whose documents could not be marked as sent, and when to try again, by self.clock
+        self.unmarked: dict[str, float] = {}
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -349,7 +348,7 @@ class Watcher:
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
-            if now >= self.paused_until:
+            if now >= self.paused_until and (name not in self.unmarked or self.mark_sent(name)):
                 self.start_draft(index, name)
         elif status == DRAFTING:
             if work_on(draft.work_name(index.parent)) == "cut":
@@ -359,20 +358,27 @@ class Watcher:
                 self.archive(index.parent)
         else:
             if status in binned.SENT:
-                self.note_applied(name)
+                self.mark_sent(name)
             self.edited_drafts(index.parent, now)
 
-    def note_applied(self, name: str) -> None:
-        """Remember that you applied for a role, so what it was sent with is never binned once its card has moved on."""
-        if name in self.applied_for or self.clock() < self.save_applied_at:
-            return
+    def mark_sent(self, name: str) -> bool:
+        """Mark the documents of a role you applied for, so they are never binned once its card has moved on.
+
+        Whether that is done. Until it is, a card you move to To draft waits there, as a draft could bin them.
+        """
+        if self.clock() < self.unmarked.get(name, float("-inf")):
+            return False
         try:
-            binned.note_sent(name)
-        except (OSError, StateBusyError) as e:
-            self.save_applied_at = self.clock() + NOTE_AGAIN
-            log.warning("cannot save that you applied for %s, and will try again: %s", name, e)
-            return
-        self.applied_for.add(name)
+            binned.mark(self.cfg, name)
+        except OSError as e:
+            if name not in self.unmarked:
+                log.warning(
+                    "cannot mark the documents of %s as sent, so it is not drafted again until that works: %s", name, e
+                )
+            self.unmarked[name] = self.clock() + MARK_AGAIN
+            return False
+        self.unmarked.pop(name, None)
+        return True
 
     def forget_past(self, index: Path, name: str, status: str) -> None:
         """Drop what was kept about a card for a column it has left."""

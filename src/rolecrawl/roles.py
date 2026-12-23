@@ -519,6 +519,32 @@ def documents_folder(cfg: Config, name: str) -> Path:
     return Path(cfg["apps_dir"] if cfg.get("apps_dir") else cfg["roles_dir"]) / name
 
 
+# How much of the company's name goes into a document's name. Cut there, before the name is built, so the
+# letter's closing ")" always stays and the checks still find it. With your name it keeps a document's name
+# well inside the 255 bytes Linux allows for one name, for any Latin-script name.
+COMPANY_IN_NAME = 100
+
+
+def draft_names(applicant: str, company: str) -> tuple[str, str]:
+    """The file names a draft gives the pages of its CV and its cover letter.
+
+    Both are built from your name and the company's, so each is made safe: a "/" in a company would otherwise make
+    a folder, and a ":" is refused on Windows.
+    """
+    employer = company[:COMPANY_IN_NAME]
+    cv = files.safe_name(f"{applicant} - {employer}", 250, suffix=".html")
+    return cv, files.safe_name(f"{applicant} - Cover letter ({employer})", 250, suffix=".html")
+
+
+def drafted_names(applicant: str, company: str) -> set[str]:
+    """Every file name a draft may have given those two pages, with the ones from before names were made safe."""
+    return {
+        *draft_names(applicant, company),
+        f"{applicant} - {company}.html",
+        f"{applicant} - Cover letter ({company}).html",
+    }
+
+
 def document_files(cfg: Config, name: str) -> list[Path]:
     """The role's documents: every file in its documents folder that isn't one of its notes or hidden."""
     folder = documents_folder(cfg, name)

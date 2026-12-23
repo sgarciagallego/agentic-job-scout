@@ -11,6 +11,9 @@ It is in the documents folder: documents_dir, or the tracker's folder when that 
 put() is the one way in, and empty() the one way out. The watcher and a run call empty() every day, so it
 deletes files on someone's own computer by itself. Wherever it is not sure that a file is one put() moved
 there, the file stays: a test in tests/test_binned.py holds each such case.
+
+What an employer may have never goes in. mark() leaves MARK, a hidden text file, beside the documents of a role
+you applied for, and was_sent() looks for it. It is there and not in a list of roles, so it moves with its folder.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ import re
 import shutil
 import stat
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Collection, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -35,24 +38,31 @@ from .liveness import frontmatter
 log = logging.getLogger("bin")
 NAME = ".bin"
 ABOUT = "About this.txt"
-KEPT = "Earlier documents"  # in a role's documents folder: what a role you applied for had before a new draft
+KEPT = "Earlier documents"  # in a role's documents folder: what a new draft took the place of, but may not be binned
+MARK = ".applied"  # in a role's documents folder: the employer may have what is there
 OLD = ".earlier-drafts"  # where versions before the bin put an earlier draft, for good
 DRAFT = "CV and cover letter"  # what a draft is called there
-LOOKS = "bin.json"  # in the state folder: the day of the last look, and the roles seen as applied for
+LOOKS = "bin.json"  # in the state folder: the day of the last look
 STAMP = "%Y-%m-%d-%H%M%S"
 _DATED = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6})(?: .+)?")
 # The two lines of About this.txt that empty() reads. The one that names the folder is the last of the file, so a
 # file cut short never counts.
 _LIST, _FOLDER = "Files:", "Folder: "
 _DAY = timedelta(days=1)
-NOTHING_MOVED = "Nothing was moved."
-DISK_FULL = "The disk is full, so nothing was moved. Free some space first."
+STAYED = "The files stayed where they were."
+DISK_FULL = "The disk is full, so the files stayed where they were. Free some space first."
 # The statuses of a role you applied for: its documents may be the ones the employer has.
 SENT = (names.APPLIED, names.INTERVIEWING, names.OFFER, names.REJECTED)
+# What MARK says. It counts by being there, whatever is in it, so one that a full disk left empty does too.
+MARKED = """You applied for this role, so the employer may have the CV and cover letter in this folder.
+rolecrawl never puts them in its bin while this file is here.
+
+If you did not apply after all, move the card back, clear its "applied" date, and then delete this file.
+"""
 
 
 class BinError(Exception):
-    """Something could not be moved. Its text says why and what to do, and every file is where it was."""
+    """Something could not be moved. Its text says why and what to do, and every file it was about is where it was."""
 
 
 @dataclass(frozen=True)
@@ -91,7 +101,7 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> It
     """
     role, when, called = home.name, now(), _names(old)
     until, reason, sure = _until(cfg, when, _clock_is_behind(old, when))
-    files.stop_if_too_long(paths(cfg, role, what, list(called.values())), _to_shorten(cfg))
+    files.stop_if_too_long(paths(cfg, home, what, list(called.values())), to_shorten(cfg))
     item = _new_folder([folder(cfg), folder(cfg) / role], files.safe_name(f"{when:{STAMP}} {what}"))
     about = [
         what,
@@ -121,24 +131,45 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> It
 
 
 def keep(cfg: Config, home: Path, old: Sequence[Path], dated: str = "") -> Item:
-    """Move the documents of a role you applied for to a folder in `home` that you can see and nothing deletes.
+    """Move what may not be binned to a folder in `home` that you can see and nothing deletes.
 
     The folder is named by the time now, or as `dated` says. All of them move or none does, as with put().
     """
     called, dated = _names(old), dated or f"{now():{STAMP}}"
-    files.stop_if_too_long([home / KEPT / dated / name for name in called.values()], _to_shorten(cfg))
+    files.stop_if_too_long(kept_paths(home, list(called.values()), dated), to_shorten(cfg))
     item = _new_folder([home / KEPT], dated)
     _fill(item, called)
     return Item(item, "They are never deleted")
 
 
-def paths(cfg: Config, role: str, what: str, called: Sequence[str]) -> list[Path]:
+def paths(cfg: Config, home: Path, what: str, called: Sequence[str]) -> list[Path]:
     """The paths put() would write for files with these names: for a check of their length before any work."""
-    item = folder(cfg) / role / files.safe_name(f"0000-00-00-000000 {what}")
+    item = folder(cfg) / home.name / files.safe_name(f"0000-00-00-000000 {what}")
     return [item / ABOUT, *(item / name for name in called)]
 
 
-def _to_shorten(cfg: Config) -> str:
+def kept_paths(home: Path, called: Sequence[str], dated: str = "0000-00-00-000000") -> list[Path]:
+    """The paths keep() would write, for the same check."""
+    return [home / KEPT / dated / name for name in called]
+
+
+def stop_if_held(old: Sequence[Path]) -> None:
+    """Raise BinError when another program holds one of these files, before any work that would end in moving them.
+
+    Only on Windows can a held file not be moved. There, giving a file the name it has is refused as a move would be.
+    """
+    if not files.held_here():
+        return
+    for p in old:
+        try:
+            files.replace(p, p)
+        except PermissionError as e:
+            raise BinError(_why(e, p.name)) from e
+        except OSError:  # the move itself will say what is wrong
+            continue
+
+
+def to_shorten(cfg: Config) -> str:
     """What to move to a shorter path when one is too long for Windows, as files.too_long says it."""
     return "documents_dir" if cfg.get("apps_dir") else "the vault"
 
@@ -222,21 +253,18 @@ def _new_folder(parents: Sequence[Path], name: str) -> Path:
             continue
         except OSError as e:
             raise BinError(
-                DISK_FULL
-                if common.disk_full(e)
-                else f"{ui.short(item)} could not be made: {e.strerror}. {NOTHING_MOVED}"
+                DISK_FULL if common.disk_full(e) else f"{ui.short(item)} could not be made: {e.strerror}. {STAYED}"
             ) from e
         else:
             return item
-    raise BinError(f"No folder called {name} could be made in {ui.short(parents[-1])}. {NOTHING_MOVED}")
+    raise BinError(f"No folder called {name} could be made in {ui.short(parents[-1])}. {STAYED}")
 
 
 def _make_real(parent: Path) -> None:
     """Make one of the bin's own folders if it is missing. A link or a file in its place stops: nothing moves through one."""
     if parent.is_symlink() or parent.is_junction() or parent.is_file():
         raise BinError(
-            f"{ui.short(parent)} is a link or a file, and rolecrawl needs a folder there. So nothing was moved to it. "
-            "Rename it first."
+            f"{ui.short(parent)} is a link or a file, and rolecrawl needs a folder there. Rename it first. {STAYED}"
         )
     parent.mkdir(parents=True, exist_ok=True)
 
@@ -305,8 +333,8 @@ def _move(src: Path, dst: Path) -> None:
 def _why(e: OSError, name: str) -> str:
     """Why a move failed, and what to do about it."""
     if isinstance(e, PermissionError) and files.held_here():
-        return f"{name} is open in another program, so nothing was moved. Close it first."
-    return DISK_FULL if common.disk_full(e) else f"{name} could not be moved: {e.strerror or e}. {NOTHING_MOVED}"
+        return f"{name} is open in another program, so the files stayed where they were. Close it first."
+    return DISK_FULL if common.disk_full(e) else f"{name} could not be moved: {e.strerror or e}. {STAYED}"
 
 
 # ---------- emptying it ----------
@@ -344,22 +372,17 @@ def _look_before() -> date | None:
     today = now().date()
     looks: list[date | None] = []
 
-    def look(kept: Any) -> dict[str, Any]:
+    def look(kept: Any) -> dict[str, str]:
         looks.append(_looked(kept))
-        return (kept if isinstance(kept, dict) else {}) | {"looked": today.isoformat()}
+        return {"looked": today.isoformat()}
 
-    _remember(look)
+    try:
+        common.update_state(LOOKS, look, {})
+    except ValueError:  # damaged: started again, which only makes what is in the bin wait for another look
+        common.saved(LOOKS).unlink(missing_ok=True)
+        common.update_state(LOOKS, look, {})
     before = looks[-1]
     return None if before is None or before == today else min(before, today - _DAY)
-
-
-def _remember(change: Callable[[Any], dict[str, Any]]) -> None:
-    """Change what bin.json holds. A damaged one is started again."""
-    try:
-        common.update_state(LOOKS, change, {})
-    except ValueError:
-        common.saved(LOOKS).unlink(missing_ok=True)
-        common.update_state(LOOKS, change, {})
 
 
 def _looked(kept: Any) -> date | None:
@@ -460,45 +483,74 @@ def _real_file(path: Path) -> bool:
 # ---------- roles you applied for ----------
 
 
-def was_sent(role: str, index: str) -> bool:
-    """Whether a role was applied for: by its Index note's status or `applied` date, or because it was seen so before.
+def was_sent(cfg: Config, role: str, index: str) -> bool:
+    """Whether an employer may have the documents of the role in the folder `role`. `index` is its Index note.
 
-    A card that leaves Applied for a new draft no longer says it. When what was seen cannot be read, the
-    answer is yes, so nothing is binned that should not be.
+    By its status or `applied` date, by the mark beside its documents, which is there once its card has been in
+    Applied, or by a role of the same name in Archive. When any of these cannot be read, the answer is yes.
     """
     if frontmatter(index, "applied") or frontmatter(index, "status") in SENT:
         return True
     try:
-        return role in _sent(common.load_state(LOOKS, {}))
-    except (OSError, ValueError):
+        return any(_is_there(home / MARK) for home in _homes(cfg, role)) or _in_archive(cfg, role)
+    except OSError:
         return True
 
 
-def note_sent(role: str) -> None:
-    """Remember that a role was applied for, for as long as bin.json is kept."""
+def mark(cfg: Config, role: str) -> None:
+    """Leave MARK beside the documents of a role you applied for, if it has any. Raises OSError when it cannot."""
+    home = roles.documents_folder(cfg, role)
+    if not _is_there(home):
+        return
+    path = home / MARK
+    if not _is_there(path) or not path.stat(follow_symlinks=False).st_size:
+        files.write_text(path, MARKED, flush=True)
 
-    def add(kept: Any) -> dict[str, Any]:
-        return (kept if isinstance(kept, dict) else {}) | {"sent": sorted({*_sent(kept), role})}
 
-    _remember(add)
+def _homes(cfg: Config, role: str) -> dict[Path, None]:
+    """Where a role's documents can be: its documents folder, and its own folder from before documents_dir was set."""
+    return dict.fromkeys([roles.documents_folder(cfg, role), Path(cfg["roles_dir"]) / role])
 
 
-def _sent(kept: Any) -> set[str]:
-    """The roles that bin.json says were applied for."""
-    sent = kept.get("sent") if isinstance(kept, dict) else None
-    return {name for name in sent if isinstance(name, str)} if isinstance(sent, list) else set()
+def _is_there(path: Path) -> bool:
+    """Whether a path is there, as a file or anything else. Raises OSError when that cannot be known."""
+    try:
+        path.stat(follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _in_archive(cfg: Config, role: str) -> bool:
+    """Whether Archive has a role of this name, which can share its documents folder. OSError when it cannot be read.
+
+    Any such role counts, as its status there is Not applying and no longer says whether you applied. roles.archive
+    adds the date to the name of a second one.
+    """
+    called = re.compile(re.escape(_plain(role).casefold()) + r"(?: \([0-9]{4}-[0-9]{2}-[0-9]{2}\))?")
+    try:
+        return any(called.fullmatch(_plain(p.name).casefold()) for p in roles.archive_dir(cfg).iterdir())
+    except FileNotFoundError:
+        return False
 
 
 # ---------- drafts, and what earlier versions left ----------
 
 
-def drafts_among(found: Sequence[Path], new: Sequence[Path] = ()) -> list[Path]:
-    """The files a draft wrote: each page (.html), and the PDF printed from it.
+def drafts_among(found: Sequence[Path], drafted: Collection[str]) -> list[Path]:
+    """The files a draft wrote: each page (.html) with one of the names in `drafted`, and the PDF printed from it.
 
-    A PDF with no page beside it may be one you made, so it is left out, unless it has the place of a `new` one.
+    Any other may be one you made: a page with a name of its own, or a PDF with no page beside it.
     """
-    pages = {p.with_suffix("") for p in found if p.suffix == ".html"} | {p.with_suffix("") for p in new}
-    return [p for p in found if p.suffix in (".html", ".pdf") and p.with_suffix("") in pages]
+    called = {_plain(name) for name in drafted}
+    pages = {_plain(p.stem) for p in found if _plain(p.name) in called and _real_file(p)}
+    return [p for p in found if p.suffix in (".html", ".pdf") and _plain(p.stem) in pages and _real_file(p)]
+
+
+def in_the_way(found: Sequence[Path], new: Collection[str]) -> list[Path]:
+    """What has a name in `new` already, on any system: Windows and macOS take "a.html" and "A.html" for one file."""
+    called = {_plain(name).casefold() for name in new}
+    return [p for p in found if _plain(p.name).casefold() in called]
 
 
 def old_drafts(cfg: Config) -> list[Path]:
@@ -522,31 +574,52 @@ def _written(old: Path) -> list[Path]:
         return []
 
 
-def take_in(cfg: Config, old: Path) -> Item | None:
-    """Move one of old_drafts() to the bin, where its 30 days start now, and remove its folder once that is empty.
+@dataclass(frozen=True)
+class Taken:
+    """What became of one of old_drafts(): what went to the bin, what went to "Earlier documents", and what stopped the rest."""
+
+    binned: Item | None = None
+    kept: Item | None = None
+    why: str = ""
+
+
+def take_in(cfg: Config, old: Path) -> Taken:
+    """Move one of old_drafts() to the bin, where its days start now, and remove its folder once that is empty.
 
     What may not be binned goes to "Earlier documents" beside it: the drafts of a role you applied for, of an archived
-    one and of one with no Index to tell, and a PDF that may be yours. Returns None when that is all there was.
+    one and of one with no Index to tell, and any file with a name no draft gives. That goes first, as nothing deletes
+    it. Raises BinError or files.PathTooLong when nothing has moved.
     """
     home, found = old.parent.parent, _written(old)
-    drafts = drafts_among(found) if _may_go(cfg, home.name) else []
-    item = None
+    drafts = drafts_among(found, _may_go(cfg, home))
+    binned = kept = None
+    if yours := [p for p in found if p not in drafts]:
+        kept = keep(cfg, home, yours, old.name)
     if drafts:
         since = _said(_binned_on(old.name) or now().date())
-        item = put(
-            cfg, home, DRAFT, f"This earlier draft was set aside on {since}, when a newer one took its place.", drafts
-        )
-    if yours := [p for p in found if p not in drafts]:
-        keep(cfg, home, yours, old.name)
+        why = f"This earlier draft was set aside on {since}, when a newer one took its place."
+        try:
+            binned = put(cfg, home, DRAFT, why, drafts)
+        except (BinError, files.PathTooLong) as e:
+            if kept is None:
+                raise
+            return Taken(None, kept, str(e))
     with suppress(OSError):
         old.rmdir()
         old.parent.rmdir()  # only when it holds nothing else
-    return item
+    return Taken(binned, kept)
 
 
-def _may_go(cfg: Config, role: str) -> bool:
-    """Whether a role's old drafts may be binned: it is on the board, and was not applied for."""
+def _may_go(cfg: Config, home: Path) -> set[str]:
+    """The names of the drafts that may be binned from a documents folder: none, unless its role is on the board and
+    was not applied for. An archived role's are kept, whatever role of its name is on the board now.
+    """
+    if home.parent == roles.archive_dir(cfg):
+        return set()
     try:
-        return not was_sent(role, files.read_note(cfg["roles_dir"] / role / f"{roles.INDEX}.md"))
+        index = files.read_note(cfg["roles_dir"] / home.name / f"{roles.INDEX}.md")
     except (OSError, SystemExit):
-        return False
+        return set()
+    if was_sent(cfg, home.name, index):
+        return set()
+    return roles.drafted_names(cfg["applicant_name"], frontmatter(index, "company") or home.name)

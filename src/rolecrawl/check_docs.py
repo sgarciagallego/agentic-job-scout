@@ -26,12 +26,14 @@ import re
 import subprocess
 import sys
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
 from . import binned, files, llm, names, render, roles, scratch, ui
 from .common import Config, config, plain
+from .liveness import frontmatter
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
 from .verify_claims import load_settings as load_claim_settings
@@ -415,14 +417,30 @@ def placeholder_fails(label: str, page: Path, pdf_text: str | None) -> list[str]
     ]
 
 
-def check(folder: Path) -> tuple[list[str], list[str]]:
-    """Failures and warnings for one application folder."""
+def pages_in(folder: Path) -> tuple[list[Path], list[Path]]:
+    """The pages of a CV and of a cover letter in an application folder, with the ones a draft of this role has first.
+
+    So another page you saved beside them is not checked in their place.
+    """
+    company = ""
+    with suppress(OSError, SystemExit):  # no Index to tell: the order they came in
+        company = frontmatter(files.note_text(Path(_cfg["roles_dir"]) / folder.name / f"{roles.INDEX}.md"), "company")
+    drafted = roles.drafted_names(NAME, company or folder.name)
+    found = sorted(files.named(folder, NAME, " - *.html"), key=lambda p: p.name not in drafted)
+    letters = set(files.named(folder, NAME, " - Cover letter (*).html"))
+    return [p for p in found if "Cover letter" not in p.name], [p for p in found if p in letters]
+
+
+def check(folder: Path, only: Sequence[Path] | None = None) -> tuple[list[str], list[str]]:
+    """Failures and warnings for one application folder.
+
+    A new draft gives `only` its own two pages, the CV and the letter, so no other page in the folder is read.
+    """
     _load()
     bad: list[str] = []
     early_warn: list[str] = []
     from_html = False
-    letters = files.named(folder, NAME, " - Cover letter (*).html")
-    cvs = [p for p in files.named(folder, NAME, " - *.html") if "Cover letter" not in p.name]
+    cvs, letters = ([only[0]], [only[1]]) if only else pages_in(folder)
     if not cvs:
         return [f"no CV HTML ({files.name_part(NAME)} - <Company>.html)"], []
     cv = cvs[0].with_suffix(".pdf")
@@ -466,7 +484,7 @@ def check(folder: Path) -> tuple[list[str], list[str]]:
     bad += unfilled(_cfg, [p for p in pages_html if p.exists()])
     warn = ([from_html_warning()] if from_html else []) + early_warn
     # Claims: numbers, tools and rules checked against your evidence_file (see verify_claims.py).
-    for name, (fails, warns) in check_folder(folder).items():
+    for name, (fails, warns) in check_folder(folder, only).items():
         label = "Cover letter" if "Cover letter" in name else "CV"
         bad += [f"{label}: {f}" for f in fails]
         warn += [f"{label}: {w}" for w in warns]

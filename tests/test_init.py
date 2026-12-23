@@ -2273,8 +2273,9 @@ class MovingEarlierDrafts(unittest.TestCase):
         for n in range(drafts):
             old = home / ".earlier-drafts" / f"2026-10-0{n + 1}-101500"
             old.mkdir(parents=True)
-            files.write_text(old / "Alex Example.html", f"{name} {n}")
-        files.write_text(home / "Index.md", index_note(heading=name, status=f' "{status}"'))
+            files.write_text(old / f"Alex Example - {name.split(',')[0]}.html", f"{name} {n}")
+        company = f' "{name.split(",")[0]}"'
+        files.write_text(home / "Index.md", index_note(heading=name, company=company, status=f' "{status}"'))
 
     def move(self, answer: bool | None = None, d: bool = False, force: bool = False) -> str:
         """Run the step. `answer` is what is said to its question, and None when it must not ask."""
@@ -2292,17 +2293,23 @@ class MovingEarlierDrafts(unittest.TestCase):
         self.assertIn("3 earlier drafts are in hidden folders called .earlier-drafts, which nothing empties.", out)
         self.assertIn("is deleted for good after 30 days", out)
         self.assertIn("Moved 2 earlier drafts to the bin", out)
-        self.assertIn('Moved 1 earlier draft to "Earlier documents"', out)
+        self.assertIn('Moved files of 1 earlier draft to "Earlier documents"', out)
         self.assertEqual(list(self.root.rglob(".earlier-drafts")), [])
         self.assertEqual(len(list((self.root / ".bin/Acme, Engineer").glob("*/*.html"))), 2)
         self.assertEqual(len(list((self.root / "Roles/Bolt, Engineer/Earlier documents").glob("*/*.html"))), 1)
         log = (self.root / "Roles/Acme, Engineer/Application.md").read_text(encoding="utf-8")
         self.assertIn(
-            ": 2 earlier drafts are in the bin, `Job search/.bin/Acme, Engineer`. "
+            ": an earlier draft is in the bin, `Job search/.bin/Acme, Engineer/2099-12-23-193500 CV and cover letter`. "
             "They go for good after 22 January 2100.",
             log,
         )
-        self.assertFalse((self.root / "Roles/Bolt, Engineer/Application.md").exists())
+        self.assertEqual(log.count("an earlier draft is in the bin"), 2)
+        log = (self.root / "Roles/Bolt, Engineer/Application.md").read_text(encoding="utf-8")
+        self.assertIn(
+            ": files of an earlier draft are in `Job search/Roles/Bolt, Engineer/Earlier documents/2026-10-01-101500`. "
+            "They are never deleted.",
+            log,
+        )
 
     def test_no_or_defaults_change_nothing(self) -> None:
         before = self.tree()
@@ -2322,7 +2329,7 @@ class MovingEarlierDrafts(unittest.TestCase):
         with held_files(None):
             out = self.move(True)
         self.assertIn("Left an earlier draft of Acme, Engineer where it is", out)
-        self.assertIn("is open in another program, so nothing was moved. Close it first.", out)
+        self.assertIn("is open in another program, so the files stayed where they were. Close it first.", out)
         self.assertIn("init again to move the rest", out)
         self.assertNotIn("Moved", out)
         self.assertEqual(list((self.root / ".bin").iterdir()), [])
@@ -2344,6 +2351,58 @@ class MovingEarlierDrafts(unittest.TestCase):
         self.move(True)
         self.assertEqual(len([n for n in self.tree() if n.endswith(".html")]), 3)
         self.assertEqual(binned.old_drafts(self.cfg), [])
+
+    def test_a_stop_at_the_second_folder_leaves_the_first_in_the_log(self) -> None:
+        real, calls = binned.take_in, list[Path]()
+
+        def take_in(cfg: Any, old: Path) -> Any:
+            calls.append(old)
+            if len(calls) == 2:
+                raise KeyboardInterrupt
+            return real(cfg, old)
+
+        with mock.patch.object(binned, "take_in", take_in), self.assertRaises(KeyboardInterrupt):
+            self.move(True)
+        log = (self.root / "Roles/Acme, Engineer/Application.md").read_text(encoding="utf-8")
+        self.assertIn("in the bin, `Job search/.bin/Acme, Engineer", log)
+
+    def test_when_one_part_cannot_be_moved_it_says_what_happened_to_each(self) -> None:
+        old = self.root / "Roles/Acme, Engineer/.earlier-drafts/2026-10-01-101500"
+        files.write_text(old / "Alex Example - Portfolio.pdf", "yours")
+        real = files.replace
+        for held, moved in (("Alex Example - Portfolio.pdf", 0), ("Alex Example - Acme.html", 1)):
+
+            def replace(src: Path, dst: Path, held: str = held) -> None:
+                if src.name == held and src.parent == old:
+                    raise PermissionError(13, "held", str(src))
+                real(src, dst)
+
+            with (
+                self.subTest(held),
+                mock.patch.object(files, "replace", replace),
+                mock.patch.object(files, "held_here", return_value=True),
+            ):
+                out = self.move(True)
+                self.assertIn(f"{held} is open in another program", out)
+                self.assertTrue((old / held).exists())
+                self.assertTrue((old / "Alex Example - Acme.html").exists())  # not in the bin with its days running
+                self.assertEqual((old / "Alex Example - Portfolio.pdf").exists(), not moved)
+                self.assertEqual("Left an earlier draft of Acme, Engineer where it is" in out, not moved)
+
+    def test_an_archived_role_is_never_judged_by_one_of_its_name_on_the_board(self) -> None:
+        shutil.copytree(self.root / "Roles/Acme, Engineer", self.root / "Archive/Acme, Engineer")
+        self.move(True)
+        self.assertEqual(len(list((self.root / "Archive/Acme, Engineer/Earlier documents").glob("*/*.html"))), 2)
+        self.assertEqual(list(self.root.rglob(".earlier-drafts")), [])
+
+    def test_a_page_of_your_own_among_them_is_never_binned(self) -> None:
+        old = self.root / "Roles/Acme, Engineer/.earlier-drafts/2026-10-01-101500"
+        files.write_text(old / "Alex Example - Acme short version.html", "yours")
+        self.move(True)
+        self.assertEqual(
+            [p.name for p in (self.root / "Roles/Acme, Engineer/Earlier documents").glob("*/*")],
+            ["Alex Example - Acme short version.html"],
+        )
 
     def test_with_the_setting_at_0_it_says_that_they_stay(self) -> None:
         self.cfg["keep_binned_days"] = 0

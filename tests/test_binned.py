@@ -8,6 +8,7 @@ import os
 import shutil
 import tempfile
 import threading
+import unicodedata
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -20,7 +21,7 @@ from .support import CFG, held_files, index_note, only_in_cloud, own_state_folde
 
 ROLE = "Acme, Engineer - UK"
 WHAT = "CV and cover letter"
-WHY = "A new draft took their place."
+WHY = "A new draft was ready to take their place."
 BINNED = "2026-12-23 19:35:00"
 ITEM = f"2026-12-23-193500 {WHAT}"
 LAST_DAY = "2027-01-22"  # 30 days after BINNED: the last day it is kept
@@ -225,7 +226,7 @@ class PuttingThatFails(BinCase):
         held = PermissionError(13, "The process cannot access the file", str(b))
         with self.second_move_fails(held), mock.patch.object(files, "held_here", return_value=True):
             said = self.refused(a, b)
-        self.assertEqual(said, "b.pdf is open in another program, so nothing was moved. Close it first.")
+        self.assertEqual(said, "b.pdf is open in another program, so the files stayed where they were. Close it first.")
 
     def test_a_file_held_for_a_moment_is_waited_for(self) -> None:
         old = self.document()
@@ -238,7 +239,7 @@ class PuttingThatFails(BinCase):
         a, b = self.document("a.html"), self.document("b.pdf")
         with self.second_move_fails(OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))):
             said = self.refused(a, b)
-        self.assertEqual(said, "The disk is full, so nothing was moved. Free some space first.")
+        self.assertEqual(said, "The disk is full, so the files stayed where they were. Free some space first.")
 
     def test_a_disk_too_full_for_about_this_moves_nothing(self) -> None:
         full = OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
@@ -709,29 +710,101 @@ class TheClock(BinCase):
 class RolesYouAppliedFor(BinCase):
     """Their documents are never binned."""
 
-    def test_a_status_from_applied_on_a_date_or_what_was_seen_says_so(self) -> None:
+    DRAFTING = index_note(heading="x", status=' "Drafting"')
+
+    def sent(self, role: str = ROLE, index: str = DRAFTING) -> bool:
+        return binned.was_sent(self.cfg, role, index)
+
+    def test_a_status_from_applied_on_a_date_or_the_mark_says_so(self) -> None:
         for status in ("Applied", "Interviewing", "Offer", "Rejected"):
-            self.assertTrue(binned.was_sent(ROLE, index_note(heading="x", status=f' "{status}"')), status)
-        self.assertTrue(binned.was_sent(ROLE, index_note(heading="x", status=' "Drafting"', applied=" 2026-12-10")))
-        drafting = index_note(heading="x", status=' "Drafting"')
-        self.assertFalse(binned.was_sent(ROLE, drafting))
-        binned.note_sent(ROLE)
-        self.assertTrue(binned.was_sent(ROLE, drafting))
-        self.assertFalse(binned.was_sent("Another", drafting))
+            self.assertTrue(self.sent(index=index_note(heading="x", status=f' "{status}"')), status)
+        self.assertTrue(self.sent(index=index_note(heading="x", status=' "Drafting"', applied=" 2026-12-10")))
+        self.assertFalse(self.sent())
+        binned.mark(self.cfg, ROLE)
+        self.assertTrue(self.sent())
+        self.assertFalse(self.sent("Another"))
 
-    def test_what_was_seen_outlives_a_look_at_the_bin(self) -> None:
-        binned.note_sent(ROLE)
+    def test_the_mark_says_what_it_does_and_is_written_once(self) -> None:
+        binned.mark(self.cfg, ROLE)
+        path = self.docs / ".applied"
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("the employer may have the CV and cover letter in this folder", text)
+        self.assertIn("never puts them in its bin while this file is here", text)
+        self.assertIn("then delete this file", text)
+        files.write_text(path, "a line of your own")
+        binned.mark(self.cfg, ROLE)
+        self.assertEqual(path.read_text(encoding="utf-8"), "a line of your own")
+
+    def test_one_that_a_full_disk_left_empty_counts_and_is_written_again(self) -> None:
+        path = self.docs / ".applied"
+        path.touch()
+        self.assertTrue(self.sent())
+        binned.mark(self.cfg, ROLE)
+        self.assertEqual(path.read_text(encoding="utf-8"), binned.MARKED)
+
+    def test_a_role_with_no_documents_folder_has_nothing_to_mark(self) -> None:
+        self.cfg["apps_dir"] = self.root / "Documents"
+        binned.mark(self.cfg, ROLE)
+        self.assertFalse((self.root / "Documents").exists())
+
+    def test_the_mark_moves_with_the_folder_to_archive_and_back(self) -> None:
+        files.write_text(self.docs / "Index.md", index_note(heading="x", status=' "Not applying"'))
+        binned.mark(self.cfg, ROLE)
+        archived = roles.archive(self.cfg, self.docs)
+        self.assertTrue((archived / ".applied").exists())
+        self.assertFalse(self.docs.exists())
+        roles.restore(self.cfg, ROLE)
+        self.assertTrue(self.sent())
+
+    def test_the_mark_from_before_documents_dir_was_set_still_counts(self) -> None:
+        binned.mark(self.cfg, ROLE)
+        self.cfg["apps_dir"] = self.root / "Documents"
+        self.assertTrue(self.sent())
+
+    def test_a_role_of_the_same_name_in_archive_may_have_been_applied_for(self) -> None:
+        for name, same in (
+            (ROLE, True),
+            (ROLE.upper(), True),
+            (f"{ROLE} (2026-11-02)", True),  # as roles.archive names a second one
+            (f"{ROLE} two", False),
+            ("Acme", False),
+        ):
+            with self.subTest(name):
+                archived = self.root / "Archive" / name
+                archived.mkdir(parents=True)
+                self.assertEqual(self.sent(), same)
+                archived.rmdir()
+
+    def test_when_the_mark_or_archive_cannot_be_read_the_answer_is_yes(self) -> None:
+        self.assertFalse(self.sent())
+        (self.root / "Archive").mkdir()
+        for method, at in (("stat", ".applied"), ("iterdir", "Archive")):
+            real = getattr(Path, method)
+
+            def refused(path: Path, *args: Any, real: Any = real, at: str = at, **kwargs: Any) -> Any:
+                if path.name == at:
+                    raise PermissionError(13, "Permission denied", str(path))
+                return real(path, *args, **kwargs)
+
+            with self.subTest(method), mock.patch.object(Path, method, refused):
+                self.assertTrue(self.sent())
+
+    def test_bin_json_holds_nothing_but_the_day(self) -> None:
+        common.save_state(binned.LOOKS, {"looked": "2026-12-22", "sent": [ROLE]})
         self.put()
-        self.look_twice()
-        self.assertTrue(binned.was_sent(ROLE, index_note(heading="x", status=' "Drafting"')))
+        self.look("2026-12-24")
+        self.assertEqual(common.load_state(binned.LOOKS, {}), {"looked": "2026-12-24"})
 
-    def test_when_what_was_seen_cannot_be_read_the_documents_are_kept(self) -> None:
-        drafting = index_note(heading="x", status=' "Drafting"')
-        files.write_text(common.saved(binned.LOOKS), "{")
-        self.assertTrue(binned.was_sent("Another", drafting))
-        binned.note_sent(ROLE)  # which starts the damaged file again
-        self.assertTrue(binned.was_sent(ROLE, drafting))
-        self.assertFalse(binned.was_sent("Another", drafting))
+    def test_the_mark_is_never_taken_for_a_document(self) -> None:
+        self.document()
+        binned.mark(self.cfg, ROLE)
+        self.assertEqual([p.name for p in roles.document_files(self.cfg, ROLE)], ["Alex Example - Acme.html"])
+        self.assertNotIn(".applied", roles.application_note(self.cfg, ROLE))
+
+    def test_it_stays_beside_the_new_draft_when_the_old_one_is_kept(self) -> None:
+        binned.mark(self.cfg, ROLE)
+        binned.keep(self.cfg, self.docs, [self.document("a.html")])
+        self.assertTrue(self.sent())
 
     def test_their_documents_go_to_a_folder_you_can_see_that_nothing_deletes(self) -> None:
         kept = binned.keep(self.cfg, self.docs, [self.document("a.html"), self.document("b.pdf")])
@@ -751,9 +824,59 @@ class RolesYouAppliedFor(BinCase):
         ):
             binned.keep(self.cfg, self.docs, [a])
         self.assertEqual(
-            str(stop.exception), "a.html is open in another program, so nothing was moved. Close it first."
+            str(stop.exception),
+            "a.html is open in another program, so the files stayed where they were. Close it first.",
         )
         self.assertEqual([p.name for p in self.docs.rglob("*")], ["a.html"])
+
+
+class WhatADraftWrote(BinCase):
+    """Only what has a name a draft gives is taken for its work."""
+
+    NAMES = ("Alex Example - Acme.html", "Alex Example - Cover letter (Acme).html")
+
+    def test_a_page_with_a_drafts_name_and_its_pdf(self) -> None:
+        ours = [self.document(n) for n in ("Alex Example - Acme.html", "Alex Example - Acme.pdf")]
+        yours = [
+            self.document(n)
+            for n in (
+                "Alex Example - Acme short version.html",
+                "Alex Example - Acme short version.pdf",
+                "Alex Example - Cover letter (Acme).pdf",  # with no page beside it
+                "Alex Example - Acme.txt",
+            )
+        ]
+        self.assertEqual(binned.drafts_among([*yours, *ours], self.NAMES), ours)
+
+    def test_a_name_that_macos_spells_in_two_characters_is_the_same_name(self) -> None:
+        name = unicodedata.normalize("NFD", "Zoë Example - Café.html")
+        page = self.document(name)
+        self.assertEqual(binned.drafts_among([page], ["Zoë Example - Café.html"]), [page])
+
+    def test_a_folder_or_a_link_with_a_drafts_name_is_not_a_draft_but_is_in_the_way(self) -> None:
+        folder = self.docs / self.NAMES[0]
+        folder.mkdir()
+        self.assertEqual(binned.drafts_among([folder], self.NAMES), [])
+        self.assertEqual(binned.in_the_way([folder], self.NAMES), [folder])
+
+    def test_a_name_that_differs_in_its_capitals_is_in_the_way(self) -> None:
+        page = self.document("ALEX example - acme.html")
+        self.assertEqual(binned.drafts_among([page], self.NAMES), [])
+        self.assertEqual(binned.in_the_way([page], self.NAMES), [page])
+
+    def test_a_held_file_stops_before_any_work_and_only_on_windows(self) -> None:
+        page = self.document()
+        with held_files(None), self.assertRaises(binned.BinError) as stop:
+            binned.stop_if_held([page])
+        self.assertIn("is open in another program", str(stop.exception))
+        with held_files(None, windows=False):
+            binned.stop_if_held([page])
+        with (
+            mock.patch.object(files, "held_here", return_value=True),
+            mock.patch.object(files, "replace", side_effect=OSError(22, "Invalid argument")),
+        ):
+            binned.stop_if_held([page])  # the move itself says what is wrong
+        self.assertEqual(page.read_text(encoding="utf-8"), "a CV")
 
 
 class OldDrafts(BinCase):
@@ -767,7 +890,8 @@ class OldDrafts(BinCase):
         return folder
 
     def index(self, status: str = "Shortlisted", folder: Path | None = None) -> None:
-        files.write_text((folder or self.docs) / "Index.md", index_note(heading="Acme", status=f' "{status}"'))
+        text = index_note(heading="Acme", company=' "Acme"', status=f' "{status}"')
+        files.write_text((folder or self.docs) / "Index.md", text)
 
     def move_all(self) -> None:
         for old in binned.old_drafts(self.cfg):
@@ -816,7 +940,7 @@ class OldDrafts(BinCase):
 
     def test_what_rolecrawl_did_not_put_there_stays(self) -> None:
         self.index()
-        old = self.old_draft("2026-10-03-101500", "a.html", "a.pdf", "notes.txt")
+        old = self.old_draft("2026-10-03-101500", "Alex Example - Acme.html", "Alex Example - Acme.pdf", "notes.txt")
         mine = self.docs / ".earlier-drafts" / "Mine"
         mine.mkdir()
         files.write_text(mine / "a.html", "yours")
@@ -826,13 +950,14 @@ class OldDrafts(BinCase):
         )
         self.assertEqual(binned.old_drafts(self.cfg), [])
 
-    def test_a_pdf_with_no_page_of_ours_may_be_yours_so_it_goes_where_nothing_is_deleted(self) -> None:
+    def test_a_file_with_no_name_a_draft_gives_may_be_yours_so_it_goes_where_nothing_is_deleted(self) -> None:
         self.index()
-        self.old_draft("2026-10-03-101500", "a.html", "a.pdf", "Alex Example - Portfolio.pdf")
+        ours = ["Alex Example - Acme.html", "Alex Example - Acme.pdf"]
+        yours = ["Alex Example - Acme short.html", "Alex Example - Acme short.pdf", "Alex Example - Portfolio.pdf"]
+        self.old_draft("2026-10-03-101500", *ours, *yours)
         self.move_all()
-        kept = list((self.docs / "Earlier documents").rglob("*.pdf"))
-        self.assertEqual([p.name for p in kept], ["Alex Example - Portfolio.pdf"])
-        self.assertEqual(sorted(p.name for p in self.bin.rglob("a.*")), ["a.html", "a.pdf"])
+        self.assertEqual(sorted(p.name for p in self.docs.glob("Earlier documents/*/*")), yours)
+        self.assertEqual(sorted(p.name for p in self.bin.rglob("Alex*")), ours)
 
     def test_those_of_a_role_applied_for_archived_or_with_no_index_are_kept_in_sight(self) -> None:
         archived = self.root / "Archive" / "Beta, Engineer - UK"
@@ -850,6 +975,33 @@ class OldDrafts(BinCase):
                 self.assertEqual(  # by the date of the draft, not of the move
                     [p.parent.name for p in (home / "Earlier documents").rglob("*.html")], ["2026-10-03-101500"]
                 )
+
+    def test_an_archived_role_s_are_kept_whatever_role_of_its_name_is_on_the_board(self) -> None:
+        archived = self.root / "Archive" / ROLE
+        self.index()
+        self.old_draft(home=archived)
+        self.move_all()
+        self.assertFalse(self.bin.exists())
+        self.assertEqual(len(list(archived.glob("Earlier documents/*/*"))), 2)
+
+    def test_those_of_a_role_with_the_mark_are_kept(self) -> None:
+        self.index()
+        self.old_draft()
+        binned.mark(self.cfg, ROLE)
+        self.move_all()
+        self.assertFalse(self.bin.exists())
+        self.assertEqual(len(list(self.docs.glob("Earlier documents/*/*"))), 2)
+
+    def test_when_the_bin_refuses_its_part_the_other_part_is_told(self) -> None:
+        self.index()
+        old = self.old_draft("2026-10-03-101500", "Alex Example - Acme.html", "Alex Example - Portfolio.pdf")
+        with mock.patch.object(binned, "put", side_effect=binned.BinError("no room")):
+            taken = binned.take_in(self.cfg, old)
+        self.assertEqual((taken.binned, taken.why), (None, "no room"))
+        self.assertIsNotNone(taken.kept)
+        self.assertEqual([p.name for p in old.iterdir()], ["Alex Example - Acme.html"])
+        self.move_all()  # the next time
+        self.assertEqual(len(list(self.bin.rglob("*.html"))), 1)
 
     def test_those_in_a_folder_of_their_own_are_found_by_their_roles_name(self) -> None:
         apps = self.root.parent.parent / "Applications"

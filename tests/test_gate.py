@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+import time
 import unittest
 from typing import Any, ClassVar
 
 from rolecrawl import files
-from rolecrawl.gate import Rules, drop_reason, gate, requirements, where_doubt
+from rolecrawl.gate import Rules, drop_reason, gate, open_to_you, requirements, where_doubt
 from rolecrawl.settings import title_matcher
 
 from .support import CFG, GOLDEN, listing
@@ -154,7 +155,12 @@ GOLDEN_GATE: dict[str, tuple[str | None, object, object, object]] = {
     "givedirectly": ("missing a must-mention word", "-", "-", "-"),
     "Civica": (None, ["Angular"], None, ""),
     "Reedsy": ("missing a must-mention word", "-", "-", "-"),
-    "plentific": ("remote elsewhere", "-", "-", "-"),
+    "plentific": (
+        None,
+        ["Django"],
+        8,
+        "the location names another country or region, and only the advert's text says people in yours can apply",
+    ),
     "Much Better Adventures": (None, [], None, ""),
     "Codekeeper": (None, [], 5, ""),
     "webstacks": ("remote elsewhere", "-", "-", "-"),
@@ -584,6 +590,187 @@ class RestrictedElsewhere(unittest.TestCase):
     def test_someone_in_the_us_keeps_us_only_roles(self) -> None:
         cfg = CFG | {"country": "United States"}
         self.assertEqual(self.drops("Applicants must be authorized to work in the United States.", cfg), {})
+
+
+class TextNamesYourCountry(unittest.TestCase):
+    """An advert whose own text says people in your country may do the job is kept, whatever its location says."""
+
+    ABROAD: ClassVar = {
+        "United Kingdom": "EU; Berlin Office (Remote)",
+        "Germany": "New York (Remote)",
+        "India": "France (Remote)",
+        "United States": "Toronto (Remote)",
+        "Ireland": "London (Remote)",
+    }
+
+    def rules(self, country: str, **over: Any) -> Rules:
+        built_in = {"currency": "", "salary_floor": 0, "locations_ok": [], "locations_blocked": []}
+        return Rules(CFG | built_in | {"country": country} | over)
+
+    def why(self, country: str, text: str, loc: str | None = None, **over: Any) -> str | None:
+        job = listing(loc=self.ABROAD[country] if loc is None else loc, text=f"We use React.\n{text}")
+        return drop_reason(job, self.rules(country, **over))
+
+    def test_a_text_that_lets_people_in_your_country_apply_is_kept(self) -> None:
+        for country, text in (
+            (
+                "United Kingdom",
+                " - Based in a country where we employ engineers \u2014 the UK, Germany or Spain \u2014 with a visa.",
+            ),
+            ("United Kingdom", "You must be based in one of these countries:\n - Germany\n - United Kingdom\n - Spain"),
+            ("United Kingdom", "You must be based in Germany or in the U.K."),
+            ("United Kingdom", "Based in Ireland or Great Britain."),
+            ("United Kingdom", "UK right to work required."),
+            ("United Kingdom", "You need to be UK-based."),
+            ("United Kingdom", "Must be based in Europe (UK, Germany, Spain)."),
+            ("United Kingdom", "Must be based in the UK full time, with customers in France."),
+            ("Germany", "Candidates must be located in France, Germany or Poland."),
+            ("Germany", "- Located in Deutschland, with a work permit"),
+            ("Germany", "You're based in Germany/Austria."),
+            ("India", "You must be authorised to work in India."),
+            ("India", "Open to applicants in Singapore, India and Japan."),
+            ("United States", "You can work from Canada, the U.S. or Mexico."),
+            ("United States", "Eligible to work in Canada or the USA."),
+            ("Ireland", "You must live in the UK, the Republic of Ireland or France."),
+        ):
+            with self.subTest(country=country, text=text):
+                self.assertIsNone(self.why(country, text))
+
+    def test_a_mere_mention_of_your_country_changes_nothing(self) -> None:
+        for country, text in (
+            ("United Kingdom", "We are headquartered in London."),
+            ("United Kingdom", "We have remote engineers based in the UK and Germany."),
+            ("United Kingdom", "Based in London, Acme builds software."),
+            ("United Kingdom", "Based in London, we build software."),
+            ("United Kingdom", "You can work from our London office."),
+            ("United Kingdom", "You will work in the UK sales team."),
+            ("United Kingdom", "You must be able to work with customers in the UK."),
+            ("United Kingdom", "Substantial overlap with UK working hours."),
+            ("United Kingdom", "You must be able to work in the UK and European time zones."),
+            ("Germany", "You must be able to work in German and visit our Berlin office."),
+            ("India", "Our customers are in India."),
+            ("United States", "You must be able to join us."),
+        ):
+            with self.subTest(country=country, text=text):
+                self.assertIn(self.why(country, text), ("location", "remote elsewhere"))
+
+    def test_a_list_that_leaves_your_country_out_changes_nothing(self) -> None:
+        for country, text in (
+            ("United Kingdom", "Work from anywhere in Europe except the UK."),
+            ("United Kingdom", "You must be based in Europe (excluding the UK)."),
+            ("United Kingdom", "You must be based in Germany, UK excluded."),
+            ("United Kingdom", "You must be based outside the UK."),
+            ("United Kingdom", "You must not be based in the UK."),
+            ("United Kingdom", "This role is not open to candidates in the UK."),
+            ("United Kingdom", "You do not have to be based in the UK."),
+            ("Germany", "You must be based in the EU, not Germany."),
+            ("India", "We cannot accept applicants based in Singapore or India."),
+        ):
+            with self.subTest(country=country, text=text):
+                self.assertIsNotNone(self.why(country, text))
+
+    def test_a_no_about_something_else_is_not_a_no_to_you(self) -> None:
+        for text in (
+            "We cannot sponsor visas so you must have the right to work in the UK.",
+            "Do not apply unless you have the right to work in the UK.",
+            "If you don't have the right to work in the UK, we cannot hire you.",
+            "We cannot hire anyone without the right to work in the UK.",
+            "Must be based in the UK, Germany or Spain, not France.",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(self.why("United Kingdom", text))
+
+    def test_a_word_or_a_longer_name_that_holds_your_countrys_is_not_it(self) -> None:
+        for country, text in (
+            ("United Kingdom", "You must be based in New South Wales."),
+            ("United Kingdom", "You must be based in New England."),
+            ("Ireland", "You must be based in Northern Ireland."),
+            ("India", "You must be based in Indiana or Indianapolis."),
+            ("United States", "You must be able to work in Canada or us."),
+        ):
+            with self.subTest(country=country, text=text):
+                self.assertIsNotNone(self.why(country, text))
+
+    def test_it_passes_with_a_doubt_that_names_the_conflict(self) -> None:
+        for country, loc in self.ABROAD.items():
+            with self.subTest(country):
+                job = listing(loc=loc, text=f"React. You must be based in {country}.")
+                doubt = where_doubt(job, self.rules(country))
+                self.assertIn("only the advert's text says people in yours can apply", doubt)
+                self.assertNotIn("cannot tell", doubt)
+
+    def test_a_check_of_whoever_is_hired_and_a_privacy_notice_are_not_about_this_job(self) -> None:
+        limit = "You must be based in the United States. "
+        for text in (
+            "Acme is required to verify your right to work in the UK and will do so before you start.",
+            "Everyone hired will have to verify identity and eligibility to work in the UK.",
+            "We check your right to work in the UK on your first day.",
+            "For candidates residing in the EEA, UK, and Switzerland, please see our recruitment privacy notice.",
+            "UK-based candidates can read our data protection policy.",
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.why("United Kingdom", limit + text, "Remote"), "restricted elsewhere")
+                self.assertIsNotNone(self.why("United Kingdom", text))
+        for text in (
+            "You must be able to prove your right to work in the UK.",
+            "We verify references, so you must be based in the UK.",
+            "You must be based in the UK. See our privacy notice.",
+        ):
+            with self.subTest(text):
+                self.assertIsNone(self.why("United Kingdom", text))
+
+    def test_a_list_is_read_however_its_lines_and_capitals_are_written(self) -> None:
+        for text in (
+            "MUST BE BASED IN GERMANY OR THE UK.",
+            "MUST BE BASED IN GERMANY OR IN THE UK AND IRELAND.",
+            "You must be based in:\n- Germany,\n- Spain,\n- UK",
+            "Based in:\n\n\u2022 Germany\n\u2022 UK\n",
+            f"You must be based in {', '.join(['Bosnia and Herzegovina'] * 30)}, or the UK.",
+        ):
+            with self.subTest(text[:50]):
+                self.assertIsNone(self.why("United Kingdom", text))
+
+    def test_no_text_can_hold_up_a_run(self) -> None:
+        # Each took seconds to minutes, or can be read in two ways at every step. An advert's text is cut at 200,000
+        # characters. The slowest takes about a tenth of a second, so the limit leaves room for a slow machine.
+        rules = self.rules("United Kingdom")
+        for before, again in (
+            ("MUST BE BASED IN ", "ALPHA OR "),
+            ("MUST BE BASED IN ", "ALPHA OR IN "),
+            ("MUST BE BASED IN ", "THE ALPHA AND "),
+            ("", "MUST BE BASED IN ALPHA OR "),
+            ("", "WORK IN UK HQ,"),
+            ("must be based in", "\n"),
+            ("must be based in:", "\n"),
+            ("must be based in:", "\n- "),
+            ("must be based in Aa", " "),
+            ("must be based in ", "country - A, "),
+            ("Based in ", "UK, "),
+            ("", "\nBased in UK, "),
+            ("", "verify your right to work in the UK "),
+            ("", "not "),
+        ):
+            with self.subTest(before + again):
+                text = (before + again * (200_000 // len(again)))[: 200_000 - 6] + " x UK."
+                start = time.perf_counter()
+                open_to_you(text, rules)
+                self.assertLess(time.perf_counter() - start, 5)
+
+    def test_it_wins_over_a_limit_to_another_country_in_the_text(self) -> None:
+        limit = "US staff must be authorized to work in the US."
+        self.assertEqual(self.why("United Kingdom", limit, "Remote"), "restricted elsewhere")
+        self.assertIsNone(self.why("United Kingdom", f"{limit} UK staff need the right to work in the UK.", "Remote"))
+
+    def test_an_office_role_abroad_still_drops(self) -> None:
+        text = "You must have the right to work in the UK."
+        self.assertEqual(self.why("United Kingdom", text, "Berlin"), "location")
+        self.assertEqual(self.why("United Kingdom", text, "Berlin (Hybrid)"), "location")
+        self.assertIsNone(self.why("United Kingdom", f"This role is remote. {text}", "Berlin"))
+        self.assertIsNone(self.why("United Kingdom", f"This role is remote. {text}", ""))
+
+    def test_a_list_of_your_own_still_decides_alone(self) -> None:
+        text = "You must be based in the UK or Germany."
+        self.assertEqual(self.why("United Kingdom", text, locations_ok=["UK", "Remote"]), "remote elsewhere")
 
 
 class WhereDoubt(unittest.TestCase):

@@ -571,11 +571,17 @@ class NumbersInOtherLanguages(unittest.TestCase):
 
     def check(self, text: str, evidence: str, lang: str = "de", advert: str = "", **letter: str) -> list[str]:
         """The failures of one sentence on a CV in `lang`, or in a letter when a `locale` is given."""
+        return self.both(text, evidence, lang, advert, **letter)[0]
+
+    def both(
+        self, text: str, evidence: str, lang: str = "de", advert: str = "", **letter: str
+    ) -> tuple[list[str], list[str]]:
+        """The failures and the warnings of the same."""
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / ("Sam Lee - Cover letter.html" if letter else "Sam Lee - Acme.html")
             tag = f'<html lang="{lang}">' if lang else "<html>"
             page.write_text(f"<!doctype html>\n{tag}\n<body><p>{html.escape(text)}</p></body>", encoding="utf-8")
-            return verify_claims.check_file(page, evidence, advert, [], **letter)[0]
+            return verify_claims.check_file(page, evidence, advert, [], **letter)
 
     def test_a_true_number_passes_in_german_whichever_way_the_evidence_writes_it(self) -> None:
         for text, *written in (
@@ -592,6 +598,73 @@ class NumbersInOtherLanguages(unittest.TestCase):
             for evidence in written:
                 with self.subTest(text, evidence=evidence):
                     self.assertEqual(self.check(text, evidence), [])
+
+    def test_a_number_with_a_word_for_its_size_matches_the_same_number_written_out(self) -> None:
+        for lang, text, *written in (
+            ("de", "Budget von 1,5 Mio. € geführt.", "€1.5m", "1,500,000", "1.500.000 €", "1,5 Mio. €", "1.5 million"),
+            ("de", "Umsatz von 12,5 Mrd. €, 150 Tausend Kunden.", "€12.5bn, 150k customers", "12.5 billion, 150,000"),
+            ("de-CH", "Budget von 1.5 Mio. CHF geführt.", "CHF 1.5m", "1.5 million"),
+            ("es", "Más de 2,5 millones de visitas y 5 mil clientes.", "2.5m visits, 5,000 clients"),
+            ("es", "Ventas de 3,5 mil millones.", "sales of €3.5bn"),
+            ("fr", "Budget de 1,5 M€ et de 2,5M€.", "€1.5m and €2.5m", "1,500,000 and 2,500,000"),
+            ("cs", "Rozpočet 1,5 mil. Kč.", "1.5m CZK"),
+        ):
+            for evidence in written:
+                with self.subTest(text, evidence=evidence):
+                    self.assertEqual(self.both(text, evidence, lang), ([], []))
+
+    def test_the_words_for_a_size_are_known_in_each_language(self) -> None:
+        """One word for a thousand, a million and a thousand million each, as Unicode's CLDR gives them."""
+        for langs, thousand, million, milliard in (
+            ("de lb", "Tausend", "Millionen", "Mrd."),
+            ("nl", "duizend", "miljoen", "mld."),
+            ("fr", "mille", "millions", "milliards"),
+            ("es", "mil", "millones", "mil millones"),
+            ("pt", "mil", "milhões", "bilhões"),
+            ("pt-PT", "mil", "milhões", "mil milhões"),
+            ("it", "mila", "milioni", "Mld"),
+            ("ca", "milers", "milions", "milers de milions"),
+            ("ro", "de mii", "de milioane", "de miliarde"),
+            ("pl", "tysięcy", "milionów", "miliardów"),
+            ("cs sk", "tisíc", "mil.", "miliardy"),
+            ("sl", "tisoč", "milijonov", "milijard"),
+            ("hr bs", "tisuća", "milijuna", "milijardi"),
+            ("sr", "хиљада", "милиона", "милијарди"),
+            ("mk bg", "илјади", "милиони", "милијарди"),
+            ("ru", "тысяч", "миллионов", "млрд"),
+            ("uk be", "тисяч", "мільйонів", "мільярдів"),
+            ("da", "tusind", "mio.", "mia."),
+            ("nb nn no", "tusen", "mill.", "mrd."),
+            ("sv", "tusen", "mn", "md"),
+            ("is", "þúsund", "milljónir", "milljarðar"),
+            ("fi et", "tuhatta", "miljoonaa", "miljardia"),
+            ("lv", "tūkstošu", "miljoni", "mljrd."),
+            ("lt", "tūkstančių", "milijonų", "mlrd."),
+            ("hu", "ezer", "millió", "milliárd"),
+            ("el", "χιλιάδες", "εκατομμύρια", "δισ."),
+            ("tr", "bin", "milyon", "milyar"),
+            ("sq", "mijë", "milion", "miliard"),
+            ("id", "ribu", "juta", "miliar"),
+            ("vi", "nghìn", "triệu", "tỷ"),
+        ):
+            for lang in langs.split():
+                for word, evidence in ((thousand, "2,500"), (million, "2,500,000"), (milliard, "2,500,000,000")):
+                    with self.subTest(lang, word=word):
+                        self.assertEqual(self.both(f"X: 2,5 {word} x", evidence, lang), ([], []))
+                        self.assertNotEqual(self.both(f"X: 2,5 {word} x", "2,600", lang), ([], []))
+
+    def test_a_short_decimal_the_evidence_does_not_hold_only_warns(self) -> None:
+        """A word after it can be a size the check has never heard of, so a true number could be the one that fails."""
+        for text in ("Shop mit 1,5 Tsd. Artikeln.", "Mit 3,5 Jahren im Lager.", "Shop mit 1,5 Mio. Artikeln."):
+            with self.subTest(text):
+                fails, warns = self.both(text, "1,600 items")
+                self.assertEqual((fails, len(warns)), ([], 1))
+                self.assertIn("is in none of", warns[0])
+        fails, warns = self.both("Ich kenne 1,5 Tsd. Artikel.", "React.", advert="Our shop has 1.5 rooms.")
+        self.assertEqual((fails, len(warns)), ([], 1))
+        for text in ("Rund 12,5 Stunden gespart.", "Kosten um 3,5 % gesenkt.", "Budget von €3,5 geführt."):
+            with self.subTest(text):
+                self.assertEqual(len(self.check(text, "none")), 1)
 
     def test_a_number_the_evidence_does_not_hold_still_fails_in_german(self) -> None:
         for text, evidence, number in (

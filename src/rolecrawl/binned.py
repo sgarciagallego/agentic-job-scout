@@ -120,14 +120,14 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> It
     return Item(item, until)
 
 
-def keep(cfg: Config, home: Path, old: Sequence[Path]) -> Item:
+def keep(cfg: Config, home: Path, old: Sequence[Path], dated: str = "") -> Item:
     """Move the documents of a role you applied for to a folder in `home` that you can see and nothing deletes.
 
-    All of them move or none does, as with put().
+    The folder is named by the time now, or as `dated` says. All of them move or none does, as with put().
     """
-    called, stamp = _names(old), f"{now():{STAMP}}"
-    files.stop_if_too_long([home / KEPT / stamp / name for name in called.values()], _to_shorten(cfg))
-    item = _new_folder([home / KEPT], stamp)
+    called, dated = _names(old), dated or f"{now():{STAMP}}"
+    files.stop_if_too_long([home / KEPT / dated / name for name in called.values()], _to_shorten(cfg))
+    item = _new_folder([home / KEPT], dated)
     _fill(item, called)
     return Item(item, "They are never deleted")
 
@@ -400,14 +400,19 @@ def _delete(item: Path, day: date) -> None:
 def _deleted(p: Path) -> bool:
     """Delete one file, and say whether it is gone. One that is not is logged, and tried again the next day."""
     if files.in_cloud(p):  # deleting it could download it first
-        log.warning("%s/%s is only in the cloud, so it stays in the bin until it is downloaded", p.parent.name, p.name)
+        log.warning("%s is only in the cloud, so it stays in the bin until it is downloaded", _in_bin(p))
         return False
     try:
         p.unlink(missing_ok=True)
     except OSError as e:
-        log.warning("%s/%s could not be deleted from the bin today: %s", p.parent.name, p.name, e.strerror or e)
+        log.warning("%s could not be deleted from the bin today: %s", _in_bin(p), e.strerror or e)
         return False
     return True
+
+
+def _in_bin(p: Path) -> str:
+    """A file in the bin as a log names it: its role's folder, the folder it is in and its name."""
+    return p.relative_to(p.parents[2]).as_posix()
 
 
 def _listed(item: Path) -> set[str] | None:
@@ -532,7 +537,7 @@ def take_in(cfg: Config, old: Path) -> Item | None:
             cfg, home, DRAFT, f"This earlier draft was set aside on {since}, when a newer one took its place.", drafts
         )
     if yours := [p for p in found if p not in drafts]:
-        keep(cfg, home, yours)
+        keep(cfg, home, yours, old.name)
     with suppress(OSError):
         old.rmdir()
         old.parent.rmdir()  # only when it holds nothing else

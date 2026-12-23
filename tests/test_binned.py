@@ -277,11 +277,11 @@ class PuttingThatFails(BinCase):
         real = files.replace
 
         def replace(src: Path, dst: Path) -> None:
+            if src == b:
+                raise OSError(errno.EIO, os.strerror(errno.EIO))
+            real(src, dst)
             if src == a:
-                real(src, dst)
                 files.write_text(a, "made by another program at this moment")
-                return
-            raise OSError(errno.EIO, os.strerror(errno.EIO))
 
         with (
             mock.patch.object(files, "replace", side_effect=replace),
@@ -638,7 +638,7 @@ class NeverDeleted(BinCase):
             cloud.add(item / "b.pdf")
             with self.assertLogs("bin", "WARNING") as logs:
                 self.look("2027-06-05")
-            self.assertIn("b.pdf is only in the cloud", logs.output[0])
+            self.assertIn(f"{ROLE}/{item.name}/b.pdf is only in the cloud", logs.output[0])
             self.assertEqual(self.tree(item), ["About this.txt", "b.pdf"])
             cloud.clear()
             self.look("2027-06-06")
@@ -847,7 +847,9 @@ class OldDrafts(BinCase):
         for home in (self.docs, archived, no_index):
             with self.subTest(home.name):
                 self.assertFalse((home / ".earlier-drafts").exists())
-                self.assertEqual(len(list((home / "Earlier documents").rglob("*.html"))), 1)
+                self.assertEqual(  # by the date of the draft, not of the move
+                    [p.parent.name for p in (home / "Earlier documents").rglob("*.html")], ["2026-10-03-101500"]
+                )
 
     def test_those_in_a_folder_of_their_own_are_found_by_their_roles_name(self) -> None:
         apps = self.root.parent.parent / "Applications"

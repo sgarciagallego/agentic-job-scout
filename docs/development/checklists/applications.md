@@ -14,6 +14,8 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
 - [ ] **The letter follows [What goes in the letter](../../application-rules.md#what-goes-in-the-letter),** and the CV [What goes on the CV](../../application-rules.md#what-goes-on-the-cv).
   The CV gives full web addresses for every link, and any password a work sample needs, as the letter does. It states `right_to_work` in one line, with no nationality.
   Source: those sections.
+- [ ] **The letter reads as connected prose, and joining facts claims nothing new.** No rule or check asks for short sentences or a set number of them.
+  Source: [decision 0038](../decisions/0038-letters-as-connected-prose.md).
 - [ ] **The letter asks nothing about location, remote work, visas or the office.** The check fails a question that surely asks. One that only holds such a word is a warning.
   Source: [What the checks test](../../application-rules.md#what-the-checks-test).
 

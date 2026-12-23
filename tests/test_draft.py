@@ -446,7 +446,7 @@ class LengthOfOneJob(WholeDraft):
         from rolecrawl import check_docs, verify_claims
 
         evidence = self.folder.parent.parent / "Evidence.md"
-        evidence.write_text("Years of experience: 6\n\nBuilt client sites at Acme.\n", encoding="utf-8")
+        evidence.write_text("Built client sites at Acme.\n", encoding="utf-8")
         openings = ["For the last two years I've built client sites at Acme.", "I have six years of experience."]
 
         def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
@@ -467,7 +467,7 @@ class LengthOfOneJob(WholeDraft):
         self.assertEqual(out.bad, [])
         letters = [a for a in self.asked if a.startswith("letter: ")]
         self.assertEqual(len(letters), 2)
-        self.assertIn("never the 6 years of experience your evidence gives", letters[1])
+        self.assertIn("the opening says how long one job lasted", letters[1])
 
 
 class SafeDocumentNames(WholeDraft):

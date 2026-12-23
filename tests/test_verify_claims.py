@@ -614,130 +614,81 @@ class AdvertNumbers(unittest.TestCase):
         self.assertEqual(warns, [])
 
 
-class LengthOfExperience(unittest.TestCase):
-    """A letter that says how long one job lasted gives the whole length of experience too, when the evidence does."""
+class LengthOfOneJob(unittest.TestCase):
+    """A letter that opens with how long one job lasted fails, unless it gives a longer count of years too."""
 
-    SIX = "- Years of professional experience: 6, all in web work\n"
-
-    def fails(self, text: str, evidence: str = SIX, name: str = "Sam Lee - Cover letter (Northwind).html") -> list[str]:
+    def fails(self, *paragraphs: str, name: str = "Sam Lee - Cover letter (Northwind).html") -> list[str]:
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / name
-            page.write_text(f"<p>{html.escape(text)}</p>", encoding="utf-8")
-            return verify_claims.check_file(page, evidence, "", [], "Northwind")[0]
+            body = "".join(f"<p>{html.escape(p)}</p>" for p in ("Dear team,", *paragraphs))
+            page.write_text(
+                f'<p>Sam Lee, 1 High Street, Leeds, UK, for hire</p><div class="letter">{body}</div>', encoding="utf-8"
+            )
+            return verify_claims.check_file(page, "", "", [], "Northwind")[0]
 
-    def test_a_letter_that_gives_only_the_length_of_one_job_fails(self) -> None:
+    OPENING = "For the last two years I've built client sites at Acme."
+
+    def test_an_opening_that_gives_only_the_length_of_one_job_fails(self) -> None:
         for text in (
-            "For the last two years I've built client sites at Acme.",
-            "For the past 2 years, I have built client sites.",
+            self.OPENING,
             "For two years I have built client sites.",
-            "For over two years now, I\u2019ve built client sites.",
-            "Over the last two years I built client sites.",
-            "I've built client sites at Acme for the last two years, and your editor is close to that work.",
-            "I've built client sites for two years.",
-            "I've spent the last two years building client sites.",
+            "Over the past 2 years, I\u2019ve built client sites, and your editor is close to that work.",
+            "I've built and run client sites in the last two years.",
+            "I've just finished two years building client sites for charities.",
+            "I'm a developer who has spent the last two years at Acme.",
+            "I've spent over two years building client sites that charities use.",
+            "I've spent the last two years building tools used by clinics, and your editor is close to that.",
             "I'm applying for your platform role after two years at Acme.",
-            "My two years at Acme taught me to write things down.",
-            "I have two years of experience at Acme.",
-            "In my one year at Acme I rebuilt the booking pages.",
-            "I build client sites. After 2 years at a charity, I know how to work with a small budget.",
+            "My two years with Acme taught me to write things down.",
+            "I'm a web developer applying for the platform role. In the last two years I rebuilt the booking pages.",
         ):
             with self.subTest(text):
                 found = self.fails(text)
                 self.assertEqual(len(found), 1, found)
-                self.assertIn("never the 6 years of experience your evidence gives", found[0])
+                self.assertIn("the opening says how long one job lasted", found[0])
+                self.assertIn("give your total experience if your evidence states it", found[0])
 
-    def test_a_letter_that_gives_the_total_too_passes(self) -> None:
-        for total in (
-            "I have six years of experience.",
+    def test_a_longer_count_of_your_years_anywhere_in_the_letter_passes(self) -> None:
+        for longer in (
+            "I have six years of commercial experience and a habit of writing things down.",
             "I've built sites for 6 years.",
-            "In a six-year career I've worked for charities and shops.",
-            "I bring more than five years of experience.",
-            "I bring nearly seven years of experience.",
+            "My six-year career has been in charities and shops.",
+            "I bring twenty-five years of experience.",
             "I've built sites since 2020.",
+            "I have worked in agencies for over a decade.",
+            "I have two years of experience, all of it in one team.",  # the whole career is that long
         ):
-            with self.subTest(total):
-                self.assertEqual(self.fails(f"{total} For the last two years I've built client sites at Acme."), [])
-        evidence = "Years of experience: 25"
-        self.assertEqual(self.fails("I have twenty-five years of experience, two years at Acme.", evidence), [])
-        self.assertEqual(self.fails("I spent two years at Acme, after a decade of agency work.", evidence), [])
-        self.assertEqual(len(self.fails("I spent two years at Acme.", evidence)), 1)
+            with self.subTest(longer):
+                self.assertEqual(self.fails(self.OPENING, longer), [])
+        self.assertEqual(len(self.fails(self.OPENING, "The company has traded for ten years.")), 1)
+        self.assertEqual(len(self.fails(self.OPENING, "I have one year of experience in support.")), 1)
 
-    def test_a_length_that_is_the_total_passes(self) -> None:
-        self.assertEqual(self.fails("For the last six years I've built client sites at Acme."), [])
-        self.assertEqual(self.fails("For the last two years I've built sites.", "Years of experience: 2"), [])
-
-    def test_other_uses_of_years_pass(self) -> None:
+    def test_other_uses_of_years_in_an_opening_pass(self) -> None:
         for text in (
+            "I have two years of commercial experience at Acme.",
+            "I'm a developer with two years' experience, and I'd like the platform role.",
+            "I admire how Northwind grew over the last two years.",
+            "I build client sites, and Northwind grew over the last two years.",
+            "Your product has changed a lot over the last two years, and I'd like to help.",
+            "I read that your founder spent two years at Contoso.",
+            "I've followed your work for the last two years.",
+            "For the last two years I've used your editor every day.",
+            "I spent two years on a degree.",
+            "I've just finished two years of a computing course.",
+            "For the last two years I've studied at a university.",
+            "I have worked for two years with React and other tools.",
             "I wrote a two-year roadmap for the platform.",
             "I know the company's ten years of open releases well.",
             "I moved a five-year-old codebase to a newer framework.",
             "I cut the build time by half in two years.",
-            "I replaced a report that had run for two years.",
-            "I kept the site free of faults for two years.",
-            "I agreed a budget for two years.",
-            "I've followed your work for two years.",
-            "For the last two years I've used your editor every day.",
-            "Your team has changed a lot in the last two years, and I'd like to help.",
-            "I read that your founder spent two years at Contoso.",
-            "I studied for two years at a college.",
-            "I kept the service up for two years at least.",
-            "I build client sites, and the work at Acme is the closest to yours.",
         ):
             with self.subTest(text):
-                self.assertEqual(self.fails(text), [])
+                self.assertEqual([f for f in self.fails(text) if "how long one job" in f], [])
 
-    STRETCH = "For the last two years I've built client sites at Acme."
-
-    def test_a_total_is_read_only_where_the_evidence_states_it_plainly(self) -> None:
-        for evidence in (
-            "- Years of professional experience: 6",
-            "- **Years of experience:** six (since 2020)",
-            "| Years of commercial experience | 6+ |",
-            "Years of experience: over 6 years in web work",
-            "Web developer with six years of commercial experience.",
-            "Six years' experience",
-            "I have over 6 years of professional experience, mostly for charities.",
-            "Six years of experience.\nMore than 6 years of professional experience.",
-            "Years of experience: 6\nThree years of experience.",  # the line that states it wins
-        ):
-            with self.subTest(evidence):
-                self.assertEqual(len(self.fails(self.STRETCH, evidence)), 1)
-
-    def test_no_plain_total_passes(self) -> None:
-        for evidence in (
-            "",
-            "Acme, March 2024 to now. Contoso, June 2020 to February 2024.",
-            "Six years of experience with spreadsheets.",
-            "Ten years of experience in teaching.",
-            "Ten years of experience teaching maths.",
-            "Mentored a developer with six years of experience.",
-            "The team had 40 years of combined experience.",
-            "Six years of experience. Four years of professional experience.",  # which one?
-            "Years of professional experience: 10 in teaching, 1 in web work",
-            "Years of professional experience: 10 in teaching, new to web work",
-            "Years of professional experience: less than 3",
-            "Years of professional experience: 5-6",
-            "Years of professional experience: [number, and in what]",
-        ):
-            with self.subTest(evidence):
-                self.assertEqual(self.fails(self.STRETCH, evidence), [])
-
-    def test_a_cv_may_give_the_length_of_one_job(self) -> None:
-        self.assertEqual(self.fails("I spent two years at Acme.", name="Sam Lee - Northwind.html"), [])
-
-    def test_a_total_on_a_line_of_the_master_cv_is_read(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            (folder / "Evidence.md").write_text("Built client sites at Acme.\n", encoding="utf-8")
-            (folder / "CV.html").write_text(
-                "<ul><li>Six years of commercial experience</li><li>Based in Leeds</li></ul>", encoding="utf-8"
-            )
-            with (
-                mock.patch.object(verify_claims, "EVIDENCE", folder / "Evidence.md"),
-                mock.patch.object(verify_claims, "MASTER", folder / "CV.html"),
-            ):
-                supported = verify_claims.sources(folder)[0]
-        self.assertEqual(len(self.fails(self.STRETCH, supported)), 1)
+    def test_only_the_first_paragraph_of_a_letter_is_judged(self) -> None:
+        self.assertEqual(self.fails("I'm a web developer applying for the platform role.", self.OPENING), [])
+        self.assertEqual(self.fails(self.OPENING, name="Sam Lee - Northwind.html"), [])
+        self.assertEqual(self.fails(), [])
 
 
 class Command(unittest.TestCase):

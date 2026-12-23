@@ -22,21 +22,21 @@ Neither is proven to be the cause. No check looks at it, since the claim check a
 
 **A fact may be in every letter.** The sentence it stands in and the reason for wanting the job must be new.
 
-**The claim check fails a letter that gives only the length of one job or stretch.** It judges only when the evidence states one total plainly, and passes a doubtful case. [How the total is found](../../application-rules.md#how-the-total-is-found) has the rules.
+**The claim check fails an opening that gives only the length of one job or stretch.** It passes when the letter gives a longer count of the writer's years anywhere. A doubtful sentence passes. [The claim check](../../application-rules.md#what-the-checks-test) has the rule.
 
 We rejected:
 
-- **Working out the total from dates.** Gaps, overlaps, part-time work and an earlier career all need a guess.
-- **A setting for the total.** The `Evidence.md` template already has a line for it.
+- **Reading the total from the evidence.** We built and tried this. People state a total in many ways, so the check often found none and judged nothing. It could also take the wrong number: years in an earlier career, or a requirement copied from an advert. It then told the writer to claim it.
+- **Working out the total from dates.** Gaps, overlaps and an earlier career all need a guess.
 - **A warning instead of a failure.** A warning never sends the letter back to be written again.
-- **Asking the separate reading of the letter.** It is never given the evidence, so it cannot know the total.
 
 This was checked against the [prompts](../checklists/prompts.md), [CVs and cover letters](../checklists/applications.md), [code](../checklists/code.md), [terminal output](../checklists/terminal-output.md) and [documentation](../checklists/documentation.md) checklists.
 
 ## 📈 Consequences
 
 - Nothing is breaking. No setting, schema or dependency changes.
-- Someone whose evidence states no plain total gets the new prompts and no check.
+- Someone whose whole career is one job can fail too. They pass by writing "two years of experience", or by leaving the length out.
+- The check knows a few common sentence shapes, so it misses others.
 - The check reads English phrases. A letter in another language passes.
 - A letter that fails is written again, up to twice, which costs a call to Claude each time. A letter you edit is held to the check too.
 - A copy of a prompt in `~/.config/rolecrawl/` keeps its own wording. [Customising](../../customising.md) says what such a copy lacks.

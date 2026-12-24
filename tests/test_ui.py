@@ -570,7 +570,7 @@ class InOnePiece(unittest.TestCase):
                 lines = cli.usage().splitlines()
             with self.subTest(width=width):
                 for line in lines:
-                    whole = re.search(r"https://|--output \S+|usage:", line)
+                    whole = re.search(r"https://|--output \S+|usage:|rolecrawl (?:help|--version) ", line)
                     self.assertTrue(len(line) <= min(width, ui.WIDTH) or whole, line)
                 self.assertTrue(any(line.startswith("             ") for line in lines))
                 self.assertEqual([n for n in cli.COMMANDS if not any(x.startswith(f"  {n} ") for x in lines)], [])

@@ -169,7 +169,7 @@ A role added by hand is always written, even where a run would have left it out.
 
 | Point | Where | When | What it says |
 |---|---|---|---|
-| Added by hand | First in "Before you apply" | A run would have left it out | Each reason, with the setting behind each rule and threshold |
+| Added by hand | First in "Before you apply" | A run would have left it out | Each reason. For a rule or a threshold, the setting behind it, where there is one to change, and the entry of yours that matched |
 | Added by hand | Details | A run would have added it | "A run would have added it too." |
 | Location rules | "Before you apply" | The advert gives no location | "The location rules were not checked: the advert gives no location." |
 | Later runs | Details | The company's adverts are not on a job board rolecrawl reads | To add its careers page to `watchlist`, so every run checks it |
@@ -585,7 +585,7 @@ A second watcher never starts because of it. Whether one is running goes by the 
 |---|---|
 | `CACHEDIR.TAG` | Tells backup tools to skip this folder |
 | `listings/<date>_listings.json` | Every advert a run collected. Deleted after `keep_run_files_days` |
-| `listings/<date>_discards.jsonl` | Every advert the gate dropped, with the rule that dropped it. Deleted after `keep_run_files_days` |
+| `listings/<date>_discards.jsonl` | Every advert your rules dropped. `rule` is the first one it broke, and `matched` has the settings behind that one, with what matched. A run reads no further. Deleted after `keep_run_files_days` |
 | `registry.json` | The company registry discovery sweeps, downloaded again weekly |
 
 ### In your vault
@@ -664,7 +664,8 @@ rolecrawl/                 a clone of the repository
     add.py            adds one advert you found, for the command and the board
     discover.py       stage 0: company discovery, started by run.py when due
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
-    figures.py        how adverts write pay, read for the gate and for pay.py
+    figures.py        how adverts write pay, read for gate.py and pay.py
+    reasons.py        why your rules left an advert out, in words
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep

@@ -160,22 +160,18 @@ GLOBAL_OPTIONS: dict[str, tuple[str, str]] = {
 
 def usage() -> str:
     """The top-level help: commands, the options every command takes, and where the docs are."""
-    width, me = max(map(len, COMMANDS)), program()
-    rows = "\n".join(
-        f"  {ui.paint(f'{name:<{width}}', ui.BOLD, ui.CYAN)}  {about.format(program=me)}"
-        for name, (_, _, about) in COMMANDS.items()
-        if name not in DEPRECATED
-    )
-    flags = {names.with_letter(f): about for f, (_, about) in GLOBAL_OPTIONS.items()}
-    pad = max(map(len, flags))
-    options = "\n".join(f"  {f:<{pad}}  {about}" for f, about in flags.items())
+    me = program()
+    commands = [(name, about.format(program=me)) for name, (_, _, about) in COMMANDS.items() if name not in DEPRECATED]
+    options = [(names.with_letter(f), about) for f, (_, about) in GLOBAL_OPTIONS.items()]
+    typed = f"{me} [--no-color] [--no-input] [-q] <command> [options]"
+    more = f"{me} <command> --help (or {names.SHORT['--help']}) shows a command's options and examples."
     return (
-        f"{ui.paint('usage:', ui.BOLD)} {me} [--no-color] [--no-input] [-q] <command> [options]\n"
+        f"{ui.beside(ui.paint('usage:', ui.BOLD) + ' ', typed)}\n"
         f"       {me} help <command>\n"
         f"       {me} --version (or {names.SHORT['--version']})\n\n"
-        f"{ui.paint('commands:', ui.BOLD)}\n{rows}\n\n"
-        f"{ui.paint('options for every command:', ui.BOLD)}\n{options}\n\n"
-        f"{me} <command> --help (or {names.SHORT['--help']}) shows a command's options and examples.\n"
+        f"{ui.paint('commands:', ui.BOLD)}\n{ui.listing(commands, ui.BOLD, ui.CYAN)}\n\n"
+        f"{ui.paint('options for every command:', ui.BOLD)}\n{ui.listing(options)}\n\n"
+        f"{ui.beside('', more)}\n"
         f"docs: {ui.DOCS}\n"
         f"report a problem: {ISSUES}"
     )

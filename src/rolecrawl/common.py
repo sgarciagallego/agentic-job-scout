@@ -99,10 +99,11 @@ def config() -> Config:
     if not path.exists():
         if LEGACY_CONFIG.exists():
             raise SystemExit(
-                f"Your settings are still in {LEGACY_CONFIG}: run {files.program()} init to move them to {path}"
+                f"Your settings are still in {ui.short(LEGACY_CONFIG)}: run {files.program()} init to move them to "
+                f"{ui.short(path)}"
             )
-        raise SystemExit(f"No {path}: run {files.program()} init to make one")
-    loaded = settings.load(files.read_toml(path), str(path))
+        raise SystemExit(f"No {ui.short(path)}: run {files.program()} init to make one")
+    loaded = settings.load(files.read_toml(path), ui.short(path))
     say_overlaps(loaded)
     say_corrections(loaded)
     return loaded
@@ -167,7 +168,7 @@ def read_evidence(path: Path) -> str:
     """The text of your evidence file, or a stop that says how to make one."""
     if not path.is_file():
         raise SystemExit(
-            f"evidence_file in config.toml names {path}, and there's no file there. {files.program()} init creates one to fill in."
+            f"evidence_file in config.toml names {ui.short(path)}, and there's no file there. {files.program()} init creates one to fill in."
         )
     return path.read_text(encoding="utf-8")
 

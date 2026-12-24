@@ -8,6 +8,7 @@ import errno
 import io
 import os
 import re
+import tempfile
 import unittest
 from collections import Counter
 from collections.abc import Callable
@@ -404,12 +405,20 @@ class InOnePiece(unittest.TestCase):
     WIDTHS = range(10, 121)
     LINK = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/deployment.md#pause-the-daily-runs"
     FOLDER = "/srv/my-vault/Job search - 2026/Roles/Acme - Front-end Engineer/Index.md"
+    TWO_SPACES = "/srv/my vault/Old  notes/My CV\u202f2.html"  # and the narrow space macOS puts in a picture's name
 
-    def shown(self, width: int, show: Callable[[], object]) -> str:
-        """What `show` writes to stderr at a terminal of this width."""
+    class Log(io.StringIO):
+        encoding = "utf-8"
+
+    class Tty(Log):
+        def isatty(self) -> bool:
+            return True
+
+    def shown(self, width: int, show: Callable[[], object], terminal: bool = False) -> str:
+        """What `show` writes to stderr when COLUMNS gives this width, and stderr is a terminal or a file."""
         with (
-            mock.patch.dict(os.environ, {"COLUMNS": str(width), "NO_COLOR": "1"}),
-            contextlib.redirect_stderr(io.StringIO()) as err,
+            mock.patch.dict(os.environ, {"COLUMNS": str(width), "NO_COLOR": "1", "TERM": "dumb"}),
+            contextlib.redirect_stderr(self.Tty() if terminal else self.Log()) as err,
         ):
             show()
         return err.getvalue()
@@ -420,9 +429,11 @@ class InOnePiece(unittest.TestCase):
         whole = (
             self.LINK,
             ui.short(self.FOLDER),
+            ui.short(self.TWO_SPACES),
             "./rolecrawl run --no-discover --limit 10",
             './rolecrawl draft "Acme Front-end"',
             "docker compose up -d",
+            '"/home/ada/My  tools/bin/python3" -m pip install --upgrade rolecrawl',
             "crontab -e",
             "--dry-run",
         )
@@ -448,6 +459,136 @@ class InOnePiece(unittest.TestCase):
                             self.assertIn(piece, shown)
                     with self.subTest(kind=kind, width=width):
                         self.assertIn(" ".join(text.split()), " ".join(shown.split()))  # nothing lost or added
+
+    def test_a_line_with_a_symbol_and_an_error_wrap_at_a_terminal_and_stay_whole_in_a_log(self) -> None:
+        from rolecrawl import ui
+
+        folders = (ui.short(self.FOLDER), ui.short(self.TWO_SPACES))
+        whole = (self.LINK, *folders, "./rolecrawl run --no-discover --limit 10", "--dry-run")
+        text = f"Some well-known words first, {', then '.join(whole)}, and a few more words to end it."
+        detail = "a detail of some length, which says what to do about it"
+        kinds: dict[str, tuple[str, Callable[[], object]]] = {
+            "ok": (f"✓ {text}  {detail}", lambda: ui.ok(text, detail)),
+            "fail": (f"✗ {text}  {detail}", lambda: ui.fail(text, detail)),
+            "warn": (f"! {text}  {detail}", lambda: ui.warn(text, detail)),
+            "error": (f"✗ {text}", lambda: ui.error(text)),
+        }
+        longest = max(map(len, whole))
+        for kind, (one_line, show) in kinds.items():
+            with self.subTest(kind=kind, where="a log"):
+                self.assertEqual(self.shown(50, show).strip(), one_line)
+            for width in self.WIDTHS:
+                lines = self.shown(width, show, terminal=True).splitlines()
+                with self.subTest(kind=kind, width=width):
+                    self.assertEqual(" ".join(" ".join(lines).split()), " ".join(one_line.split()))
+                    for line in lines:
+                        self.assertTrue(len(line) <= width or len(line.split()) == 1 or len(line) <= longest + 6, line)
+                    for piece in whole:
+                        self.assertTrue(any(piece in line for line in lines), piece)
+
+    def test_the_detail_starts_a_line_of_its_own_when_both_do_not_fit(self) -> None:
+        from rolecrawl import ui
+
+        show = lambda: ui.ok("Wrote ~/Notes/Tracker.base", "the board and the other views")  # noqa: E731
+        self.assertEqual(
+            self.shown(80, show, terminal=True), "  ✓ Wrote ~/Notes/Tracker.base  the board and the other views\n"
+        )
+        self.assertEqual(
+            self.shown(50, show, terminal=True), "  ✓ Wrote ~/Notes/Tracker.base\n    the board and the other views\n"
+        )
+
+    def test_an_error_of_several_lines_keeps_them_and_their_indents(self) -> None:
+        from rolecrawl import ui
+
+        text = (
+            "config.toml needs fixing:\n  - run_days: a list of days, such as Monday and Tuesday\n  - vault: a folder"
+        )
+        self.assertEqual(
+            self.shown(40, lambda: ui.error(text), terminal=True),
+            "✗ config.toml needs fixing:\n"
+            "  - run_days: a list of days, such as\n"
+            "    Monday and Tuesday\n"
+            "  - vault: a folder\n",
+        )
+
+    def test_a_wrapped_line_in_colour_loses_no_word_and_no_colour(self) -> None:
+        from rolecrawl import ui
+
+        with mock.patch.dict(os.environ, {"FORCE_COLOR": "1", "COLUMNS": "30"}):
+            os.environ.pop("NO_COLOR", None)
+            with contextlib.redirect_stderr(self.Tty()) as err:
+                ui.warn(f"Run {ui.command('rolecrawl init')} before the next run of the day", "then look at the board")
+        shown = err.getvalue()
+        self.assertIn("\033[1mrolecrawl init\033[0m", shown)
+        self.assertIn("\033[2mthen look at the board\033[0m", shown)
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", shown)
+        self.assertEqual(
+            " ".join(plain.split()), "! Run rolecrawl init before the next run of the day then look at the board"
+        )
+        self.assertLessEqual(max(map(len, plain.splitlines())), 30)
+
+    def test_a_path_with_spaces_in_a_stop_is_never_split(self) -> None:
+        from rolecrawl import common, ui
+
+        with tempfile.TemporaryDirectory(prefix="my  settings ") as folder:
+            broken, encoded, missing = (
+                Path(folder) / name for name in ("a mistake.toml", "a code page.toml", "no file.md")
+            )
+            broken.write_text("vault = [", encoding="utf-8")
+            encoded.write_bytes(b'vault = "Caf\xe9"')
+            stops: dict[Path, Callable[[], object]] = {
+                broken: lambda: files.read_toml(broken),
+                encoded: lambda: files.read_toml(encoded),
+                missing: lambda: common.read_evidence(missing),
+            }
+            for path, stop in stops.items():
+                with self.assertRaises(SystemExit) as stopped:
+                    stop()
+                # All shown first: naming the path here with short() would hold it together too.
+                shown = {width: self.error_at(width, str(stopped.exception.code)) for width in (30, 50, 80)}
+                for width, lines in shown.items():
+                    with self.subTest(path=path.name, width=width):
+                        self.assertIn(ui.short(path), lines)
+            with (
+                mock.patch.object(files, "on_windows", return_value=True),
+                mock.patch.object(files, "long_paths", return_value=False),
+            ):
+                long = Path(folder) / ("a long name " * 25 + "x.md")
+                lines = self.error_at(50, files.too_long(long) or "")
+            self.assertIn(ui.short(long), lines)
+
+    def error_at(self, width: int, text: str) -> str:
+        from rolecrawl import ui
+
+        return self.shown(width, lambda: ui.error(text), terminal=True)
+
+    def test_the_command_list_wraps_beside_the_names_of_the_commands(self) -> None:
+        from rolecrawl import cli, ui
+
+        for width in (40, 50, 80, 120):
+            with mock.patch("sys.stderr", self.Tty()), self.at(width):
+                lines = cli.usage().splitlines()
+            with self.subTest(width=width):
+                for line in lines:
+                    whole = re.search(r"https://|--output \S+|usage:", line)
+                    self.assertTrue(len(line) <= min(width, ui.WIDTH) or whole, line)
+                self.assertTrue(any(line.startswith("             ") for line in lines))
+                self.assertEqual([n for n in cli.COMMANDS if not any(x.startswith(f"  {n} ") for x in lines)], [])
+
+    def test_the_command_list_sent_to_a_program_has_each_command_on_one_line(self) -> None:
+        from rolecrawl import cli
+
+        # So that `rolecrawl --help | grep watch` finds the whole of what watch does.
+        for width in (40, 80):
+            with mock.patch("sys.stdout", self.Log()) as out, self.at(width):
+                cli.main(["--help"])
+            lines = out.getvalue().splitlines()
+            for name, (_, _, about) in cli.COMMANDS.items():
+                with self.subTest(width=width, command=name):
+                    self.assertTrue(any(line.endswith(about.format(program=cli.program())) for line in lines), name)
+
+    def at(self, width: int) -> Any:
+        return mock.patch.dict(os.environ, {"COLUMNS": str(width), "NO_COLOR": "1", "TERM": "dumb"})
 
     def test_words_still_wrap_to_the_width(self) -> None:
         from rolecrawl import ui

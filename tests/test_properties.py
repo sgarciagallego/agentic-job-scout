@@ -652,14 +652,19 @@ class BeforeInitRuns(OlderVault):
 
     def test_the_fingerprint_kept_by_the_version_before_still_fits_the_note_and_the_renamed_one(self) -> None:
         # What cards.rest_of gave before `dealbreaker`, for a note with this reason
-        for written, kept in {
-            "": "23767af987e8785d",
-            ' "Too far, and too junior"': "8109a29b6b88e20d",
-            " 'It''s far'": "b3da07949333f0c2",
-            " Too far\n  to go": "6a593458dcfa76dc",
+        # and these tags of yours below rolecrawl's
+        for (written, yours), kept in {
+            ("", ""): "23767af987e8785d",
+            (' "Too far, and too junior"', ""): "8109a29b6b88e20d",
+            (" 'It''s far'", ""): "b3da07949333f0c2",
+            (" Too far\n  to go", ""): "6a593458dcfa76dc",
+            (' "Too far"', "  - dream\n"): "cc68c1915f9b6657",
+            (' "Too far"', "  - job-role/uk\n"): "feab1836b368b7da",
+            (' "Too far"', "  - my-job-role\n"): "ab2f054ebb668ad4",
+            (' "Too far"', "  - 2026-12-01\n"): "5f49624b27a2a99b",
         }.items():
-            with self.subTest(written):
-                note = INDEX.format(written)
+            with self.subTest(written=written, yours=yours):
+                note = INDEX.format(written).replace("  - job-role\n", f"  - job-role\n{yours}")
                 self.assertEqual(cards.rest_of(note), kept)
                 self.assertEqual(cards.rest_of(properties.brought_up(self.cfg, self.acme / "Index.md", note)), kept)
 

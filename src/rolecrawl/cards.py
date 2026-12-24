@@ -187,7 +187,7 @@ def rest_of(text: str) -> str:
     values = {key: _value(text, key) for key in {*PROPERTIES, *yaml_text.keys(text)} - apart}
     values[names.WHY_NOT] = Role(Path(), False, text).dealbreaker
     tags, own = _value(text, "tags"), OWN_TAGS[roles.INDEX]
-    values["tags"] = tags if re.search(rf"(?<![\w-]){own}(?![\w-])", tags) else f"{own} {tags}"
+    values["tags"] = tags if re.search(rf"(?<![\w/-]){own}(?![\w/-])", tags) else f"{own} {tags}"
     said = [f"{key} {value}" for key, value in sorted(values.items())]
     return _hash(_words(" ".join([*said, text.partition("\n---")[2]])))
 
@@ -333,24 +333,30 @@ def restored(role: str, text: str) -> None:
         _know(role, lambda kept: kept | {"undated": True})
 
 
-def before_a_rewrite(role: str, text: str, saved: float, seen: float) -> Card | None:
-    """What is known of a card whose note init is about to write again, or None when nothing is.
+def before_a_rewrite(role: str, text: str, saved: float, seen: float) -> bool:
+    """Keep what is known of a card whose note init is about to write again. False when the note has to wait.
 
     `text` is the note as files.note_text reads it, `saved` when it was saved, and `seen` when the watcher last read it.
     A move that the watcher has not seen yet is judged by that time, and kept. By the time of init's own write, any move,
-    and any old copy a sync tool brought late, would look like one you made just now.
+    and any old copy a sync tool brought late, would look like one you made just now. So a note is not written while
+    that cannot be saved. A card of which nothing is known stays so.
     """
     kept, status, now = known(role), frontmatter(text, "status"), time.time()
-    if kept is None or status not in names.STATUSES:
-        return None
-    before = clock_put_right(kept, now)
-    # As the watcher does at its next look (watch.moved_back)
-    card = Card(status, max(before.saved, min(saved, now)), rest_of(text), before.back, link_in(text))
-    if status != before.status:
-        card = replace(card, back=moved_back(before, replace(card, saved=saved), seen, now))
-    card = with_day_applied(before, card, text, seen, now)
-    keep(role, card)
-    return card
+    if kept is not None and status in names.STATUSES:
+        before = clock_put_right(kept, now)
+        # As the watcher does at its next look (watch.moved_back)
+        card = Card(status, max(before.saved, min(saved, now)), rest_of(text), before.back, link_in(text))
+        if status != before.status:
+            card = replace(card, back=moved_back(before, replace(card, saved=saved), seen, now))
+        keep(role, with_day_applied(before, card, text, seen, now))
+    return role not in _lost
+
+
+def after_a_rewrite(role: str, text: str, saved: float) -> None:
+    """Keep that init has written this text in a card's note, at this time: so the write is no move of yours."""
+    card = known(role)
+    if card is not None and card.status == frontmatter(text, "status"):
+        keep(role, replace(card, saved=saved, rest=rest_of(text)))
 
 
 def settled(role: str) -> None:

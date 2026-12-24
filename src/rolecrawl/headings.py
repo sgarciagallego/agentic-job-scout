@@ -16,12 +16,13 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from . import cards, files, names, roles
-from .common import BACKUPS, Config, StateBusyError, locked, write_note
+from .common import BACKUPS, Config, StateBusyError, locked, work_on, write_note
+from .draft import work_name
 from .publish import Role
 from .watch import SETTLE, last_look
 
@@ -54,9 +55,14 @@ def title_of(cfg: Config, note: Path) -> str:
 
 
 def being_drafted(cfg: Config, note: Path) -> bool:
-    """Whether the note's role is in Drafting: the watcher tells a stopped draft by when its Index last changed."""
+    """Whether the note's role is in Drafting, or a program is at work on it wherever its card is.
+
+    The watcher tells a stopped draft by when its Index last changed.
+    """
     if note.parent == cfg["runs_dir"]:
         return False
+    if work_on(work_name(note.parent)) == "going":
+        return True
     index = note.parent / f"{roles.INDEX}.md"
     return Role(index, False, files.read_note(index)).get("status") == names.DRAFTING
 
@@ -153,6 +159,18 @@ def unchanged(note: Path, before: bytes) -> bool:
         return False
 
 
+def is_kept(cfg: Config, note: Path, text: str, saved: float) -> bool:
+    """Keep what is known of a card before its Index note, with this text, gets a new time. False when it has to wait."""
+    name, places = roles.name_of(note), (cfg["roles_dir"], roles.archive_dir(cfg))
+    if cards.known(name) is None:  # you may have renamed the role's folder since the watcher last looked
+        was = cards.once_called(cards.link_in(text), lambda name: any((place / name).exists() for place in places))
+        if was and work_on(work_name(Path(was))) == "going":
+            return False
+        if was:
+            cards.carry(was, name)
+    return cards.before_a_rewrite(name, text, saved, last_look())
+
+
 def rewrite(cfg: Config, note: Path, backup: Path, changes: Sequence[Change]) -> bool:
     """Copy one note to `backup` and write it with `changes` made. False, and nothing written, if it is in use."""
     saved = note.stat().st_mtime
@@ -173,13 +191,14 @@ def rewrite(cfg: Config, note: Path, backup: Path, changes: Sequence[Change]) ->
     if note.read_bytes() != before:  # Obsidian or a sync tool wrote it while it was copied: theirs wins
         return False
     is_card = note.stem == roles.INDEX and note.parent.parent == cfg["roles_dir"]
-    card = cards.before_a_rewrite(roles.name_of(note), as_read(text), saved, last_look()) if is_card else None
+    if is_card and not is_kept(cfg, note, as_read(text), saved):
+        return False
     try:
         write_note(note, after)
     except FileNotFoundError:  # its folder moved at that moment, so nothing was written
         raise
     except OSError as e:  # write_note has put the text back, unless the disk refused that too
         raise DiskError(note, kept, unchanged(note, before), e) from e
-    if card:
-        cards.keep(roles.name_of(note), replace(card, saved=note.stat().st_mtime, rest=cards.rest_of(as_read(after))))
+    if is_card:
+        cards.after_a_rewrite(roles.name_of(note), as_read(after), note.stat().st_mtime)
     return True

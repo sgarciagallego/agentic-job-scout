@@ -1568,7 +1568,8 @@ def offer_note_changes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
         if done.left:
             ui.warn(
                 f"Left {count(len(done.left), 'note', 'notes')} as before",
-                f"changed a moment ago, moved, being drafted, or another rolecrawl program is busy: run {files.program()} init again later",
+                "changed a moment ago, moved, being drafted, or rolecrawl's own files were busy or could not be saved: "
+                f"run {files.program()} init again later",
             )
     if wanted[0].yes:
         rename_column(tracker.base_path(cfg))

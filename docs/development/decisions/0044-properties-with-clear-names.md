@@ -34,7 +34,12 @@ The `Ad` note, the run notes and `Status.md` lose their tag for the same reason.
 - A note with both names gets one line with both reasons. When either cannot be read for certain, or has a comment, both stay.
 - `Tracker.base` has `why_not` renamed in the same step, also when you changed the file. A filter or formula of yours that names it changes with it. A file that names both properties stays whole.
 
-**The rewrite is no move of yours.** `cards.json` keeps a fingerprint of each `Index` note and the time it was saved ([0042](0042-a-card-moved-back-undoes-the-work.md)). The fingerprint takes the reason under one name, whichever the note has, so a card moved back after an update still counts as yours. `init` changes the saved time. So it first keeps a move that the watcher has not seen, by the note's old time, and then the new time.
+**The rewrite is no move of yours.** `cards.json` keeps a fingerprint of each `Index` note and the time it was saved ([0042](0042-a-card-moved-back-undoes-the-work.md)). A card moved back after an update, or after `init`, still has to count as yours.
+
+- The fingerprint counts the reason under its earlier name, whichever the note has. It counts rolecrawl's own tag as if every note had it. So it is what the version before made of the note, and stays so when `init` changes the note, here or on another device. A tag of yours counts as before.
+- A watcher that starts makes the fingerprint of an unchanged note again. A note whose tag you had taken out had another one before.
+- `init` changes the saved time. So it first keeps what the watcher's next look would have. That is a move it has not seen, by the note's old time, and the day of one to Applied ([0043](0043-the-watcher-dates-an-application.md)). Then it keeps the new time.
+- When that cannot be saved, the note is left for the next `init`. With a new time and nothing kept, an old move would look like one made just now.
 
 **The CSV export keeps its columns in their places.** `why_not` holds the same text as the new column, `dealbreaker`, which comes after `motivation`. `tags` holds the tags a note has, which are yours alone once `init` has changed the notes.
 

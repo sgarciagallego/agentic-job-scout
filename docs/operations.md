@@ -446,6 +446,8 @@ It covers `Roles/`, `Archive/`, `Runs/` and the tracker. Each file is copied to 
 | You changed `Tracker.base` | `why_not` becomes `dealbreaker` wherever the file names it, so a filter or a formula of yours goes on working. The label "Why not" becomes Dealbreaker, and one of your own stays. A file that names both properties stays whole |
 | `tags` has a comment at the start of a line, with more of the list below it | That note keeps its tags, rolecrawl's too |
 | A note that changed a moment ago, or whose role is being drafted | It is left for the next `init` |
+| A card you moved while the watcher was off | `init` keeps when you moved it. So the watcher still undoes the work or fills in `applied`, as it would have without `init` |
+| What rolecrawl knows of a card cannot be saved, as on a full disk | Its `Index` note is left for the next `init`. Changed now, it would look like a card you had just moved |
 | A card you add, or a note of your own in a role's folder | Never touched |
 | `Status.md` | It is not part of this. It loses its tag the next time rolecrawl writes it |
 
@@ -863,7 +865,7 @@ Search this page for a few words of the message you see. Where a message names a
 | A card shows under Generate, outside the board's columns, or the watcher's log says a role "was at Generate, from a device that has not synced the board since the update" | A device with the views from before 5.0.0 moved it. The board has no Generate column now, so the card sits apart under that name until the watcher renames it To draft, within seconds. Let that device sync |
 | `./rolecrawl init` or `tracker` says a base file "is not used" | You have both `Tracker.base` and `Job search tracker.base`. The first is the tracker. Delete the other in Obsidian if you do not want it |
 | `./rolecrawl init` says the tracker "cannot be read now, so it is left as it is" | The file moved or could not be opened while the question about its labels waited. Check that it is there, then run it again |
-| `./rolecrawl init` says it left notes "as before" | They changed a moment ago, moved, or belong to a role being drafted, or a run kept the shared files busy for a minute. So they are as they were. Run it again later |
+| `./rolecrawl init` says it left notes "as before" | They changed a moment ago, moved, or belong to a role being drafted. Or a run kept the shared files busy for a minute. Or `cards.json` in your state folder could not be saved, as on a full disk. So they are as they were. Run it again later |
 | `./rolecrawl init` says `Tracker.base` "could not be changed, and still names why_not" | The reason follows it, such as a file you may not write or one that another program holds. Your notes have changed, and nothing is lost. Put that right, then run `./rolecrawl init` again |
 | `./rolecrawl init` stops with "… of your notes … only in the cloud" | You said yes to changing older notes, and it changes them only once they are all downloaded. Keep the vault downloaded, then run it again, or say no to carry on without it |
 | `./rolecrawl init` stops with "A folder for the copies could not be made", "could not be copied to the backups folder" or "could not be written" | The disk is full, over its quota or failing. No further note was changed. If it says the text could not be put back, copy the file it names over the note. Free some space, then run it again |

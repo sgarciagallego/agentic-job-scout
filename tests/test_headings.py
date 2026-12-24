@@ -16,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import common, draft, files, headings, init, liveness, names, research, restructure, roles, ui
 
-from .support import CFG, vault_hashes
+from .support import CFG, own_state_folder, vault_hashes
 
 FOLDER = "🧭 Projects (new)/Role Hunt"
 MINE = "\n## My notes\n\n# A heading of mine\n\n- Ask about the 4-day week 🚀  \n\n\n- Second\n"
@@ -27,6 +27,7 @@ class OldNotes(unittest.TestCase):
     """A vault whose notes were written before 5.1.0, in a tracker folder with emoji and parentheses."""
 
     def setUp(self) -> None:
+        own_state_folder(self)
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.tracker = self.root / FOLDER
         self.cfg = CFG | {

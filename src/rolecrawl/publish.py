@@ -12,14 +12,14 @@ import json
 import logging
 import os
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import cards, common, files, gate, names, roles, settings, yaml_text
+from . import cards, common, files, gate, names, reasons, roles, settings, yaml_text
 from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
@@ -260,7 +260,7 @@ def bullets(text: str) -> str:
 def by_hand_points(job: Job) -> list[str]:
     """The points a role you added by hand starts "Before you apply" with: what a run would have held against it.
 
-    Built from fixed words and the reasons add.py gave, each naming its rule and setting, so nothing
+    Built from fixed words and the reasons add.py gave, each naming its setting, so nothing
     Claude wrote reads as the tool's own statement.
     """
     points = []
@@ -446,8 +446,20 @@ def publish(job: Job, cfg: Config, status: str = names.SHORTLISTED, addresses: t
 
 
 def md_text(s: str) -> str:
-    """Text from a job board, safe inside Markdown emphasis or link text."""
-    return re.sub(r"([\\`*_\[\]()<>#|])", r"\\\1", s or "").replace("<%", "<\\%")  # Templater: see inert
+    """Text from a job board, safe inside Markdown emphasis or link text.
+
+    An address in it loses its scheme, as Obsidian makes a link of a bare one, and "%%" would start a comment.
+    """
+    s = s or ""
+    while "://" in s:  # again, as what is taken out can bring another together
+        s = re.sub(r"(?:[A-Za-z][A-Za-z0-9+.-]*)?://", "", s)
+    s = re.sub(r"([\\`*_\[\]()<>#|])", r"\\\1", s)
+    return re.sub(r"%(?=%)", r"%\\", s).replace("<%", "<\\%")  # Templater: see inert
+
+
+def quoted(text: object) -> str:
+    """Words that are not the tool's own, on one line, in quotation marks and with their Markdown escaped."""
+    return md_text(reasons.quoted(str(text or "")))
 
 
 def md_url(u: str) -> str:
@@ -685,7 +697,7 @@ def write_run_note(
     lines += new_role_lines(cfg, stats, added)
     lines += tracked_role_lines(cfg, stats)
     lines += borderline_lines(borderline)
-    lines += rule_lines(cfg, stats.get("discards", []))
+    lines += rule_lines(cfg, stats.get("discards", []), stats.get("adverts", []))
     lines += by_hand_lines(cfg)
     lines += left_out_lines(near, stats.get("edited") or [])
     lines += number_lines(stats, len(added))
@@ -820,15 +832,33 @@ def new_run_note(folder: Path, started: datetime) -> Path:
     return p
 
 
-def rule_lines(cfg: Config, discards: list[dict[str, Any]]) -> list[str]:
+def rule_lines(cfg: Config, discards: list[dict[str, Any]], adverts: Iterable[Job] = ()) -> list[str]:
     """ "Check the rules": dropped roles that look like your kind, so a wrong rule shows instead of losing jobs silently.
 
-    A role dropped for its place is listed only when the place is on none of the lists: one line for each place, and
-    at most PLACES_SHOWN of them.
+    The run stopped at the first rule each one breaks, so its advert, from `adverts`, is read again here for them all.
+    One that is closed to you besides is only counted, as no change to a rule would let it through. A role dropped for its
+    place is listed only when the place is on none of the lists: one line for each place, and at most PLACES_SHOWN of
+    them.
     """
     yours = matcher(cfg["core_titles"]) if cfg["core_titles"] else title_matcher(cfg["job_titles"])
     drops = [d for d in discards if yours.search(d["title"]) and d["rule"] != gate.LISTED_TWICE]
-    risky = [d for d in drops if d["rule"] not in gate.PLACE_RULES][:25]
+    not_place = [d for d in drops if d["rule"] not in gate.PLACE_RULES]
+    may_fit = [
+        (d, found)
+        for d, found in every_rule(cfg, not_place[:DROPS_READ], adverts)
+        if not any(b.closed for b in found if b.rule != d["rule"])
+    ]
+    read = min(len(not_place), DROPS_READ)
+    risky = may_fit[:DROPS_SHOWN]
+    not_listed = [
+        said.format(n)
+        for n, said in (
+            (read - len(may_fit), "{} also closed to people where you live, which no setting changes"),
+            (len(may_fit) - len(risky), "{} more like these"),
+            (len(not_place) - read, f"{{}} not read, as only the first {DROPS_READ} are"),
+        )
+        if n
+    ]
     unknown: dict[str, list[dict[str, Any]]] = {}
     for d in drops:
         if d["rule"] in gate.PLACE_RULES and d.get("place") == "unknown":
@@ -837,17 +867,32 @@ def rule_lines(cfg: Config, discards: list[dict[str, Any]]) -> list[str]:
     def role(d: dict[str, Any]) -> str:
         return f"[{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})"
 
-    lines = ["## Check the rules", ""] if risky or unknown else []
+    lines = ["## Check the rules", ""] if risky or not_listed or unknown else []
     if risky:
         lines += [
-            "Roles a rule dropped today whose titles look like yours. If one should have passed, the rule in `config.toml` needs changing.",
+            (
+                "Your rules left these out, though their titles look like yours. To let roles like one of them through, "
+                "change every setting its line names, in `config.toml`. To add only that one, run "
+                f'`{files.program()} add "<link>"` with its link.'
+            ),
             "",
-            *[f"- {d['rule']}: {role(d)}" for d in risky],
+            *[f"- {role(d)}: {'; '.join(rules_broken(found))}." for d, found in risky],
+            "",
+        ]
+    if not_listed:
+        lines += [
+            (
+                f"Roles with titles like yours that are not listed: {'; '.join(not_listed)}. "
+                "The day's discards file has them."
+            ),
             "",
         ]
     if unknown:
         lines += [
-            "Roles dropped for a place rolecrawl does not know. If you could reach one, add it to `commutable`. Places it knows are left out.",
+            (
+                "Roles dropped for a place rolecrawl does not know. If you could reach one, add it to `commutable`, and "
+                "its kind of work, hybrid or on-site, to `work_setup`. Places it knows are left out."
+            ),
             "",
         ]
         for place, there in list(unknown.items())[:PLACES_SHOWN]:
@@ -859,6 +904,28 @@ def rule_lines(cfg: Config, discards: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
+def every_rule(
+    cfg: Config, drops: list[dict[str, Any]], adverts: Iterable[Job]
+) -> Iterator[tuple[dict[str, Any], list[gate.Broken]]]:
+    """Each of these drops with every rule its advert breaks, or the first alone when its advert is not there."""
+
+    def which(j: dict[str, Any]) -> tuple[str, str, str]:
+        return j["url"], j["title"], j["loc"]  # one job for two places can have one address
+
+    wanted = {which(d) for d in drops}
+    whole = {which(j): j for j in adverts if which(j) in wanted}
+    rules = gate.Rules(cfg) if whole else None
+    for d in drops:
+        advert = whole.get(which(d))
+        found = gate.broken(dict(advert), rules) if advert and rules else []
+        yield d, found if found and found[0].rule == d["rule"] else reasons.saved(d)
+
+
+def rules_broken(found: list[gate.Broken]) -> list[str]:
+    """Each rule that a role broke, as a note says it: `title_exclude` has "junior"."""
+    return reasons.said(found, setting="`{}`".format, words=quoted)
+
+
 def schedule_words(cfg: Config) -> str:
     """When runs are due, as a person would say it: "every day at 10:00", "on weekdays at 07:00 and 13:00"."""
     days = cfg["run_days"]
@@ -866,6 +933,7 @@ def schedule_words(cfg: Config) -> str:
     return f"{when} at {' and '.join(cfg['run_times'])}"
 
 
+DROPS_SHOWN, DROPS_READ = 25, 100  # in "Check the rules", and how many are read whole to find them: a few ms each
 PLACES_SHOWN = 10  # in "Check the rules": a list much longer than this is not read
 STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now", "Only in the cloud")
 

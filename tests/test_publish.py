@@ -804,17 +804,87 @@ class CloudNotesInARun(unittest.TestCase):
 class CheckTheRules(unittest.TestCase):
     """The run note's list of drops that may be mistakes."""
 
-    def lines(self, *drops: dict[str, str]) -> str:
+    def lines(self, *drops: dict[str, Any]) -> str:
         base = {"co": "Acme", "title": "Frontend Engineer", "url": "https://example.com/1", "loc": "Gaillimh (Hybrid)"}
         return "\n".join(publish.rule_lines(CFG, [base | d for d in drops]))
 
     def test_a_place_on_no_list_is_shown_once_with_its_count(self) -> None:
         drop = {"rule": "location", "place": "unknown"}
-        text = self.lines(drop, drop, {"rule": "employment type"})
+        text = self.lines(drop, drop)
         self.assertIn(
             r"- Gaillimh \(Hybrid\): [Acme, Frontend Engineer](<https://example.com/1>), and 1 more there", text
         )
-        self.assertIn("- employment type: [Acme", text)
+
+    def test_a_role_with_a_title_like_yours_names_every_setting_and_entry_that_left_it_out(self) -> None:
+        log: list[dict[str, Any]] = []
+        job = listing(title="Junior Frontend Engineer", co="Jura *GmbH*", employment="Contract")
+        gate.gate([job], CFG, set(), set(), log)
+        text = "\n".join(publish.rule_lines(CFG, log, [listing(), job]))
+        self.assertIn(
+            r"- [Jura \*GmbH\*, Junior Frontend Engineer](<https://example.com/1>): `core_title_exclude` and "
+            '`title_exclude` have "junior"; it is contract work, which your `employment_types` leave out.',
+            text,
+        )
+        self.assertIn("change every setting its line names, in `config.toml`", text)
+        self.assertIn('add "<link>"`', text)
+
+    def test_a_role_that_no_change_would_let_through_is_left_out_unless_that_is_why_it_was_dropped(self) -> None:
+        log: list[dict[str, Any]] = []
+        jobs = [
+            listing(title="Junior Frontend Engineer", co="Jura", url="https://example.com/2", loc="France (remote)"),
+            listing(title="Junior Frontend Engineer", co="Kelp", url="https://example.com/3"),
+            listing(co="Loom", url="https://example.com/4", text="US citizen/visa only. Remote. React."),
+        ]
+        gate.gate(jobs, CFG, set(), set(), log)
+        text = "\n".join(publish.rule_lines(CFG, log, jobs))
+        self.assertNotIn("Jura", text)
+        self.assertIn("not listed: 1 also closed to people where you live, which no setting changes.", text)
+        self.assertIn("Kelp", text)
+        self.assertIn("Loom", text)
+        self.assertIn("closed to people where you live", text)
+
+    def test_one_job_at_one_address_for_two_places_has_the_reasons_of_each_place(self) -> None:
+        log: list[dict[str, Any]] = []
+        same = {"title": "Junior Frontend Engineer", "co": "Jura", "url": "https://example.com/2"}
+        jobs = [listing(**same, loc="Remote, UK"), listing(**same, loc="Berlin (Remote)")]
+        jobs += [listing(**same, loc="Remote"), listing(**same, loc="France (remote)")]
+        gate.gate(jobs, CFG, set(), set(), log)
+        lines = publish.rule_lines(CFG, log, jobs)
+        self.assertEqual(sum("Jura" in line for line in lines), 2)
+        self.assertIn("not listed: 2 also closed to people where you live", "\n".join(lines))
+
+    def test_a_long_list_says_how_many_roles_it_leaves_out_and_why(self) -> None:
+        log: list[dict[str, Any]] = []
+        every = publish.DROPS_READ + 7
+        jobs = [listing(title="Junior Frontend Engineer", url=f"https://example.com/{n}") for n in range(every)]
+        gate.gate(jobs, CFG, set(), set(), log)
+        lines = publish.rule_lines(CFG, log, jobs)
+        self.assertEqual(sum(line.startswith("- [") for line in lines), publish.DROPS_SHOWN)
+        self.assertIn(
+            f"not listed: {publish.DROPS_READ - publish.DROPS_SHOWN} more like these; 7 not read, as only the "
+            f"first {publish.DROPS_READ} are. The day's discards file has them.",
+            "\n".join(lines),
+        )
+
+    def test_when_every_role_is_closed_besides_the_count_is_still_said(self) -> None:
+        log: list[dict[str, Any]] = []
+        jobs = [listing(title="Junior Frontend Engineer", loc="France (remote)")]
+        gate.gate(jobs, CFG, set(), set(), log)
+        lines = publish.rule_lines(CFG, log, jobs)
+        self.assertEqual(lines[0], "## Check the rules")
+        self.assertIn("not listed: 1 also closed", "\n".join(lines))
+
+    def test_what_an_advert_says_can_neither_link_nor_run_in_the_note(self) -> None:
+        found = [gate.Broken("location", "", ("[x](https://evil.example) <% tp %> `=1` %%",))]
+        said = publish.rules_broken(found)[0]
+        self.assertIn(r'"\[x\]\(evil.example\) \<\% tp %\> \`=1\` %\%"', said)
+        # Obsidian makes a link of a bare address, and adverts from Hacker News often have one in their location
+        drop = {"loc": "Berlin, https://jobs.example.com %% on-site", "title": "Frontend https:a://b://c Engineer"}
+        for rule in ({"rule": "location", "place": "unknown"}, {"rule": "title"}):
+            words = self.lines(drop | rule | {"co": "http://acme.example"}).replace("(<https://example.com/1>)", "")
+            self.assertIn("acme.example", words)
+            self.assertNotIn("://", words)
+            self.assertNotIn("%%", words)
 
     def test_a_place_known_to_be_out_of_reach_is_left_out(self) -> None:
         self.assertEqual(self.lines({"rule": "location", "loc": "Berlin"}, {"rule": "listed twice"}), "")

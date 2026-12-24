@@ -91,7 +91,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
          1 "rule": "restricted elsewhere"
    ```
 
-   The file has one advert on each line, with its company (`co`), title and link beside its rule. Its folder is hidden, so print it from here:
+   The file has one advert on each line, with its company (`co`), title and link beside its rule. Under `matched` is the setting behind the rule, and what matched. Its folder is hidden, so print it from here:
 
    ```sh
    cat ~/.cache/rolecrawl/listings/*_discards.jsonl

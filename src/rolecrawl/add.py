@@ -8,7 +8,7 @@ Usage:
   ./rolecrawl add -                     read the links from stdin, one a line
 
 A hand-added advert is always published, even where a run would have left it out: its Index note
-says which rule or threshold it would have failed, naming the setting behind it. `add_advert` does the
+says which rule or threshold it would have failed, naming the setting and the entry behind it. `add_advert` does the
 work for one advert, for this command and for the watcher (decision 0008).
 
 stdout carries one result line per link, tab-separated: the outcome, then the Index note's path
@@ -37,6 +37,7 @@ from . import (
     names,
     places,
     publish,
+    reasons,
     research,
     roles,
     run,
@@ -67,20 +68,6 @@ READ_PROBLEMS = {
 }
 REVIEW_FAILED = "Claude's review of the advert failed. Try again later."
 
-# Each rule the gate can drop a listing for, as a reason that names its setting.
-RULE_REASONS = {
-    "title": "its title is outside `job_titles`, or matches `title_exclude` or `core_title_exclude`",
-    "too many office days": "it asks for more office days than `office_days_max`",
-    "not in reach": "it is outside the places in `commutable`, and `work_setup` leaves out remote work",
-    "location": "its location is outside `locations_ok`, or in `locations_blocked`",
-    "remote elsewhere": "it is remote only from another country or region, or from outside your own `locations_ok`",
-    "not remote": "it does not read as remote, and `work_setup` needs it to",
-    "employment type": "its employment type is outside `employment_types`",
-    "restricted elsewhere": "it limits the role to places that leave out where you live, by `country`",
-    "missing a must-mention word": "it mentions none of `advert_must_mention`",
-    "pay under floor": "the pay is under `salary_floor`",
-    "off-stack must-haves": "it requires more of `off_stack_must_haves` than `max_off_stack_terms`",
-}
 EXCLUDED, BELOW_FIT, CLOSED = "excluded by the review", "skills fit under tracker_min_fit", "closed to where you live"
 
 
@@ -111,7 +98,7 @@ class Result:
     or was already tracked. `problem` says why it failed, in fixed words that quote nothing. For a tracked role it is
     SAME_LINK, as what you gave differs from its advert, or SAME_TITLE, as it may be another employer's. `read` is how
     reading the advert ended, so a caller can ask for its text. `would_drop` names the rules and thresholds
-    a run would have left it out by.
+    a run would have left it out by, and `because` says the same in words.
     """
 
     outcome: str
@@ -119,6 +106,7 @@ class Result:
     problem: str = ""
     read: Outcome | None = None
     would_drop: list[str] = field(default_factory=list)
+    because: list[str] = field(default_factory=list)
     archived: bool = False
 
 
@@ -150,9 +138,9 @@ def add_advert(
     j["by_hand"] = True
     if index := already_tracked(cfg, j, given, dry_run):
         return tracked(cfg, index, found, given, company)
-    gate_it(j, cfg, found.others)
+    broke = gate_it(j, cfg, found.others)
     if dry_run:
-        return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]))
+        return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]), because=broke)
     review([j], cfg)  # llm.UnavailableError goes up to the caller: nothing is remembered
     reviewed()
     if run.decision(j) not in ("include", "exclude"):
@@ -166,7 +154,8 @@ def add_advert(
         if index is None:  # another process added it since the check above
             return tracked(cfg, publish.tracked_as(cfg, j, (given,)), found, given, company)
         remember(j, given, found)
-    return Result(ADDED, index, read=found.outcome, would_drop=list(j["would_drop"]))
+    because = [*broke, *(why for why in j["would_drop"] if why in (EXCLUDED, BELOW_FIT, CLOSED))]
+    return Result(ADDED, index, read=found.outcome, would_drop=list(j["would_drop"]), because=because)
 
 
 def tracked(cfg: Config, index: Path | None, found: collect.Advert, given: str, company: str) -> Result:
@@ -235,9 +224,10 @@ def already_tracked(cfg: Config, j: Job, given: str, dry_run: bool) -> Path | No
         return publish.tracked_as(cfg, j, (given,))
 
 
-def gate_it(j: Job, cfg: Config, others: list[Job]) -> None:
-    """Hold the listing to the gate's rules, keeping the first one it breaks in would_drop instead of dropping it.
+def gate_it(j: Job, cfg: Config, others: list[Job]) -> list[str]:
+    """Hold the listing to the gate's rules, keeping what it breaks in would_drop instead of dropping it.
 
+    would_drop gets the first rule, as a run counts it. What comes back, and what the note says, is every one it breaks.
     An advert that gives no location skips the rules that read the location, as missing information is
     never a reason to drop. A job listed once for each place is judged by its entries among `others`, and the one that
     counts is the one a run would keep: the first that passes with no doubt, else the first that passes. When none does,
@@ -247,25 +237,18 @@ def gate_it(j: Job, cfg: Config, others: list[Job]) -> None:
     j["location_unchecked"] = not j["loc"].strip()
     judged = [
         (
-            gate.drop_reason(e, rules, check_location=not j["location_unchecked"]),
+            gate.broken(e, rules, check_location=not j["location_unchecked"]),
             gate.where_doubt(e, rules),
             gate.location_reason(e, rules),
         )
         for e in collect.entries_of(j, others) or [j]
     ]
-    why, j["where_doubt"], _ = min(judged, key=lambda e: (3 if e[2] else 2) if e[0] else bool(e[1]))
+    broke, j["where_doubt"], _ = min(judged, key=lambda e: (3 if e[2] else 2) if e[0] else bool(e[1]))
     gate.requirements(j, rules)  # off_stack and years, whichever rule broke
     gate.score(j, rules)
-    j["would_drop"] = [why] if why else []
-    j["left_out_because"] = [RULE_REASONS.get(why, f"the gate's rule {why!r}")] if why else []
-
-
-def quoted(text: object) -> str:
-    """Claude's own words on one line, in quotation marks and with Markdown escaped, so they never read as the tool's."""
-    flat = " ".join(str(text or "").split())
-    for mark in ('"', "\u201c", "\u201d"):
-        flat = flat.replace(mark, "'")
-    return '"' + publish.md_text(flat) + '"'
+    j["would_drop"] = [broke[0].rule] if broke else []
+    j["left_out_because"] = publish.rules_broken(broke)
+    return reasons.said(broke)
 
 
 def hold_to_thresholds(j: Job, cfg: Config) -> None:
@@ -276,7 +259,7 @@ def hold_to_thresholds(j: Job, cfg: Config) -> None:
     v = j["verdict"]
     if run.decision(j) == "exclude":
         j["would_drop"].append(EXCLUDED)
-        j["left_out_because"].append(f"Claude's review excluded it: {quoted(v.get('reason'))}")
+        j["left_out_because"].append(f"Claude's review excluded it: {publish.quoted(v.get('reason'))}")
     floor = cfg["tracker_min_fit"]
     if run.FIT_RANK.get(v.get("skills_fit"), 0) < run.FIT_RANK[floor]:
         fit = v.get("skills_fit") if v.get("skills_fit") in run.FIT_RANK else "not rated"
@@ -294,10 +277,10 @@ def research_it(j: Job, cfg: Config) -> None:
         log.warning("%s", problem)
     found = j.get("research") or {}
     if found.get("open_to_home") == "No":
-        country = places.country(cfg)["name"]
+        country = places.country(cfg)["name"]  # country itself is not named, as no change to it would open the role
         j["would_drop"].append(CLOSED)
         j["left_out_because"].append(
-            f"research found it closed to someone living in {country} (`country`): {quoted(found.get('hires_from'))}"
+            f"research found it closed to someone living in {country}: {publish.quoted(found.get('hires_from'))}"
         )
 
 
@@ -415,8 +398,8 @@ def tell(url: str, r: Result) -> None:
         if r.problem:
             log.warning("%s", r.problem)
     if r.would_drop and r.outcome in (ADDED, WOULD_ADD):
-        where = "its Index note says why" if r.outcome == ADDED else "nothing was written"
-        log.warning("a run would have left %s out (%s): %s", url, ", ".join(r.would_drop), where)
+        where = "Its Index note says so too." if r.outcome == ADDED else "Nothing was written."
+        log.warning("a run would have left %s out: %s. %s", url, "; ".join(r.because), where)
     elif r.outcome == WOULD_ADD:
         log.info("%s would be added. Without %s, Claude reviews and researches it.", url, names.DRY_RUN)
 

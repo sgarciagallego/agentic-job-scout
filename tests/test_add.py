@@ -245,7 +245,7 @@ class TheStages(Added):
             (run, "stop_for_unfilled_evidence"),
             (collect, "advert"),
             (publish, "tracked_as"),
-            (gate, "drop_reason"),
+            (gate, "broken"),
             (add, "review"),
             (add, "pay"),
             (research, "research_jobs"),
@@ -290,7 +290,7 @@ class TheStages(Added):
         self.assertIn("**Skills (High):** Strong React match.", self.index_text(r))
         self.assertIn(
             "**Added by hand:** A run would have left this out: research found it closed to someone living in "
-            'United Kingdom (`country`): "the US only".',
+            'United Kingdom: "the US only".',
             self.before_you_apply(r)[0],
         )
         self.assertEqual(r.would_drop, [add.CLOSED])
@@ -326,7 +326,7 @@ class AlwaysPublished(Added):
     def test_claudes_words_are_quoted_with_their_markdown_escaped(self) -> None:
         self.verdict |= {"decision": "exclude", "reason": "**Pay:** see [here](https://x.example) \u201cnow\u201d"}
         point = self.before_you_apply(self.add_advert())[0]
-        self.assertIn("excluded it: \"\\*\\*Pay:\\*\\* see \\[here\\]\\(https://x.example\\) 'now'\".", point)
+        self.assertIn("excluded it: \"\\*\\*Pay:\\*\\* see \\[here\\]\\(x.example\\) 'now'\".", point)
 
     def test_a_run_verdict_from_the_same_day_is_kept_beside_the_hand_added_one(self) -> None:
         crawled = board_advert().job
@@ -341,7 +341,21 @@ class AlwaysPublished(Added):
         self.adverts[BOARD_URL] = board_advert(title="Office Manager")
         r = self.add_advert()
         self.assertEqual((r.outcome, r.would_drop), (add.ADDED, ["title"]))
-        self.assertIn("`job_titles`", self.before_you_apply(r)[0])
+        self.assertIn("its title has none of your `job_titles`", self.before_you_apply(r)[0])
+
+    def test_every_rule_it_breaks_is_named_with_the_entry_that_matched(self) -> None:
+        self.adverts[BOARD_URL] = board_advert(title="Junior Frontend Engineer", employment="Contract")
+        r = self.add_advert()
+        self.assertEqual(r.would_drop, ["title"])  # what calibration counts: the rule a run would count it under
+        point = self.before_you_apply(r)[0]
+        self.assertIn('`core_title_exclude` and `title_exclude` have "junior"', point)
+        self.assertIn("it is contract work, which your `employment_types` leave out", point)
+
+    def test_the_command_says_why_a_run_would_have_left_out_a_role_it_added(self) -> None:
+        self.adverts[BOARD_URL] = board_advert(title="Junior Frontend Engineer")
+        self.verdict["decision"] = "exclude"
+        _, _, err = self.command(BOARD_URL)
+        self.assertIn('have "junior"; excluded by the review. Its Index note says so too.', err)
 
     def test_a_fit_below_tracker_min_fit_is_named_with_the_threshold(self) -> None:
         self.verdict["skills_fit"] = "Low"
@@ -417,7 +431,7 @@ class OnceAPlace(Added):
     def test_entries_that_each_break_a_rule_break_one_together_and_the_first_gives_the_reason(self) -> None:
         r = self.listed(self.PARIS, ("London, United Kingdom", ""))
         self.assertEqual(r.would_drop, ["remote elsewhere"])
-        self.assertIn("it is remote only from another country", self.before_you_apply(r)[0])
+        self.assertIn(r'its location is "Paris, France \(Remote\)"', self.before_you_apply(r)[0])
 
     def test_a_rule_broken_by_an_entry_whose_place_passes_is_named_before_a_place_that_does_not(self) -> None:
         text = "3 days a week in the office. You know Go, Rails and PHP. We pay into a 401(k)."
@@ -676,7 +690,9 @@ class DryRun(Added):
         code, _, err = self.command("--dry-run", BOARD_URL)
         self.assertEqual(code, 0)
         self.assertIn("a run would have left", err)
-        self.assertIn("(title)", err)
+        self.assertIn("its title has none of your job_titles", err)
+        self.assertIn('title_exclude and core_title_exclude have "manager*"', err)
+        self.assertIn("Nothing was written.", err)
 
 
 class TheCommand(Added):

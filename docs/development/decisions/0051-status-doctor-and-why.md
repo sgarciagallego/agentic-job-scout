@@ -47,6 +47,6 @@ This was checked against the [terminal output](../checklists/terminal-output.md)
 
 - There are three more commands to learn, so `--help` groups them under one heading. `status` names `doctor` when something looks wrong.
 - None of the three names is a verb, which [Choosing a name](../documentation.md#choosing-a-name) asks for. That rule gains an exception: a command that other tools have taught people keeps the name they gave it. [pnpm](https://pnpm.io/cli/why) and [Yarn](https://yarnpkg.com/cli/why) have a `why`. The exception covers `config` ([0052](0052-change-a-setting-by-command.md)) too.
-- The discards file gains a key with every setting and entry that matched. The key it has stays, as files from earlier versions are still read.
+- The discards file gains a key, `matched`, with the settings and entries behind the first rule that an advert broke. A run stops at that rule, so `why` works out the others from the saved advert. The key it has stays, as files from earlier versions are still read.
 - Nobody has to do anything, so it is not a breaking change.
 - Reference gains the three commands, the fields of `--json` and their exit codes. The row for `--json` in [Where rolecrawl departs from clig.dev](../terminal-output.md#where-rolecrawl-departs-from-cligdev) changes. The bug report form asks for `doctor --report`.

@@ -647,7 +647,7 @@ You need the advert's link. rolecrawl reads only links to public `http` and `htt
 
    To have it drafted straight away, add `--draft`. With `./rolecrawl watch` running, the watcher then drafts it.
 2. Read the line it prints. `added` gives the path of the role's `Index` note. `already tracked` means the tracker has the role already, and gives where.
-3. Open the role on the board. If a run would have left it out, "Before you apply" says why, with the setting behind each rule and threshold.
+3. Open the role on the board. If a run would have left it out, "Before you apply" says why, with your entry that matched and the setting behind each rule and threshold. A rule with no setting to change says so in words.
 
 Some sites need the advert's text from you:
 
@@ -842,7 +842,7 @@ Search this page for a few words of the message you see. Where a message names a
 | `./rolecrawl add` says "Claude's review of the advert failed" | The review gave no answer this time. Run the same command again later. Nothing was remembered for that advert |
 | `./rolecrawl add` says "Stopped: …" and lists links as `skipped` | Claude was out of reach: not signed in, a usage limit, out of credit, `monthly_budget` or the day's `max_calls_per_day` reached. Fix what the message names, then add the `failed` and `skipped` links again |
 | `./rolecrawl add` says "… adverts could not be added" | Some links failed, and the lines above say why for each. The rest were added. Running the command again marks those as `already tracked` |
-| `./rolecrawl add` says "a run would have left … out" | The role was added anyway. Its `Index` note's "Before you apply" gives each reason, with the setting behind each rule and threshold |
+| `./rolecrawl add` says "a run would have left … out" | The role was added anyway, unless you used `--dry-run`. Each rule and threshold names the setting behind it, and the entry that matched. Change those if a run should keep roles like this one. "Closed to people where you live" names none, as no setting changes that. The `Index` note has the same under "Before you apply" |
 | `./rolecrawl add` says "is already tracked" | The tracker has that role already, so nothing was written. An archived one comes back with `./rolecrawl restore "<Company>"` |
 | `./rolecrawl add` stops with "give - once" | `-` reads the links from stdin, which can be read only once. Give `-` a single time |
 | `./rolecrawl add` stops with "no links were given" | Everything read from stdin was blank lines or lines starting with `#`. Check the file you sent it |
@@ -1015,7 +1015,7 @@ Search this page for a few words of the message you see. Where a message names a
 | `./rolecrawl tracker` says it left `Status values.md` as it is | A note of your own has that name. Rename yours, then run `./rolecrawl init`, which offers to write it |
 | A card in Applied has no date | The watcher writes one a minute after you move the card there, and only when it knows the day. [When the date stays empty](applications.md#when-the-date-stays-empty) lists the cases. Type the date in `applied` yourself then |
 | You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |
-| A role you expected never appeared | Search for it in `~/.cache/rolecrawl/listings/<date>_discards.jsonl` to see which rule dropped it. Or search `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` to see Claude's reason. The run note's "Check the rules" list shows roles with titles like yours that a rule dropped. A role dropped for its place is there only when rolecrawl does not know the place. "Adverts that were not reviewed", at the top of the run note, names those whose review failed |
+| A role you expected never appeared | Look in the run note's "Check the rules" list. It has the roles with titles like yours that your rules dropped, and names each setting to change, with your entry that matched. It only counts those that are also closed to people where you live. A role dropped for its place is there only when rolecrawl does not know the place. "Adverts that were not reviewed", at the top of the run note, names those whose review failed. For any other role, search `~/.cache/rolecrawl/listings/<date>_discards.jsonl`, where `matched` has the setting behind the first rule it broke. For the AI's reason, search `~/.local/share/rolecrawl/reviews/<date>_reviewed.json` |
 | A role's `Application` note lists none of its documents | The list is refreshed on every run and by `./rolecrawl check`. If you set `documents_dir`, check it points at the right folder. The role's documents folder must have the same name as its folder in the vault |
 | A role was rejected but should be reviewed again | See [Review a role again](#review-a-role-again) |
 | Pills show no colour in the tracker | Turn the `job-tracker` CSS snippet off and on in Obsidian's Appearance settings |

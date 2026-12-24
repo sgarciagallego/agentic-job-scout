@@ -2,13 +2,27 @@
 
 from __future__ import annotations
 
+import itertools
+import json
 import re
 import time
 import unittest
+from collections.abc import Callable
 from typing import Any, ClassVar
+from unittest import mock
 
-from rolecrawl import files
-from rolecrawl.gate import Rules, drop_reason, gate, open_to_you, requirements, where_doubt
+from rolecrawl import files, reasons
+from rolecrawl.gate import (
+    Broken,
+    Rules,
+    broken,
+    drop_reason,
+    first_broken,
+    gate,
+    open_to_you,
+    requirements,
+    where_doubt,
+)
 from rolecrawl.settings import title_matcher
 
 from .support import CFG, GOLDEN, listing
@@ -267,6 +281,7 @@ class GateCharacterisation(unittest.TestCase):
                     "title": "Frontend Engineer",
                     "loc": "France (remote)",
                     "url": "https://example.com/far",
+                    "matched": [{"by": "remote elsewhere", "setting": "", "words": ["France (remote)"]}],
                 }
             ],
         )
@@ -333,6 +348,176 @@ class GateForOneAdvert(unittest.TestCase):
         job = listing(loc="France (remote)", employment="Contract", pay="£40,000")
         self.assertEqual(drop_reason(dict(job), Rules(CFG)), "remote elsewhere")
         self.assertEqual(drop_reason(job, Rules(CFG), check_location=False), "employment type")
+
+
+class EverythingThatMatched(unittest.TestCase):
+    """Beside the first rule broken, every other one, with the setting and the entry of yours behind each."""
+
+    # What each listing of ONE_RULE breaks its rule through.
+    SETTINGS: ClassVar[dict[str, tuple[str, tuple[str, ...]]]] = {
+        "title": ("job_titles", ()),
+        "too many office days": ("office_days_max", ("3",)),
+        "not in reach": ("work_setup", ("remote",)),
+        "location": ("", ()),
+        "remote elsewhere": ("", ("France (remote)",)),
+        "not remote": ("work_setup", ("hybrid",)),
+        "employment type": ("employment_types", ("contract",)),
+        "restricted elsewhere": ("", ("US citizen/visa only",)),
+        "missing a must-mention word": ("advert_must_mention", ()),
+        "pay under floor": ("salary_floor", ("£40,000",)),
+        "off-stack must-haves": ("off_stack_must_haves", ("Python", "Ruby")),
+    }
+
+    def matched(self, over: dict[str, Any] | None = None, **fields: Any) -> list[tuple[str, tuple[str, ...]]]:
+        return [(b.setting, b.words) for b in broken(listing(**fields), Rules(CFG | (over or {})))]
+
+    def test_each_rule_broken_alone_names_its_setting_and_what_matched(self) -> None:
+        for rule, overrides, cfg in ONE_RULE:
+            with self.subTest(rule):
+                found = broken(listing(**overrides), Rules(cfg | {"title_exclude": []}))
+                self.assertEqual(found[0], Broken(rule, *self.SETTINGS[rule]))
+                self.assertEqual({b.rule for b in found}, {rule})
+
+    def test_the_entry_is_named_as_you_wrote_it_and_in_both_lists_that_have_it(self) -> None:
+        both = {"title_exclude": ["platform*", "Junior"], "core_title_exclude": ["junior", "intern"]}
+        # The narrower list applies to a core title. The wide one has "platform*" too, which this title may hold.
+        self.assertEqual(
+            self.matched(both, title="Junior Frontend Platform Engineer"),
+            [("core_title_exclude", ("junior",)), ("title_exclude", ("junior",))],
+        )
+        self.assertEqual(self.matched(both, title="Software Engineer, Platforms"), [("title_exclude", ("platform*",))])
+
+    def test_every_entry_that_matches_is_named(self) -> None:
+        self.assertEqual(
+            self.matched({"title_exclude": ["lead", "data", "qa"]}, title="Lead Software Engineer, Data"),
+            [("title_exclude", ("lead", "data")), ("core_title_exclude", ("lead",))],
+        )
+
+    def test_a_list_given_as_plain_text_is_one_entry(self) -> None:
+        self.assertEqual(
+            self.matched({"title_exclude": "junior", "core_title_exclude": []}, title="Junior Software Engineer"),
+            [("title_exclude", ("junior",))],
+        )
+
+    def test_the_rules_after_the_first_are_named_too_in_their_order(self) -> None:
+        found = broken(
+            listing(title="Junior Software Engineer", loc="New York, NY", employment="Contract", pay="£40,000"),
+            Rules(CFG),
+        )
+        rules = list(dict.fromkeys(b.rule for b in found))
+        self.assertEqual(rules, ["title", "location", "employment type", "pay under floor"])
+
+    def test_a_title_that_is_none_of_yours_names_the_other_rules_too(self) -> None:
+        self.assertEqual(
+            self.matched(title="Office Manager", loc="", pay="£20,000"),
+            [
+                ("job_titles", ()),
+                ("title_exclude", ("manager*",)),
+                ("core_title_exclude", ("manager*",)),
+                ("", ()),
+                ("salary_floor", ("£20,000",)),
+            ],
+        )
+
+    def test_a_run_reads_no_more_of_an_advert_than_its_first_broken_rule_needs(self) -> None:
+        from rolecrawl import gate as module
+
+        with mock.patch.object(module, "advert_pay") as pay, mock.patch.object(module, "location_reason") as place:
+            found = first_broken(listing(title="Office Manager", pay="£20,000"), Rules(CFG))
+        self.assertEqual(found, [Broken("title", "job_titles")])
+        pay.assert_not_called()
+        place.assert_not_called()
+
+    def test_a_place_names_the_list_that_would_let_it_through(self) -> None:
+        near = {"work_setup": ["remote", "hybrid"], "commutable": ["London"], "office_days_max": 2}
+        blocked = {"locations_blocked": ["Berlin", "Texas"]}
+        office = "Two days a week in the office. React."
+        for over, loc, text, matched in (
+            ({}, "New York, NY", "Fully remote. React.", [("", ("New York, NY",))]),
+            ({}, "France (remote)", "React.", [("", ("France (remote)",))]),
+            (near, "Leeds (Hybrid)", office, [("commutable", ("Leeds (Hybrid)",))]),
+            (near, "Leeds (Hybrid)", "3 days a week in the office.", [
+                ("commutable", ("Leeds (Hybrid)",)), ("office_days_max", ("3",)),
+            ]),
+            (near, "Leeds (On-site)", "React.", [("work_setup", ("on-site",)), ("commutable", ("Leeds (On-site)",))]),
+            (near, "London (On-site)", "React.", [("work_setup", ("on-site",))]),
+            (near, "Leeds", "React.", [("commutable", ("Leeds",))]),
+            ({"commutable": ["London"]}, "London", "React.", [("work_setup", ())]),
+            ({}, "Leeds", "React.", [("work_setup", ()), ("commutable", ("Leeds",))]),
+            ({}, "Berlin (Hybrid, Homeoffice)", "React.", [
+                ("work_setup", ("hybrid",)), ("commutable", ("Berlin (Hybrid, Homeoffice)",)),
+            ]),
+            ({"work_setup": ["hybrid"]}, "France (remote)", "", [("work_setup", ("remote",)), ("", ("France (remote)",))]),
+            ({"work_setup": ["on-site"], "commutable": ["York"]}, "Leeds", "", [("commutable", ("Leeds",))]),
+            ({"locations_ok": ["Leeds"]}, "York", "Fully remote.", [("locations_ok", ("York",))]),
+            ({"locations_ok": ["Leeds", "Remote"]}, "Austin, TX (Remote)", "", [
+                ("locations_ok", ("Austin, TX (Remote)",)), ("locations_blocked", ()),
+            ]),
+            ({"locations_ok": ["Leeds", "Remote"]}, "York (Remote)", "", [("locations_ok", ("York (Remote)",))]),
+            (blocked, "Remote, Texas", "", [("locations_blocked", ("Texas",)), ("", ("Remote, Texas",))]),
+        ):  # fmt: skip
+            with self.subTest(loc=loc, over=over):
+                self.assertEqual(self.matched(over, loc=loc, text=text), matched)
+
+    def test_an_advert_only_for_a_place_you_blocked_names_your_entry(self) -> None:
+        self.assertEqual(
+            self.matched({"locations_blocked": ["Texas"]}, text="Remote. React. You must be based in Texas."),
+            [("locations_blocked", ("Texas",))],
+        )
+
+    # What changing a setting that a reason names does to it. A reason with no setting leaves nothing to change.
+    CHANGES: ClassVar[dict[str, Callable[[Any, tuple[str, ...]], Any]]] = {
+        "job_titles": lambda now, _: [*now, "engineer*", "manager*"],
+        "title_exclude": lambda now, words: [e for e in now if e not in words],
+        "core_title_exclude": lambda now, words: [e for e in now if e not in words],
+        "work_setup": lambda now, words: [*now, *(words or ["hybrid"])],
+        "commutable": lambda now, words: [*now, *words],
+        "office_days_max": lambda _, words: int(words[0]),
+        "locations_ok": lambda now, words: [
+            *now,
+            *(re.sub(r"Remote, | \(.+", "", w) for w in words),
+        ],  # the place alone
+        "locations_blocked": lambda now, words: [e for e in now if e not in words] or ["Nowhere"],
+        "employment_types": lambda now, words: [*now, *words],
+        "advert_must_mention": lambda *_: [],
+        "salary_floor": lambda *_: 0,
+        "off_stack_must_haves": lambda now, words: [e for e in now if e not in words],
+    }
+
+    def test_changing_every_setting_that_is_named_lets_the_role_through(self) -> None:
+        ways = [["remote"], ["on-site"], ["remote", "hybrid"]]
+        own = [{}, {"locations_ok": ["Leeds", "Remote"]}, {"locations_blocked": ["Berlin"], "commutable": ["London"]}]
+        places = ["", "Leeds", "Berlin", "Gaillimh", "Austin, TX"]
+        kinds = ["{}", "{} (Hybrid)", "{} (On-site)", "{} (Hybrid, Homeoffice)", "Remote, {}"]
+        texts = ["React. Fully remote.", "React. 4 days a week in the office. You must be based in Berlin."]
+        more = {"title": "Junior Office Manager", "employment": "Contract", "pay": "£20,000"}
+        for way, over in itertools.product(ways, own):
+            cfg = CFG | {"work_setup": way, "office_days_max": 2, "locations_ok": [], "locations_blocked": []} | over
+            rules = Rules(cfg)
+            for place, kind, text in itertools.product(places, kinds, texts):
+                job = listing(loc=kind.format(place), text=text) | (more if place == "Berlin" else {})
+                named = broken(dict(job), rules)
+                new = dict(cfg)
+                for b in named:
+                    if b.setting:
+                        new[b.setting] = self.CHANGES[b.setting](new[b.setting], b.words)
+                left = {(b.setting, b.words) for b in broken(dict(job), Rules(new))}
+                with self.subTest(way=way, over=over, loc=job["loc"], text=text, named=named):
+                    self.assertLessEqual(left, {(b.setting, b.words) for b in named if not b.setting})
+
+    def test_every_golden_advert_breaks_first_the_rule_it_is_dropped_for(self) -> None:
+        for case in GOLDEN:
+            with self.subTest(case["job"]["co"]):
+                found = broken(dict(case["job"]), Rules(CFG))
+                self.assertEqual(found[0].rule if found else None, GOLDEN_GATE[case["job"]["co"]][0])
+
+    def test_a_run_saves_the_first_beside_its_name_and_it_reads_back_the_same(self) -> None:
+        log: list[dict[str, Any]] = []
+        job = listing(title="Junior Frontend Engineer", pay="£40,000")
+        gate([dict(job)], CFG, set(), set(), log)
+        self.assertEqual(log[0]["rule"], "title")
+        self.assertEqual(reasons.saved(json.loads(json.dumps(log[0]))), first_broken(job, Rules(CFG)))
+        self.assertEqual({b.rule for b in broken(job, Rules(CFG))}, {"title", "pay under floor"})
 
 
 class SameRoleTwice(unittest.TestCase):

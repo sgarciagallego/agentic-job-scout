@@ -577,6 +577,7 @@ def whole_run(args: argparse.Namespace) -> None:
         "dropped": dropped,
         "health": source_health(health),
         "discards": discards,
+        "adverts": jobs,
         "live": check_live(cfg, jobs, health) if health else (0, []),
         "edited": [j for j in batch if j.get("edited") and decision(j) != "error"],
         "changed": changed,

@@ -162,7 +162,7 @@ With `--text`, these come from what you give:
 
 | Part of the advert | Where it comes from |
 |---|---|
-| Title | The first line of the text with any words, up to 120 characters. Text copied from a web page can hold Markdown, so the title loses a heading's `#` marks, and bold or italics round the whole line |
+| Title | The first line of the text that has a letter or a digit, up to 120 characters. Text copied from a web page can hold Markdown, so the title loses a heading's `#` marks, and bold or italics round the whole line |
 | Company | `--company`. Without it, the job board's name for the company when the link is on a job board rolecrawl reads. Otherwise the link's host, without `www.` |
 
 A role added by hand is always written, even where a run would have left it out. Its `Index` note gets these points:

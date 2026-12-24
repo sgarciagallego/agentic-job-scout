@@ -1990,19 +1990,34 @@ class OneAdvertNeverFetched(unittest.TestCase):
             "*Engineer* or *Designer*",
             "Engineer*",
             "Engineer, snake_case_",
-            "***",
         ):
             with self.subTest(title):
                 found, _, _ = read_advert(PASTED_FROM, {}, text=f"{title}\nWe use React.")
                 assert found.job is not None
                 self.assertEqual((found.job["title"], found.job["text"]), (title, f"{title}\nWe use React."))
 
-    def test_a_heading_with_no_words_is_no_pasted_title(self) -> None:
-        found, _, _ = read_advert(PASTED_FROM, {}, text="##\n## ##\n## Engineer\nWe use React.")
-        assert found.job is not None
-        self.assertEqual(found.job["title"], "Engineer")
-        self.assertIn("\nEngineer\nWe use React.", found.job["text"])
-        self.assertEqual(read_advert(PASTED_FROM, {}, text="#\n\n## ##")[0].outcome, collect.Outcome.EMPTY_TEXT)
+    def test_a_line_with_no_words_is_no_pasted_title_and_the_advert_begins_with_the_title(self) -> None:
+        for above in ("##", "## ##", "***", "* * *", "---", "## ***", "**---**", "##\n\n***\n  ---  "):
+            with self.subTest(above):
+                found, _, _ = read_advert(PASTED_FROM, {}, text=f"{above}\n## Engineer\n***\nWe use React.")
+                assert found.job is not None
+                self.assertEqual((found.job["title"], found.job["text"]), ("Engineer", "Engineer\n***\nWe use React."))
+                self.assertEqual(read_advert(PASTED_FROM, {}, text=above)[0].outcome, collect.Outcome.EMPTY_TEXT)
+
+    def test_a_pasted_title_in_any_script_has_words(self) -> None:
+        for title in ("工程师", "Инженер", "مهندس", "٣", "7"):
+            with self.subTest(title):
+                found, _, _ = read_advert(PASTED_FROM, {}, text=f"***\n## {title}\nReact.")
+                assert found.job is not None
+                self.assertEqual((found.job["title"], found.job["text"]), (title, f"{title}\nReact."))
+
+    def test_a_pasted_title_ends_where_its_line_does_whatever_ends_it(self) -> None:
+        for end in ("\n", "\r\n", "\r", "\v", "\f", "\x1c", "\u2028", "&#12;"):
+            with self.subTest(end):
+                found, _, _ = read_advert(PASTED_FROM, {}, text=f"## Engineer{end}We use React.")
+                assert found.job is not None
+                self.assertEqual(found.job["title"], "Engineer")
+                self.assertRegex(found.job["text"], r"\AEngineer[\n\u2028]We use React\.\Z")
 
     def test_a_long_pasted_title_loses_its_marks_before_it_is_cut_and_is_whole_in_the_advert(self) -> None:
         found, _, _ = read_advert(PASTED_FROM, {}, text=f"## **{'x' * 300}**\nWe use React.")

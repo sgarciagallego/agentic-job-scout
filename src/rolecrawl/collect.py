@@ -132,7 +132,7 @@ def job(
         "url": printable(url),
         "pay": printable(pay)[:MAX_NAME],
         "employment": printable(employment)[:MAX_NAME],
-        "text": advert_text(text),
+        "text": printable(clean((text or "").translate(WINDOWS_1252))),  # first, as clean would trim one as a space
         "based": printable(based_in(based))[:MAX_FACT],
     }
 
@@ -156,11 +156,6 @@ PRINTABLE: dict[int, str | None] = {
 def printable(value: Any) -> str:
     """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
     return str(value or "").replace("\r\n", "\n").translate(PRINTABLE)
-
-
-def advert_text(text: Any) -> str:
-    """An advert's text as a listing holds it: plain, and only what a note can hold."""
-    return printable(clean((text or "").translate(WINDOWS_1252)))  # first, as clean would trim one as a space
 
 
 _unread = threading.local()  # `count`: adverts this thread's source gave that could not be read
@@ -968,6 +963,8 @@ def _from_board(entry: dict[str, str], url: str) -> Advert | None:
 # with a space after them, and more may close it, with a space before those. So "C#" and "#1" are no headings.
 _HEADING = re.compile(r"#{1,6}(?:\s+|$)")
 _EMPHASIS = re.compile(r"(\*{1,3})([^*]+)\1|(_{1,3})([^_]+)\3")
+# What ends a line besides a newline. `printable` would make a space of it, or leave it out
+_LINE_ENDS = re.compile(r"\r\n?|[\v\f\x1c-\x1e]")
 
 
 def plain_title(line: str) -> str:
@@ -984,14 +981,15 @@ def plain_title(line: str) -> str:
 
 
 def _pasted(url: str, text: str, company: str) -> Advert:
-    """The advert from text you pasted: its first line with any words is the title, and nothing is fetched.
+    """The advert from text you pasted: its first line with a letter or digit is the title, and nothing is fetched.
 
-    That line loses the Markdown round it, in the title and in the advert. On a job board rolecrawl reads, the company
+    That line loses the Markdown round it, and the advert begins with it. On a job board rolecrawl reads, the company
     falls back to the board's name and the address is normalised, as a run's crawl of that board names them, so the role
     is known again when a run finds it.
     """
-    words = advert_text(text)
-    first, title = next(((line, t) for line in words.splitlines() if (t := plain_title(line))), ("", ""))
+    words = printable(_LINE_ENDS.sub("\n", clean(text.translate(WINDOWS_1252))))  # in the order that job() has them
+    titles = ((line, plain_title(line)) for line in words.splitlines())
+    first, title = next((t for t in titles if any(map(str.isalnum, t[1]))), ("", ""))
     if not title:
         return Advert(Outcome.EMPTY_TEXT)
     entry = None if never_read(url) else board_of(normalised(url))
@@ -999,7 +997,7 @@ def _pasted(url: str, text: str, company: str) -> Advert:
     co = company.strip() or (entry["slug"].split("/")[0] if entry else host)
     address = normalised(url) if entry or WORKABLE_SHORT.match(url.strip()) else url.strip()
     listing = job("pasted", co, title[:TITLE_MAX], "", "", address)
-    listing["text"] = words.replace(first, title, 1)
+    listing["text"] = title + words.partition(first)[2]
     return Advert(Outcome.FOUND, listing, Route.PASTED, board=entry)
 
 

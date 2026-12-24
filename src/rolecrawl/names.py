@@ -123,7 +123,7 @@ STATUSES = [
     NOT_APPLYING,
 ]
 # The columns the watcher acts on when a card arrives in one: its help names each. In Shortlisted, one moved back.
-WATCHED = (TO_ADD, SHORTLISTED, TO_DRAFT, NOT_APPLYING)
+WATCHED = (TO_ADD, SHORTLISTED, TO_DRAFT, APPLIED, NOT_APPLYING)
 
 # ---------- Alerts: each title starts with ALERT ----------
 

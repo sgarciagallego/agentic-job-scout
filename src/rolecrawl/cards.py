@@ -6,11 +6,13 @@ that nobody else put it where it is. So this keeps, by the name of the role's fo
 - the last status known, when the note was saved with it, and a fingerprint of the note's other text;
 - what a card that was moved back waits to have undone;
 - what came of asking Claude while a company is researched again, so nothing is paid for twice;
-- a fingerprint of each section of research rolecrawl wrote, so what you typed there is told from it.
+- a fingerprint of each section of research rolecrawl wrote, so what you typed there is told from it;
+- the day you moved a card to Applied, until its note has that date, and whether a card ever left Applied or a later
+  column with no date there (decision 0043).
 
 moved_back() is the one place that decides what a move undoes. Wherever it is not certain, nothing is taken away.
 A cards.json that is lost, damaged or cannot be saved makes it uncertain, and stops nothing else. What came of asking
-Claude is held in memory until it can be saved.
+Claude is held in memory until it can be saved. So is that a card may have left Applied with no date.
 """
 
 from __future__ import annotations
@@ -18,12 +20,15 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass, replace
+from datetime import date
 from typing import Any
 
 from . import common, names, yaml_text
+from .binned import SENT
 
 log = logging.getLogger("cards")
 CARDS = "cards.json"  # in the state folder
@@ -32,6 +37,7 @@ AHEAD = 60.0  # a note's time further ahead of the clock than this was set by a 
 # The watcher saw a move happen when it had read the note this many seconds ago or less, and the note was saved this
 # many seconds ago or less. Long enough for a sync tool, and for a watcher that starts again after an update.
 WATCHED = 2 * 60.0
+SLIP = 60.0  # seconds: a card dragged to Applied or a later column and out of it within this had slipped
 DRAFTED = (names.READY_TO_APPLY, names.DRAFT_FAILED)  # the columns a finished draft leaves a card in
 # What becomes of the documents of a card that was moved back
 TAKE = "take"
@@ -57,7 +63,10 @@ class Back:
 class Card:
     """Where a role's card was last known to be: its status, when its note was saved, and its other text (rest_of).
 
-    `link` is the advert's, by which a role is known again once you rename its folder.
+    `link` is the advert's, by which a role is known again once you rename its folder. `applied` is the day you moved it
+    to Applied, until its note has that date, or "". `sent` is when it came to Applied or a later column, or 0 when it is
+    in none of them or nobody knows. `undated` says that it has left those columns with no date in its note: it may be an
+    application of long ago, so it is never dated.
     """
 
     status: str
@@ -65,6 +74,9 @@ class Card:
     rest: str
     back: Back | None = None
     link: str = ""
+    applied: str = ""
+    sent: float = 0.0
+    undated: bool = False
 
 
 def moved_back(before: Card | None, after: Card, seen: float, now: float, drafting: bool = False) -> Back | None:
@@ -91,9 +103,14 @@ def moved_back(before: Card | None, after: Card, seen: float, now: float, drafti
     if not drafted and after.status == names.SHORTLISTED:
         return None
     yours = before.saved < after.saved <= now + AHEAD and before.rest == after.rest
-    watched = now - WATCHED <= seen <= now + AHEAD and after.saved >= now - WATCHED
+    watched = _was_looking(after, seen, now)
     documents = "" if not drafted else UNSURE if not yours else (waits or TAKE) if watched else LATE
     return Back(came_from, after.saved, documents, research=to_add and yours)
+
+
+def _was_looking(after: Card, seen: float, now: float) -> bool:
+    """Whether the watcher saw a move happen: it had just read the note, and the note was saved just now."""
+    return now - WATCHED <= seen <= now + AHEAD and after.saved >= now - WATCHED
 
 
 def still_watched(back: Back, seen: float, now: float) -> Back:
@@ -110,7 +127,45 @@ def clock_put_right(card: Card, now: float) -> Card:
     """
     if card.saved <= now + AHEAD:
         return card
-    return replace(card, saved=now, back=card.back and replace(card.back, since=min(card.back.since, now)))
+    back = card.back and replace(card.back, since=min(card.back.since, now))
+    return replace(card, saved=now, back=back, applied="")  # nobody knows the day of a move by that clock
+
+
+def with_day_applied(before: Card | None, after: Card, text: str, seen: float, now: float) -> Card:
+    """The card as it is now, with the day you moved it to Applied when that is known. `text` is its note.
+
+    `before`, `seen` and `now` are as in moved_back(). It is the day the note was saved with the move, which a sync
+    tool keeps. Nobody knows the day for a card that was in Applied or a later column before, nor for an old copy that
+    arrives late. Nor for one that moved while the watcher was not looking, when the note has other changes too, or may
+    have: the last of them set its time, days after the move perhaps.
+    """
+    after = _followed(before, after, text)
+    if before is None or after.status != names.APPLIED:
+        return after
+    if before.status in SENT:
+        return replace(after, applied=before.applied)
+    only_moved = before.rest == after.rest and not _has_a_moment_of_yours(text)
+    if after.undated or after.saved <= before.saved or not (only_moved or _was_looking(after, seen, now)):
+        return after
+    return replace(after, applied=date.fromtimestamp(after.saved).isoformat())
+
+
+def _followed(before: Card | None, after: Card, text: str) -> Card:
+    """The card as it is now, with when it came to Applied or a later column, and whether it has left them undated.
+
+    A card that was there for less than a minute had slipped. With no known time, or one still to come, which a clock
+    that was ahead gave it, it counts as there for long.
+    """
+    if before is None:  # was_there_undated() has said what is known of it
+        return after
+    was_sent, is_sent = before.status in SENT, after.status in SENT
+    sent = 0.0 if not is_sent else before.sent if was_sent else after.saved
+    left = was_sent and not is_sent and not 0 <= after.saved - before.sent < SLIP
+    return replace(after, sent=sent, undated=before.undated or after.undated or (left and _has_no_date(text)))
+
+
+def _has_no_date(text: str) -> bool:
+    return yaml_text.read(text, "applied") == ""
 
 
 def rest_of(text: str) -> str:
@@ -121,13 +176,22 @@ def rest_of(text: str) -> str:
     """
     from .publish import PROPERTIES  # here: publish imports this module
 
-    values = []
-    for key in sorted({*PROPERTIES, *yaml_text.keys(text)} - {"status"}):
-        said = yaml_text.read(text, key)
-        value = " ".join(yaml_text.as_written(text, key)) if said is None else said
-        if key in PROPERTIES or not is_moment(value):
-            values.append(f"{key} {value}")
+    keys = sorted({*PROPERTIES, *yaml_text.keys(text)} - {"status"})
+    values = [f"{key} {_value(text, key)}" for key in keys if key in PROPERTIES or not is_moment(_value(text, key))]
     return _hash(_words(" ".join([*values, text.partition("\n---")[2]])))
+
+
+def _has_a_moment_of_yours(text: str) -> bool:
+    """Whether a property that is not rolecrawl's holds a date or a time. Its changes are not in rest_of()."""
+    from .publish import PROPERTIES  # here: publish imports this module
+
+    return any(is_moment(_value(text, key)) for key in {*yaml_text.keys(text)} - {*PROPERTIES})
+
+
+def _value(text: str, key: str) -> str:
+    """What a property says, or the lines it is written in when that is not one value."""
+    said = yaml_text.read(text, key)
+    return " ".join(yaml_text.as_written(text, key)) if said is None else said
 
 
 def _names(full: str) -> set[str]:
@@ -167,10 +231,22 @@ def _hash(text: str) -> str:
 
 def known(role: str) -> Card | None:
     """What was last known of a role's card, or None when nothing sound is kept."""
-    kept = {} if role in _lost else _entry(role)
+    return _card({} if role in _lost else _entry(role))
+
+
+def _card(kept: Mapping[str, Any]) -> Card | None:
+    """The card an entry describes, or None when it is damaged."""
     try:
-        back = Back(**kept["back"]) if kept.get("back") else None
-        card = Card(str(kept["status"]), float(kept["saved"]), str(kept["rest"]), back, str(kept.get("link") or ""))
+        card = Card(
+            status=str(kept["status"]),
+            saved=float(kept["saved"]),
+            rest=str(kept["rest"]),
+            back=Back(**kept["back"]) if kept.get("back") else None,
+            link=str(kept.get("link") or ""),
+            applied=date.fromisoformat(kept["applied"]).isoformat() if kept.get("applied") else "",
+            sent=float(kept.get("sent", 0)),
+            undated=kept.get("undated") is True,
+        )
     except (KeyError, TypeError, ValueError):
         return None
     return card if card.status in names.STATUSES else None
@@ -189,18 +265,28 @@ def keep(role: str, card: Card) -> None:
 def added(role: str) -> None:
     """A new role is about to get this name: what is kept of an older one, which is in Archive, is not about it."""
     _held.pop(role, None)
-    _change(role, lambda _: {})
+    _lost.pop(role, None)
+    if not _change(role, lambda _: {"undated": False}):  # said, so nobody asks the bin, which counts the older one's
+        _lost[role] = False
 
 
-def told(role: str, status: str, text: str) -> None:
+def told(role: str, status: str, text: str, was: str = "") -> None:
     """rolecrawl itself is about to set this status, in a note with this text: so it is known, and is no move of yours.
 
     draft.set_status calls it for every status it writes. What waits for a card at To add stays while it is researched.
+    `was` is the status the note has until then, which the watcher may not have seen: you can have moved it since.
     """
 
     def change(kept: dict[str, Any]) -> dict[str, Any]:
         entry = kept if status in (names.TO_ADD, names.ADDING) else _over(kept)
-        return entry | {"status": status, "saved": time.time(), "rest": rest_of(text), "link": link_in(text)}
+        before = None if role in _lost else _card(kept)
+        old = _past(role, kept) if before is None else before.undated
+        unseen = was in SENT and (before is None or before.status not in SENT)
+        undated = (old or unseen) and _has_no_date(text)
+        card = Card(status, time.time(), rest_of(text), link=link_in(text), undated=undated)
+        card = _followed(before, card, text)
+        not_said = {"undated"} if _nobody_said(kept) and not card.undated else set()
+        return entry | {k: v for k, v in asdict(card).items() if k not in {"back", "applied", *not_said}}
 
     _know(role, change)
 
@@ -208,6 +294,31 @@ def told(role: str, status: str, text: str) -> None:
 def link_in(text: str) -> str:
     """The link of the advert in an Index note."""
     return yaml_text.read(text, names.ADVERT.key) or ""
+
+
+def was_there_undated(role: str, text: str, sent: Callable[[], bool]) -> bool:
+    """Whether a card may have left Applied or a later column before, with no date in its note.
+
+    What the file says of it, when that is out of date or damaged, is still enough for this. When it says nothing, as
+    for a role from before this was kept, `sent` is asked: binned.was_sent, which goes by the mark beside the documents.
+    """
+    entry = _entry(role)
+    return _has_no_date(text) and (_past(role, entry) or (_nobody_said(entry) and sent()))
+
+
+def unasked(role: str) -> bool:
+    """Whether nobody has said yet if this card left Applied or a later column with no date."""
+    return _nobody_said(_entry(role))
+
+
+def restored(role: str, text: str) -> None:
+    """A role is about to leave Archive, with this Index note. You may have applied for it long ago.
+
+    That is so unless its card is known: by its advert too, as a later role can have had its name.
+    """
+    card = known(role)
+    if card is None or card.link != link_in(text):
+        _know(role, lambda kept: kept | {"undated": True})
 
 
 def settled(role: str) -> None:
@@ -225,13 +336,18 @@ def taken(role: str) -> None:
     _know(role, change)
 
 
+def dated(role: str) -> None:
+    """The note of a card in Applied has its date, or there is none to give it, so nothing waits to be written there."""
+    _know(role, lambda kept: _without(kept, "applied"))
+
+
 def forget_all_but(there: Collection[str]) -> None:
     """Forget the roles that are gone. `there` names those in Roles/ and Archive/: none at all is a vault that is away."""
     if not there:
         return
     for name in {*_held, *_lost} - set(there):
         _held.pop(name, None)
-        _lost.discard(name)
+        _lost.pop(name, None)
     if set(_table()) - set(there):
         _save(lambda table: {name: entry for name, entry in table.items() if name in there})
 
@@ -247,16 +363,20 @@ def carry(was: str, role: str) -> None:
 
     When that cannot be saved, it is called again at each look. An answer held for the new name by then is the later one.
     """
-    entry, lost = _entry(was), was in _lost
+    entry, past = _entry(was), _lost.get(was)
     if role in _held:
         entry = _without(entry, "again") | _answer(_held[role])
     if _save(lambda table: {name: kept for name, kept in table.items() if name != was} | {role: entry}):
         _held.pop(role, None)
-        (_lost.add if lost else _lost.discard)(role)
-    elif came := _dict(entry.get("again")).get("answer"):
-        _held[role] = came
+        since = _lost.pop(role, False)  # what the card did under its new name before this
+        if past is not None or since:
+            _lost[role] = past or since
+        _lost.pop(was, None)
+    else:
+        _lost[role] = _lost.get(role, False) or _past(was, entry)
+        if came := _dict(entry.get("again")).get("answer"):
+            _held[role] = came
     _held.pop(was, None)
-    _lost.discard(was)
 
 
 # ---------- a company that is researched again ----------
@@ -311,8 +431,11 @@ _read: dict[str, Any] = {}
 # What came of asking Claude that cards.json could not take yet, by role, or None once the notes have it. It counts
 # before what the file says, and goes there with the role's next change.
 _held: dict[str, dict[str, Any] | None] = {}
-# Roles whose last known place could not be saved. What the file says of them is out of date, so nothing is known.
-_lost: set[str] = set()
+# Roles whose last known place could not be saved. What the file says of them is out of date, so nothing is known but
+# this: whether each may have left Applied or a later column before, as such a card is never dated.
+_lost: dict[str, bool] = {}
+# Set while cards.json cannot be saved, so that the log says it once, and again only after a save has worked.
+_refused = threading.Event()
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -373,21 +496,39 @@ def _change(role: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> bo
 def _know(role: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
     """Change what is known of where a card is. When that cannot be saved, nothing is known of it until it can."""
     if _change(role, change):
-        _lost.discard(role)
+        _lost.pop(role, None)
     else:
-        _lost.add(role)
+        _lost[role] = _lost.get(role, False) or _was_there(change(_entry(role)))
+
+
+def _nobody_said(entry: Mapping[str, Any]) -> bool:
+    return "undated" not in entry
+
+
+def _was_there(entry: Mapping[str, Any]) -> bool:
+    return entry.get("status") in SENT or entry.get("undated") is True
+
+
+def _past(role: str, entry: Mapping[str, Any]) -> bool:
+    """Whether a role was ever known in Applied or a later column: from memory when the file is out of date."""
+    return _lost.get(role, _was_there(entry))
 
 
 def _save(change: Callable[[dict[str, dict[str, Any]]], dict[str, dict[str, Any]]]) -> bool:
     """Change cards.json, and say whether that was done. A failure is logged: it only makes the watcher uncertain."""
     try:
         with common.locked(LOCK_WAIT):
+            before = _table()
             try:
-                common.update_state(CARDS, lambda table: change(_sound(table)), {})
+                after = common.update_state(CARDS, lambda table: change(_sound(table)), {})
             except ValueError:  # damaged: started again, so nothing is known of any card
                 common.saved(CARDS).unlink(missing_ok=True)
-                common.update_state(CARDS, lambda table: change(_sound(table)), {})
+                after = common.update_state(CARDS, lambda table: change(_sound(table)), {})
     except (OSError, common.StateBusyError) as e:
-        log.info("%s could not be saved, so a card that is moved back now may keep its documents: %s", CARDS, e)
+        if not _refused.is_set():  # the watcher tries again at each look, for every card
+            log.info("%s could not be saved, so a card that is moved back now may keep its documents: %s", CARDS, e)
+        _refused.set()
         return False
+    if after != before:  # with nothing to change nothing is written, which says nothing of the disk
+        _refused.clear()
     return True

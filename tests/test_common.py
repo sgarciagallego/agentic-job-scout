@@ -25,7 +25,7 @@ from unittest import mock
 from rolecrawl import calibrate, common, draft, files, liveness, names, notify, publish, roles, run, ui
 from rolecrawl.common import clean, key
 
-from .support import CFG, only_in_cloud, own_state_folder, posix_only, seconds
+from .support import CFG, one_day, only_in_cloud, own_state_folder, posix_only, seconds
 
 
 class CompanyLists(unittest.TestCase):
@@ -742,6 +742,7 @@ class ReviewsFiles(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder, True)
         for module in (calibrate, run):
             self.enterContext(mock.patch.object(module, "REVIEWS", self.folder))
+        self.enterContext(one_day())
         self.today = self.folder / f"{common.today()}_reviewed.json"
 
     def save(self, *urls: str) -> None:

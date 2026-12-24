@@ -25,6 +25,7 @@ import threading
 import time
 import unittest
 from collections.abc import Callable, Iterator, Mapping
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -329,12 +330,26 @@ def own_state_folder(test: unittest.TestCase) -> Path:
         mock.patch.object(common, "STATE", tmp),
         mock.patch.dict(common.SAVED_IN, dict.fromkeys(common.SAVED_IN, tmp)),
         mock.patch.object(cards, "_held", {}),
-        mock.patch.object(cards, "_lost", set()),
+        mock.patch.object(cards, "_lost", {}),
+        mock.patch.object(cards, "_refused", threading.Event()),
     )
     for patch in patches:
         patch.start()
         test.addCleanup(patch.stop)
     return tmp
+
+
+@contextlib.contextmanager
+def one_day(*modules: Any) -> Iterator[None]:
+    """Hold today's date, so that midnight never falls between two readings of it in one test.
+
+    common.today() gives the held one, and so does `date.today()` in each of `modules` that asks for it itself.
+    """
+    with contextlib.ExitStack() as stack:
+        for module in (common, *modules):
+            held = stack.enter_context(mock.patch.object(module, "date", wraps=date))
+            held.today.return_value = date(2026, 12, 21)
+        yield
 
 
 @contextlib.contextmanager

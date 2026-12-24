@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -30,6 +31,10 @@ class Notes(unittest.TestCase):
         self.assertIn('status: "Applied"', note)
         self.assertIn("research: true", note)
         self.assertTrue(note.endswith("---\n\n# Role\n"))
+
+    def test_set_field_writes_a_date_bare_as_obsidian_stores_one(self) -> None:
+        note = "---\nstatus: Applied\napplied:\n---\n"
+        self.assertEqual(set_field(note, "applied", date(2026, 12, 9)), note.replace("applied:", "applied: 2026-12-09"))
 
     def test_setting_a_property_never_changes_your_text_below_a_line_of_dashes(self) -> None:
         yours = "\n# Role\n\nstatus: what I asked them\n\n---\n\nMore of mine\n"

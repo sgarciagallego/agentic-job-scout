@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from .support import CFG, listing
+from .support import CFG, listing, one_day
 
 
 class DirectPostings(unittest.TestCase):
@@ -27,6 +27,7 @@ class DirectPostings(unittest.TestCase):
         from rolecrawl import direct
         from rolecrawl.publish import coverage_lines
 
+        self.enterContext(one_day(direct))
         store: dict[str, Any] = {}
         jobs = [
             listing(src="himalayas", co="Acme", board_only=True),

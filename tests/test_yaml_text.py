@@ -93,6 +93,22 @@ body: text
         for name, said in (('"why now"', "because: of this"), ("a:b", "c"), ("empty", "")):
             self.assertEqual(yaml_text.read(note, name), said)
 
+    def test_a_property_is_empty_only_when_nothing_of_yours_stands_beside_it(self) -> None:
+        for value in ("", " ", ' ""', " ''", " null", " ~"):
+            with self.subTest(value):
+                self.assertTrue(yaml_text.is_empty(f"---\napplied:{value}\nrole: x\n---\n", "applied"))
+        self.assertTrue(yaml_text.is_empty("---\nrole: x\n---\napplied: in the text\n", "applied"))
+        for value in (
+            " 2026-12-09",
+            " # ask Sam",
+            "\n  2026-12-09",
+            "\n  # ask Sam",
+            "\napplied: 2026-12-09",
+            " {a: b}",
+        ):
+            with self.subTest(value):
+                self.assertFalse(yaml_text.is_empty(f"---\napplied:{value}\nrole: x\n---\n", "applied"))
+
     def test_a_form_that_cannot_be_read_for_certain_is_none(self) -> None:
         for value in (
             " {why: braille}",

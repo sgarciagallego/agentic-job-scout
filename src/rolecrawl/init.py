@@ -1056,7 +1056,7 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
     if rename.pending_step(cfg):  # this version's views would mark the rename done before you agreed to it
         ui.hint("Tracker views: left for the rename of the statuses below, which writes them")
         return
-    write_tracker_views("rewritten for the new properties")
+    write_tracker_views(cfg, "rewritten for the new properties")
 
 
 def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
@@ -1091,6 +1091,7 @@ def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
         ui.warn(f"Left {index.parent.name} as it is", "it moved while this ran, so it stays where you put it")
     if done.board:
         ui.ok("Tracker views", "written again with the new column")
+        say_elsewhere(cfg)
     if rename.pending(cfg):  # a card moved to an old name while this ran, from a device that had not synced yet
         ui.warn("A card reached an old status while this ran", f"run {files.program()} init again to rename it")
     else:
@@ -1130,7 +1131,7 @@ def main() -> None:
     problems += make_folders(cfg)
     problems += copy_templates(cfg)
     if not existed and not rename.pending_step(cfg):  # the tracker views; on an existing setup, only when you say yes
-        write_tracker_views()
+        write_tracker_views(cfg)
     else:
         offer_tracker_views(cfg, d)
         offer_board_colours(cfg, d)
@@ -1263,7 +1264,26 @@ def copy_templates(cfg: dict[str, Any]) -> list[str]:
     return problems
 
 
-def write_tracker_views(detail: str = "") -> None:
+_said: set[str] = set()  # what this run of init has told you, and does not say again
+
+
+def say_elsewhere(cfg: dict[str, Any]) -> None:
+    """Say, once in a run, what a device that does not sync .obsidian needs before Status values.md reaches it.
+
+    Each step that writes the tracker's views writes that note with them, unless a note of yours has its name.
+    """
+    if tracker.ELSEWHERE not in _said and tracker.values_state(cfg) != "yours":
+        _said.add(tracker.ELSEWHERE)
+        ui.hint(tracker.ELSEWHERE)
+
+
+def yes_to_the_note(cfg: dict[str, Any], question: str, default: bool) -> bool:
+    """yes(), for a question whose yes writes Status values.md: what your other devices need comes before it."""
+    say_elsewhere(cfg)
+    return yes(question, False, default=default)
+
+
+def write_tracker_views(cfg: dict[str, Any], detail: str = "") -> None:
     """Write the tracker's Obsidian Bases views with ./rolecrawl tracker, and say how it went."""
     cmd, env = command("tracker")
     env |= {"ROLECRAWL_QUIET": "1"}  # only warnings, to pass on what it says about a snippet you changed
@@ -1273,6 +1293,7 @@ def write_tracker_views(detail: str = "") -> None:
         for line in r.stderr.splitlines():
             if tracker.CSS in line:
                 ui.warn(line.strip(" !"))
+        say_elsewhere(cfg)  # the command says it too, but its hints are not shown here
     else:
         ui.fail("Tracker views", last_line(r.stderr) or f"run {files.program()} tracker")
 
@@ -1348,7 +1369,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     properties.say_what_is_not_shown(cfg, "A later question")
     question = "Rewrite the tracker views, without the Follow up view?" if goes else "Rewrite the tracker views?"
     # Enter alone never takes a view you use or a change of yours: only a board nobody changed is rewritten by default
-    if d or not yes(question, d, default=earlier and not in_use):
+    if d or not yes_to_the_note(cfg, question, default=earlier and not in_use):
         by_hand = "" if earlier else f" To add only {names.MOTIVATION.label}, choose it in the view's Properties menu."
         ui.hint(f"Left as it is. Run {files.program()} init again whenever you are ready.{by_hand}")
         return
@@ -1362,7 +1383,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         if old.is_file():
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
-    write_tracker_views()
+    write_tracker_views(cfg)
 
 
 def offer_board_colours(cfg: dict[str, Any], d: bool) -> None:
@@ -1401,7 +1422,7 @@ def offer_status_values(cfg: dict[str, Any], d: bool) -> None:
             "It also makes status a text property in every note of the vault, in .obsidian/types.json, unless you gave "
             "it a type of your own."
         )
-        if d or not yes("Add that note?", d, default=True):
+        if d or not yes_to_the_note(cfg, "Add that note?", default=True):
             ui.hint(f"Left out. {files.program()} init offers it again.")
             return
         if tracker.write_values(cfg):

@@ -844,6 +844,9 @@ class RolesYouAppliedFor(BinCase):
         self.assertTrue(self.sent(archived.name))
         self.assertFalse(self.sent())
 
+    def test_a_role_in_applied_as_a_list_of_one_counts_as_sent(self) -> None:
+        self.assertTrue(binned.was_sent(self.cfg, "Acme, Engineer", "---\nstatus:\n  - Applied\n---\n"))
+
     def test_the_mark_moves_with_the_folder_to_archive_and_back(self) -> None:
         files.write_text(self.docs / "Index.md", index_note(heading="x", status=' "Not applying"'))
         binned.mark(self.cfg, ROLE)

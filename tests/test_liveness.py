@@ -25,6 +25,32 @@ class Notes(unittest.TestCase):
             '---\nmotivation: "Short"\nstatus: "Shortlisted"\n---\nBody\n',
         )
 
+    def test_a_status_that_obsidian_saved_as_a_list_of_one_is_that_status(self) -> None:
+        """Dragging a card saves it so on a device where `status` counts as a list (how-it-works.md)."""
+        for lines, status in (
+            ("status:\n  - To draft", "To draft"),
+            ('status: \n    - "To draft"', "To draft"),
+            ("status:\n  - To draft\n  - Applied", ""),  # two: no telling which
+            ("status:\n  - To draft\n  -", ""),
+            ("status:\n  - To draft\n\n  - Applied", ""),  # the same with a blank line or a comment between them
+            ("status:\n  - To draft\n  # or\n  - Applied", ""),
+            ("status:\n  - To draft\n# or\n \n  - Applied", ""),
+            ("status:\n  - To draft\n  # my own words", ""),  # set_field would take them away
+            ("status:\n  - To draft\n    or not", ""),
+            ("status:\n  - To draft\n- Applied", ""),
+            ("status:\n  - To draft\n\n# my own words", "To draft"),  # below the list, where set_field leaves them
+            ("status:\n- To draft", ""),  # not as Obsidian writes it, and set_field would leave the item behind
+            ("status:\ntags:\n  - To draft", ""),
+            ("status:", ""),
+        ):
+            for after in ("", "\nadvert:"):
+                with self.subTest(lines, after=after):
+                    text = f"---\ncompany: Acme\n{lines}{after}\n---\n\n- Offer\n"
+                    self.assertEqual(liveness.frontmatter(text, "status"), status)
+        self.assertEqual(liveness.frontmatter("---\ntags:\n  - job-role\n---\n", "tags"), "")
+        note = "---\nstatus:\n  - To draft\nadvert:\n---\n"
+        self.assertEqual(liveness.set_field(note, "status", "Drafting"), '---\nstatus: "Drafting"\nadvert:\n---\n')
+
     def test_set_field_quotes_text_and_writes_booleans_bare(self) -> None:
         note = '---\nstatus: "Shortlisted"\n---\n\n# Role\n'
         note = set_field(set_field(note, "status", "Applied"), "research", True)

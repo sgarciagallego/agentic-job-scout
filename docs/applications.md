@@ -11,11 +11,34 @@ You need the tracker set up, with at least one role on the board. The [README](.
 
 | What | Setting | Why |
 |---|---|---|
-| A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header and styles. Its `<h2>` headings mark where the header ends |
+| A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header and styles. Its first `<h2>` marks where the header ends, so your contact details go above it. See [Its fonts, images and layout](#its-fonts-images-and-layout) |
 | Chrome, Chromium or Edge | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing. To use one it cannot find, set `CHROME_PATH` ([Finding the browser](#finding-the-browser)) |
 | poppler | none | Optional. Its `pdftotext` gives the checks the PDFs' own text. Without it they read the HTML ([Where the text comes from](application-rules.md#where-the-text-comes-from)). Fedora: `sudo dnf install poppler-utils`. Debian: `sudo apt install poppler-utils`. macOS: `brew install poppler`. Windows: `conda install -c conda-forge poppler`, or `scoop install poppler`. poppler itself publishes no Windows program: those two are builds by others |
 | Your writing guides | `writing_guides` | A voice profile and samples of your own writing. Without them a letter is correct and sounds like nobody |
 | A file of private values | `secrets_file` | Optional. Keeps a value out of the HTML: write one lower-case word in square brackets, such as `[password]`. The PDF gets the value from the file's `password = "..."` line. The value is filled in as text only, never inside a link's address ([What a draft may hold](#what-a-draft-may-hold)). A draft with a placeholder that has no value fails its checks, so it's never sent as written |
+
+### Its fonts, images and layout
+
+A PDF is printed without the internet, from your master CV's own folder. So this is what your master CV can use:
+
+| For | Do this | Not used |
+|---|---|---|
+| A font | Put its files in `fonts/` beside your master CV, and load them with `@font-face`. A font that is installed on the computer works too, by its name alone. It then prints as another font on a computer without it | A link to Google Fonts or another site, and an `@import` |
+| An image, such as a logo | Put the file beside your master CV and name it: `<img src="logo.svg" alt="">` | An image on a website, and a path that starts at the top of your disk, such as `/home/you/logo.svg` |
+| Styles | Write them in a `<style>` block in the page | A separate `.css` file |
+| The layout | One column. Each tailored CV replaces everything from the first `<h2>` | A side column that opens above the first `<h2>`, as the whole CV would print inside it |
+
+This loads a font, with its files in the `fonts` folder:
+
+```html
+<style>
+  @font-face { font-family: "Lora"; src: url("fonts/Lora-Regular.woff2"); font-weight: 400; }
+  @font-face { font-family: "Lora"; src: url("fonts/Lora-Bold.woff2"); font-weight: 700; }
+  body { font-family: "Lora", serif; }
+</style>
+```
+
+Every draft prints your master CV first, before the AI is asked for anything. What did not load is then named in the log, or in the terminal when you typed `draft`. It is named again under "to reread" when the documents are checked. The draft goes on, as only the look is affected. One layout stops it: a side column that takes your master CV over `cv_pages`, when it would keep to them without that column. Where the column adds pages in any other way, a tailored CV may still fit, so that is a warning.
 
 ### Finding the browser
 
@@ -120,7 +143,7 @@ Move a role's card to **To draft** on the board, or run `./rolecrawl draft "<Com
 
 | Step | What happens | Card |
 |---|---|---|
-| 1 | The role is researched in depth, if that's not done yet. Its `Application` note gets "What they want most": the four to six things the employer most wants, ranked, with your best evidence for each | Drafting |
+| 1 | Your master CV is printed once, to find [what does not load](#its-fonts-images-and-layout). The role is researched in depth, if that's not done yet. Its `Application` note gets "What they want most": the four to six things the employer most wants, ranked, with your best evidence for each | Drafting |
 | 2 | The cover letter is drafted from the whole advert, that list, the company's profile, your `Evidence.md`, your own words and your `writing_guides` | Drafting |
 | 3 | Your master CV (`master_cv`) is tailored to the role | Drafting |
 | 4 | Both are saved as HTML in the role's folder and printed to PDF | Drafting |

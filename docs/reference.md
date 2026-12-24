@@ -693,6 +693,7 @@ rolecrawl/                 a clone of the repository
     safe_html.py      what a draft's HTML may hold
     scratch.py        temporary folders, and removing those a stopped print left
     check_docs.py     stage 8; verify_claims.py is its claim check
+    check_look.py     what did not load in a printed page; fonts.py reads which fonts it asks for and got
     notify.py         failure alerts
     migrate.py        one-file role notes into folders
     llm.py            Claude, through Claude Code or the API, and what the API calls cost

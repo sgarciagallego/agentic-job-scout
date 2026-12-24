@@ -16,7 +16,21 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, files, llm, notify, render, research, roles, verify_claims, watch
+from rolecrawl import (
+    binned,
+    cards,
+    check_look,
+    common,
+    draft,
+    files,
+    llm,
+    notify,
+    render,
+    research,
+    roles,
+    verify_claims,
+    watch,
+)
 
 from .support import CFG, held_files, own_state_folder
 
@@ -137,6 +151,9 @@ class DraftCase(unittest.TestCase):
         browser = mock.patch.object(render, "browser", return_value="/usr/bin/chromium")
         browser.start()
         self.addCleanup(browser.stop)
+        printed = mock.patch.object(check_look, "before_drafting", return_value=("", []))
+        self.printed_first = printed.start()
+        self.addCleanup(printed.stop)
         self.index = self.folder / "Index.md"
         self.index.write_text(
             '---\ncompany: "Acme"\nrole: "Frontend Engineer"\nstatus: "Drafting"\n---\n\n# Acme\n', encoding="utf-8"
@@ -504,6 +521,20 @@ class WholeDraft(DraftCase):
         self.assertIn("writing_guides names /nowhere/voice.md", out.bad[0])
         self.assertTrue(old.exists())
         self.assertFalse(self.bin.exists())
+
+    def test_a_master_cv_that_no_draft_could_print_from_stops_before_the_ai_is_paid(self) -> None:
+        self.printed_first.return_value = ("CV.html opens a box (<aside>) above its first section.", [])
+        out = self.run_draft([])
+        self.assertEqual(out.bad, ["CV.html opens a box (<aside>) above its first section."])
+        self.assertEqual(self.asked, [])
+        self.assertIn("the draft stopped: CV.html opens a box", self.logged())
+
+    def test_what_does_not_load_is_said_before_the_ai_is_paid_and_never_stops_the_draft(self) -> None:
+        self.printed_first.return_value = ("", ["CV.html names fonts/Lora.ttf, and there is no such file."])
+        with self.assertLogs("draft", "WARNING") as said:
+            out = self.run_draft([([], [])])
+        self.assertTrue(out.ok)
+        self.assertIn("names fonts/Lora.ttf", said.output[0])
 
     def test_a_placeholder_with_no_value_fails_the_draft(self) -> None:
         from rolecrawl import check_docs

@@ -20,7 +20,7 @@ from unittest import mock
 
 from rolecrawl import check_docs, files, init, render
 
-from .support import FOLDER_VARIABLES, on_system, posix_only
+from .support import FOLDER_VARIABLES, browser_or_skip, on_system, posix_only
 
 # The variables that point the search at a browser, cleared so a developer's own never reaches a test.
 BROWSER_VARIABLES = ("CHROME_PATH", "PLAYWRIGHT_BROWSERS_PATH")
@@ -57,6 +57,27 @@ class Printing(unittest.TestCase):
             secret.chmod(0o600)
             self.assertEqual(render.secrets({"secrets_file": str(secret)}), {"password": "hunter2"})
         self.assertEqual(render.secrets({"secrets_file": ""}), {})
+
+    def test_a_font_or_image_is_embedded_however_its_name_is_written(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("Brand Sans.woff2", "logo & mark.png", "100%25.png", "logo.svg", "Café.png"):
+                (Path(tmp) / name).write_bytes(b"file")
+            for named, kind in (
+                ('<style>@font-face { src: url("Brand Sans.woff2") }</style>', "font/woff2"),
+                ("<style>@font-face { src: url('./Brand Sans.woff2') }</style>", "font/woff2"),
+                ("<style>@font-face { src: url(Brand%20Sans.woff2) }</style>", "font/woff2"),
+                ('<img src="logo & mark.png">', "image/png"),
+                ("<img src=logo%20%26%20mark.png>", "image/png"),
+                ("<p style='background: url(\"logo & mark.png\")'>x</p>", "image/png"),
+                ('<img src="100%25.png">', "image/png"),  # a name that has the sign in it
+                ('<img src=" logo.svg ">', "image/svg+xml"),
+                ('<img src="Café.png">', "image/png"),
+                ('<img src="Caf%C3%A9.png">', "image/png"),
+            ):
+                master = f"<body><h1>Alex</h1>{named}</body>"
+                printed = render.embed(render.safe_page(master, master=master), Path(tmp), master)
+                with self.subTest(named):
+                    self.assertIn(f"data:{kind};base64,ZmlsZQ==", printed)
 
     @posix_only("Windows has no file modes")
     def test_a_secrets_file_others_can_read_is_warned_about_once_without_its_values(self) -> None:
@@ -328,6 +349,40 @@ class UntrustedDrafts(unittest.TestCase):
         self.assertIn("Content-Security-Policy", out)
         self.assertIn("<p>Experience at Acme.</p>", out)
 
+    def test_the_rule_after_an_import_is_kept_whatever_its_address_holds(self) -> None:
+        for given in (
+            'url("https://fonts.googleapis.com/css2?family=Lora:wght@400;700&display=swap")',
+            "url(https://fonts.example/css?family=Lora:wght@400;700)",
+            "'https://fonts.example/a;b'",
+            '"cv.css" print',
+        ):
+            with self.subTest(given):
+                page = f"<html><head><style>@import {given}; body {{ color: red; }}</style></head><body></body></html>"
+                self.assertIn("<style> body { color: red; }</style>", render.safe_page(page))
+
+    def test_an_import_with_a_mistake_in_it_never_takes_the_rest_of_the_page(self) -> None:
+        rule = "h1 { color: red; }"
+        for css, kept in (
+            (f"@import url('https://fonts.example/a.css;\n{rule}\np {{ margin: 0 }}", "p { margin: 0 }"),
+            (f'@import "cv.css;\n{rule}\np {{ margin: 0 }}', "p { margin: 0 }"),
+            (f"@import url(cv.css;\n{rule}\np {{ margin: 0 }}", "p { margin: 0 }"),
+            (f"@import url(cv.css)\n{rule}\np {{ margin: 0 }}", "p { margin: 0 }"),
+            (f"@import url(it's.css); {rule}", rule),
+            (f"/* No @import here: it's slow. */\n{rule}", f"/* No @import here: it's slow. */\n{rule}"),
+            (f'/* Was @import url("a.css) */ {rule}', f'/* Was @import url("a.css) */ {rule}'),
+            (f"@import url(cv.css) /* it's old */; {rule}", rule),
+            (f"@import /* it's old; */ 'cv.css'; {rule}", rule),
+            ("@import 'cv.css", ""),
+            ("@import url(cv.css", ""),
+        ):
+            for style in (css, css.replace("\n", "\r\n")):
+                with self.subTest(style):
+                    page = f"<html><head><style>{style}</style></head><body><h1>Alex</h1><p>its (own)</p></body></html>"
+                    out = render.safe_page(page)
+                    self.assertIn("</style></head><body><h1>Alex</h1><p>its (own)</p>", out)
+                    self.assertIn(kept.replace("\n", "\r\n" if "\r" in style else "\n"), out)
+                    self.assertNotIn("cv.css", out)
+
     def test_the_documents_server_sends_a_policy_that_runs_nothing_from_a_draft(self) -> None:
         conf = (files.ROOT / "deploy" / "documents.conf").read_text(encoding="utf-8")
         policy = re.search(r'location ~\* \\\.html\?\$ \{[^}]*Content-Security-Policy "([^"]+)" always;', conf)
@@ -404,16 +459,7 @@ class PrintingForReal(unittest.TestCase):
     """The first real evidence on each system: the browser found prints a page, and its pages are counted."""
 
     def test_a_small_page_prints_to_a_pdf_whose_pages_are_counted_built_in(self) -> None:
-        try:
-            found = render.browser()
-        except render.RenderError:
-            self.skipTest("needs Chrome, Chromium or Edge")
-        # Ubuntu 24.04, GitHub's Linux runner included, stops a browser with no AppArmor profile of its own from
-        # making its sandbox, and the browser aborts. A packaged Chrome or Chromium brings its profile, so this
-        # is the machine's set-up, not rolecrawl's printing.
-        userns = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
-        if sys.platform == "linux" and userns.is_file() and userns.read_text(encoding="utf-8").strip() == "1":
-            self.skipTest("this Linux restricts the browser's sandbox (apparmor_restrict_unprivileged_userns)")
+        found = browser_or_skip(self)
         results: list[subprocess.CompletedProcess[str]] = []
         real = subprocess.run
 

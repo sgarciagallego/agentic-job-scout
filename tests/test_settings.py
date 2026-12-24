@@ -16,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import common, files, settings
 
-from .support import CFG, TEST_CONFIG, TOP, own_state_folder
+from .support import CFG, TEST_CONFIG, TOP, made_up_ai, own_state_folder
 
 CFG_RAW = files.read_toml(TEST_CONFIG)
 
@@ -216,6 +216,70 @@ CHECKS: list[tuple[str, Any, list[str]]] = [
         ],
     ),
 ]
+
+
+class SettingsAboutTheAI(unittest.TestCase):
+    """What the settings about the AI can get wrong together, which a check of each one alone cannot see."""
+
+    def test_a_model_left_behind_by_another_ai_is_named_with_both_ways_out(self) -> None:
+        with made_up_ai():
+            self.assertEqual(
+                settings.ai_problems({"ai_provider": "robin", "review_model": "sonnet"}),
+                [
+                    (
+                        'review_model: "sonnet" is a model of Claude, but ai_provider is "robin". Remove the '
+                        "review_model line to use rolecrawl's choice for Robin (robin-2), or name a model it has"
+                    )
+                ],
+            )
+            (said,) = settings.ai_problems({"draft_provider": "robin", "draft_model": "claude-opus-5-6"})
+            self.assertIn("draft_model", said)
+            self.assertIn('draft_provider is "robin"', said)
+
+    def test_a_model_nobody_can_place_and_a_setup_from_before_are_left_alone(self) -> None:
+        with made_up_ai():
+            for fine in (
+                {"ai_provider": "robin", "review_model": "house-blend-7"},  # no AI here has such names
+                {"ai_provider": "robin", "review_model": "Robin-3"},
+                {"claude_backend": "api", "review_model": "robin-3"},  # through a gateway, say: it loaded until now
+                {"review_model": "robin-3"},
+                {"ai_provider": "anthropic", "review_model": "claude-opus-5-6", "draft_model": "opus"},
+                {"ai_provider": "robin", "review_model": "robin-3", "research_provider": "claude-code"},
+            ):
+                with self.subTest(fine):
+                    self.assertEqual(settings.ai_problems(fine), [])
+        with made_up_ai(models_start=(), own_server=True, url="http://localhost:8080"):  # a server can have any model
+            self.assertEqual(settings.ai_problems({"ai_provider": "robin", "review_model": "sonnet"}), [])
+
+    def test_an_ai_with_no_model_of_rolecrawls_choice_needs_one_named(self) -> None:
+        with made_up_ai(pick=""):
+            (said,) = settings.ai_problems({"ai_provider": "robin"})
+            self.assertIn("review_model: missing", said)
+            self.assertEqual(settings.ai_problems({"ai_provider": "robin", "review_model": "robin-3"}), [])
+
+    def test_an_address_that_no_ai_would_use_stops_before_anything_goes_elsewhere(self) -> None:
+        (said,) = settings.ai_problems({"ai_url": "http://localhost:8080/v1"})
+        self.assertIn("no AI in use here takes an address", said)
+        with made_up_ai(own_server=True):
+            (said,) = settings.ai_problems({"ai_provider": "robin"})
+            self.assertIn('ai_url: missing. "robin" needs the address', said)
+            self.assertEqual(settings.ai_problems({"ai_provider": "robin", "ai_url": "http://localhost:8080/v1"}), [])
+        for host, clear in (
+            ("localhost", False), ("127.0.0.1", False), ("[::1]", False), ("192.168.1.9", False), ("100.90.1.2", False),
+            ("ollama", False), ("box.local", False), ("ai.example.com", True), ("8.8.8.8", True), ("[2606:4700::1]", True),
+        ):  # fmt: skip
+            with self.subTest(host):
+                said = " ".join(settings.ai_problems({"ai_url": f"http://{host}:8080/v1"}))
+                self.assertEqual("unencrypted" in said, clear)
+                self.assertNotIn("unencrypted", " ".join(settings.ai_problems({"ai_url": f"https://{host}/v1"})))
+        wrong = settings.problems(CFG_RAW | {"ai_url": "localhost:8080"})
+        self.assertTrue(any("ai_url" in p and "starting with http:// or https://" in p for p in wrong), wrong)
+
+    def test_an_ai_that_cannot_search_is_refused_for_research_and_fine_for_the_rest(self) -> None:
+        with made_up_ai(web=False):
+            (said,) = settings.ai_problems({"research_provider": "robin"})
+            self.assertIn("research_provider: Robin does no research on the web here", said)
+            self.assertEqual(settings.ai_problems({"ai_provider": "robin"}), [])
 
 
 class SettingChecks(unittest.TestCase):
@@ -528,6 +592,26 @@ class Settings(unittest.TestCase):
         self.assertEqual(len(logs.output), 1)
         self.assertIn("watchlist: entry 2 is skipped", logs.output[0])
         self.assertNotIn("Firm", logs.output[0])  # a log never quotes an entry
+
+    def test_a_config_from_before_ai_provider_loads_without_a_word(self) -> None:
+        before = {k: v for k, v in CFG_RAW.items() if k not in ("claude_backend", "review_model")}
+        for older in ({}, {"claude_backend": "api"}, {"claude_backend": "api", "review_model": "sonnet"}):
+            with (
+                self.subTest(older),
+                mock.patch("rolecrawl.ui.warn") as said,
+                self.assertNoLogs("rolecrawl", "WARNING"),
+            ):
+                cfg = settings.load(before | older)
+                common.say_corrections(cfg)
+                said.assert_not_called()
+
+    def test_both_settings_for_the_ai_give_one_warning_and_only_when_they_differ(self) -> None:
+        for older, warned in (("claude-code", True), ("api", False), ("", False)):
+            cfg = CFG_RAW | {"ai_provider": "anthropic", "claude_backend": older}
+            with self.subTest(older):
+                self.assertEqual(settings.problems(cfg), [])
+                only = 'claude_backend: not used, as ai_provider is "anthropic". Remove the claude_backend line'
+                self.assertEqual(settings.corrections(cfg), [only] if warned else [])
 
     def test_one_run_day_is_asked_about_once_at_a_terminal_and_never_changed(self) -> None:
         one = CFG_RAW | {"run_days": ["Mon"]}

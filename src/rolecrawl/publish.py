@@ -422,6 +422,8 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     common.write_note(folder / f"{roles.AD}.md", ad)
     light = roles.light_sections(job["research"]) if job.get("research") else None
     company = roles.company_note(light, "light" if light else "")
+    if why := ai.no_web(cfg):
+        company = roles.not_on_the_web(company, why)
     common.write_note(folder / f"{roles.COMPANY}.md", company)
     common.write_note(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
     text = roles.with_sections(top, index_body(job))
@@ -700,6 +702,7 @@ def write_run_note(
     lines = ["---", f"date: {started:%Y-%m-%d}", "---", ""]
     lines += not_reviewed_lines(stats)
     lines += new_role_lines(cfg, stats, added)
+    lines += research_lines(cfg, stats, added)
     lines += tracked_role_lines(cfg, stats)
     lines += borderline_lines(borderline)
     lines += rule_lines(cfg, stats.get("discards", []), stats.get("adverts", []))
@@ -739,6 +742,20 @@ def new_role_lines(cfg: Config, stats: dict[str, Any], added: list[Path]) -> lis
         ]
         lines += [f"- {role_link(cfg, j)} ({j['src']})" for j in stats["board_only"]] + [""]
     return lines
+
+
+def research_lines(cfg: Config, stats: dict[str, Any], added: list[Path]) -> list[str]:
+    """The run note's reasons that new roles have no company research, each once, and what to do about it."""
+    if added and (why := ai.no_web(cfg)):  # then nothing looked for what the advert left out
+        whys = [why]
+        then = (
+            "So nothing has checked that these employers hire where you live. Look at that yourself before you apply."
+        )
+    elif whys := stats.get("unresearched") or []:
+        then = f"They are added without it. Moving one to {names.TO_DRAFT} researches its company first."
+    else:
+        return []
+    return ["## Roles whose company was not researched", "", *(f"- {md_text(why)}" for why in whys), "", then, ""]
 
 
 def tracked_role_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
@@ -989,13 +1006,20 @@ def save_status(cfg: Config, lines: dict[str, str]) -> Path:
 
 
 def write_status(
-    cfg: Config, when: str, added: int | None = None, spent: float | None = None, problem: str = "", failed: int = 0
+    cfg: Config,
+    when: str,
+    added: int | None = None,
+    spent: float | None = None,
+    problem: str = "",
+    failed: int = 0,
+    unresearched: Iterable[str] = (),
 ) -> Path:
     """Record a run in Status.md beside the tracker: one that finished, or an attempt that stopped and why.
 
     A notification can fail to arrive, so this is the health signal in the place you already
     look. A run that stops says why here; a date that is days old says the runs themselves
     have stopped. `spent` is the month's API use, on that backend, and `failed` how many reviews failed.
+    `unresearched` is why companies were not researched.
     """
     with locked():  # from reading its lines to writing them, so the watcher's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
@@ -1007,6 +1031,7 @@ def write_status(
             lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
                 f", {reviews_failed(failed)}" if failed else ""
             )
+            lines["Last run"] += "".join(f". {why[0].upper()}{why[1:].rstrip('.')}" for why in unresearched)
             lines.pop("Last attempt", None)
         if spent is not None:
             budget = float(cfg.get("monthly_budget") or 0)

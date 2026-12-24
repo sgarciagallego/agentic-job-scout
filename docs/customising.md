@@ -22,7 +22,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `data/tools.toml` | The technologies the claim check looks for in your CV and letter | TOML |
 | `data/gap-labels.toml` | What `./rolecrawl calibrate` counts as the gaps that keep ruling roles out | TOML |
 | `data/market-pay.toml` | Which published salary page fits which job titles, for market pay estimates | TOML |
-| `data/models.toml` | What each Claude model costs on the API, for `monthly_budget` | TOML |
+| `data/models.toml` | What each model costs with an AI paid by use, for `monthly_budget`. Your copy only needs [the lines that differ](#your-own-prices) | TOML |
 | `data/hosts.toml` | How long to wait between requests to one site, and how often the job feeds are read. The sites rolecrawl never reads are in the code, so no copy changes them | TOML |
 | `templates/Evidence.md` | The `Evidence.md` that `./rolecrawl init` gives you to fill in | Markdown |
 | `templates/master-cv.html` | The master CV that `./rolecrawl init` gives you to fill in, when you have none | HTML |
@@ -154,6 +154,20 @@ To add a country:
 4. Run `./rolecrawl init`, which lists the new country straight away.
 
 To have a town in your country pass without a doubt, add it to your country's `places` in the same copy.
+
+<a id="your-own-prices"></a>
+
+Prices are laid over the shipped ones, so your copy of `data/models.toml` only needs what differs. This is the whole file for one price that moved and one model that is new:
+
+```toml
+[prices.anthropic]
+"claude-sonnet-5-5" = { input = 2.0, output = 10.0, cache_write = 2.5, cache_read = 0.1 }
+"claude-name-of-the-model" = { input = 4.0, output = 20.0, cache_write = 5.0, cache_read = 0.2 }
+```
+
+A model that costs more for a long question has two more values. A question of more tokens than `over` costs `times` as much. Put both in your line for such a model, or its long questions count as short ones.
+
+A full copy made before the prices had a table for each AI still works, with its own prices for the models it lists.
 
 To make the claim check aware of a tool your field uses, add it to `tools` in `data/tools.toml`, spelt the way adverts spell it. If the name also opens ordinary sentences, as "Swift" does, add it to `also_words` in the same file. In a letter, the check then asks you to reread such a sentence, unless the advert names the tool or the sentence is about you.
 

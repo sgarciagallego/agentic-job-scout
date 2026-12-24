@@ -1,41 +1,22 @@
-# What each Claude model costs on the Anthropic API, in US dollars for a million tokens, so a run can
-# add up what it spends and stop at monthly_budget in config.toml. Only the "api" backend is billed
-# this way. From https://platform.claude.com/docs/en/about-claude/pricing, read in December 2026:
-# check it when a model is added, and change your own copy of this file if a price moves.
+# What each model costs when you pay by use, in US dollars for a million tokens, so a run can add up what it
+# spends and stop at monthly_budget in config.toml. A plan you pay by the month, as with Claude Code, is not
+# counted here. There is a table for each AI, under its name in ai_provider, and a line in it for each model.
+#
+# Your own copy only needs what differs: its lines are used in place of the ones here, and the rest stays. A model
+# with no line is counted at the price of the dearest one in its table, and rolecrawl says so.
 #
 # input: tokens sent. output: tokens written back, thinking included.
-# cache_write: tokens stored for reuse (the five-minute rate). cache_read: stored tokens used again.
+# cache_write: tokens stored for reuse. cache_read: stored tokens used again.
+# web_search: what each search costs, on top of its tokens.
+# over, times: a question of more tokens than `over`, the stored ones included, costs `times` as much.
 
-# A web search costs this much for each search, on top of its tokens.
+# From https://platform.claude.com/docs/en/about-claude/pricing, read on 24 December 2026. cache_write is the
+# five-minute rate.
+[prices.anthropic]
 web_search = 0.01
-
-# Used for a model that isn't listed, so an unknown model is never counted as free.
-[models.default]
-input = 8.0
-output = 40.0
-cache_write = 10.0
-cache_read = 0.2
-
-[models."claude-haiku-5-5"]
-input = 0.1
-output = 0.5
-cache_write = 0.125
-cache_read = 0.01
-
-[models."claude-sonnet-5-5"]
-input = 2.0
-output = 10.0
-cache_write = 2.5
-cache_read = 0.1
-
-[models."claude-opus-5-5"]
-input = 4.0
-output = 20.0
-cache_write = 5.0
-cache_read = 0.2
-
-[models."claude-fable-5-2"]
-input = 8.0
-output = 40.0
-cache_write = 10.0
-cache_read = 0.2
+"claude-haiku-5-5" = { input = 0.1, output = 0.5, cache_write = 0.125, cache_read = 0.01, over = 100000, times = 5 }
+"claude-sonnet-5-5" = { input = 2.0, output = 10.0, cache_write = 2.5, cache_read = 0.1 }
+"claude-sonnet-5-6" = { input = 2.0, output = 10.0, cache_write = 2.5, cache_read = 0.1 }
+"claude-opus-5-5" = { input = 4.0, output = 20.0, cache_write = 5.0, cache_read = 0.2 }
+"claude-opus-5-6" = { input = 4.0, output = 20.0, cache_write = 5.0, cache_read = 0.2 }
+"claude-fable-5-2" = { input = 8.0, output = 40.0, cache_write = 10.0, cache_read = 0.2 }

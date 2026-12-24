@@ -261,18 +261,33 @@
       "description": "How much the company's mission and values count.",
       "default": "Mission only decides between roles that already fit. Never include a role for its mission alone."
     },
+    "ai_provider": {
+      "enum": [
+        "",
+        "claude-code",
+        "anthropic"
+      ],
+      "description": "The AI that does the work: \"claude-code\" uses your Claude plan, and \"anthropic\" is Claude paid by use, with a key; empty means \"claude-code\".",
+      "default": ""
+    },
     "claude_backend": {
       "enum": [
+        "",
         "claude-code",
         "api"
       ],
-      "description": "How to reach Claude: \"claude-code\" uses your Claude plan, \"api\" is billed by use and needs an API key.",
-      "default": "claude-code"
+      "description": "The older name of ai_provider, which still works: \"api\" there is \"anthropic\" here; leave it empty.",
+      "default": ""
+    },
+    "ai_url": {
+      "type": "string",
+      "description": "Where the AI answers, only for one that runs on your own computer or network.",
+      "default": ""
     },
     "review_model": {
       "type": "string",
-      "description": "The model for reviews: sonnet, opus, haiku or a full model ID.",
-      "default": "sonnet"
+      "description": "The model for reviews, by the name its maker gives it, or for Claude also sonnet, opus or haiku; empty means rolecrawl's choice for your AI.",
+      "default": ""
     },
     "review_effort": {
       "enum": [
@@ -283,7 +298,7 @@
         "xhigh",
         "max"
       ],
-      "description": "Only with claude_backend = \"api\": how much Claude thinks: low, medium, high, xhigh or max; empty for its default.",
+      "description": "How much the AI thinks when it reviews: low, medium, high, xhigh or max; empty means its own default; Claude Code does not use it.",
       "default": ""
     },
     "max_reviews_per_run": {
@@ -303,13 +318,13 @@
     "monthly_budget": {
       "type": "integer",
       "minimum": 0,
-      "description": "Only with claude_backend = \"api\": whole US dollars of use a month at which every call stops; 0 for no limit.",
+      "description": "Only for an AI paid by use: whole US dollars a month at which every call to it stops; 0 for no limit.",
       "default": 0
     },
     "max_calls_per_day": {
       "type": "integer",
       "minimum": 0,
-      "description": "Calls to Claude in one day, on either backend, at which calls stop until midnight; 0 for no limit.",
+      "description": "Calls to the AI in one day at which calls stop until midnight; 0 for no limit.",
       "default": 400
     },
     "max_research_per_run": {
@@ -324,9 +339,18 @@
       "description": "Time allowed for that research.",
       "default": 12
     },
+    "research_provider": {
+      "enum": [
+        "",
+        "claude-code",
+        "anthropic"
+      ],
+      "description": "The AI that researches companies on the web, which is never sent your evidence; empty means ai_provider.",
+      "default": ""
+    },
     "research_model": {
       "type": "string",
-      "description": "The model for research; empty means review_model.",
+      "description": "The model for research; empty means review_model, or rolecrawl's choice when research_provider is another AI.",
       "default": ""
     },
     "research_effort": {
@@ -338,12 +362,21 @@
         "xhigh",
         "max"
       ],
-      "description": "Only with claude_backend = \"api\": how much Claude thinks when it researches.",
+      "description": "How much the AI thinks when it researches, as review_effort.",
+      "default": ""
+    },
+    "draft_provider": {
+      "enum": [
+        "",
+        "claude-code",
+        "anthropic"
+      ],
+      "description": "The AI that writes your CVs, your letters and your notes on a role; empty means ai_provider.",
       "default": ""
     },
     "draft_model": {
       "type": "string",
-      "description": "The model that drafts CVs and cover letters; empty means review_model.",
+      "description": "The model that drafts CVs and cover letters; empty means review_model, or rolecrawl's choice when draft_provider is another AI.",
       "default": ""
     },
     "draft_effort": {
@@ -355,7 +388,7 @@
         "xhigh",
         "max"
       ],
-      "description": "Only with claude_backend = \"api\": how much Claude thinks when it drafts.",
+      "description": "How much the AI thinks when it drafts, as review_effort.",
       "default": ""
     },
     "writing_guides": {

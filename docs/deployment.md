@@ -169,7 +169,7 @@ That is about 900. A browser starts about one more thread for each extra core, w
 
 | Setting | Value |
 |---|---|
-| `claude_backend` | `"api"` or `"claude-code"`, to match `.env` |
+| `ai_provider` | `"anthropic"` or `"claude-code"`, to match `.env`. A file that has `claude_backend` instead can keep it |
 | `monthly_budget` | On the API, a number of dollars, such as `20` to start with. Set one: 0 means no limit |
 | `vault` | `"/vault"` |
 | `evidence_file`, `master_cv` | Paths under `/profile/`, or under `/vault/` |
@@ -218,7 +218,7 @@ To stop everything, cards included, run `docker compose stop`.
 
 | | Anthropic API | Claude subscription |
 |---|---|---|
-| In `config.toml` | `claude_backend = "api"` | `claude_backend = "claude-code"` |
+| In `config.toml` | `ai_provider = "anthropic"` | `ai_provider = "claude-code"` |
 | In `.env` | `ANTHROPIC_API_KEY=...` | `CLAUDE_CODE_OAUTH_TOKEN=...` and `CLAUDE_CODE=1` |
 | Where it comes from | The Claude Console | `claude setup-token`, run on a computer where you're signed in to Claude Code |
 | Billing | Per token. See [Spend](#spend) | Your plan's usage limits, shared with everything else you use Claude for |
@@ -311,7 +311,7 @@ It worked when a new card is on the board. [Adverts you add by hand](how-it-work
 | No payment method on the Console account | When the credit runs out, requests stop. Nothing is charged |
 | A monthly spend limit on the key's workspace, in the Console | Stops everything using that key |
 | `monthly_budget` in `config.toml` | rolecrawl adds up its own calls and stops at this figure |
-| `max_calls_per_day` in `config.toml` | rolecrawl counts its calls each day and stops at this number until midnight, on either backend |
+| `max_calls_per_day` in `config.toml` | rolecrawl counts its calls each day and stops at this number until midnight, whichever AI does the work |
 
 The first three are for the API. Use all of them, as each stops what the others miss. `Status.md` shows the month's total after each run. A run that stops at a terminal can leave the total as it was, and its cost then shows after the next one. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
 

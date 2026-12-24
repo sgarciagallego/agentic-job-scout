@@ -8,10 +8,11 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
-from rolecrawl import ai, files, llm, places, review
+from rolecrawl import ai, ai_anthropic, files, llm, places, review
 
 from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing, own_state_folder
 
@@ -127,6 +128,24 @@ class ReviewsPaidFor(unittest.TestCase):
             review.review(jobs, CFG | {"evidence_file": str(EVIDENCE)}, workers=1)
         self.assertEqual([j.get("verdict") for j in jobs], [good, good, None, None, None])
         self.assertEqual(asked.call_count, 3)
+
+    def test_each_verdict_is_kept_with_the_ai_and_the_model_that_gave_it(self) -> None:
+        jobs = [listing(url=f"https://example.com/{n}") for n in range(2)]
+        jobs[1]["by"] = {"ai": "claude-code", "model": "haiku"}  # from an earlier run, read with --from
+        cfg = CFG | {"evidence_file": str(EVIDENCE), "ai_provider": "anthropic", "review_model": "opus"}
+        answers = [{"decision": "include"}, llm.LimitError("limit reached")]
+        with mock.patch.object(review, "review_one", side_effect=answers), self.assertRaises(llm.LimitError):
+            review.review(jobs, cfg, workers=1)
+        self.assertEqual([j.get("by") for j in jobs], [{"ai": "anthropic", "model": "opus"}, None])
+
+    def test_a_setup_from_before_sends_each_advert_to_the_model_it_always_did(self) -> None:
+        older = {k: v for k, v in CFG.items() if k not in ("ai_provider", "claude_backend", "review_model")}
+        older |= {"claude_backend": "api", "review_model": "sonnet"}
+        refused = SimpleNamespace(stop_reason="refusal", stop_details=None, usage=None)
+        own_state_folder(self)
+        with mock.patch.object(ai_anthropic, "send", return_value=refused) as sent:
+            review.review_one(listing(), older, "evidence")
+        self.assertEqual(sent.call_args.kwargs["model"], "claude-sonnet-5-5")
 
     def test_a_call_under_way_when_claude_is_lost_is_waited_for_and_kept(self) -> None:
         lost = threading.Event()

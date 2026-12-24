@@ -419,10 +419,11 @@ def none_reviewed(failed: list[Job], cfg: Config) -> str:
             return ""
         reasons = every
     (why, fix, _), times = reasons.most_common(1)[0]
-    if not fix and cfg["claude_backend"] == "claude-code":
-        fix = "Run `claude` where rolecrawl runs, to see whether it answers."
-    elif not fix:
-        fix = "https://status.claude.com says whether the AI has a fault."
+    used = llm.chosen(cfg, "review").provider
+    if not fix and used.program:
+        fix = f"Run `{used.program}` where rolecrawl runs, to see whether it answers."
+    elif not fix and used.status_page:
+        fix = f"{used.status_page} says whether the AI has a fault."
     because = f": {why}" if times == len(failed) else f", {times} of them because {why}"
     return (
         f"None of the {len(failed)} adverts could be reviewed{because}. No role was added, and the next run tries "
@@ -587,7 +588,7 @@ def whole_run(args: argparse.Namespace) -> None:
         return
 
     with reviews_counted_if_stopped(batch):
-        to_add = research_new_roles(to_add, left_out, cfg)
+        to_add, unresearched = research_new_roles(to_add, left_out, cfg)
     unwritten: list[Job] = []
     try:
         added = publish_each(to_add, unwritten, cfg)
@@ -608,6 +609,7 @@ def whole_run(args: argparse.Namespace) -> None:
         "reviewed": len(batch) - len(failed),
         "failed": failed,
         "unwritten": unwritten,
+        "unresearched": unresearched,
         "dropped": dropped,
         "health": source_health(health),
         "discards": discards,
@@ -803,11 +805,15 @@ def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], 
     return to_add, borderline, left_out, failed
 
 
-def research_new_roles(to_add: list[Job], left_out: list[Job], cfg: Config) -> list[Job]:
-    """Research the roles that have no note yet; the roles still to add, with those closed to you moved to `left_out`."""
+def research_new_roles(to_add: list[Job], left_out: list[Job], cfg: Config) -> tuple[list[Job], list[str]]:
+    """Research the roles that have no note yet: the roles still to add, and why some were not researched.
+
+    Those that are closed to you move to `left_out`.
+    """
     # Light research first, so each new note is written once with its research in it.
     new = [j for j in to_add if not (cfg["roles_dir"] / note_name(j) / f"{roles.INDEX}.md").exists()]
-    for problem in research.research_jobs(new, cfg):
+    problems = research.research_jobs(new, cfg)
+    for problem in problems:
         log.warning("%s", problem)
     # Research can find what the advert left out: the employer doesn't hire where you live.
     if closed := research.closed_to_home(new, places.country(cfg)["name"]):
@@ -815,7 +821,7 @@ def research_new_roles(to_add: list[Job], left_out: list[Job], cfg: Config) -> l
         to_add = [j for j in to_add if j not in closed]
         left_out += closed
         save_verdicts(closed)
-    return to_add
+    return to_add, problems
 
 
 def remember_reviewed(batch: list[Job], fingerprints: dict[str, Any]) -> None:
@@ -863,9 +869,9 @@ def keep_csv_copy(cfg: Config) -> None:
 
 
 def month_spent(cfg: Config) -> float | None:
-    """This month's API use in US dollars, for Status.md: None on Claude Code, or when its record cannot be read."""
+    """This month's API use in US dollars, for Status.md: None when no AI in use is paid by use, or its record cannot be read."""
     with suppress(OSError, ValueError, TypeError, AttributeError):  # damaged, it never keeps a stop out of Status.md
-        return llm.spent() if cfg["claude_backend"] == "api" else None
+        return llm.spent() if llm.billed(cfg) else None
     return None
 
 
@@ -883,7 +889,9 @@ def report_run(
         return
     notify(added, stats)
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
-    write_status(cfg, when, len(added), month_spent(cfg), failed=len(stats["failed"]))
+    write_status(
+        cfg, when, len(added), month_spent(cfg), failed=len(stats["failed"]), unresearched=stats["unresearched"]
+    )
     if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop
         alerts.heartbeat(cfg, ok=True)
     where = f": now in {names.SHORTLISTED} on your board" if added else ""

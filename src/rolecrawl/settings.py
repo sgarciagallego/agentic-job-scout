@@ -24,6 +24,7 @@ Search rules are lists of plain words and phrases rather than regular expression
 from __future__ import annotations
 
 import difflib
+import ipaddress
 import ntpath
 import re
 import sys
@@ -35,12 +36,13 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from . import files, names, places, ui
+from . import ai, files, names, places, ui
 
 REQUIRED = object()  # marks a setting with no default
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 SIZES = (10, 10.5, 11, 11.5, 12)  # points: text under 10 is hard to read on paper, and over 12 looks large
 COLOUR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
+EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
 PLACEHOLDER = re.compile(r"^\s*\[.*\]\s*$")  # "[Your strongest skill]" left in from the example
 
 
@@ -114,49 +116,74 @@ SETTINGS: dict[str, Setting] = {
         "Mission only decides between roles that already fit. Never include a role for its mission alone.",
         "how much the company's mission and values count",
     ),
+    "ai_provider": S(
+        "choice",
+        "",
+        'the AI that does the work: "claude-code" uses your Claude plan, and "anthropic" is Claude paid by use, with a '
+        'key; empty means "claude-code"',
+        ("", *ai.PROVIDERS),
+    ),
     "claude_backend": S(
         "choice",
-        "claude-code",
-        'how to reach Claude: "claude-code" uses your Claude plan, "api" is billed by use and needs an API key',
-        ("claude-code", "api"),
+        "",
+        'the older name of ai_provider, which still works: "api" there is "anthropic" here; leave it empty',
+        ("", "claude-code", "api"),
     ),
-    "review_model": S("text", "sonnet", "the model for reviews: sonnet, opus, haiku or a full model ID"),
+    "ai_url": S("text", "", "where the AI answers, only for one that runs on your own computer or network"),
+    "review_model": S(
+        "text",
+        "",
+        "the model for reviews, by the name its maker gives it, or for Claude also sonnet, opus or haiku; empty means "
+        "rolecrawl's choice for your AI",
+    ),
     "review_effort": S(
         "choice",
         "",
-        'only with claude_backend = "api": how much Claude thinks: low, medium, high, xhigh or max; empty for its default',
-        ("", "low", "medium", "high", "xhigh", "max"),
+        "how much the AI thinks when it reviews: low, medium, high, xhigh or max; empty means its own default; Claude "
+        "Code does not use it",
+        EFFORTS,
     ),
     "max_reviews_per_run": S("number", 100, "adverts Claude reviews in one run"),
     "tracker_min_fit": S("choice", "Medium", "the lowest skills fit added to the tracker", ("High", "Medium")),
     "monthly_budget": S(
         "number",
         0,
-        'only with claude_backend = "api": whole US dollars of use a month at which every call stops; 0 for no limit',
+        "only for an AI paid by use: whole US dollars a month at which every call to it stops; 0 for no limit",
     ),
     "max_calls_per_day": S(
         "number",
         400,
-        "calls to Claude in one day, on either backend, at which calls stop until midnight; 0 for no limit",
+        "calls to the AI in one day at which calls stop until midnight; 0 for no limit",
     ),
     # Company research
     "max_research_per_run": S("number", 10, "new roles that get light company research in one run"),
     "research_minutes": S("number", 12, "time allowed for that research"),
-    "research_model": S("text", "", "the model for research; empty means review_model"),
-    "research_effort": S(
+    "research_provider": S(
         "choice",
         "",
-        'only with claude_backend = "api": how much Claude thinks when it researches',
-        ("", "low", "medium", "high", "xhigh", "max"),
+        "the AI that researches companies on the web, which is never sent your evidence; empty means ai_provider",
+        ("", *ai.PROVIDERS),
     ),
+    "research_model": S(
+        "text",
+        "",
+        "the model for research; empty means review_model, or rolecrawl's choice when research_provider is another AI",
+    ),
+    "research_effort": S("choice", "", "how much the AI thinks when it researches, as review_effort", EFFORTS),
     # Drafting
-    "draft_model": S("text", "", "the model that drafts CVs and cover letters; empty means review_model"),
-    "draft_effort": S(
+    "draft_provider": S(
         "choice",
         "",
-        'only with claude_backend = "api": how much Claude thinks when it drafts',
-        ("", "low", "medium", "high", "xhigh", "max"),
+        "the AI that writes your CVs, your letters and your notes on a role; empty means ai_provider",
+        ("", *ai.PROVIDERS),
     ),
+    "draft_model": S(
+        "text",
+        "",
+        "the model that drafts CVs and cover letters; empty means review_model, or rolecrawl's choice when "
+        "draft_provider is another AI",
+    ),
+    "draft_effort": S("choice", "", "how much the AI thinks when it drafts, as review_effort", EFFORTS),
     "writing_guides": S(
         "list",
         [],
@@ -305,7 +332,7 @@ SECTIONS: dict[str, tuple[str, str]] = {
     ),
     "strengths": ("How Claude reviews", "How Claude rates each advert against your Evidence.md."),
     "max_research_per_run": ("Company research", "Light company research for each new role in the tracker."),
-    "draft_model": (
+    "draft_provider": (
         "Drafting",
         f"The CV and cover letter written when you move a card to {names.TO_DRAFT}, or run the draft command.",
     ),
@@ -471,7 +498,7 @@ def _check_choice(key: str, value: Any, s: Setting) -> list[str]:
     """A choice that is not one of the setting's options, with the nearest one or the whole list."""
     if value not in s.choices:
         near = difflib.get_close_matches(str(value), [c for c in s.choices if c], n=1)
-        hint = f"; did you mean {near[0]!r}?" if near else f"; use one of: {', '.join(repr(c) for c in s.choices)}"
+        hint = f"; did you mean {near[0]!r}?" if near else f"; use one of: {', '.join(repr(c) for c in s.choices if c)}"
         return _bad(key, s, f"{value!r} is not an option{hint}")
     return []
 
@@ -647,7 +674,7 @@ def problems(raw: dict[str, Any]) -> list[str]:
         out.append(
             f"commutable: needed for {' and '.join(sorted(office))} roles (places you could reach for office days)"
         )
-    for k in (*PRIVATE_URLS, "documents_url"):
+    for k in (*PRIVATE_URLS, "documents_url", "ai_url"):
         if raw.get(k) and not str(raw[k]).lower().startswith(("http://", "https://")):
             shown = "" if k in PRIVATE_URLS else f"{raw[k]!r} "
             out.append(f"{k}: {shown}should be a web address starting with http:// or https://")
@@ -656,10 +683,76 @@ def problems(raw: dict[str, Any]) -> list[str]:
             "employment_types: only part-time, which says the hours. Add the kind of contract too, such as permanent"
         )
     out += csv_file_problems(raw.get("tracker_csv_file"))
+    out += ai_problems(raw)
     cur = raw.get("currency") or ""
     if cur and str(cur).upper() not in places.CURRENCIES:
         out.append(f"currency: {cur!r} is unknown: use one of {', '.join(places.CURRENCIES)}")
     return out
+
+
+def ai_problems(raw: dict[str, Any]) -> list[str]:
+    """Mistakes in the settings about the AI that no setting shows alone."""
+    out = []
+    in_use = []
+    for step in ai.STEPS:
+        said_by, name = ai.named(raw, step)
+        row = ai.PROVIDERS.get(name)
+        if row is None:  # the check of that setting says so
+            continue
+        in_use.append(row)
+        key, model = ai.model_named(raw, step)
+        if not model and not row.pick:
+            out.append(f"{key}: missing. rolecrawl has no choice of model for {row.label}, so name one that it has")
+        if said_by == "research_provider" and not row.web:
+            out.append(f"{said_by}: {row.label} does no research on the web here. Name another AI, or remove the line")
+        # Only for an AI set by its new name: a config from before may name the models of a gateway, and still loads.
+        if model and raw.get(said_by) and said_by != "claude_backend" and (other := another_ai(model, row)):
+            out.append(
+                f'{key}: "{model}" is a model of {other}, but {said_by} is "{name}". Remove the {key} line to use '
+                f"rolecrawl's choice for {row.label}{f' ({row.pick})' if row.pick else ''}, or name a model it has"
+            )
+    if raw.get("ai_url") and in_the_clear(str(raw["ai_url"])):
+        out.append(
+            "ai_url: it starts with http://, so your evidence would cross the internet unencrypted. Use https://, or an "
+            "address on this computer or your own network"
+        )
+    if raw.get("ai_url") and not any(row.own_server for row in in_use):
+        out.append("ai_url: no AI in use here takes an address, so nothing would go to that one. Remove the line")
+    if not raw.get("ai_url") and (no_address := [row.name for row in in_use if row.own_server and not row.url]):
+        out.append(
+            f'ai_url: missing. "{no_address[0]}" needs the address of your server, such as http://localhost:8080/v1'
+        )
+    return list(dict.fromkeys(out))
+
+
+# Names that are never on the internet: RFC 6761, RFC 6762, RFC 8375, and ICANN's reservation of .internal in 2024.
+OWN_NETWORK = (".localhost", ".local", ".home.arpa", ".internal")
+
+
+def in_the_clear(url: str) -> bool:
+    """Whether what is sent to this address can be read on the way: http://, and not to this computer or your network."""
+    try:
+        parts = urlsplit(url.strip())
+        host = (parts.hostname or "").rstrip(".")
+    except ValueError:  # address_fault says what is wrong with it
+        return False
+    if parts.scheme.lower() != "http" or not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:  # a name. One without a dot, such as a container's, is only ever on your own network
+        return "." in host and not host.endswith(OWN_NETWORK)
+
+
+def another_ai(model: str, row: ai.Provider) -> str:
+    """Whose model this is, when it is plainly another AI's. "" for one of its own, and when nobody can tell."""
+
+    def has(maker: ai.Provider) -> bool:
+        return model.lower().startswith(maker.models_start)
+
+    if not row.models_start or has(row):
+        return ""
+    return next((maker.label for maker in ai.PROVIDERS.values() if maker.models_start and has(maker)), "")
 
 
 PRIVATE_URLS = ("notify_url", "heartbeat_url")  # each can hold a secret, so no message ever shows its value
@@ -684,16 +777,22 @@ def corrections(c: dict[str, Any], quote: bool = True) -> list[str]:
     """What to correct in the settings that stops nothing, as sentences. Without `quote`, for a log, no name of yours."""
     from .common import never_read  # here: common imports this module
 
-    return [
+    older = str(c.get("claude_backend") or "")
+    disagree = older and c.get("ai_provider") and ai.OLDER_NAMES.get(older, older) != c["ai_provider"]
+    remove = f'claude_backend: not used, as ai_provider is "{c.get("ai_provider")}". Remove the claude_backend line'
+    out = [remove] if disagree else []
+    out += [
         f"{k}: nothing is sent to it, as {fault}. Correct the web address"
         for k in PRIVATE_URLS
         if c.get(k) and (fault := address_fault(str(c[k])))
-    ] + [
+    ]
+    out += [
         f"watchlist: entry {i}{f' ({p["name"]})' if quote else ''} is skipped, as its careers_url is on a site whose "
         "terms ban automated reading. Give the company's own careers page, or move the entry to manual_check"
         for i, p in enumerate(c.get("watchlist") or [], 1)
         if never_read(str(p["careers_url"]))
     ]
+    return out
 
 
 # How a job board's field, or an entry of yours, names each kind in employment_types, once plain() has read it.

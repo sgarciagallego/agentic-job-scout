@@ -16,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import cards, collect, common, draft, files, llm, research, roles
 
-from .support import CFG, imported, one_day, origin, own_state_folder
+from .support import CFG, imported, made_up_ai, one_day, origin, own_state_folder
 
 
 def answer(headings: tuple[str, ...] | list[str], text: str = "Something about it.") -> str:
@@ -89,6 +89,15 @@ class DeepResearchKeepsYourEdits(RoleFolder):
         self.assertIn(
             escaped, (self.folder / "Application.md").read_text(encoding="utf-8")
         )  # and from the writing step
+
+    def test_an_ai_named_for_research_alone_is_never_sent_your_evidence(self) -> None:
+        self.cfg |= {"ai_provider": "claude-code", "research_provider": "anthropic", "draft_model": "opus"}
+        with self.claude() as (web_step, writing_step):
+            research.deep("Acme")
+        used = [(call.kwargs["by"].provider.name, call.kwargs["by"].model) for call in web_step.call_args_list]
+        self.assertEqual(used, [("anthropic", "sonnet")])
+        by = writing_step.call_args.kwargs["by"]
+        self.assertEqual((by.provider.name, by.model), ("claude-code", "opus"))
 
     def test_a_card_you_move_while_research_runs_stays_where_you_put_it(self) -> None:
         def slow_claude(*_: Any, **__: Any) -> str:
@@ -552,6 +561,27 @@ class DeepResearchInTwoSteps(RoleFolder):
             with self.subTest(heading):
                 self.assertNotEqual(application[heading], roles.NOT_PREPARED)
         self.assertIn("research: true", self.index.read_text(encoding="utf-8"))
+
+    def test_an_ai_that_does_no_research_on_the_web_prepares_the_role_from_the_advert_alone(self) -> None:
+        self.cfg |= {"ai_provider": "robin", "research_model": "", "draft_model": ""}
+        why = "Robin does no research on the web here. Name an AI that does in research_provider."
+        with made_up_ai(), self.claude() as (web_step, writing_step), self.assertLogs("rolecrawl.research") as logs:
+            research.deep("Acme")
+            self.assertEqual(research.research_jobs([{"co": "Acme", "title": "Engineer"}], self.cfg), [])
+        web_step.assert_not_called()
+        prompt = writing_step.call_args.args[1]
+        self.assertIn(EVIDENCE, prompt)
+        self.assertIn(research.NO_FINDINGS, prompt)
+        self.assertNotIn("<findings>", prompt)
+        notes = self.notes()
+        self.assertEqual([notes[f"{n}.md"].count(why) for n in ("Company", "Application")], [1, 1])
+        self.assertNotIn("Not researched yet", notes["Company.md"])
+        self.assertFalse(draft.needs_research(self.folder))  # so the draft goes on, and the next asks nothing again
+        self.assertEqual([r.getMessage().count(why) for r in logs.records], [1, 1])
+        with self.claude():  # once an AI that does is named, its research takes that sentence's place
+            self.cfg |= {"ai_provider": "claude-code"}
+            research.deep("Acme")
+        self.assertNotIn(why, self.notes()["Company.md"])
 
     def test_a_failed_writing_step_leaves_every_note_as_it_was(self) -> None:
         before = self.notes()

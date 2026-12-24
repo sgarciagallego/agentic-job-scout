@@ -76,10 +76,11 @@ class LeftBehind(unittest.TestCase):
 
     def test_the_next_command_removes_it(self) -> None:
         made = self.left("rolecrawl-print-abcd_123")
+        ai = self.left("rolecrawl-ai-abcd_123")  # what an AI's program was started in
         # run() names the command in sys.argv and the environment, for the command it starts.
         with mock.patch("importlib.import_module"), mock.patch.dict(os.environ), mock.patch.object(sys, "argv", ["x"]):
             cli.run("init", "init", "main", [])
-        self.assertFalse(made.exists())
+        self.assertFalse(made.exists() or ai.exists())
 
     def test_folders_with_any_other_name_stay(self) -> None:
         names = ("rolecrawl-chaos-work", "rolecrawl-print-mine", "rolecrawl-print-abcd1234-old", "print-abcd1234")

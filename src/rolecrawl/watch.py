@@ -126,13 +126,15 @@ ARCHIVE_AFTER = (
 )
 PAUSE = 30 * 60  # seconds to hold new drafts and adds after Claude couldn't be reached, before asking it again
 QUOTED = re.compile(r" \(.*\)", re.DOTALL)  # in a reason: when a limit resets, which changes, or the name of a command
-# The work that waits for Claude, each kind apart, and the settings that name the models it asks. Claude's plans have
-# limits for one family of models: with Opus at its limit, a card is still added with Sonnet.
+# The work that waits for the AI, each kind apart, and the steps it goes through, for the models it asks (llm.chosen).
+# Claude's plans have limits for one family of models: with Opus at its limit, a card is still added with Sonnet.
 DRAFTS, ADDS, AGAIN = "drafting", "adding", "researching a company again"
-MODELS = {
-    DRAFTS: ("draft_model", "research_model", "review_model"),  # the review model reads the finished letter
-    ADDS: ("review_model",),  # with its light research refused, a role is added without it
-    AGAIN: ("research_model",),
+FIRST = "researching a role before its draft"  # apart, so an AI for research that is out holds no role that has it
+STEPS = {
+    DRAFTS: ("drafts", "reading"),
+    FIRST: ("research", "write-up"),
+    ADDS: ("review",),  # with its light research refused, a role is added without it
+    AGAIN: ("research",),  # the light research alone
 }
 STATUS_EVERY = 10 * 60  # how often Status.md's Watcher line is refreshed while nothing else changes
 TO_DRAFT, DRAFTING, NOT_APPLYING = names.TO_DRAFT, names.DRAFTING, names.NOT_APPLYING
@@ -232,7 +234,7 @@ class Watcher:
         # Roles whose draft was cut off once and queued again: a second time in a row, the card goes to Draft failed.
         cut = watch_state().get("cut_drafts")
         self.cut_drafts = {str(name) for name in cut} if isinstance(cut, list) else set()
-        self.waits = {kind: Wait() for kind in MODELS}
+        self.waits = {kind: Wait() for kind in STEPS}
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
         # Roles whose archive waits for a file another program holds, logged once each, with when it was first refused
         # by self.clock; and those already alerted, once each, until the role is archived or leaves Not applying. Kept
@@ -331,7 +333,7 @@ class Watcher:
                 continue
         if resume := calls_resume_at():
             why = day_limit_reached()
-            self.waits = {kind: Wait(until=resume, for_the_day=True, why=why) for kind in MODELS}
+            self.waits = {kind: Wait(until=resume, for_the_day=True, why=why) for kind in STEPS}
             log.info("drafting and adding wait until midnight: %s", why)
         self.recover_owed = False  # not before: when this fails, the next look starts it again
 
@@ -477,8 +479,6 @@ class Watcher:
         now, warnings = files.load_env_again(self.settings.keys)
         for warning in warnings:
             log.warning("%s", warning)
-        if now != self.settings.keys:
-            llm.take_keys()
         return now
 
     def use(self, cfg: Config) -> None:
@@ -971,6 +971,8 @@ class Watcher:
         # Not one with documents still to be marked: the draft could bin what you sent
         if self.settings.waiting or name in self.unmarked or self.out_of_reach(DRAFTS):
             return
+        if self.waits[FIRST].why and draft.needs_research(index.parent) and self.out_of_reach(FIRST):
+            return
         if len(self.drafting) >= workers(self.cfg):
             self.queued = True
             return
@@ -1159,9 +1161,13 @@ class Watcher:
             if name in self.from_old and not out.paused and not out.moved:
                 self.remember(name, ended_at(self.cfg, name, out))
             if out.paused:
-                self.wait_for_claude(DRAFTS, out.paused, out.paused_for_day)
+                # With no AI and model of its own, what stopped the research stops every draft
+                own = set(llm.asked_in(self.cfg, STEPS[FIRST])) - set(llm.asked_in(self.cfg, STEPS[DRAFTS]))
+                kind = FIRST if out.researching and own else DRAFTS
+                self.wait_for_claude(kind, out.paused, out.paused_for_day)
                 continue
             self.worked(DRAFTS)
+            self.worked(FIRST)
             if out.moved:
                 log.info("%s", out.moved)  # you moved it yourself, so there's nothing to tell you
             elif out.ok:
@@ -1198,20 +1204,22 @@ class Watcher:
         if known:
             log.info("Claude is still out of reach for %s: asked again in %d minutes", kind, minutes)
             return
-        what = names.WAITING if for_the_day else names.DRAFT_WAITING if kind == DRAFTS else names.ADD_WAITING
+        what = names.WAITING if for_the_day else names.DRAFT_WAITING if kind in (DRAFTS, FIRST) else names.ADD_WAITING
         log.warning("%s for %d minutes: %s", what, minutes, why)
         notify.send(
             self.cfg,
             names.ALERT + what,
-            f"{why} Cards in {STAY[what]} stay there and are handled once that's fixed.",
+            f"{why} Cards in {STAY[what]}{' that are not researched yet' if kind == FIRST and not for_the_day else ''} "
+            "stay there and are handled once that's fixed.",
         )
 
     def held_back(self) -> tuple[str, str]:
         """Which work waits for Claude, in the words of its alert, and why. The reason is empty while none does."""
         now = time.time()
         held = {kind: wait.why for kind, wait in self.waits.items() if wait.why and (now < wait.until or wait.asked)}
-        both = names.WAITING if len(held) > 1 else names.DRAFT_WAITING
-        return both if DRAFTS in held else names.ADD_WAITING, " ".join(dict.fromkeys(held.values()))
+        drafts, adds = held.keys() & {DRAFTS, FIRST}, held.keys() & {ADDS, AGAIN}
+        what = names.WAITING if drafts and adds else names.DRAFT_WAITING if drafts else names.ADD_WAITING
+        return what, " ".join(dict.fromkeys(held.values()))
 
     def out_of_reach(self, kind: str) -> bool:
         """Whether a card has to wait for Claude: during a pause, and after it until a short question is answered.
@@ -1224,14 +1232,16 @@ class Watcher:
         if not wait.why:
             return False
         if wait.asked is None:
-            pool = self.pool if kind == DRAFTS else self.add_pool  # its own, so adding never waits for a long draft
-            wait.asked = pool.submit(llm.out_of_reach, self.cfg, MODELS[kind])
+            pool = (
+                self.pool if kind in (DRAFTS, FIRST) else self.add_pool
+            )  # its own, so adding never waits for a long draft
+            wait.asked = pool.submit(llm.out_of_reach, self.cfg, STEPS[kind])
         return True
 
     def answered(self) -> None:
         """Start work again once Claude has answered its question, or hold it for another PAUSE."""
         adds = self.adding or self.again  # these two take turns
-        at_work = {DRAFTS: self.drafting, ADDS: adds, AGAIN: adds}
+        at_work = {DRAFTS: self.drafting, FIRST: self.drafting, ADDS: adds, AGAIN: adds}
         for kind, wait in self.waits.items():
             if wait.asked is None:
                 if time.time() >= wait.until and not at_work[kind]:  # no card needed Claude for it at this look
@@ -1806,7 +1816,7 @@ def day_limit_reached() -> str:
     try:
         return str(llm.CallLimitError(llm.calls_limit()))
     except (OSError, ValueError, SystemExit):
-        return "today's limit of calls to Claude is reached. Calls start again at midnight, local time."
+        return "today's limit of calls to the AI is reached. Calls start again at midnight, local time."
 
 
 # How an add ended, besides the statuses a stub can reach.

@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import binned, cards, collect, common, draft, files, llm, names, places, publish, research, roles
+from . import ai, binned, cards, collect, common, draft, files, llm, names, places, publish, research, roles
 from .add import READ_PROBLEMS
 from .collect import Outcome
 from .common import Config, Job, note_lock
@@ -293,6 +293,8 @@ def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
         return _stays(e.summary, str(e))
     except (binned.BinError, files.PathTooLong) as e:
         return _stays(NO_BIN, str(e))
+    if why := ai.no_web(cfg):
+        return _stays(why)
     if frontmatter(files.note_text(index), "status") not in (names.ADDING, names.TO_ADD):
         return None
     asked = time.time()

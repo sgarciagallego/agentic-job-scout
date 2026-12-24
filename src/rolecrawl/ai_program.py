@@ -8,13 +8,11 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-from . import files
+from . import files, scratch
 from .ai import Failed, Fault, Provider, all_keys
 
 Done = subprocess.CompletedProcess[str]  # what a program printed, and its exit code
@@ -54,6 +52,16 @@ ENV = dict(
     PATH=os.pathsep.join([*_node, os.environ.get("PATH", "/usr/bin:/bin")]),
     ROLECRAWL_HEADLESS="1",
 )
+
+
+def environment(credentials: bool = True) -> dict[str, str]:
+    """ENV with the keys and tokens as they are now: the watcher reads your key file again when you change it.
+
+    Without `credentials` it has none of them, for a program that is no AI.
+    """
+    rest = {name: value for name, value in ENV.items() if name not in {*files.ENV_NAMES, *all_keys()}}
+    now = {name: os.environ[name] for name in files.ENV_NAMES if name in os.environ}
+    return rest | now if credentials else rest
 
 
 def find(provider: Provider) -> str:
@@ -122,19 +130,17 @@ def run(provider: Provider, command: list[str], stdin: str, *, env: dict[str, st
     if switched_off():
         raise Failed(Fault.OFF)
     withheld = all_keys()
-    cwd = tempfile.mkdtemp(prefix=f"rolecrawl-{provider.program}-")
-    try:
-        return finished(
-            command,
-            input=stdin,
-            timeout=timeout,
-            env={name: value for name, value in env.items() if name not in withheld},
-            cwd=cwd,
-        )
-    except subprocess.TimeoutExpired:
-        # Its own message holds the whole command, rules included, which must never reach a note or an alert.
-        raise Failed(Fault.SLOW) from None
-    except FileNotFoundError:  # removed between finding it and starting it
-        raise missing(provider) from None
-    finally:  # after a timeout too: the program has ended by then
-        shutil.rmtree(cwd, ignore_errors=True)
+    with scratch.folder(scratch.AI) as here:
+        try:
+            return finished(
+                command,
+                input=stdin,
+                timeout=timeout,
+                env={name: value for name, value in env.items() if name not in withheld},
+                cwd=here,
+            )
+        except subprocess.TimeoutExpired:
+            # Its own message holds the whole command, rules included, which must never reach a note or an alert.
+            raise Failed(Fault.SLOW) from None
+        except FileNotFoundError:  # removed between finding it and starting it
+            raise missing(provider) from None

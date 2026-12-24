@@ -37,7 +37,7 @@ from rolecrawl import (
     watch,
 )
 
-from .support import CFG, held_files, own_state_folder
+from .support import CFG, held_files, made_up_ai, own_state_folder
 
 MASTER = (
     '<!doctype html>\n<html lang="en-GB">\n<head>\n<title>Alex Example, CV</title>\n<style>\nbody { font-size: 10pt; }\n'
@@ -2428,6 +2428,14 @@ class CoverageCheck(unittest.TestCase):
         self.assertIn('"Improve onboarding"', bad[1])
         # The checker's gap, not the letter's: never sent back to the writer as something to fix.
         self.assertFalse(any(b.startswith(("Cover letter", "CV")) for b in bad), bad)
+
+    def test_an_ai_named_for_drafts_reads_them_itself_and_with_one_ai_the_reviews_model_does(self) -> None:
+        with made_up_ai():
+            for named, model in (({"draft_provider": "robin"}, "robin-2"), ({}, "opus")):
+                cfg = CFG | {"review_model": "opus", "draft_model": ""} | named
+                with self.subTest(named), mock.patch.object(llm, "verdict", return_value={}) as asked:
+                    draft.read_coverage(cfg, ["Lead a migration"], ["Hi."])
+                self.assertEqual(asked.call_args.kwargs["by"].model, model)
 
     def test_a_reading_that_cannot_be_used_is_named_and_an_ai_out_of_reach_still_stops(self) -> None:
         with mock.patch.object(llm, "verdict", side_effect=llm.ClaudeError("Not in the form asked for.")):

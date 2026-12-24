@@ -83,6 +83,10 @@ _NOTHING_HERE = re.compile(rf"(?m)^{re.escape(NOTHING_HERE)}[ \t]*(?:\n|\Z)|{re.
 _NO_RESEARCH = re.compile(
     rf"Not researched yet\. Moving the role to (?:{names.TO_DRAFT}|Generate) researches the company first\."
 )
+# What it says in place of that while the AI for research does none on the web, with ai.NO_WEB after it
+_NO_WEB = re.compile(
+    r"Not researched: [^\n]*? does no research on the web here\. Name an AI that does in research_provider\."
+)
 # The sentence that opens a Company note once it is researched: by the daily run, or before an application
 RESEARCHED = {
     "light": "Quick research by Claude with web search. Check anything you'll rely on.",
@@ -90,7 +94,9 @@ RESEARCHED = {
 }
 # The same before decision 0044, when a property said which of the two it was
 EARLIER_RESEARCHED = "Researched by Claude with web search. Check anything you'll rely on."
-_OPENING = re.compile("|".join([_NO_RESEARCH.pattern, *map(re.escape, (EARLIER_RESEARCHED, *RESEARCHED.values()))]))
+_OPENING = re.compile(
+    "|".join([_NO_RESEARCH.pattern, _NO_WEB.pattern, *map(re.escape, (EARLIER_RESEARCHED, *RESEARCHED.values()))])
+)
 # That property, when it says what rolecrawl wrote there and nothing else, in no line below it either
 DEPTH = re.compile(
     r"""(?m)^depth:(?:[ \t]*(["']?)(light|deep)\1|[ \t]*(?:""|''))?[ \t]*(?:\r?\n|\Z)"""
@@ -610,6 +616,11 @@ def ad_note(job: Job) -> str:
         "",
     ]
     return "\n".join([*head, body, ""])
+
+
+def not_on_the_web(company: str, why: str) -> str:
+    """A Company note that says why nothing was looked up, where it said that nothing was yet. Research that is there stays."""
+    return _NO_RESEARCH.sub(lambda _: f"Not researched: {why}", company, count=1)
 
 
 def company_note(found: dict[str, str] | None = None, depth: str = "", researched: str = "", existing: str = "") -> str:

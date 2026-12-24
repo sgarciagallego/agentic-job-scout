@@ -19,8 +19,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import cards, common, files, gate, names, reasons, roles, settings, ui, yaml_text
+from . import ai, cards, common, files, gate, names, reasons, roles, settings, ui, yaml_text
 from . import notify as alerts
+from .changes import set_aside
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
 from .notify import desktop
@@ -493,40 +494,25 @@ SENT_TOO = (
     "Check what goes with every advert: your evidence, your settings, and your own review prompt if you made one."
 )
 
-# Why a review failed, in the only words a note, an alert or a log says it with. Each is chosen by what the reason
-# matches, and the reason itself is never shown: it comes from the AI's tool, and can quote what the AI was sent, a key
-# or a path. The first match counts.
-REVIEW_FAILURES = tuple(
-    (re.compile(pattern, re.I), failure)
-    for pattern, failure in (
-        (
-            r'claude_backend is "api" but',
-            ReviewFailure("the AI's API is not set up", "`{program} init` says what is missing."),
-        ),
-        (
-            r"hit your .{0,40}(?:limit|budget)|(?:usage|rate|spend)[ _-]limit|\b429\b",
-            ReviewFailure("the AI's usage limit is reached", "Reviews work again once the limit resets."),
-        ),
-        (
-            r"selected model|not a recogni[sz]ed model|not_found_error|\bmodel\b.{0,80}\bnot (?:found|available)",
-            ReviewFailure("the AI does not know the model it was asked for", "Correct `review_model` in config.toml."),
-        ),
-        (r"took longer than|timed? ?out", ReviewFailure("the AI took too long to answer")),
-        (r"overloaded|high load|\b529\b", ReviewFailure("the AI was too busy to answer")),
-        (r"unable to connect|connection|socket", ReviewFailure("the AI could not be reached")),
-        (r"safety classifier|usage policy|safeguards", ReviewFailure("the AI declined to answer", SENT_TOO, True)),
-        (r"output tokens?\b|of its turns", ReviewFailure("the AI stopped before it finished", SENT_TOO, True)),
-        (r"unreadable|no verdict|no usable|line \d+ column \d+", ReviewFailure("the AI's answer could not be read")),
-    )
-)
-REVIEW_ERROR = ReviewFailure("the AI reported an error")  # any other reason
+# Why a review failed, by its fault, in the only words a note, an alert or a log says it with. The verdict's reason is
+# never shown: it comes from the AI's tool, and can quote what the AI was sent, a key or a path. A fault that would
+# repeat for every advert is not here, as the run stops at it and says why (llm.WORDS).
+REVIEW_FAILURES = {
+    ai.Fault.SLOW.name: ReviewFailure("the AI took too long to answer"),
+    ai.Fault.OVERLOADED.name: ReviewFailure("the AI was too busy to answer"),
+    ai.Fault.DROPPED.name: ReviewFailure("the connection to the AI was lost"),
+    ai.Fault.UNREADABLE.name: ReviewFailure("the AI's answer could not be read"),
+    ai.Fault.REFUSED.name: ReviewFailure("the AI declined to answer", SENT_TOO, True),
+    ai.Fault.CUT_SHORT.name: ReviewFailure("the AI stopped before it finished", SENT_TOO, True),
+    ai.Fault.USED_TOOLS.name: ReviewFailure("the AI tried to use a tool, which it may not", SENT_TOO, True),
+}
+REVIEW_ERROR = ReviewFailure("the AI reported an error")  # any other
 LISTED = 25  # adverts named under one heading of a run note: a longer list is not read
 
 
 def review_failure(job: Job) -> ReviewFailure:
     """Why an advert's review failed, in fixed words."""
-    reason = str((job.get("verdict") or {}).get("reason") or "")
-    return next((failure for found, failure in REVIEW_FAILURES if found.search(reason)), REVIEW_ERROR)
+    return REVIEW_FAILURES.get(str((job.get("verdict") or {}).get("fault")), REVIEW_ERROR)
 
 
 def adverts(n: int) -> str:
@@ -539,30 +525,37 @@ def advert_link(job: Job) -> str:
     return f"[{md_text(company_of(job))}, {md_text(job['title'])}]({md_url(job['url'])})"
 
 
+def first_of(items: list[str]) -> list[str]:
+    """A Markdown list of the first of these, how many more there are, and an empty line. Nothing for none."""
+    more = [f"{len(items) - LISTED} more"] if len(items) > LISTED else []
+    return [*(f"- {item}" for item in [*items[:LISTED], *more]), ""] if items else []
+
+
+def declined_twice(n: int) -> str:
+    """What becomes of adverts the AI declined in two runs, for the run note and the log."""
+    return f"The AI declined {adverts(n)} for the second time, so no later run asks about {'it' if n == 1 else 'them'}."
+
+
 def not_reviewed_lines(stats: dict[str, Any]) -> list[str]:
     """The run note's first section, when it has one: the adverts nobody has judged, so that they never pass for poor fits."""
     failed, left = stats.get("failed") or [], stats.get("left_for_next") or 0
     if not failed and not left:
         return []
-    lines, whys = ["## Adverts that were not reviewed", ""], [review_failure(j).why for j in failed]
+    aside, again = [j for j in failed if set_aside(j)], [j for j in failed if not set_aside(j)]
+    lines, whys = ["## Adverts that were not reviewed", ""], [review_failure(j).why for j in again]
     same = len(set(whys)) == 1  # said once, above the list, rather than on every line
     if stats.get("none_reviewed"):
         lines += [stats["none_reviewed"], ""]
-    elif failed:
-        because, them = f": {whys[0]}" if same else "", "it" if len(failed) == 1 else "them"
-        lines += [f"{adverts(len(failed))} could not be reviewed{because}. The next run tries {them} again.", ""]
+    elif again:
+        because, them = f": {whys[0]}" if same else "", "it" if len(again) == 1 else "them"
+        lines += [f"{adverts(len(again))} could not be reviewed{because}. The next run tries {them} again.", ""]
+    lines += first_of([advert_link(j) + ("" if same else f": {why}") for j, why in zip(again, whys, strict=True)])
+    if aside:
+        lines += [f"{declined_twice(len(aside))} Read {'it' if len(aside) == 1 else 'them'} yourself:", ""]
+        lines += [*(f"- {advert_link(j)}" for j in aside), ""]  # all of them, as nothing names them again
     if failed:
-        lines += [
-            f"- {advert_link(j)}" + ("" if same else f": {why}") for j, why in zip(failed[:LISTED], whys, strict=False)
-        ]
-        if len(failed) > LISTED:
-            lines.append(f"- {len(failed) - LISTED} more")
         errors = f"`{common.REVIEWS.name}/{today()}_reviewed.json`"  # by its name: a full path would go to every device
-        lines += [
-            "",
-            f"The error for each is in {errors}, in rolecrawl's data folder on the computer that ran this.",
-            "",
-        ]
+        lines += [f"The error for each is in {errors}, in rolecrawl's data folder on the computer that ran this.", ""]
     if left:
         lines += [f"The AI went out of reach partway, so {adverts(left)} are left for the next run.", ""]
     return lines

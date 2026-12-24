@@ -5,6 +5,7 @@ Every AI reached through a program goes through `run`, and nothing else in rolec
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ from . import files
 from .ai import Failed, Fault, Provider, all_keys
 
 Done = subprocess.CompletedProcess[str]  # what a program printed, and its exit code
+SECONDS_TO_END = 5  # how long a program has to end once it is asked to
 
 
 def nvm_dir() -> Path:
@@ -81,6 +83,35 @@ def switched_off() -> bool:
     return bool(os.environ.get("ROLECRAWL_NO_AI"))
 
 
+def finished(command: list[str], *, input: str, timeout: float, env: dict[str, str], cwd: str | Path) -> Done:
+    """What a program printed, once it has ended. It is subprocess.run, but for a program that takes too long.
+
+    That one is asked to end, and killed only when it does not. Killed at once, a launcher such as npm's could not pass
+    it on, and the program that it started would go on using your plan. The same goes for one that Ctrl+C stopped.
+    """
+    with subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",  # Windows' own code page would garble the answer
+        errors="replace",
+        env=env,
+        cwd=cwd,
+    ) as process:
+        try:
+            out, err = process.communicate(input, timeout=timeout)
+        except BaseException:
+            process.terminate()
+            try:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    process.communicate(timeout=SECONDS_TO_END)  # reads on, as a full pipe would hold it up
+            finally:
+                process.kill()  # does nothing to one that has ended
+            raise
+    return Done(command, process.returncode, out, err)
+
+
 def run(provider: Provider, command: list[str], stdin: str, *, env: dict[str, str], timeout: float) -> Done:
     """What the program printed. `command` starts with its full path, never a bare name.
 
@@ -92,26 +123,18 @@ def run(provider: Provider, command: list[str], stdin: str, *, env: dict[str, st
         raise Failed(Fault.OFF)
     withheld = all_keys()
     cwd = tempfile.mkdtemp(prefix=f"rolecrawl-{provider.program}-")
-    # check=False: how a program says that it failed is its adapter's to read.
     try:
-        return subprocess.run(
+        return finished(
             command,
             input=stdin,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",  # Windows' own code page would garble the answer
-            errors="replace",
             timeout=timeout,
             env={name: value for name, value in env.items() if name not in withheld},
             cwd=cwd,
-            check=False,
         )
     except subprocess.TimeoutExpired:
         # Its own message holds the whole command, rules included, which must never reach a note or an alert.
-        raise Failed(
-            Fault.CUT_SHORT, f"{provider.label} took longer than {timeout / 60:.0f} minutes to answer."
-        ) from None
+        raise Failed(Fault.SLOW) from None
     except FileNotFoundError:  # removed between finding it and starting it
         raise missing(provider) from None
-    finally:  # after a timeout too: subprocess.run has ended the program by then
+    finally:  # after a timeout too: the program has ended by then
         shutil.rmtree(cwd, ignore_errors=True)

@@ -6,21 +6,26 @@ import ast
 import json
 import os
 import re
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import ai, ai_anthropic, ai_claude_code, ai_program, common, files, llm
+from rolecrawl import ai, ai_anthropic, ai_claude_code, ai_program, common, draft, files, llm, places, research, review
 
 from .support import (
     CFG,
     ai_allowed,
     imported,
+    listing,
     origin,
     own_state_folder,
     posix_only,
@@ -47,7 +52,7 @@ def find_claude() -> str:
     try:
         return FIND(CLAUDE_CODE)
     except ai.Failed as e:
-        raise llm.explained(CLAUDE_CODE, e) from e
+        raise llm.explained(CLAUDE_CODE, e, QUESTION) from e
 
 
 def setUpModule() -> None:
@@ -77,13 +82,13 @@ class ClaudeBackends(unittest.TestCase):
 
         from rolecrawl import llm
 
-        out = SimpleNamespace(stdout=json.dumps({"structured_output": {"decision": "include"}}), stderr="")
+        out = SimpleNamespace(stdout=json.dumps({"structured_output": {"a": {"b": "found"}}}), stderr="")
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out) as run,
+            mock.patch("rolecrawl.ai_program.finished", return_value=out) as run,
         ):
             v = llm.verdict("rules", "advert", self.SCHEMA, model="sonnet", context="evidence")
-        self.assertEqual(v, {"decision": "include"})
+        self.assertEqual(v, {"a": {"b": "found"}})
         cmd = run.call_args.args[0]
         self.assertEqual(cmd[:2], [CLAUDE, "-p"])
         self.assertIn("--json-schema", cmd)
@@ -95,10 +100,10 @@ class ClaudeBackends(unittest.TestCase):
 
         from rolecrawl import llm
 
-        out = SimpleNamespace(stdout=json.dumps({"structured_output": {"decision": "include"}}), stderr="")
+        out = SimpleNamespace(stdout=json.dumps({"structured_output": {"a": {}}}), stderr="")
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out) as run,
+            mock.patch("rolecrawl.ai_program.finished", return_value=out) as run,
         ):
             llm.verdict("rules", "advert", self.SCHEMA, model="sonnet")
         self.assertEqual(run.call_args.kwargs["env"].get("ROLECRAWL_HEADLESS"), "1")
@@ -311,6 +316,59 @@ class WhatTheApiIsSent(unittest.TestCase):
         self.assertEqual(second, expected | more)
 
 
+class AProgramThatTakesTooLong(unittest.TestCase):
+    """What becomes of a program, and of one that it started, when rolecrawl stops waiting for it."""
+
+    # As npm's launcher for a program does it: it starts the real one, and passes on that it was asked to end.
+    LAUNCHER = """\
+import pathlib, signal, subprocess, sys
+real = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+signal.signal(signal.SIGTERM, lambda *_: real.terminate())
+pathlib.Path("started").write_text(str(real.pid))
+real.wait()
+"""
+    DEAF = """\
+import pathlib, signal, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+pathlib.Path("started").write_text("yes")
+time.sleep(60)
+"""
+
+    def stopped(self, code: str, by: type[BaseException]) -> tuple[subprocess.Popen[str], str]:
+        """The program with this code, stopped by `by` as soon as it is at work, and what it wrote to say so."""
+        here = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        waited = subprocess.Popen.communicate
+        programs: list[subprocess.Popen[str]] = []
+
+        def communicate(process: subprocess.Popen[str], *args: Any, **kwargs: Any) -> Any:
+            if programs:
+                return waited(process, *args, **kwargs)
+            programs.append(process)
+            self.addCleanup(process.kill)
+            while not (here / "started").exists() or not (here / "started").read_text(encoding="utf-8"):
+                time.sleep(0.01)
+            raise by("x", 1) if by is subprocess.TimeoutExpired else by
+
+        with mock.patch.object(subprocess.Popen, "communicate", communicate), self.assertRaises(by):
+            ai_program.finished([sys.executable, "-c", code], input="", timeout=1, env=dict(os.environ), cwd=here)
+        return programs[0], (here / "started").read_text(encoding="utf-8")
+
+    @posix_only("Windows ends a program at once, asked or not")
+    def test_a_program_is_asked_to_end_so_the_one_it_started_ends_too(self) -> None:
+        for by in (subprocess.TimeoutExpired, KeyboardInterrupt):
+            with self.subTest(by.__name__):
+                launcher, real = self.stopped(self.LAUNCHER, by)
+                self.assertEqual(launcher.returncode, 0)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(int(real), 0)
+
+    @posix_only("Windows ends a program at once, asked or not")
+    def test_a_program_that_does_not_end_when_asked_is_killed(self) -> None:
+        with mock.patch.object(ai_program, "SECONDS_TO_END", 0.2):
+            deaf, _ = self.stopped(self.DEAF, subprocess.TimeoutExpired)
+        self.assertEqual(deaf.returncode, -signal.SIGKILL)
+
+
 class Budget(unittest.TestCase):
     """API spend is added up, and calls stop at monthly_budget or when Anthropic says the credit is gone."""
 
@@ -463,7 +521,7 @@ STOPS: dict[tuple[str, str], tuple[str, ...]] = {
         "You've hit your Sonnet limit · resets 3:45pm",
         "You've hit your limit",
     ),
-    ("LimitError", "Someone has to raise that limit or add credits, unless the message says when it resets"): (
+    ("LimitError", "Some of these limits reset by themselves"): (
         "You've hit your individual usage limit",
         "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage",
         "You've hit your monthly spend limit · your session limit resets 3:45pm",
@@ -482,11 +540,35 @@ STOPS: dict[tuple[str, str], tuple[str, ...]] = {
     ("LimitError", "Claude, or a gateway on the way to it, takes no more requests for now"): (
         "API Error: Request rejected (429) · this may be a temporary capacity issue.",
         "API Error: Request rejected (429) · Too Many Requests",
+        "API Error: 429 words nobody has seen before",
         "spend limit unavailable",
+        "upstream rate limit exceeded",
     ),
     ("UnavailableError", "name another model in config.toml"): (
         "API Error: Usage credits required for 1M context · run /usage-credits to turn them on, or /model to switch",
         "Claude stopped here because Fable 5.1 now requires usage credits.",
+    ),
+    ("UnavailableError", "is too old for the model it was asked for"): (
+        "API Error: 400 Claude Code 2.1.219 does not support this model; version 2.1.255 or newer is required. Run ...",
+    ),
+    ("UnavailableError", "Correct review_model in config.toml, or remove that line to use the default"): (
+        "There's an issue with the selected model (sonet). It may not exist or you may not have access to it.",
+        "Model \"Sonet\" is not a recognized model id. Did you mean 'claude-sonnet-5'?",
+        "Model 'opus' is restricted by your organization's settings. Using claude-sonnet-5-6 instead.",
+        "The model sonet is not available on your bedrock deployment.",
+    ),
+    ("UnavailableError", "Check that it is online"): (
+        "Unable to connect to API. Check your internet connection",
+        "Unable to connect to API (ECONNREFUSED)",
+        "Connection refused — a firewall or proxy may be blocking it (ConnectionRefused)",
+        "Can't reach the API server — check your internet or DNS (ENOTFOUND)",
+        "No internet route — check your connection or VPN (EHOSTUNREACH)",
+        "Couldn't connect through your proxy (ERR_PROXY_TUNNEL) — the proxy refused the tunnel: check its credentials",
+        "proxy refused the connection",
+        "API Error: Connection error.",
+        "SSL certificate verification failed",
+        "unable to get local issuer certificate",
+        "API Error: Request blocked before it reached Anthropic's API (HTTP 403)",
     ),
     ("UnavailableError", "over in a minute"): (
         "Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh.",
@@ -510,7 +592,8 @@ STOPS: dict[tuple[str, str], tuple[str, ...]] = {
         "Invalid API key · Fix external API key",
         "Invalid auth token · Fix external auth token",
     ),
-    ("SignInError", "Do what those words say, where rolecrawl runs"): (
+    ("SignInError", "the person who looks after that can help"): (
+        "API Error: 401 words nobody has seen before",
         'AWS credentials expired or invalid · run /login and select "Claude Platform on AWS" · API Error: 401 ...',
         "AWS authentication failed · run `aws sso login --profile myprofile` in another terminal · API Error: 403 ...",
         "Google Cloud credentials expired or invalid · refresh your Google Cloud credentials and retry · API Error: 401 ...",
@@ -550,15 +633,50 @@ STOPS: dict[tuple[str, str], tuple[str, ...]] = {
         "Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted",
     ),
 }
-# What it says when only this call failed, so that the next one is worth making.
-ORDINARY = (
-    "The model returned no verdict",
-    "API Error: 500 Internal server error",
-    "API Error: Repeated 529 Overloaded errors",
-    "API Error: Output blocked by content filtering policy",
-    "Prompt is too long",
-    "Context limit reached · /compact or /clear to continue",
-)
+# What it says when only this question failed, so that the next one is worth asking: by the fault it is.
+ORDINARY: dict[ai.Fault, tuple[str, ...]] = {
+    ai.Fault.REFUSED: (
+        "API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy",
+        "API Error: Output blocked by content filtering policy",
+        "Sonnet 5.6's safeguards flagged this message. Send feedback with /feedback",
+        "Opus can\u2019t help with this. Start a new session to continue",
+    ),
+    ai.Fault.CUT_SHORT: (
+        "Prompt is too long",
+        "Input is too long for requested model",
+        "Request too large",
+        "Context limit reached · /compact or /clear to continue",
+        "Claude's response exceeded the 32000 output token maximum. To configure this behavior, ...",
+    ),
+    ai.Fault.SLOW: (
+        "Request timed out",
+        "Request timed out. Check your internet connection and proxy settings",
+        "API Error: Stream idle timeout - no chunks received",
+    ),
+    ai.Fault.OVERLOADED: (
+        "API Error: 500 Internal server error",
+        "API Error: 502 Bad Gateway",
+        "API Error: Repeated 529 Overloaded errors",
+        "Opus is experiencing high load, please use /model to switch to Sonnet",
+        "API Error: Server error mid-response. The response above may be incomplete.",
+    ),
+    ai.Fault.DROPPED: (
+        "API Error: Connection lost mid-response. The response above may be incomplete.",
+        "API Error: Your computer went to sleep mid-response. The response above may be incomplete.",
+        "API Error: Response stalled mid-stream",
+        "The response stalled before a response was produced",
+        "Connection closed while thinking",
+        "Connection lost while your computer was asleep",
+        "Connection dropped (ECONNRESET)",
+        "Socket is closed",
+        "Part of the response never arrived",
+    ),
+    ai.Fault.UNREADABLE: (
+        "API returned an empty or malformed response (HTTP 200) — check for a proxy or gateway intercepting the request.",
+        "API Error: No response from API",
+    ),
+    ai.Fault.BROKEN: ("Something nobody has seen before",),
+}
 
 
 class CannotBeReached(unittest.TestCase):
@@ -573,7 +691,7 @@ class CannotBeReached(unittest.TestCase):
         out = SimpleNamespace(stdout=stdout, stderr=stderr)
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out),
+            mock.patch("rolecrawl.ai_program.finished", return_value=out),
         ):
             return llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
 
@@ -593,11 +711,13 @@ class CannotBeReached(unittest.TestCase):
     def test_an_ordinary_error_is_not_mistaken_for_one(self) -> None:
         from rolecrawl import llm
 
-        for said in ORDINARY:
-            with self.subTest(said):
-                with self.assertRaises(llm.ClaudeError) as stop:
-                    self.claude_code(json.dumps({"is_error": True, "result": said}))
-                self.assertNotIsInstance(stop.exception, llm.UnavailableError)
+        for fault, texts in ORDINARY.items():
+            for said in texts:
+                with self.subTest(said):
+                    with self.assertRaises(llm.ClaudeError) as stop:
+                        self.claude_code(json.dumps({"is_error": True, "result": said}))
+                    self.assertIs(type(stop.exception), llm.ClaudeError)
+                    self.assertIs(stop.exception.fault, fault)
 
     def test_each_text_claude_code_documents_stops_the_run_with_its_own_reason(self) -> None:
         for (kind, words), texts in STOPS.items():
@@ -621,10 +741,12 @@ class CannotBeReached(unittest.TestCase):
             with self.subTest(status):
                 with self.assertRaises(kind) as told:
                     self.claude_code(json.dumps(answer))
-                self.assertIn("(Words not seen yet)", str(told.exception))  # a proxy or a cloud may have said them
-        with self.assertRaises(llm.ClaudeError) as stop:
-            self.claude_code(json.dumps({"is_error": True, "api_error_status": 500, "result": "Internal server error"}))
-        self.assertNotIsInstance(stop.exception, llm.UnavailableError)
+                self.assertNotIn("Words not seen yet", str(told.exception))
+                self.assertEqual(told.exception.said, "Words not seen yet")
+        for status in (500, 502, 503, 529):
+            with self.subTest(status), self.assertRaises(llm.ClaudeError) as stop:
+                self.claude_code(json.dumps({"is_error": True, "api_error_status": status, "result": "New words"}))
+            self.assertIs(stop.exception.fault, ai.Fault.OVERLOADED)
 
     def test_a_sign_in_another_claude_code_renews_is_tried_once_more_in_the_same_call(self) -> None:
         from types import SimpleNamespace
@@ -637,7 +759,7 @@ class CannotBeReached(unittest.TestCase):
             with (
                 self.subTest(counted=counted),
                 mock.patch.object(llm, "backend", return_value="claude-code"),
-                mock.patch("rolecrawl.ai_program.subprocess.run", side_effect=answers) as run,
+                mock.patch("rolecrawl.ai_program.finished", side_effect=answers) as run,
                 mock.patch("rolecrawl.ai_claude_code.time.sleep") as wait,
             ):
                 if counted:
@@ -660,11 +782,12 @@ class CannotBeReached(unittest.TestCase):
         late = subprocess.TimeoutExpired(["claude", "-p", "--system-prompt", "SECRET RULES"], 600)
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", side_effect=late),
+            mock.patch("rolecrawl.ai_program.finished", side_effect=late),
             self.assertRaises(llm.ClaudeError) as stop,
         ):
             llm.verdict("SECRET RULES", "advert", {"type": "object"}, model="sonnet", timeout=600)
-        self.assertEqual(str(stop.exception), "Claude took longer than 10 minutes to answer.")
+        self.assertEqual(str(stop.exception), "Claude took too long to answer, so the call was stopped.")
+        self.assertEqual((stop.exception.fault, stop.exception.said), (ai.Fault.SLOW, ""))
 
     def test_a_call_to_claude_code_is_given_the_time_limit_asked_for(self) -> None:
         from types import SimpleNamespace
@@ -675,7 +798,7 @@ class CannotBeReached(unittest.TestCase):
         done = SimpleNamespace(stdout=json.dumps({"structured_output": {"a": {}}}), stderr="")
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=done) as run,
+            mock.patch("rolecrawl.ai_program.finished", return_value=done) as run,
         ):
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet", timeout=123)
         self.assertEqual(run.call_args.kwargs["timeout"], 123)
@@ -687,11 +810,332 @@ class CannotBeReached(unittest.TestCase):
 
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", side_effect=FileNotFoundError("claude")),
+            mock.patch("rolecrawl.ai_program.finished", side_effect=FileNotFoundError("claude")),
             self.assertRaises(llm.SignInError) as stop,
         ):
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
         self.assertIn("is missing where rolecrawl runs", str(stop.exception))
+
+
+class EveryAnswerIsChecked(unittest.TestCase):
+    """Each answer in a form is held to it, whatever the AI, and one that does not fit is asked for once more."""
+
+    FORM: ClassVar[dict[str, Any]] = {
+        "type": "object",
+        "properties": {
+            "greeting": {"type": "string"},
+            "fit": {"type": "string", "enum": ["High", "Not stated"]},
+            "sure": {"type": "boolean"},
+            "parts": {
+                "type": "array",
+                "items": {"type": "object", "properties": {"want": {"type": "string"}}, "required": ["want"]},
+            },
+        },
+        "required": ["greeting", "fit", "sure", "parts"],
+    }
+    GOOD: ClassVar[dict[str, Any]] = {"greeting": "Dear Sam", "fit": "High", "sure": True, "parts": [{"want": "Go"}]}
+    LACKING: ClassVar[dict[str, Any]] = {k: v for k, v in GOOD.items() if k != "greeting"}
+    # An answer, and what rolecrawl says is wrong with it. Nothing of the answer itself is in that.
+    WRONG: ClassVar[tuple[tuple[Any, str], ...]] = (
+        (LACKING, "it has no greeting"),
+        ({"fit": "High", "sure": True, "parts": []}, "it has no greeting"),
+        ({"greeting": "SECRET"}, "it has no fit, sure, parts"),
+        (GOOD | {"greeting": None}, "greeting is not text"),
+        (GOOD | {"sure": "SECRET"}, "sure is not true or false"),
+        (GOOD | {"fit": "SECRET"}, "fit is none of its choices"),
+        (GOOD | {"parts": "SECRET"}, "parts is not a list"),
+        (GOOD | {"parts": [{"want": "Go"}, "SECRET"]}, "number 2 of parts is not an object"),
+        (GOOD | {"parts": [{"want": "Go"}, {}]}, "number 2 of parts has no want"),
+        (["SECRET"], "it is not an object"),
+        ("SECRET", "it is not JSON"),
+        ("", "it is empty"),
+    )
+
+    def asked(self, *answers: Any) -> tuple[Any, list[str]]:
+        """What a verdict gives when Claude Code answers so, and each prompt it was sent."""
+        own_state_folder(self)
+        said = [a if isinstance(a, str) else json.dumps(a) for a in answers]
+        done = [SimpleNamespace(stdout=json.dumps({"result": text}), stderr="") for text in said]
+        found: Any
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.ai_program.finished", side_effect=done) as run,
+        ):
+            try:
+                found = llm.verdict("rules", "the advert", self.FORM, model="sonnet")
+            except llm.ClaudeError as e:
+                found = e
+        return found, [call.kwargs["input"] for call in run.call_args_list]
+
+    def test_one_that_fits_is_asked_for_once(self) -> None:
+        found, prompts = self.asked(self.GOOD)
+        self.assertEqual((found, prompts), (self.GOOD, ["the advert"]))
+
+    def test_one_that_does_not_fit_is_asked_for_once_more_and_told_what_was_wrong(self) -> None:
+        for wrong, why in self.WRONG:
+            with self.subTest(why):
+                found, (first, second) = self.asked(wrong, self.GOOD)
+                self.assertEqual(found, self.GOOD)
+                self.assertEqual(first, "the advert")
+                self.assertTrue(second.startswith("the advert\n\n"))
+                self.assertIn(why, second)
+                self.assertNotIn("SECRET", second)
+                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 2)
+
+    def test_the_second_try_needs_room_in_the_day_and_without_it_you_hear_of_the_limit(self) -> None:
+        for backend in ("claude-code", "api"):
+            with self.subTest(backend), mock.patch.object(llm, "calls_limit", return_value=1):
+                own_state_folder(self)
+                lacking = SimpleNamespace(
+                    stop_reason="end_turn",
+                    content=[SimpleNamespace(type="text", text="{}")],
+                    container=None,
+                    usage=None,
+                )
+                with (
+                    mock.patch.object(llm, "backend", return_value=backend),
+                    mock.patch.object(ai_anthropic, "send", return_value=lacking) as sent,
+                    mock.patch(
+                        "rolecrawl.ai_program.finished",
+                        return_value=SimpleNamespace(stdout='{"result": "{}"}', stderr=""),
+                    ) as started,
+                    self.assertRaises(llm.CallLimitError),
+                ):
+                    llm.verdict("rules", "the advert", self.FORM, model="sonnet")
+                self.assertEqual(sent.call_count + started.call_count, 1)
+                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 1)
+
+    def test_only_an_answer_that_is_there_is_asked_for_again(self) -> None:
+        for stdout, stderr, code, fault in (
+            ("Not JSON", "", 0, ai.Fault.UNREADABLE),
+            ("", "", -2, ai.Fault.DROPPED),
+            ("", "Interrupted", 130, ai.Fault.DROPPED),
+            ("", "node: No such file or directory", 127, ai.Fault.BROKEN),
+            ("", "", 1, ai.Fault.BROKEN),
+            ("", "Not logged in. Please run /login", 1, ai.Fault.SIGNED_OUT),
+        ):
+            with self.subTest(stdout=stdout, stderr=stderr, code=code), self.assertRaises(ai.Failed) as stop:
+                ai_claude_code.read_answer(subprocess.CompletedProcess(["claude"], code, stdout, stderr))
+            self.assertIs(stop.exception.fault, fault)
+            if fault is ai.Fault.BROKEN:
+                self.assertTrue(stop.exception.said)  # ai-error.log always has something to show
+
+    def test_one_that_does_not_fit_twice_fails_with_what_is_wrong(self) -> None:
+        for wrong, why in self.WRONG:
+            with self.subTest(why):
+                found, prompts = self.asked(wrong, wrong, self.GOOD)
+                self.assertEqual(len(prompts), 2)
+                self.assertIs(type(found), llm.ClaudeError)
+                self.assertIs(found.fault, ai.Fault.UNREADABLE)
+                self.assertEqual(str(found), f"Claude's answer did not have the form rolecrawl asked for: {why}.")
+
+    def test_a_choice_in_other_letters_is_taken_as_the_form_spells_it(self) -> None:
+        found, prompts = self.asked(self.GOOD | {"fit": " not STATED\n"})
+        self.assertEqual((found, len(prompts)), (self.GOOD | {"fit": "Not stated"}, 1))
+
+    def test_another_failure_is_not_tried_again_here(self) -> None:
+        own_state_folder(self)
+        late = subprocess.TimeoutExpired(["claude"], 240)
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.ai_program.finished", side_effect=late) as run,
+            self.assertRaises(llm.ClaudeError),
+        ):
+            llm.verdict("rules", "the advert", self.FORM, model="sonnet")
+        self.assertEqual(run.call_count, 1)
+
+    def test_an_answer_the_api_says_does_not_match_is_asked_for_once_more_and_both_are_paid_for(self) -> None:
+        own_state_folder(self)
+
+        def answer(stop_reason: str, *texts: str) -> Any:
+            used = SimpleNamespace(input_tokens=1_000_000, output_tokens=0)
+            blocks = [SimpleNamespace(type="text", text=text) for text in texts]
+            return SimpleNamespace(stop_reason=stop_reason, content=blocks, usage=used)
+
+        fake = mock.MagicMock()
+        # The last text that holds anything is the answer: one can come before it, and an empty one after
+        good = answer("end_turn", "Here it is.", json.dumps(self.GOOD), "")
+        fake.beta.messages.create.side_effect = [answer("schema_enforcement_failed", '{"gree'), good]
+        with (
+            mock.patch.object(llm, "backend", return_value="api"),
+            mock.patch.object(ai_anthropic, "client", return_value=fake),
+        ):
+            self.assertEqual(llm.verdict("rules", "the advert", self.FORM, model="sonnet"), self.GOOD)
+        month = common.load_state("usage.json", {})[llm.month()]
+        self.assertEqual((month["calls"], month["calls_by_day"][llm.today().isoformat()]), (2, 2))
+
+    def test_research_in_a_form_is_checked_too(self) -> None:
+        own_state_folder(self)
+        done = [
+            SimpleNamespace(stdout=json.dumps({"structured_output": a}), stderr="") for a in (self.LACKING, self.GOOD)
+        ]
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.ai_program.finished", side_effect=done),
+        ):
+            self.assertEqual(llm.research("rules", "Acme", self.FORM, model="sonnet"), self.GOOD)
+
+    def test_a_piece_of_writing_that_came_back_empty_is_an_error(self) -> None:
+        own_state_folder(self)
+        done = SimpleNamespace(stdout=json.dumps({"result": " \n"}), stderr="")
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.ai_program.finished", return_value=done),
+            self.assertRaises(llm.ClaudeError) as stop,
+        ):
+            llm.writing("rules", "prompt", model="sonnet")
+        self.assertIs(stop.exception.fault, ai.Fault.UNREADABLE)
+
+    def test_every_form_uses_only_what_every_ai_takes_and_asks_for_every_field(self) -> None:
+        """What an AI's own check of a form accepts differs, and this much they all do."""
+        forms = [
+            value
+            for module in (review, research, draft)
+            for value in vars(module).values()
+            if isinstance(value, dict) and value.get("type") == "object"
+        ]
+        self.assertEqual(len(forms), 5)
+
+        def walk(form: dict[str, Any]) -> None:
+            self.assertLessEqual(set(form), {"type", "properties", "required", "items", "enum", "description"})
+            self.assertIn(form["type"], llm.KINDS)
+            self.assertEqual(sorted(form.get("required", ())), sorted(form.get("properties", {})))
+            for part in [*form.get("properties", {}).values(), *([form["items"]] if "items" in form else [])]:
+                walk(part)
+
+        for form in (*forms, review.schema(places.country(CFG))):
+            walk(form)
+
+
+class WhatTheAISaid(unittest.TestCase):
+    """What an AI says when it fails can quote anything, so rolecrawl tells you why in words of its own."""
+
+    SAID = "usage limit for sk-ant-SECRET, /home/alex/evidence.md, You are reviewing adverts for Alex"
+
+    def test_no_message_repeats_it_and_one_file_and_the_error_keep_it(self) -> None:
+        kept = own_state_folder(self) / "logs" / "ai-error.log"
+        with mock.patch.object(common, "LOGS", kept.parent):
+            for fault in ai.Fault:
+                own = fault in (ai.Fault.MISSING, ai.Fault.BLOCKED)  # those two hold rolecrawl's own words beside it
+                for provider in ai.PROVIDERS.values():
+                    with self.subTest(fault=fault, provider=provider.name):
+                        failed = ai.Failed(fault, "Do this.", said=self.SAID) if own else ai.Failed(fault, self.SAID)
+                        e = llm.explained(provider, failed, QUESTION)
+                        for part in ("SECRET", "/home/alex", "Alex"):
+                            self.assertNotIn(part, str(e))
+                        self.assertNotRegex(str(e), r"[{}]|\.\.|\s\s")
+                        self.assertEqual((e.fault, e.said), (fault, self.SAID))
+                        self.assertIn(self.SAID, kept.read_text(encoding="utf-8"))
+                        self.assertEqual(isinstance(e, llm.UnavailableError), fault not in ai.ONE_QUESTION)
+
+    def test_an_error_rolecrawl_does_not_know_says_where_its_words_are(self) -> None:
+        own_state_folder(self)
+        e = llm.explained(CLAUDE_CODE, ai.Failed(ai.Fault.BROKEN, "New words"), QUESTION)
+        self.assertRegex(
+            str(e), r"^Claude reported an error that rolecrawl does not know\. What it said is in .*ai-error\.log\.$"
+        )
+
+    def test_a_folder_that_cannot_be_written_to_changes_nothing_else(self) -> None:
+        with mock.patch.object(files, "write_text", side_effect=PermissionError("no")):
+            e = llm.explained(CLAUDE_CODE, ai.Failed(ai.Fault.LIMIT, "You've hit your limit"), QUESTION)
+        self.assertIsInstance(e, llm.LimitError)
+
+    def test_a_limit_keeps_the_time_it_resets_and_nothing_else(self) -> None:
+        for said, when in (
+            ("You've hit your session limit · resets 3:45pm", " (resets 3:45pm)"),
+            ("You've hit your weekly limit · resets Mon 12:00am", " (resets Mon 12:00am)"),
+            ("You've hit your weekly limit · resets Dec 27, 3pm (Europe/London)", " (resets Dec 27, 3pm)"),
+            ("You've hit your limit · resets at 9am /home/alex", " (resets at 9am)"),
+            ("Claude usage limit reached. Resets /home/alex", ""),
+            ("You've hit your limit", ""),
+        ):
+            with self.subTest(said):
+                e = llm.explained(CLAUDE_CODE, ai.Failed(ai.Fault.LIMIT, said), QUESTION)
+                self.assertEqual(
+                    str(e), f"Claude's usage limit is reached for now{when}. Calls will work again when it resets."
+                )
+
+    def test_an_unknown_model_names_the_setting_that_holds_it(self) -> None:
+        for settings, name in (
+            ({"review_model": "sonet"}, "review_model"),
+            ({"review_model": "sonnet", "draft_model": "sonet"}, "draft_model"),
+            ({"review_model": "sonnet", "research_model": "sonet", "draft_model": "opus"}, "research_model"),
+            ({"review_model": "sonet", "research_model": "sonet"}, "review_model and research_model"),
+        ):
+            with self.subTest(name), mock.patch.object(llm, "config", return_value=settings):
+                e = llm.explained(CLAUDE_CODE, ai.Failed(ai.Fault.NO_MODEL), replace(QUESTION, model="sonet"))
+                line = "that line" if " and " not in name else "those lines"
+                self.assertEqual(
+                    str(e),
+                    f'Claude has no model called "sonet", or your account cannot use it. Correct {name} in '
+                    f"config.toml, or remove {line} to use the default.",
+                )
+
+    def test_a_batch_stops_at_a_model_the_ai_does_not_have_and_none_of_it_is_counted(self) -> None:
+        evidence = own_state_folder(self) / "Evidence.md"
+        evidence.write_text("Builds websites.", encoding="utf-8")
+        unknown = "There's an issue with the selected model (sonet). It may not exist or you may not have access to it."
+        done = SimpleNamespace(stdout=json.dumps({"is_error": True, "result": unknown}), stderr="")
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.ai_program.finished", return_value=done) as run,
+            self.assertRaises(llm.UnavailableError),
+        ):
+            review.review([listing() for _ in range(12)], CFG | {"review_model": "sonet", "evidence_file": evidence})
+        self.assertLessEqual(run.call_count, 3)  # those that were under way when the first was refused
+        self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 0)
+
+
+class TheApisOwnFailures(unittest.TestCase):
+    """Each failure of the API's package is one of the faults, read from its status and its words."""
+
+    def test_each_is_told_by_its_status_and_words(self) -> None:
+        def refused(status: int | None, words: str) -> Exception:
+            e = RuntimeError(words)
+            if status:
+                e.status_code = status  # type: ignore[attr-defined]  # as the package's own errors have it
+            return e
+
+        unknown = "Error code: 404 - {'type': 'error', 'error': {'type': 'not_found_error', 'message': 'model: sonet'}}"
+        for error, fault in (
+            (refused(404, unknown), ai.Fault.NO_MODEL),
+            (refused(None, "Connection error."), ai.Fault.UNREACHED),
+            (refused(None, "Request timed out."), ai.Fault.SLOW),
+            (refused(529, "Error code: 529 - {'error': {'type': 'overloaded_error'}}"), ai.Fault.OVERLOADED),
+            (refused(503, "Error code: 503"), ai.Fault.OVERLOADED),
+            (refused(400, "prompt is too long: 215000 tokens > 200000 maximum"), ai.Fault.CUT_SHORT),
+            (refused(413, "Error code: 413 - {'error': {'type': 'request_too_large'}}"), ai.Fault.CUT_SHORT),
+            (refused(401, "Error code: 401 - {'error': {'type': 'authentication_error'}}"), ai.Fault.SIGNED_OUT),
+            (refused(400, "Error code: 400 - new words"), ai.Fault.BROKEN),
+            (TypeError("create() got an unexpected keyword argument 'fallbacks'"), ai.Fault.BROKEN),
+        ):
+            client = mock.Mock()
+            client.beta.messages.create.side_effect = error
+            with (
+                self.subTest(str(error)),
+                mock.patch.object(ai_anthropic, "client", return_value=client),
+                self.assertRaises(ai.Failed) as stop,
+            ):
+                ai_anthropic.ask(ANTHROPIC, QUESTION)
+            self.assertIs(stop.exception.fault, fault)
+
+    def test_each_way_an_answer_ends_early_is_its_fault(self) -> None:
+        for stop_reason, fault in (
+            ("refusal", ai.Fault.REFUSED),
+            ("max_tokens", ai.Fault.CUT_SHORT),
+            ("model_context_window_exceeded", ai.Fault.CUT_SHORT),
+            ("schema_enforcement_failed", ai.Fault.UNREADABLE),
+        ):
+            answer = SimpleNamespace(stop_reason=stop_reason, stop_details=None, content=[], usage=None)
+            client = mock.Mock()
+            client.beta.messages.create.return_value = answer
+            with (
+                self.subTest(stop_reason),
+                mock.patch.object(ai_anthropic, "client", return_value=client),
+                self.assertRaises(ai.Failed) as stop,
+            ):
+                ai_anthropic.ask(ANTHROPIC, QUESTION)
+            self.assertIs(stop.exception.fault, fault)
 
 
 class SwitchedOff(unittest.TestCase):
@@ -711,7 +1155,7 @@ class SwitchedOff(unittest.TestCase):
                 mock.patch.dict(sys.modules, {"anthropic": anthropic}),
                 mock.patch.object(llm, "backend", return_value=backend),
                 mock.patch.object(ai_anthropic, "client", ai_anthropic.client.__wrapped__),
-                mock.patch("rolecrawl.ai_program.subprocess.run") as run,
+                mock.patch("rolecrawl.ai_program.finished") as run,
             ):
                 for call, more in ((llm.verdict, [{"type": "object"}]), (llm.writing, []), (llm.research, [])):
                     with self.assertRaisesRegex(llm.UnavailableError, "ROLECRAWL_NO_AI is set"):
@@ -751,7 +1195,7 @@ class WhetherClaudeAnswers(unittest.TestCase):
         own_state_folder(self)
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out) as run,
+            mock.patch("rolecrawl.ai_program.finished", return_value=out) as run,
         ):
             self.assertIsNone(llm.out_of_reach(CFG | {"draft_model": "", "research_model": ""}, self.ALL))
             self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 1)
@@ -779,7 +1223,7 @@ class BlockedSites(unittest.TestCase):
         out = SimpleNamespace(stdout=json.dumps({"result": "notes"}), stderr="")
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out) as run,
+            mock.patch("rolecrawl.ai_program.finished", return_value=out) as run,
         ):
             llm.research("rules", "research Acme", model="sonnet")
         cmd = run.call_args.args[0]
@@ -814,7 +1258,7 @@ class WritingWithNoTools(unittest.TestCase):
         out = SimpleNamespace(stdout=json.dumps({"result": "## What they want most\n\nA table."}), stderr="")
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out) as run,
+            mock.patch("rolecrawl.ai_program.finished", return_value=out) as run,
         ):
             md = llm.writing("rules", "evidence and findings", model="sonnet")
         self.assertEqual(md, "## What they want most\n\nA table.")
@@ -930,7 +1374,7 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
 
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", side_effect=run),
+            mock.patch("rolecrawl.ai_program.finished", side_effect=run),
             mock.patch.object(
                 ai_claude_code,
                 "CC_ENV",
@@ -1088,7 +1532,7 @@ class OnlyWhatRolecrawlSends(unittest.TestCase):
                 continue
             with (
                 self.subTest(row.name),
-                mock.patch("rolecrawl.ai_program.subprocess.run") as run,
+                mock.patch("rolecrawl.ai_program.finished") as run,
             ):
                 ai_program.run(row, [f"/bin/{row.program}"], "", env=env, timeout=1)
             given = run.call_args.kwargs["env"]
@@ -1193,7 +1637,9 @@ class KeyLeftUnused(unittest.TestCase):
         """The stop a signed-out answer gives on `backend`."""
         said = "Not logged in · Please run /login"
         fault = ai.fault_in(said, None, ai_anthropic.SIGNS)
-        return str(llm.explained(CLAUDE_CODE if backend == "claude-code" else ANTHROPIC, ai.Failed(fault, said)))
+        return str(
+            llm.explained(CLAUDE_CODE if backend == "claude-code" else ANTHROPIC, ai.Failed(fault, said), QUESTION)
+        )
 
     def signed_out_call(self) -> str:
         """The stop a call to Claude Code gives when it answers that nobody is signed in."""
@@ -1202,7 +1648,7 @@ class KeyLeftUnused(unittest.TestCase):
         said = json.dumps({"is_error": True, "result": "Not logged in · Please run /login"})
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=SimpleNamespace(stdout=said, stderr="")),
+            mock.patch("rolecrawl.ai_program.finished", return_value=SimpleNamespace(stdout=said, stderr="")),
             self.assertRaises(llm.SignInError) as stop,
         ):
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
@@ -1296,7 +1742,7 @@ class FindingClaudeCode(unittest.TestCase):
                 mock.patch.object(ai_program, "find", FIND),
                 mock.patch.dict(ai_program.ENV, {"PATH": str(node_bin)}),
                 mock.patch.object(llm, "backend", return_value="claude-code"),
-                mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out) as run,
+                mock.patch("rolecrawl.ai_program.finished", return_value=out) as run,
             ):
                 llm.writing("rules", "evidence", model="sonnet")
         self.assertEqual(run.call_args.args[0][:2], [str(claude), "-p"])
@@ -1373,7 +1819,7 @@ class FindingClaudeCode(unittest.TestCase):
             mock.patch.object(ai_program, "find", FIND),
             mock.patch("rolecrawl.files.shutil.which", return_value=None),
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run") as run,
+            mock.patch("rolecrawl.ai_program.finished") as run,
             mock.patch("rolecrawl.ai_program.tempfile.mkdtemp") as made,
             mock.patch.object(llm, "give_back") as given_back,
             mock.patch.object(llm, "count_call", return_value=True),
@@ -1386,16 +1832,11 @@ class FindingClaudeCode(unittest.TestCase):
         given_back.assert_called_once()
 
     def test_answers_are_read_as_utf8_with_any_bad_byte_replaced(self) -> None:
-        from types import SimpleNamespace
-
-        out = SimpleNamespace(stdout=json.dumps({"result": "Zoë – Café"}), stderr="")
-        with (
-            mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out) as run,
-        ):
-            self.assertEqual(llm.writing("rules", "evidence", model="sonnet"), "Zoë – Café")
-        self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
-        self.assertEqual(run.call_args.kwargs["errors"], "replace")
+        code = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read() + bytes([255])); sys.exit(3)"
+        done = ai_program.finished(
+            [sys.executable, "-c", code], input="£5 café", timeout=60, env=dict(os.environ), cwd=Path.cwd()
+        )
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (3, "£5 café\ufffd", ""))
 
 
 class NodeForHooks(unittest.TestCase):
@@ -1471,7 +1912,7 @@ class DailyCallLimit(unittest.TestCase):
             stdout=json.dumps(answer or {"structured_output": {"a": {}}, "result": "notes"}), stderr=""
         )
         backend = mock.patch.object(llm, "backend", return_value="claude-code")
-        run = mock.patch("rolecrawl.ai_program.subprocess.run", return_value=out)
+        run = mock.patch("rolecrawl.ai_program.finished", return_value=out)
         backend.start()
         self.addCleanup(backend.stop)
         started = run.start()
@@ -1593,6 +2034,7 @@ class DailyCallLimit(unittest.TestCase):
             "the table by another name": "from . import ai as table\ndef go():\n    table.ask(provider, question)\n",
             "the table by its full name": "import rolecrawl.ai\ndef go():\n    rolecrawl.ai.ask(provider, question)\n",
             "the runner, by its name alone": "from .ai_program import find, run\n",
+            "the start inside the runner": "def go():\n    ai_program.finished(command, input='', timeout=1)\n",
             "the sender, by its name alone": "from .ai_anthropic import send\n",
             "the client, by its name alone": "from .ai_anthropic import client\n",
             "an ask handed to a thread": "def go(pool):\n    pool.submit(ai.ask, provider, question)\n",
@@ -1626,7 +2068,7 @@ class DailyCallLimit(unittest.TestCase):
                 self.assertNotEqual(ways_to_an_ai(source, "ai_other.py"), [])
 
     def test_the_scan_finds_a_guard_taken_away(self) -> None:
-        counted = "            with counted_request():\n                answer = ai.ask(provider, question)\n"
+        counted = "            with counted_request():\n                answer = ai.ask(provider, asked)\n"
         off = "    if switched_off():\n        raise Failed(Fault.OFF)\n"
         for module, name, before, after in (
             ("llm.py", "the count taken away", counted, counted.replace("with counted_request()", "if True")),
@@ -1634,7 +2076,7 @@ class DailyCallLimit(unittest.TestCase):
                 "llm.py",
                 "a second request outside the count",
                 counted,
-                counted + "            ai.ask(provider, question)\n",
+                counted + "            ai.ask(provider, asked)\n",
             ),
             ("llm.py", "an ask handed on from inside the count", counted, counted.replace("ai.ask(", "go(ai.ask, ")),
             ("ai_program.py", "the switch taken away from programs", off, ""),
@@ -1736,7 +2178,7 @@ class DailyCallLimit(unittest.TestCase):
 
         with (
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", side_effect=subprocess.TimeoutExpired(["claude"], 60)),
+            mock.patch("rolecrawl.ai_program.finished", side_effect=subprocess.TimeoutExpired(["claude"], 60)),
             self.assertRaises(llm.ClaudeError),
         ):
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
@@ -1782,7 +2224,7 @@ class DailyCallLimit(unittest.TestCase):
         with self.subTest("no claude command"):
             with (
                 mock.patch.object(llm, "backend", return_value="claude-code"),
-                mock.patch("rolecrawl.ai_program.subprocess.run", side_effect=FileNotFoundError("claude")),
+                mock.patch("rolecrawl.ai_program.finished", side_effect=FileNotFoundError("claude")),
                 self.assertRaises(llm.SignInError),
             ):
                 llm.research("rules", "Acme", model="sonnet")
@@ -1794,8 +2236,8 @@ class DailyCallLimit(unittest.TestCase):
             self.assertEqual(self.counted(), 1)
 
     def test_a_client_that_cannot_be_made_uses_up_no_call_and_says_why(self) -> None:
-        why = "Using SOCKS proxy, but the 'socksio' package is not installed."
-        package = SimpleNamespace(Anthropic=mock.Mock(side_effect=ImportError(why)))
+        said = "Unknown scheme for proxy URL URL('sock://alex:SECRET@proxy.example')"
+        package = SimpleNamespace(Anthropic=mock.Mock(side_effect=ValueError(said)))
         with (
             mock.patch.object(llm, "backend", return_value="api"),
             mock.patch.dict(sys.modules, {"anthropic": package}),
@@ -1805,7 +2247,8 @@ class DailyCallLimit(unittest.TestCase):
             for _ in range(3):
                 with self.assertRaises(llm.ClaudeError) as failed:
                     llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
-                self.assertEqual(str(failed.exception), why)
+                self.assertIn("correct that address, or unset it. What it said is in ", str(failed.exception))
+                self.assertNotIn("SECRET", str(failed.exception))
         self.assertEqual(self.counted(), 0)
 
     def test_an_outage_tried_all_day_leaves_the_day_count_as_it_was(self) -> None:
@@ -1959,9 +2402,8 @@ class DailyCallLimit(unittest.TestCase):
         with self.assertRaises(llm.ClaudeError) as stop:
             llm.research("rules", "Acme", model="sonnet")
         self.assertNotIsInstance(stop.exception, llm.UnavailableError)
-        self.assertEqual(
-            str(stop.exception), "Claude used all 50 of its turns before it finished, so this call stopped."
-        )
+        self.assertIs(stop.exception.fault, ai.Fault.CUT_SHORT)
+        self.assertEqual(stop.exception.said, "Claude Code used all 50 of its turns")
 
 
 class SavedAnswers(unittest.TestCase):
@@ -2020,12 +2462,12 @@ AI_ALLOWED = {
     ("ai_program.py", "find", "program"),  # only looks for the program
     ("ai_program.py", "missing", "program"),  # says what to install
     ("ai_program.py", "run", "program"),  # names its folder
-    ("llm.py", "explained", "program"),  # words the message
     ("ai_claude_code.py", "ask", "find"),
     ("init.py", "check_tools", "find"),  # only looks for it, never runs it
     ("draft.py", "stop_if_unreachable", "find"),  # so does this, before a card moves
     ("draft.py", "stop_if_unreachable", "sdk"),  # only checks that a client can be made, and sends nothing
-    ("ai_program.py", "run", "start"),  # the one place that starts an AI's program
+    ("ai_program.py", "run", "start"),  # the one place that starts an AI's program, by way of `finished`
+    ("ai_program.py", "finished", "start"),
     ("ai_claude_code.py", "run", "sender"),  # inside ask, for its one more try
     ("ai_anthropic.py", "ask", "sender"),
     ("ai_anthropic.py", "client", "sdk"),  # makes the one client, which only send uses
@@ -2038,7 +2480,19 @@ AI_ALLOWED = {
 SENDERS = {"ai_program.py": "run", "ai_anthropic.py": "send"}
 # What the AI layer may import, so that it can start and send nothing in any other way: a module, or one name in it.
 AI_IMPORTS = {
-    *("__future__", "collections.abc", "copy", "dataclasses", "enum", "functools", "json", "os", "pathlib", "re"),
+    *(
+        "__future__",
+        "collections.abc",
+        "contextlib",
+        "copy",
+        "dataclasses",
+        "enum",
+        "functools",
+        "json",
+        "os",
+        "pathlib",
+        "re",
+    ),
     *("shutil", "sys", "tempfile", "time", "typing"),
     *("ai", "ai_anthropic", "ai_program", "common.NEVER_READ", "common.NEVER_READ_NAMES", "files"),
 }
@@ -2053,6 +2507,7 @@ ADAPTERS = "|".join(sorted(path.stem for path in files.SHIPPED.glob("ai_*.py")))
 REACH = (
     ("ask", re.compile(r"(ai|ai_\w+)\.(ask\b|\*)")),
     ("find", re.compile(r"ai_program\.find\b")),
+    ("start", re.compile(r"ai_program\.finished\b")),  # it does not look at ROLECRAWL_NO_AI, so only run may use it
     ("sender", re.compile("|".join(rf"{file[:-3]}\.{send}\b" for file, send in SENDERS.items()))),
     ("sdk", re.compile(r"anthropic\b|ai_anthropic\.client\b")),
 )

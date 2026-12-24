@@ -551,7 +551,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 
 | File | What it is |
 |---|---|
-| `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](operations.md#review-a-role-again) |
+| `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](operations.md#review-a-role-again). An address after `declined: ` is an advert that the AI has declined ([When a review fails](how-it-works.md#when-a-review-fails)) |
 | `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
 | `source_health.json` | Whether each job board and feed answered, and how many adverts it gave |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |
@@ -575,6 +575,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `logs/discover.log` | What each discovery sweep did. When a run starts the sweep, everything it prints goes here, results and messages alike, whether or not the run has `-q` |
 | `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so, and whether it starts the runs (`runs=yes` or `runs=no`). When it could read every card, `looked=` says when that was, for the next watcher. [When the heartbeat is old](#when-the-heartbeat-is-old) says what reads it |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
+| `logs/ai-error.log` | What the AI said the last time a call failed, with the time and the AI's name. No message, note or alert repeats it, as it can quote what the AI was sent |
 
 Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
 

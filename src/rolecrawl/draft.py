@@ -534,9 +534,14 @@ def coverage(
     gaps = gaps or {}
     if "`beyond`" not in files.prompt("draft-check"):
         work = None  # your own copy of the prompt, from before it asked about limits: it is not made to guess
-    answers, found = read_coverage(cfg, wants, paragraphs, work)
-    if missing := [w for w, a in answers.items() if a is None]:
-        answers |= read_coverage(cfg, missing, paragraphs)[0]
+    try:
+        answers, found = read_coverage(cfg, wants, paragraphs, work)
+        if missing := [w for w, a in answers.items() if a is None]:
+            answers |= read_coverage(cfg, missing, paragraphs)[0]
+    except llm.UnavailableError:
+        raise
+    except llm.ClaudeError as e:  # the drafts are written and paid for by now, so they are kept
+        return [f"Coverage check: nothing compared the letter with what they want most. {e}"], []
     bad = []
     for want, answered in answers.items():
         if answered is None:
@@ -722,7 +727,7 @@ def stop_if_unreachable() -> None:
         else:
             ai_program.find(provider)
     except ai.Failed as e:
-        raise llm.explained(provider, e) from e
+        raise llm.explained(provider, e, ai.Ask(rules="", prompt="", model="")) from e
 
 
 def stop_if_it_cannot_start(cfg: Config, folder: Path, index: str) -> None:

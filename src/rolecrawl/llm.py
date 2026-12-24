@@ -12,14 +12,15 @@ Three kinds of call, the same whatever answers:
   Markdown or, given a schema, as a dict matching it.
 
 All three end in `_ask`, the one place that reaches an AI. What it needs is the same for every AI, so it is here: the
-budget, the day's count, the cost of each answer and the message for each fault.
+budget, the day's count, the cost of each answer and the message for each fault (`WORDS`). An answer in the form of a
+schema is checked here too, and asked for once more when it does not fit (`usable`).
 
 Every answer that is billed is priced (data/models.toml) and added to usage.json in your state folder, by month. Once
 a month's total reaches `monthly_budget`, or the AI says the credit has run out, calls stop with a BudgetError, which
 ends the run instead of failing one advert at a time.
 
 Each `verdict`, `writing` and `research` call counts as one call that day, however many requests it makes, in
-usage.json too. It is counted before it is made, and once the day's count reaches `max_calls_per_day`, calls stop
+usage.json too. Asking once more, when an answer did not fit, is a call of its own. Each is counted before it is made, and once the day's count reaches `max_calls_per_day`, calls stop
 with a CallLimitError until midnight (`count_call`).
 """
 
@@ -28,14 +29,16 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
-from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
-from . import ai, ai_anthropic, ai_claude_code, ai_program, files
+from . import ai, ai_anthropic, ai_claude_code, ai_program, common, files, ui
 from .common import Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
@@ -47,7 +50,15 @@ saved: Callable[[ai.Ask], str] | None = None
 
 
 class ClaudeError(RuntimeError):
-    """A call that came back without a usable answer."""
+    """A call that came back without a usable answer. Its text is rolecrawl's own, so a note, an alert or a log can hold it.
+
+    `fault` is what went wrong. `said` is what the AI said of it, which can quote what it was sent, a key or a path:
+    only the day's file in reviews/ and the file `keep` writes have it.
+    """
+
+    def __init__(self, words: str, fault: ai.Fault = ai.Fault.BROKEN, said: str = "") -> None:
+        super().__init__(words)
+        self.fault, self.said = fault, said
 
 
 class UnavailableError(ClaudeError):
@@ -59,7 +70,7 @@ class UnavailableError(ClaudeError):
 
 
 class BudgetError(UnavailableError):
-    """No more calls this month: the budget is spent, or Anthropic says the credit has run out."""
+    """No more calls this month: the budget is spent, or the AI says the credit has run out."""
 
 
 class CallLimitError(BudgetError):
@@ -73,69 +84,104 @@ class CallLimitError(BudgetError):
 
 
 class SignInError(UnavailableError):
-    """Claude can't be reached as you: not signed in, or the key or token was refused."""
+    """The AI can't be reached as you: not signed in, or the key or token was refused."""
 
 
 class LimitError(UnavailableError):
-    """A limit is reached for now: your plan's, one on spending, or one on how many requests Claude's servers take."""
+    """A limit is reached for now: your plan's, one on spending, or one on how many requests the AI's servers take."""
 
 
-def explained(provider: ai.Provider, failed: ai.Failed) -> ClaudeError:
-    """The error for a fault, with the message you read: what happened, and what to do about it."""
-    ai_, said = provider.label, failed.detail[:200]
-    unused = f" {ai_claude_code.KEY_UNUSED}" if provider.program and ai_claude_code.key_unused() else ""
-    error, words = {
-        ai.Fault.OFF: (UnavailableError, "No AI is asked while ROLECRAWL_NO_AI is set. Unset it, then try again."),
-        ai.Fault.MISSING: (SignInError if provider.program else ClaudeError, failed.detail),
-        ai.Fault.BLOCKED: (UnavailableError, failed.detail),
-        ai.Fault.SIGNED_OUT: (SignInError, f"{ai_} is signed out. To fix it, {provider.sign_in}.{unused}"),
-        ai.Fault.WAY_IN: (
-            SignInError,
-            (
-                f"{ai_} could not be used with the sign-in or key that is set up ({said}). Do what those words say, where "
-                "rolecrawl runs. If a cloud provider, a gateway or your organisation is in between, the person who looks "
-                f"after that can help.{unused}"
-            ),
-        ),
-        ai.Fault.NOT_ALLOWED: (SignInError, f"{ai_} does not accept your account for now ({said}). {provider.look}"),
-        ai.Fault.NO_CREDIT: (
-            BudgetError,
-            f"Anthropic stopped the request because the account is out of credit ({said}).",
-        ),
-        ai.Fault.SPENT: (
-            LimitError,
-            (
-                f"{ai_} stopped at a limit on spending ({said}). Someone has to raise that limit or add credits, "
-                "unless the message says when it resets."
-            ),
-        ),
-        ai.Fault.LIMIT: (
-            LimitError,
-            f"{ai_}'s usage limit is reached for now ({said}). Calls will work again when it resets.",
-        ),
-        ai.Fault.BUSY: (
-            LimitError,
-            (
-                f"{ai_}'s servers are taking fewer requests for now. This is not your plan's limit. "
-                "Calls will work again when it passes."
-            ),
-        ),
-        ai.Fault.TOO_MANY: (
-            LimitError,
-            (
-                f"{ai_}, or a gateway on the way to it, takes no more requests for now ({said}). "
-                "Calls will work again when it does."
-            ),
-        ),
-        ai.Fault.NO_MODEL: (
-            UnavailableError,
-            (
-                f"Your Claude plan does not include this model without usage credits ({said}). Turn them on in Claude Code "
-                "with /usage-credits, or name another model in config.toml."
-            ),
-        ),
-    }.get(failed.fault, (ClaudeError, failed.detail))
-    return error(words)
+Fault = ai.Fault
+# The stop each fault is. Any other is an UnavailableError, or a ClaudeError when it is about one question alone.
+KINDS_OF_STOP: dict[ai.Fault, type[ClaudeError]] = {
+    Fault.MISSING: SignInError,
+    Fault.SIGNED_OUT: SignInError,
+    Fault.WAY_IN: SignInError,
+    Fault.NOT_ALLOWED: SignInError,
+    Fault.NO_CREDIT: BudgetError,
+    Fault.SPENT: LimitError,
+    Fault.LIMIT: LimitError,
+    Fault.BUSY: LimitError,
+    Fault.TOO_MANY: LimitError,
+}
+# What you read for each fault: what happened, and what to do about it. The AI's own words are never in it (`keep`).
+WORDS: dict[ai.Fault, str] = {
+    Fault.OFF: "No AI is asked while ROLECRAWL_NO_AI is set. Unset it, then try again.",
+    Fault.MISSING: "{detail}{kept}",
+    Fault.BLOCKED: "{detail}",
+    Fault.UNREACHED: "{ai} cannot be reached from this computer. Check that it is online, and that no firewall or proxy is "
+    "in the way.",
+    Fault.SIGNED_OUT: "{ai} is signed out. To fix it, {row.sign_in}.{unused}",
+    Fault.WAY_IN: "The sign-in or key that is set up for {ai} was refused. If a cloud provider, a gateway or your "
+    "organisation gives it, the person who looks after that can help. {row.look}{unused}",
+    Fault.NOT_ALLOWED: "{ai} does not accept your account for now. {row.look}",
+    Fault.NO_CREDIT: "{ai} stopped the request, as the account is out of credit. Add some at {row.money_page}.",
+    Fault.SPENT: "{ai} stopped at a limit on spending. Raise it at {row.money_page}, or ask the person who looks after your "
+    "organisation's plan. Some of these limits reset by themselves.",
+    Fault.LIMIT: "{ai}'s usage limit is reached for now{when}. Calls will work again when it resets.",
+    Fault.BUSY: "{ai}'s servers are taking fewer requests for now. This is not your plan's limit. Calls will work again "
+    "when it passes.",
+    Fault.TOO_MANY: "{ai}, or a gateway on the way to it, takes no more requests for now. Calls will work again when it "
+    "does.",
+    Fault.NO_MODEL: '{ai} has no model called "{model}", or your account cannot use it. Correct {settings} in config.toml, '
+    "or remove {lines} to use the default.",
+    Fault.REFUSED: "{ai} declined to answer this one.",
+    Fault.CUT_SHORT: "{ai} stopped before it finished, as this one took more than fits in one call.",
+    Fault.SLOW: "{ai} took too long to answer, so the call was stopped.",
+    Fault.OVERLOADED: "{ai}'s servers had a fault, or were too busy to answer.",
+    Fault.DROPPED: "The connection to {ai} was lost before its answer was whole.",
+    Fault.UNREADABLE: "{ai}'s answer did not have the form rolecrawl asked for: {wrong}.",
+    Fault.USED_TOOLS: "{ai} tried to use a tool where it may use none, so its answer was thrown away.",
+    Fault.NO_SEARCH: "{ai} did not search the web, or read a site that rolecrawl never reads, so its answer was thrown "
+    "away.",
+    Fault.BROKEN: "{ai} reported an error that rolecrawl does not know. What it said is in {file}.",
+}
+# When a limit resets, as an AI says it: "resets 3:45pm", "resets Mon 12:00am". Nothing else of its words is kept.
+RESETS = re.compile(r"\bresets(?:,? (?:at|on|[A-Z][a-z]{2}|\d{1,4}(?::\d\d)?(?:[ap]m)?)(?![\w/]))+")
+
+
+def wrong_with(failed: ai.Failed) -> str:
+    """What is wrong with an answer that cannot be used. An adapter that throws one away does not say."""
+    return failed.wrong if isinstance(failed, Misfit) else "it was empty, or not whole"
+
+
+def explained(provider: ai.Provider, failed: ai.Failed, question: ai.Ask) -> ClaudeError:
+    """The error for a fault, in rolecrawl's own words."""
+    said = failed.said
+    cfg = config() if failed.fault is Fault.NO_MODEL else {}
+    named = [key for key in ("review_model", "research_model", "draft_model") if cfg.get(key) == question.model]
+    when = RESETS.search(said)
+    file = ui.short(keep(provider, said))
+    words = WORDS[failed.fault].format(
+        ai=provider.label,
+        row=provider,
+        detail=failed.detail,
+        unused=f" {ai_claude_code.KEY_UNUSED}"
+        if provider.name == "claude-code" and ai_claude_code.key_unused()
+        else "",
+        when=f" ({when[0]})" if when else "",
+        model=question.model,
+        settings=" and ".join(named) or "review_model",
+        lines="those lines" if len(named) > 1 else "that line",
+        wrong=wrong_with(failed),
+        kept=f" What it said is in {file}." if said else "",
+        file=file,
+    )
+    ordinary = ClaudeError if failed.fault in ai.ONE_QUESTION else UnavailableError
+    return KINDS_OF_STOP.get(failed.fault, ordinary)(words, failed.fault, said)
+
+
+def keep(provider: ai.Provider, said: str) -> Path:
+    """Write what the AI said to a file of its own, over what it said the time before, and return the file.
+
+    It can quote anything, so nothing else repeats it. It is there for an error that rolecrawl does not know.
+    """
+    file = common.LOGS / "ai-error.log"
+    if said:
+        with suppress(OSError):  # the message that this is part of matters more
+            files.make_dir(common.LOGS)
+            files.write_text(file, f"{datetime.now():%Y-%m-%d %H:%M}, {provider.label} ({provider.name}):\n\n{said}\n")
+    return file
 
 
 def month() -> str:
@@ -319,6 +365,8 @@ def busy_call(limit: int, day: date, e: StateBusyError) -> None:
 def one_call() -> Iterator[None]:
     """One call to Claude, however many requests it makes inside: `verdict` and `research` are one each.
 
+    Only a second try, after an answer that did not fit, is a call more (`count_again`).
+
     It is counted by the first request inside it (`counted_request`), so a call refused before it
     reaches Claude, by the budget or a missing key, is never counted.
     """
@@ -330,6 +378,11 @@ def one_call() -> Iterator[None]:
         yield
     finally:
         _scope.depth -= 1
+
+
+def count_again() -> None:
+    """Make the next request a call of its own: it is counted, and refused when the day has no room for it."""
+    _scope.counted = False
 
 
 @contextmanager
@@ -371,6 +424,60 @@ def take_keys() -> None:
     ai_anthropic.forget_key()
 
 
+# --- The form of an answer ------------------------------------------------------
+#
+# What a schema here can say: "type", "properties", "required", "items", "enum" and "description", which every AI's own
+# check of an answer takes (a test pins it). Some AIs check nothing, so each answer is held to its schema here.
+KINDS: dict[str, tuple[type, str]] = {
+    "object": (dict, "an object"),
+    "array": (list, "a list"),
+    "string": (str, "text"),
+    "boolean": (bool, "true or false"),
+}
+ONCE_MORE = "An earlier answer to this could not be used: {}. Answer again, in full and in the form you were given."
+
+
+class Misfit(ai.Failed):
+    """An answer in another form than the one asked for. `wrong` says how, and quotes nothing of the answer."""
+
+    def __init__(self, wrong: str) -> None:
+        super().__init__(Fault.UNREADABLE)
+        self.wrong = wrong
+
+
+def fitted(value: Any, schema: Mapping[str, Any], name: str = "it") -> Any:
+    """`value` as the schema wants it, or Misfit. A choice in other letters is given the schema's spelling."""
+    kind, called = KINDS[schema["type"]]
+    if not isinstance(value, kind):
+        raise Misfit(f"{name} is not {called}")
+    if choices := schema.get("enum"):
+        same = [choice for choice in choices if choice.casefold() == str(value).strip().casefold()]
+        if not same:
+            raise Misfit(f"{name} is none of its choices")
+        return same[0]
+    if isinstance(value, list):
+        return [fitted(part, schema["items"], f"number {n} of {name}") for n, part in enumerate(value, 1)]
+    if not isinstance(value, dict):
+        return value
+    if missing := [key for key in schema.get("required", ()) if key not in value]:
+        raise Misfit(f"{name} has no {', '.join(missing)}")
+    parts = schema.get("properties", {})
+    return {key: fitted(part, parts[key], key) if key in parts else part for key, part in value.items()}
+
+
+def usable(text: str, schema: Mapping[str, Any] | None) -> Any:
+    """The answer that `text` holds: the text itself, or with a schema its JSON in that form. Misfit when it is neither."""
+    if not text.strip():
+        raise Misfit("it is empty")
+    if not schema:
+        return text
+    try:
+        found = json.loads(text)
+    except ValueError:
+        raise Misfit("it is not JSON") from None  # its own message can hold a part of the answer
+    return fitted(found, schema)
+
+
 def backend() -> str:
     b = str(config().get("claude_backend", "claude-code"))
     if b not in ("claude-code", "api"):
@@ -388,29 +495,36 @@ def within_budget() -> None:
         )
 
 
-def _ask(question: ai.Ask) -> str:
-    """The answer to one question, in one request or as many as the AI needs to finish it.
+def _ask(question: ai.Ask) -> Any:
+    """The answer to one question: Markdown, or a dict in the form of its schema.
 
+    It takes one request, or as many as the AI needs to finish. An answer in another form is asked for once more, told
+    what was wrong with it, which counts as another call. With no room left for it in the day, you hear of that limit.
     Each request is refused when the month's budget is spent, counted just before it is made, and its cost recorded
     when it answers, whether or not the answer can be used.
     """
     if saved:
-        return saved(question)
+        return usable(saved(question), question.schema)
     provider = ai.PROVIDERS["anthropic" if backend() == "api" else "claude-code"]
+    asked = question
     for _ in range(MOST_REQUESTS):
         if provider.billed:
             within_budget()
         try:
             with counted_request():
-                answer = ai.ask(provider, question)
+                answer = ai.ask(provider, asked)
+            record(answer.usage)
+            if answer.unfinished is None:
+                return usable(answer.text, question.schema)
         except ai.Failed as e:
             record(e.usage)
-            raise explained(provider, e) from e
-        record(answer.usage)
-        if answer.unfinished is None:
-            return answer.text
-        question = replace(question, so_far=answer.unfinished)
-    raise ClaudeError("research stopped before it finished")
+            if e.fault is not Fault.UNREADABLE or not question.schema or asked.prompt != question.prompt:
+                raise explained(provider, e, question) from None  # a log would show the AI's words with it
+            asked = replace(question, prompt=f"{question.prompt}\n\n{ONCE_MORE.format(wrong_with(e))}")
+            count_again()
+        else:
+            asked = replace(asked, so_far=answer.unfinished)
+    raise explained(provider, ai.Failed(Fault.CUT_SHORT), question)
 
 
 @one_call()
@@ -440,7 +554,7 @@ def verdict(
         max_tokens=max_tokens,
         timeout=timeout,
     )
-    found: dict[str, Any] = json.loads(_ask(question))
+    found: dict[str, Any] = _ask(question)
     return found
 
 
@@ -453,9 +567,10 @@ def writing(
     For a prompt that holds your own data beside text from outside, so nothing in that text
     can get the AI to send your data anywhere (decision 0010).
     """
-    return _ask(
+    text: str = _ask(
         ai.Ask(rules=rules, prompt=prompt, model=model, effort=effort or "", max_tokens=max_tokens, timeout=timeout)
     )
+    return text
 
 
 @one_call()
@@ -474,7 +589,7 @@ def research(
 
     `timeout` applies to the Claude Code backend; the SDK has its own.
     """
-    text = _ask(
+    found: dict[str, Any] | str = _ask(
         ai.Ask(
             rules=rules,
             prompt=prompt,
@@ -486,9 +601,6 @@ def research(
             timeout=timeout,
         )
     )
-    if not schema:
-        return text
-    found: dict[str, Any] = json.loads(text)
     return found
 
 

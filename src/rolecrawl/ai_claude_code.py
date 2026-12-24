@@ -94,16 +94,27 @@ CC_WEB = ["--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch", "WebFe
 # ends as an ordinary error, so that research fails and the rest carries on.
 MAX_TURNS = 50
 RENEW_WAIT = 5.0  # seconds before the one more try, once another Claude Code was renewing the sign-in
-# What on this computer stops it from renewing its sign-in: a part of what it says then, and what you read.
+# What rolecrawl knows better words for than the fault's own: the parts of what it says then, and what you read.
+CREDITS = (
+    ("usage credits required", "requires usage credits", "uses usage credits"),
+    (
+        "Your Claude plan does not include this model without usage credits. Turn them on in Claude Code with "
+        "/usage-credits, or name another model in config.toml."
+    ),
+)
+TOO_OLD = (
+    ("does not support this model",),
+    "The Claude Code here is too old for the model it was asked for. Update it, or name another model in config.toml.",
+)
 RENEWING = (
-    "another claude code process",
+    ("another claude code process",),
     (
         "Claude Code could not renew its sign-in, as another Claude Code was renewing it. That is over in a minute. "
         "If it goes on, close the other Claude Code windows, or run `claude` where rolecrawl runs and sign in again."
     ),
 )
 DISK_FULL = (
-    "disk that holds the claude code config",
+    ("disk that holds the claude code config",),
     (
         "Claude Code could not renew its sign-in, as the disk with its settings folder is full, or your quota there is "
         "used up. Delete files you no longer need on that disk. Signing in again does not help."
@@ -135,7 +146,7 @@ def ask(provider: Provider, question: Ask) -> Answer:
         out = run()
     if question.schema and (found := out.get("structured_output")):
         return Answer(text=json.dumps(found))
-    return Answer(text=out.get("result") or ("{}" if question.schema else ""))
+    return Answer(text=out.get("result") or "")
 
 
 def read_answer(r: ai_program.Done) -> dict[str, Any]:
@@ -143,15 +154,19 @@ def read_answer(r: ai_program.Done) -> dict[str, Any]:
     try:
         out: dict[str, Any] = json.loads(r.stdout)
     except json.JSONDecodeError as e:
-        said = (r.stderr or r.stdout).strip()[:200]
-        failed = failure(said, None)
-        if failed.fault is Fault.BROKEN:
-            failed = Failed(Fault.BROKEN, f"Claude Code answered with something unreadable ({said})")
-        raise failed from e
+        failed = failure((r.stderr or r.stdout).strip()[:300], None)
+        if failed.fault is not Fault.BROKEN:
+            raise failed from e
+        if r.stdout.strip():  # only an answer that is there can be asked for again
+            raise Failed(Fault.UNREADABLE, failed.detail) from e
+        if (
+            r.returncode < 0 or r.returncode > 128
+        ):  # a signal ended it, as Ctrl+C does. A launcher adds 128 to its number
+            raise Failed(Fault.DROPPED, failed.detail) from e
+        said = failed.detail or f"Claude Code ended with exit code {r.returncode} and printed nothing"
+        raise Failed(Fault.BROKEN, said) from e
     if out.get("subtype") == "error_max_turns":
-        raise Failed(
-            Fault.CUT_SHORT, f"Claude used all {MAX_TURNS} of its turns before it finished, so this call stopped."
-        )
+        raise Failed(Fault.CUT_SHORT, f"Claude Code used all {MAX_TURNS} of its turns")
     if out.get("is_error"):
         raise failure(str(out.get("result") or "Claude Code reported an error")[:300], out.get("api_error_status"))
     return out
@@ -159,7 +174,7 @@ def read_answer(r: ai_program.Done) -> dict[str, Any]:
 
 def failure(said: str, status: int | None) -> Failed:
     """What Claude Code's own words, or the HTTP status it passes on, say went wrong."""
-    for sign, words in (DISK_FULL, RENEWING):
-        if sign in said.lower():
+    for signs, words in (CREDITS, TOO_OLD, DISK_FULL, RENEWING):
+        if any(sign in said.lower() for sign in signs):
             return Failed(Fault.BLOCKED, words)
     return Failed(fault_in(said, status, SIGNS), said)

@@ -181,9 +181,15 @@ Claude also rates how well the employer matches your `personal_values`, as a tie
 
 ### When a review fails
 
-A review fails when the AI gives no answer, or one with a part missing. It says nothing about the role, so the advert is not remembered as seen, and the next run reviews it again. The run note names them first, before the new roles, with the reason for each in a few fixed words. It names up to 25, then counts the rest. The error itself stays on your computer, in the day's file in `reviews/`, because it can quote your evidence or your settings.
+A review fails when the AI gives no answer, or one without the form that was asked for. In the second case, rolecrawl first asks once more, and says what was wrong. That counts as another call. When the day has no room for it, the run stops at that limit.
 
-When every review failed, and there were three or more, the run ends as a stopped run does. It gives an error, sends the alert and says why in `Status.md`. An advert the AI declines, or cannot finish, is not one of the three, as its own text is the likely cause. When ten or more failed, those count too. The cause can then be your evidence or your settings, which go with every advert. A failed review among others is only counted there, as in "4 roles added, 1 review failed".
+A failed review says nothing about the role. So the advert is not remembered as seen, and the next run reviews it again. The run note names them first, before the new roles, with the reason for each in a few fixed words. It names up to 25, then counts the rest. The error itself stays on your computer, in the day's file in `reviews/`, because it can quote your evidence or your settings.
+
+When every review failed, and there were three or more, the run ends as a stopped run does. It gives an error, sends the alert and says why in `Status.md`. An advert the AI declines, or cannot finish, is not one of the three, as its own text is the likely cause. When ten or more failed, those count too. The cause can then be your evidence or your settings, which go with every advert.
+
+An advert that the AI declines is asked about once more, by the next run. If the AI declines it again, no later run asks: that would use up a call every day for the same answer. The run note then links the advert, so that you can read it yourself. It is reviewed again only if its text changes. A run in which no advert could be reviewed never counts towards this.
+
+A failed review among others is only counted there, as in "4 roles added, 1 review failed".
 
 "No new roles fit your skills today" appears only when every advert that passed the rules was judged.
 
@@ -486,7 +492,7 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 
 ### When Claude is out of reach
 
-A usage limit can last for days, and an account that is signed out stays so until you sign in. The first card that meets such a stop goes back to its column, and one alert says why. That kind of work then pauses for 30 minutes. For the day's limit of calls, all of it pauses until midnight.
+Claude is out of reach when no call would work, whatever it asked. You are signed out, a limit is reached, the account has no credit, the model does not exist or the computer is offline. A usage limit can last for days, and an account that is signed out stays so until you sign in. The first card that meets such a stop goes back to its column, and one alert says why. That kind of work then pauses for 30 minutes. For the day's limit of calls, all of it pauses until midnight.
 
 Drafting, adding and researching a company again pause apart, as each asks its own models. Claude's plans have limits for one family of models. So with Opus at its limit, a card you add is still reviewed by Sonnet.
 
@@ -496,7 +502,7 @@ Drafting, adding and researching a company again pause apart, as each asks its o
 | Adding a card | `review_model` |
 | Researching a company again | `research_model` |
 
-If a card needs Claude after the pause, the watcher first asks each of those models one short question, which holds nothing of yours. The card moves once they have all answered. If one refuses, there is another pause. No note changes meanwhile, but for `Status.md`, which gives the reason. You get another alert only if the reason changes, if Claude has worked in between, or if the watcher was started again.
+If a card needs Claude after the pause, the watcher first asks each of those models one short question, which holds nothing of yours. A long draft does not hold up the question for adding. The card moves once they have all answered. If one refuses, there is another pause. No note changes meanwhile, but for `Status.md`, which gives the reason. You get another alert only if the reason changes, if Claude has worked in between, or if the watcher was started again.
 
 ### How the watcher tells that you moved a card back
 
@@ -631,7 +637,7 @@ Notes are written with LF line endings on every system, Windows included. Obsidi
 
 ## 💰 Spend
 
-On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-claude-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
+On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-claude-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. Only [a second try](#when-a-review-fails), after an answer without the form that was asked for, counts as one more. A call is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
 A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
 
@@ -642,7 +648,7 @@ There is one count for everything. So a flood of cards can use up the day, and t
 - The watcher puts the card back and pauses drafting and adding until midnight, with one alert. A watcher started at the limit waits until midnight too, with no alert. Raise the limit, and it starts again at its next look.
 - `rolecrawl add` lists the remaining links as `skipped`.
 
-A full run makes about 110 calls, and a draft at most 14, so the default of 400 leaves room for an ordinary day. `usage.json` keeps the days of the current month only.
+A full run makes about 110 calls and a draft at most 14, without second tries. So the default of 400 leaves room for an ordinary day. `usage.json` keeps the days of the current month only.
 
 If the state lock stays busy, a call goes ahead uncounted and is added to the next count. After three such calls, calls stop until one can be counted.
 
@@ -661,11 +667,13 @@ On Claude Code, each research call also stops after 50 turns. That is a brake on
 
 A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `Status.md` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
 
-On the `api` backend, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. Three things stop a run cleanly, instead of failing one advert at a time:
+On the `api` backend, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. Three things about money or use stop a run cleanly, instead of failing one advert at a time:
 
 - The day's count of calls reaches `max_calls_per_day`, on either backend. Every further call is refused until midnight.
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
-- Anthropic answers that the account is out of credit, or at a spend limit set on it.
+- Claude answers that the account is out of credit, or that a limit on use or spending is reached.
+
+So does anything else that would fail every advert, such as a sign-in that ran out or a computer that is offline.
 
 A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed, or stopped with Ctrl+C, while it reviews or researches keeps none of that run's reviews. The next run reviews those adverts again, so they are paid for again. After Ctrl+C, rolecrawl says how many finished reviews that is.
 

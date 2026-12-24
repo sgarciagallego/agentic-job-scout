@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -10,9 +11,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, llm, review
+from rolecrawl import ai, files, llm, places, review
 
-from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing
+from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing, own_state_folder
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
@@ -148,17 +149,19 @@ class WholeVerdicts(unittest.TestCase):
     """A verdict without every field the schema requires is an error, so the advert is reviewed again."""
 
     def given(self, answer: dict[str, Any]) -> dict[str, Any]:
-        with mock.patch.object(llm, "verdict", return_value=answer):
+        """The review of one advert when the AI gives this answer, and gives it again when it is asked once more."""
+        with mock.patch.object(ai, "ask", return_value=ai.Answer(text=json.dumps(answer))):
             return review.review_one(listing(), CFG, "evidence")
 
     def test_a_missing_field_or_one_of_another_type_is_an_error_that_names_it(self) -> None:
-        kinds = {"string": "x", "boolean": False}
-        whole = {k: kinds[v["type"]] for k, v in review.SCHEMA["properties"].items()} | {"decision": "include"}
+        own_state_folder(self)
+        fields = review.schema(places.country(CFG))["properties"]
+        whole = {
+            k: v["enum"][0] if "enum" in v else {"string": "x", "boolean": False}[v["type"]] for k, v in fields.items()
+        }
         self.assertEqual(self.given(dict(whole))["decision"], "include")
         self.assertEqual(self.given(whole | {"gaps": ""})["decision"], "include")  # empty is an answer
         for field in review.SCHEMA["required"]:
-            if field == "decision":
-                continue
             for odd in ({k: v for k, v in whole.items() if k != field}, whole | {field: ["x"]}, whole | {field: None}):
                 with self.subTest(field, odd=odd.get(field)):
                     v = self.given(odd)

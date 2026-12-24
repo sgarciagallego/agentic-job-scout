@@ -191,21 +191,22 @@ class RenameStatuses(Vault):
                 raise KeyboardInterrupt
             return real(index, new, only_from=only_from, **kw)
 
+        # Every backup in the same second: the first must be kept all the same
+        clock = self.enterContext(mock.patch.object(rename, "datetime"))
+        clock.now.return_value = datetime(2027, 1, 4, 9, 0, 0)
         with mock.patch.object(draft, "set_status", side_effect=stopped_second), self.assertRaises(KeyboardInterrupt):
             rename.apply(self.cfg)
         self.assertEqual(rename.pending(self.cfg), [self.old[1]])
         self.assertTrue(rename.old_board(self.cfg))  # the views come after the notes
         self.assertTrue(rename.pending_step(self.cfg))  # so the step is still to do, and the next run finishes it
-        with mock.patch.object(rename, "datetime") as clock:  # the same second as the first run
-            clock.now.return_value = datetime(2027, 1, 4, 9, 0, 0)
-            first = rename.backup(self.cfg)
-            done = rename.apply(self.cfg)
+        second = rename.backup(self.cfg)
+        done = rename.apply(self.cfg)
         self.assertEqual(done.renamed, [self.old[1]])
         self.assertEqual(rename.pending(self.cfg), [])
         self.assertFalse(rename.old_board(self.cfg))
         self.assertFalse(rename.pending_step(self.cfg))
         assert done.backup is not None
-        self.assertNotEqual(done.backup, first)
+        self.assertNotEqual(done.backup, second)
         oldest = min(self.backups.iterdir())
         self.assertEqual(vault_hashes(oldest / "Roles"), roles)
 

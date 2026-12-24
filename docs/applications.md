@@ -170,7 +170,7 @@ The value is filled in as text only. In a link's address or another attribute it
 | To edit the wording yourself | Edit the HTML and save | The watcher sees the HTML is newer than its PDF. It prints it again, runs the checks and writes the result at the end of the `Application` note's Log. Nothing is redrafted: a check that fails is yours to fix. The card follows the result. From Draft failed it moves to Ready to apply when every check passes. From Ready to apply it moves to Draft failed when one does not |
 | A different draft | Write what you want under "My notes" in the role's `Index`, then move the card back to To draft. Give points to make or things to leave out. Your reason for wanting the job goes in [`motivation`](#say-why-you-want-the-job) | The new draft is written from scratch with both in front of it |
 
-Without the watcher, print the PDF yourself after an edit, from your browser's print dialogue. Then run `./rolecrawl check "<Company>"`. It lists what to fix, or says "Ready to send".
+Without the watcher, print the PDF yourself after an edit, from your browser's print dialogue. Then run `./rolecrawl check "<Company>"`. It lists what to fix and what to reread, and ends with how many of each, or with "Ready to send".
 
 If Claude is out of reach, the card goes back to **To draft** and waits. That happens when Claude is signed out, your plan's usage limit is reached, the month's budget is spent, or the day's `max_calls_per_day` is reached. You get one [alert](alerts.md) saying why, and the role is drafted once that's fixed.
 

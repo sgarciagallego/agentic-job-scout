@@ -15,7 +15,7 @@ In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs
 
 A Windows console that refuses colour gets plain text. Output in an encoding other than UTF-8, such as a Windows code page, shows `?` for a character it cannot hold. Set `PYTHONIOENCODING=utf-8` to keep every character.
 
-Messages are wrapped at the width of the terminal, up to 88 characters.
+Messages are wrapped at the width of the terminal, up to 88 characters. In a log or a pipe, a line that starts with ✓, ✗ or ! stays whole, and so does each command in the list, so you can search for it.
 
 ### Options for every command
 

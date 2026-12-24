@@ -66,12 +66,14 @@ _CONSOLES: dict[int, bool] = {}
 _SPACED: set[str] = set()
 _OPTION = r"--?[A-Za-z][\w-]*(?:[= ]\d+)?"
 _ARGUMENTS = rf"""(?: (?:{_OPTION}|"[^"]*"|<[^>]*>))*"""
-# What to type, as messages write it: a command of rolecrawl's or Docker's, or any word with the options after it.
+# What to type, as messages write it: a command of rolecrawl's, Docker's or pip's, or any word with the options after it.
 _COMMAND = re.compile(
-    rf"(?:python )?\S*\brolecrawl [a-z]+{_ARGUMENTS}|docker compose [a-z]+{_ARGUMENTS}|\S+(?: {_OPTION})+"
+    rf"(?:python )?\S*\brolecrawl [a-z]+{_ARGUMENTS}|docker compose [a-z]+{_ARGUMENTS}"
+    rf"|(?:& )?\"[^\"]*\" -m pip install{_ARGUMENTS} [a-z]+|\S+(?: {_OPTION})+"
 )
 _HELD = "\0"  # stands for a space no line may end at, while text is wrapped
 _CODES = re.compile(r"\033\[[0-9;]*m")
+_SPACES = re.compile(r"[ \t]+")
 
 
 def target() -> TextIO:
@@ -213,17 +215,54 @@ def fill(text: str, first: str = "", rest: str = "") -> str:
     A link, a path from short(), an option's name and a command in a shape _COMMAND knows are never split, so each
     can be clicked or copied. A line goes over the width where one is longer. Any other command can break at a space.
     """
-    return "\n".join(_wrap(text, width(), first, rest))
+    return "\n".join(_wrap(_hold(text), width(), first, rest)).replace(_HELD, " ")
 
 
-def _wrap(text: str, columns: int, first: str = "", rest: str = "") -> list[str]:
+def _hold(text: str) -> str:
+    """`text` with _HELD for each space in a path from short() and in a command _COMMAND knows, in colour or not."""
+    held = _CODES.sub("", text)
     for spaced in sorted(_SPACED, key=len, reverse=True):
-        text = text.replace(spaced, spaced.replace(" ", _HELD))
-    text = _COMMAND.sub(lambda found: found[0].replace(" ", _HELD), text)
-    lines = textwrap.wrap(
-        text, columns, initial_indent=first, subsequent_indent=rest, break_on_hyphens=False, break_long_words=False
+        held = held.replace(spaced, spaced.replace(" ", _HELD))
+    held = _COMMAND.sub(lambda found: found[0].replace(" ", _HELD), held)
+    characters = iter(held)  # as many as before, so each code goes back where it was
+    return re.sub(rf"({_CODES.pattern})|.", lambda found: found[1] or next(characters), text, flags=re.S)
+
+
+def _wrap(held: str, columns: int, first: str = "", rest: str = "") -> list[str]:
+    return textwrap.wrap(
+        held, columns, initial_indent=first, subsequent_indent=rest, break_on_hyphens=False, break_long_words=False
     )
-    return [line.replace(_HELD, " ") for line in lines]
+
+
+def _fold(text: str, columns: int, lead: str = "") -> list[str]:
+    """The lines of `text`, the first after `lead`, each one over `columns` wrapped under its own start.
+
+    A line that fits stays as it is. `text` and `lead` can hold colour codes, which take no room: a line is wrapped
+    without them, then each word is put back as it was. A word that is only codes shows nothing, so it is left out.
+    """
+    folded = []
+    for line in text.split("\n"):
+        plain, start = _CODES.sub("", line), " " * len(_CODES.sub("", lead))
+        if len(start + plain) <= columns:
+            folded.append(lead + line)
+        else:
+            indent = " " * (len(plain) - len(plain.lstrip()))
+            rest = start + indent + ("  " if plain.lstrip().startswith("- ") else "")
+            # Held before the line is cut into words, so a path keeps its spaces, two in a row too. Cut at plain
+            # spaces alone: a file's name can hold others, such as the narrow one macOS puts in a picture's.
+            shown = [(word, bare) for word in _SPACES.split(_hold(line)) if (bare := _CODES.sub("", word))]
+            words = iter([word.replace(_HELD, " ") for word, _ in shown])
+            first = lead + indent
+            for wrapped in _wrap(" ".join(bare for _, bare in shown), columns, start + indent, rest):
+                folded.append(first + " ".join(itertools.islice(words, len(_SPACES.split(wrapped.strip(" "))))))
+                first = rest
+        lead = ""
+    return folded
+
+
+def _watched(stream: TextIO) -> bool:
+    """Whether a person reads `stream` at a terminal. A log or a program gets each line whole, to search or to read."""
+    return hasattr(stream, "isatty") and stream.isatty()
 
 
 def short(path: Path | str) -> str:
@@ -261,9 +300,12 @@ def heading(text: str) -> None:
 
 
 def _status(mark: str, colour: str, text: str, detail: str = "", essential: bool = False) -> None:
-    line = f"  {paint(mark, colour, BOLD)} {text}"
-    if detail:
-        line += paint(f"  {detail}", DIM)
+    lead = f"  {paint(mark, colour, BOLD)} "
+    line = lead + text + (paint(f"  {detail}", DIM) if detail else "")
+    if _watched(target()) and len(_CODES.sub("", line)) > width():
+        under = " " * (len(mark) + 3)  # the detail starts a line of its own, so where it begins is plain without colour
+        about = [under + paint(part.strip(), DIM) for part in _fold(detail, width(), under)] if detail else []
+        line = "\n".join(_fold(text, width(), lead) + about)
     _emit(line, essential)
 
 
@@ -286,7 +328,7 @@ def item(text: str) -> None:
     """A bullet in a list, indented and wrapped. A result read by a program, on a stdout that is no terminal,
     stays one line per item, so a long path is never split across lines (or at a space in it)."""
     mark = symbol("•", "-")
-    if _results and not (hasattr(sys.stdout, "isatty") and sys.stdout.isatty()):
+    if _results and not _watched(sys.stdout):
         _emit(f"  {mark} {text}")
         return
     _emit(fill(text, f"  {mark} ", "    "))
@@ -304,6 +346,22 @@ def pairs(rows: list[tuple[str, str]]) -> None:
         _emit(f"  {paint(name.ljust(pad), DIM)}  {cut}")
 
 
+def beside(lead: str, text: str) -> str:
+    """`text` after `lead`, wrapped to width() under its own start, with room for a few words however narrow.
+
+    Whole where a program reads it, so grep finds a line with all it says.
+    """
+    if not _watched(target()):
+        return lead + text
+    return "\n".join(_fold(text, max(width(), len(_CODES.sub("", lead)) + 20), lead))
+
+
+def listing(rows: Sequence[tuple[str, str]], *codes: str) -> str:
+    """Names in the given styles, each with what it is beside it."""
+    pad = max(len(name) for name, _ in rows)
+    return "\n".join(beside(f"  {paint(name.ljust(pad), *codes)}  ", about) for name, about in rows)
+
+
 def step(number: int, text: str) -> None:
     """A numbered step, wrapped so later lines line up under the text."""
     lead = f"  {number}. "
@@ -319,7 +377,8 @@ def error(text: str) -> None:
     """A message that stops a command, on stderr: ✗ text, the last thing on screen."""
     mark = paint(symbol("✗", "x", sys.stderr), RED, BOLD, stream=sys.stderr)
     sys.stdout.flush()  # anything already printed as a result comes first, so this stays last
-    print(f"{mark} {text}", file=sys.stderr)
+    lines = _fold(text, width(), f"{mark} ") if _watched(sys.stderr) else [f"{mark} {text}"]
+    print("\n".join(lines), file=sys.stderr)
 
 
 def _prompt(question: str, extra: str) -> str:
@@ -381,11 +440,7 @@ class HelpFormatter(argparse.RawDescriptionHelpFormatter):
     """argparse's layout, with each option's text wrapped as every message is: argparse splits words at a hyphen."""
 
     def _split_lines(self, text: str, width: int) -> list[str]:
-        # From Python 3.14 the text can hold colour codes, which take no room: wrap without them, then put each
-        # word back as it was. A word that is only codes shows nothing, so it is left out.
-        words = iter([word for word in text.split() if _CODES.sub("", word)])
-        plain = " ".join(_CODES.sub("", text).split())
-        return [" ".join(itertools.islice(words, len(line.split()))) for line in _wrap(plain, width)]
+        return _fold(" ".join(text.splitlines()), width)  # from Python 3.14 the text can hold colour codes
 
 
 class Parser(argparse.ArgumentParser):

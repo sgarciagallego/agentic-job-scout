@@ -469,6 +469,7 @@ class Command(unittest.TestCase):
                 mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
                 mock.patch.object(check_docs, "check", return_value=(bad, [])),
                 mock.patch("rolecrawl.roles.refresh_documents"),
+                mock.patch.object(check_docs, "_cfg", {}, create=True),  # what find() loads, and it is a stand-in here
                 mock.patch("sys.argv", ["check", "Acme"]),
                 mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
                 contextlib.redirect_stdout(out),
@@ -479,6 +480,33 @@ class Command(unittest.TestCase):
             self.assertEqual(stop.exception.code, code)
             self.assertIn("Acme, Engineer, Remote", out.getvalue())
             self.assertEqual(err.getvalue(), "")
+
+    def test_the_report_ends_with_how_many_to_fix_and_to_reread_in_words(self) -> None:
+        import contextlib
+        import io
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import check_docs
+
+        for bad, warn, last in (
+            (["CV: two pages"], [], "1 to fix before sending."),
+            (["CV: two pages", "CV: no name"], ["Letter: a figure"], "2 to fix before sending, and 1 to reread."),
+            ([], ["Letter: a figure", "Letter: a question"], "Ready to send, with 2 to reread"),
+            ([], [], "Ready to send"),
+        ):
+            with (
+                self.subTest(bad=bad, warn=warn),
+                mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
+                mock.patch.object(check_docs, "check", return_value=(bad, warn)),
+                mock.patch("rolecrawl.roles.refresh_documents"),
+                mock.patch.object(check_docs, "_cfg", {}, create=True),  # what find() loads, and it is a stand-in here
+                mock.patch("sys.argv", ["check", "Acme"]),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+                self.assertRaises(SystemExit),
+            ):
+                check_docs.main()
+            self.assertTrue(out.getvalue().splitlines()[-1].endswith(last), out.getvalue())
 
     def test_check_claims_puts_its_report_on_stdout_and_a_warning_said_while_checking_on_stderr(self) -> None:
         import contextlib

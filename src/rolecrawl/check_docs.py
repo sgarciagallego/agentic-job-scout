@@ -550,8 +550,8 @@ def main() -> None:
                 ui.fail(b)
             for w in warn:
                 ui.warn(w)
-            if bad:
-                ui.say(f"{len(bad)} to fix before sending.", "  ")
+            if bad:  # in words too, as a symbol and its colour may never reach a screen reader
+                ui.say(f"{len(bad)} to fix before sending" + (f", and {len(warn)} to reread." if warn else "."), "  ")
             else:
                 ui.ok("Ready to send" + (f", with {len(warn)} to reread" if warn else ""))
         failed |= bool(bad)

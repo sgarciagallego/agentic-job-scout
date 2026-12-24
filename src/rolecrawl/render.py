@@ -259,6 +259,11 @@ def safe_page(text: str, values: dict[str, str] | None = None, master: str = "")
     return policy + "\n" + page
 
 
+def cv_folder(cfg: Config) -> Path:
+    """Where the fonts and images of a master CV are: beside it, unless `preview` prints another in its place."""
+    return Path(cfg.get("cv_folder") or Path(cfg["master_cv_path"]).parent)
+
+
 def master_html(cfg: Config) -> str:
     """Your master CV's HTML, or nothing when there is none to read."""
     path = cfg.get("master_cv_path")
@@ -393,8 +398,7 @@ def embed(text: str, assets: Path | None, master: str) -> str:
 
 def to_pdf(source: Path, cfg: Config) -> Path:
     """Print one HTML file to a PDF beside it. Returns the PDF's path."""
-    master = cfg.get("master_cv_path")
-    assets = Path(master).parent if master else None
+    assets = cv_folder(cfg) if cfg.get("master_cv_path") else None
     pdf = source.with_suffix(".pdf")
     with scratch.folder(scratch.PRINT) as work:  # private (0700), gone on exit
         page = work / "page.html"

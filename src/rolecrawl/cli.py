@@ -30,6 +30,11 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "collect": ("collect", "main", "download today's adverts and count them, nothing else"),
     "research": ("research", "main", 'deep company research before drafting: {program} research "Acme"'),
     "draft": ("draft", "main", 'draft and check a role\'s CV and cover letter: {program} draft "Acme"'),
+    "preview": (
+        "preview",
+        "main",
+        "see your CV and a sample letter in the look you set, without the AI (--all, --watch)",
+    ),
     "watch": (
         "watch",
         "main",
@@ -51,13 +56,15 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 GROUPS: dict[str, tuple[str, ...]] = {
     "commands to start with": ("demo", "init", "run", "schedule"),
     "commands for every day": ("add", "draft"),
-    "commands for when you need them": ("check", "restore", "research", "export", "calibrate"),
+    "commands for when you need them": ("preview", "check", "restore", "research", "export", "calibrate"),
     "commands that usually start by themselves": ("watch", "discover", "collect", "tracker", "migrate"),
 }
 
 # The commands that read none of your settings, data or notes. No key is loaded for them, and nothing of yours is
 # checked, moved or finished before they start: they work before a setup, and beside one that waits for init.
 ALONE = ("demo",)
+# The commands that neither read nor write your notes, and so start whatever state the vault is in.
+NO_NOTES = ("preview",)
 
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
 # command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
@@ -98,6 +105,8 @@ GUESSES: dict[tuple[str, ...], str] = {
     ("retry", "resume"): "{me} run reviews every advert that no earlier run has. "
     'To draft a role again, run {me} draft "<Company>".',
     ("apply", "cv", "letter"): '{me} draft "<Company>" writes the CV and cover letter. You send them yourself.',
+    ("theme", "themes", "look", "style", "print"): "{me} preview shows your CV and a sample letter as they will look, "
+    "and {me} preview --all shows every theme.",
     ("undo", "archive", "bin", "remove", "delete", "rm"): "Move the role's card on the board: back to "
     f"{names.SHORTLISTED} to undo a draft, or to {names.NOT_APPLYING} to archive the role. "
     '{me} restore "<Company>" brings an archived one back. {docs}applications.md#moving-a-card-back has the rest.',
@@ -431,7 +440,7 @@ def crash_report(command: str) -> Path:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first."""
-    if name not in ALONE:
+    if name not in (*ALONE, *NO_NOTES):
         make_ready(name, rest)
     # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
     os.environ["ROLECRAWL_PROGRAM"] = program()

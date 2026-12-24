@@ -421,6 +421,7 @@ class GuessedCommand(unittest.TestCase):
         ),
         ("search", "find", "fetch", "sync", "review"): ("rolecrawl run",),
         ("retry", "resume"): ("rolecrawl run", 'rolecrawl draft "<Company>"'),
+        ("theme", "themes", "look", "style", "print"): ("rolecrawl preview shows", "rolecrawl preview --all"),
         ("apply", "cv", "letter"): ('rolecrawl draft "<Company>"', "You send them yourself"),
         ("undo", "archive", "bin", "remove", "delete", "rm"): (
             "Shortlisted",

@@ -1944,6 +1944,8 @@ def next_steps(cfg: dict[str, Any]) -> None:
     ]
     for n, step in enumerate(steps, 1):
         ui.step(n, step)
+    ui.say()
+    ui.say(f"See how your CV will look: {ui.command(f'{files.program()} preview --all')}")
 
 
 if __name__ == "__main__":

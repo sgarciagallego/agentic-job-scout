@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import check_docs, check_look, draft, render
+from rolecrawl import check_docs, check_look, draft, fonts, render
 
 from .support import CFG, browser_or_skip
 from .test_typefaces import made
@@ -322,6 +322,17 @@ class TheSettings(LookCase):
             stop, warnings = check_look.before_drafting(self.cfg, *draft.master_parts(self.cfg))
         self.assertEqual(stop, "")
         self.assertIn("so theme does nothing", "".join(warnings))
+
+    def test_a_font_that_is_set_and_not_there_is_named_before_the_ai_is_paid(self) -> None:
+        self.cfg |= {"heading_font": "Lora", "look_set": ("heading_font",)}
+        self.master.write_text(HEAD.format("") + CONTACT + BODY, encoding="utf-8")
+        with (
+            mock.patch.object(render, "to_pdf"),
+            mock.patch.object(fonts, "printed", return_value=["PublicSans-Regular", "PublicSans-Bold"]),
+        ):
+            _, warnings = check_look.before_drafting(self.cfg, *draft.master_parts(self.cfg))
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("heading_font is Lora, and it was printed in Public Sans", warnings[0])
 
     def test_a_date_some_days_old_is_named_until_you_change_it(self) -> None:
         self.cfg["locale"] = "en-GB"

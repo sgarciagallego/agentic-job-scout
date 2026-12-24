@@ -133,7 +133,7 @@ A new option every command needs goes in `GLOBAL_OPTIONS`, not in each parser, a
 - **Commands have one level.** A second would need its words to match across every command.
 - **An option never changes its meaning.** A new meaning is a new option.
 
-A preview is called `--dry-run`. It shows on stdout what would change, and changes nothing. `add`, `discover` and `tracker` have one. `migrate` previews unless given `--apply`, and takes `--dry-run` too. It rewrites notes, so a preview first is the safe default, and `--apply` keeps its name. `schedule --show` says what is set up.
+An option that shows what would change is called `--dry-run`. It shows that on stdout, and changes nothing. `add`, `discover` and `tracker` have one. `migrate` previews unless given `--apply`, and takes `--dry-run` too. It rewrites notes, so a preview first is the safe default, and `--apply` keeps its name. `schedule --show` says what is set up. The `preview` command is something else: it shows how your documents look, and has no change to hold back.
 
 Something that is hard to undo is confirmed first, with a flag that confirms it for a script: `init --force`.
 

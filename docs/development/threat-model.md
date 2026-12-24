@@ -28,6 +28,7 @@ It describes the current code. Each mitigation names the function or file that d
 |---|---|---|
 | Your evidence and master CV | `evidence_file`, `master_cv` | Your work history, contact details and address |
 | Drafted CVs and cover letters | The role's folder, or `documents_dir`, with earlier ones in `.bin` and `Earlier documents` | The same, tailored to an employer |
+| The PDFs of `preview` | `~/.cache/rolecrawl/preview/` | Your whole master CV, with no value from `secrets_file` (`preview.chosen`) |
 | Your settings | `config.toml` | Salary floor, places, values and the rules you set |
 | An AI's key or token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY` and the other names in `ai.all_keys()`, the `env` file | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |

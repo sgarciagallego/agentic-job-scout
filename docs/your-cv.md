@@ -21,17 +21,42 @@ Whether these settings reach your CV depends on the styles in that file:
 
 A setting takes effect in the next draft. A draft that you have already keeps the look it was made with.
 
+<a id="see-how-it-looks"></a>
+
+## 👀 See how it looks
+
+```sh
+./rolecrawl preview
+```
+
+This prints your whole master CV, and a sample letter below your own name and contact details. It opens both PDFs, and says where they are. It asks no AI, uses no network and changes nothing of yours.
+
+It works before you have set anything up. Until your master CV is filled in, you see an invented person's CV instead, in the look that your settings give.
+
+| To | Run |
+|---|---|
+| See your CV in every theme | `./rolecrawl preview --all` |
+| Try one theme without saving it | `./rolecrawl preview --theme banner` |
+| See each change as you save it | `./rolecrawl preview --watch` |
+
+With `--watch`, leave it running while you change your settings, your master CV or its images and fonts. Each time you save, the PDFs are printed again. If your PDF viewer does not show the new one by itself, open it again there.
+
+Your whole master CV may take more pages than a tailored CV, which is chosen from it. A `!` marks what a draft would warn you about too. A `•` marks something that is not wrong, and that you may not expect.
+
+In the container, run `docker compose run --rm rolecrawl preview`. The PDFs are then in `data/cache/rolecrawl/preview/`, beside `compose.yaml` on the server.
+
 <a id="pick-a-theme"></a>
 
 ## 🎨 Pick a theme
 
-1. Open `config.toml` ([where it is](reference.md#where-your-files-live)), and set the one you like:
+1. Compare them on your own CV with `./rolecrawl preview --all`.
+2. Open `config.toml` ([where it is](reference.md#where-your-files-live)), and set the one you like:
 
    ```toml
    theme = "classic"
    ```
 
-2. If the text feels small or crowded, change its size or its spacing:
+3. If the text feels small or crowded, change its size or its spacing:
 
    ```toml
    text_size = 11
@@ -52,7 +77,7 @@ Give the colour as `#` and six digits, as design programs and colour pickers sho
 accent = "#1F5673"
 ```
 
-It is used for headings and lines, and for the band in `banner`. A pale colour is hard to read as text. So it stays as it is for lines and the band, and headings get the same colour made darker. In `banner`, the words on the band are white or black, whichever can be read.
+It is used for headings and lines, and for the band in `banner`. A pale colour is hard to read as text. So it stays as it is for lines and the band, and headings get the same colour made darker. `preview` says when that happens. In `banner`, the words on the band are white or black, whichever can be read.
 
 <a id="use-your-font"></a>
 
@@ -141,8 +166,8 @@ A `<style>` block in the head of your master CV always wins over a theme. It is 
 | `--on-accent` | White or black, whichever can be read on `accent` |
 | `--heading`, `--body` | The fonts, each with others to fall back on |
 
-`logo`, `photo` and `letter_parts` work with your own styles too. `theme`, `text_size`, `spacing` and `paper` do nothing then, and the draft names any that you have set.
+`logo`, `photo` and `letter_parts` work with your own styles too. `theme`, `text_size`, `spacing` and `paper` do nothing then. `preview` and the draft name any that you have set.
 
 What a master CV can load, and what a program can read back, have rules of their own. See [Its fonts, images and layout](applications.md#its-fonts-images-and-layout) and [What a program reads](application-rules.md#what-a-program-reads).
 
-To go back to a theme, delete the `<style>` block.
+To go back to a theme, delete the `<style>` block. `./rolecrawl preview --all` shows how your CV would look without it.

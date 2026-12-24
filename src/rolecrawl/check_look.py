@@ -60,8 +60,8 @@ class LeftOut:
 
     def __init__(self, cfg: Config, page: fonts.Page, master: str, printed: Sequence[str] = ()) -> None:
         path = Path(cfg["master_cv_path"])
-        self.root, self.master = path.parent.resolve(), master
-        self.who, self.folder = path.name, ui.short(path.parent / "fonts")
+        self.root, self.master = render.cv_folder(cfg).resolve(), master
+        self.who, self.folder = path.name, ui.short(render.cv_folder(cfg) / "fonts")
         self.said: dict[str, None] = {}  # in the order they were found, each once
         self.loaded: set[str] = set()  # fonts the page loads itself: their names on the page and in the folder
         self.explained: set[str] = set()  # fonts that a sentence here says are not there
@@ -354,36 +354,42 @@ def box_around(master: str) -> str:
 
 
 def before_drafting(cfg: Config, head: str, body: str) -> tuple[str, list[str]]:
-    """Why no draft from this master CV could keep to its pages, or "", and what in it does not print well.
+    """Why no draft from this master CV could be made or keep to its pages, or "", and what does not print well.
 
     `head` and `body` are the master CV split at its first section, as each draft takes the head and replaces the
-    body. It is printed here as a draft would be, with the look that is set. A box around the body is only reported
-    when that takes more pages than the master CV does by itself, as many boxes change nothing. It stops the draft
-    only when the box is what takes the master CV over cv_pages. In any other case a tailored CV, which is shorter,
-    may still fit. A theme has no such box.
+    body.
+    """
+    if faults := theme.faults(cfg, render.master_html(cfg)):
+        return " ".join(faults), []
+    with scratch.folder(scratch.PRINT) as work:
+        return as_drafted(cfg, head, body, work)[1:]
+
+
+def as_drafted(cfg: Config, head: str, body: str, work: Path) -> tuple[Path, str, list[str]]:
+    """Your master CV printed in `work` as a draft would be, with the look that is set: the PDF, then what is wrong.
+
+    A box around the body is only reported when that takes more pages than the master CV does by itself, as many
+    boxes change nothing. It stops the draft only when the box is what takes the master CV over cv_pages. In any
+    other case a tailored CV, which is shorter, may still fit. A theme has no such box.
     """
     from .check_docs import page_count  # here, as check_docs imports this module
 
-    master = render.master_html(cfg)
-    if faults := theme.faults(cfg, master):
-        return " ".join(faults), []
+    master, who = render.master_html(cfg), Path(cfg["master_cv_path"]).name
+    drafted, alone = work / who, work / f"alone {who}"  # so that a stop while it prints names the file you know
+    pdf = drafted.with_suffix(".pdf")
     head = theme.dressed(head, cfg, master)
-    with scratch.folder(scratch.PRINT) as work:
-        name = Path(cfg["master_cv_path"]).name  # so that a stop while it prints names the file you know
-        as_drafted, alone = work / name, work / f"alone {name}"
-        files.write_text(as_drafted, head + safe_html.cleaned(body, master) + "\n</body>\n</html>\n")
-        render.to_pdf(as_drafted, cfg)
-        page, pdf = as_drafted.read_text(encoding="utf-8"), as_drafted.with_suffix(".pdf")
-        who = Path(cfg["master_cv_path"]).name
-        warnings = theme.unwise(cfg) + theme.idle(cfg, master) + looks(head + body, pdf, cfg)
-        warnings += [read_back.Fault(f"{who}: {f}", f"{who}: {f.plain}") for f in read_back.faults(page, pdf)]
-        if theme.applies(cfg, master) or not (box := box_around(master)):
-            return "", warnings
-        files.write_text(alone, master)
-        render.to_pdf(alone, cfg)
-        inside, by_itself = (page_count(p.with_suffix(".pdf")) for p in (as_drafted, alone))
+    files.write_text(drafted, head + safe_html.cleaned(body, master) + "\n</body>\n</html>\n")
+    render.to_pdf(drafted, cfg)
+    warnings = theme.unwise(cfg) + theme.idle(cfg, master) + looks(head + body, pdf, cfg)
+    faults = read_back.faults(drafted.read_text(encoding="utf-8"), pdf)
+    warnings += [read_back.Fault(f"{who}: {f}", f"{who}: {f.plain}") for f in faults]
+    if theme.applies(cfg, master) or not (box := box_around(master)):
+        return pdf, "", warnings
+    files.write_text(alone, master)
+    render.to_pdf(alone, cfg)
+    inside, by_itself = page_count(pdf), page_count(alone.with_suffix(".pdf"))
     if not inside or not by_itself or inside <= by_itself:
-        return "", warnings
+        return pdf, "", warnings
     cure = "Close the box above the first <h2>."
     if box != "header":
         cure = "A CV here has one column. Close the box above the first <h2>, and take its column out of the styles."
@@ -391,4 +397,5 @@ def before_drafting(cfg: Config, head: str, body: str) -> tuple[str, list[str]]:
         f"{who} opens a box (<{box}>) above its first section and closes it further down, so a tailored CV would "
         f"print inside that box: {inside} pages in place of {by_itself}. {cure} {guide()}"
     )
-    return (said, warnings) if by_itself <= cfg["cv_pages"] < inside else ("", [said, *warnings])
+    stops = by_itself <= cfg["cv_pages"] < inside
+    return (pdf, said, warnings) if stops else (pdf, "", [said, *warnings])

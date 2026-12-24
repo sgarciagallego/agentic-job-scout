@@ -65,6 +65,17 @@ class MovedCards(RoleBoard):
         for index in (a, b):
             self.assertIn('status: "Drafting"', index.read_text(encoding="utf-8"))
 
+    def test_a_card_dragged_on_a_device_where_status_is_a_list_is_acted_on(self) -> None:
+        index = self.role("Acme", "\n  - To draft")
+        self.role("Bolt", "\n  - Not applying")
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate:
+            w = self.watcher()
+            w.look()
+            w.pool.shutdown(wait=True)
+        generate.assert_called_once()
+        self.assertEqual(index.read_text(encoding="utf-8"), '---\ncompany: "Acme"\nstatus: "Drafting"\n---\n')
+        self.assertTrue((self.roles.parent / "Archive" / "Bolt" / "Index.md").exists())
+
     def test_not_applying_moves_the_role_to_the_archive(self) -> None:
         self.role("Acme", '"Not applying"')
         self.role("Bolt", "Shortlisted")
@@ -791,6 +802,13 @@ class TheDayYouApplied(Board):
         with mock.patch.object(watch, "note_lock", side_effect=lock) as lock_taken:
             yield
         lock_taken.assert_called()
+
+    def test_a_card_moved_on_a_device_where_status_is_a_list_is_dated_too(self) -> None:
+        index = self.ready()
+        self.drag(index, "\n  - Applied")
+        self.wait(70)
+        self.assertEqual(self.applied(index), "2026-12-10")
+        self.assertRegex(index.read_text(encoding="utf-8"), r"\nstatus: ?\n  - Applied\n")  # and stays as it was
 
     def test_a_drag_and_an_edit_of_the_status_both_fill_it_in_after_a_minute(self) -> None:
         for typed in ("Applied", '"Applied"'):
@@ -1998,6 +2016,14 @@ class StubCards(StubBoard):
         w.look()
         self.assertEqual(stub.read_text(encoding="utf-8"), before)
         self.set_status.assert_not_called()
+
+    def test_a_card_added_on_a_device_where_status_is_a_list_is_added(self) -> None:
+        self.stub(status="\n  - To add")
+        add = self.add_advert(index=self.role())
+        w = self.watcher()
+        self.settled(w)
+        self.done(w)
+        add.assert_called_once()
 
     def test_each_add_asks_again_a_site_that_was_out_of_reach(self) -> None:
         self.stub("Acme")

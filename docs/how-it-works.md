@@ -335,7 +335,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 
 ### What the board relies on in Obsidian
 
-The board is a view of Obsidian Bases, and adding a card from it uses what Bases does with a new note. Obsidian's help covers only part of that. The rest was found by trying it on a desktop, in Obsidian 1.15.1, and in 1.16.2 for the last three rows. The mobile app is not tested. Try these again when Obsidian changes:
+The board is a view of Obsidian Bases, and adding a card from it uses what Bases does with a new note. Obsidian's help covers only part of that. The rest was found by trying it on a desktop, in Obsidian 1.15.1, and in 1.16.2 for the last four rows. The mobile app is not tested. Try these again when Obsidian changes:
 
 | What Bases does | What rests on it | In Obsidian's help? |
 |---|---|---|
@@ -347,7 +347,8 @@ The board is a view of Obsidian Bases, and adding a card from it uses what Bases
 | A column in `groupOrder` shows even when it is empty | You can drag a card to an empty column | No |
 | Dragging a card writes the note once, with its status changed. Quotes in other properties may change, and no words do | The watcher can tell [that you moved a card back](#how-the-watcher-tells-that-you-moved-a-card-back) | No |
 | A property has no list of options. Obsidian offers the values that notes in the vault have | [`Status values.md`](reference.md#in-your-vault) holds every status, so all of them are offered in a note's properties | No |
-| A list in one note makes Obsidian take that property for a list in every note, unless `types.json` gives its type. An open vault takes in a change to that file within a second | `types.json` says that `status` is text | No |
+| A property with no type in `types.json` has the type of the note saved last, or of the first note read when Obsidian starts. So a list in one note can make it a list in every note. An open vault takes in a change to that file within a second | `types.json` says that `status` is text | No |
+| Where `status` counts as a list, a card you drag or add is saved with a list of one status. The columns and the filters take it for that status, so it shows wherever it would as text. A role with two statuses has no column, and both Open roles and Applied show it. A card you add with two shows nowhere | rolecrawl reads a list of one as that status, and leaves a card with two alone. [A device that does not sync `.obsidian`](vault-sync.md#a-device-that-gets-no-obsidian-folder) needs the type set by hand | No |
 
 <a id="edited-adverts"></a>
 

@@ -394,7 +394,7 @@ It worked when a Shortlisted card shows "Add motivation". Either way, a copy of 
 
 To keep the views you changed and only add the new field, choose `motivation` in the view's **Properties** menu in Obsidian. Use `init` rather than `./rolecrawl tracker` here: `tracker` writes over the views without asking or keeping a copy.
 
-`init` may also ask "Add that note?". That is [`Status values.md`](reference.md#in-your-vault), a note beside the board. With it, Obsidian offers every status when you type one in a note's properties. Say no, and nothing else changes.
+`init` may also ask "Add that note?". That is [`Status values.md`](reference.md#in-your-vault), a note beside the board. With it, Obsidian offers every status when you type one in a note's properties. On a device that does not sync `.obsidian`, [make `status` text there first](vault-sync.md#a-device-that-gets-no-obsidian-folder). Say no, and nothing else changes.
 
 ### Take the titles out of older notes
 
@@ -996,7 +996,8 @@ Search this page for a few words of the message you see. Where a message names a
 | The alert "New research is waiting", or the Log says "what came of it is not in its notes yet" | A role's notes cannot take its new research. One may be open in another program, or the disk full. The Log and `watch.log` say why. Mend that, and it goes on within a minute, with no second call to Claude |
 | Obsidian does not offer every status when you type one | It offers those that a note in the vault has. Run `./rolecrawl init` and say yes to adding [`Status values.md`](reference.md#in-your-vault). `./rolecrawl tracker` writes it too, but also writes over views you changed, with no copy |
 | "`Status values.md` could not be read or written" in `init` | The reason follows. The tracker's folder may not be writable, or `.obsidian/types.json` in your vault may have a mistake. Everything else in `init` went on. Mend that, then run `init` again |
-| `Status values.md` shows a warning beside `status` | It holds a list where every other note has one word, which is what makes Obsidian offer them all. There is nothing to do |
+| `Status values.md` shows a warning beside `status` | It holds a list where every other note has one word, which is what makes Obsidian offer them all. There is nothing to do in that note. On a device that does not sync `.obsidian`, [make `status` text](vault-sync.md#a-device-that-gets-no-obsidian-folder) |
+| `status` shows as a list, a card has no column, or a table view says `Cannot find function "lower" on type List` | On that device Obsidian takes `status` for a list, as its `.obsidian` folder is not synced. A card you moved there still counts, as rolecrawl reads a list of one status. A card with two has no column, and rolecrawl leaves it alone. Open its `Index` and remove the status you do not mean. Then [make `status` text](vault-sync.md#a-device-that-gets-no-obsidian-folder) on that device. If Obsidian asks "Display as text?", choose **Update**. Another role saved as a list shows the error in a table view until its card next moves |
 | `./rolecrawl tracker` says it left `Status values.md` as it is | A note of your own has that name. Rename yours, then run `./rolecrawl init`, which offers to write it |
 | A card in Applied has no date | The watcher writes one a minute after you move the card there, and only when it knows the day. [When the date stays empty](applications.md#when-the-date-stays-empty) lists the cases. Type the date in `applied` yourself then |
 | You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |

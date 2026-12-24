@@ -482,6 +482,22 @@ class StatusValues(unittest.TestCase):
         base = tracker.base_for(self.cfg | {"roles_folder": "Job search/Roles"})
         self.assertIn(r"file.inFolder(\"Job search/Roles\")", base.partition("formulas:")[0])
 
+    def test_what_to_do_on_a_device_without_obsidians_hidden_folder_is_said_only_when_the_note_is_written(self) -> None:
+        for yours, argv, said in ((False, (), 1), (True, (), 0), (False, ("--dry-run",), 0)):
+            with self.subTest(yours=yours, argv=argv):
+                self.note.write_text("Mine\n" if yours else tracker.values_note(), encoding="utf-8")
+                shown = io.StringIO()
+                with (
+                    mock.patch.object(tracker, "config", return_value=self.cfg),
+                    mock.patch("sys.argv", ["tracker", *argv]),
+                    contextlib.redirect_stdout(shown),
+                    contextlib.redirect_stderr(shown),
+                ):
+                    tracker.main()
+                self.assertEqual(" ".join(shown.getvalue().split()).count(tracker.ELSEWHERE), said)
+        for words in (".obsidian", "Index", "status", "Property type", "Text"):
+            self.assertIn(words, tracker.ELSEWHERE)
+
     def test_a_note_of_your_own_by_that_name_stays(self) -> None:
         self.note.write_text("What each status means to me\n", encoding="utf-8")
         self.write()

@@ -158,6 +158,12 @@ EARLIER_LABELS = {
 # Without this, the list in VALUES makes Obsidian take `status` for a list in every note. Yours stays if you set one.
 STATUS_TYPE = {"status": "text"}
 VALUES = "Status values.md"  # in the tracker folder, outside Roles/, so no view, count or search takes it for a role
+# types.json stays on this computer when the sync tool leaves .obsidian out, and VALUES does not. In the words of
+# Obsidian's menu, whose other choice, Automatic (Text), sets nothing.
+ELSEWHERE = (
+    "On a device that does not sync .obsidian, do this before you use the board there: open any role's Index, click the "
+    "icon beside status, and choose Property type, then Text."
+)
 VALUES_SAYS = "Obsidian offers a value for `status` once a note in the vault has it. This note has every one."
 
 PROPERTY_TYPES = {
@@ -579,6 +585,7 @@ def main() -> None:
         )
     else:
         ui.ok(f"Wrote {ui.short(values)}", "so Obsidian offers every status")
+        ui.hint(ELSEWHERE)
     properties.say_what_is_not_shown(cfg, f"{files.program()} init")
     say_unused(cfg)
 

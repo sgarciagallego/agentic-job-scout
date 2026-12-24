@@ -418,6 +418,16 @@ class RepositoryAudit(unittest.TestCase):
         limit = re.search(r"(?ms)^  test-systems:.*?^    timeout-minutes: (\d+)", ci)
         self.assertEqual(limit and int(limit[1]), audit.OPTIONAL_MINUTES)
 
+    def test_a_test_that_hangs_is_named_well_before_ci_stops_the_step_or_the_job(self) -> None:
+        ci = (files.ROOT / ".github" / "workflows" / audit.CI).read_text(encoding="utf-8")
+        job = re.search(r"(?ms)^  test-systems:\n.*?(?=^  [\w-]+:\n)", ci)
+        assert job, "no job test-systems"
+        watchdog = re.findall(r'(?m)^      ROLECRAWL_TEST_WATCHDOG: "(\d+)"', job[0])
+        step = re.findall(r"(?m)^        timeout-minutes: (\d+)", job[0])
+        self.assertEqual((len(watchdog), len(step)), (1, 1))
+        self.assertLessEqual(int(watchdog[0]) / 60 + 3, int(step[0]))
+        self.assertLessEqual(int(step[0]) + 3, audit.OPTIONAL_MINUTES)
+
     def test_a_macos_failure_shows_while_the_rest_of_its_run_is_still_queued(self) -> None:
         going = (run(24, None, 0, status="queued"), macs("failure", None))
         found = self.ci_runs(going, (run(11, "success", 8), macs()))

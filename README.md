@@ -10,6 +10,10 @@ You still choose which roles to apply for, and you still press Submit. The pipel
 
 To see what it does first, run `uvx rolecrawl demo` with [uv](https://docs.astral.sh/uv/getting-started/installation/). In a few seconds it takes a made-up person and eight made-up adverts through every step, up to a CV and a cover letter. It needs no setup, asks no AI and costs nothing. [Try rolecrawl on made-up adverts](docs/tutorial.md) shows you round what it leaves.
 
+This is the board it leaves, in Obsidian. One card has been moved to **To draft**, which asks for a CV and a letter:
+
+![The board, with a column for each step. Two jobs are in Shortlisted, one is in To draft and one is in Ready to apply. Each card shows how well the job fits the person's skills and values, where it is, what it pays, and its advert.](docs/images/board.png)
+
 - [How it works](#how-it-works)
 - [Prerequisites](#prerequisites)
 - [Quick start](#quick-start)

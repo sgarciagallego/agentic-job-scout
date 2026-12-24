@@ -733,6 +733,31 @@ class WhenItIsNotCertain(Board):
         self.assert_nothing_went(index)
         self.alert.assert_not_called()
 
+    def test_a_file_that_cannot_be_saved_is_logged_once_until_it_can_be_again(self) -> None:
+        cards_there = [self.role("Ready to apply", f"{name}, Engineer") for name in ("Acme", "Bolt", "Core")]
+        self.wait(6)
+        full = mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device"))
+        for to in ("Draft failed", "Ready to apply"):  # there is room in between, so the second time is said too
+            with self.subTest(to), self.assertLogs("cards", "INFO") as said:
+                with full:
+                    for index in cards_there:
+                        self.drag(index, to)
+                        self.wait(10)
+                    cards.told("Dale, Engineer", to, "")
+                self.wait(10)
+            [line] = [r.getMessage() for r in said.records]
+            self.assertIn("cards.json could not be saved", line)
+            self.assertIn("No space left on device", line)
+
+    def test_a_save_with_nothing_to_change_does_not_say_that_there_is_room_again(self) -> None:
+        cards.told("Acme", "Shortlisted", "")
+        with self.assertLogs("cards", "INFO") as said:
+            for _ in range(3):
+                with mock.patch.object(common, "save_state", side_effect=OSError(28, "No space left on device")):
+                    cards.told("Bolt", "Shortlisted", "")
+                    cards.settled("Acme")
+        self.assertEqual(len(said.records), 1)
+
 
 class MovesRolecrawlMakesItself(Board):
     def test_each_status_it_sets_is_known_as_its_own(self) -> None:

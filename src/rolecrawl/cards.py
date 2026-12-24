@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass, replace
@@ -416,6 +417,8 @@ _held: dict[str, dict[str, Any] | None] = {}
 # Roles whose last known place could not be saved. What the file says of them is out of date, so nothing is known but
 # this: whether each may have left Applied or a later column before, as such a card is never dated.
 _lost: dict[str, bool] = {}
+# Set while cards.json cannot be saved, so that the log says it once, and again only after a save has worked.
+_refused = threading.Event()
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -494,12 +497,17 @@ def _save(change: Callable[[dict[str, dict[str, Any]]], dict[str, dict[str, Any]
     """Change cards.json, and say whether that was done. A failure is logged: it only makes the watcher uncertain."""
     try:
         with common.locked(LOCK_WAIT):
+            before = _table()
             try:
-                common.update_state(CARDS, lambda table: change(_sound(table)), {})
+                after = common.update_state(CARDS, lambda table: change(_sound(table)), {})
             except ValueError:  # damaged: started again, so nothing is known of any card
                 common.saved(CARDS).unlink(missing_ok=True)
-                common.update_state(CARDS, lambda table: change(_sound(table)), {})
+                after = common.update_state(CARDS, lambda table: change(_sound(table)), {})
     except (OSError, common.StateBusyError) as e:
-        log.info("%s could not be saved, so a card that is moved back now may keep its documents: %s", CARDS, e)
+        if not _refused.is_set():  # the watcher tries again at each look, for every card
+            log.info("%s could not be saved, so a card that is moved back now may keep its documents: %s", CARDS, e)
+        _refused.set()
         return False
+    if after != before:  # with nothing to change nothing is written, which says nothing of the disk
+        _refused.clear()
     return True

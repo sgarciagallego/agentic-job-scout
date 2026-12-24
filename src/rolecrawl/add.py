@@ -137,7 +137,7 @@ def add_advert(
     j["by_hand"] = True
     if index := already_tracked(cfg, j, given, dry_run):
         return tracked(cfg, index, found, given, company)
-    gate_it(j, cfg)
+    gate_it(j, cfg, found.others)
     if dry_run:
         return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]))
     review([j], cfg)  # llm.UnavailableError goes up to the caller: nothing is remembered
@@ -178,18 +178,27 @@ def already_tracked(cfg: Config, j: Job, given: str, dry_run: bool) -> Path | No
         return publish.tracked_as(cfg, j, (given,))
 
 
-def gate_it(j: Job, cfg: Config) -> None:
+def gate_it(j: Job, cfg: Config, others: list[Job]) -> None:
     """Hold the listing to the gate's rules, keeping the first one it breaks in would_drop instead of dropping it.
 
     An advert that gives no location skips the rules that read the location, as missing information is
-    never a reason to drop.
+    never a reason to drop. A job listed once for each place is judged by its entries among `others`, and the one that
+    counts is the one a run would keep: the first that passes with no doubt, else the first that passes. When none does,
+    it is the first whose place passes, as another rule says more than a place that is not yours, else the first.
     """
     rules = gate.Rules(cfg)
     j["location_unchecked"] = not j["loc"].strip()
-    why = gate.drop_reason(j, rules, check_location=not j["location_unchecked"])
+    judged = [
+        (
+            gate.drop_reason(e, rules, check_location=not j["location_unchecked"]),
+            gate.where_doubt(e, rules),
+            gate.location_reason(e, rules),
+        )
+        for e in collect.entries_of(j, others) or [j]
+    ]
+    why, j["where_doubt"], _ = min(judged, key=lambda e: (3 if e[2] else 2) if e[0] else bool(e[1]))
     gate.requirements(j, rules)  # off_stack and years, whichever rule broke
     gate.score(j, rules)
-    j["where_doubt"] = gate.where_doubt(j, rules)
     j["would_drop"] = [why] if why else []
     j["left_out_because"] = [RULE_REASONS.get(why, f"the gate's rule {why!r}")] if why else []
 

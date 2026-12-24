@@ -763,6 +763,7 @@ class Fetched:
 
     body: str | None
     refused: Refusal = Refusal.NONE
+    url: str = ""  # the address that answered, after any redirect; "" with no body
 
 
 def _why_not_allowed(url: str) -> Refusal:
@@ -805,7 +806,9 @@ def fetch(
         try:
             with OPENER.open(req, timeout=timeout) if polite else urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
                 body = read_capped(r, url)
-                return Fetched(None, Refusal.NO_ANSWER) if body is None else Fetched(body.decode("utf-8", "replace"))
+                if body is None:
+                    return Fetched(None, Refusal.NO_ANSWER)
+                return Fetched(body.decode("utf-8", "replace"), url=r.geturl())
         except RobotsRefusedError:
             return Fetched(None, Refusal.ROBOTS)
         except urllib.error.HTTPError as e:

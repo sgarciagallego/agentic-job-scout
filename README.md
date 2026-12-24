@@ -1,3 +1,5 @@
+![The rolecrawl mark: a pointer dog with one paw raised](docs/images/logo.svg)
+
 # rolecrawl
 
 Finds jobs that fit your skills, adds them to an Obsidian tracker, and checks each application before you send it.

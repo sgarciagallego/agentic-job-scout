@@ -56,9 +56,11 @@ On a computer, each alert is also shown as a desktop notification, and so is the
 
 | System | How it is shown | What you need |
 |---|---|---|
-| Linux | `notify-send` | `libnotify`, which most desktops have. Without it, nothing is shown |
+| Linux | `notify-send`, with rolecrawl's mark: a white dog on an orange square | `libnotify`, which most desktops have. Without it, nothing is shown. The mark is checked on KDE Plasma only: not yet on GNOME or another desktop |
 | macOS | `osascript`, which every Mac has | Nothing. Not yet checked on a real Mac: which app's name the banner shows, and whether macOS asks first |
 | Windows | Not shown | Set `notify_url` to be told: the ntfy recipe above works on a phone or a desktop |
+
+On Linux, the alert for a scheduled run that failed comes from systemd. Its unit file holds the full address of the mark. If that alert shows no mark, run `./rolecrawl schedule` again, as you do [after moving rolecrawl's folder](operations.md#running-it).
 
 A notification program that fails to start, or takes over 10 seconds, is logged by the alert's title. A notification never stops a run. On a server, or in the container, there is no desktop: use `notify_url`.
 

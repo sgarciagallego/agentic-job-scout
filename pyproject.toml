@@ -48,7 +48,7 @@ rolecrawl = "rolecrawl.cli:main"
 where = ["src"]  # src layout: the code can only be imported as the package, never by accident from the root
 
 [tool.setuptools.package-data]
-rolecrawl = ["prompts/*.md", "data/*.toml", "data/*.json", "templates/*", "systemd/*", "*.toml", "*.json"]
+rolecrawl = ["prompts/*.md", "data/*.toml", "data/*.json", "templates/*", "systemd/*", "images/*.svg", "*.toml", "*.json"]
 
 [tool.mypy]
 python_version = "3.12"

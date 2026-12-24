@@ -6,6 +6,8 @@ import contextlib
 import io
 import os
 import plistlib
+import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -18,8 +20,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
-from rolecrawl import common, files, schedule
+from rolecrawl import common, files, notify, schedule
 
 from .support import (
     CFG,
@@ -363,6 +367,96 @@ class KeyFileComment(unittest.TestCase):
                 schedule.install(CFG, "/usr/bin/python3")
                 self.assertEqual([p.name for p in units.glob("*.bak")], [])
                 self.assertNotIn("Only for", (units / "rolecrawl.service").read_text(encoding="utf-8"))
+
+
+FAILED = "rolecrawl-failed.service"
+FAILED_IN_5_12_0 = (
+    "[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\n"
+    'ExecStart=/usr/bin/notify-send -u critical -a "rolecrawl" "rolecrawl: the run stopped" "The daily run stopped '
+    'with an error. Status.md beside the tracker says why; the log is ~/.local/state/rolecrawl/logs/pipeline.log"\n'
+)
+
+
+def words(unit: str) -> list[str]:
+    """The command in a unit as systemd starts it: %h is the home folder, %% is one %, and quotes are taken off.
+
+    Any other % is a KeyError, because systemd would put something else in its place: %C is the cache folder.
+    """
+    line = next(line for line in unit.splitlines() if line.startswith("ExecStart="))
+    means = {"h": str(Path.home()), "%": "%"}
+    return shlex.split(re.sub("%(.)", lambda m: means[m[1]], line.removeprefix("ExecStart=")))
+
+
+class MarkInTheFailedRunsAlert(unittest.TestCase):
+    """The alert systemd sends when a run fails shows the mark, as every other alert does (decision 0047)."""
+
+    shipped = (schedule.UNITS / FAILED).read_text(encoding="utf-8")
+
+    def test_the_installed_unit_names_the_same_file_as_the_other_alerts(self) -> None:
+        said = words(schedule.render_unit(self.shipped, common.ROOT, sys.executable))
+        self.assertEqual(said[said.index("-i") + 1], notify.ICON)
+
+    @posix_only("systemd units are written with POSIX paths")
+    def test_a_folder_with_a_space_an_accent_or_a_percent_sign_in_its_name_never_splits_the_command(self) -> None:
+        for name in ("My Apps", "Año nuevo", "100%h", 'a "b" $HOME; c'):
+            with self.subTest(name):
+                code = Path("/opt") / name
+                said = words(schedule.render_unit(self.shipped, common.ROOT, sys.executable, code=code))
+                self.assertEqual(len(said), len(words(FAILED_IN_5_12_0)) + 2)
+                address = said[said.index("-i") + 1]
+                self.assertEqual(url2pathname(urlsplit(address).path), str(code / "rolecrawl/images/icon.svg"))
+
+    def test_scheduling_again_gives_the_unit_from_5_12_0_the_mark_and_keeps_an_edited_one(self) -> None:
+        ours = schedule.render_unit(FAILED_IN_5_12_0, common.ROOT, sys.executable)
+        for installed, backups in ((ours, 0), (ours.replace("critical", "normal"), 1)):
+            root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            with (
+                self.subTest(backups=backups),
+                scheduling_on("linux", SystemTools(), root, systemctl=True),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                units = root / "units"
+                units.mkdir()
+                (units / FAILED).write_text(installed, encoding="utf-8")
+                schedule.install(CFG, sys.executable)
+                self.assertIn(' -i "file://', (units / FAILED).read_text(encoding="utf-8"))
+                kept = [p.read_text(encoding="utf-8") for p in units.glob("*.bak")]
+                self.assertEqual(kept, [installed] * backups)
+
+    @posix_only("systemd units are written with POSIX paths")
+    def test_scheduling_after_a_move_renews_the_address_and_keeps_only_what_the_user_edited(self) -> None:
+        ours = schedule.render_unit(self.shipped, common.ROOT, sys.executable)
+        moved, from_pipx = (
+            schedule.render_unit(self.shipped, common.ROOT, sys.executable, code=Path(code))
+            for code in ("/opt/My Apps/src", "/opt/pipx/venvs/rolecrawl/lib/python3.12/site-packages")
+        )
+        address = words(moved)[words(moved).index("-i") + 1].replace("%", "%%")
+        cases = {
+            "from another folder": (moved, 0),
+            "from an install with pipx": (from_pipx, 0),
+            "from another folder, with a line edited": (moved.replace("critical", "normal"), 1),
+            "with a picture of the user's own": (moved.replace(address, "file:///home/someone/images/icon.svg"), 1),
+            "with a picture in the settings folder": (
+                moved.replace(address, "file://%h/.config/rolecrawl/images/icon.svg"),
+                1,
+            ),
+        }
+        for case, (installed, backups) in cases.items():
+            root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            with (
+                self.subTest(case),
+                scheduling_on("linux", SystemTools(), root, systemctl=True),
+                contextlib.redirect_stderr(io.StringIO()) as warned,
+            ):
+                self.assertNotEqual(installed, ours)
+                units = root / "units"
+                units.mkdir()
+                (units / FAILED).write_text(installed, encoding="utf-8")
+                schedule.install(CFG, sys.executable)
+                self.assertEqual((units / FAILED).read_text(encoding="utf-8"), ours)
+                kept = [p.read_text(encoding="utf-8") for p in units.glob("*.bak")]
+                self.assertEqual(kept, [installed] * backups)
+                self.assertEqual(warned.getvalue().count("Kept your edited copy"), backups)
 
 
 TIMER_ON = ("systemctl --user enable --now rolecrawl.timer", "systemctl --user restart rolecrawl.timer")

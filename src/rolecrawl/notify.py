@@ -24,6 +24,8 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import suppress
+from pathlib import Path
 
 from . import names
 from .common import Config, get
@@ -31,6 +33,8 @@ from .files import SHIPPED
 from .settings import address_fault
 
 log = logging.getLogger("notify")
+
+SAYS_WHY = f"Each card in {names.ADD_FAILED} says why."
 
 
 def muted() -> bool:
@@ -43,11 +47,12 @@ def wanted(cfg: Config, about: str) -> bool:
     return about in cfg.get("notify_about", names.NOTIFY_ABOUT)
 
 
-def send(cfg: Config, title: str, message: str, urgent: bool = True, about: str = names.PROBLEMS) -> None:
-    """Send one notification every way that's set up, when you want its kind."""
-    if wanted(cfg, about):
-        post(cfg, title, message)
-        desktop(title, message, urgent)
+def send(cfg: Config, title: str, message: str, urgent: bool = True, about: str = names.PROBLEMS) -> bool:
+    """Send one notification every way that's set up, when you want its kind. Whether the desktop showed it."""
+    if not wanted(cfg, about):
+        return False
+    post(cfg, title, message)
+    return desktop(title, message, urgent)
 
 
 def post(cfg: Config, title: str, message: str) -> None:
@@ -80,6 +85,17 @@ def new_roles(cfg: Config, n: int, high: int) -> None:
     post(cfg, title, f"{rated}Open your board to decide.")
 
 
+def not_added(cfg: Config, why: dict[str, str]) -> None:
+    """Tell you that these cards, each with its reason, could not be added: one by its name, more by how many."""
+    if len(why) == 1:
+        [(name, reason)] = why.items()
+        send(cfg, names.ALERT + names.COULD_NOT_ADD, f"{name}: {reason}")
+        return
+    shared = set(why.values())
+    message = f"{shared.pop()} That goes for each of them." if len(shared) == 1 else SAYS_WHY
+    send(cfg, f"{names.ALERT}{len(why)} adverts could not be added", message)
+
+
 def drafts_ready(cfg: Config, ready: list[str]) -> None:
     """Tell you that the drafts of these roles are written: one by its role's name, more by how many they are."""
     if len(ready) == 1:
@@ -100,20 +116,30 @@ DESKTOP_WAIT = 10  # seconds: a desktop alert that takes longer than this is for
 _said: set[str] = set()  # what this process has said once in the log: "windows", that it shows no desktop alerts
 
 
-def desktop(title: str, message: str, urgent: bool = True) -> None:
-    """Show one desktop notification: notify-send on Linux, osascript on macOS, nothing on Windows.
+def leave_word() -> None:
+    """Leave word for systemd that a run it started has told you why it stopped, so that it does not tell you again.
+
+    rolecrawl.service names the file, and rolecrawl-failed.service, which speaks for a run that could not, looks for it.
+    """
+    if word := os.environ.get("ROLECRAWL_TOLD"):
+        with suppress(OSError):  # then you are told twice, which is better than not at all
+            Path(word).touch()
+
+
+def desktop(title: str, message: str, urgent: bool = True) -> bool:
+    """Show one desktop notification: notify-send on Linux, osascript on macOS, nothing on Windows. Whether it did.
 
     The title and message are passed as separate arguments, never through a shell. Every title starts with
     "rolecrawl", never with "-", so neither program can take it for an option. On Windows it says
     once in the log that notify_url is the way to be told there. A notification that fails is forgotten.
     """
     if muted():
-        return
+        return False
     if sys.platform == "win32":
         if "windows" not in _said:
             _said.add("windows")
             log.info("Windows shows no desktop alerts from rolecrawl: set notify_url to be told (docs/alerts.md)")
-        return
+        return False
     if sys.platform == "darwin":
         program = shutil.which("osascript")
         args = [a for line in APPLESCRIPT for a in ("-e", line)] + [title, message]
@@ -121,12 +147,13 @@ def desktop(title: str, message: str, urgent: bool = True) -> None:
         program = shutil.which("notify-send")
         args = [*(["-u", "critical"] if urgent else []), "-a", "rolecrawl", "-i", ICON, title, message]
     if not program:
-        return
+        return False
     try:
         # Its own complaints (no desktop session, no notification service) are not for the terminal or the log.
-        subprocess.run([program, *args], check=False, capture_output=True, timeout=DESKTOP_WAIT)
+        return subprocess.run([program, *args], check=False, capture_output=True, timeout=DESKTOP_WAIT).returncode == 0
     except (OSError, ValueError, subprocess.SubprocessError):  # ValueError: a null character, which no argument holds
         log.warning("the desktop notification could not be shown: %s", title)
+        return False
 
 
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:

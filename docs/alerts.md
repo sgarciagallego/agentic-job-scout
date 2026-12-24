@@ -76,7 +76,7 @@ On a computer, each alert is also shown as a desktop notification. For new roles
 | macOS | `osascript`, which every Mac has | Nothing. Not yet checked on a real Mac: which app's name the banner shows, and whether macOS asks first |
 | Windows | Not shown | Set `notify_url` to be told: the ntfy recipe above works on a phone or a desktop |
 
-On Linux, the alert for a scheduled run that failed comes from systemd. Its unit file holds the full address of the mark. If that alert shows no mark, run `./rolecrawl schedule` again, as you do [after moving rolecrawl's folder](operations.md#running-it).
+On Linux, a scheduled run that was killed, or that could not start, has its alert from systemd. That unit file holds the full address of the mark. If the alert shows no mark, run `./rolecrawl schedule` again, as you do [after moving rolecrawl's folder](operations.md#running-it).
 
 A notification program that fails to start, or takes over 10 seconds, is logged by the alert's title. A notification never stops a run. On a server, or in the container, there is no desktop: use `notify_url`.
 

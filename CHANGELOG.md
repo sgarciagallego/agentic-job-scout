@@ -4,6 +4,19 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.14.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.13.1...v5.14.0) (2026-12-24)
+
+
+### Added
+
+* **watch:** put a card you added in the bin once its role is there ([#335](https://github.com/sgarciagallego/rolecrawl/issues/335)) ([e823d41](https://github.com/sgarciagallego/rolecrawl/commit/e823d415e76bbb5654293ed1e8d7dee26ab92ef8))
+
+
+### Fixed
+
+* **collect:** take the title of a pasted advert without its heading marks ([#333](https://github.com/sgarciagallego/rolecrawl/issues/333)) ([95b21cd](https://github.com/sgarciagallego/rolecrawl/commit/95b21cd76f6d5b71495174438a9034c05bd3ed3b))
+* **draft:** accept your own reason for applying, and your right to work in other words ([#330](https://github.com/sgarciagallego/rolecrawl/issues/330)) ([db856a3](https://github.com/sgarciagallego/rolecrawl/commit/db856a373e0546f779b2fefc97ef8d2519174b22))
+
 ## [5.13.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.13.0...v5.13.1) (2026-12-24)
 
 

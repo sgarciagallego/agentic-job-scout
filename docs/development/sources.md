@@ -202,6 +202,8 @@ WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation)
 | TOML 1.0 | <https://raw.githubusercontent.com/toml-lang/toml/main/toml.md> | <https://toml.io/en/v1.0.0> | 2026-12-21 |
 | W3C, SVG 1.1 (Second Edition) | None found: HTML only | <https://www.w3.org/TR/SVG11/> | 2026-12-24 |
 | W3C, SVG 2 (its status only) | None found: HTML only | <https://www.w3.org/TR/SVG2/> | 2026-12-24 |
+| SIL Open Font License 1.1, for Bricolage Grotesque | None found: HTML only | <https://openfontlicense.org/open-font-license-official-text/> | 2026-12-24 |
+| atipo, font licence, for Wotfard | None found: HTML only | <https://www.atipofoundry.com/license> | 2026-12-24 |
 | XDG Base Directory specification | None found: the raw file on freedesktop's GitLab sits behind a bot check | <https://specifications.freedesktop.org/basedir/latest/> | 2026-12-21 |
 | Conventional Commits 1.0 | <https://raw.githubusercontent.com/conventional-commits/conventionalcommits.org/master/content/v1.0.0/index.md> | <https://www.conventionalcommits.org/en/v1.0.0/> | 2026-12-21 |
 | Semantic Versioning 2.0 | <https://raw.githubusercontent.com/semver/semver/master/semver.md> | <https://semver.org/> | 2026-12-21 |

@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 from . import files, safe_html, scratch, ui
 from .common import Config
@@ -167,8 +168,21 @@ DANGEROUS = re.compile(
 EVENTS = re.compile(r"(?i)(?<=[\s/\"'])on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
 # An address in an attribute, quoted or not, to be read as a browser would before its scheme is checked.
 ADDRESS = re.compile(r"(?i)\b(href|src|action|formaction|xlink:href)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)")
+# A comment, which is kept, or a whole @import. An address in quotes or in brackets may hold a ";", as Google's do for
+# more than one weight. One that is never closed ends with its line, so a mistake there takes nothing else along.
+_COMMENT = r"/\*(?:(?!\*/|</style).)*+\*/"
+_QUOTED = r""""[^"\r\n<]*+"?|'[^'\r\n<]*+'?"""
+IMPORT = re.compile(
+    rf"""(?is)({_COMMENT})|@import(?:{_COMMENT}|{_QUOTED}|\(\s*(?:{_QUOTED}|[^)\r\n<]*+)|[^;"'(<{{}}])*+;?"""
+)
 TITLE = re.compile(r"(?is)<title\b[^>]*>.*?</title\s*>")
-RELATIVE = re.compile(r"""(?i)(?:\b(?:src|href)\s*=\s*["']|url\(\s*["']?)(?![a-z][a-z0-9+.-]*:|#|/)([^"')\s]+)""")
+# What a page names in an attribute or its styles: to the closing quote when there is one, so a name may have spaces.
+NAMED = re.compile(
+    r"""(?i)\b(?:src|href)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))"""
+    r"""|url\(\s*(?:"([^"]+)"|'([^']+)'|&quot;(.+?)&quot;|([^"')\s]+))\s*\)"""
+)
+# An address that is no file beside your master CV: one with a scheme, a place in the page or a path from the root.
+ELSEWHERE = re.compile(r"(?i)[a-z][a-z0-9+.-]*:|#|[/\\]")
 # Up to and including the first real <body> tag: one in a comment, a style or a title is passed over.
 TO_BODY = re.compile(
     r"(?is)\A(?:<!--.*?-->|<(style|title|script)\b.*?</\1\s*>|(?!<body\b).)*+"
@@ -215,7 +229,12 @@ def clean_head(text: str) -> str:
         lambda m: f'{m.group(1)}="#"' if safe_html.runs(html.unescape(m.group(2).strip("\"'"))) else m.group(0), text
     )
     text = re.sub(r"(?i)url\(\s*[\"']?\s*(file|javascript):[^)]*\)", "none", text)
-    return re.sub(r"(?i)@import[^;]*;", "", text)
+    return without_imports(text)
+
+
+def without_imports(css: str) -> str:
+    """Styles with each @import taken out, as printing is offline and reads no other style sheet."""
+    return IMPORT.sub(lambda m: m[1] or "", css)
 
 
 def safe_page(text: str, values: dict[str, str] | None = None, master: str = "") -> str:
@@ -299,29 +318,53 @@ def unasked(page: Path, cfg: Config) -> list[str]:
     return sorted(name for name in set(secrets(cfg)) - asked_for(cfg) if f"[{name}]" in text)
 
 
+def _typed(m: re.Match[str]) -> str:
+    """The one group of NAMED that matched."""
+    return str(next(filter(None, m.groups())))
+
+
+def name_in(m: re.Match[str]) -> str:
+    """What a match of NAMED names, as a browser reads it: without the spaces around it, and "&amp;" as "&"."""
+    return html.unescape(_typed(m)).strip()
+
+
+def beside(root: Path, name: str) -> Path | None:
+    """The font or image that a page names by relative path, or None when it is none under `root` of a known type.
+
+    A name may have its spaces and accents written as in a web address: "Brand%20Sans.woff2".
+    """
+    if ELSEWHERE.match(name):
+        return None
+    path = name.split("?")[0].split("#")[0]
+    for spelling in dict.fromkeys((path, unquote(path))):
+        found = (root / spelling).resolve()
+        if found.suffix.lower() in MEDIA and found.is_relative_to(root) and found.is_file():
+            return found
+    return None
+
+
 def embed(text: str, assets: Path | None, master: str) -> str:
     """The page with each font and image it names by relative path embedded as a data: URI.
 
     Only files under `assets` (the master CV's folder) of a known font or image type are
     embedded, so "../" or another kind of file can't be reached. And only those `master`, your
     master CV's HTML, names itself. Anything else stays a relative path, which the page's
-    policy then refuses to load.
+    policy then refuses to load, and check_look.LeftOut names it.
     """
     if not assets:
         return text
     root = assets.resolve()
-    yours = set(RELATIVE.findall(master))
+    yours = {name_in(m) for m in NAMED.finditer(master)}
 
     def inline(m: re.Match[str]) -> str:
-        ref = m.group(1)
-        found = (root / ref.split("?")[0].split("#")[0]).resolve()
-        kind = MEDIA.get(found.suffix.lower())
-        if not (ref in yours and kind and found.is_file() and found.is_relative_to(root)):
+        name = name_in(m)
+        found = beside(root, name) if name in yours else None
+        if not found:
             return m.group(0)
-        data = base64.b64encode(found.read_bytes()).decode()
-        return m.group(0).replace(ref, f"data:{kind};base64,{data}")
+        data = f"data:{MEDIA[found.suffix.lower()]};base64,{base64.b64encode(found.read_bytes()).decode()}"
+        return m.group(0).replace(_typed(m), data)
 
-    return RELATIVE.sub(inline, text)
+    return NAMED.sub(inline, text)
 
 
 def to_pdf(source: Path, cfg: Config) -> Path:

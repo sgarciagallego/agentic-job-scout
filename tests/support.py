@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, files, llm
+from rolecrawl import cards, common, files, llm, render
 from rolecrawl.common import config
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
@@ -78,6 +78,21 @@ def github_windows_runner_only(why: str) -> Callable[[Any], Any]:
     return unittest.skipIf(
         bool(refused), f"only on a GitHub-hosted Windows runner (decision 0012): {why}. Here {refused}"
     )
+
+
+def browser_or_skip(test: unittest.TestCase) -> str:
+    """The browser that prints on this machine, or skip the test, saying why it cannot print here."""
+    try:
+        found = render.browser()
+    except render.RenderError:
+        test.skipTest("needs Chrome, Chromium or Edge")
+    # Ubuntu 24.04, GitHub's Linux runner included, stops a browser with no AppArmor profile of its own from
+    # making its sandbox, and the browser aborts. A packaged Chrome or Chromium brings its profile, so this
+    # is the machine's set-up, not rolecrawl's printing.
+    userns = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+    if sys.platform == "linux" and userns.is_file() and userns.read_text(encoding="utf-8").strip() == "1":
+        test.skipTest("this Linux restricts the browser's sandbox (apparmor_restrict_unprivileged_userns)")
+    return found
 
 
 # The top of the file system this test runs on: / on Linux and macOS, the drive, such as C:, on Windows. A path under

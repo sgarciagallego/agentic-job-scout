@@ -40,7 +40,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from . import binned, cards, files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
+from . import binned, cards, check_look, files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
@@ -710,8 +710,21 @@ def earlier(cfg: Config, folder: Path, company: str) -> tuple[list[Path], list[P
     return drafts, [p for p in binned.in_the_way(found, new) if p not in drafts]
 
 
+def look_first(cfg: Config) -> None:
+    """Print the master CV as a draft would be: stop when no draft could fit, and warn of what does not load."""
+    try:
+        stop, warnings = check_look.before_drafting(cfg, *master_parts(cfg))
+    except render.RenderError as e:
+        raise DraftError(str(e)) from e
+    if stop:
+        raise DraftError(stop)
+    for warning in warnings:
+        logger.warning("%s", warning)
+
+
 def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:
-    """Stop before Claude is paid for anything when the new draft could not be saved, or the earlier one not moved.
+    """Stop before the AI is paid for anything when the new draft could not be saved or printed, or the earlier one
+    not moved.
 
     A path can be too long for Windows with long paths off, and one that is moved goes deeper. There too, another
     program can hold a file of the earlier draft. On any system, a folder can refuse what is written, or not be one.
@@ -724,6 +737,7 @@ def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:
     binned.stop_if_held([*drafts, *others])
     sent = bool(drafts) and binned.was_sent(cfg, folder.name, files.note_text(folder / f"{roles.INDEX}.md"))
     binned.stop_if_refused(cfg, docs, to_bin=bool(drafts) and not sent, to_keep=bool(others) or sent)
+    look_first(cfg)
 
 
 def set_aside(cfg: Config, folder: Path, company: str) -> None:

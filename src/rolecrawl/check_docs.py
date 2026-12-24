@@ -31,7 +31,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from . import binned, files, llm, names, render, roles, scratch, ui
+from . import binned, check_look, files, llm, names, render, roles, scratch, ui
 from .common import Config, config, plain
 from .liveness import frontmatter
 from .settings import rule_regex
@@ -500,6 +500,7 @@ def check(folder: Path, only: Sequence[Path] | None = None) -> tuple[list[str], 
         own_fails, warns = own_rules(label, text, _cfg.get("right_to_work", ""))
         bad += [f"{label}: {f}{where}" for f in fails + own_fails]
         early_warn += [f"{label}: {w}{where}" for w in warns]
+    early_warn += check_look.check({label: p.with_suffix(".html") for p, _, label in documents}, _cfg)
     pages_html = [p.with_suffix(".html") for p, _, _ in documents]
     bad += unfilled(_cfg, [p for p in pages_html if p.exists()])
     warn = ([from_html_warning()] if from_html else []) + early_warn

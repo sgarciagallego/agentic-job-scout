@@ -182,9 +182,11 @@ class DirectPostings(unittest.TestCase):
             mock.patch.object(collect, "allowed", side_effect=lambda u: "apply" not in u),
             mock.patch.object(collect, "fetch", side_effect=found.__getitem__),
         ):
-            with self.assertRaises(collect.SourceDownError) as down:
-                collect.careers_page("https://acme.test/careers", "Acme")
-            self.assertEqual([j["url"] for j in down.exception.jobs], ["https://acme.test/jobs/engineer-1"])
+            for refused in (common.Refusal.ROBOTS, common.Refusal.UNREACHED):
+                found["https://acme.test/jobs/engineer-2"] = common.Fetched(None, refused)
+                with self.subTest(refused), self.assertRaises(collect.SourceDownError) as down:
+                    collect.careers_page("https://acme.test/careers", "Acme")
+                self.assertEqual([j["url"] for j in down.exception.jobs], ["https://acme.test/jobs/engineer-1"])
             found["https://acme.test/jobs/engineer-2"] = common.Fetched(None, common.Refusal.NO_ANSWER)
             self.assertEqual(len(collect.careers_page("https://acme.test/careers", "Acme")), 1)  # one dead link
 

@@ -1858,6 +1858,7 @@ class OneAdvertFromItsPage(unittest.TestCase):
             common.Refusal.ROBOTS: collect.Outcome.ROBOTS,
             common.Refusal.TOO_LONG: collect.Outcome.TOO_LONG,
             common.Refusal.NOT_PUBLIC: collect.Outcome.NOT_PUBLIC,
+            common.Refusal.UNREACHED: collect.Outcome.UNREACHED,
             common.Refusal.NO_ANSWER: collect.Outcome.NO_ANSWER,
             common.Refusal.NOT_WEB: collect.Outcome.BAD_ADDRESS,
         }
@@ -2072,3 +2073,30 @@ class Command(unittest.TestCase):
         self.assertEqual(out.getvalue(), "  ok 2 adverts  1 source down\n")
         self.assertIn("Reading every job board", err.getvalue())
         self.assertNotIn("listings", err.getvalue())
+
+    def test_a_count_with_no_network_is_a_stop_and_never_a_tick(self) -> None:
+        for adverts, up, down, said in (
+            (0, 0, 1313, "No advert came in: 1,313 of 1,313 job boards gave no answer. "),
+            (1, 1, 9, "Only 1 advert came in: 9 of 10 job boards gave no answer. "),
+            (3, 1, 5, "Only 3 adverts came in: 5 of 6 job boards gave no answer. "),
+        ):
+            health = {f"ashby:{n}": {"count": adverts, "ok": n < up} for n in range(up + down)}
+            out = io.StringIO()
+            with (
+                self.subTest(said),
+                mock.patch.object(collect, "collect", return_value=([{}] * adverts, health)),
+                mock.patch.object(collect, "setup_logging"),
+                mock.patch("sys.argv", ["collect"]),
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                collect.main()
+            self.assertEqual(stop.exception.code, f"{said}Check your internet connection, then run this again.")
+            self.assertEqual(out.getvalue(), "")
+
+    def test_a_few_job_boards_down_or_none_with_an_advert_is_a_count_all_the_same(self) -> None:
+        most = {f"ashby:{n}": {"count": 1, "ok": n > 3} for n in range(5)}  # 80 in 100, and no more
+        quiet = {"ashby:acme": {"count": 0, "ok": True}}
+        self.assertEqual(collect.network_fault([{}], most), "")
+        self.assertEqual(collect.network_fault([], quiet), "")

@@ -62,6 +62,7 @@ READ_PROBLEMS = {
     Outcome.TOO_LONG: "The link is too long, so the page was not read. "
     "Remove its tracking part (what follows the ?), if the page opens without it.",
     Outcome.NOT_PUBLIC: "The link leads to a private or local network address, so it was not read: rolecrawl reads only public ones.",
+    Outcome.UNREACHED: "The site could not be reached. Check your internet connection and the link.",
     Outcome.NO_ANSWER: "The page gave no answer, or an error. Check the link.",
     Outcome.NO_POSTING: "The page was read, and no advert on it matched the link.",
     Outcome.EMPTY_TEXT: "The text given holds no words. Give the advert's text, with its title on the first line.",
@@ -385,11 +386,9 @@ def result_line(outcome: str, where: str) -> None:
 def tell(url: str, r: Result) -> None:
     """What happened to one advert, on stderr: the problem and its fix, or where the role is."""
     if r.outcome == FAILED:
-        fix = (
-            f" Give its text with {names.TEXT_OPTION} FILE."
-            if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS)
-            else ""
-        )
+        fix = " Then run this again." if r.read == Outcome.UNREACHED else ""
+        if collect.text_helps(r.read):
+            fix = f" Give its text with {names.TEXT_OPTION} FILE."
         log.error("%s: %s%s", url, r.problem, fix)
     elif r.outcome == TRACKED and r.index:
         restore = (

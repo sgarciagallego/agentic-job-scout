@@ -1165,6 +1165,10 @@ class ResearchedAgain(Board):
             (collect.Outcome.NO_POSTING, "no advert on it matched the link"),
             (collect.Outcome.NO_ANSWER, "gave no answer, or an error"),
             (collect.Outcome.NEVER_READ, "its terms ban automated reading"),
+            (
+                collect.Outcome.UNREACHED,
+                "could not be reached. Check your internet connection and the link. Move the card to To add to try again.",
+            ),
         ):
             with self.subTest(outcome):
                 self.alert.reset_mock()

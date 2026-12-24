@@ -196,7 +196,7 @@ class OneWordForAnAdvert(unittest.TestCase):
             mock.patch.object(run, "collect", return_value=([], {"a": {"ok": False}})),
             mock.patch.object(run, "tracked_boards", return_value=[]),
             mock.patch.object(run, "watchlist_boards", return_value=[]),
-            self.assertRaisesRegex(SystemExit, "only 0 adverts, 1 of 1 sources down"),
+            self.assertRaisesRegex(SystemExit, "No advert came in: 1 of 1 job boards gave no answer"),
         ):
             run.collect_listings(CFG, None)
 

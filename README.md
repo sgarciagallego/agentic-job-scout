@@ -170,7 +170,7 @@ Each run writes a note of its own in the tracker folder, named by when it starte
 - **New roles** added to the tracker.
 - **Tracked adverts that changed,** and **tracked roles that closed** before you applied.
 - **Borderline** roles: eligible, but below `tracker_min_fit`, so not added.
-- **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`. Roles dropped for a place rolecrawl knows are left out, and up to ten places it does not know are shown.
+- **Check the rules:** roles with titles like yours that your rules dropped. Each says why, with the settings behind it and your entries that matched. If a real fit is there, change those in `config.toml`. Those that are also closed to people where you live are only counted, as no setting changes that. Roles dropped for a place rolecrawl knows are left out, and up to ten places it does not know are shown.
 - **Reviewed but left out,** each with the reason.
 - **The numbers,** from adverts collected to roles added, and what each rule dropped.
 - **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is any job feed that gave no answer.

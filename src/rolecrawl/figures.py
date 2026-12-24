@@ -207,7 +207,7 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
     """
     stated = job["pay"].strip()
     mine = own_dollar and currency in places.OTHER_DOLLARS and unnamed_dollar(job)
-    in_field = figures(stated, currency if mine else field_dollar(stated))
+    in_field = figures(stated, currency if mine else field_dollar(stated)) if stated else []
     in_text = figures(job["text"][:6000], currency if mine and not stated else "USD")
 
     def reading(found: list[tuple[float, str]], per: str, words: str, sure: bool) -> Reading:

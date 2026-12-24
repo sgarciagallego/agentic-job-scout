@@ -1272,6 +1272,7 @@ class DailyCallLimit(unittest.TestCase):
             mock.patch.dict(common.SAVED_IN, {"usage.json": self.state}),  # a usage.json of its own
             mock.patch.object(llm, "config", side_effect=lambda: self.settings),
             mock.patch.object(llm, "today", side_effect=lambda: self.day),
+            mock.patch.object(llm, "month", side_effect=lambda: f"{self.day:%Y-%m}"),
             mock.patch.dict(llm._uncounted, {"calls": 0}),
         ):
             patch.start()

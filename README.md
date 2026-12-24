@@ -8,7 +8,7 @@ It is for people looking for a software job, remote, hybrid or on-site. It knows
 
 You still choose which roles to apply for, and you still press Submit. The pipeline never applies for you.
 
-On Linux or macOS, you can first [try it on sample adverts](docs/tutorial.md): 15 minutes, with a made-up job seeker and no Claude.
+To see what it does first, run `uvx rolecrawl demo` with [uv](https://docs.astral.sh/uv/getting-started/installation/). In a few seconds it takes a made-up person and eight made-up adverts through every step, up to a CV and a cover letter. It needs no setup, asks no AI and costs nothing. [Try rolecrawl on made-up adverts](docs/tutorial.md) shows you round what it leaves.
 
 - [How it works](#how-it-works)
 - [Prerequisites](#prerequisites)
@@ -84,7 +84,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    cd ~/Projects/rolecrawl
    ```
 
-   Any folder works: this one is only an example. You can also install it from PyPI. Get pipx with `sudo dnf install pipx` or `sudo apt install pipx`, run `pipx ensurepath`, and open a new terminal. Then run `pipx install rolecrawl`, and type `rolecrawl` wherever these steps say `./rolecrawl`. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
+   Any folder works: this one is only an example. You can also install it from PyPI. Get pipx with `sudo dnf install pipx` or `sudo apt install pipx`, run `pipx ensurepath`, and open a new terminal. Then run `pipx install rolecrawl`, and type `rolecrawl` wherever these steps say `./rolecrawl`. If you have uv, `uv tool install rolecrawl` does the same. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
 
    On Windows, install it with pipx, as [Install on Windows](docs/operations.md#install-on-windows) says. Then type `rolecrawl` wherever these steps say `./rolecrawl`. From a clone, type `python rolecrawl` instead, or `py rolecrawl` if `python` is not found.
 
@@ -183,7 +183,7 @@ A section with nothing to say is left out.
 
 | To | Read |
 |---|---|
-| See what it does, with sample adverts and no setup | [Try rolecrawl on sample adverts](docs/tutorial.md) |
+| See what it does before you set it up | [Try rolecrawl on made-up adverts](docs/tutorial.md) |
 | Look up a command, a note, a file or an environment variable | [Reference](docs/reference.md) |
 | Change a setting | [Configuration](docs/configuration.md): every setting in `config.toml`, in plain words |
 | Keep it running, upgrade, back up, uninstall, or fix something that went wrong | [Running and fixing it](docs/operations.md) |

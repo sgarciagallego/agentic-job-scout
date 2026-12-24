@@ -1,0 +1,412 @@
+# The adverts `rolecrawl demo` reads, and what its saved answers say about each. Every employer, person, address
+# and figure here is invented, and every link is at a .example address, which nobody can own.
+#
+# {{day - 2}} is a date counted from today, so no advert ever gets old.
+# [advert.left_out]: the rule that drops the advert, and why, in words.
+# [advert.verdict]: what an AI answers when it rates the advert (SCHEMA in review.py).
+# [advert.research]: what it answers when it looks up the employer (LIGHT_SCHEMA in research.py).
+
+[[advert]]
+src = "greenhouse"
+co = "Fennelbridge"
+title = "Learning Designer"
+loc = "Remote, Europe"
+date = "{{day - 2}}"
+url = "https://fennelbridge.example/jobs/learning-designer"
+pay = "€54,000 to €62,000 a year"
+employment = "Permanent, full-time"
+text = """
+Fennelbridge makes the app that home care agencies in Ireland and the Netherlands use to plan their visits. This year we are adding training to it, so that a new carer can learn the job on the phone they already carry.
+
+Today most agencies teach new carers in one room, for two days, with 140 slides. Many have forgotten half of it by their first visit, and nobody can look anything up at a client's door.
+
+### What you will do
+
+- Turn the two-day induction into short lessons that a carer can finish between visits
+- Go out with carers, and see the work before you write about it
+- Try each lesson with new carers, and change what does not work
+- Work with our two nurses, who check that every lesson is safe
+
+### What we are looking for
+
+- You have turned classroom training into online lessons before
+- You can show that your lessons changed what people do at work
+- You write plainly: for about half of our carers, English is a second language
+- You have made lessons that meet WCAG 2.2 AA
+- You know Articulate Storyline, or a tool like it
+
+It would help if you have worked in health or social care.
+
+### The job
+
+Permanent and full-time, from anywhere in Ireland or the rest of the EU. We meet in Utrecht twice a year. 27 days of leave, and €1,000 a year to spend on your own learning.
+
+Femke Voorbeeld leads the learning team. Send her your CV and a letter at jobs@fennelbridge.example.
+"""
+
+[advert.verdict]
+decision = "include"
+skills_fit = "High"
+values = "High"
+values_why = "It asks for plain writing, and has every lesson tried by the carers who will use it."
+company_name = "Fennelbridge"
+remote = "Europe"
+location = "Remote, Europe"
+closes = "{{day + 19}}"
+open_to_home = "Yes"
+location_evidence = "from anywhere in Ireland or the rest of the EU"
+employment = "Permanent full-time"
+eligibility_note = "Remote, with two trips a year to Utrecht."
+what_they_do = "Makes the app that home care agencies in Ireland and the Netherlands plan their visits with."
+reason = "It turns a classroom induction into short lessons on a phone, and Robin has done that for warehouse staff."
+gaps = "No work in health or social care, which the advert says would help."
+confidence = "High"
+needs_check = false
+would_change = ""
+
+[advert.research]
+stands_for = "Fennelbridge makes a visit planner for home care agencies, and wants carers to spend less of their day on paperwork ([about](https://fennelbridge.example/about))."
+values = "\"Ask the carer first\", \"say it plainly\" and \"leave on time\" ([about](https://fennelbridge.example/about))."
+culture = "Everyone who joins spends their first week with a care agency, whatever their job ([careers](https://fennelbridge.example/careers))."
+benefits = "27 days of leave, a pension with 6% from the company, and €1,000 a year for learning ([careers](https://fennelbridge.example/careers))."
+employees_say = "Not found"
+certifications = "ISO 27001 for its handling of care records, listed as current ([security](https://fennelbridge.example/security))."
+news = "Opened its app to agencies in the Netherlands in the spring ([news](https://fennelbridge.example/news/netherlands))."
+red_flags = "None found"
+hires_from = "Ireland and the rest of the EU ([careers](https://fennelbridge.example/careers))."
+values_fit = "High"
+values_why = "Its own rules are to ask the carer first and to say it plainly, which match plain language and testing with the people who use it."
+open_to_home = "Yes"
+sources = [
+  "https://fennelbridge.example/about",
+  "https://fennelbridge.example/careers",
+  "https://fennelbridge.example/security",
+  "https://fennelbridge.example/news/netherlands",
+]
+
+
+[[advert]]
+src = "teamtailor"
+co = "Larkwater Ferries"
+title = "Learning Designer, Safety"
+loc = "Remote, EU"
+date = "{{day - 5}}"
+url = "https://larkwater.example/careers/learning-designer-safety"
+pay = "SEK 590,000 to 660,000 a year"
+employment = "Permanent, full-time"
+text = """
+Larkwater runs the ferries between 24 islands on the west coast of Sweden. All 600 of our crew take a safety course every year, from the captain to the café. It is a long afternoon, and it is the same afternoon whatever your job is.
+
+We want a course for each job on board, short enough to do in a quiet hour, with practice on deck.
+
+### The work
+
+- Find out from the crews what they do in the first minutes when something goes wrong
+- Write a course for each job, with drills that a deck officer can run
+- Agree every instruction with our safety officers
+- Check after each season what people remember, and mend what they do not
+
+### You have
+
+- Designed training where a mistake can hurt someone
+- Written for people who do the work with their hands
+- Measured what people know before and after a course
+
+You write in English. A translator turns it into Swedish. You can work from home anywhere in the EU, with six days a year on our boats. The role is permanent and full-time.
+"""
+
+[advert.verdict]
+decision = "include"
+skills_fit = "High"
+values = "Medium"
+values_why = "It has the crews say what they need before anything is written."
+company_name = "Larkwater Ferries"
+remote = "Europe"
+location = "Remote, EU"
+closes = ""
+open_to_home = "Yes"
+location_evidence = "You can work from home anywhere in the EU"
+employment = "Permanent full-time"
+eligibility_note = "Remote, with six days a year on the boats in Sweden."
+what_they_do = "Runs the ferries between 24 islands on the west coast of Sweden."
+reason = "It asks for safety training with results, and Robin's course on cleaning chemicals raised first-time passes from 64% to 91%."
+gaps = "No drills run by someone else: Robin's courses are read, not practised on deck."
+confidence = "High"
+needs_check = false
+would_change = ""
+
+[advert.research]
+stands_for = "Larkwater carries islanders, their post and their shopping all year, and visitors in the summer ([about](https://larkwater.example/about))."
+values = "Not found"
+culture = "Crews work one week on and one week off, and the office follows the boats' timetable ([careers](https://larkwater.example/careers))."
+benefits = "30 days of leave and free travel on every route ([careers](https://larkwater.example/careers))."
+employees_say = "A deck officer writes that training days are when the crews see each other ([a deckhand's blog](https://island-notes.example/training-day))."
+certifications = "None found"
+news = "Two electric ferries start on the southern route next summer ([news](https://larkwater.example/news/electric))."
+red_flags = "None found"
+hires_from = "Anywhere in the EU for office jobs ([careers](https://larkwater.example/careers))."
+values_fit = "Medium"
+values_why = "It asks its crews before it writes a course, which matches testing with the people who use it."
+open_to_home = "Yes"
+sources = [
+  "https://larkwater.example/about",
+  "https://larkwater.example/careers",
+  "https://larkwater.example/news/electric",
+  "https://island-notes.example/training-day",
+]
+
+
+[[advert]]
+src = "workable"
+co = "Quillhaven Museums"
+title = "Digital Learning Producer"
+loc = "Cork, Ireland (hybrid)"
+date = "{{day - 3}}"
+url = "https://quillhaven.example/work-with-us/digital-learning-producer"
+pay = "€48,000 to €53,000 a year"
+employment = "Permanent, full-time"
+text = """
+Quillhaven looks after four small museums in and around Cork. One of them is a lighthouse. Schools love them, and most schools are too far away to come.
+
+You will make online lessons that a teacher can open on a Monday morning with no preparation, and that a child at home can follow alone.
+
+### What you will do
+
+- Plan and write lessons with our curators and with teachers
+- Film and edit short videos of the collection: about half of your week
+- Make every lesson work with a screen reader and with captions
+- Watch classes use the lessons, and improve them
+
+### What you bring
+
+- Lessons you have made for people who are new to a subject
+- Video you have filmed and edited yourself
+- Care about access: WCAG 2.2 AA is where we start
+
+You would be at the museum in Cork two days a week. The role is permanent and full-time, with 28 days of leave.
+"""
+
+[advert.verdict]
+decision = "include"
+skills_fit = "Medium"
+values = "High"
+values_why = "It starts from WCAG 2.2 AA, and watches classes use its lessons."
+company_name = "Quillhaven Museums"
+remote = "Ireland"
+location = "Hybrid, Cork, 2 days a week"
+closes = "{{day + 11}}"
+open_to_home = "Yes"
+location_evidence = "at the museum in Cork two days a week"
+employment = "Permanent full-time"
+eligibility_note = "Two days a week at the museum in Cork."
+what_they_do = "Looks after four small museums in and around Cork, and makes lessons for schools that cannot visit."
+reason = "The lessons and the care for access suit Robin, but half of the week is filming and editing, which Robin has hardly done."
+gaps = "Video filmed and edited by Robin: only short screen recordings so far."
+confidence = "High"
+needs_check = true
+would_change = "whether someone at the museum can film while Robin learns"
+
+[advert.research]
+stands_for = "Quillhaven keeps four local collections open and free, and lends boxes of objects to schools ([about](https://quillhaven.example/about))."
+values = "\"Open to everyone\" is its one stated rule, and its access guide says how each building meets it ([access](https://quillhaven.example/access))."
+culture = "A team of 19, with volunteers at every museum ([about](https://quillhaven.example/about))."
+benefits = "28 days of leave and a public service pension ([work with us](https://quillhaven.example/work-with-us))."
+employees_say = "Not found"
+certifications = "None found"
+news = "Its lighthouse reopened after two years of repairs ([news](https://quillhaven.example/news/lighthouse))."
+red_flags = "The money for this post is agreed for three years: ask what happens then ([annual report](https://quillhaven.example/annual-report))."
+hires_from = "Ireland: the post is based in Cork ([work with us](https://quillhaven.example/work-with-us))."
+values_fit = "High"
+values_why = "It publishes how each museum can be used by disabled visitors, and tries its lessons in classrooms."
+open_to_home = "Yes"
+sources = [
+  "https://quillhaven.example/about",
+  "https://quillhaven.example/access",
+  "https://quillhaven.example/work-with-us",
+  "https://quillhaven.example/news/lighthouse",
+  "https://quillhaven.example/annual-report",
+]
+
+
+[[advert]]
+src = "lever"
+co = "Brindlecroft"
+title = "Learning Content Designer"
+loc = "Remote, Europe or Africa"
+date = "{{day - 9}}"
+url = "https://brindlecroft.example/join/learning-content-designer"
+pay = "€50,000 to €56,000 a year"
+employment = "Permanent, full-time"
+text = """
+Brindlecroft teaches small farmers how to look after their soil. We are based in Nairobi, and 90,000 farmers in four countries take our lessons. Most of them have a basic phone, so a lesson is six text messages and a ten-minute radio programme.
+
+### Your job
+
+- Write lessons with our field officers, who are farmers themselves
+- Fit each one into six text messages, in words that translate well
+- Listen to farmers in the evening phone-ins, and change the next lesson
+- Look at who finished, who stopped, and why
+
+### What matters to us
+
+- You can explain something difficult in very few words
+- You have written lessons for text messages, radio or another small format
+- You are happy to be told by a farmer that you are wrong
+
+French is useful, as two of our four countries speak it. This is a permanent, full-time job, and you can do it from anywhere in Europe or Africa.
+"""
+
+[advert.verdict]
+decision = "include"
+skills_fit = "Medium"
+values = "High"
+values_why = "It works in very plain words, and changes each lesson after it hears from the farmers."
+company_name = "Brindlecroft"
+remote = "Europe"
+location = "Remote, Europe or Africa"
+closes = ""
+open_to_home = "Yes"
+location_evidence = "you can do it from anywhere in Europe or Africa"
+employment = "Permanent full-time"
+eligibility_note = ""
+what_they_do = "Teaches small farmers in four African countries about their soil, by text message and radio."
+reason = "Robin writes short, plain lessons and tries them with the people who use them, but never by text message or radio."
+gaps = "Lessons for text messages or radio. French, which is useful but not required."
+confidence = "Medium"
+needs_check = true
+would_change = "whether lessons on a warehouse scanner count as a small format"
+
+[advert.research]
+stands_for = "Brindlecroft wants a farmer with a basic phone to get the same advice as one with a computer ([about](https://brindlecroft.example/about))."
+values = "\"Farmers mark our homework\" ([how we work](https://brindlecroft.example/how-we-work))."
+culture = "Every lesson is read aloud to three farmers before it is sent ([how we work](https://brindlecroft.example/how-we-work))."
+benefits = "25 days of leave and one visit to a farm each year ([join us](https://brindlecroft.example/join))."
+employees_say = "Not found"
+certifications = "None found"
+news = "Published what 90,000 farmers did after a year of lessons, with the parts that did not work ([report](https://brindlecroft.example/report))."
+red_flags = "Paid for by grants, the longest of which has two years left ([report](https://brindlecroft.example/report))."
+hires_from = "Anywhere in Europe or Africa ([join us](https://brindlecroft.example/join))."
+values_fit = "High"
+values_why = "It reads every lesson aloud to three farmers first, and publishes what did not work."
+open_to_home = "Yes"
+sources = [
+  "https://brindlecroft.example/about",
+  "https://brindlecroft.example/how-we-work",
+  "https://brindlecroft.example/join",
+  "https://brindlecroft.example/report",
+]
+
+
+[[advert]]
+src = "workable"
+co = "Marrowdene University"
+title = "Learning Technologist"
+loc = "Remote, UK or Ireland"
+date = "{{day - 6}}"
+url = "https://marrowdene.example/vacancies/learning-technologist"
+pay = "£46,000 to £51,000 a year"
+employment = "Permanent, full-time"
+text = """
+Marrowdene has 11,000 students, and all of them use Moodle every day. You will keep it running.
+
+### Main duties
+
+- Look after the university's Moodle service: upgrades, backups, plug-ins and performance
+- Connect it to the student records system, and fix it when the connection breaks
+- Answer the second line of the help desk, one week in three
+- Show lecturers how to set up a course
+
+### Essential
+
+- Two years of running a learning platform as its administrator
+- Experience of databases and of connecting one system to another
+- Calm on the first day of term
+
+The role is permanent and full-time. You can work from home anywhere in the UK or Ireland.
+"""
+
+[advert.verdict]
+decision = "exclude"
+skills_fit = "Low"
+values = "Medium"
+values_why = "It is a university, though the advert says little about how it teaches."
+company_name = "Marrowdene University"
+remote = "Ireland"
+location = "Remote, UK or Ireland"
+closes = ""
+open_to_home = "Yes"
+location_evidence = "You can work from home anywhere in the UK or Ireland"
+employment = "Permanent full-time"
+eligibility_note = "On the help desk one week in three."
+what_they_do = "A university with 11,000 students."
+reason = "The job is to run the Moodle service. Robin has made courses on Moodle, but has never looked after a server."
+gaps = "Two years as the administrator of a learning platform. Databases. Connecting one system to another."
+confidence = "High"
+needs_check = false
+would_change = ""
+
+
+[[advert]]
+src = "greenhouse"
+co = "Cinderfold Outfitters"
+title = "Instructional Designer"
+loc = "Remote, United States"
+date = "{{day - 1}}"
+url = "https://cinderfold.example/careers/instructional-designer"
+pay = "$82,000 to $94,000 a year"
+employment = "Permanent, full-time"
+text = """
+Cinderfold sells tents, boots and advice in 60 shops. You will write the training that a new shop assistant takes in their first month: how to fit a boot, how to pitch a tent, and when to tell someone to go home and come back in spring.
+
+You have designed training for shops or restaurants, and you enjoy trying it out on a Saturday. You must be based in the United States. The job is permanent and full-time, and fully remote.
+"""
+
+[advert.left_out]
+rule = "location"
+why = "only open to people in the United States"
+
+
+[[advert]]
+src = "personio"
+co = "Pebblecross Hotels"
+title = "Training Designer"
+loc = "Remote, Ireland"
+date = "{{day - 4}}"
+url = "https://pebblecross.example/jobs/training-designer"
+pay = "€34,000 to €39,000 a year"
+employment = "Permanent, full-time"
+text = """
+Pebblecross has nine hotels, and we open the tenth in May. You will write the training for its kitchen, its bar and its front desk, and visit each hotel once a year to see what people still ask.
+
+You have written training for people who work shifts. You like hotels at six in the morning. The job is permanent and full-time, and you can do it from anywhere in Ireland.
+"""
+
+[advert.left_out]
+rule = "pay under floor"
+why = "pays at most €39,000, and Robin asks for €48,000"
+
+
+[[advert]]
+src = "personio"
+co = "Hexfen Simulations"
+title = "Instructional Designer, Virtual Reality"
+loc = "Remote, Europe"
+date = "{{day - 12}}"
+url = "https://hexfen.example/jobs/instructional-designer-vr"
+pay = "€55,000 to €65,000 a year"
+employment = "Permanent, full-time"
+text = """
+Hexfen, in Tallinn, builds virtual rooms where crane drivers practise before they climb a real crane. You will design the exercises, and build them.
+
+### What we need
+
+- Two years of building in Unity
+- Scripts written in C#
+- Exercises you designed that people have used to learn a practical job
+
+The job is permanent and full-time, and you can do it from anywhere in Europe.
+"""
+
+[advert.left_out]
+rule = "off-stack must-haves"
+why = "needs Unity and C#, which Robin has never used"

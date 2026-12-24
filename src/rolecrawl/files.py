@@ -116,6 +116,17 @@ def installed_with() -> str:
     return "uv" if (home / "uv-receipt.toml").is_file() else "pip"
 
 
+def own_folder(path: Path) -> bool:
+    """Whether `path` is inside rolecrawl's own folder: the package's, or in a clone the clone's."""
+    p = path.expanduser().resolve()
+
+    def inside(root: Path) -> bool:
+        root = root.resolve()
+        return p == root or root in p.parents
+
+    return inside(SHIPPED) or ((ROOT / "rolecrawl").is_file() and inside(ROOT))
+
+
 APP = "rolecrawl"
 OLD_APP = "agentic-job-scout"  # the folders' name before version 3; ./rolecrawl init renames them
 # The XDG base folders this uses, each with its default: settings, data, state and cache. What looks for files that

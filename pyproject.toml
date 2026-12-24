@@ -50,8 +50,8 @@ where = ["src"]  # src layout: the code can only be imported as the package, nev
 
 [tool.setuptools.package-data]
 rolecrawl = [
-    "prompts/*.md", "data/*.toml", "data/*.json", "templates/*", "templates/themes/*.css", "templates/fonts/*.woff2",
-    "templates/fonts/*-OFL.txt", "systemd/*", "images/*.svg", "*.toml", "*.json",
+    "prompts/*.md", "data/*.toml", "data/*.json", "data/demo/*", "templates/*", "templates/themes/*.css",
+    "templates/fonts/*.woff2", "templates/fonts/*-OFL.txt", "systemd/*", "images/*.svg", "*.toml", "*.json",
 ]
 
 [tool.mypy]

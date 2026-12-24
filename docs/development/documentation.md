@@ -11,7 +11,7 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 
 | Kind | The reader wants | Diátaxis says | Pages here |
 |---|---|---|---|
-| Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which uses sample adverts and the fictional user in `tests/config.toml` |
+| Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
 | How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start and daily use, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `applications.md`, `development/workflow.md` |
 | Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `reference.md`, `configuration.md`, `application-rules.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |

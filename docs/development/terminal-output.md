@@ -82,7 +82,7 @@ Name the program with `files.program()`, never by typing `./rolecrawl` into a me
 
 Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../reference.md#commands) says.
 
-`-h`, `--help`, `help <command>`, `-V`, `--version` and `version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then where the docs are and how to report a problem. `./rolecrawl` alone lists the commands in groups, by when someone needs them, with `init` and `run` first and the same two links last. A new command joins a group in `GROUPS`, below `COMMANDS` in `cli.py`. A command in no group is not listed, and a test fails.
+`-h`, `--help`, `help <command>`, `-V`, `--version` and `version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then where the docs are and how to report a problem. `./rolecrawl` alone lists the commands in groups, by when someone needs them, with `demo`, `init` and `run` first and the same two links last. A new command joins a group in `GROUPS`, below `COMMANDS` in `cli.py`. A command in no group is not listed, and a test fails.
 
 <a id="options-every-command-takes"></a>
 

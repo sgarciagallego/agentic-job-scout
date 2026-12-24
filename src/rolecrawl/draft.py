@@ -694,13 +694,18 @@ def said(e: BaseException) -> str:
     return "something unexpected went wrong. The log has the details, so this can be reported as a bug."
 
 
-def preflight(cfg: Config) -> None:
-    """Stop before any work or any file is moved if a draft couldn't finish: a setting or a tool is missing."""
+def preflight(cfg: Config, printed: bool = True) -> None:
+    """Stop before any work or any file is moved if a draft couldn't finish: a setting or a tool is missing.
+
+    One that is not to be `printed` needs no browser.
+    """
     master_parts(cfg)
     guides(cfg)
     if not Path(cfg["evidence_file"]).is_file():
         raise DraftError(f"evidence_file in config.toml names {cfg['evidence_file']}, and there's no file there.")
     files.own_text(Path(cfg["evidence_file"]))
+    if not printed:
+        return
     try:
         render.browser()
     except render.RenderError as e:
@@ -770,7 +775,7 @@ def look_first(cfg: Config) -> None:
         logger.warning("%s", warning.plain if isinstance(warning, read_back.Fault) else warning)
 
 
-def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:
+def stop_if_stuck(cfg: Config, folder: Path, company: str, printed: bool = True) -> None:
     """Stop before the AI is paid for anything when the new draft could not be saved or printed, or the earlier one
     not moved.
 
@@ -785,7 +790,8 @@ def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:
     binned.stop_if_held([*drafts, *others])
     sent = bool(drafts) and binned.was_sent(cfg, folder.name, files.note_text(folder / f"{roles.INDEX}.md"))
     binned.stop_if_refused(cfg, docs, to_bin=bool(drafts) and not sent, to_keep=bool(others) or sent)
-    look_first(cfg)
+    if printed:
+        look_first(cfg)
 
 
 def set_aside(cfg: Config, folder: Path, company: str) -> None:
@@ -877,17 +883,20 @@ def to_fix(failed: list[str]) -> str:
     )
 
 
-def draft(cfg: Config, folder: Path) -> Outcome:
-    """Draft, render and check the CV and cover letter for the role in `folder`."""
+def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
+    """Draft, render and check the CV and cover letter for the role in `folder`.
+
+    Only `demo` asks for one that is not `printed`, where there is no browser: its pages stay as HTML.
+    """
     from . import check_docs  # here: only drafting's own checks need it
 
     check_docs.load_settings()  # a mistake in config.toml stops it here, before anything is drafted
 
-    preflight(cfg)
+    preflight(cfg, printed)
     index = files.note_text(folder / f"{roles.INDEX}.md")
     company = company_of(folder, index)
     cv_path, letter_path = page_paths(cfg, folder, company)
-    stop_if_stuck(cfg, folder, company)
+    stop_if_stuck(cfg, folder, company, printed)
     application_path = folder / f"{roles.APPLICATION}.md"
     wants = top_wants(files.note_text(application_path)) if application_path.is_file() else []
     if not wants:  # not researched in depth yet, or researched before the ranked list existed
@@ -940,8 +949,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             cv_path.parent.mkdir(parents=True, exist_ok=True)
         for page, text in new.items():
             files.write_text(page, text)
-        out.fitted = print_both(cv_path, letter_path, cfg)
-        out.bad, out.warn = check_docs.check(cv_path.parent, (cv_path, letter_path))
+        out.fitted = print_both(cv_path, letter_path, cfg) if printed else []
+        out.bad, out.warn = check_docs.check(cv_path.parent, (cv_path, letter_path), printed)
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += (
             repeats(paragraphs, openings)
@@ -1087,7 +1096,7 @@ def no_note_left(cfg: Config, folder: Path) -> Outcome | None:
     )
 
 
-def generate(cfg: Config, folder: Path) -> Outcome:
+def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     """Draft a role's documents and move its card: to Ready to apply, or to Draft failed with the reason logged.
 
     When no draft can be written right now (Claude isn't signed in, a usage limit, the budget),
@@ -1098,7 +1107,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes {names.DRAFT_TAKES}.")
     before = in_place(cfg, folder)
     try:
-        out = draft(cfg, folder)
+        out = draft(cfg, folder, printed)
     except llm.UnavailableError as e:
         if gone := no_note_left(cfg, folder):
             return gone

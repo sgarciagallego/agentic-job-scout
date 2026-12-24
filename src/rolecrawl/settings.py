@@ -789,8 +789,6 @@ def _ruled_out(own: str, offered: set[str], refused: set[str], accepted: list[st
 
 def csv_file_problems(value: Any) -> list[str]:
     """What is wrong with tracker_csv_file: it must be a full path to a .csv file outside rolecrawl's own folder."""
-    from .export import own_folder  # here: export imports publish, which imports this module
-
     if not value or not isinstance(value, str):
         return []
     # Windows guesses ~name's folder from your own folder's parent, whether or not that user exists, so ~name is
@@ -810,7 +808,7 @@ def csv_file_problems(value: Any) -> list[str]:
     if path.suffix.lower() != ".csv":
         return ["tracker_csv_file: give a file name that ends in .csv, such as ~/Documents/roles.csv."]
     try:
-        inside = own_folder(path)
+        inside = files.own_folder(path)
     except (OSError, RuntimeError, ValueError):  # a link loop, a null byte: each run's export logs why it failed
         inside = False
     if inside:

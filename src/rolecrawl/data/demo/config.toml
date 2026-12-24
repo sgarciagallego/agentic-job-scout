@@ -1,0 +1,50 @@
+# The settings of Robin Example, who is made up, for `rolecrawl demo`. Yours are made by `rolecrawl init`, and have
+# the same names. docs/configuration.md explains each one.
+
+# Who Robin is
+applicant_name = "Robin Example"
+candidate = "a learning designer in Cork"
+field = "learning design"
+outside_field = ["software development", "server administration", "film production"]
+elevator_pitch = "I turn days in a classroom into short lessons that people use while they work. I go and do the job first, and I try every lesson with the people it is for."
+personal_values = ["plain language", "accessibility", "testing with the people who will use it"]
+personal_interests = ["sea swimming", "the history of Cork's harbour"]
+right_to_work = "Right to work in Ireland and the rest of the EU"
+
+# Where Robin lives, and what Robin will take
+country = "Ireland"
+home = "Cork"
+work_setup = ["remote", "hybrid"]
+commutable = ["Cork"]
+office_days_max = 2
+salary_floor = 48000
+
+# What to look for
+job_titles = [
+  "learning designer*",
+  "instructional designer*",
+  "training designer*",
+  "learning content designer*",
+  "digital learning",
+  "learning technologist*",
+]
+title_exclude = ["intern", "internship*", "director*", "head of"]
+search_terms = ["learning designer", "instructional designer"]
+boost_keywords = [
+  "plain or plainly",
+  "accessib* or wcag",
+  "induction or onboarding",
+  "storyline",
+  "second language",
+]
+off_stack_must_haves = ["Unity", "C#", "PHP"]
+max_off_stack_terms = 0
+
+# How adverts are rated
+strengths = [
+  "turning classroom training into short online lessons",
+  "plain language for readers with English as a second language",
+  "accessible courses (WCAG 2.2 AA)",
+  "measuring what people do after a course",
+]
+adjacent_stack = ["Adobe Captivate", "iSpring", "Canvas", "TalentLMS"]

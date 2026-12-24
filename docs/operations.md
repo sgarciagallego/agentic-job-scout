@@ -3,7 +3,7 @@
 
 How to keep rolecrawl running on your own computer, look after its files, and fix what goes wrong. For a server, see [Running on a server](deployment.md).
 
-The commands here are written for a clone, as `./rolecrawl`. If you installed it with pipx, type `rolecrawl` instead. In a clone on Windows, type `python rolecrawl`, as its messages do.
+The commands here are written for a clone, as `./rolecrawl`. If you installed it with pipx or uv, type `rolecrawl` instead. In a clone on Windows, type `python rolecrawl`, as its messages do.
 
 Paths are written as they are on Linux and macOS. On Windows, each folder is the one in the second column of [Where your files live](reference.md#where-your-files-live): `~/.local/state/rolecrawl/` is `%LOCALAPPDATA%\rolecrawl\state\`, for example. A line marked "On Linux" uses systemd, and has no match on macOS or Windows. [Linux, macOS and Windows](reference.md#linux-macos-and-windows) lists every difference.
 
@@ -479,6 +479,7 @@ An older version stops on a setting it has never heard of, so it needs the older
    |---|---|
    | In a clone | `git checkout v4.3.3` |
    | With pipx | `pipx install --force rolecrawl==4.3.3`. PyPI has 4.3.1 and later |
+   | With uv | `uv tool install rolecrawl==4.3.3`. After that, `uv tool upgrade` stays at that version, so `uv tool install rolecrawl@latest` gets the newest again. If you use the API, end each of these with `--with 'anthropic>=2'` |
    | On a server, from a published image | Set `ROLECRAWL_IMAGE=ghcr.io/sgarciagallego/rolecrawl:4.3.3` in `.env`, with `-claude-code` on the end for a Claude subscription. Then `docker compose pull`. There are images for 4.3.0, and from 4.3.2 on |
    | On a server that builds its own image, as it must when `PUID` is not 1000 | `git -C src checkout v4.3.3`, then `docker compose build` |
 
@@ -544,12 +545,18 @@ rolecrawl reaches Claude through Claude Code (`claude-code`, the default) or the
    python3 -m venv .venv && .venv/bin/pip install -e '.[api]'
    ```
 
-   On Windows, use pipx, as below.
+   On Windows, use pipx or uv, as below.
 
    With pipx:
 
    ```sh
    pipx inject rolecrawl 'anthropic>=2'
+   ```
+
+   With uv:
+
+   ```sh
+   uv tool install rolecrawl --with 'anthropic>=2'
    ```
 
 2. Make an API key in the Claude Console. Save it in the key file, which every command and the scheduled runs read ([The key file](reference.md#the-key-file)):
@@ -572,7 +579,7 @@ rolecrawl reaches Claude through Claude Code (`claude-code`, the default) or the
    .venv/bin/python rolecrawl init
    ```
 
-   With pipx, `rolecrawl init` as before.
+   With pipx or uv, `rolecrawl init` as before.
 
 5. Update the services, so the scheduled runs use the API too: `./rolecrawl schedule` (in a clone, `.venv/bin/python rolecrawl schedule`).
 

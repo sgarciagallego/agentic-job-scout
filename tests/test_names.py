@@ -253,8 +253,8 @@ class TheCommandList(unittest.TestCase):
         listed = [name for group in cli.GROUPS.values() for name in group]
         self.assertEqual(sorted(listed), sorted(name for name in cli.COMMANDS if name not in cli.DEPRECATED))
 
-    def test_setting_up_and_the_first_run_come_first(self) -> None:
-        self.assertEqual(next(iter(cli.GROUPS.values()))[:2], ("init", "run"))
+    def test_seeing_it_setting_up_and_the_first_run_come_first(self) -> None:
+        self.assertEqual(next(iter(cli.GROUPS.values()))[:3], ("demo", "init", "run"))
 
     def test_the_help_has_each_group_under_its_heading_with_the_names_in_line(self) -> None:
         with mock.patch.dict(os.environ, {"NO_COLOR": "1", "COLUMNS": "80"}):

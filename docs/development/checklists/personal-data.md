@@ -24,7 +24,7 @@ Use this for any change that reads, stores, logs or sends something about the pe
 
 ## 📁 In the repository
 
-- [ ] **No personal data is committed.** `tests/config.toml`, `tests/evidence.md` and `tests/golden.json` hold a fictional user and public adverts only.
+- [ ] **No personal data is committed.** `tests/config.toml`, `tests/evidence.md` and `tests/golden.json` hold a fictional user and public adverts only. In `src/rolecrawl/data/demo/`, the adverts are made up too, with `.example` addresses.
   Source: project rule, AGENTS.md's Never list.
 - [ ] **A test never reads the user's own folders.** Use `CFG` from `tests/support.py`, which moves every home path into the tests' temporary folder, never `config()`.
   Source: project rule, AGENTS.md's Never list and Gotchas.

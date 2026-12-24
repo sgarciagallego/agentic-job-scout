@@ -23,7 +23,23 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, export, files, liveness, notify, publish, research, roles, watch
+from rolecrawl import (
+    binned,
+    cards,
+    common,
+    draft,
+    export,
+    files,
+    liveness,
+    names,
+    notify,
+    publish,
+    research,
+    roles,
+    schedule,
+    settings,
+    watch,
+)
 
 from .support import CFG, held_files, only_in_cloud, own_state_folder
 from .test_undo import MINUTE, ROLE, Board, ended
@@ -36,6 +52,7 @@ class RoleBoard(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.roles = Path(self.tmp.name) / "Roles"
+        self.roles.mkdir()
         self.cfg = CFG | {"roles_dir": self.roles, "draft_workers": 2, "run_times": ["10:00"], "run_days": "daily"}
 
     def role(self, name: str, status: str, settled: bool = True) -> Path:
@@ -558,9 +575,13 @@ class DraftsCutOff(RoleBoard):
             watch.main()
         look.assert_called_once()
 
-    def test_a_second_watcher_stops_and_says_so(self) -> None:
+    def test_a_second_watcher_stops_and_says_so_however_old_the_heartbeat_of_the_first(self) -> None:
         self.another_program("watcher")
+        logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (logs / "watch.alive").write_text("then\nruns=yes\n", encoding="utf-8")
+        os.utime(logs / "watch.alive", (time.time() - 86400,) * 2)
         with (
+            mock.patch.object(watch, "LOGS", logs),
             mock.patch("sys.argv", ["watch", "--once"]),
             mock.patch.object(watch, "config", return_value=self.cfg),
             mock.patch.object(watch, "setup_logging"),
@@ -569,6 +590,322 @@ class DraftsCutOff(RoleBoard):
         ):
             watch.main()
         look.assert_not_called()
+
+
+class TheLoop(Board):
+    """The watcher itself, look after look, while a disk is full or the vault cannot be read."""
+
+    class Enough(BaseException):
+        """Ends the loop once a test has seen enough of it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for module in (watch, schedule):
+            self.enterContext(mock.patch.object(module, "LOGS", self.logs))
+
+    def loop(self, *steps: Callable[[], object]) -> None:
+        """Run the watcher for a minute, then take each step with another minute after it."""
+        left, due = list(steps), self.now + 60
+
+        def sleep(seconds: float) -> None:
+            nonlocal due
+            self.now += seconds
+            if self.now >= due:
+                if not left:
+                    raise self.Enough
+                left.pop(0)()
+                due = self.now + 60
+
+        with mock.patch("rolecrawl.watch.time.sleep", side_effect=sleep), self.assertRaises(self.Enough):
+            watch.watch(self.cfg, runs=False, once=False)
+
+    @contextlib.contextmanager
+    def failing(self, where: Any, name: str, error: BaseException) -> Iterator[tuple[Callable[[], object], ...]]:
+        """Give two steps: one from which this function raises `error`, and one from which it works again."""
+        broken = threading.Event()
+        real = getattr(where, name)
+
+        def answer(*args: Any, **more: Any) -> Any:
+            if broken.is_set():
+                raise error
+            return real(*args, **more)
+
+        with mock.patch.object(where, name, side_effect=answer):
+            yield broken.set, broken.clear
+
+    @contextlib.contextmanager
+    def away(self, code: int) -> Iterator[tuple[Callable[[], object], ...]]:
+        """Give two steps: the vault stops answering with this error, and it is back.
+
+        Only os.scandir says so. Path.glob, which lists the roles, hides the error and finds none.
+        """
+        vault, broken = Path(self.cfg["vault"]), threading.Event()
+        lists = {name: getattr(roles, name) for name in ("index_notes", "stubs")}
+        scandir = os.scandir
+
+        def listed(path: Any = ".") -> Any:
+            if broken.is_set() and isinstance(path, str | Path) and Path(path).is_relative_to(vault):
+                raise OSError(code, os.strerror(code), str(path))
+            return scandir(path)
+
+        def hides(name: str) -> Callable[..., Any]:
+            return lambda *args, **more: [] if broken.is_set() else lists[name](*args, **more)
+
+        with (
+            mock.patch.object(os, "scandir", side_effect=listed),
+            mock.patch.object(roles, "index_notes", side_effect=hides("index_notes")),
+            mock.patch.object(roles, "stubs", side_effect=hides("stubs")),
+        ):
+            yield broken.set, broken.clear
+
+    def test_a_heartbeat_that_cannot_be_written_stops_nothing_and_is_written_again_once_it_can_be(self) -> None:
+        index = self.role("Not applying", documents=False)
+        later = self.role("Shortlisted", "Bolt, Engineer", documents=False)
+        read: list[float] = []
+
+        def look() -> None:
+            read.append(self.now - watch.last_look())
+
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with self.failing(files, "write_whole", full) as (fill, free), self.assertLogs("watch", "WARNING") as logs:
+            self.loop(look, fill, lambda: self.drag(later, "Not applying"), lambda: None, look, free, look)
+        before, during, after = read
+        self.assertLess(before, 40)
+        self.assertGreater(during, 170)
+        self.assertLess(after, 40)
+        self.assertFalse(index.exists())
+        self.assertFalse(later.exists())  # archived while the disk was full
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("cannot write watch.alive, so the watcher seems not to answer", logs.output[0])
+
+    def test_a_status_note_that_cannot_be_written_is_said_once_and_is_no_failed_look(self) -> None:
+        beats: list[float] = []
+
+        def quarter_of_an_hour(*last: Callable[[], object]) -> list[Callable[[], object]]:
+            return [*([lambda: None] * 14), *last]
+
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with (
+            self.failing(watch, "write_watcher_status", full) as (fill, free),
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            self.loop(
+                fill,
+                *quarter_of_an_hour(),
+                *quarter_of_an_hour(lambda: beats.append(self.now - watch.last_look()), free),
+                *quarter_of_an_hour(fill),
+                *quarter_of_an_hour(),
+            )
+        self.assertLess(beats[0], 40)
+        self.assertEqual(len(logs.output), 2)  # once each time the disk filled up
+        for line in logs.output:
+            self.assertIn("cannot write Status.md; trying again within ten minutes: [Errno 28]", line)
+
+    def test_it_is_said_again_when_a_disk_fills_up_again(self) -> None:
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with self.failing(files, "write_whole", full) as (fill, free), self.assertLogs("watch", "WARNING") as logs:
+            self.loop(fill, free, fill)
+        self.assertEqual(len(logs.output), 2)
+
+    def test_a_watcher_that_starts_while_the_vault_cannot_be_read_waits_for_it(self) -> None:
+        index = self.role("Drafting", documents=False)  # left there by a watcher that stopped
+        with (
+            self.away(errno.ENOTCONN) as (goes, comes),
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            goes()
+            self.loop(comes)
+        drafted.assert_called_once()
+        self.assertEqual(self.status(index), "Drafting")
+        self.assertEqual([line.splitlines()[0] for line in logs.output], [
+            "ERROR:watch:a look at the board failed; trying again",
+            f"WARNING:watch:{ROLE} was left in Drafting; queued again",
+        ])  # fmt: skip
+
+    def test_a_look_that_fails_is_logged_once_until_one_works_and_writes_no_heartbeat(self) -> None:
+        self.role("Shortlisted", documents=False)
+        read: list[float] = []
+        with self.away(errno.EIO) as (goes, comes), self.assertLogs("watch", "ERROR") as logs:
+            self.loop(goes, lambda: read.append(self.now - watch.last_look()), comes, goes)
+        self.assertGreater(read[0], 50)
+        self.assertEqual(len(logs.output), 2)
+
+    def test_a_single_look_that_fails_ends_as_a_failure(self) -> None:
+        with (
+            self.away(errno.ENOTCONN) as (goes, _),
+            self.assertLogs("watch", "ERROR"),
+            self.assertRaisesRegex(SystemExit, "The look at the board failed"),
+        ):
+            goes()
+            watch.watch(self.cfg, runs=False, once=True)
+
+    @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "needs a folder that this user cannot list")
+    def test_a_roles_folder_that_really_cannot_be_listed_fails_the_look(self) -> None:
+        self.role("Shortlisted", documents=False)
+        self.cfg["roles_dir"].chmod(0)
+        self.addCleanup(self.cfg["roles_dir"].chmod, 0o700)
+        with self.assertRaises(PermissionError):
+            self.watcher.look()
+
+    def test_a_vault_that_is_not_there_is_no_empty_board_and_nothing_is_made_in_its_place(self) -> None:
+        index = self.role("Drafting", documents=False)
+        vault = Path(self.cfg["vault"])
+        out = vault.with_name(f"{vault.name}, out")
+        self.addCleanup(shutil.rmtree, out, True)
+        read: list[float] = []
+
+        def look() -> None:
+            read.append(self.now - watch.last_look())
+            self.assertFalse(vault.exists())
+
+        with (
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted,
+            self.assertLogs("watch", "ERROR") as logs,
+        ):
+            vault.rename(out)
+            self.loop(*([lambda: None] * 11), look, lambda: out.rename(vault))
+        self.assertGreater(read[0], 600)
+        self.assertEqual(len(logs.output), 1)
+        drafted.assert_called_once()  # what a stopped watcher left waited for it
+        self.assertEqual(self.status(index), "Drafting")
+
+    def test_a_board_with_no_role_or_no_roles_folder_yet_is_watched_all_the_same(self) -> None:
+        folder = self.cfg["roles_dir"]
+        beats: list[float] = []
+
+        def beat() -> None:
+            beats.append(self.now - watch.last_look())
+
+        def first_role() -> None:
+            beat()
+            folder.rmdir()
+
+        def left_in_drafting() -> None:
+            beat()
+            self.role("Drafting", documents=False)
+
+        folder.mkdir(parents=True)
+        with (
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted,
+            self.assertNoLogs("watch", "ERROR"),
+        ):
+            self.loop(first_role, left_in_drafting)
+        self.assertLess(max(beats), 40)
+        drafted.assert_not_called()  # it was not there when the watcher started, so another computer may be at it
+
+    def test_a_vault_without_the_roles_that_were_there_is_a_drive_that_is_not_mounted(self) -> None:
+        self.role("Shortlisted", documents=False)
+        out = Path(self.cfg["vault"]) / "out"
+        read: list[float] = []
+
+        def look() -> None:
+            read.append(self.now - watch.last_look())
+            self.assertEqual(self.root.exists(), len(read) == 2)  # nothing is written in the mount point
+
+        with self.assertLogs("watch", "ERROR") as logs:
+            self.loop(lambda: self.root.rename(out), *([lambda: None] * 11), look, lambda: out.rename(self.root), look)
+        self.assertGreater(read[0], 600)
+        self.assertLess(read[1], 40)
+        self.assertEqual(len(logs.output), 1)
+
+    def test_a_card_left_in_drafting_waits_for_a_roles_folder_that_comes_later(self) -> None:
+        self.role("Drafting", documents=False)  # on a drive that is connected only after the watcher starts
+        common.saved(cards.CARDS).unlink()  # and a version before the watcher kept what it knows of each card left it
+        out = self.root / "out"
+        self.cfg["roles_dir"].rename(out)
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted:
+            self.loop(lambda: out.rename(self.cfg["roles_dir"]))
+        drafted.assert_called_once()
+
+    def test_work_that_ends_while_the_vault_is_away_is_still_told(self) -> None:
+        self.role("Drafting", documents=False)
+        self.wait(6)
+        self.watcher.drafting[ROLE] = self.watcher.pool.submit(lambda: draft.Outcome(bad=["the vault went away"]))
+        self.watcher.drafting[ROLE].result()
+        with self.away(errno.ENOTCONN) as (goes, _), self.assertRaises(OSError):
+            goes()
+            self.watcher.look()
+        self.assertEqual(self.watcher.drafting, {})
+        self.assertIn(names.DRAFT_NEEDS_YOU, self.alert.call_args.args[1])
+
+    def test_a_stop_meant_for_a_command_never_ends_the_watcher(self) -> None:
+        index = self.role("Not applying", documents=False)
+        with (
+            self.assertLogs("watch", "ERROR"),
+            mock.patch.object(watch, "init_first", side_effect=[SystemExit("no"), ""]),
+        ):
+            self.loop()
+        self.assertFalse(index.exists())
+
+    def test_a_mistake_in_the_settings_leaves_an_edited_draft_for_later_and_stops_nothing(self) -> None:
+        self.role("Ready to apply")
+        other = self.role("Not applying", "Bolt, Engineer", documents=False)
+        page = self.cfg["roles_dir"] / ROLE / f"{self.cfg['applicant_name']} - Acme.html"
+        self.dated(page, -20)
+        mistake = settings.ConfigError('salary_floor = "a lot" is no number', "salary_floor is no number")
+        with (
+            mock.patch.object(draft, "recheck", return_value=draft.Outcome()) as checked,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            checked.side_effect = mistake
+            self.loop(lambda: checked.reset_mock(side_effect=True))  # you mend it
+        checked.assert_called_once()
+        self.assertFalse(other.exists())
+        self.assertEqual(
+            logs.output,
+            [f"ERROR:watch:cannot check the draft of {ROLE} that you edited; trying again: salary_floor is no number"],
+        )
+
+    def edited(self) -> tuple[Path, Any]:
+        """A draft you edited, and a stand-in for its check."""
+        self.role("Ready to apply")
+        page = self.cfg["roles_dir"] / ROLE / f"{self.cfg['applicant_name']} - Acme.html"
+        self.dated(page, -20)
+        return page, mock.patch.object(draft, "recheck", return_value=draft.Outcome())
+
+    def test_a_second_mistake_in_the_settings_is_logged_too(self) -> None:
+        page, check = self.edited()
+        mistake = settings.ConfigError('salary_floor = "a lot" is no number', "salary_floor is no number")
+        with check as checked, self.assertLogs("watch", "ERROR") as logs:
+
+            def another() -> None:
+                checked.side_effect = mistake
+                self.dated(page, -20)
+
+            another()
+            self.loop(lambda: checked.configure_mock(side_effect=None), another)
+        self.assertEqual(len(logs.output), 2)
+
+    def test_a_note_that_is_not_utf_8_is_no_mistake_in_the_settings_and_sends_its_alert(self) -> None:
+        page, check = self.edited()
+        note = page.with_name("Application.md")
+        with check as checked, self.assertLogs("watch", "ERROR") as logs:
+            checked.side_effect = files.NotTextError(note)
+            self.loop(lambda: None)
+        checked.assert_called_once()
+        self.alert.assert_called_once()
+        _, title, message = self.alert.call_args.args
+        self.assertIn(names.SKIPPING, title)
+        self.assertIn(f"{ROLE}/Application.md is not UTF-8 text", message)
+        self.assertNotIn("Index.md", message)
+        self.assertNotIn(str(self.root), message)
+        self.assertIn(f"cannot act on {ROLE}", logs.output[0])
+        self.assertNotIn("trying again", " ".join(logs.output))
+
+    def test_a_status_note_that_is_busy_or_no_text_fails_no_look_either(self) -> None:
+        for error in (common.StateBusyError("another program holds it"), files.NotTextError(self.root / "Status.md")):
+            with (
+                self.subTest(error),
+                mock.patch.object(watch, "write_watcher_status", side_effect=error),
+                self.assertLogs("watch", "WARNING") as logs,
+            ):
+                self.loop(lambda: None)
+                self.assertLess(self.now - watch.last_look(), 40)
+                self.assertEqual(len(logs.output), 1)
+                self.assertIn("cannot write Status.md; trying again within ten minutes: ", logs.output[0])
+                self.assertNotIn(str(self.root), logs.output[0])
 
 
 class NotesLeftCutShort(RoleBoard):
@@ -633,7 +970,6 @@ class TheBin(RoleBoard):
         super().setUp()
         self.cfg |= {"vault": self.tmp.name, "tracker_dir": Path(self.tmp.name), "keep_binned_days": 30}
         own_state_folder(self)
-        self.roles.mkdir()
 
     def on(self, day: str) -> Any:
         return mock.patch.object(binned, "now", return_value=datetime.fromisoformat(f"{day} 09:00:00"))
@@ -1241,14 +1577,20 @@ class TheDayYouApplied(Board):
         self.assertEqual(self.back_to_applied(index), "")
 
     def test_a_role_you_rename_within_its_minute_gets_the_day_of_the_move(self) -> None:
-        index = self.ready()
-        self.at(10, 23, 59, 30)
-        self.look()
-        self.drag(index, "Applied")
-        self.wait(20)
-        index = self.rename(index, "Bolt, Engineer")
-        self.wait(MINUTE + 10)
-        self.assertEqual(self.applied(index), "2026-12-10")
+        for a_new_day in (False, True):
+            with self.subTest(a_new_day=a_new_day):
+                self.at(10, 23, 59, 20)
+                index = self.ready(name=f"Acme, {a_new_day}")
+                self.drag(index, "Applied")
+                self.wait(20)
+                index = self.rename(index, f"Bolt, {a_new_day}")
+                self.dated(index, 0)  # Obsidian changes the links in it, so a sync may still be at work on the note
+                if a_new_day:
+                    self.watcher.pruned = None
+                self.wait(MINUTE + 10)
+                self.assertEqual(self.applied(index), "2026-12-10")
+                shutil.rmtree(index.parent)  # or the next one, with the same advert, would be taken for it
+                common.saved(cards.CARDS).unlink()
 
     def test_two_roles_of_one_name_in_archive_each_keep_their_own_past(self) -> None:
         old = self.ready("Applied")

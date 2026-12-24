@@ -440,7 +440,7 @@ The other views are tables, of seven columns at most:
 | A role you moved back to To add keeps the research it had. Its advert has closed or cannot be read, Claude's research failed, or it was not certain that you moved the card | "A company was not researched again", naming the role and the reason in fixed words | The card goes back to Shortlisted, or to where it was when the move was not certain. The Log in the role's `Application` note says the same |
 | For 10 minutes, a role's notes could not take what came of researching its company again. Another program has one open, or the disk is full | "New research is waiting", once, naming the role | The watcher keeps Claude's answer and tries again every minute, with no second call. The card waits in Adding or To draft meanwhile. A restarted watcher waits 10 minutes afresh |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
-| A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
+| A role's `Index` is unreadable, or another of its notes is not UTF-8 text | "A card is being skipped", once for that card | Every other card carries on |
 | On Windows, a role's folder in Not applying has been refused a move to `Archive/` for 2 hours | "A card cannot be archived", once for that folder, naming it | The watcher tries again at every look. Once the folder moves, or its card leaves Not applying, a later refusal waits 2 hours afresh. So does a restarted watcher |
 | A note was being written when rolecrawl stopped, and has been changed since, or is not there | "A note could not be finished", naming the note and the file with its full text | The note stays as it is. Copy what is missing from the file in `backups/unfinished-notes/` |
 
@@ -548,7 +548,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `bin.json` | The day [the bin](applications.md#the-bin) was last looked at |
-| `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, Claude's answer and the advert's text are here too, until the notes have them. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
+| `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, Claude's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |
@@ -559,10 +559,23 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too. On macOS the LaunchAgent adds anything else the watcher prints |
 | `logs/discover.log` | What each discovery sweep did. When a run starts the sweep, everything it prints goes here, results and messages alike, whether or not the run has `-q` |
-| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so, and whether it starts the runs (`runs=yes` or `runs=no`). When it could read every card, `looked=` says when that was, for the next watcher. The container's health check reads it, and so does `./rolecrawl schedule --show` |
+| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so, and whether it starts the runs (`runs=yes` or `runs=no`). When it could read every card, `looked=` says when that was, for the next watcher. [When the heartbeat is old](#when-the-heartbeat-is-old) says what reads it |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
 
 Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
+
+#### When the heartbeat is old
+
+`logs/watch.alive` is the watcher's heartbeat. It is old when the watcher has not read every card for two minutes, or could not write the file. That can mean that the watcher stopped. It can also be running, with a note or a vault it cannot read, or a full disk. A vault that is not there makes it old too. So does a `Roles/` folder that has gone. One that is empty, or not made yet, does not.
+
+| What reads it | With an old heartbeat |
+|---|---|
+| `./rolecrawl schedule --show` | Says that the watcher is not answering, while one is running. With none running, it says so. On macOS and Windows, with a schedule installed, it says "not answering" then too. For a systemd service it asks systemd instead, and says that the board is being watched while the service is active |
+| The container's health check | The container is `unhealthy`, and keeps running ([Running on a server](deployment.md)) |
+| The next watcher that starts | It counts a card you moved since then as moved while nobody watched. So the card's documents stay ([Moving a card back](applications.md#moving-a-card-back)) |
+| `./rolecrawl init`, before it changes older notes | The same, for a card you moved that the watcher has not read since |
+
+A second watcher never starts because of it. Whether one is running goes by the lock in `working/`, not by the heartbeat. The daily run has a lock of its own, so it never starts twice either.
 
 ### Safe to delete: `~/.cache/rolecrawl/`
 

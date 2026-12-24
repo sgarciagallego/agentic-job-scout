@@ -421,7 +421,7 @@ class WatcherWaits(Vault):
             mock.patch.object(rename, "pending_step", wraps=rename.pending_step) as looked,
         ):
             self.assertTrue(w.waiting_for_init())
-            w.recover_owed = True  # as main does when it starts waiting
+            w.recover_owed = True  # as watch() does when it starts
             for _ in range(5):
                 self.assertTrue(w.look())  # a clean look: the container's health check stays green
                 self.t += 10

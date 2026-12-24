@@ -19,6 +19,7 @@ they sync with the vault. When `documents_dir` is set they go in a folder of the
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -264,6 +265,31 @@ def folder_name(company: str, title: str, where: str) -> str:
 def archive_dir(cfg: Config) -> Path:
     """Where roles you're not applying for are kept: Archive/, beside Roles/, so they're off the board but not forgotten."""
     return Path(cfg["roles_dir"]).parent / "Archive"
+
+
+def board_is_there(cfg: Config) -> bool:
+    """Whether the vault has a Roles/ folder yet. Raises its OSError when that folder or the vault cannot be listed.
+
+    Path.glob, which lists the roles, hides such an error. So a drive that does not answer looks like an empty board.
+    A vault that had roles and has no Roles/ is one too: the mount point of a drive that is not there. init makes a new
+    Roles/ when you took it away yourself.
+    """
+    from . import cards  # here: it imports this module
+
+    try:
+        _list(cfg["roles_dir"])
+    except FileNotFoundError:
+        _list(Path(cfg["vault"]))
+        if cards.any_known():
+            raise
+        return False
+    return True
+
+
+def _list(folder: Path) -> None:
+    with os.scandir(folder) as found:
+        for _ in found:  # a drive can fail after the folder was opened
+            pass
 
 
 def index_notes(cfg: Config, archived: bool = False) -> list[Path]:

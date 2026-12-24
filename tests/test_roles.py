@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
@@ -528,6 +529,13 @@ class FactsAboutTheCompany(unittest.TestCase):
         )
         self.assertIn("\\![](https://t.example/x.png)", facts)
         self.assertNotRegex(facts, r"(?m)^## ")
+
+
+class WhetherThereIsABoard(unittest.TestCase):
+    def test_a_drive_that_fails_after_its_folder_was_opened_is_no_empty_board(self) -> None:
+        with mock.patch.object(os, "scandir") as opened, self.assertRaises(OSError):
+            opened.return_value.__enter__.return_value.__iter__.side_effect = OSError(5, "Input/output error")
+            roles.board_is_there(CFG)
 
 
 class CloudNotes(unittest.TestCase):

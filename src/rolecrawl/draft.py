@@ -49,6 +49,7 @@ from . import (
     look,
     names,
     places,
+    read_back,
     render,
     research,
     roles,
@@ -734,8 +735,8 @@ def look_first(cfg: Config) -> None:
         raise DraftError(str(e)) from e
     if stop:
         raise DraftError(stop)
-    for warning in warnings:
-        logger.warning("%s", warning)
+    for warning in warnings:  # without your words in the log: the report and the role's note quote them
+        logger.warning("%s", warning.plain if isinstance(warning, read_back.Fault) else warning)
 
 
 def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:

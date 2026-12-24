@@ -67,7 +67,8 @@ NOT_PAPER = re.compile(
 SLANTED = ("address", "cite", "dfn", "em", "i", "var")  # what a browser sets in italics and in bold by itself
 BOLD = ("b", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "th")
 WEIGHTS = {"normal": 400, "bold": 700, "bolder": 700, "lighter": 300}
-NO_TEXT = frozenset(("head", "title", "style", "script", "noscript", "template"))
+IN_HEAD = frozenset(("title", "style", "script", "noscript", "template"))  # that may hold text
+NO_TEXT = IN_HEAD | {"head"}
 IN_MOST_FONTS = re.compile(r"[A-Za-z0-9\u00c0-\u024f]")  # Latin letters, plain and with accents, and the numbers
 
 
@@ -134,6 +135,8 @@ class Page(HTMLParser):
         self.sheets = [re.sub(r"(?s)/\*.*?\*/|<!--|-->", " ", sheet) for sheet in printed]
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._at and self._at.tag == "head" and tag not in IN_HEAD | {"base", "link", "meta"}:
+            self._at = self._at.parent  # HTML lets a page leave out </head>: what cannot stand in it closes it
         # A browser keeps the first of two attributes with one name.
         element = Element(tag, {name: value or "" for name, value in reversed(attrs)}, self._at)
         self.elements.append(element)

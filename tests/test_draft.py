@@ -26,6 +26,7 @@ from rolecrawl import (
     llm,
     look,
     notify,
+    read_back,
     render,
     research,
     roles,
@@ -536,6 +537,17 @@ class WholeDraft(DraftCase):
             out = self.run_draft([([], [])])
         self.assertTrue(out.ok)
         self.assertIn("names fonts/Lora.ttf", said.output[0])
+
+    def test_words_of_your_cv_that_a_warning_quotes_are_kept_out_of_the_log(self) -> None:
+        fault = read_back.Fault('may read "AlexExample" for "Alex Example".', "may read two words as one.")
+        self.printed_first.return_value = ("", [fault])
+        with (
+            self.assertLogs("draft", "WARNING") as said,
+            mock.patch.object(read_back, "faults", return_value=[fault]),
+        ):
+            out = self.run_draft([([], [])])
+        self.assertTrue(out.ok)
+        self.assertEqual(said.output, ["WARNING:draft:may read two words as one."])
 
     def test_a_document_set_tighter_to_fit_is_named_in_the_log(self) -> None:
         with (

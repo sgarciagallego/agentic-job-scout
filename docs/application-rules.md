@@ -116,6 +116,7 @@ To help it, write each limit in the same bullet as the work, in plain words. Whe
 - The CV and cover letter have no more than `cv_pages` and `letter_pages` pages (2 and 1 by default). A shorter one passes. rolecrawl counts them itself, on every system. That works for the PDFs it prints. One you made with another program can be stored in a way it cannot read, or be damaged or over 32 MB. It then asks `pdfinfo`, part of poppler. Without `pdfinfo` the check fails, saying it cannot count the pages, and never guesses.
 - The last page is not nearly empty. When its text reaches less than a quarter as far down as on the fullest page, that is a warning, and nothing is drafted again. A footer in the same place on each page is left out, page numbers included. One whose words change from page to page counts as text, so the warning can be missed. This needs the `pdftotext` that comes with poppler. Without it, or with another program of that name, the last page may not be measured, and nothing is said.
 - Everything the page asks for was there when it was printed (a warning). It names each font, image and style sheet that was left out, and says why. It is on another site, or outside your master CV's folder, or there is no such file. A font that is not installed is named with the one printed in its place. Three things pass. One is a font of the same widths, such as Liberation Sans for Arial. Another is the next font that your styles name, when the first is one that Windows, macOS or Linux comes with. An example is `Georgia, "Times New Roman", serif`. The last is another font for letters that yours does not have, such as Japanese ones. What no printed text uses is not named, such as an `@font-face` for italics when you have none. See [Its fonts, images and layout](applications.md#its-fonts-images-and-layout).
+- A program can read each PDF back as it is written (a warning). See [What a program reads](#what-a-program-reads).
 - The cover letter has an email address or a phone number, when your master CV has one (a warning). The letter takes them from above the first `<h2>`, so a subtitle written as an `<h2>` cuts them off.
 - No `[name]` placeholder is left without a value in `secrets_file`. It is one as drafting writes it, `<span class="todo">[name]</span>`; other square brackets pass.
 - None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a client's name or a punctuation mark you avoid.
@@ -128,6 +129,20 @@ To help it, write each limit in the same bullet as the work, in plain words. Whe
 - The cover letter passes the prose check, when there is one. That is a script from technical-storyteller, an optional Claude Code plugin by rolecrawl's author. rolecrawl finds the plugin's copy, or uses the one `prose_check` names.
 
 A warning never fails a draft or starts a new one. The card still moves to Ready to apply, and the Log in the role's `Application` note lists what to reread.
+
+### What a program reads
+
+Many employers have a program put your CV into a form. So `pdftotext` reads each PDF in two ways, and the words and their order are compared with the page. A fault is a warning that quotes it. A log names the fault without your words.
+
+| It says | What to change in your master CV |
+|---|---|
+| It may read "S U M M A RY" for "Summary" | Lower `letter-spacing` to `0.1em` or less |
+| It may read "AlexExample" for "Alex Example" | Put more space between the two, or take out a negative `letter-spacing` |
+| It may read "github.com/alex" for "github.com/al-ex" | Keep the address on one line: `white-space: nowrap` |
+| It may put the text in another order | Use one column, with no `float`, `position` or `columns` in the styles |
+| It finds only some of the text | Show the text that a style hides, or choose another font: this one does not say which letters it draws |
+
+`pdftotext` does not give back whole words in Hebrew, Arabic, Hindi, Chinese, Japanese and the scripts like them. A CV in one of those only has its letters counted, so just the last row can be said of it. Text that a style hides in print is left out where rolecrawl can tell. Without `pdftotext`, none of this is checked.
 
 ### When a document runs over
 
@@ -144,7 +159,7 @@ All this is only for the styles that rolecrawl's own `Master CV.html` template c
 
 ### Where the text comes from
 
-The `doc_bans`, the letter's logistics questions and `right_to_work` read each document's text. That text comes from `pdftotext`, part of poppler, when it is installed. Without it, or when it fails, they read the HTML the PDF was printed from. The check then warns once. Two things differ then:
+The `doc_bans`, the letter's logistics questions and `right_to_work` read each document's text. That text comes from `pdftotext`, part of poppler, when it is installed. Without it, or when it fails, they read the HTML the PDF was printed from. The check then warns once. [What a program reads](#what-a-program-reads) is not checked at all then, and two things differ in the others:
 
 | In the HTML | What it means |
 |---|---|

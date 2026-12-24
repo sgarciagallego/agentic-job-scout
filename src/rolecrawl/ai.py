@@ -214,6 +214,22 @@ PROVIDERS = {
             models_start=("gpt-", "chatgpt-", "o1", "o3", "o4"),
             web=True,
         ),
+        Provider(
+            name="gemini",
+            label="Gemini",
+            adapter="ai_gemini",
+            billed=True,
+            url="https://generativelanguage.googleapis.com/v1",
+            keys=("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+            key_page="https://aistudio.google.com/apikey",
+            money_page="https://aistudio.google.com/billing",
+            sign_in="put a key that works in GEMINI_API_KEY where rolecrawl runs. Make one at "
+            "https://aistudio.google.com/apikey",
+            look="Look at your project's status and its billing at https://aistudio.google.com/projects",
+            status_page="https://aistudio.google.com/status",
+            pick="gemini-helium",
+            models_start=("gemini-",),
+        ),
     )
 }
 

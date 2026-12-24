@@ -8,6 +8,7 @@ One AI reads the adverts, researches the companies and writes your letters. This
 ## 🧭 Choose in a minute
 
 - **You pay for a plan with an AI already?** Use its program. The work counts towards your plan, and there is no other bill.
+- **Your plan is ChatGPT Pro or Business, or Google AI Pro or Ultra?** It can also give you credit for a key each month ([OpenAI](#openai), [Gemini](#gemini)).
 - **You have no plan?** Use a key. You pay for what is used, and `monthly_budget` stops it at an amount you choose.
 - **You want the one that was checked?** Use Claude, by either way. Every other AI is marked in the last column.
 
@@ -15,6 +16,7 @@ One AI reads the adverts, researches the companies and writes your letters. This
 |---|---|---|---|---|---|---|
 | [Anthropic](#anthropic) | `anthropic` | A key | About $5 | Yes | No | Yes |
 | [Claude Code](#claude-code) | `claude-code` | A Claude plan | Nothing more | Yes | You choose | Yes |
+| [Gemini](#gemini) | `gemini` | A key, with billing on | About $2, without research | [No](#an-ai-that-researches-no-companies) | No, with billing on | Not yet |
 | [OpenAI](#openai) | `openai` | A key | About $5, or $1 with a smaller model | Yes | No | Not yet |
 
 **A full day** is 100 adverts reviewed, 10 companies researched and 2 applications drafted. Your first days can be like that. A later day has far fewer new adverts, so it costs less.
@@ -62,6 +64,21 @@ These are estimates in US dollars, from each maker's prices on 24 December 2026.
 
 A key never chooses the AI: only `ai_provider` does. Each AI is given its own key and no other's.
 
+<a id="an-ai-that-researches-no-companies"></a>
+
+## 🔍 An AI that researches no companies
+
+rolecrawl lets an AI search the web only when it can be kept off LinkedIn, Indeed, Glassdoor and Levels.fyi, whose terms ban bots. An AI marked "No" in the table cannot be, or its terms do not let rolecrawl keep what it finds.
+
+With such an AI, adverts are reviewed and letters are drafted all the same. A role then has no research on its company, and a letter has less to say about why you want to work there. The run note tells you, and asks you to check that each employer hires where you live.
+
+To have the research too, name another AI for that step alone. It needs its own key or plan:
+
+```toml
+ai_provider = "gemini"
+research_provider = "claude-code"
+```
+
 <a id="the-ais-one-by-one"></a>
 
 ## 🤖 The AIs, one by one
@@ -85,6 +102,17 @@ Claude, on a plan you pay for: Pro, Max or Team. It is what rolecrawl uses unles
 - **Cost:** nothing beyond your plan. The work counts towards your plan's limits, and `max_calls_per_day` keeps some of it for you.
 - **Research:** yes, and it is kept off the sites that rolecrawl never reads.
 - **Your data:** your own privacy settings at claude.ai decide whether it can be used to improve Anthropic's models ([data usage](https://code.claude.com/docs/en/data-usage)). It is kept for 30 days when it cannot, and for five years when it can. On a Team plan it is not used, and is kept for 30 days. [What Claude sees](../README.md#data-sources-and-terms) says what is sent.
+
+### Gemini
+
+Google's models, paid by use. **Not yet checked against rolecrawl's own test adverts.** Nobody has yet run it with a real key either: it was built from Google's documentation.
+
+- **Key:** `GEMINI_API_KEY`, from [Google AI Studio](https://aistudio.google.com/apikey). A new key can take a minute to work.
+- **With a Google AI plan:** Pro comes with $10 of [credit for the API](https://developers.google.com/profile/help/benefits) each month, and Ultra with $40 or $100. Claim it [in AI Studio](https://blog.google/innovation-and-ai/technology/developers-tools/google-cloud-credits-gdp-ai-studio/). You have to put in $5 of your own first, and keep some of it there.
+- **Turn billing on first.** On the free tier, Google uses what you send to improve its products, and people may read it. It asks you not to send personal information, and your evidence is that. In the European Economic Area, Switzerland and the UK, the paid rules cover the free tier too ([terms](https://aistudio.google.com/docs/terms)).
+- **Cost:** about $2 for a full day with `gemini-helium`, the model rolecrawl picks, and with no research in it ([prices](https://aistudio.google.com/docs/pricing)). Gemini thinks at length unless told otherwise, and thinking is paid for. `review_effort = "medium"` makes it think less. rolecrawl cannot tell the free tier from the paid one, so it counts the cost of both.
+- **Research:** no. Google's search cannot be kept off the sites that rolecrawl never reads, and its terms do not let the results be kept.
+- **Your data:** with billing on, Google does not use what you send to improve its products. It keeps it for a limited time, to look for abuse ([terms](https://aistudio.google.com/docs/terms#data-use-paid)). rolecrawl asks it to store nothing beyond that.
 
 ### OpenAI
 

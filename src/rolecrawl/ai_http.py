@@ -59,6 +59,8 @@ FOR_NOW = frozenset({Fault.LIMIT, Fault.BUSY, Fault.TOO_MANY, Fault.OVERLOADED})
 DID_NOTHING = (503, 529)
 # A gateway that gave up waiting (Cloudflare has 524). What it waited for is likely to be done by now, and billed.
 GAVE_UP = (504, 524)
+# A limit for the day, in the codes of an AI: no wait of a minute ends it.
+FOR_TODAY = "quota_exceeded"
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _log = logging.getLogger(__name__)
 
@@ -147,10 +149,10 @@ def send(
             if status < 300:
                 answer = read(read_json(raw))
                 return replace(answer, usage=known(provider, question, answer.usage, unsure + (answer.usage is None)))
-            failed = refused(refusal(status, error_body(raw)))
+            failed = refused(said := refusal(status, error_body(raw)))
             did_nothing = status < 500 or status in DID_NOTHING
-            again = failed.fault in FOR_NOW and status not in GAVE_UP and answered.get("x-should-retry") != "false"
-            again = again and (did_nothing or not (unsure or question.searches))
+            passes = status not in GAVE_UP and FOR_TODAY not in said.codes and answered.get("x-should-retry") != "false"
+            again = failed.fault in FOR_NOW and passes and (did_nothing or not (unsure or question.searches))
             unsure += not did_nothing
             first = first or failed
         except Failed as e:

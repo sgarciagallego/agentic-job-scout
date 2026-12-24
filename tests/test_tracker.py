@@ -175,11 +175,14 @@ class Board(unittest.TestCase):
                 "formula.fit",
                 "note.location",
                 "formula.pay_card",
-                "formula.motivation",
                 "note.advert",
+                "formula.motivation",
                 "note.draft_when_added",
             ],
         )
+
+    def test_the_rows_a_card_may_leave_out_come_last_so_no_gap_opens_between_two_others(self) -> None:
+        self.assertEqual(tracker.CARD[-2:], list(LEFT_OUT_WHEN_EMPTY))
 
     def test_each_card_field_has_a_display_name_and_pills_dont_repeat_it(self) -> None:
         # A card prints the display name above each value, so the pill holds the value alone.
@@ -222,6 +225,20 @@ class Board(unittest.TestCase):
         table = self.yaml.split('name: "Open roles"')[1].split("  - type:")[0]
         self.assertIn("      - note.motivation\n", table)  # the property: a formula's cell cannot be edited
 
+    def test_a_status_can_be_changed_in_the_two_tables_you_act_in(self) -> None:
+        # A formula's cell opens the formula to edit, for a click and for Enter alike, so neither has the pill too.
+        for name in ("Open roles", "Applied"):
+            with self.subTest(name):
+                table = self.yaml.split(f'name: "{name}"')[1].split("  - type:")[0]
+                columns = re.findall(r"^      - (\S+)$", table.split("    order:\n")[1].split("    sort:")[0], re.M)
+                self.assertEqual(columns[:2], ["formula.role", "note.status"])
+                self.assertNotIn("formula.status_pill", columns)
+        self.assertEqual(tracker.COLUMN_NAMES["note.status"], "Status (edit)")
+
+    def test_every_status_is_in_a_table_where_it_can_be_changed(self) -> None:
+        # Open roles leaves out DONE and Applied leaves out BEFORE_APPLYING, so a role is always in one of them.
+        self.assertEqual(sorted(tracker.DONE + tracker.BEFORE_APPLYING), sorted(tracker.STATUSES))
+
     def test_no_table_has_more_than_seven_columns(self) -> None:
         for table in self.yaml.split("  - type: table")[1:]:
             columns = [x for x in table.split("    order:\n")[1].split("    sort:")[0].splitlines() if x.strip()]
@@ -248,6 +265,13 @@ class EarlierViews(unittest.TestCase):
                     self.assertTrue(tracker.has_follow_up(form))
                     self.assertFalse(tracker.views_are_earlier(form.replace("Follow up", "Chase"), CFG))
         self.assertFalse(tracker.has_follow_up(tracker.base_for(CFG)))
+
+    def test_the_board_5_12_0_to_5_14_0_shipped_is_known_and_a_change_to_it_is_yours(self) -> None:
+        text = (files.ROOT / "tests" / "pinned" / "base-5.14.0.base").read_text(encoding="utf-8")
+        for form in (text, as_obsidian_saves(text)):
+            with self.subTest(saved=form != text):
+                self.assertTrue(tracker.views_are_earlier(form, CFG))
+                self.assertFalse(tracker.views_are_earlier(form.replace("Open roles", "Mine"), CFG))
 
     def test_an_earlier_versions_board_is_known_in_any_folder_currency_or_form(self) -> None:
         text = views_of_5_5_0()
@@ -334,45 +358,60 @@ class StubCardsOnTheBoard(unittest.TestCase):
 
         css = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
         for line in (
-            ".jt-s-to-add { --jt: var(--color-yellow-rgb); }",
-            ".jt-s-adding { --jt: var(--color-yellow-rgb); }",
-            ".jt-s-add-failed { --jt: var(--color-red-rgb); }",
+            ".jt-s-to-add { --jt: var(--color-yellow); }",
+            ".jt-s-adding { --jt: var(--color-yellow); }",
+            ".jt-s-add-failed { --jt: var(--color-red); }",
         ):
             self.assertIn(line, css)
 
 
-# Obsidian 1.16.2's own colours, from the app.css it ships: the -rgb variables the snippet names, then the text and
-# the backgrounds a badge can be on. Its table rows keep their background under the pointer.
-OBSIDIAN: dict[str, dict[str, Any]] = {
-    "light": {
-        "red": (233, 49, 71),
-        "orange": (236, 117, 0),
-        "yellow": (224, 172, 0),
-        "green": (8, 185, 78),
-        "cyan": (0, 191, 188),
-        "blue": (8, 109, 221),
-        "purple": (120, 82, 238),
-        "text": (34, 34, 34),  # --color-base-100
-        "backgrounds": [(255, 255, 255), (250, 250, 250), (246, 246, 246)],  # --color-base-00, -10 and -20
-        "accents": [(138, 92, 245), (155, 115, 247)],  # --color-accent, and --color-accent-1 for selected text
-        "selected": 0.20,  # how much of the accent --text-selection lays over the badge
-    },
-    "dark": {
-        "red": (251, 70, 76),
-        "orange": (233, 151, 63),
-        "yellow": (224, 222, 113),
-        "green": (68, 207, 110),
-        "cyan": (83, 223, 221),
-        "blue": (2, 122, 255),
-        "purple": (168, 130, 255),
-        "text": (218, 218, 218),
-        "backgrounds": [(28, 28, 28), (35, 35, 35), (40, 40, 40)],
-        "accents": [(138, 92, 245), (138, 92, 245)],
-        "selected": 0.33,
-    },
+# The rows a role's card leaves out while they are empty, in the order of the card: tracker.CARD ends with them.
+LEFT_OUT_WHEN_EMPTY = ("formula.motivation", "note.draft_when_added")
+
+# Obsidian 1.16.2's own colours, from the app.css it ships: the variables the snippet names, then the text and the
+# backgrounds a badge can be on. Its table rows keep their background under the pointer. On a phone or a tablet the
+# light theme's text and the dark theme's backgrounds are darker.
+LIGHT: dict[str, Any] = {
+    "red": "#e93147",
+    "orange": "#ec7500",
+    "yellow": "#e0ac00",
+    "green": "#08b94e",
+    "cyan": "#00bfbc",
+    "blue": "#086ddd",
+    "purple": "#7852ee",
+    "base-60": "#707070",
+    "text": "#222222",  # --color-base-100
+    "backgrounds": ["#ffffff", "#fafafa", "#f6f6f6"],  # --color-base-00, -10 and -20
+    "accents": ["#8a5cf5", "#9b73f7"],  # --color-accent, and --color-accent-1 for selected text
+    "selected": 0.20,  # how much of the accent --text-selection lays over the badge
+}
+DARK: dict[str, Any] = {
+    "red": "#fb464c",
+    "orange": "#e9973f",
+    "yellow": "#e0de71",
+    "green": "#44cf6e",
+    "cyan": "#53dfdd",
+    "blue": "#027aff",
+    "purple": "#a882ff",
+    "base-60": "#999999",
+    "text": "#dadada",
+    "backgrounds": ["#1c1c1c", "#232323", "#282828"],
+    "accents": ["#8a5cf5", "#8a5cf5"],
+    "selected": 0.33,
+}
+OBSIDIAN = {
+    "light": LIGHT,
+    "light, on a phone": LIGHT | {"text": "#000000"},
+    "dark": DARK,
+    "dark, on a phone": DARK | {"backgrounds": ["#000000", "#111111", "#1e1e1e"]},
 }
 SELECTED_CELL = 0.10  # how much of the accent --table-selection lays over a table's selected cell
 Colour = tuple[float, ...]
+
+
+def rgb(written: str) -> Colour:
+    """A colour written as #rrggbb, as its three numbers."""
+    return tuple(int(written[at : at + 2], 16) for at in (1, 3, 5))
 
 
 def mixed(top: Colour, under: Colour, share: float) -> Colour:
@@ -394,51 +433,72 @@ def contrast(one: Colour, other: Colour) -> float:
 class BadgeColours(unittest.TestCase):
     """The words on each badge are easy to read in Obsidian's own light and dark themes."""
 
-    def test_the_words_on_every_badge_have_a_contrast_of_at_least_4_5(self) -> None:
-        css = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
-        text = re.search(r" color: color-mix\(in srgb, rgb\(var\(--jt\)\) (\d+)%, var\(--text-normal\)\);", css)
-        fill = re.search(r"background-color: rgba\(var\(--jt\), ([\d.]+)\);", css)
-        badges = re.findall(
-            r"^\.(jt-[\w-]+) \{ --jt: var\(--color-([\w-]+)-rgb(?:, (\d+), (\d+), (\d+))?\); \}$", css, re.M
-        )
-        assert text and fill
-        # Nothing else in the snippet can change the words or what is behind them, such as a second color or an opacity.
-        rules = [
-            (m[1].strip(), m[2])
-            for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+    def setUp(self) -> None:
+        self.css = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
+        self.rules = [
+            (" ".join(m[1].split()), dict(re.findall(r"([\w-]+):\s*([^;]+);", m[2])))
+            for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", self.css, flags=re.S))
         ]
-        self.assertEqual([selector for selector, _ in rules], [".jt-pill", *(f".{badge}" for badge, *_ in badges)])
-        self.assertEqual(
-            sorted(re.findall(r"([\w-]+):", re.sub(r"\([^;]*", "", rules[0][1]))),
-            sorted(
-                [
-                    "display",
-                    "padding",
-                    "border-radius",
-                    "font-size",
-                    "font-weight",
-                    "line-height",
-                    "white-space",
-                    "--jt",
-                    "color",
-                    "background-color",
-                    "border",
-                ]
-            ),
-            "a new property in .jt-pill: add it here once it cannot lower the contrast, or measure it",
-        )
+
+    def test_the_words_on_every_badge_have_a_contrast_of_at_least_4_5(self) -> None:
+        pill = dict(self.rules)[".jt-pill"]
+        text = re.fullmatch(r"color-mix\(in srgb, var\(--jt\) (\d+)%, var\(--text-normal\)\)", pill["color"])
+        fill = re.fullmatch(r"color-mix\(in srgb, var\(--jt\) (\d+)%, transparent\)", pill["background-color"])
+        badges = {
+            selector: re.fullmatch(r"var\(--color-([\w-]+)\)", rule["--jt"])
+            for selector, rule in self.rules
+            if "--jt" in rule
+        }
+        assert text and fill
+        self.assertGreater(len(badges), len(names.STATUSES))
         for theme, own in OBSIDIAN.items():
-            accent, selected_text = own["accents"]
-            for badge, name, *fallback in badges:
-                colour = own.get(name) or tuple(int(v) for v in fallback)  # Obsidian has no --color-base-50-rgb
-                words = mixed(colour, own["text"], int(text[1]) / 100)
-                for under in [*own["backgrounds"], mixed(accent, own["backgrounds"][0], SELECTED_CELL)]:
-                    badge_fill = mixed(colour, under, float(fill[1]))
+            backgrounds = [rgb(b) for b in own["backgrounds"]]
+            accent, selected_text = (rgb(a) for a in own["accents"])
+            for badge, name in badges.items():
+                assert name, badge
+                colour = rgb(own[name[1]])
+                words = mixed(colour, rgb(own["text"]), int(text[1]) / 100)
+                for under in [*backgrounds, mixed(accent, backgrounds[0], SELECTED_CELL)]:
                     with self.subTest(theme=theme, badge=badge, under=under):
-                        self.assertGreaterEqual(contrast(words, badge_fill), 4.5)
+                        self.assertGreaterEqual(contrast(words, mixed(colour, under, int(fill[1]) / 100)), 4.5)
                 with self.subTest(theme=theme, badge=badge, under="selected text"):
-                    badge_fill = mixed(colour, own["backgrounds"][0], float(fill[1]))
+                    badge_fill = mixed(colour, backgrounds[0], int(fill[1]) / 100)
                     self.assertGreaterEqual(contrast(words, mixed(selected_text, badge_fill, own["selected"])), 4.5)
+
+    def test_nothing_else_in_the_snippet_can_change_the_words_or_what_is_behind_them(self) -> None:
+        # Such as a second color, or an opacity. Add a property here once it cannot lower the contrast, or measure it.
+        shape = {"display", "padding", "border-radius", "font-size", "font-weight", "line-height", "white-space"}
+        measured = {"--jt", "color", "background-color", "border"}
+        self.assertEqual(self.rules[0][0], ".jt-pill")
+        self.assertEqual(self.rules[0][1].keys(), shape | measured)
+        for selector, rule in self.rules[1:]:
+            with self.subTest(selector):
+                if re.fullmatch(r"\.jt-[\w-]+", selector):
+                    self.assertEqual(rule.keys(), {"--jt"})
+                else:
+                    self.assertLessEqual(
+                        rule.keys(), {"display", "line-height", "margin-inline-start", "padding-block"}
+                    )
+
+    def test_no_colour_is_one_that_obsidian_keeps_only_for_older_themes(self) -> None:
+        self.assertNotIn("-rgb", self.css)
+
+    def test_a_card_leaves_out_only_the_two_rows_that_say_nothing_on_a_role(self) -> None:
+        hiding = [selector for selector, rule in self.rules if rule.get("display") == "none"]
+        self.assertEqual(len(hiding), 1)
+        row = hiding[0].split(":not(", 1)[0]
+        self.assertEqual(tuple(re.findall(r'data-property="([^"]+)"', row)), LEFT_OUT_WHEN_EMPTY)
+        self.assertIn(":empty", row)
+        # A card you add has no rating, and shows both rows, as they are there to fill in.
+        self.assertIn(".bases-kanban-card:has(.jt-r-high, .jt-r-medium, .jt-r-low)", row)
+
+    def test_a_row_with_something_below_it_stays_so_an_older_card_order_shows_no_gap(self) -> None:
+        # Obsidian keeps the space of a row that is not shown. An earlier version's views have the link below.
+        hiding = next(selector for selector, rule in self.rules if rule.get("display") == "none")
+        below = hiding.split(":not(:has(", 1)[1].strip()
+        self.assertTrue(below.startswith("~ [data-property]:not("), below)  # any other row below it
+        self.assertEqual(tuple(re.findall(r'data-property="([^"]+)"', below)), LEFT_OUT_WHEN_EMPTY)
+        self.assertIn("~ * > .bases-kanban-card-line:not(:empty)", below)  # or one of the two, once it has a value
 
 
 class StatusValues(unittest.TestCase):

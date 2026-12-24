@@ -1786,7 +1786,7 @@ def next_steps(cfg: dict[str, Any]) -> None:
         f"Read {ui.short(common.config_path())} once: each setting has a comment, and {ui.page('configuration.md')} says more.",
         f"Try it with {files.program()} run --no-discover --limit 10, which reviews 10 adverts and writes their notes.",
         f"Open {tracker.base_path(cfg).name} in Obsidian, and turn on the job-tracker snippet under Settings, Appearance.",
-        f"Drag a card to {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
+        f"Move a card to {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
         + (
             "docker compose up -d starts the daily run and the watcher."
             if schedule.in_image()

@@ -7,31 +7,44 @@
   font-weight: var(--font-semibold);
   line-height: 1.7;
   white-space: nowrap;
-  --jt: var(--color-base-50-rgb, 128, 128, 128);
-  color: color-mix(in srgb, rgb(var(--jt)) 40%, var(--text-normal));
-  background-color: rgba(var(--jt), 0.14);
-  border: 1px solid rgba(var(--jt), 0.45);
+  --jt: var(--color-base-60);
+  color: color-mix(in srgb, var(--jt) 40%, var(--text-normal));
+  background-color: color-mix(in srgb, var(--jt) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--jt) 45%, transparent);
 }
-.jt-s-to-add { --jt: var(--color-yellow-rgb); }
-.jt-s-adding { --jt: var(--color-yellow-rgb); }
-.jt-s-add-failed { --jt: var(--color-red-rgb); }
-.jt-s-shortlisted { --jt: var(--color-cyan-rgb); }
-.jt-s-to-draft { --jt: var(--color-yellow-rgb); }
-.jt-s-drafting { --jt: var(--color-yellow-rgb); }
-.jt-s-draft-failed { --jt: var(--color-red-rgb); }
-.jt-s-ready-to-apply { --jt: var(--color-blue-rgb); }
-.jt-s-applied { --jt: var(--color-purple-rgb); }
-.jt-s-interviewing { --jt: var(--color-yellow-rgb); }
-.jt-s-offer { --jt: var(--color-green-rgb); }
-.jt-s-rejected { --jt: var(--color-red-rgb); }
-.jt-s-not-applying { --jt: var(--color-orange-rgb); }
-.jt-r-high { --jt: var(--color-green-rgb); }
-.jt-r-medium { --jt: var(--color-yellow-rgb); }
-.jt-r-low { --jt: var(--color-base-50-rgb, 128, 128, 128); }
-.jt-l-open { --jt: var(--color-green-rgb); }
-.jt-l-closed { --jt: var(--color-red-rgb); }
-.jt-due { --jt: var(--color-orange-rgb); }
-.jt-late { --jt: var(--color-red-rgb); }
-.jt-soon { --jt: var(--color-base-50-rgb, 128, 128, 128); }
-.jt-check { --jt: var(--color-yellow-rgb); }
-.jt-changed { --jt: var(--color-purple-rgb); }
+.jt-s-to-add { --jt: var(--color-yellow); }
+.jt-s-adding { --jt: var(--color-yellow); }
+.jt-s-add-failed { --jt: var(--color-red); }
+.jt-s-shortlisted { --jt: var(--color-cyan); }
+.jt-s-to-draft { --jt: var(--color-yellow); }
+.jt-s-drafting { --jt: var(--color-yellow); }
+.jt-s-draft-failed { --jt: var(--color-red); }
+.jt-s-ready-to-apply { --jt: var(--color-blue); }
+.jt-s-applied { --jt: var(--color-purple); }
+.jt-s-interviewing { --jt: var(--color-yellow); }
+.jt-s-offer { --jt: var(--color-green); }
+.jt-s-rejected { --jt: var(--color-red); }
+.jt-s-not-applying { --jt: var(--color-orange); }
+.jt-r-high { --jt: var(--color-green); }
+.jt-r-medium { --jt: var(--color-yellow); }
+.jt-r-low { --jt: var(--color-base-60); }
+.jt-l-open { --jt: var(--color-green); }
+.jt-l-closed { --jt: var(--color-red); }
+.jt-due { --jt: var(--color-orange); }
+.jt-late { --jt: var(--color-red); }
+.jt-soon { --jt: var(--color-base-60); }
+.jt-check { --jt: var(--color-yellow); }
+.jt-changed { --jt: var(--color-purple); }
+.jt-pill + .jt-pill { margin-inline-start: 0.35em; }
+/* On a card, a badge fits its line, which would cut it off at the bottom. */
+.bases-kanban-card-line:has(> .jt-pill) { padding-block: 0; }
+.bases-kanban-card-line > .jt-pill { line-height: calc(var(--bases-kanban-line-height) - 4px); }
+/* A role's card leaves these two out while they are empty. A card you add has no rating, and keeps them to fill in.
+   Obsidian keeps the space of a row left out, so one with something shown below it stays, as in older views. */
+.bases-kanban-card:has(.jt-r-high, .jt-r-medium, .jt-r-low)
+  > :is([data-property="formula.motivation"], [data-property="note.draft_when_added"]):has(> .bases-kanban-card-line:empty):not(:has(
+    ~ [data-property]:not([data-property="formula.motivation"], [data-property="note.draft_when_added"]),
+    ~ * > .bases-kanban-card-line:not(:empty)
+  )) {
+  display: none;
+}

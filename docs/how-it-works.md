@@ -365,11 +365,11 @@ Links to web pages and email addresses are left as they are. So are lists, table
 
 ## 📋 The board
 
-The Pipeline view is the board, with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. Every card also shows "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. A field with no value still takes a line on every card. So a closed advert, a closing date and a changed advert have no field of their own. Each comes after the pay, when there is one. That keeps the cards short enough to scan.
+The Pipeline view is the board, with a column per status. A card shows only what decides your next move ([The board](reference.md#the-board) lists the fields). It shows each role's `Index`, and the cards you add in To add, Adding and Add failed. The table views show `Index` notes only. The board also has "Advert link" and "Draft when added", the two fields a card you add needs. Obsidian gives a new card a key only for the fields the board shows. A field with no value still takes its space on every card. So a closed advert, a closing date and a changed advert have no field of their own. Each comes after the pay, when there is one. That keeps the cards short enough to scan.
 
 ### What the board relies on in Obsidian
 
-The board is a view of Obsidian Bases, and adding a card from it uses what Bases does with a new note. Obsidian's help covers only part of that. The rest was found by trying it on a desktop, in Obsidian 1.15.1, and in 1.16.2 for the last four rows. The mobile app is not tested. Try these again when Obsidian changes:
+The board is a view of Obsidian Bases, and adding a card from it uses what Bases does with a new note. Obsidian's help covers only part of that. The rest was found by trying it on a desktop, in Obsidian 1.15.1, and in 1.16.2 for the last five rows. The mobile app is not tested. Try these again when Obsidian changes:
 
 | What Bases does | What rests on it | In Obsidian's help? |
 |---|---|---|
@@ -383,6 +383,7 @@ The board is a view of Obsidian Bases, and adding a card from it uses what Bases
 | A property has no list of options. Obsidian offers the values that notes in the vault have | [`Status values.md`](reference.md#in-your-vault) holds every status, so all of them are offered in a note's properties | No |
 | A property with no type in `types.json` has the type of the note saved last, or of the first note read when Obsidian starts. So a list in one note can make it a list in every note. An open vault takes in a change to that file within a second | `types.json` says that `status` is text | No |
 | Where `status` counts as a list, a card you drag or add is saved with a list of one status. The columns and the filters take it for that status, so it shows wherever it would as text. A role with two statuses has no column, and both Open roles and Applied show it. A card you add with two shows nowhere | rolecrawl reads a list of one as that status, and leaves a card with two alone. [A device that does not sync `.obsidian`](vault-sync.md#a-device-that-gets-no-obsidian-folder) needs the type set by hand | No |
+| A click or `Enter` on a formula's cell in a table opens the formula to edit. On a property's cell, it edits the note | Open roles and Applied show `status` itself, not its coloured badge, so it can be [changed without dragging](applications.md#move-a-card-without-dragging) | In part |
 
 <a id="edited-adverts"></a>
 
@@ -450,7 +451,7 @@ Each deep research is two calls to Claude. `max_research_per_run` and `research_
 
 ## 👀 The watcher
 
-`./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)). It reads every card you add in `Roles/` too ([From the board](#from-the-board)).
+`./rolecrawl watch` is what makes the board do things. Moving a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)). It reads every card you add in `Roles/` too ([From the board](#from-the-board)).
 
 Nine rules keep it safe beside a sync tool and beside you:
 
@@ -483,7 +484,7 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 - **It knew where the card was.** The first time it reads a card, it only takes notes. A role whose folder you rename is known again by its advert's link. With no link, the company and the job title stand in for it. So when a folder gets the name of a role you deleted, nothing that waited for that role is done to this one. Correcting a link looks the same, so a move or a date that waited is dropped then. New research that waited still goes in the notes, if the company, the job title and the `Ad` note are as they were.
 - **rolecrawl did not move the card.** Each status it sets is written down there first.
 - **The note was saved after the last time known.** Sync tools keep the time of a note, so an old copy that arrives late is older.
-- **Nothing else changed with the status,** not even a tag or a property of your own. Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too. Three changes do not count. One is a date or a time in a property of your own, as a plugin may write one there at each save. The others are what [`init` changes in older notes](operations.md#give-older-notes-the-clearer-properties): `why_not` that becomes `dealbreaker`, and rolecrawl's own tag, there or gone.
+- **Nothing else changed with the status,** not even a tag or a property of your own. Dragging a card changes nothing else, nor does a new status in a table. A note edited on a device that was behind brings other differences too. Three changes do not count. One is a date or a time in a property of your own, as a plugin may write one there at each save. The others are what [`init` changes in older notes](operations.md#give-older-notes-the-clearer-properties): `why_not` that becomes `dealbreaker`, and rolecrawl's own tag, there or gone.
 
 The CV and cover letter need one thing more: the watcher was looking. When it saw the move, it had read the note within the last two minutes, and the note was saved within them too. Otherwise the card could have been in Applied meanwhile, and an employer could have the documents. Research goes to nobody, so a move made while the watcher was off still counts there.
 

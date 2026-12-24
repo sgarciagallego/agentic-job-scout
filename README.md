@@ -34,7 +34,7 @@ On Linux or macOS, you can first [try it on sample adverts](docs/tutorial.md): 1
 | 3 | Review | Claude (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md`. |
 | 4 | Pay | `pay.py` | Advertised pay, or an estimate from the company's other adverts. In the UK, the market rate comes next. Otherwise Unknown. |
 | 5 | Publish | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker, and writes a run note. The folder holds its `Index`, the advert, a company profile and an application note. |
-| 6 | Choose | You | Drag each card to To draft or Not applying. |
+| 6 | Choose | You | Move each card to To draft or Not applying. |
 | 7 | Draft | Claude (`watch.py`, `draft.py`) | Deep company research, then the CV and cover letter, as soon as the card moves. |
 | 8 | Check | `check_docs.py`, `draft.py` | Page counts, the application rules, every claim against your evidence, and whether the letter answers what the employer wants most. |
 | 9 | Submit | You | Apply on the company's site and move the card to Applied. |
@@ -125,7 +125,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    ./rolecrawl schedule
    ```
 
-8. **Draft one.** Drag a card to **To draft**. Within a few seconds it moves to Drafting. A few minutes later it moves to Ready to apply, with the CV and cover letter linked from the role's `Application` note.
+8. **Draft one.** Drag a card to **To draft**, or [move it without dragging](docs/applications.md#move-a-card-without-dragging). Within a few seconds it moves to Drafting. A few minutes later it moves to Ready to apply, with the CV and cover letter linked from the role's `Application` note.
 
 Read `config.toml` once along the way: every setting has a comment. A mistake stops the next run with the setting's name and how to fix it. All of them are in [Configuration](docs/configuration.md).
 
@@ -141,12 +141,12 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
    - `Ad`: the advert word for word
    - `Company`: the employer's mission, values, culture, benefits and what employees say
 3. **Say why you want it.** A Shortlisted card with no reason shows "Add motivation". Open it and type one rough sentence in `motivation`. The letter uses it before any reason Claude infers ([Say why you want the job](docs/applications.md#say-why-you-want-the-job)).
-4. **Drag each card** to To draft or Not applying. With `./rolecrawl watch` running, the move is acted on:
+4. **Move each card** to To draft or Not applying. With `./rolecrawl watch` running, the move is acted on:
 
    | You move a card to | What happens |
    |---|---|
-   | To draft | Within a few seconds, it moves to Drafting. The role is researched in depth, and its CV and cover letter are drafted and checked. Then it moves to Ready to apply. Each document is drafted up to three times, with the failed checks listed each time. If one still fails, it moves to Draft failed, with the reason in the role's `Application` note. A draft that has begun is finished and kept, even when you drag the card back |
-   | Not applying | After a minute, so that you can drag back a slip, the role's folder moves to `Archive/`, off the board. Fill in `dealbreaker` first if you want `./rolecrawl calibrate` to count your reason. `./rolecrawl restore "<Company>"` brings it back |
+   | To draft | Within a few seconds, it moves to Drafting. The role is researched in depth, and its CV and cover letter are drafted and checked. Then it moves to Ready to apply. Each document is drafted up to three times, with the failed checks listed each time. If one still fails, it moves to Draft failed, with the reason in the role's `Application` note. A draft that has begun is finished and kept, even when you move the card back |
+   | Not applying | After a minute, so that you can put right a slip, the role's folder moves to `Archive/`, off the board. Fill in `dealbreaker` first if you want `./rolecrawl calibrate` to count your reason. `./rolecrawl restore "<Company>"` brings it back |
    | Back to Shortlisted | After a minute, the CV and cover letter go to a bin, for 30 days. What you applied with stays ([Moving a card back](docs/applications.md#moving-a-card-back)) |
    | Back to To add | The same, and the company is researched again. Then the card returns to Shortlisted |
 
@@ -155,7 +155,7 @@ To use the API instead of Claude Code, answer `api` when the setup asks how to r
 7. **Check a run note's "Check the rules" list** for real fits a rule dropped.
 8. **Add an advert the runs missed.** On the board, click the plus on the To add column, type the company as the title and paste the advert's link into "Advert link". Or run `./rolecrawl add <link>`. Either way it is reviewed, priced and researched, then added under Shortlisted. See [Add an advert from the board](docs/operations.md#add-an-advert-from-the-board) and [from the command line](docs/operations.md#add-an-advert-from-the-command-line).
 
-Statuses run To add → Adding → Shortlisted → To draft → Drafting → Ready to apply → Applied → Interviewing → Offer. Add failed, Draft failed, Rejected and Not applying sit beside them. Each status is a column in the Pipeline view, so dragging a card changes it. `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
+Statuses run To add → Adding → Shortlisted → To draft → Drafting → Ready to apply → Applied → Interviewing → Offer. Add failed, Draft failed, Rejected and Not applying sit beside them. Each status is a column in the Pipeline view, so you change it by dragging the card, or [without dragging](docs/applications.md#move-a-card-without-dragging). `Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped.
 
 Without the watcher, `./rolecrawl draft "<Company>"` drafts one role, and nothing is archived or undone. You fill in `applied` yourself.
 

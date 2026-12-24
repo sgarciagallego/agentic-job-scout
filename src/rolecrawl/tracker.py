@@ -44,7 +44,8 @@ SHIPPED_CSS = {
     "521f4c8620f4949857099fee208dd33924041c4d5b3baa88791d0e1770687acf",  # 4.4.0
     "dc55e2fa96cf1ed8d909ddba74b73156ffad829fff32f2872249da501543108c",  # 5.0.0 to 5.5.0
     "b7db74f5ba05671375f23f5711661c068a45ea643686ccf1697ce22f49acb3c6",  # 5.1.0
-    "59d9345b9311a94e8183cda9cd0442c664881d3dd48e27fb0ebab0d3531721a5",  # after 5.2.0
+    "59d9345b9311a94e8183cda9cd0442c664881d3dd48e27fb0ebab0d3531721a5",  # 5.3.1 to 5.14.0
+    "3b123ce32ae7922d49a8769687fbae65cb95e267913f87750c4f8f8b43b37953",  # after 5.14.0
 }
 # The views_digest of the base file each version wrote, from 5.0.0: an older one is rewritten by the rename of the
 # statuses (rename.py). So one you changed is told from an earlier version's. Add a line whenever the views change,
@@ -53,7 +54,8 @@ SHIPPED_VIEWS = {
     "979f957e2c7e1ddb16e94f80a866c0268ee92c5823961e460155fae7dc78ce3d",  # 5.0.0 to 5.5.0
     "c2a45d1bd9dd48cc8ef2da0a2ffd3231f1bfd9182ef61b3a5dd5392ac6b1a04a",  # after 5.5.0, to 5.10.0
     "83b1c7030eafc78966496c85380e3e685d7280a21f6612676c4324cf7d0f55d1",  # 5.0.0 to 5.5.0, its why_not since renamed
-    "fb8ecb5d4892258cbf4550083c2869b56100e5e8a465466a0a141c8031345972",  # after 5.10.0
+    "fb8ecb5d4892258cbf4550083c2869b56100e5e8a465466a0a141c8031345972",  # 5.12.0 to 5.14.0
+    "72859fc55f3d4b7bc1e40697ebd968acc6ade4afb06dd359561e526caed41f26",  # after 5.14.0
 }
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
@@ -182,9 +184,10 @@ CARD = [
     "formula.fit",
     "note.location",
     "formula.pay_card",
-    "formula.motivation",
     # The two fields of a card you add: Obsidian gives a note made with the plus an empty key for each, to fill in.
     names.ADVERT.column,
+    # Last, as job-tracker.css leaves these two off a role's card while they are empty: Obsidian keeps their space.
+    "formula.motivation",
     names.DRAFT_WHEN_ADDED.column,
 ]
 
@@ -230,8 +233,10 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
         "Open roles",
         [
             "formula.role",
-            "formula.status_pill",
-            names.MOTIVATION.column,  # the property, not the formula: a table's cell is where you can type it
+            # These two are the properties, not their formulas: here you type in them. In a formula's cell, a click or
+            # Enter opens the formula itself to edit. So the coloured status is in All roles alone.
+            "note.status",
+            names.MOTIVATION.column,
             "formula.fit",
             "note.location",
             "formula.pay_card",
@@ -243,7 +248,7 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
     y += view(
         "table",
         "Applied",
-        ["formula.role", "formula.status_pill", "note.applied", "note.location", "formula.advert_link"],
+        ["formula.role", "note.status", "note.applied", "note.location", "formula.advert_link"],
         filters=[INDEX_ONLY, *(f'note.status != "{s}"' for s in BEFORE_APPLYING)],
         sort=[("note.applied", "DESC")],
     )

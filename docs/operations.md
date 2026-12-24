@@ -289,6 +289,13 @@ Read the [release notes](../CHANGELOG.md) first. A new major version (5.0.0 afte
    git pull
    ```
 
+   If it stops with "Need to specify how to reconcile divergent branches", the history on GitHub was rewritten, as it was on 24 December 2026. With no changes of your own in the clone, put it on the new history:
+
+   ```sh
+   git fetch origin
+   git reset --keep origin/main
+   ```
+
    With pipx:
 
    ```sh

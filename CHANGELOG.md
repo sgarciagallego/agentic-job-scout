@@ -4,6 +4,13 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.12.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.12.0...v5.12.1) (2026-12-24)
+
+
+### Fixed
+
+* **watch:** act on a card moved on a device that does not sync .obsidian ([#318](https://github.com/sgarciagallego/rolecrawl/issues/318)) ([59f3118](https://github.com/sgarciagallego/rolecrawl/commit/59f31183147319c899bb117f0022c11b62117982))
+
 ## [5.12.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.11.0...v5.12.0) (2026-12-24)
 
 

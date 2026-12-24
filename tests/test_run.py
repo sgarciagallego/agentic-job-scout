@@ -181,7 +181,7 @@ class Pipeline:
             return {"seen.json": self.seen, "board_only.json": {"Acme": 1}}[name]
 
         fakes = {
-            "start_work": mock.Mock(return_value=7),
+            "start_work_soon": mock.Mock(return_value=7),
             "end_work": mock.Mock(),
             "setup_logging": t.fake("setup_logging"),
             "config": t.fake("config", self.cfg),
@@ -221,7 +221,6 @@ class Pipeline:
             "direct.coverage": (direct, "coverage", t.fake("direct.coverage", {"own": 1})),
             "research.research_jobs": (research, "research_jobs", t.fake("research_jobs", ["no answer for Echo"])),
             "research.closed_to_home": (research, "closed_to_home", t.fake("closed_to_home", self.closed)),
-            "llm.spent": (llm, "spent", t.fake("llm.spent", 1.25)),
             "llm.signed_out": (llm, "signed_out", mock.Mock(return_value=self.signed_out)),
             "alerts.heartbeat": (notify, "heartbeat", t.fake("alerts.heartbeat")),
         }
@@ -269,7 +268,6 @@ FINISH = [
     "call binned.empty",
     "call attended",
     "call notify",
-    "call llm.spent",
     "call write_status",
     "call alerts.heartbeat",
     "info added 1 role in 0s: now in Shortlisted on your board",
@@ -386,7 +384,7 @@ class PipelineSteps(unittest.TestCase):
         fakes["binned.empty"].assert_called_once_with(p.cfg)
         fakes["notify"].assert_called_once_with(p.cfg, ["Acme.md"], stats, watched=False)
         fakes["write_status"].assert_called_once_with(
-            p.cfg, "2026-12-21 09:30", 1, 1.25, failed=1, unresearched=["no answer for Echo"]
+            p.cfg, "2026-12-21 09:30", 1, failed=1, unresearched=["no answer for Echo"], rules=""
         )
         fakes["alerts.heartbeat"].assert_called_once_with(p.cfg, ok=True)
         self.assertEqual(acme["pay_info"], {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"})
@@ -1010,6 +1008,17 @@ class OneRunAtATime(unittest.TestCase):
                     run.main()
                 report.assert_not_called()
 
+    def test_a_run_starts_although_status_held_its_lock_for_a_moment(self) -> None:
+        with (
+            mock.patch("sys.argv", ["run"]),
+            mock.patch("time.sleep"),
+            mock.patch.object(common, "start_work", side_effect=[None, 7]),
+            mock.patch.object(run, "end_work"),
+            mock.patch.object(run, "whole_run") as whole,
+        ):
+            run.main()
+        whole.assert_called_once()
+
     def test_a_second_run_stops_with_a_message(self) -> None:
         work = common.start_work("run")
         assert work is not None
@@ -1200,27 +1209,6 @@ class Output(unittest.TestCase):
                 run.report_stop("the disk is full")
                 for told in (status, send, heartbeat):
                     told.assert_called_once()
-
-    def test_a_stop_on_the_api_tells_status_the_months_total_as_failed_calls_are_paid_for(self) -> None:
-        own_state_folder(self)
-        spent = common.saved("usage.json")
-        for record, used, total in (
-            (json.dumps({llm.month(): {"usd": 1.25}}), "anthropic", 1.25),
-            (json.dumps({llm.month(): {"usd": 1.25}}), "claude-code", None),
-            *(
-                (damaged, "anthropic", None)
-                for damaged in ("{damaged", "null", "[]", f'{{"{llm.month()}": {{"usd": null}}}}')
-            ),
-        ):
-            spent.write_text(record, encoding="utf-8")
-            with (
-                self.subTest(record=record, used=used),
-                mock.patch.object(run, "attended", return_value=False),
-                mock.patch.object(run, "config", return_value=CFG | {"ai_provider": used}),
-                mock.patch.object(run, "write_status") as status,
-            ):
-                run.report_stop("None of the 7 adverts could be reviewed.")
-                self.assertEqual(status.call_args.kwargs["spent"], total)
 
     def test_a_stop_at_a_terminal_is_not_reported_as_unattended_when_stdin_is_a_file(self) -> None:
         with (

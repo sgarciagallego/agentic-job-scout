@@ -667,7 +667,7 @@ On Claude Code, each research call also stops after 50 turns. That is a brake on
 | A first full run: 100 reviews and 10 roles researched | 2 to 9 |
 | One draft, with its research | 0.50 to 2 |
 
-For another AI, see [Choosing an AI](choosing-an-ai.md). A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `Status.md` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
+For another AI, see [Choosing an AI](choosing-an-ai.md). A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `./rolecrawl status` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
 
 With an AI paid by use, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. A model that is not in that file is counted at the price of its maker's dearest one. When a call fails and the AI never says what it cost, its question is counted, as the least it can have cost. The log then says that the month's total may be short. Three things about money or use stop a run cleanly, instead of failing one advert at a time:
 
@@ -679,7 +679,7 @@ So does anything else that would fail every advert, such as a sign-in that ran o
 
 A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed, or stopped with Ctrl+C, while it reviews or researches keeps none of that run's reviews. The next run reviews those adverts again, so they are paid for again. After Ctrl+C, rolecrawl says how many finished reviews that is.
 
-`Status.md` shows the month's total after each run. A run that stops at a terminal can leave the total as it was. Its cost then shows after the next run.
+`./rolecrawl status` shows what this month has cost so far. `Status.md` shows it too, as it was when the note was last written.
 
 The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. A model with no price there is counted at the price of the dearest one, so a budget stops early and never late. The log says so once. Put a price that moved in your own copy ([Customising](customising.md#your-own-prices)).
 
@@ -693,7 +693,7 @@ You hear once about each thing to do or to decide: a run that stopped, new roles
 
 Two things tell you when no alert can:
 
-- `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted, or which work is waiting and why. A mistake in your settings and a card on no column are there too. It is rewritten only when one of those changes.
+- `./rolecrawl status` opens with what needs you, such as a run that stopped, a watcher that no longer answers or a card on no column. `Status.md`, beside the tracker, opens with the same words, for a phone or another computer. It also shows which roles are being drafted, or which work is waiting and why. A note cannot see that its own writer has stopped, so its last lines say how to tell. It is rewritten only when something in it changes, and never while the vault is away.
 - `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. A stop is reported there and by an alert before `Status.md` is written, and one that fails never stops the others. So a full disk is still reported. Nothing running here can report that.
 
 <a id="calibration"></a>

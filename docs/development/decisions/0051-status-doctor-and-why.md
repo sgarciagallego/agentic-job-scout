@@ -23,7 +23,7 @@ Those tools also show what to avoid. Homebrew has to tell people that they can i
 
 ## 🎯 Decision
 
-**We will add `status`, which reads what has already happened.** It opens with what needs you, or says that nothing does. Then come the last and next run, the watcher, the board, the AI and where the files are. It reads local files only. So it says when a problem was last seen, and never claims that something works now. It exits 0 whenever it could answer. The same code writes the first lines of `Status.md`.
+**We will add `status`, which reads what has already happened.** It opens with what needs you, or says that nothing does. Then come the last and next run, the watcher, the board, the AI and where the files are. It reads local files, and asks the AI's own program whether you are signed in, which is no call. So it says when a problem was last seen, and never claims that something works now. It exits 0 whenever it could answer. The same code writes the first lines of `Status.md`.
 
 **We will add `doctor`, which tries each part now.** It groups them by what you can do with them: find jobs, rate them, draft, see them, and run every day. Each failure has one command that puts it right on this system. It changes nothing and makes no call to the AI. So it can say that you are signed in to each AI you use, and not that your plan has calls left. It exits 1 only when something you have set up cannot work. `doctor --report` prints the same for a bug report, without names, titles, addresses or values. `init` ends with the same checks, and reports them.
 
@@ -37,7 +37,7 @@ Those tools also show what to avoid. Homebrew has to tell people that they can i
 
 We rejected:
 
-- **One command for both `status` and `doctor`.** One reads local files at once, and the other opens connections and can take ten seconds. A script needs the first to succeed when there is a problem to report, and the second to fail.
+- **One command for both `status` and `doctor`.** One looks only at this computer, and answers at once, and the other opens connections and can take ten seconds. A script needs the first to succeed when there is a problem to report, and the second to fail.
 - **A card for each dropped advert.** Hundreds of them would bury the board.
 - **Letting `doctor` install or repair.** Some repairs need `sudo`, and the person should see the command first.
 

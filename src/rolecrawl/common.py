@@ -1274,6 +1274,14 @@ def start_work(name: str) -> int | None:
     return fd
 
 
+def start_work_soon(name: str) -> int | None:
+    """start_work, tried a second time after a moment, as `status` looks at a mark by taking its lock."""
+    if (work := start_work(name)) is None:
+        time.sleep(LOOK_AGAIN)
+        work = start_work(name)
+    return work
+
+
 def end_work(fd: int, cut: bool = False) -> None:
     """Say that the work start_work gave `fd` for has ended, or with `cut` that it stopped partway (work_on)."""
     try:
@@ -1303,7 +1311,28 @@ def work_on(name: str) -> str:
     return "cut" if cut else ""
 
 
+def work_began(name: str) -> datetime:
+    """When the program that is, or last was, at work on `name` began. Raises OSError when none has been."""
+    return datetime.fromtimestamp(_work_file(name).stat().st_mtime)
+
+
+LOOK_AGAIN = 0.5  # seconds before the second try of start_work_soon
+# Why a run stops for another one, which `status` tells from a stop that needs you
+ALREADY_GOING, STILL_GOING = "A run is already going on this computer", "is still going, so no other run can start"
 HUNG_AFTER = 150 * 60  # seconds: the same limit as watch.RUN_LIMIT and the systemd timer's
+
+
+def long_run() -> tuple[float, str] | None:
+    """When a run that is still going after HUNG_AFTER began, and the number of its process. Raises OSError."""
+    path = _work_file("run")
+    if not path.exists():
+        return None
+    began = path.stat().st_mtime
+    if time.time() - began < HUNG_AFTER or work_on("run") != "going":
+        return None
+    with path.open("rb", buffering=0) as f:
+        f.seek(1)  # Windows locks the first byte
+        return began, f.read(20).decode("ascii", "replace")
 
 
 def hung_run() -> tuple[str, bool]:
@@ -1311,22 +1340,18 @@ def hung_run() -> tuple[str, bool]:
 
     A file beside its lock remembers which run was told of, as each later run is a program of its own.
     """
-    path = _work_file("run")
     try:
-        began = path.stat().st_mtime
-        if time.time() - began < HUNG_AFTER or work_on("run") != "going":
+        if not (found := long_run()):
             return "", False
-        with path.open("rb", buffering=0) as f:
-            f.seek(1)  # Windows locks the first byte
-            number = f.read(20).decode("ascii", "replace")
-        told, run = path.with_suffix(".told"), f"{number} {began}"
+        began, number = found
+        told, run = _work_file("run").with_suffix(".told"), f"{number} {began}"
         first = not told.exists() or told.read_text(encoding="utf-8") != run
         if first:
             files.write_whole(told, run)
     except OSError:
         return "", False
     return (
-        f"A run started at {datetime.fromtimestamp(began):%Y-%m-%d %H:%M} is still going, so no other run can start. "
+        f"A run started at {datetime.fromtimestamp(began):%Y-%m-%d %H:%M} {STILL_GOING}. "
         f"If it hangs, end process {number}, or restart the computer. The next run then starts as usual."
     ), first
 

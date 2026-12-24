@@ -111,10 +111,38 @@ class ApplicationRules(unittest.TestCase):
         self.assertEqual(len(own_rules("CV", "Summary\nFrontend engineer.", rtw)[1]), 1)
         self.assertEqual(own_rules("CV", "Summary\nFrontend engineer.", ""), ([], []))  # not set: not checked
 
+    def test_a_cv_that_uses_your_settings_term_states_your_right_to_work(self) -> None:
+        from rolecrawl.check_docs import own_rules
+
+        full = "Full right to work in the country, no sponsorship needed"
+        for setting, says, stated in (
+            (full, "Available immediately, with the right to work in the UK.", True),
+            (full, "Leeds, UK, full right to work in the UK", True),
+            (full, "Baker with the full right\nto work in Ireland.", True),  # wrapped by the PDF
+            (full, "Ran right to work checks for 40 new starters.", False),
+            (full, "Checked right to work documents.", False),
+            (full, "Ran right to work checks. I have the right to work in the UK.", True),
+            (full, "UK citizen, no sponsorship required", True),  # any term the setting has
+            (full, "Settled status", False),  # another term
+            (full, "", False),
+            ("Settled status", "Leeds | EU Settled Status | sam@you.example", True),
+            ("Settled status", "Full right to work in the UK", False),
+            ("Authorised to work in the US", "Legally authorized to work in the United States", True),
+            ("Entitled to work in the EU", "Eligible to work in Ireland", True),
+            ("EU work permit until 2029", "Work permit for the EU, valid until May 2029", True),
+            ("EU work permit until 2029", "Advised 40 families on work permits.", False),
+            ("Blue Card", "I hold a\nBlue Card.", True),  # no term, so only its own words count
+            ("Blue Card", "Full right to work in the EU", False),
+        ):
+            with self.subTest(says, setting=setting):
+                warnings = own_rules("CV", f"Sam Example\n{says}\nProfile\nI bake bread.", setting)[1]
+                self.assertEqual(len(warnings), 0 if stated else 1)
+
     def test_a_missing_right_to_work_is_reported_by_the_settings_name_not_its_value(self) -> None:
         from rolecrawl.check_docs import own_rules
 
         warning = own_rules("CV", "Summary\nFrontend engineer.", "Full right to work in the UK")[1][0]
+        self.assertTrue(warning.startswith("may leave out your right to work"), warning)
         self.assertIn("right_to_work", warning)
         self.assertNotIn("Full right to work in the UK", warning)
 
@@ -754,7 +782,7 @@ class TextFromTheHtml(unittest.TestCase):
         cv = "<p>Tested with <b>Vitest</b>.</p><p>Full right to <em>work</em> in the UK.</p>"
         bad, warn = self.check(self.LETTER, cv)
         self.assertIn("CV: names Vitest, which you only tried (in the HTML)", bad)
-        self.assertNotIn("never states your right to work", " ".join(warn))
+        self.assertNotIn("your right to work", " ".join(warn))
         self.assertIn("pdftotext (poppler) is missing or failed", warn[0])
         for missed in ("a style hides", "(in the HTML)", "secrets_file", "install poppler"):
             self.assertIn(missed, warn[0])

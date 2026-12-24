@@ -28,6 +28,9 @@ tempfile.tempdir = str(Path(_saved) / "tmp")
 Path(tempfile.tempdir).mkdir()
 # No test may reach you: no desktop notification, no message to notify_url, no heartbeat (see notify.py).
 os.environ["ROLECRAWL_NO_ALERTS"] = "1"
+# What a message tells you to type, on every system: Windows says "python rolecrawl" (files.program), so a test that
+# quotes a message would fail there alone. A test about that name takes this away for itself.
+os.environ["ROLECRAWL_PROGRAM"] = "./rolecrawl"
 for _kind in ("DATA", "STATE", "CACHE"):
     os.environ[f"XDG_{_kind}_HOME"] = str(Path(_saved) / _kind.lower())
 # Nor may a test reach this repository through git. A commit hook runs the tests with GIT_DIR,

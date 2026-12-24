@@ -104,6 +104,7 @@ class TerminalOutput(unittest.TestCase):
     def test_commands_name_the_clone_launcher_and_the_installed_command_apart(self) -> None:
         from rolecrawl import cli
 
+        clean = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_PROGRAM"}
         for platform in ("linux", "darwin"):  # Windows names a clone as python rolecrawl (CommandName)
             for argv0, said in [
                 (str(files.ROOT / "rolecrawl"), "./rolecrawl"),
@@ -114,6 +115,7 @@ class TerminalOutput(unittest.TestCase):
                     self.subTest(platform=platform, argv0=argv0),
                     mock.patch("sys.platform", platform),
                     mock.patch("sys.argv", [argv0]),
+                    mock.patch.dict(os.environ, clean, clear=True),
                 ):
                     self.assertEqual(cli.program(), said)
 

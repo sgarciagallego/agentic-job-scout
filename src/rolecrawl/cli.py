@@ -22,7 +22,7 @@ from . import names, ui
 # command: (module, function, what it does); {program} is what to type to run rolecrawl
 COMMANDS: dict[str, tuple[str, str, str]] = {
     "init": ("init", "main", "set up, or check an existing setup and move what older versions saved"),
-    "run": ("run", "main", "a full run now: discovery first if it's due, then collect, review and publish"),
+    "run": ("run", "main", "a full run now: find new adverts, review them and add the good ones to your board"),
     "add": ("add", "main", "add an advert you found yourself: {program} add <link>"),
     "schedule": ("schedule", "main", "run on a schedule from run_days and run_times (--show, --off)"),
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),
@@ -36,7 +36,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     ),
     "restore": ("watch", "restore", 'bring an archived role back to the board: {program} restore "Acme"'),
     "check": ("check_docs", "main", 'check an application\'s CV and cover letter: {program} check "Acme"'),
-    "calibrate": ("calibrate", "main", "how Claude's ratings compare with your decisions"),
+    "calibrate": ("calibrate", "main", "how the AI's ratings compare with your decisions"),
     "export": (
         "export",
         "main",
@@ -44,6 +44,14 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     ),
     "tracker": ("tracker", "main", "rewrite the Obsidian tracker views, CSS snippet and property types"),
     "migrate": ("migrate", "main", "move one-file role notes into folders (--apply to do it)"),
+}
+
+# The command list, by when you need them. git and gh group theirs so, and clig.dev asks for the most common first.
+GROUPS: dict[str, tuple[str, ...]] = {
+    "commands to start with": ("init", "run", "schedule"),
+    "commands for every day": ("add", "draft"),
+    "commands for when you need them": ("check", "restore", "research", "export", "calibrate"),
+    "commands that usually start by themselves": ("watch", "discover", "collect", "tracker", "migrate"),
 }
 
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
@@ -161,7 +169,12 @@ GLOBAL_OPTIONS: dict[str, tuple[str, str]] = {
 def usage() -> str:
     """The top-level help: commands, the options every command takes, and where the docs are."""
     me = program()
-    commands = [(name, about.format(program=me)) for name, (_, _, about) in COMMANDS.items() if name not in DEPRECATED]
+    pad = max(map(len, COMMANDS))  # one width for every group, so the names and the texts each line up
+    commands = "".join(
+        f"{ui.beside('', ui.paint(f'{heading}:', ui.BOLD))}\n"
+        f"{ui.listing([(f'{name:<{pad}}', COMMANDS[name][2].format(program=me)) for name in group], ui.BOLD, ui.CYAN)}\n\n"
+        for heading, group in GROUPS.items()
+    )
     options = [(names.with_letter(f), about) for f, (_, about) in GLOBAL_OPTIONS.items()]
     typed = f"{me} [--no-color] [--no-input] [-q] <command> [options]"
     more = f"{me} <command> --help (or {names.SHORT['--help']}) shows a command's options and examples."
@@ -169,7 +182,7 @@ def usage() -> str:
         f"{ui.beside(ui.paint('usage:', ui.BOLD) + ' ', typed)}\n"
         f"       {me} help <command>\n"
         f"       {me} --version (or {names.SHORT['--version']})\n\n"
-        f"{ui.paint('commands:', ui.BOLD)}\n{ui.listing(commands, ui.BOLD, ui.CYAN)}\n\n"
+        f"{commands}"
         f"{ui.paint('options for every command:', ui.BOLD)}\n{ui.listing(options)}\n\n"
         f"{ui.beside('', more)}\n"
         f"docs: {ui.DOCS}\n"

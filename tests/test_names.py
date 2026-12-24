@@ -25,6 +25,7 @@ from unittest import mock
 from rolecrawl import add, cli, draft, files, notify, publish, run, settings, tracker, ui, watch
 
 from .support import CFG
+from .test_documentation import outside_code, shipped_messages
 
 PINNED = Path(__file__).parent / "pinned"
 
@@ -225,3 +226,40 @@ class OneWordForAnAdvert(unittest.TestCase):
         words = " ".join(said.getvalue().split())
         self.assertIn("Tracker.base is the tracker.", words)
         self.assertNotIn("the board and its views", words)
+
+
+class WordsOfTheCodeAlone(unittest.TestCase):
+    """The gate and publish are modules. What a user reads says "the rules", and that a role is added."""
+
+    WORDS = re.compile(r"\b(the gate|gate's|gate|publish)\b", re.I)
+
+    def test_no_message_and_no_help_says_them(self) -> None:
+        said = [(where, line, text) for where, line, text in shipped_messages() if " " in text]
+        self.assertEqual([hit for hit in said if self.WORDS.search(hit[2])], [])
+
+    def test_no_page_for_users_names_the_gate(self) -> None:
+        for page in (files.ROOT / "README.md", *sorted((files.ROOT / "docs").glob("*.md"))):
+            text = re.sub(r"`[^`]*`|<a id=[^>]*>|\]\([^)]*\)", "", outside_code(page.read_text(encoding="utf-8")))
+            with self.subTest(page=page.name):
+                self.assertEqual(re.findall(r"(?i)[^.|]*\bgate\b[^.|]*", text), [], 'write "the rules"')
+
+
+class TheCommandList(unittest.TestCase):
+    """rolecrawl --help groups its commands by when you need them."""
+
+    def test_each_command_is_in_one_group_and_a_deprecated_one_in_none(self) -> None:
+        listed = [name for group in cli.GROUPS.values() for name in group]
+        self.assertEqual(sorted(listed), sorted(name for name in cli.COMMANDS if name not in cli.DEPRECATED))
+
+    def test_setting_up_and_the_first_run_come_first(self) -> None:
+        self.assertEqual(next(iter(cli.GROUPS.values()))[:2], ("init", "run"))
+
+    def test_the_help_has_each_group_under_its_heading_with_the_names_in_line(self) -> None:
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1", "COLUMNS": "80"}):
+            lines = cli.usage().splitlines()
+        for heading, group in cli.GROUPS.items():
+            at = lines.index(f"{heading}:")
+            under = lines[at + 1 : lines.index("", at)]
+            with self.subTest(heading=heading):
+                self.assertEqual([line.split()[0] for line in under if line[2] != " "], list(group))
+                self.assertEqual({len(line) - len(line[13:].lstrip()) for line in under}, {13})

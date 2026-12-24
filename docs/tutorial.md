@@ -15,9 +15,9 @@ It's for anyone deciding whether rolecrawl suits them, before setting it up with
 
 ## 💡 Background
 
-rolecrawl works in stages. It collects adverts, drops the ones that break your rules (the gate), has Claude review the rest, and adds the good ones to your tracker. [How the pipeline works](how-it-works.md) explains each stage.
+rolecrawl works in stages. It collects adverts, drops the ones that break your rules, has Claude review the rest, and adds the good ones to your tracker. [How the pipeline works](how-it-works.md) explains each stage.
 
-This tutorial uses only the first two. Instead of downloading adverts, it reads 20 saved ones from `tests/golden.json`, the adverts the project's own tests use. Instead of your settings, it uses `tests/config.toml`: those of Alex Example, the made-up job seeker. The run stops after the gate, so Claude is never asked anything.
+This tutorial uses only the first two. Instead of downloading adverts, it reads 20 saved ones from `tests/golden.json`, the adverts the project's own tests use. Instead of your settings, it uses `tests/config.toml`: those of Alex Example, the made-up job seeker. The run stops after the rules, so Claude is never asked anything.
 
 <a id="before-you-begin"></a>
 
@@ -78,7 +78,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
 
    "Match" goes up with each of Alex's `boost_keywords` an advert mentions. It goes down with each skill Alex lacks, and when the advert has been open for months. Your "Days open" figures are higher than these, because the adverts get older each day.
 
-5. **See why the other six were dropped.** Every advert the gate drops is written to a discards file, with the rule that dropped it:
+5. **See why the other six were dropped.** Every advert the rules drop is written to a discards file, with the rule that dropped it:
 
    ```sh
    grep -o '"rule": "[^"]*"' ~/.cache/rolecrawl/listings/*_discards.jsonl | sort | uniq -c
@@ -120,7 +120,7 @@ This tutorial uses only the first two. Instead of downloading adverts, it reads 
 
 ## 🏁 Summary
 
-You ran rolecrawl's gate over real adverts as a fictional job seeker. You read which adverts passed and why the rest were dropped, then changed a setting and saw its effect. You do the same with your own settings: read the run note's "Check the rules" list, and adjust a rule when it drops a real fit.
+You ran rolecrawl's rules over real adverts as a fictional job seeker. You read which adverts passed and why the rest were dropped, then changed a setting and saw its effect. You do the same with your own settings: read the run note's "Check the rules" list, and adjust a rule when it drops a real fit.
 
 <a id="next-steps"></a>
 
@@ -128,4 +128,4 @@ You ran rolecrawl's gate over real adverts as a fictional job seeker. You read w
 
 - [Quick start](../README.md#quick-start): set rolecrawl up with your own details and have Claude review real adverts.
 - [Configuration](configuration.md): every setting, including the rules you tried here.
-- [How the pipeline works](how-it-works.md): what happens after the gate.
+- [How the pipeline works](how-it-works.md): what happens after the rules.

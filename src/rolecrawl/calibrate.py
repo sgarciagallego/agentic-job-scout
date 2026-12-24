@@ -192,7 +192,7 @@ def where_to_change_it(cfg: Config) -> list[str]:
 
 def main() -> None:
     ui.parser(
-        "Compare Claude's ratings with what you decided about each role, and say where to change what it rates by.",
+        "Compare the AI's ratings with your decisions about each role, and say where to change what it rates by.",
         [f"{files.program()} calibrate"],
     ).parse_args()
     cfg = config()

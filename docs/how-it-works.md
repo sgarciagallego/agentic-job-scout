@@ -105,6 +105,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship or a "Remote (US)" label.
+   - A notice for the people of one place is no limit, such as "If you are based in New York, the salary range is ...".
    - Working hours never drop an advert here. US hours are passed on to the review as a doubt, unless you live in North America. In the review, hours in another time zone can leave a role out when the advert names no place you can work from ([Eligibility](#eligibility)).
    - The places come from your `country` (or `locations_blocked`), and the EU counts from outside it.
    - Another country in your own region never drops an advert here. Words such as "must be based in Germany" go to the review as a doubt.

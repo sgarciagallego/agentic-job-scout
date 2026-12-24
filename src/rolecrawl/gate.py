@@ -392,6 +392,13 @@ def open_to_you(text: str, r: Rules) -> bool:
     return bool(r.open_here and r.open_here.said(text))
 
 
+# Just before "if you are based in New York", these make the job hang on it. With none of them it is a notice for the
+# people there, about their pay or their privacy, and closes the job to nobody.
+HANGS_ON_IT = re.compile(
+    r"\b(?:remote(?:ly)?|only|apply|hire|employ|consider(?:ed)?|eligible|open)\b[^,;:(]{0,40}$", re.I
+)
+
+
 def restricted_elsewhere(text: str, r: Rules) -> str:
     """The advert's words that limit the role to somewhere that leaves you out, or "" when none do.
 
@@ -403,6 +410,8 @@ def restricted_elsewhere(text: str, r: Rules) -> str:
         return ""
     for sentence in SENTENCE_END.split(text):
         for m in r.restricted.finditer(sentence):
+            if m.group(0)[:3].lower() == "if " and not HANGS_ON_IT.search(sentence[max(0, m.start() - 60) : m.start()]):
+                continue
             rest = sentence[: m.start()] + " " + sentence[m.end() :]
             if not r.reachable.search(rest):
                 return m.group(0)

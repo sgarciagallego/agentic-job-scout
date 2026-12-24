@@ -722,11 +722,13 @@ def preflight(cfg: Config, printed: bool = True) -> None:
 
 
 def stop_if_unreachable(cfg: Config) -> None:
-    """Stop when no question could leave this computer: the AI's program, package or key is missing. It asks nothing."""
+    """Stop when the AI's program, package, key or sign-in is missing. It asks nothing."""
     provider, model = llm.chosen(cfg, "drafts")
     try:
         if provider.program:
             ai_program.find(provider)
+            if ai.signed_out(provider):
+                raise ai.Failed(ai.Fault.SIGNED_OUT)
         elif provider.name == "anthropic":
             ai_anthropic.client()  # it needs its package as well as its key
         else:

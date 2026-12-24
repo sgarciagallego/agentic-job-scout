@@ -17,7 +17,8 @@ It describes the current code. Each mitigation names the function or file that d
 | The career-ops registry of employers' job boards, which `discover` reads | No | Anyone can propose a row, and its slugs become addresses |
 | Claude's answers | No | An advert can steer them |
 | Notes in the vault that start work | Partly | You write them, but so can any device or sync server with access to the vault |
-| The CV file you give `init --from` | Partly | You chose it, but it can be damaged, renamed, or made by a program nobody knows |
+| The CV file you give `init` | Partly | You chose it, but it can be damaged, renamed, or made by a program nobody knows |
+| Obsidian's own list of vaults, `obsidian.json` | Partly | Another program writes it. `init` reads the folders named in it, to offer them, and never writes it (`questions.vaults`) |
 | `config.toml`, your evidence, your master CV | Yes | Only you edit them, in your own folders |
 | The shipped code, prompts and data | Yes | Each change passes review and CI before it merges |
 
@@ -71,6 +72,7 @@ Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 | OpenRouter passes a question on to another company. It is asked for only those that do not train on it | `KINDS` in `ai_responses.py` (`data_collection`) |
 | A model on your own computer is never one that its program passes on to its maker's servers | `KINDS` in `ai_responses.py` (`away`), checked in `ai_responses.ask` before anything is sent |
 | Logs and alerts never quote your letter, CV, evidence or settings. A log can hold a file's path, which can hold your name | `common.Plain`, `read_back.Fault`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
+| A key typed in `init` never shows on the screen. It goes into the key file alone, which is made readable only by you first. No message, log, state file or setting has it | `ui.ask_hidden`, `choose_ai.keep_key`, `files.save_key`; tests look for a fake key in what is printed and saved |
 | The key file is read as data, never by a shell. Only the names in `files.ENV_NAMES` are taken, and its warnings name the file and line numbers, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
 | Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
@@ -165,7 +167,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 |---|---|
 | Research says to check anything you rely on | `roles.company_note` |
 | A draft's claims are checked against your evidence before it is ready | `verify_claims.py`, `check_docs.py` |
-| Calibration compares Claude's ratings with your choices | `calibrate.report` |
+| Calibration compares the AI's ratings with your choices | `calibrate.report` |
 
 ### Unbounded consumption (LLM10)
 

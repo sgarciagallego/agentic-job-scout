@@ -65,6 +65,8 @@ standards = "[TOML](https://toml.io/en/v1.0.0), [XDG folders](https://specificat
 paths = [
     "src/rolecrawl/settings.py",
     "src/rolecrawl/init.py",
+    "src/rolecrawl/questions.py",
+    "src/rolecrawl/parts.py",
     "src/rolecrawl/migrate.py",
     "src/rolecrawl/relocate.py",
     "src/rolecrawl/rename.py",
@@ -105,6 +107,7 @@ standards = "[OpenSSF's guide for AI code assistants](https://best.openssf.org/S
 paths = [
     "src/rolecrawl/binned.py",
     "src/rolecrawl/cv.py",
+    "src/rolecrawl/choose_ai.py",
     "src/rolecrawl/export.py",
     "src/rolecrawl/notify.py",
     "src/rolecrawl/scratch.py",
@@ -321,6 +324,7 @@ touches = "A command, an option, what a command prints, logs or asks"
 standards = "[clig.dev](https://clig.dev/), [NO_COLOR](https://no-color.org/), [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) on text applications"
 paths = [
     "src/rolecrawl/answers.py",
+    "src/rolecrawl/asking.py",
     "src/rolecrawl/cli.py",
     "src/rolecrawl/names.py",
     "src/rolecrawl/ui.py",

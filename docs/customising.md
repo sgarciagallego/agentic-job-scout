@@ -204,6 +204,6 @@ Each setting is described once, in `SETTINGS` in `src/rolecrawl/settings.py`. Th
 python3 scripts/build_reference.py
 ```
 
-The tests fail while either file is out of date. A new setting that only the user can answer, such as their right to work, also belongs in the questions `./rolecrawl init` asks. Those are `where_you_work`, `OWN_WORDS` or `YOUR_RULES` in `init.py`. Setup asks each of them once, for any config that lacks the setting.
+The tests fail while either file is out of date. A new setting that only the user can answer also needs a place in setup, such as their right to work. See [Which question asks for a setting](development/terminal-output.md#which-question-asks-for-a-setting).
 
 A column that asks for work, such as To draft, never exists without the watcher acting on it. So add the status and the watcher's part in one change. `STATUSES` and `WATCHED` in `names.py` hold them. The columns are in [Statuses](reference.md#statuses).

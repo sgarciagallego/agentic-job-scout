@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import ai, files, llm, places
+from . import ai, files, llm, places, settings
 from .common import Config, Job
 from .settings import OLD_EMPLOYMENT
 
@@ -150,7 +150,8 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         candidate=cfg["candidate"],
         never="; ".join(cfg["never"]) or "nothing listed",
         off=", ".join(cfg["off_stack_must_haves"]) or "a skill their evidence lists as a gap",
-        strengths="; ".join(cfg["strengths"]),
+        # Your job titles stand in until you say what you are best at (init --only skills)
+        strengths="; ".join(cfg["strengths"] or settings.plain_titles(cfg["job_titles"]) or cfg["job_titles"]),
         adjacent=", ".join(cfg["adjacent_stack"]) or "none listed",
         field=cfg["field"],
         employment=employment_terms(cfg),

@@ -109,7 +109,9 @@ SETTINGS: dict[str, Setting] = {
     "max_age_days": S("number", 180, "adverts open longer than this go to the back of the queue"),
     "never": S("list", [], "kinds of role Claude must always leave out, in words"),
     # How Claude reviews
-    "strengths": S("list", REQUIRED, "your proven strengths: High fit means the job's core is these", not_empty=True),
+    "strengths": S(
+        "list", [], "your proven strengths: High fit means the job's core is these; empty means your job_titles"
+    ),
     "adjacent_stack": S("list", [], "tools close to your stack: requiring one is a soft gap, not a hard one"),
     "mission_rule": S(
         "text",

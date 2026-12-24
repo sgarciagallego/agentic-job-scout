@@ -170,7 +170,7 @@ class TheCommand(unittest.TestCase):
 
 # calibrate.report on the fixture vault (support.fixture_vault), with no saved verdicts. Recorded on main.
 REPORT = (
-    "How Claude's ratings compare with your decisions, on 2026-12-22. Rates appear from 5 roles up.\n"
+    "How the AI's ratings compare with your decisions, on 2026-12-22. Rates appear from 5 roles up.\n"
     "\n"
     "## Do you agree with the review?\n"
     "\n"

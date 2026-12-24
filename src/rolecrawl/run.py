@@ -135,7 +135,7 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
 def prune(days: int) -> list[str]:
     """Delete daily listings and discards files older than `days`.
 
-    Nothing reads them after their run. Claude's verdicts (*_reviewed.json) and the logs are
+    Nothing reads them after their run. The AI's verdicts (*_reviewed.json) and the logs are
     kept, because calibration reads every verdict.
     """
     cutoff = (date.today() - timedelta(days=days)).isoformat()
@@ -670,6 +670,7 @@ def make_ready(cfg: Config, args: argparse.Namespace) -> None:
     stop_for_flat_notes(cfg)
     if not args.no_review:
         stop_for_unfilled_evidence(cfg)
+        llm.stop_if_signed_out(cfg, "review")
     if not args.source:
         network_then_discovery(cfg, args)
 

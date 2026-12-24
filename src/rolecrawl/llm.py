@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sys
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, suppress
@@ -684,6 +685,40 @@ def asked_in(cfg: Config, steps: Iterable[str]) -> list[Chosen]:
     return list(dict.fromkeys(chosen(cfg, s) for s in steps if s != "research" or not ai.no_web(cfg)))
 
 
+def signed_out(cfg: Config, steps: Iterable[str]) -> UnavailableError | None:
+    """Why these steps cannot be done, when an AI they need has no program, no key or no sign-in. It makes no call."""
+    if saved:  # the demo's saved answers need no AI
+        return None
+    for by in asked_in(cfg, steps):
+        try:
+            if ai.signed_out(by.provider):
+                raise ai.Failed(Fault.SIGNED_OUT)
+            if not by.provider.program_name:  # a program is used with a sign-in of its own
+                ai.key(by.provider)
+        except ai.Failed as e:
+            why = explained(by.provider, e, ai.Ask(rules="", prompt="", model=by.model))
+            return why if isinstance(why, UnavailableError) else None
+    return None
+
+
+def stop_if_signed_out(cfg: Config, *steps: str) -> None:
+    """Stop a command that needs the AI before it fetches or changes anything, when the AI cannot be reached as you."""
+    if why := signed_out(cfg, steps):
+        sys.exit(f"{why} Nothing was changed.")
+
+
+SHORT_QUESTION = ("Answer with the word OK, and nothing else.", "Do you answer?")
+
+
+def first_question(cfg: Config) -> ClaudeError | None:
+    """What is wrong with an AI that is being set up, or None once it answers one short question, in whatever words."""
+    try:
+        writing(*SHORT_QUESTION, by=chosen(cfg, "review"), max_tokens=64, timeout=60)
+    except ClaudeError as e:
+        return None if e.fault in (Fault.REFUSED, Fault.CUT_SHORT, Fault.UNREADABLE) else e
+    return None
+
+
 def out_of_reach(cfg: Config, steps: Iterable[str]) -> UnavailableError | None:
     """Why a piece of work cannot start yet, or None once the AI answers: one short question to each model it needs.
 
@@ -693,7 +728,7 @@ def out_of_reach(cfg: Config, steps: Iterable[str]) -> UnavailableError | None:
     """
     for by in asked_in(cfg, steps):
         try:
-            writing("Answer with the word OK, and nothing else.", "Do you answer?", by=by, max_tokens=64, timeout=120)
+            writing(*SHORT_QUESTION, by=by, max_tokens=64, timeout=120)
         except UnavailableError as e:
             return e
         except (Exception, SystemExit) as e:  # noqa: BLE001 - an ordinary failure: the work itself meets and reports it

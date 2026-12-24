@@ -441,6 +441,7 @@ def main() -> None:
     run.stop_for_flat_notes(cfg)  # a stop before any address is tried, so stdout stays empty
     if not dry_run:
         run.stop_for_unfilled_evidence(cfg)
+        llm.stop_if_signed_out(cfg, "review")
     failed = 0
     for n, url in enumerate(urls):
         try:

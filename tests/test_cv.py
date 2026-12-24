@@ -413,3 +413,46 @@ class StartingTheEvidence(unittest.TestCase):
         text = cv.evidence(["## Work", "- Led 4 people"], "Lena CV.docx")
         self.assertTrue(text.startswith("# Evidence\n\nThis file began as Lena CV.docx, word for word."))
         self.assertIn("\n## Work\n- Led 4 people\n\n## Known gaps\n", text)
+
+
+class WhatACvSays(unittest.TestCase):
+    """The name, the job titles and the town that setup offers from a CV: right, or none at all."""
+
+    def test_your_name_is_the_line_that_is_surely_one(self) -> None:
+        for lines, name in (
+            (["Curriculum Vitae", "# Marta Ruiz Soler", "Nurse"], "Marta Ruiz Soler"),
+            (["LENA VON DER HEIDE"], "Lena Von Der Heide"),
+            (["Lena von der Heide"], "Lena von der Heide"),
+            (["Jean-Luc O'Neil"], "Jean-Luc O'Neil"),
+            (["Senior Software Engineer", "About me", "I build things."], ""),
+            (["Marta", "marta@example.com"], ""),
+            ([], ""),
+        ):
+            with self.subTest(lines):
+                self.assertEqual(cv.name(lines), name)
+
+    def test_job_titles_come_from_lines_that_hold_one_and_never_from_a_sentence(self) -> None:
+        lines = [
+            "## Experience",
+            "Senior Data Engineer, Acme, 2020 to now",
+            "Staff Nurse | Clinic | 2015 to 2019",
+            "Data Engineer at Bolt",
+            "- Trained a Junior Developer",
+            "I worked as a Project Manager for two years at a large hospital in the north of the country.",
+            "Lecturer",
+            "Baker",
+        ]
+        self.assertEqual(cv.titles(lines), ["Data Engineer", "Nurse", "Lecturer"])
+        self.assertEqual(cv.titles(["Enfermera de cuidados intensivos"]), [])
+
+    def test_the_town_is_one_it_knows_or_one_beside_its_postcode(self) -> None:
+        for line, town in (
+            ("Calle Mayor 14, 46001 Valencia", "Valencia"),
+            ("5 High Street, Leeds LS1 4AB", "Leeds"),
+            ("Austin, TX 78701", "Austin"),
+            ("Karl-Heine-Str. 12, 04229 Leipzig", "Leipzig"),
+            ("I like Leipzigers", ""),
+        ):
+            with self.subTest(line):
+                self.assertEqual(cv.town(["A Name", line], []), town)
+        self.assertEqual(cv.town(["A Name", "Berlin, Germany"], ["Munich", "Berlin"]), "Berlin")

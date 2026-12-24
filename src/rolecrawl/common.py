@@ -40,7 +40,7 @@ from . import files, names, robots, settings, ui
 # macOS, Microsoft's known folders on Windows. So deleting or updating the project never touches it
 # (see docs/reference.md, "Where your files live"). On Linux and macOS:
 #   files.user_dir()  ~/.config/rolecrawl       your settings and your copies of shipped files
-#   DATA              ~/.local/share/rolecrawl  what's worth backing up: your boards, Claude's verdicts
+#   DATA              ~/.local/share/rolecrawl  what's worth backing up: your boards, the AI's verdicts
 #   STATE             ~/.local/state/rolecrawl  history between runs: seen adverts, fingerprints, logs
 #   CACHE             ~/.cache/rolecrawl        anything a run can fetch again: listings, the registry
 ROOT = files.ROOT
@@ -48,7 +48,7 @@ LEGACY_CONFIG = ROOT / "config.json"  # where settings lived before config.toml
 DATA = files.app_dir("data")
 STATE = files.app_dir("state")
 CACHE = files.app_dir("cache")
-REVIEWS = DATA / "reviews"  # <date>_reviewed.json: Claude's verdicts, kept for calibration
+REVIEWS = DATA / "reviews"  # <date>_reviewed.json: the AI's verdicts, kept for calibration
 BACKUPS = DATA / "backups"
 LOGS = STATE / "logs"  # pipeline.log and discover.log
 LISTINGS = CACHE / "listings"  # <date>_listings.json and _discards.jsonl, deleted after keep_run_files_days

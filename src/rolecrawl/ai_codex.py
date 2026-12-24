@@ -123,6 +123,26 @@ def ask(provider: Provider, question: Ask) -> Answer:
     return read_answer(done, question.model)
 
 
+def signed_out(provider: Provider) -> bool:
+    """Whether there is no sign-in where Codex keeps it. Only the file is looked for, so nothing is started or read.
+
+    Failed when Codex is not here, or keeps your sign-in where rolecrawl cannot use it.
+    """
+    if ai_program.switched_off():
+        return False
+    ai_program.find(provider)
+    if (ai_program.home(provider) / "auth.json").is_file() or (your_codex() / "auth.json").is_file():
+        return False
+    if in_keyring(your_codex()):
+        raise Failed(Fault.BLOCKED, IN_KEYRING)
+    return True
+
+
+def your_codex() -> Path:
+    """The folder of your own Codex, which holds your sign-in and settings."""
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").absolute()
+
+
 def share_sign_in(home: Path) -> None:
     """Let the Codex of rolecrawl's folder use your own Codex's sign-in, or stop and say how to sign in.
 
@@ -133,7 +153,7 @@ def share_sign_in(home: Path) -> None:
     here = home / "auth.json"
     if here.is_file() and not here.is_symlink():
         return
-    yours = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").absolute()
+    yours = your_codex()
     if not (yours / "auth.json").is_file():
         raise Failed(Fault.BLOCKED, IN_KEYRING) if in_keyring(yours) else Failed(Fault.SIGNED_OUT)
     for name in ("auth.json", "auth.lock"):

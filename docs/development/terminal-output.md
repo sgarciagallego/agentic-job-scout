@@ -128,7 +128,7 @@ A new option every command needs goes in `GLOBAL_OPTIONS`, not in each parser, a
 - **A command that reads stdin should say so** when stdin is a terminal, as `run --from -` does. Otherwise it looks stuck.
 - **A role's name is the one thing given without an option,** on the commands that act on a role. `add` takes links the same way.
 - **An option takes a value or it does not.** None has a value you may leave out.
-- **No option takes a password, a key or a token,** and no command asks for one. A command line is kept in the shell's history and shown to other users.
+- **No option takes a password, a key or a token,** as a command line is kept in the shell's history and shown to other users. Only the question on which AI to use asks for a key, through `ui.ask_hidden`. What is typed never shows, and goes into the key file alone. A terminal that cannot hide it is not asked.
 - **The default suits most people.**
 - **Commands have one level.** A second would need its words to match across every command.
 - **An option never changes its meaning.** A new meaning is a new option.
@@ -155,7 +155,7 @@ For a command, add it to `DEPRECATED` in `cli.py`, with what to type instead and
 
 ## 💬 Questions
 
-Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). A question looks like this:
+Ask with `asking.ask`, which asks again for an answer it cannot read, and with `ui.confirm` for yes or no. A question looks like this:
 
 ```text
 
@@ -166,6 +166,9 @@ Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). 
 - **The question is short and plain**, ending in a question mark: "Which town or area do you live in?", not "Where you live, as a town or area".
 - **Examples and rules go in the hint**, the dim line above it, after a blank line so it reads as part of this question: `hint="Such as gambling or defence."`. A list's hint ends "Separate several with commas."
 - **The default is in brackets**, and Enter takes it. With no default, a question that can be skipped says `(optional)`. One that cannot says nothing, and Enter is answered with "This one needs an answer."
+- **A default has a reason, and the hint says what it is:** "The guess comes from your CV." With no reason, there is no default.
+- **`back` returns to the question before**, with its answer as the default. At the first question it says so.
+- **A page to check comes before anything is written.** Each answer has a numbered line, and typing the number asks it again. Enter accepts the page.
 - **Yes or no shows `[Y/n]` or `[y/N]`**, the capital being what Enter answers, and the question names its subject: "Move your data now?", not "Move it now?".
 - **Never require a prompt.** Without a terminal, or with `--no-input`, `ui.ask` and `ui.confirm` stop rather than wait. `./rolecrawl init` with `--no-input` takes every default, as `--defaults` does; without a terminal and without either, it stops and says to use `--defaults`.
 - **The question goes to the terminal.** At a terminal it is written to stdout, where Python's line editing works. When stdout is a file or a pipe it is written to stderr, so it never lands in the result. The hint is always on stderr.
@@ -177,13 +180,28 @@ Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). 
 
 ## 🔁 Running setup again
 
-A second `./rolecrawl init` keeps what's set and fills in what's missing, as `npm init` (it is "strictly additive", [npm](https://docs.npmjs.com/cli/v11/commands/npm-init/)) and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
+A second `./rolecrawl init` keeps what is set, as `npm init` (it is "strictly additive", [npm](https://docs.npmjs.com/cli/v11/commands/npm-init/)) and [`aws configure`](https://docs.aws.amazon.com/cli/latest/reference/configure/) (Enter keeps the current value) do:
 
-1. **Already set:** every setting in `config.toml`, grouped as the file groups them, as names and values.
-2. **Still to answer:** a count of the settings not set yet, then the questions for those only the user can answer. The rest use their defaults without asking.
-3. **Saved:** the file is backed up, then updated in place. An answer fills in its setting's line, commented out or not, however many lines the value takes. A setting the file has no line for goes into its own group, with the comment a new file gives it (`settings.place`). Nothing is ever added twice or tacked on at the end.
+1. **Missing:** it asks only for what the file lacks and nothing can stand in for, such as the kinds of job.
+2. **The page to check:** the answers of the first setup, a numbered line each. Enter accepts them, and a number changes its line.
+3. **Saved:** only when something changed. The file is backed up, then updated in place. An answer fills in its setting's line, commented out or not, however many lines the value takes. A setting the file has no line for goes into its own group, with the comment a new file gives it (`settings.place`). Nothing is ever added twice or tacked on at the end.
 
-A new setting that only the user can answer needs a question in `where_you_work`, `OWN_WORDS` or `YOUR_RULES`, so a rerun asks it.
+With `--defaults` it lists every setting in place of the page, and fills in what is missing with its default.
+
+A setting that follows from an answer, such as `search_terms` from the job titles, follows a changed answer too. Once you have written it yourself, it never does (`questions.followed`).
+
+<a id="which-question-asks-for-a-setting"></a>
+
+### Which question asks for a setting
+
+A setting that only the user can answer goes in one of these places, and a test looks for it:
+
+| Place | For |
+|---|---|
+| The six, `questions.SIX` | What no advert can be found or rated without. Adding a seventh needs a design note |
+| `--only jobs`, in `parts.PARTS` | What drops an advert, which is easier to say after seeing a list |
+| `--only skills`, in `parts.PARTS` | How to weigh the evidence, which is easier to say after seeing ratings |
+| `questions.BY_HAND` | What has a good default, or waits until a letter is drafted. [Configuration](../configuration.md) describes it |
 
 <a id="checking-a-change"></a>
 

@@ -52,9 +52,13 @@ class BinCase(unittest.TestCase):
 
     def document(self, name: str = "Alex Example - Acme.html", text: str = "a CV") -> Path:
         path = self.docs / name
+        self.write(path, text)
+        return path
+
+    def write(self, path: Path, text: str) -> None:
+        """Write a file a minute before the test's clock. With the real time it would be newer than what is binned."""
         files.write_text(path, text)
         os.utime(path, (self.clock.timestamp() - 60, self.clock.timestamp() - 60))
-        return path
 
     def put(self, *names: str) -> Path:
         """Bin documents of these names, made for it, at the clock's time. Returns the item's folder."""
@@ -95,7 +99,7 @@ class PuttingInTheBin(BinCase):
 
     def test_a_file_that_was_not_in_the_role_s_folder_is_put_back_to_the_one_it_was_in(self) -> None:
         card = self.root / "Roles" / "Acme.md"
-        files.write_text(card, "a card")
+        self.write(card, "a card")
         item = binned.put(self.cfg, self.docs, WHAT, WHY, [card], back=card.parent)
         self.assertEqual(item.folder, self.bin / ROLE / ITEM)
         about = (item.folder / binned.ABOUT).read_text(encoding="utf-8")
@@ -998,7 +1002,7 @@ class OldDrafts(BinCase):
         folder = (home or self.docs) / ".earlier-drafts" / stamp
         folder.mkdir(parents=True)
         for name in names or ("Alex Example - Acme.html", "Alex Example - Acme.pdf"):
-            files.write_text(folder / name, stamp)
+            self.write(folder / name, stamp)
         return folder
 
     def index(self, status: str = "Shortlisted", folder: Path | None = None) -> None:

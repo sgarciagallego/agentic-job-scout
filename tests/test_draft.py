@@ -1927,6 +1927,65 @@ class YourEditsAndNotes(WholeDraft):
         self.assertIn("unless you gave it under My notes:**", reasons)
         self.assertIn("unless you gave it under My notes.", log)
 
+    def drafted_with_a_general_reason(self, answered: str = "Yes") -> draft.Outcome:
+        """A draft whose separate reading always says that the reason for applying would fit another company."""
+        usual = self.claude
+
+        def claude(rules: str, prompt: str, schema: dict[str, Any], **kw: Any) -> dict[str, Any]:
+            found = usual(rules, prompt, schema, **kw)
+            if schema is draft.COVERAGE_SCHEMA:
+                items = [{"want": "x", "answered": answered, "sentence": "y"}] * 3
+                return found | {"items": items, "specific": False, "why_generic": "Any bakery bakes bread."}
+            return found
+
+        self.asked.clear()
+        for page in self.folder.glob("*.html"):  # or the second draft in a second is set aside twice
+            page.unlink()
+        with mock.patch.object(self, "claude", claude):
+            return self.run_draft([([], [])] * draft.ATTEMPTS)
+
+    def test_a_general_reason_of_your_own_is_a_note_to_reread_and_never_fails_the_draft(self) -> None:
+        for notes in ("", "- Leave out the bakery."):
+            with self.subTest(notes=notes):
+                self.motivated('motivation: "I like to bake for people."', notes)
+                out = self.drafted_with_a_general_reason()
+                self.assertEqual((out.ok, out.bad, len(out.warn)), (True, [], 1))
+                self.assertEqual([a.split(":")[0] for a in self.asked], ["letter", "cv", "coverage"])  # written once
+                self.assertIn('status: "Ready to apply"', self.index.read_text(encoding="utf-8"))
+                last = self.logged()
+                self.assertIn("every check passed, with 1 to reread: Cover letter: the reason for applying is", last)
+                for said in ("your own", "would fit another company", "A detail about this company in Motivation"):
+                    self.assertIn(said, last)
+
+    def test_a_new_draft_for_another_failure_is_not_told_to_change_your_own_reason(self) -> None:
+        self.motivated('motivation: "I like to bake for people."')
+        out = self.drafted_with_a_general_reason(answered="No")
+        self.assertFalse(out.ok)
+        self.assertFalse([b for b in out.bad if "another company" in b], out.bad)
+        again = [a for a in self.asked if a.startswith("letter")][1]
+        self.assertIn("leaves something they want most unanswered", again)
+        self.assertNotIn("another company", again)
+        self.assertIn("with 1 to reread: Cover letter: the reason for applying is your own", self.logged())
+
+    def test_a_general_reason_fails_the_draft_when_no_motivation_of_yours_was_read(self) -> None:
+        for line, notes in (
+            ("motivation:", ""),
+            ('motivation: "  "', ""),
+            ("years_asked: 3", ""),  # an older note
+            ("motivation:", "- Leave out the bakery."),  # My notes may hold no reason
+            ('motivation: "I like to bake', ""),  # cannot be read, so the letter did not have it
+        ):
+            with self.subTest(line, notes=notes):
+                self.motivated(line, notes)
+                out = self.drafted_with_a_general_reason()
+                fault = "Cover letter: the reason for applying would fit another company: Any bakery bakes bread."
+                self.assertEqual((out.ok, out.bad, out.warn), (False, [fault], []))
+                letters = [a for a in self.asked if a.startswith("letter")]
+                self.assertEqual(len(letters), draft.ATTEMPTS)
+                self.assertIn(f"The last draft failed these checks:\n- {fault}", letters[1])
+                self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
+                self.assertIn(fault.rstrip("."), self.logged())
+
     def test_a_motivation_wrapped_over_lines_reaches_the_letter_whole_and_stays_as_you_wrote_it(self) -> None:
         for wrapped in (
             "motivation: My sister\n  reads braille.",

@@ -10,8 +10,8 @@ only one folder. Checks:
   last page that is nearly empty is a warning;
 - no [name] placeholder is left without a value in secrets_file;
 - none of the `doc_bans` in config.toml (for example a tool you only tested, kept off the CV);
-- the cover letter asks nothing about location or logistics, and the CV states your
-  right_to_work if config.toml has one;
+- the cover letter asks nothing about location or logistics, and the CV states your right
+  to work if right_to_work in config.toml does (a warning);
 - the cover letter passes the technical-storyteller prose check, in the spelling `locale` names;
 - every number and tool in both documents is backed by your evidence_file, a letter never
   opens with only the length of one job or says what you lack (a warning), and none of the
@@ -292,6 +292,24 @@ LOGISTICS = re.compile(
 )
 ANNOUNCED = re.compile(r"\bquestion (?:about|on) ", re.I)  # a question that needs no question mark
 
+# What a right to work is called, on a CV and in right_to_work.
+RIGHT_TERMS = (
+    "right to work",
+    "(?:eligible|authori[sz]ed|entitled|permitted) to work",
+    "work permit",
+    "settled status",
+    "leave to remain",
+    "visa",
+    "sponsorship",
+)
+
+
+def states_right_to_work(text: str, right_to_work: str) -> bool:
+    """Whether a CV has your setting's words, or a term from them other than as "right to work checks" or "documents"."""
+    cv, yours = (re.sub(r"\s+", " ", t).lower() for t in (text, right_to_work))
+    shared = (re.search(rf"\b{t}\b(?! (?:checks?|documents?)\b)", cv) for t in RIGHT_TERMS if re.search(t, yours))
+    return yours in cv or any(shared)
+
 
 def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str], list[str]]:
     """Failures and warnings from the rules every application follows, for one document's text."""
@@ -305,8 +323,10 @@ def own_rules(label: str, text: str, right_to_work: str = "") -> tuple[list[str]
                     bad.append(f"asks about location or logistics; leave that for the interview: {quote}")
                 else:
                     warn.append(f"may ask about location or logistics: read it again: {quote}")
-    if label == "CV" and right_to_work and re.sub(r"\s+", " ", right_to_work).lower() not in flat.lower():
-        warn.append("never states your right to work as right_to_work in config.toml words it")
+    if label == "CV" and right_to_work and not states_right_to_work(text, right_to_work):
+        warn.append(
+            "may leave out your right to work: it has neither the words of right_to_work in config.toml nor a term from them"
+        )
     return bad, warn
 
 

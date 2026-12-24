@@ -336,7 +336,7 @@ If your Claude plan includes [monthly API credit](https://platform.claude.com/do
 
 ## 🔔 Alerts
 
-Set `notify_url` to be told when something needs you, and `heartbeat_url` to be told when the runs themselves stop. [Alerts](alerts.md) has what each is sent and a recipe for ntfy, Home Assistant, chat webhooks and Healthchecks.io.
+Set `notify_url` to be told of new roles, of drafts that are ready and of anything that went wrong. Set `heartbeat_url` to be told when the runs themselves stop. [Alerts](alerts.md) has what each is sent and a recipe for ntfy, Home Assistant, chat webhooks and Healthchecks.io.
 
 <a id="updating"></a>
 

@@ -887,7 +887,7 @@ def report_run(
     binned.empty(cfg)
     if stats.get("none_reviewed"):  # it ends as a stop: report_stop tells you, and nothing says that no role is new
         return
-    notify(added, stats)
+    notify(cfg, added, stats, watched=attended())
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
     write_status(
         cfg, when, len(added), month_spent(cfg), failed=len(stats["failed"]), unresearched=stats["unresearched"]

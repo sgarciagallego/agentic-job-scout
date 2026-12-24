@@ -1,6 +1,6 @@
-"""Tell you when something needs you: a run that stopped, a draft that failed, drafting that is waiting.
+"""Tell you when there is something to do or to decide: a run that stopped, new roles, a draft that failed or is ready.
 
-Three ways, all optional:
+`notify_about` in config.toml says which of these you want. Three ways, all optional:
 
 - `notify_url` in config.toml: a web address that is sent a small JSON message,
   {"title": "...", "message": "...", "text": "title: message"}. Home Assistant webhooks read
@@ -13,7 +13,7 @@ Three ways, all optional:
   themselves have stopped, which nothing that runs here can.
 
 None of them can stop the pipeline: a notification that fails is logged and forgotten. An
-alert is sent once for each thing that needs you, never once for each advert or card.
+alert is sent once for each thing that needs you, never once for each advert or card (decision 0054).
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 
+from . import names
 from .common import Config, get
 from .files import SHIPPED
 from .settings import address_fault
@@ -37,8 +38,20 @@ def muted() -> bool:
     return bool(os.environ.get("ROLECRAWL_NO_ALERTS"))
 
 
-def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
-    """Send one notification every way that's set up."""
+def wanted(cfg: Config, about: str) -> bool:
+    """Whether you want alerts of this kind (names.NOTIFY_ABOUT). The heartbeat is no alert, so it never asks."""
+    return about in cfg.get("notify_about", names.NOTIFY_ABOUT)
+
+
+def send(cfg: Config, title: str, message: str, urgent: bool = True, about: str = names.PROBLEMS) -> None:
+    """Send one notification every way that's set up, when you want its kind."""
+    if wanted(cfg, about):
+        post(cfg, title, message)
+        desktop(title, message, urgent)
+
+
+def post(cfg: Config, title: str, message: str) -> None:
+    """Send one message to notify_url, where that is set."""
     if muted():
         return
     url = str(cfg.get("notify_url") or "").strip()
@@ -50,7 +63,30 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
             or get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None
         ):
             log.warning("the notification to notify_url could not be sent: %s", title)
-    desktop(title, message, urgent)
+
+
+def new_roles(cfg: Config, n: int, high: int) -> None:
+    """Tell notify_url that a run added `n` roles, `high` of them rated High.
+
+    It names no company: a daily list of where you may want to work is not for a server someone else runs. The desktop
+    has the summary of the run instead (publish.notify).
+    """
+    if not wanted(cfg, names.NEW_ROLES):
+        return
+    rated = (
+        "" if not high else "It is rated High. " if n == 1 else f"{high} {'is' if high == 1 else 'are'} rated High. "
+    )
+    title = f"{names.ALERT}{n} new role{'' if n == 1 else 's'}"
+    post(cfg, title, f"{rated}Open your board to decide.")
+
+
+def drafts_ready(cfg: Config, ready: list[str]) -> None:
+    """Tell you that the drafts of these roles are written: one by its role's name, more by how many they are."""
+    if len(ready) == 1:
+        title, message = names.DRAFT_READY, f"{ready[0]}: read it before you send it."
+    else:
+        title, message = f"{len(ready)} drafts ready", "Read each one before you send it."
+    send(cfg, names.ALERT + title, message, urgent=False, about=names.DRAFTS)
 
 
 # The whole AppleScript, fixed. The title and message reach it only as the run handler's arguments, never as part of

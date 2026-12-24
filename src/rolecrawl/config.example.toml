@@ -337,9 +337,12 @@ doc_bans = [
 
 # ---- Housekeeping ----
 
-# A web address that is sent a short JSON message when a run or a draft fails, such as a Home
-# Assistant webhook.
+# A web address that is sent each alert as a short JSON message, such as a Home Assistant webhook.
 # notify_url = ""
+
+# Which alerts you want, at notify_url and on the desktop; empty means none, not even that a run
+# stopped.
+# notify_about = ["problems", "new roles", "drafts"]
 
 # A monitoring address fetched after each run, with /fail added when a run stops, such as a
 # Healthchecks.io check.

@@ -277,7 +277,13 @@ SETTINGS: dict[str, Setting] = {
     "notify_url": S(
         "text",
         "",
-        "a web address that is sent a short JSON message when a run or a draft fails, such as a Home Assistant webhook",
+        "a web address that is sent each alert as a short JSON message, such as a Home Assistant webhook",
+    ),
+    "notify_about": S(
+        "list",
+        list(names.NOTIFY_ABOUT),
+        "which alerts you want, at notify_url and on the desktop; empty means none, not even that a run stopped",
+        names.NOTIFY_ABOUT,
     ),
     "heartbeat_url": S(
         "text",

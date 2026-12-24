@@ -79,7 +79,7 @@ def alerts(roles: Path) -> list[list[str]]:
     """Every alert the watcher and an unattended run send, as (title, message), from fixed inputs."""
     cfg = CFG | {"roles_dir": roles, "tracker_dir": roles.parent}
     sent: list[list[str]] = []
-    with mock.patch.object(notify, "send", lambda _cfg, title, message: sent.append([title, message])):
+    with mock.patch.object(notify, "post", lambda _cfg, title, message: sent.append([title, message])):
         w = watch.Watcher(cfg)
         try:
             for kind in (watch.DRAFTS, watch.ADDS):
@@ -105,9 +105,12 @@ def alerts(roles: Path) -> list[list[str]]:
         mock.patch.object(run, "config", return_value=cfg),
         mock.patch.object(run, "write_status"),
         mock.patch.object(notify, "heartbeat"),
-        mock.patch.object(notify, "send", lambda _cfg, title, message: sent.append([title, message])),
+        mock.patch.object(notify, "post", lambda _cfg, title, message: sent.append([title, message])),
     ):
         run.report_stop("the network is down.\nmore detail")
+        notify.new_roles(cfg, 4, 2)
+        notify.drafts_ready(cfg, ["Acme, Engineer"])
+        notify.drafts_ready(cfg, ["Acme, Engineer", "Bolt, Engineer"])
     return sent
 
 

@@ -127,6 +127,18 @@
     [
       "rolecrawl: the run stopped",
       "the network is down."
+    ],
+    [
+      "rolecrawl: 4 new roles",
+      "2 are rated High. Open your board to decide."
+    ],
+    [
+      "rolecrawl: draft ready",
+      "Acme, Engineer: read it before you send it."
+    ],
+    [
+      "rolecrawl: 2 drafts ready",
+      "Read each one before you send it."
     ]
   ],
   "watcher line": "- **Watcher:** last checked the board at 2026-12-21 10:00. Drafting and adding are waiting: Claude cannot be reached.",

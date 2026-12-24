@@ -273,7 +273,8 @@ manual_check = [
 
 | Key | Default | What it does |
 |---|---|---|
-| `notify_url` | none | A web address that is sent `{"title": "...", "message": "...", "text": "..."}` as JSON when something needs you. It works with Home Assistant webhooks, ntfy and chat webhooks in the Slack style: [recipes](alerts.md). The address is the only secret, so keep `config.toml` private. |
+| `notify_url` | none | A web address that is sent each alert as JSON: `{"title": "...", "message": "...", "text": "..."}`. It works with Home Assistant webhooks, ntfy and chat webhooks in the Slack style: [recipes](alerts.md). The address is the only secret, so keep `config.toml` private. |
+| `notify_about` | `["problems", "new roles", "drafts"]` | Which alerts you want, at `notify_url` and on the desktop. `"problems"` is a run or a draft that failed, or work that waits. `"new roles"` is the end of a run, and `"drafts"` a draft that is ready to read. `[]` means no alert at all, so nothing tells you that a run stopped. On Linux, systemd still shows its own notice when a scheduled run fails. `heartbeat_url` is not affected. |
 | `heartbeat_url` | none | A monitoring address fetched after each run that finishes, with `/fail` added after one that stops. With a service such as Healthchecks.io, you're told when the runs themselves stop. |
 | `keep_run_files_days` | `7` | Days to keep each run's raw adverts and discards. Claude's verdicts are kept for calibration. |
 | `keep_binned_days` | `30` | Days that what rolecrawl takes away, such as an earlier draft, waits in [the bin](applications.md#the-bin) before it is deleted for good. `0` keeps everything until you delete it yourself. |

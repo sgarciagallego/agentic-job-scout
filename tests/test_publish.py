@@ -1127,8 +1127,48 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
         )
         for stats, said in cases:
             with self.subTest(said), mock.patch.object(publish, "desktop") as told:
-                publish.notify([], stats)
+                publish.notify(CFG, [], stats)
                 self.assertEqual(told.call_args.args[1], said)
+
+    def told_of(self, *skills: str, watched: bool = False, **settings: Any) -> tuple[list[str], list[str]]:
+        """What reaches notify_url and the desktop when a run ends that added roles with these skills ratings."""
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        added = []
+        for n, fit in enumerate(skills):
+            added.append(folder / f"Acme{n}.md")
+            added[-1].write_text(f'---\ncompany: "Acme"\nskills: "{fit}"\n---\n', encoding="utf-8")
+        with (
+            mock.patch.dict(os.environ),
+            mock.patch.object(publish, "desktop") as shown,
+            mock.patch("rolecrawl.notify.get", return_value="ok") as post,
+        ):
+            os.environ.pop("ROLECRAWL_NO_ALERTS", None)
+            publish.notify(CFG | {"notify_url": "https://example.org/hook", **settings}, added, watched=watched)
+        return [json.loads(c.kwargs["data"])["text"] for c in post.call_args_list], [
+            c.args[1] for c in shown.call_args_list
+        ]
+
+    def test_a_run_that_added_roles_tells_your_address_how_many_and_how_many_are_high(self) -> None:
+        self.assertEqual(
+            self.told_of("High", "Medium", "High"),
+            (
+                ["rolecrawl: 3 new roles: 2 are rated High. Open your board to decide."],
+                ["3 new roles in your tracker"],
+            ),
+        )
+
+    def test_a_run_that_added_none_or_that_you_watched_sends_your_address_nothing(self) -> None:
+        self.assertEqual(self.told_of(), ([], ["No new roles today"]))
+        self.assertEqual(self.told_of("High", watched=True), ([], ["1 new role in your tracker"]))
+
+    def test_without_new_roles_in_notify_about_neither_is_sent(self) -> None:
+        self.assertEqual(self.told_of("High", notify_about=["problems", "drafts"]), ([], []))
+
+    def test_a_role_whose_note_cannot_be_read_again_is_counted_and_stops_nothing(self) -> None:
+        gone = Path(self.enterContext(tempfile.TemporaryDirectory())) / "Acme" / "Index.md"
+        with mock.patch("rolecrawl.notify.new_roles") as told, mock.patch.object(publish, "desktop"):
+            publish.notify(CFG, [gone])
+        told.assert_called_once_with(CFG, 1, 0)
 
     def test_the_status_note_counts_the_reviews_that_failed(self) -> None:
         tracker_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))

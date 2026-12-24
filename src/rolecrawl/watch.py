@@ -304,6 +304,9 @@ class Watcher:
         self.date_refused: set[str] = set()
         # config.toml and the key file, to use them again once they change, and the cards whose status no column has
         self.settings, self.no_column = read or SettingsFiles(), NoColumn()
+        # Roles whose draft is ready, until you are told. Kept in watch.json too, for a watcher that is started again.
+        # And whether you see this one end, as --once does at a terminal: then there is nothing to tell.
+        self.ready, self.seen_to_end = ready_before(), False
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -393,6 +396,7 @@ class Watcher:
             self.on_a_column(name)
         self.answered()
         self.finished()
+        self.tell_ready()
         self.finished_adding()
         self.finished_again()
         self.forget_gone()
@@ -1172,9 +1176,35 @@ class Watcher:
                 log.info("%s", out.moved)  # you moved it yourself, so there's nothing to tell you
             elif out.ok:
                 log.info("%s is ready to apply", name)
+                self.keep_ready([*dict.fromkeys([*self.ready, name])])  # once, also when it was drafted twice
             else:
                 log.warning("draft failed for %s: %s", name, failed(out))
                 notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {failed(out)}.")
+
+    def tell_ready(self) -> None:
+        """One alert for the drafts that are ready, once no other is being written or waits for its turn.
+
+        None for a card you moved on. `queued` is as this look found it, so cards that a pause holds are not waited for.
+        """
+        if not self.ready or self.drafting or self.queued:
+            return
+        ready = [name for name in self.ready if self.status_now(name) == names.READY_TO_APPLY]
+        self.keep_ready([])  # first, so that nothing is told twice
+        if ready and not self.seen_to_end:
+            notify.drafts_ready(self.cfg, ready)
+
+    def keep_ready(self, ready: list[str]) -> None:
+        """Keep which drafts you are still to be told of. When the disk refuses that, a stop now would lose them."""
+        self.ready = ready
+        with suppress(OSError):
+            self.save(drafts_ready=ready)
+
+    def status_now(self, name: str) -> str:
+        """The column of a role's card, or "" when its note is gone or cannot be read."""
+        index = self.cfg["roles_dir"] / name / f"{roles.INDEX}.md"
+        with suppress(OSError, ValueError):
+            return frontmatter(index.read_text(encoding="utf-8"), "status")
+        return ""
 
     def to_draft_failed(self, name: str, folder: Path) -> bool:
         """Move the card of a draft that raised out of Drafting. False when its note cannot be written now.
@@ -1742,6 +1772,12 @@ def saved(name: str, sound: Callable[[Any], bool]) -> dict[str, Any]:
     return {k: v for k, v in table.items() if sound(v)} if isinstance(table, dict) else {}
 
 
+def ready_before() -> list[str]:
+    """The roles whose draft was ready when an earlier watcher stopped, before it told you."""
+    kept = watch_state().get("drafts_ready")
+    return [name for name in kept if isinstance(name, str)] if isinstance(kept, list) else []
+
+
 def is_text(entry: Any) -> bool:
     return isinstance(entry, str)
 
@@ -2052,6 +2088,7 @@ def watch(cfg: Config, runs: bool, once: bool, read: SettingsFiles | None = None
     files.make_dir(LOGS)
     watcher = Watcher(cfg, runs=runs, read=read)
     watcher.recover_owed = True
+    watcher.seen_to_end = once and sys.stderr.isatty()
     stop = "" if once or not sys.stderr.isatty() else ". Press Ctrl+C to stop"
     log.info("watching your board in %s%s", ui.short(cfg["tracker_dir"]), stop)
     too_new: set[str] | None = None

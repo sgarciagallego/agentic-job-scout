@@ -856,7 +856,8 @@ class WhyAFetchFailed(unittest.TestCase):
             ):
                 with mock.patch.object(common, "update_state"):
                     found = common.fetch("http://jobs.example/")
-                self.assertEqual(found, common.Fetched(None if refused else "advert", refused))
+                there = common.Fetched("advert", url="http://www.apply.example/1")  # where the redirect led
+                self.assertEqual(found, common.Fetched(None, refused) if refused else there)
                 self.assertEqual(len(net.connected), 2 if refused else 3)  # the first, robots.txt, and the page
                 self.assertEqual("www.apply.example" in common._next_slot, not refused)
 
@@ -914,5 +915,5 @@ class WhyAFetchFailed(unittest.TestCase):
 
     def test_a_page_that_answers_has_its_body_and_no_reason(self) -> None:
         with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("advert")}):
-            self.assertEqual(common.fetch("http://jobs.example/"), common.Fetched("advert"))
+            self.assertEqual(common.fetch("http://jobs.example/"), common.Fetched("advert", url="http://jobs.example/"))
             self.assertEqual(common.get("http://jobs.example/"), "advert")

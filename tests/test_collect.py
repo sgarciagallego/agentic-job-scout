@@ -1439,6 +1439,133 @@ class OneAdvertFromABoard(unittest.TestCase):
             self.assertEqual(collect.board({"ats": "smartrecruiters", "slug": "Acme"}), [found.job])
 
 
+SHORT, FULL = GIVEN["workable"][1], GIVEN["workable"][0]  # Workable's two links to one advert
+PLACES = (("Paris", "France"), ("Berlin", "Germany"), ("Leeds", "United Kingdom"), ("", "Spain"))
+
+
+def listed_once_a_place(*over: dict[str, Any], places: Any = PLACES) -> dict[str, Any]:
+    """A saved answer from Workable's list, which gives one job once for each place, each at the same short link.
+
+    Each of `over` changes the entry in the same position. Another job comes last.
+    """
+    same = {"title": "Frontend Engineer", "url": SHORT, "description": "Fully remote.", "telecommuting": True}
+    jobs = [same | {"city": city, "country": country} for city, country in places]
+    for n, changed in enumerate(over):
+        jobs[n] |= changed
+    other = {"title": "Web Developer", "url": GIVEN["workable"][2], "description": "Words"}
+    return {"https://apply.workable.com/api/v1/widget/accounts/acme?details=true": {"jobs": [*jobs, other]}}
+
+
+def drawn_by_script(leads_to: str) -> Any:
+    """What common.fetch gives for a Workable page: no markup, and the address that answered in the end."""
+    return common.Fetched("<html><script src='app.js'></script></html>", url=leads_to)
+
+
+class OneAdvertListedOnceAPlace(unittest.TestCase):
+    """Workable lists one job once for each place, all at one short link, which names no company."""
+
+    def test_its_full_link_and_its_short_one_both_give_the_advert_with_every_place(self) -> None:
+        pages = listed_once_a_place()
+        for given in (FULL, SHORT, SHORT + "/?utm_source=x"):
+            with self.subTest(given):
+                found, asked, fetch = read_advert(given, pages, drawn_by_script(FULL))
+                self.assertEqual((found.outcome, found.route), (collect.Outcome.FOUND, collect.Route.BOARD))
+                assert found.job is not None
+                self.assertEqual((found.job["title"], found.job["text"]), ("Frontend Engineer", "Fully remote."))
+                self.assertEqual(found.job["url"], SHORT)  # as a run's crawl names it
+                self.assertEqual(
+                    found.job["loc"],
+                    "Paris, France (Remote); Berlin, Germany (Remote); Leeds, United Kingdom (Remote); Spain (Remote)",
+                )
+                self.assertEqual(found.board, {"ats": "workable", "slug": "acme"})
+                self.assertEqual(asked, list(pages))
+                self.assertEqual(fetch.call_count, 0 if given == FULL else 1)  # the full link names its company
+
+    def test_entries_at_one_address_that_differ_in_title_or_text_give_none(self) -> None:
+        for what, over in (
+            ("title", [{"title": "Web Engineer"}]),
+            ("text", [{}, {}, {"description": "Fully remote, in Leeds."}]),
+            ("no text to tell by", [{"description": ""}] * len(PLACES)),
+        ):
+            for given in (FULL, SHORT):
+                with self.subTest(what, given=given):
+                    found, _, _ = read_advert(given, listed_once_a_place(*over), drawn_by_script(FULL))
+                    self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
+
+    def test_one_that_is_no_longer_listed_still_gives_none(self) -> None:
+        gone = "3F4A5B6C70"
+        for given in (FULL, SHORT):
+            with self.subTest(given):
+                url, full = given.replace("3F4A5B6C7D", gone), FULL.replace("3F4A5B6C7D", gone)
+                pages = listed_once_a_place()
+                found, asked, _ = read_advert(url, pages, drawn_by_script(full))
+                self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
+                self.assertEqual(asked, list(pages))  # its list is read once, not again for the page
+
+    def test_a_short_link_that_leads_to_no_company_asks_no_board(self) -> None:
+        for leads_to in (
+            SHORT,  # it leads nowhere, and "j" is no company
+            "https://apply.workable.com/..%2F..%2Fx/j/3F4A5B6C7D/",
+            "https://apply.workable.com/j/",
+            "https://www.workable.example/oops",
+            "",
+        ):
+            with self.subTest(leads_to):
+                found, asked, _ = read_advert(SHORT, listed_once_a_place(), drawn_by_script(leads_to))
+                self.assertEqual((found.outcome, asked), (collect.Outcome.NO_POSTING, []))
+
+    def test_pasted_text_for_a_short_link_names_no_board_and_keeps_the_address_a_run_gives_it(self) -> None:
+        found, asked, fetch = read_advert(SHORT + "/?utm_source=x", {}, text="Frontend Engineer")
+        assert found.job is not None
+        self.assertEqual((found.job["co"], found.job["url"], found.board), ("apply.workable.com", SHORT, None))
+        self.assertEqual(asked, [])
+        fetch.assert_not_called()
+
+    def test_the_gate_judges_it_as_it_judges_the_entries_a_run_reads(self) -> None:
+        for listed, passes in (
+            (PLACES, True),  # one of them is open to someone in the UK, wherever it stands
+            (PLACES[::-1], True),
+            (PLACES[:2], False),
+        ):
+            with self.subTest(listed):
+                pages = listed_once_a_place(places=listed)
+                found, _, _ = read_advert(FULL, pages)
+                assert found.job is not None
+                crawl = [j for j in board("workable", pages)[0] if j["url"] == SHORT]
+                self.assertEqual(len(gate.gate(crawl, CFG, set(), set())[0]), int(passes))
+                self.assertEqual(gate.drop_reason(found.job, gate.Rules(CFG)), None if passes else "remote elsewhere")
+
+    def test_the_next_run_does_not_take_it_for_an_edited_advert(self) -> None:
+        pages = listed_once_a_place()
+        found, _, _ = read_advert(FULL, pages)
+        assert found.job is not None
+        kept: dict[str, dict[str, str]] = {}
+        changes.remember([found.job | {"verdict": {"decision": "include"}}], kept)
+        crawl, _ = board("workable", pages)
+        self.assertEqual(changes.flag_edited(crawl, {SHORT}, kept), [])
+
+    def test_a_careers_page_that_marks_up_a_job_once_a_place_gives_it_with_each_place_and_its_pay(self) -> None:
+        def posting(country: str, currency: str, high: int) -> dict[str, Any]:
+            return {
+                "title": "Frontend Engineer",
+                "description": "Words",
+                "jobLocation": [{"address": {"addressCountry": country}}],
+                "baseSalary": {"currency": currency, "value": {"minValue": 70000, "maxValue": high}},
+            }
+
+        page = ld_json(posting("United States", "USD", 90000), posting("United Kingdom", "GBP", 80000))
+        found, _, _ = read_advert("https://acme.example/jobs/1", {}, page)
+        assert found.job is not None
+        self.assertEqual(found.job["loc"], "United States; United Kingdom")
+        self.assertEqual(found.job["pay"], "70000-90000 USD; 70000-80000 GBP")
+
+    def test_its_places_are_cut_at_the_length_of_any_other_place(self) -> None:
+        many = [("Town" * 20 + str(n), "France") for n in range(200)]
+        found, _, _ = read_advert(FULL, listed_once_a_place(places=many))
+        assert found.job is not None
+        self.assertEqual(len(found.job["loc"]), collect.MAX_FACT)
+
+
 def ld_json(*postings: dict[str, Any]) -> str:
     """A page carrying schema.org JobPosting markup for each posting."""
     blocks = "".join(

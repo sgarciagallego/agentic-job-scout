@@ -23,7 +23,8 @@ BOARD = [
     (r"jobs\.ashbyhq\.com/([^/?#]+)", "ashby"),
     (r"(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io/([^/?#]+)", "greenhouse"),
     (r"jobs(?:\.eu)?\.lever\.co/([^/?#]+)", "lever"),
-    (r"apply\.workable\.com/([^/?#]+)", "workable"),
+    # Its short link (apply.workable.com/j/<code>), which is the one its list gives, names no company.
+    (r"apply\.workable\.com/(?!j(?:/|$))([^/?#]+)", "workable"),
     (r"([a-z0-9-]+)\.recruitee\.com", "recruitee"),
     (r"([a-z0-9-]+)\.pinpointhq\.com", "pinpoint"),
     (r"([a-z0-9-]+)\.jobs\.personio\.de", "personio"),

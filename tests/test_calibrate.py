@@ -11,10 +11,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import calibrate
+from rolecrawl import calibrate, common
 from rolecrawl.common import Config
 
-from .support import CFG, fixture_vault, one_day
+from .support import CFG, fixture_vault, one_day, own_state_folder
 
 
 class AddedByHand(unittest.TestCase):
@@ -144,6 +144,17 @@ class TheCommand(unittest.TestCase):
             self.printed(self.cfg | {"tracker_dir": gone, "roles_dir": gone / "Roles"})
         self.assertFalse(gone.exists())  # nothing made in a vault that may be the wrong one
         self.assertIn("tracker_folder", str(stop.exception.code))  # a message for you, not the crash report
+
+    def test_a_vault_that_is_away_is_named_before_a_tracker_to_make(self) -> None:
+        own_state_folder(self)
+        common.save_state("seen.json", ["https://example.com/1"])
+        away = self.cfg["tracker_dir"] / "Notes"
+        with self.assertRaises(SystemExit) as stop:
+            self.printed(
+                self.cfg | {"vault": str(away), "tracker_dir": away / "Jobs", "roles_dir": away / "Jobs" / "Roles"}
+            )
+        self.assertIn("Your vault is not at ", str(stop.exception.code))
+        self.assertNotIn("tracker to make it", str(stop.exception.code))
 
 
 # calibrate.report on the fixture vault (support.fixture_vault), with no saved verdicts. Recorded on main.

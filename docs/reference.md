@@ -216,6 +216,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Adding, when Claude is out of reach | Sets To add again, and holds adding and drafting for 30 minutes, or until midnight for the day's limit of calls |
 | Adding, when the shared files stay busy for a minute | Sets To add again, and tries it at the next look. The third try in a row that ends this way or at a check sets Add failed instead, with one alert. A success, any other failure or Claude being out of reach starts the count again. So does a restart of the watcher, or renaming the card |
 | Adding, when a check stops it | Sets To add again, and holds adding for 30 minutes, with the alert "Adding is waiting". This counts towards the same three tries as busy files. The third in a row sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." The log gives the check's message. That third stop sends "An advert could not be added", and does not hold adding |
+| Adding, when the vault goes away before the role is written | Once the vault is back, sets To add again and adds it. [Claude's review can be paid for again](how-it-works.md#when-a-card-can-be-paid-for-twice). This counts towards the same three tries as busy files. The third in a row sets Add failed, and says to check the vault's drive or sync tool |
 | Adding, on Windows, when the role's folder would have a path too long | Sets Add failed, and says to move the vault to a shorter path or turn on long paths |
 | Adding, when anything else stops it | Sets Add failed, with "Something unexpected stopped it. The watcher's log has the details." |
 | Adding, when the card's note cannot be written once the work ends | Keeps the result, and writes it at a later look, even after a restart or under the card's new name. It is reviewed again only in [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
@@ -232,10 +233,11 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you put right a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted. It writes `.applied` first, as you may have applied for the role |
 | Applied, on a role you moved there with no date in `applied` | After a minute, writes the day you moved the card in `applied`, and changes nothing else in the note. A note that cannot be written is tried again every minute. [After you apply](applications.md#after-you-apply) says which day it is, and when the date stays empty |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there. A card that `./rolecrawl draft` is still drafting on this computer stays |
-| Drafting, when `./rolecrawl draft` was killed on this computer | Sets To draft again, so the role is drafted once more |
+| Drafting, when `./rolecrawl draft` was killed on this computer, or the vault went away before a draft could be recorded | Sets To draft again, so the role is drafted once more |
 | Drafting, when its draft was cut off twice in a row | Sets Draft failed, writes why in the Log, and sends an alert |
 | Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the card was last at instead. So an echo from that device does not draft it again. It remembers which in `watch.json`, as it does for the cards `init` renamed |
 | Any status, while `./rolecrawl init` has role notes to convert or a status to rename | Acts on no card and starts no run. It logs why once, writes it to `Status.md`, and looks again every minute. Once `init` has run, it carries on by itself. It does not stop, so its service never restarts it in a loop. `--once` stops instead, with the same message |
+| Any status, while the vault is not there, or cannot be read or written to | Acts on no card and starts no run. It logs why once, looks again every two seconds, and logs once more when the vault is back. A run that was due starts then, if it is still the same day. `--once` stops instead, with the same message |
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 | Any status, on a note only in the cloud (macOS and Windows) | Leaves the note unread, so it downloads nothing, and logs one line naming it. `Status.md` says how many notes it skips. Once the note is downloaded, it is acted on at the next look but one, as any other note |
 
@@ -347,7 +349,7 @@ How the file is written:
 | Who can read it | On Linux and macOS, only you, even when others could read the file before, and even when its bytes are unchanged. On Windows it takes its folder's permissions |
 | A role's `Index` note cannot be read | That role is left out, with a warning naming its folder. The exit code is still 0 |
 | The `Roles/` folder is there, with no roles | The header is written alone, and the exit code is 0 |
-| There is no `Roles/` folder | It stops with "No roles folder at" and the path, and exits with code 1. Nothing is written |
+| There is no `Roles/` folder, or it cannot be read | It exits with code 1, and nothing is written. Before the first run, it says "No roles folder at" and the path. Later, it says that your vault or the folder of your roles [is not there or cannot be read](operations.md#fixing-it) |
 
 <a id="cards-you-add"></a>
 
@@ -433,8 +435,9 @@ The other views are tables, of seven columns at most:
 
 | What happened | Alert | What the pipeline does |
 |---|---|---|
-| A run stopped (no network, settings to fix, Claude out of reach, or [every review failed](how-it-works.md#when-a-review-fails)) | "The run stopped", with the reason | An advert that was not reviewed is not remembered as seen, so the next run covers it. Roles found before Claude went out of reach are added first |
+| A run stopped (no network or vault, settings to fix, Claude out of reach, or [every review failed](how-it-works.md#when-a-review-fails)) | "The run stopped", with the reason | An advert that was not reviewed is not remembered as seen, so the next run covers it. Roles found before Claude went out of reach are added first |
 | `./rolecrawl watch --runs` stopped a run that was still going after 150 minutes | "The run stopped", with that reason | The next run reads the adverts it did not finish |
+| A run is due, and `./rolecrawl watch --runs` has found no vault for 10 minutes | "The run stopped", with where to look. Once for each run that is due | The run starts once the vault is back, if that is the same day. If not, the next run is the next one due |
 | A run that the watcher did not start is still going after 150 minutes, and a later run or the watcher finds it | "The run stopped", with when that run started and its process number. Once for each such run | No other run starts until it ends. End that process, or restart the computer |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
 | Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting and adding are waiting", once | Each card goes back to To draft or To add. Drafting and adding pause for 30 minutes before trying one again, or until midnight for the day's limit of calls. `Status.md` says "Drafting and adding are waiting" too, with the reason |
@@ -568,7 +571,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 
 #### When the heartbeat is old
 
-`logs/watch.alive` is the watcher's heartbeat. It is old when the watcher has not read every card for two minutes, or could not write the file. That can mean that the watcher stopped. It can also be running, with a note or a vault it cannot read, or a full disk. A vault that is not there makes it old too. So does a `Roles/` folder that has gone. One that is empty, or not made yet, does not.
+`logs/watch.alive` is the watcher's heartbeat. It is old when the watcher has not read every card for two minutes, or could not write the file. That can mean that the watcher stopped. It can also be running, with a note it cannot read, or a full disk. A vault that is not there, or that it cannot read or write to, makes it old too, as no card is acted on then. So does a `Roles/` folder that has gone. One that is empty, or not made yet, does not.
 
 | What reads it | With an old heartbeat |
 |---|---|
@@ -594,7 +597,7 @@ A second watcher never starts because of it. Whether one is running goes by the 
 |---|---|
 | `<tracker_folder>/Tracker.base` | The tracker: Pipeline, Open roles, Applied and All roles. A tracker made before 5.1.0 has `Job search tracker.base`, which is used until you [rename it](operations.md#rename-the-board). With both, `Tracker.base` is used. Only `./rolecrawl tracker` and `./rolecrawl init` write this file: a run and the watcher never do |
 | `<tracker_folder>/Status values.md` | A note whose `status` lists every one, so that Obsidian offers them all when you type a status. It is not a role, and no view or count has it. Obsidian warns there that the property has another type, which is expected. `./rolecrawl init` offers to write it when it is missing or lacks a status. `./rolecrawl tracker` writes it too, with everything else of the board, over any view you changed. A note of your own with that name stays |
-| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, the month's API spend, and any notes only in the cloud. A run that stops at a terminal does not write it |
+| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting, the month's API spend, and any notes only in the cloud. A run that stops at a terminal does not write it, and nothing does while the vault is away |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). It goes to `.bin/` a minute after it is Added |
 | `<tracker_folder>/.bin/<role's folder>/<date>-<time> <what>/` | [The bin](applications.md#the-bin): earlier drafts, cards you added, and what you moved a card back from, for `keep_binned_days`. `About this.txt` in each folder says what is there and when it goes |

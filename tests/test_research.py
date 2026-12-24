@@ -6,6 +6,7 @@ import ast
 import contextlib
 import io
 import os
+import shutil
 import tempfile
 import unittest
 from collections.abc import Iterator
@@ -13,9 +14,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect, common, draft, files, llm, research, roles
+from rolecrawl import cards, collect, common, draft, files, llm, research, roles
 
-from .support import CFG, one_day
+from .support import CFG, one_day, own_state_folder
 
 
 def answer(headings: tuple[str, ...] | list[str], text: str = "Something about it.") -> str:
@@ -541,6 +542,24 @@ class DeepResearchInTwoSteps(RoleFolder):
         self.assertIn("prompts/research-deep.md is no longer read", out.getvalue())
         self.assertIn("prompts/research-web.md", out.getvalue())
         self.assertIn("research: true", self.index.read_text(encoding="utf-8"))  # the research still ran and was saved
+
+
+class TheVaultGoes(RoleFolder):
+    def test_research_whose_vault_went_says_so_and_never_that_you_moved_the_role(self) -> None:
+        vault = Path(self.tmp.name)
+        self.cfg |= {"vault": str(vault), "tracker_dir": vault}
+        own_state_folder(self)
+        cards.told("Acme, Engineer", "Shortlisted", '---\nstatus: "Shortlisted"\n---\n')  # a role was on its board
+
+        def answers(*_: Any, **__: Any) -> str:
+            self.cfg["roles_dir"].rename(vault.with_name(f"{vault.name}-out"))
+            self.addCleanup(shutil.rmtree, vault.with_name(f"{vault.name}-out"), True)
+            return answer(research.WEB_SECTIONS)
+
+        with self.claude(web=answers) as (_, writing_step), self.assertRaises(roles.VaultAwayStop) as stop:
+            research.deep("Acme")
+        self.assertIn(f"so none of the research on {self.FOLDER} was saved.", str(stop.exception))
+        writing_step.assert_not_called()
 
 
 class Command(unittest.TestCase):

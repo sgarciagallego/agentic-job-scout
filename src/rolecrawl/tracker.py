@@ -555,6 +555,7 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="list the files it would write, change nothing")
     args = ap.parse_args()
     cfg = config()
+    roles.stop_without_vault(cfg, preview=args.dry_run)
     base, css, types_file = paths(cfg)
     shown = misses_roles(base.read_text(encoding="utf-8", errors="replace"), cfg) if base.is_file() else ""
     if shown:  # you renamed the folder: Obsidian never changes a board's filter

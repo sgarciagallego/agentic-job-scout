@@ -10,12 +10,13 @@ import shutil
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, common, draft, files, llm, render, research, roles, verify_claims, watch
+from rolecrawl import binned, cards, common, draft, files, llm, notify, render, research, roles, verify_claims, watch
 
 from .support import CFG, held_files, own_state_folder
 
@@ -171,6 +172,94 @@ class DraftCase(unittest.TestCase):
         """The last line of the role's Log."""
         note = (self.folder / "Application.md").read_text(encoding="utf-8")
         return roles.sections(note)[1][roles.LOG].strip().splitlines()[-1]
+
+
+class TheVaultGoes(DraftCase):
+    """A draft whose vault goes away: nothing is made in its place, and the card is found again once it is back."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.vault = Path(self.tmp.name)
+        self.out = self.enterContext(tempfile.TemporaryDirectory())
+        cards.told("Acme, Engineer", "Shortlisted", '---\nstatus: "Shortlisted"\n---\n')  # a role was on its board
+        self.enterContext(mock.patch.object(draft, "config", return_value=self.cfg))
+        self.enterContext(mock.patch.object(notify, "send"))
+        self.cfg |= {"master_cv_path": Path(self.out) / "CV.html", "evidence_file": str(Path(self.out) / "Evidence.md")}
+        shutil.copy(self.vault / "CV.html", self.cfg["master_cv_path"])
+        shutil.copy(self.vault / "Evidence.md", self.cfg["evidence_file"])
+
+    def goes(self) -> None:
+        """The drive is taken out, and its mount point stays."""
+        (self.vault / "Roles").rename(Path(self.out) / "Roles")
+
+    def comes_back(self) -> None:
+        (Path(self.out) / "Roles").rename(self.vault / "Roles")
+
+    def drafted(self, goes: Callable[[], object], act: Callable[[], Any]) -> Any:
+        """Draft with `act`, and have the vault go while the AI writes the letter."""
+
+        def answer(*args: Any, **more: Any) -> dict[str, Any]:
+            if not self.asked:
+                goes()
+            return self.claude(*args, **more)
+
+        with (
+            mock.patch.object(llm, "verdict", side_effect=answer),
+            mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")),
+            mock.patch("rolecrawl.check_docs.check", return_value=([], [])),
+        ):
+            return act()
+
+    def test_a_draft_says_that_the_vault_went_and_never_that_you_moved_the_role(self) -> None:
+        out = self.drafted(self.goes, lambda: draft.generate(self.cfg, self.folder))
+        self.assertEqual((out.moved, out.bad, out.ok), ("", [], False))
+        self.assertIn("is not there", str(out.away))
+        self.assertFalse(self.folder.parent.exists())
+
+    def test_so_does_one_whose_vault_turned_read_only_or_whose_claude_was_out_of_reach_too(self) -> None:
+        shut = roles.VaultAwayError("Your vault cannot be written to", "", "")
+        for error in (None, llm.LimitError("your plan's usage limit is reached.")):
+            with (
+                self.subTest(error),
+                mock.patch.object(draft, "draft", side_effect=error, return_value=draft.Outcome()),
+                mock.patch.object(roles, "board_can_be_written", side_effect=shut),
+            ):
+                self.assertIs(draft.generate(self.cfg, self.folder).away, shut)
+
+    def test_the_command_says_so_and_its_card_is_drafted_again_once_by_the_watcher(self) -> None:
+        def command() -> None:
+            with (
+                mock.patch("sys.argv", ["draft", "Acme"]),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(roles.VaultAwayStop) as stop,
+            ):
+                draft.main()
+            self.said = str(stop.exception)
+
+        self.drafted(self.goes, command)
+        self.assertIn(f"so the draft of {self.folder.name} stopped, and its card is still in Drafting.", self.said)
+        self.comes_back()
+        os.utime(self.index, (time.time() - 60,) * 2)
+        w = watch.Watcher(self.cfg)
+        self.addCleanup(w.pool.shutdown)
+        w.started = 0.0  # it was going all along, so recover() has no part in this
+        w.recover_owed = False
+        w.look()
+        self.assertIn('status: "To draft"', self.index.read_text(encoding="utf-8"))
+
+    def test_the_commands_stop_before_anything_when_the_vault_is_away(self) -> None:
+        self.goes()
+        for module, command in ((draft, draft.main), (research, research.main), (watch, watch.restore)):
+            with (
+                self.subTest(module.__name__),
+                mock.patch.object(module, "config", return_value=self.cfg),
+                mock.patch("sys.argv", ["rolecrawl", "Acme"]),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                command()
+            self.assertIn(f"{self.vault / 'Roles'}, is not there, so nothing was done.", str(stop.exception))
+            self.assertFalse((self.vault / "Roles").exists())
 
 
 class WholeDraft(DraftCase):

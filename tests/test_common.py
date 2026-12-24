@@ -989,6 +989,20 @@ class CutNotesAreFinished(VaultWrites):
         self.assertEqual((self.text(), self.saved(), self.kept()), (NEW, [], []))
         self.alert.assert_not_called()
 
+    def test_a_note_waits_while_only_the_mount_point_of_its_drive_is_there(self) -> None:
+        (self.vault / "Job search" / "Roles").mkdir(parents=True)
+        common.save_state("seen.json", ["https://example.com/1"])  # a run has been in this vault
+        self.cut(NEW.encode()[:9])
+        drive = self.vault.rename(self.tmp / "drive")
+        self.vault.mkdir()
+        common.finish_writes()
+        self.assertEqual((len(self.saved()), self.kept(), list(self.vault.iterdir())), (1, [], []))
+        self.vault.rmdir()
+        drive.rename(self.vault)
+        common.finish_writes()
+        self.assertEqual((self.text(), self.saved(), self.kept()), (NEW, [], []))
+        self.alert.assert_not_called()
+
     def test_a_new_note_that_was_cut_short_is_whole(self) -> None:
         index = self.folder / "Index.md"
         self.cut(b"", index)

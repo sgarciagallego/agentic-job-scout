@@ -106,6 +106,7 @@ POLL = 2.0  # seconds between looks at the board
 MARK_AGAIN = 60.0  # seconds before it is tried again to mark the documents of a role you applied for
 UNDO_AGAIN = 60.0  # seconds before it is tried again to move what a card moved back takes away, such as a held file
 SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held file above all, before you are told
+AWAY_FOR = 10 * 60.0  # seconds the vault is away before you are told that a run waits for it
 DATE_AGAIN = 60.0  # seconds before it is tried again to write the day you applied in a note
 KNOWN_WITHIN = 60 * 60.0  # seconds that forgetting the roles that are gone waits for a card nothing is known of
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
@@ -145,6 +146,10 @@ BUSY_LIMIT = 3
 # or a folder Windows refuses for a lasting reason. One alert names it. Two hours, so a
 # PDF left open over lunch never alerts; the watcher keeps trying after it.
 HELD_LIMIT = 2 * 60 * 60
+VAULT_WENT = (
+    "The vault went away three times in a row while this was added, and each try can cost a review. Check its drive or "
+    f"its sync tool. Then move the card back to {TO_ADD}."
+)
 # A run the watcher started is stopped after this long, or one that never ends would hold up every later one. The
 # same limit as TimeoutStartSec in systemd/rolecrawl.service.
 RUN_LIMIT = HUNG_AFTER
@@ -169,6 +174,9 @@ def failed(out: draft.Outcome) -> str:
 
 class Watcher:
     """The board's state between looks: which roles are being drafted, and the run in progress."""
+
+    away_since: float | None = None  # since when, by self.clock, the vault has been away
+    told_waiting = ""  # the run you were last told waits for the vault
 
     def __init__(self, cfg: Config, runs: bool = False) -> None:
         self.cfg, self.runs = cfg, runs
@@ -293,14 +301,17 @@ class Watcher:
 
         Each card is handled on its own, so one note that can't be read never stops the
         others, the drafts in progress or the daily run. Returns whether every card was read.
-        Raises the OSError of a vault that cannot be listed. It would look like a board with no card.
+        Raises the VaultAwayError of a vault that is not there, or cannot be listed or written to. It would look like a
+        board with no card, or each card would fail by itself.
         """
         finish_writes()  # a note this watcher or another program left cut short is whole before it is read
         try:
-            there = roles.board_is_there(self.cfg)
-        except OSError:
+            there = roles.board_can_be_written(self.cfg)  # each look changes notes: a read-only vault fails every card
+        except roles.VaultAwayError as e:
             self.work_ended()
+            self.run_waits(e)
             raise
+        self.away_since = None
         if self.waiting_for_init():
             self.work_ended()
             self.show()
@@ -344,6 +355,23 @@ class Watcher:
         self.empty_bin()
         self.show()
         return clean
+
+    def run_waits(self, away: roles.VaultAwayError) -> None:
+        """Alert, once for each run that is due, when the vault has been away for AWAY_FOR.
+
+        The run starts when the vault is back the same day. After that, the next run that is due is the next one.
+        Only a watcher that starts the runs has one waiting. A run started by a timer stops and says so itself.
+        """
+        self.away_since = self.clock() if self.away_since is None else self.away_since
+        if not self.runs or self.clock() - self.away_since < AWAY_FOR:
+            return
+        if (slot := self.due(datetime.now())) is None or slot == self.told_waiting:
+            return
+        self.told_waiting = slot
+        then = ". If it is back today, the run starts then. If not, the next run is the next one due"
+        why = away.says("the run that is due has not started", then, paths=False)
+        notify.send(self.cfg, names.ALERT + names.RUN_STOPPED, why)
+        notify.heartbeat(self.cfg, ok=False, detail=why)
 
     def work_ended(self) -> None:
         """Report work already started that has ended, so --once can stop, while nothing new may start."""
@@ -770,10 +798,12 @@ class Watcher:
             self.remember(name, "")
 
         def generate() -> draft.Outcome:
+            ended = None
             try:
-                return draft.generate(self.cfg, index.parent)
-            finally:
-                end_work(work)
+                ended = draft.generate(self.cfg, index.parent)
+                return ended
+            finally:  # with no note to write its end to, it was cut off: act() finds the mark once the vault is back
+                end_work(work, cut=ended is None or ended.away is not None)
 
         self.drafting[name] = self.pool.submit(generate)
 
@@ -914,16 +944,21 @@ class Watcher:
             if not future.done():
                 continue
             del self.drafting[name]
-            if name in self.cut_drafts:
-                self.count_cut(name, False)
+            folder = self.cfg["roles_dir"] / name
             try:
                 out = future.result()
             except BaseException:
                 log.exception("the draft of %s ended without a result", name)
-                out = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
-                with suppress(OSError, ValueError):  # never left in Drafting, where nothing would act on it
-                    index = self.cfg["roles_dir"] / name / f"{roles.INDEX}.md"
-                    draft.set_status(index, names.DRAFT_FAILED, only_from=DRAFTING)
+                failed_so = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
+                out = draft.no_note_left(self.cfg, folder) or failed_so
+                if out is failed_so and not self.to_draft_failed(name, folder):
+                    continue
+            if out.away:  # its card is still in Drafting, and draft_again counts this as a draft cut off
+                so = f"the draft of {name} stopped"
+                log.warning("%s", out.away.says(so, ". The watcher then drafts it again, once"))
+                continue
+            if name in self.cut_drafts:
+                self.count_cut(name, False)
             if name in self.from_old and not out.paused and not out.moved:
                 self.remember(name, ended_at(self.cfg, name, out))
             if out.paused:
@@ -935,6 +970,19 @@ class Watcher:
             else:
                 log.warning("draft failed for %s: %s", name, failed(out))
                 notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {failed(out)}.")
+
+    def to_draft_failed(self, name: str, folder: Path) -> bool:
+        """Move the card of a draft that raised out of Drafting. False when its note cannot be written now.
+
+        start_draft left the mark of a draft that was cut off. So draft_again takes the card at a later look, and counts
+        it: each draft is paid for, and one that ends so twice in a row is not tried again.
+        """
+        try:
+            draft.set_status(folder / f"{roles.INDEX}.md", names.DRAFT_FAILED, only_from=DRAFTING)
+        except (OSError, ValueError) as e:
+            log.warning("%s is still in %s, as its note cannot be written. It counts as cut off: %s", name, DRAFTING, e)
+            return False
+        return True
 
     def wait_for_claude(self, why: str, for_the_day: bool = False) -> None:
         """Hold new drafts and new adds for PAUSE: Claude is out of reach. Said once, not once a card.
@@ -1179,7 +1227,7 @@ class Watcher:
             log.exception("adding %s ended without a result", stub.name)
             out = end(stub, ADD_FAILED, UNEXPECTED)
         self.owe(stub.name, out.due and out.due | {"advert": self.adding_advert, "told": out.ended == ADD_FAILED})
-        if out.ended in (BUSY, STOPPED):  # a stop inside the work can come after Claude's review: counted too
+        if out.ended in (BUSY, STOPPED, AWAY):  # each can come after Claude's review, which is paid for: counted
             self.busy[stub] = self.busy.get(stub, 0) + 1
         else:  # a success, another failure or an outage ends a run of busy locks and stops
             self.busy.pop(stub, None)
@@ -1385,7 +1433,7 @@ def day_limit_reached() -> str:
 
 
 # How an add ended, besides the statuses a stub can reach.
-PAUSED, STOPPED, BUSY, MOVED = "paused", "stopped", "busy", "moved"
+PAUSED, STOPPED, BUSY, MOVED, AWAY = "paused", "stopped", "busy", "moved", "away"
 
 
 @dataclass
@@ -1439,10 +1487,8 @@ def add_card(
         back = back_to_to_add(stub, PAUSED, str(e))
         back.for_the_day = isinstance(e, llm.CallLimitError)
         return back
-    except StateBusyError:
-        if busy_before + 1 >= BUSY_LIMIT:
-            return end(stub, ADD_FAILED, BUSY_TOO_LONG)
-        return back_to_to_add(stub, BUSY, "the state lock stayed busy")
+    except (StateBusyError, roles.VaultAwayError) as e:
+        return try_again(stub, e, last=busy_before + 1 >= BUSY_LIMIT)
     except files.PathTooLong as e:  # Windows cannot hold the role's folder: trying again would change nothing
         log.error("adding %s stopped: %s", stub.name, e.code)
         return end(stub, ADD_FAILED, TOO_LONG)  # in fixed words: the path names the role, and holds backslashes
@@ -1465,6 +1511,19 @@ def add_card(
     if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS) and not card.text:
         problem += PASTE  # the page could not be read: the text pasted into the card is the way round
     return end(stub, ADD_FAILED, problem)
+
+
+def try_again(stub: Path, e: StateBusyError | roles.VaultAwayError, last: bool) -> AddEnded:
+    """Keep a card for another try, when the shared files stayed busy or the vault went, or fail it at the `last` one."""
+    if isinstance(e, StateBusyError):
+        if last:
+            return end(stub, ADD_FAILED, BUSY_TOO_LONG)
+        return back_to_to_add(stub, BUSY, "the state lock stayed busy")
+    if last:
+        # Its note cannot be written now, so the status is owed to it, and left_in_adding writes it and tells you.
+        return AddEnded(MOVED, VAULT_WENT, due={"status": ADD_FAILED, "fields": {names.WHY_FAILED.key: VAULT_WENT}})
+    # The card cannot be moved now either. A look finds it in Adding once the vault is back, and puts it in To add.
+    return AddEnded(AWAY, e.says("it was not added", f". The card then goes back to {TO_ADD}"))
 
 
 def end(stub: Path, status: str, why: str, fields: Mapping[str, str | bool] | None = None) -> AddEnded:
@@ -1515,7 +1574,9 @@ def restore() -> None:
     )
     ap.add_argument("role", help="a company's name, or any unique part of the archived role's folder name")
     args = ap.parse_args()
-    target = roles.restore(config(), args.role)
+    cfg = config()
+    roles.stop_without_vault(cfg)
+    target = roles.restore(cfg, args.role)
     ui.ok(f"Restored {target.name}", f"it's back on the board under {names.SHORTLISTED}")
 
 
@@ -1573,10 +1634,20 @@ def watch(cfg: Config, runs: bool, once: bool) -> None:
     watcher.recover_owed = True
     log.info("watching %s", cfg["roles_dir"])
     last_beat, beat_refused, failed_with = 0.0, False, ""
+    away: roles.VaultAwayError | None = None
     while True:
         try:
             clean = watcher.look()
-            failed_with = ""
+            if away:
+                log.info("the vault is back, so the board is watched again")
+            failed_with, away = "", None
+        except roles.VaultAwayError as e:
+            if once and watcher.idle():
+                raise roles.VaultAwayStop(e) from e
+            why = e.says("no card is acted on until it is back", "", once_moved=", then restart the watcher")
+            if why != failed_with:
+                log.error("%s", why)
+            clean, failed_with, away = False, why, e
         except (Exception, SystemExit) as e:  # a stop is for a command you run, never for the watcher
             if repr(e) != failed_with:  # said once, as every look fails while a vault or a disk is away
                 log.exception("a look at the board failed; trying again")

@@ -65,9 +65,12 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 |---|---|
 | `./rolecrawl demo` | See what rolecrawl does, with a made-up person and eight made-up adverts. It goes from the rules to the board, then to a CV and a letter for one job. It needs no setup, downloads nothing, asks no AI and reads none of your files. It writes to a new folder, `~/rolecrawl-demo`, and stops if that is there already ([Try rolecrawl on made-up adverts](tutorial.md)) |
 | `./rolecrawl demo --folder <folder>` | The same, in another new folder |
-| `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule). It says what it understood when that is not simply what you typed. An answer with any part it cannot read is asked again, with an example. Each answer is kept as you give it. When setup ends before your settings are written, by Ctrl+C or a closed terminal, the next one offers your answers again |
+| `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule). A first setup asks six questions, and a seventh when Claude Code is not the only AI that is ready. `back` returns to the question before. A page then shows every answer, and typing a line's number changes it. Nothing is written until you accept that page. It says what it understood when that is not simply what you typed, and asks again for an answer it cannot read. Each answer is kept as you give it. When setup ends early, by Ctrl+C or a closed terminal, the next one goes on where it was. On an existing setup it shows the same page with your answers |
+| `./rolecrawl init --only jobs` | Ask what drops an advert: the lowest pay, words in a title, kinds of role, and the companies to check on every run. It names the words it has seen most in titles. Enter keeps an answer as it is |
+| `./rolecrawl init --only skills` | Ask how to weigh your evidence: your strengths, the skills you lack and the tools you could pick up. It also asks what is outside your field, and what you have only tried. It names the gaps that ruled out most adverts |
+| `./rolecrawl init --only ai` | Ask which AI does the work. A key is typed hidden, saved in [the key file](#the-key-file) alone, and tried at once with one short question. Without a key, an AI that works goes on doing the work |
 | `./rolecrawl init --from <your CV>` | Start `Evidence.md` from your CV, word for word: a Word (`.docx`), OpenDocument (`.odt`), PDF, HTML or text file. It is read on your computer, with no AI. A PDF needs `pdftotext`, and the Word file reads best: a PDF in two columns can come out in an odd order. What looks like your email address, phone number and street is left out, so read the file before a run. An `Evidence.md` that you have filled in stays as it is, and the text goes to `Evidence from your CV.md` beside it. Once you are set up, it does only this |
-| `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. The name is a made-up person's, `Alex Example`, and it reminds you to change it. `strengths` has no default, so your job titles stand in until you change it. So does a missing `search_terms`, or setup stops and names it. A file that takes hybrid or on-site roles and has no `commutable` gets the town in `home`. Without one, setup stops and says what to add. For a machine with no terminal |
+| `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. The name is a made-up person's, `Alex Example`, and it reminds you to change it. Your job titles stand in for a missing `search_terms`, or setup stops and names it. A file that takes hybrid or on-site roles and has no `commutable` gets the town in `home`. Without one, setup stops and says what to add. For a machine with no terminal |
 | `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
 | `./rolecrawl run --no-discover` | A run that skips looking for new companies first |
@@ -121,6 +124,7 @@ Every option can also be typed as one letter, except those that start with `--no
 | `--folder` | `-F` | `demo` |
 | `--defaults` | `-y` | `init` |
 | `--from` | `-i` | `init`, `run` |
+| `--only` | `-O` | `init` |
 | `--limit` | `-l` | `run` |
 | `--discover` | `-D` | `run` |
 | `--draft` | `-d` | `add` |
@@ -483,7 +487,7 @@ The project folder holds only the code and the files that ship with it. Everythi
 | Folder on Linux and macOS | On Windows | What's in it | Back it up? |
 |---|---|---|---|
 | `~/.config/rolecrawl/` | `%APPDATA%\rolecrawl\` | `config.toml`, the API key file, and your copies of shipped files | Yes |
-| `~/.local/share/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\data\` | The job boards your runs found (`companies.json`), Claude's verdicts (`reviews/`), pay data and backups | Yes |
+| `~/.local/share/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\data\` | The job boards your runs found (`companies.json`), the AI's verdicts (`reviews/`), pay data and backups | Yes |
 | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` | History between runs: the adverts already seen, their fingerprints, source health, and the logs (`logs/`) | Worth it: without it, every advert is reviewed again |
 | `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` | Each run's raw adverts, the downloaded company registry and the PDFs of a preview | No: they are made again |
 
@@ -583,7 +587,8 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `usage.json` | Spend and tokens by month, for an AI paid by use. For every AI, the count of calls for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given. For each card whose note still goes to the bin, its role, a fingerprint of its text and since when. For each link added from the board, the role it became, so that [a card that comes back](how-it-works.md#a-card-once-its-role-is-there) is not paid for again |
 | `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
-| `init_answers.json` | Your answers so far in a setup that has not finished, your name and lowest salary included. Only you can read it. The next `./rolecrawl init` offers them as defaults, and removes the file once your settings are written |
+| `init_answers.json` | Your answers so far in a setup that has not finished, your name and your CV's path included. It never holds a key. Only you can read it. The next `./rolecrawl init` goes on from them, and removes the file once your settings are written |
+| `cv.json` | Where the CV you gave last is, so `./rolecrawl init` can name it. It holds the path alone. Only you can read it |
 | `notices.json` | Which messages meant to be read once have been shown, so that they do not come back |
 | `ai/codex/` | The folder that Codex uses in place of `~/.codex` when rolecrawl starts it. It holds links to your own Codex's sign-in (`auth.json`, `auth.lock`), its list of models and an identifier it makes for itself. Anything else that Codex leaves there is deleted after each call. You can delete the folder while nothing runs, unless you signed in there for rolecrawl alone |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
@@ -694,6 +699,10 @@ rolecrawl/                 a clone of the repository
     demo.py           ./rolecrawl demo: a run of its own, with saved answers in the AI's place
     settings.py       every setting's meaning and default, and the check that runs on load
     init.py, schedule.py   setup, and the schedule from run_days and run_times
+    questions.py      the six questions of init, and the page to check
+    parts.py          the questions of init --only jobs and --only skills
+    choose_ai.py      the question on which AI does the work, and its key
+    asking.py         how one question is asked, refused and gone back from
     answers.py        reads and checks each answer to init
     cv.py             reads the CV you have, for init --from
     relocate.py, rename.py   init's moves of files and statuses from older versions

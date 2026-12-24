@@ -143,6 +143,7 @@ class Pipeline:
         self.fakes: dict[str, mock.Mock] = {}
         self.write_run_note: mock.Mock | None = None
         self.reviews: int | None = None  # how many adverts are reviewed before Claude is out of reach
+        self.signed_out: llm.UnavailableError | None = None
         self.reviews_end: BaseException = llm.LimitError("your plan's usage limit is reached.")
         self.discards = ""
         self.stop: SystemExit | None = None
@@ -221,6 +222,7 @@ class Pipeline:
             "research.research_jobs": (research, "research_jobs", t.fake("research_jobs", ["no answer for Echo"])),
             "research.closed_to_home": (research, "closed_to_home", t.fake("closed_to_home", self.closed)),
             "llm.spent": (llm, "spent", t.fake("llm.spent", 1.25)),
+            "llm.signed_out": (llm, "signed_out", mock.Mock(return_value=self.signed_out)),
             "alerts.heartbeat": (notify, "heartbeat", t.fake("alerts.heartbeat")),
         }
         self.fakes = fakes | {name: fake for name, (_, _, fake) in modules.items()}
@@ -899,6 +901,16 @@ class PipelineSteps(unittest.TestCase):
             f"2 role notes in {p.cfg['roles_dir']} use the older one-file layout. Move them into folders first: "
             f"{files.program()} migrate (to preview), then add --apply. Nothing was changed.",
         )
+
+    def test_an_ai_that_is_signed_out_stops_the_run_before_anything_is_downloaded(self) -> None:
+        def signed_out(p: Any) -> None:
+            p.signed_out = llm.SignInError("Claude is signed out. To fix it, sign in.")
+
+        for options, stops in ((("--no-discover",), True), (("--dry-run",), True), (("--no-review",), False)):
+            with self.subTest(options):
+                p, _ = self.run_pipeline(*options, setup=signed_out)
+                self.assertIn("sign in. Nothing was changed.", str(p.stop.code)) if p.stop else None
+                self.assertEqual("call collect_listings" in p.trace.events, not stops)
 
     def test_a_network_problem_stops_the_run_with_its_reason(self) -> None:
         def setup(p: Pipeline) -> None:

@@ -246,7 +246,8 @@
       "items": {
         "type": "string"
       },
-      "description": "Your proven strengths: High fit means the job's core is these."
+      "description": "Your proven strengths: High fit means the job's core is these; empty means your job_titles.",
+      "default": []
     },
     "adjacent_stack": {
       "type": "array",
@@ -823,7 +824,6 @@
     "candidate",
     "job_titles",
     "search_terms",
-    "strengths",
     "vault",
     "evidence_file"
   ],

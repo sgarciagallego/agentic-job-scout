@@ -570,6 +570,136 @@ def _joined(text: str) -> str:
     return mark + text if re.search(r"\w", text) else ""
 
 
+# ---------- what a CV says about you ----------
+
+# Words of a heading, or of a line that is no name: "Curriculum Vitae", "About me", "Persönliche Daten".
+NO_NAME = frozenset(
+    [
+        "about",
+        "background",
+        "career",
+        "contact",
+        "contacto",
+        "curriculum",
+        "cv",
+        "daten",
+        "datos",
+        "details",
+        "education",
+        "employment",
+        "experience",
+        "experiencia",
+        "formación",
+        "hoja",
+        "informationen",
+        "key",
+        "kontakt",
+        "kontaktdaten",
+        "lebenslauf",
+        "me",
+        "objective",
+        "overview",
+        "perfil",
+        "personal",
+        "personales",
+        "persönliche",
+        "portfolio",
+        "professional",
+        "profil",
+        "profile",
+        "qualifications",
+        "resume",
+        "résumé",
+        "skills",
+        "statement",
+        "summary",
+        "vida",
+        "vitae",
+        "work",
+    ]
+)
+PARTICLES = frozenset(
+    [
+        "al",
+        "bin",
+        "da",
+        "das",
+        "de",
+        "del",
+        "della",
+        "der",
+        "di",
+        "do",
+        "dos",
+        "du",
+        "el",
+        "la",
+        "le",
+        "ten",
+        "ter",
+        "van",
+        "von",
+        "y",
+        "zu",
+    ]
+)
+# What the last word of a job title is. Without one of these a line is not taken for a title, so none is guessed.
+JOBS = (
+    "Accountant|Administrator|Analyst|Architect|Assistant|Baker|Buyer|Carpenter|Chef|Consultant|Coordinator|Designer"
+    "|Developer|Director|Driver|Editor|Electrician|Engineer|Lecturer|Librarian|Manager|Mechanic|Midwife|Nurse"
+    "|Pharmacist|Physiotherapist|Plumber|Producer|Programmer|Recruiter|Researcher|Scientist|Specialist|Teacher"
+    "|Technician|Tester|Translator|Welder|Writer"
+)
+TITLE = re.compile(rf"((?:[A-Z][\w+#./&-]*\s){{0,3}}(?:{JOBS}))(?:\s(?:I{{1,3}}|IV|V|\d))?")
+RANK = re.compile(r"(?:(?:Senior|Junior|Lead|Principal|Staff|Trainee|Graduate|Deputy|Head|Sr\.?|Jr\.?)\s+)+")
+
+
+def name(lines: list[str]) -> str:
+    """Your name, from the first lines, or "" when none of them is surely one."""
+    for line in [text for line in lines if (text := line.lstrip("#- ").strip())][:6]:
+        words_ = line.split()
+        plain = {w.casefold().strip(".") for w in words_}
+        if not 2 <= len(words_) <= 5 or plain & NO_NAME or re.search(rf"\b(?:{JOBS})\b", line, re.I):
+            continue
+        letters = all(re.fullmatch(r"[^\W\d_]+(?:['\u2019-][^\W\d_]+)*\.?", w) for w in words_)
+        if letters and all(w[0].isupper() or w in PARTICLES for w in words_):
+            return line.title() if line.isupper() else line
+    return ""
+
+
+def titles(lines: list[str]) -> list[str]:
+    """The job titles you have had, newest first and three at most, without "Senior" and the like.
+
+    Only from a short line that is no sentence, where a title stands by itself between commas, bars or dashes. So a
+    CV written another way gives none, and none is ever made up.
+    """
+    found: dict[str, str] = {}
+    for line in lines:
+        text = line.lstrip("# ")
+        if line.startswith("- ") or len(text.split()) > 14 or text.endswith("."):
+            continue
+        for part in re.split(r"\s*[|,;:(\u2022\u00b7]\s*|\s+[\u2013\u2014-]\s+|\s+at\s+", text):
+            if (m := TITLE.fullmatch(part.strip())) and (title := RANK.sub("", m[1])):
+                found.setdefault(title.casefold(), title)
+    return list(found.values())[:3]
+
+
+_TOWN = r"([A-Z\u00c0-\u00de][\w'\u2019.-]+(?:[ -][A-Z\u00c0-\u00de][\w'\u2019.-]+){0,2})"
+# A town beside its code: "Leeds LS1 4AB", "Austin, TX 78701", and "12, 04109 Leipzig" in most of Europe.
+BESIDE_CODE = re.compile(
+    rf"{_TOWN},?\s+[A-Z]{{1,2}}\d[A-Z\d]?\s\d[A-Z]{{2}}\b|{_TOWN},\s+[A-Z]{{2}}\s+(?:\d{{5}}|[A-Z]\d[A-Z])\b"
+    rf"|\d[a-z]?,\s+(?:\d{{4,5}}|\d{{2}}-\d{{3}}|\d{{3}}\s\d{{2}}|\d{{4}}\s[A-Z]{{2}})\s+{_TOWN}"
+)
+
+
+def town(lines: list[str], towns: Iterable[str]) -> str:
+    """The town the top of the CV names: one of `towns`, or one that stands beside its postcode. "" when neither does."""
+    top = "\n".join(lines[:TOP])
+    at = {t: m.start() for t in towns if (m := re.search(rf"(?<!\w){re.escape(t)}(?!\w)", top))}
+    beside = BESIDE_CODE.search(top)
+    return min(at, key=lambda t: (at[t], -len(t)), default=next(filter(None, beside.groups())) if beside else "")
+
+
 # ---------- Evidence.md ----------
 
 

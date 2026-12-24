@@ -602,7 +602,7 @@ The lock covers these:
 | The last look at the bin | `bin.json` in your state folder |
 | What is known of each card | `cards.json` in your state folder |
 | The job boards your runs found, and published salary figures | `companies.json`, `market_pay.json` in your data folder |
-| Claude's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
+| The AI's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
 | The status note | `Status.md` beside the tracker |
 | A new role's notes, with the check that it is not already tracked | The role's folder in `Roles/` |
 | Each later change to a role's `Index`, `Application` or `Company` note | The same folder |
@@ -700,7 +700,7 @@ Two things tell you when no alert can:
 
 ## 📊 Calibration
 
-`./rolecrawl calibrate` prints a report that compares Claude's ratings with what you did. It writes nothing to the vault:
+`./rolecrawl calibrate` prints a report that compares the AI's ratings with what you did. It writes nothing to the vault:
 
 - **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`dealbreaker`). A role in To draft, Drafting or Draft failed counts as one you went ahead with, as you asked for its draft.
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` to High.

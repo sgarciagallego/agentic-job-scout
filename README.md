@@ -98,22 +98,17 @@ How to set rolecrawl up with your own details and draft your first application. 
    ./rolecrawl init
    ```
 
-   It asks plain questions, and Enter takes the answer in brackets. When it understood something other than what you typed, it says what. An answer it cannot read is asked again. If you stop halfway, it offers your answers the next time:
+   It asks six questions, and Enter takes the answer in brackets. They are your CV, your country, how you want to work, the kinds of job, the job titles, and where your matches go. A seventh asks which AI to use, unless Claude Code is the only one ready. Then one page shows your answers, and you can change any line by its number. If you stop halfway, it goes on from there the next time.
 
-   - who you are, where you live and how you'd work (remote, hybrid, on-site)
-   - the job titles you want, what you're best at and the skills you lack
-   - roles to leave out, and what your CV must never claim
-   - where your notes, evidence and master CV go, when to run, and how many calls to Claude a day at most
+   It writes your settings to `config.toml` in your settings folder: `~/.config/rolecrawl/` on Linux and macOS, `%APPDATA%\rolecrawl\` on Windows. It checks your tools and creates your folders. Then it offers to look for jobs at once and rate ten adverts, and last to run every day and watch the board.
 
-   Then it checks your tools and writes your settings to `config.toml` in your settings folder: `~/.config/rolecrawl/` on Linux and macOS, `%APPDATA%\rolecrawl\` on Windows. It creates your folders, with an `Evidence.md` and a `Master CV.html` to fill in. Last, it offers to run every day and watch the board.
+3. **Read `Evidence.md`** (by default `~/Career/Evidence.md`). Every advert is rated against it, and every draft is written from it. Setup starts it from your CV, word for word, and leaves out what looks like your email address, phone number and street. Add what your CV leaves out, and list what you have never used at work under "Known gaps".
 
-3. **Start `Evidence.md` from your CV** (by default `~/Career/Evidence.md`). Every advert is rated against it, and every draft is written from it:
+   If you gave no CV, do it now, with a Word, OpenDocument, PDF, HTML or text file. It is read on your computer, with no AI. You can fill in the template in that file instead. A run stops while the template's placeholders are still in it.
 
    ```sh
    ./rolecrawl init --from ~/Documents/"My CV.docx"
    ```
-
-   It copies your CV word for word, and leaves out what looks like your email address, phone number and street. It reads Word, OpenDocument, PDF, HTML and text files on your computer, with no AI. Read the result, add what your CV leaves out, and list what you have never used at work under "Known gaps". Without a CV to hand, fill in the template in that file instead. A run stops while the template's placeholders are still in it.
 
 4. **Fill in `Master CV.html`**: everything you'd ever put on a CV. Each tailored CV is chosen from it. The template's comment explains its shape. `./rolecrawl preview` shows how it will look, and [your theme, colour and fonts](docs/your-cv.md) are yours to choose.
 

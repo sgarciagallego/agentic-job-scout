@@ -147,6 +147,17 @@ class ReviewsPaidFor(unittest.TestCase):
             review.review_one(listing(), older, "evidence")
         self.assertEqual(sent.call_args.kwargs["model"], "claude-sonnet-5-5")
 
+    def test_your_job_titles_stand_in_for_strengths_you_have_not_given(self) -> None:
+        for given, rated_by in ((["SQL"], "SQL"), ([], "data engineer; analyst")):
+            cfg = CFG | {"strengths": given, "job_titles": ["data engineer", "analyst"]}
+            with (
+                self.subTest(given),
+                mock.patch.object(files, "prompt", return_value="rules") as prompt,
+                mock.patch.object(llm, "verdict", side_effect=llm.ClaudeError("stop")),
+            ):
+                review.review_one(listing(), cfg, "evidence")
+            self.assertEqual(prompt.call_args.kwargs["strengths"], rated_by)
+
     def test_a_call_under_way_when_claude_is_lost_is_waited_for_and_kept(self) -> None:
         lost = threading.Event()
 

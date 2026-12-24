@@ -660,8 +660,6 @@ class EditableFiles(unittest.TestCase):
         from rolecrawl import init
 
         good = files.read_toml(TEST_CONFIG) | {"_about": "a note", "documents_dir": ""}
-        good |= {k: "" for k, *_ in init.OWN_WORDS if k.endswith(("pitch", "work"))}
-        good |= {k: [] for k, *_ in init.OWN_WORDS if k.startswith("personal_")}
         with tempfile.TemporaryDirectory() as tmp:
             old, new = Path(tmp) / "config.json", Path(tmp) / "home" / "config.toml"
             old.write_text(json.dumps(good | {"master_cv": ""}), encoding="utf-8")
@@ -672,7 +670,7 @@ class EditableFiles(unittest.TestCase):
                 mock.patch("builtins.print"),
             ):
                 os.environ.pop("ROLECRAWL_CONFIG", None)
-                _, existed = init.settings_file(True)
+                _, existed, _ = init.settings_file(True)
             self.assertTrue(existed)
             self.assertFalse(old.exists())
             self.assertEqual(len(list(Path(tmp).glob("config.json.*.bak"))), 1)

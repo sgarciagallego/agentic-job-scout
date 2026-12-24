@@ -159,6 +159,8 @@ class Provider:
     room: str = ""  # how to give its model room for a whole question, said when it has too little
     web: bool = False  # it can search the web, and be kept off every site that rolecrawl never reads
     longest: int = 0  # the most bytes of a question that reach it whole. 0 when no limit is known
+    a_day: str = ""  # what a full day costs when it is paid by use, to follow "about" (docs/choosing-an-ai.md)
+    checked: bool = False  # it has rated rolecrawl's own test adverts, and well
 
 
 CLAUDE_MODELS = ("claude", "sonnet", "opus", "haiku", "fable")  # by their full names, and by Claude's short ones
@@ -185,6 +187,7 @@ PROVIDERS = {
             pick="sonnet",
             models_start=CLAUDE_MODELS,
             web=True,
+            checked=True,
         ),
         Provider(
             name="anthropic",
@@ -200,6 +203,8 @@ PROVIDERS = {
             pick="sonnet",
             models_start=CLAUDE_MODELS,
             web=True,
+            a_day="$5",
+            checked=True,
         ),
         Provider(
             name="openai",
@@ -218,6 +223,7 @@ PROVIDERS = {
             pick="gpt-6.2-sol",
             models_start=("gpt-", "chatgpt-", "o1", "o3", "o4"),
             web=True,
+            a_day="$5",
         ),
         Provider(
             name="gemini",
@@ -236,6 +242,7 @@ PROVIDERS = {
             "people may read it.",
             pick="gemini-helium",
             models_start=("gemini-",),
+            a_day="$2",
         ),
         Provider(
             name="codex",
@@ -271,6 +278,7 @@ PROVIDERS = {
             look="Look at your team, and at what your key may do, at https://console.x.ai",
             pick="grok-4.7",
             models_start=("grok-",),
+            a_day="$2",
         ),
         Provider(
             name="deepseek",
@@ -288,6 +296,7 @@ PROVIDERS = {
             look="Look at your account at https://platform.deepseek.com",
             pick="deepseek-flash",
             models_start=("deepseek-",),
+            a_day="$0.30",
         ),
         Provider(
             name="mistral",
@@ -313,6 +322,7 @@ PROVIDERS = {
                 "zai-glm-",
                 "deepseek-v4-",
             ),
+            a_day="$0.70",
         ),
         Provider(
             name="openrouter",
@@ -329,6 +339,7 @@ PROVIDERS = {
             look="Look at your key, and at the rules set for your account, at https://openrouter.ai/settings/privacy",
             pick="anthropic/claude-sonnet-5.6",  # it has every maker's models, so no name shows one left behind
             web=True,
+            a_day="$5",
         ),
         # Servers of your own. Each can hold any model, so there is none to pick and none to take for another AI's.
         Provider(
@@ -437,6 +448,17 @@ def no_web(settings: Mapping[str, Any]) -> str:
 
 
 NO_WEB = "{} does no research on the web here. Name an AI that does in research_provider."
+
+
+def signed_out(provider: Provider) -> bool:
+    """Whether an AI's program says that nobody is signed in to it. Asked of the program alone, so it is no call.
+
+    Only a clear no counts. An adapter whose AI cannot say has no `signed_out`, and a key is judged by its first call.
+    """
+    asked: Callable[[Provider], bool] | None = getattr(
+        import_module(f".{provider.adapter}", __package__), "signed_out", None
+    )
+    return bool(asked and asked(provider))
 
 
 def ask(provider: Provider, question: Ask) -> Answer:

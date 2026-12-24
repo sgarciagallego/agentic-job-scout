@@ -374,7 +374,7 @@ If you did not apply, move the card back, clear `applied`, and then delete `.app
 
 A letter that is well tailored and nothing more could have been written for any applicant with a similar CV. To give the drafts what only you could have written:
 
-1. Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself (`./rolecrawl init` asks for them). The research uses them to find what you share with a company.
+1. Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself. Setup does not ask for them. The research uses them to find what you share with a company.
 2. Point `writing_guides` at a voice profile and samples of your own writing. They are given to Claude with every draft.
 3. Give `Evidence.md` a line on what each project changed, even in words ("the monthly report now takes an hour, not two days"). A letter can only give a result your evidence has. Without one, it falls back on describing how the work was done.
    Say what limits it in the same line: not in use yet, shared, your own estimate. The drafts [keep to those limits](application-rules.md#the-limits-your-evidence-gives).

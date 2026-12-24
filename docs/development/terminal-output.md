@@ -54,7 +54,7 @@ These follow the [Command Line Interface Guidelines](https://clig.dev/#output):
 
 Stop a command with `sys.exit("message")`. `cli.py` shows the message as a red ✗ line on stderr, last on screen where it's read, and exits with code 1. Write the message for a person: what's wrong, then how to fix it, such as "The salary must be a whole number, such as 60000."
 
-A mistake on the command line is answered by `ui.Parser` (every `ui.parser()`) and `cli.py`: the usage, then the error last. When a command or option is close to one that exists, the error ends "Did you mean …?". When nothing is close, an unknown command gets the full list. A command that needs an argument and gets none shows its description and examples too, and where `--help` is.
+A mistake on the command line is answered by `ui.Parser` (every `ui.parser()`) and `cli.py`: the usage, then the error last. When a command or option is close to one that exists, the error ends "Did you mean …?". A word that other tools use, such as `update` or `logs`, gets an answer instead: what to do here, with this computer's paths. `GUESSES` in `cli.py` holds the answers. Such a word is never a second name for a command, as two names for one thing confuse ([clig.dev](https://clig.dev/#subcommands)). It leaves the table once it becomes a command. When there is no answer and nothing is close, an unknown command gets the full list. A command that needs an argument and gets none shows its description and examples too, and where `--help` is.
 
 A crash is a fault in rolecrawl. Its traceback goes to a file, which the message names. The message also links to the bug form, with the version and the command filled in. `ROLECRAWL_DEBUG` shows the traceback on screen too.
 
@@ -82,7 +82,7 @@ Name the program with `files.program()`, never by typing `./rolecrawl` into a me
 
 Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../reference.md#commands) says.
 
-`-h`, `--help`, `help <command>`, `-V` and `--version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then where the docs are and how to report a problem. `./rolecrawl` alone lists `init` and `run` first, then the rest, with the same two links.
+`-h`, `--help`, `help <command>`, `-V`, `--version` and `version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then where the docs are and how to report a problem. `./rolecrawl` alone lists `init` and `run` first, then the rest, with the same two links.
 
 <a id="options-every-command-takes"></a>
 

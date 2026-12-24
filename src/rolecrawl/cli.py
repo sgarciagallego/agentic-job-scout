@@ -11,7 +11,9 @@ import errno
 import importlib
 import io
 import os
+import string
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import NoReturn
 
@@ -53,6 +55,71 @@ DEPRECATED: dict[str, tuple[str, str]] = {}
 # with that as its suggestion.
 REMOVED: dict[str, str] = {
     "claims": f"check {names.CLAIMS_OPTION}",  # removed in 5.0.0 (decision 0009)
+}
+
+# What people type for a command by guess, and the answer each gets in place of the list of commands. A second name
+# for a command would only confuse (clig.dev, Subcommands), so none of these is one. A word that becomes a command
+# leaves this table. In an answer, {me} is what to type to run rolecrawl, and places() gives it and the other names.
+GUESSES: dict[tuple[str, ...], str] = {
+    ("update", "upgrade"): "To update, {update} and then run {me} init. {docs}operations.md#upgrade has the rest.",
+    ("config", "settings", "edit"): "Your settings are in {settings}. After a change, {me} init checks them.",
+    ("status",): "{status} says how the last run went. {me} schedule --show says when the next one is.",
+    ("why",): "The rule that dropped an advert is in {listings}, in the day's _discards.jsonl. The AI's reason for "
+    "one it turned down is in {reviews}, in the day's _reviewed.json.",
+    ("log", "logs"): "The logs are in {logs}: pipeline.log for the runs, watch.log for the board.",
+    ("start", "restart"): "{me} schedule sets up the scheduled runs, and the watcher that acts on the board.",
+    (
+        "stop",
+        "pause",
+    ): "{me} schedule --off turns off the scheduled runs and the watcher. {me} schedule sets them up again.",
+    ("doctor", "setup", "install", "test"): "{me} init checks your setup, and keeps the settings you have.",
+    ("open", "board", "list", "ls", "show", "roles", "queue"): "Your roles are in {tracker}, which opens in Obsidian. "
+    "{me} export --output {csv} writes them as a spreadsheet.",
+    (
+        "search",
+        "find",
+        "fetch",
+        "sync",
+        "review",
+    ): "{me} run looks for new adverts, reviews them and adds the good ones.",
+    ("retry", "resume"): "{me} run reviews every advert that no earlier run has. "
+    'To draft a role again, run {me} draft "<Company>".',
+    ("apply", "cv", "letter"): '{me} draft "<Company>" writes the CV and cover letter. You send them yourself.',
+    ("undo", "archive", "bin", "remove", "delete", "rm"): "Move the role's card on the board: back to "
+    f"{names.SHORTLISTED} to undo a draft, or to {names.NOT_APPLYING} to archive the role. "
+    '{me} restore "<Company>" brings an archived one back. {docs}applications.md#moving-a-card-back has the rest.',
+    ("cost", "usage", "spend"): "Only the api backend charges by use. This month's cost on it is in {status}. On any "
+    "backend, each day's calls to the AI are in {state}, in usage.json. {docs}how-it-works.md#spend has the rest.",
+    ("model",): "The AI model for each job is set by review_model, research_model and draft_model in {settings}. "
+    "The last two, left empty, follow the first. {docs}configuration.md#how-claude-reviews lists the values.",
+    ("ai", "login"): "Which AI rolecrawl uses, and how it signs in, is set by claude_backend in {settings}. "
+    "{docs}operations.md#switch-claude-backend has the steps.",
+    (
+        "uninstall",
+    ): "{me} schedule --off turns off the runs and the watcher. {docs}operations.md#uninstall has the other "
+    "steps, and says what stays on your computer.",
+}
+
+# In the container, Docker does these instead.
+GUESSES_IN_IMAGE: dict[tuple[str, ...], str] = {
+    (
+        "update",
+        "upgrade",
+    ): "The server gets the new image, not the container: {docs}deployment.md#updating has the steps.",
+    ("start", "restart"): "On the server, docker compose up -d starts the runs, and watches the board.",
+    ("stop", "pause"): "On the server, docker compose stop stops everything. To stop only the runs: "
+    "{docs}deployment.md#pause-the-daily-runs",
+    ("uninstall",): "On the server, docker compose down removes the container. Your settings, data and vault stay in "
+    "the server's folders: {docs}deployment.md#folders",
+}
+
+# How to get the newest version, by files.installed_with.
+UPDATES = {
+    "git": "run git pull in {root}",
+    "download": f"download and unpack the newest release from {ui.ISSUES.removesuffix('/issues')}/releases",
+    "pipx": "run pipx upgrade rolecrawl",
+    "uv": "run uv tool upgrade rolecrawl",
+    "pip": "run {python} -m pip install --upgrade rolecrawl",
 }
 
 
@@ -123,7 +190,7 @@ def main(argv: list[str] | None = None) -> None:
         with ui.result():  # help that was asked for is the result: stdout, as GNU and argparse do
             ui.out(usage())
         return
-    if args[0] in ("-V", "--version"):  # name and version on stdout, as the GNU coding standards ask
+    if args[0] in ("-V", "--version", "version"):  # name and version on stdout, as the GNU coding standards ask
         ui.out(f"rolecrawl {version()}")
         return
     name, rest = args[0], args[1:]
@@ -213,8 +280,59 @@ def take_global_options(args: list[str]) -> list[str]:
     return args
 
 
+def places() -> dict[str, Callable[[], str]]:
+    """What the names in an answer stand for on this computer, each worked out only when an answer holds it."""
+    from . import common, export, files, schedule, settings, tracker
+
+    def update() -> str:
+        # The whole path in quotes, as ~ is no home folder there. PowerShell runs a path in quotes only after an &.
+        python = f'{"& " if sys.platform == "win32" else ""}"{sys.executable}"'
+        return UPDATES[files.installed_with()].format(root=ui.short(files.ROOT), python=python)
+
+    def cfg() -> common.Config:
+        path = common.config_path()  # not config(), which also warns about settings that disagree
+        return settings.load(files.read_toml(path), str(path))
+
+    return {
+        "me": program,
+        "docs": lambda: ui.page(""),
+        "update": update,
+        "settings": lambda: ui.short(common.config_path()),
+        "tracker": lambda: ui.short(tracker.base_path(cfg())),
+        "status": lambda: ui.short(cfg()["tracker_dir"] / "Status.md"),
+        "logs": lambda: ui.short(common.LOGS),
+        "listings": lambda: ui.short(common.LISTINGS),
+        "reviews": lambda: ui.short(common.REVIEWS),
+        "state": lambda: ui.short(common.STATE),
+        # In the container, a folder of the server: a file written anywhere else goes with the container.
+        "csv": lambda: "/documents/roles.csv" if schedule.in_image() else export.EXAMPLE,
+    }
+
+
+def answer(word: str) -> str:
+    """What to say to a command typed by guess, with the paths and the steps of this computer, or nothing."""
+    if word.startswith(("http://", "https://")):
+        return f'To add an advert, run {program()} add "<link>", with its link between the quotes.'
+    from . import common, schedule
+
+    tables = (GUESSES_IN_IMAGE, GUESSES) if schedule.in_image() else (GUESSES,)
+    said = next((said for table in tables for words, said in table.items() if word in words), "")
+    held = [field for _, field, _, _ in string.Formatter().parse(said) if field]
+    path = common.config_path()
+    if not path.is_file() and {"settings", "tracker", "status"}.intersection(held):
+        return f"rolecrawl is not set up here yet. {program()} init does that."
+    this = places()
+    try:
+        return said.format(**{field: this[field]() for field in held})
+    except (OSError, SystemExit):  # a mistake in the settings, so nothing in them can be read
+        return f"{ui.short(path)} needs fixing first. {program()} init says what is wrong."
+
+
 def no_command(name: str) -> NoReturn:
-    """Stop with code 2 for an unknown command: a suggestion when one is close, else the list, the error last."""
+    """Stop with code 2 for an unknown command: an answer or a suggestion when there is one, else the list."""
+    if said := answer(name):
+        ui.error(f"There's no command {name!r}. {said}")
+        sys.exit(2)
     hint = f" Did you mean {REMOVED[name]}?" if name in REMOVED else ui.suggest(name, [*COMMANDS, *GLOBAL_OPTIONS])
     if hint:  # one line to fix a typo, or to say what replaced a removed command, not the whole list
         ui.error(f"There's no command {name!r}.{hint} {program()} --help lists them all.")

@@ -8,6 +8,7 @@ import errno
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from datetime import datetime
 from pathlib import Path
@@ -936,6 +937,45 @@ class TheDayYouApplied(Board):
                 self.wait(6)
                 self.assertEqual(self.back_to_applied(index), date_then)
 
+    def test_nor_does_one_whose_mark_alone_says_that_it_was_there(self) -> None:
+        def lost(_: Path) -> None:
+            common.saved(cards.CARDS).unlink()
+
+        def from_before_this_version(index: Path) -> None:
+            table = common.load_state(cards.CARDS, {})
+            for what in ("applied", "sent", "undated"):
+                del table[index.parent.name][what]
+            common.save_state(cards.CARDS, table)
+
+        def lost_and_moved_by_rolecrawl(index: Path) -> None:
+            lost(index)
+            self.assertTrue(draft.set_status(index, "Shortlisted", only_from="Ready to apply"))
+
+        for known in (lost, from_before_this_version, lost_and_moved_by_rolecrawl):
+            for sent, date_then in ((True, ""), (False, "2026-12-13")):
+                with self.subTest(known.__name__, sent=sent):
+                    self.at(10)
+                    index = self.ready("Applied" if sent else "Shortlisted", f"Acme, {known.__name__} {sent}")
+                    self.drag(index, "Ready to apply")
+                    self.wait(6)
+                    known(index)
+                    self.watcher = self.start()
+                    self.wait(6)
+                    self.assertEqual(self.back_to_applied(index), date_then)
+
+    def test_nor_does_one_from_before_this_version_that_came_back_while_the_watcher_was_off(self) -> None:
+        index = self.ready("Applied")
+        self.drag(index, "Ready to apply")
+        self.wait(6)
+        table = common.load_state(cards.CARDS, {})
+        del table[index.parent.name]["undated"]
+        common.save_state(cards.CARDS, table)
+        self.at(13)
+        self.drag(index, "Applied")
+        self.watcher = self.start()
+        self.wait(MINUTE * 2)
+        self.assertEqual(self.applied(index), "")
+
     def test_nor_does_one_whose_date_you_cleared_before_you_moved_it_back(self) -> None:
         for cleared_in, date_then in (("Applied", ""), ("Ready to apply", "2026-12-13")):
             with self.subTest(cleared_in):
@@ -1067,7 +1107,15 @@ class TheDayYouApplied(Board):
         with self.cannot_be_saved():
             cards.told(ROLE, "Applied", note)
             cards.settled(ROLE)
-        self.assertTrue(cards.may_be_old(ROLE, note))
+        self.assertTrue(cards.was_there_undated(ROLE, note, lambda: False))
+
+    def test_a_card_that_rolecrawl_moves_out_of_applied_needs_no_mark_to_be_known_as_left_undated(self) -> None:
+        note = "---\nstatus: Drafting\napplied:\n---\n"
+        for was in ("Applied", "Ready to apply"):
+            with self.subTest(was):
+                cards.told(was, "Drafting", note, was=was)
+                self.assertEqual(cards.was_there_undated(was, note, lambda: False), was == "Applied")
+                self.assertTrue(cards.was_there_undated(was, note, lambda: True))
 
     def test_a_day_is_not_written_from_a_file_that_is_out_of_date(self) -> None:
         index = self.ready()
@@ -1289,6 +1337,8 @@ class TheDayYouApplied(Board):
 
     def test_with_the_watcher_off_it_is_the_day_the_note_was_last_saved(self) -> None:
         index = self.ready()
+        self.drag(index, "Ready to apply", self.a_date("interview: with Ana"))  # no date, so its changes are seen
+        self.wait(6)
         self.at(14)
         self.drag(index, "Applied")  # or a sync tool brings it on the 20th, and keeps this time
         self.at(20)
@@ -1296,14 +1346,41 @@ class TheDayYouApplied(Board):
         self.wait(MINUTE + 10)
         self.assertEqual(self.applied(index), "2026-12-14")
 
-    def test_a_date_that_a_plugin_writes_at_each_save_does_not_count_as_a_change(self) -> None:
+    def a_date(self, said: str) -> Callable[[str], str]:
+        """You, or a plugin, write a date in a property that is not rolecrawl's."""
+        return lambda text: re.sub(r"(\n(modified|interview):.*)?\napplied:", f"\n{said}\napplied:", text)
+
+    def test_with_the_watcher_off_a_note_with_a_date_of_your_own_gets_none(self) -> None:
+        # Nobody can tell when that was written: a plugin may do so with the move, and you days after it
+        for was, then in (
+            ("", "interview: 2026-12-30"),
+            ("", "interview: 14:30"),
+            ("interview: 2026-12-29", "interview: 2026-12-30"),
+            ("modified: 2026-12-10T12:00", "modified: 2026-12-16T12:00"),
+        ):
+            with self.subTest(was=was, then=then):
+                self.at(10)
+                self.watcher = self.start()
+                index = self.ready(name=f"Acme, {len(was)} {len(then)}")
+                if was:
+                    self.drag(index, "Ready to apply", self.a_date(was))
+                    self.wait(6)
+                self.at(14)
+                self.drag(index, "Applied")
+                self.at(16)
+                self.drag(index, "Applied", self.a_date(then))
+                self.at(17)
+                self.watcher = self.start()
+                self.wait(MINUTE * 3)
+                self.assertEqual(self.applied(index), "")
+
+    def test_a_date_that_a_plugin_writes_at_each_save_stops_none_while_the_watcher_runs(self) -> None:
         index = self.ready()
-        self.drag(index, "Ready to apply", lambda t: t.replace("\napplied:", "\nmodified: 2026-12-10T12:00\napplied:"))
+        self.drag(index, "Ready to apply", self.a_date("modified: 2026-12-10T12:00"))
         self.wait(6)
         self.at(14)
-        self.drag(index, "Applied", lambda t: t.replace("2026-12-10T12:00", "2026-12-14T12:00"))
-        self.at(20)
-        self.watcher = self.start()
+        self.look()
+        self.drag(index, "Applied", self.a_date("modified: 2026-12-14T12:00"))
         self.wait(MINUTE + 10)
         self.assertEqual(self.applied(index), "2026-12-14")
 
@@ -1504,6 +1581,45 @@ class TheDayYouApplied(Board):
         ends.set()
         self.wait(MINUTE + 10)
         self.assertEqual(self.applied(index), "2026-12-10")
+
+    def test_a_disk_that_takes_neither_the_note_nor_what_is_kept_loses_no_date(self) -> None:
+        index = self.ready()
+        self.drag(index, "Applied")
+        self.wait(MINUTE - 4)
+        with self.cannot_be_saved(), self.refused(index, errno.ENOSPC, True), self.assertLogs("watch", "WARNING"):
+            self.wait(MINUTE * 3)
+        self.assertEqual(self.applied(index), "")
+        self.at(11)
+        self.wait(MINUTE + 10)
+        self.assertEqual(self.applied(index), "2026-12-10")
+
+    def test_a_stop_just_after_the_date_is_written_writes_it_no_second_time_and_the_next_move_is_yours(self) -> None:
+        for moved, cleared in ((True, False), (False, False), (False, True)):
+            with self.subTest(moved=moved, cleared=cleared):
+                self.at(10)
+                self.watcher = self.start()
+                index = self.ready(name=f"Acme, {moved} {cleared}")
+                self.drag(index, "Applied")
+                with (
+                    mock.patch.object(cards, "told", side_effect=KeyboardInterrupt),
+                    self.assertRaises(KeyboardInterrupt),
+                ):
+                    self.wait(MINUTE * 2)
+                self.assertEqual(self.applied(index), "2026-12-10")
+                written = index.stat().st_mtime_ns
+                self.now += 5
+                self.watcher = self.start()
+                self.wait(MINUTE * 2)
+                self.assertEqual(index.stat().st_mtime_ns, written)
+                if moved:
+                    self.claude.reset_mock()
+                    self.drag(index, "To add")
+                    self.wait(MINUTE + 10)
+                    self.claude.assert_called_once()
+                if cleared:
+                    self.drag(index, "Applied", lambda t: t.replace("applied: 2026-12-10", "applied:"))
+                    self.wait(MINUTE * 2)
+                    self.assertEqual(self.applied(index), "")
 
     def test_a_card_moved_the_moment_its_date_is_there_is_still_your_move(self) -> None:
         index = self.ready()

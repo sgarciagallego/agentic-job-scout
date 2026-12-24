@@ -136,16 +136,16 @@ def with_day_applied(before: Card | None, after: Card, text: str, seen: float, n
 
     `before`, `seen` and `now` are as in moved_back(). It is the day the note was saved with the move, which a sync
     tool keeps. Nobody knows the day for a card that was in Applied or a later column before, nor for an old copy that
-    arrives late. Nor for one that moved while the watcher was not looking and has other changes too: the last of them
-    set the note's time, days after the move perhaps.
+    arrives late. Nor for one that moved while the watcher was not looking, when the note has other changes too, or may
+    have: the last of them set its time, days after the move perhaps.
     """
     after = _followed(before, after, text)
     if before is None or after.status != names.APPLIED:
         return after
     if before.status in SENT:
         return replace(after, applied=before.applied)
-    known_time = before.rest == after.rest or _was_looking(after, seen, now)
-    if after.undated or after.saved <= before.saved or not known_time:
+    only_moved = before.rest == after.rest and not _has_a_moment_of_yours(text)
+    if after.undated or after.saved <= before.saved or not (only_moved or _was_looking(after, seen, now)):
         return after
     return replace(after, applied=date.fromtimestamp(after.saved).isoformat())
 
@@ -156,7 +156,7 @@ def _followed(before: Card | None, after: Card, text: str) -> Card:
     A card that was there for less than a minute had slipped. With no known time, or one still to come, which a clock
     that was ahead gave it, it counts as there for long.
     """
-    if before is None:  # may_be_old() has said what is known of it
+    if before is None:  # was_there_undated() has said what is known of it
         return after
     was_sent, is_sent = before.status in SENT, after.status in SENT
     sent = 0.0 if not is_sent else before.sent if was_sent else after.saved
@@ -176,13 +176,22 @@ def rest_of(text: str) -> str:
     """
     from .publish import PROPERTIES  # here: publish imports this module
 
-    values = []
-    for key in sorted({*PROPERTIES, *yaml_text.keys(text)} - {"status"}):
-        said = yaml_text.read(text, key)
-        value = " ".join(yaml_text.as_written(text, key)) if said is None else said
-        if key in PROPERTIES or not is_moment(value):
-            values.append(f"{key} {value}")
+    keys = sorted({*PROPERTIES, *yaml_text.keys(text)} - {"status"})
+    values = [f"{key} {_value(text, key)}" for key in keys if key in PROPERTIES or not is_moment(_value(text, key))]
     return _hash(_words(" ".join([*values, text.partition("\n---")[2]])))
+
+
+def _has_a_moment_of_yours(text: str) -> bool:
+    """Whether a property that is not rolecrawl's holds a date or a time. Its changes are not in rest_of()."""
+    from .publish import PROPERTIES  # here: publish imports this module
+
+    return any(is_moment(_value(text, key)) for key in {*yaml_text.keys(text)} - {*PROPERTIES})
+
+
+def _value(text: str, key: str) -> str:
+    """What a property says, or the lines it is written in when that is not one value."""
+    said = yaml_text.read(text, key)
+    return " ".join(yaml_text.as_written(text, key)) if said is None else said
 
 
 def _names(full: str) -> set[str]:
@@ -257,7 +266,7 @@ def added(role: str) -> None:
     """A new role is about to get this name: what is kept of an older one, which is in Archive, is not about it."""
     _held.pop(role, None)
     _lost.pop(role, None)
-    if not _change(role, lambda _: {}):
+    if not _change(role, lambda _: {"undated": False}):  # said, so nobody asks the bin, which counts the older one's
         _lost[role] = False
 
 
@@ -276,7 +285,8 @@ def told(role: str, status: str, text: str, was: str = "") -> None:
         undated = (old or unseen) and _has_no_date(text)
         card = Card(status, time.time(), rest_of(text), link=link_in(text), undated=undated)
         card = _followed(before, card, text)
-        return entry | {k: v for k, v in asdict(card).items() if k not in ("back", "applied")}
+        not_said = {"undated"} if _nobody_said(kept) and not card.undated else set()
+        return entry | {k: v for k, v in asdict(card).items() if k not in {"back", "applied", *not_said}}
 
     _know(role, change)
 
@@ -286,12 +296,19 @@ def link_in(text: str) -> str:
     return yaml_text.read(text, names.ADVERT.key) or ""
 
 
-def may_be_old(role: str, text: str) -> bool:
-    """Whether a card of which nothing is known may have left Applied or a later column before, with no date in its note.
+def was_there_undated(role: str, text: str, sent: Callable[[], bool]) -> bool:
+    """Whether a card may have left Applied or a later column before, with no date in its note.
 
-    What the file says of it, when that is out of date or damaged, is still enough for this.
+    What the file says of it, when that is out of date or damaged, is still enough for this. When it says nothing, as
+    for a role from before this was kept, `sent` is asked: binned.was_sent, which goes by the mark beside the documents.
     """
-    return _past(role, _entry(role)) and _has_no_date(text)
+    entry = _entry(role)
+    return _has_no_date(text) and (_past(role, entry) or (_nobody_said(entry) and sent()))
+
+
+def unasked(role: str) -> bool:
+    """Whether nobody has said yet if this card left Applied or a later column with no date."""
+    return _nobody_said(_entry(role))
 
 
 def restored(role: str, text: str) -> None:
@@ -482,6 +499,10 @@ def _know(role: str, change: Callable[[dict[str, Any]], dict[str, Any]]) -> None
         _lost.pop(role, None)
     else:
         _lost[role] = _lost.get(role, False) or _was_there(change(_entry(role)))
+
+
+def _nobody_said(entry: Mapping[str, Any]) -> bool:
+    return "undated" not in entry
 
 
 def _was_there(entry: Mapping[str, Any]) -> bool:

@@ -24,7 +24,9 @@ The watcher reads a status and never a move. Since 0042 it keeps the last status
 - a role restored from `Archive/`, when nothing is known of its card
 - an old copy of the note that a sync tool brings late
 
-The second of these is kept in `cards.json` with the rest of 0042's record. So it outlasts a redraft, `Archive/`, a restore and a new name for the role's folder. A stay of less than a minute is a slip, and does not count. A new role starts with none of it, also when an archived one has the same name.
+The second of these is kept in `cards.json` with the rest of 0042's record. So it outlasts a redraft, `Archive/`, a restore and a new name for the role's folder. A stay of less than a minute is a slip, and does not count. A new role starts with none of it, also when an archived one has the same name. If that cannot be saved, the new role may get no date.
+
+For a role that `cards.json` says nothing of, `.applied` decides. That is the mark beside the documents that [0041](0041-a-bin-that-empties-after-30-days.md) brought. It is there after a slip too, so then the date stays empty.
 
 When `cards.json` cannot be saved, what it says of a card is out of date, and no date is written from it. The watcher then only remembers whether the card may have left Applied with no date. If so, it is never dated, also once the file can be saved again.
 
@@ -37,7 +39,7 @@ When `cards.json` cannot be saved, what it says of a card is out of date, and no
 | The watcher notices | It needs no trust in a file's time | It is wrong whenever the watcher was off past midnight |
 | **The note was last saved** | It is the day of the move when nothing else in the note has changed. Syncthing and LiveSync keep the time, as 0042 found | A tool that sets a new time gives the day the note arrived |
 
-When something else has changed, the last save may be days after the move. rolecrawl makes such saves itself, when an advert changes. So the date stays empty then, unless the watcher saw the move happen, by the same test as in 0042. A note's time ahead of the clock counts as today. A day kept while the computer's own clock was far ahead is dropped. The day is that of the watcher's own time zone, as every date rolecrawl writes is.
+When something else has changed, the last save may be days after the move. rolecrawl makes such saves itself, when an advert changes. So the date stays empty then, unless the watcher saw the move happen, by the same test as in 0042. A date or a time in a property of the person's own counts as such a change. 0042 leaves it out of what it compares, as a plugin may write one at each save, so nobody can tell when it was written. A note's time ahead of the clock counts as today. A day kept while the computer's own clock was far ahead is dropped. The day is that of the watcher's own time zone, as every date rolecrawl writes is.
 
 **It is written bare, as `applied: 2026-12-23`.** Obsidian says "Date properties are stored in the following format", and shows that form ([Properties](https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Editing%20and%20formatting/Properties.md)). `found` and `closes` are written the same way. So the board's sort, the CSV export and every check read it as they read those.
 
@@ -54,7 +56,9 @@ We rejected:
 - Moving the card is the only step left, and more roles have a date that protects what was sent.
 - The note gets one more write, a minute after the move. It is one more revision for a sync tool.
 - `cards.json` holds the day until the note has it, so a watcher that stops within the minute still writes the right one.
-- A card that left Applied undated where no watcher saw it is not known as one. That is so before this version, on a device that was offline, and when `cards.json` is lost. It is also so when the watcher stops before that file can be saved again. Moved to Applied again, it gets the day of that move.
+- A card that left Applied undated where no watcher saw it is not known as one, as on a device that was offline. Nor is one that left before 0041 brought its mark, or whose mark is gone when `cards.json` says nothing of it. The same goes when the watcher stops before that file can be saved again. Moved to Applied again, such a card gets the day of that move.
+- With the watcher off, a date that the person takes out of a property of their own after the move does not show. The date in `applied` is then the day of that last save.
+- The date goes into the note before `cards.json` says so, as a full disk may take neither. A stop between the two writes nothing twice.
 - A card moved to Applied some days after the application gets the day of the move. The person can change it.
 - Roles that were in Applied before this version keep their empty dates until someone types them.
 - It is not a breaking change: nobody has to do anything.

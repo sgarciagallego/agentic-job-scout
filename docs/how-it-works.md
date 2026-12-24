@@ -456,7 +456,7 @@ Two things can still pass for your move. The bin has the work for 30 days then.
 - **A device that was offline took the card to Applied and back.** When it syncs within two minutes of the last move, the watcher sees that move alone. So the documents go to the bin, though an employer may have them. Fill in `applied`, or let the device sync while the card is in Applied, and they stay.
 - **A device saved an old copy again,** with the same words and a new time.
 
-The day that the watcher writes in `applied` rests on the same record ([After you apply](applications.md#after-you-apply)). Writing a date takes nothing away. So other changes in the note count against it only when the watcher did not see the move happen. They can have been made days after it.
+The day that the watcher writes in `applied` rests on the same record ([After you apply](applications.md#after-you-apply)). Writing a date takes nothing away. So other changes in the note count against it only when the watcher did not see the move happen. They can have been made days after it. A date or a time in a property of your own counts against it then too, as nobody can tell when it was written.
 
 Research done again is paid for once, and nothing is lost on the way:
 

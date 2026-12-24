@@ -438,13 +438,17 @@ class Watcher:
             return None
         kept = cards.known(name)
         before = kept and cards.clock_put_right(kept, now)
+        unasked = cards.unasked(name)
         if before and (before.status, before.saved) == (status, st.st_mtime):
             card = before
         else:
             saved = max(before.saved if before else 0.0, min(st.st_mtime, now))
             back = before.back if before else None
-            undated = before is None and cards.may_be_old(name, text)
-            card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text), undated=undated)
+            card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text))
+        # One that is in Applied or later, as far as is known, has not left yet: whether it does so undated shows then
+        if (before.status if before else status) not in binned.SENT:
+            undated = cards.was_there_undated(name, text, lambda: binned.was_sent(self.cfg, name, text))
+            card = replace(card, undated=undated)
         if before is None or before.status != status:
             going = work_on(draft.work_name(index.parent)) == "going"  # ./rolecrawl draft is at it
             back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)
@@ -452,7 +456,7 @@ class Watcher:
             back = card.back and cards.still_watched(card.back, seen, now)
         card = cards.with_day_applied(before, replace(card, back=back), text, seen, now)
         moved_on = before is None or replace(before, saved=card.saved) != card or before.saved < card.saved < now
-        if moved_on or before is not kept:
+        if moved_on or before is not kept or unasked:
             cards.keep(name, card)
         waits = back is not None or status in (TO_ADD, ADDING)
         if not waits or before is None or before.status != status:
@@ -614,8 +618,8 @@ class Watcher:
             if frontmatter(text, "status") != names.APPLIED or not yaml_text.is_empty(text, "applied"):
                 return
             text = set_field(text, "applied", day)
+            write_note(index, text)  # first: on a full disk neither is written, and then the day is still known
             cards.told(name, names.APPLIED, text)  # so a move you make next is not taken for a change of this text
-            write_note(index, text)
         log.info("%s was moved to %s on %s, so its note has that date now", name, names.APPLIED, day)
 
     # ---------- what is kept about a card ----------

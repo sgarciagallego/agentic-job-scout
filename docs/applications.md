@@ -176,9 +176,10 @@ The watcher leaves `applied` empty when it cannot know the day. You can type the
 - the card was already in Applied when the watcher first read it
 - the card went straight to Interviewing, Offer or Rejected, or came to Applied from one of those
 - the card was in one of these four columns before, for a minute or more, and left with no date
-- you restored the role, and the watcher knows nothing of its card from before
+- the watcher knows nothing of the card from before, and [`.applied`](#what-is-deleted-and-what-never-is) says that you may have applied, as it does for a role you restored
 - you moved the card on to another column before the minute was over
 - other changes in the note came with the move, and the watcher was off or a sync tool brought them minutes later
+- the watcher was off, or a sync tool brought the move late, and a property of your own holds a date or a time
 - a sync tool brought a copy of the note older than the one the watcher last read
 - rolecrawl could not save where the card was, as on a full disk, or when the computer's clock was hours ahead
 - you wrote a comment beside it, as in `applied: # ask Sam`

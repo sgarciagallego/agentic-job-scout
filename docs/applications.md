@@ -246,10 +246,11 @@ For research, move the card to To add once more.
 
 ## 🚮 The bin
 
-What rolecrawl takes away waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes. Three things put something there:
+What rolecrawl takes away waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes. Four things put something there:
 
 - **You have a role drafted again.** Its earlier draft goes to the bin once Claude has written both the new CV and the new letter. If the draft stops before that, the earlier one is still in its place, and the Log says so.
 - **You [move a card back](#moving-a-card-back).** Its CV and cover letter go, or its research once the new research is there.
+- **You [add an advert from the board](operations.md#add-an-advert-from-the-board).** The card you made goes a minute after its role is there ([which cards stay](how-it-works.md#a-card-once-its-role-is-there)).
 - **You say yes when `./rolecrawl init` offers it.** It does after an update from a version without the bin, for the drafts that version had set aside.
 
 The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's folder when you have not set that. It has a folder for each role, and one in that for each time something was taken away:
@@ -257,6 +258,9 @@ The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's
 ```text
 .bin/
   Acme, Frontend Engineer - UK/
+    2026-12-23-181000 Card you added/
+      About this.txt
+      Acme.md
     2026-12-23-193500 CV and cover letter/
       About this.txt
       Alex Example - Acme.html
@@ -277,7 +281,7 @@ A `Research` folder holds copies of the notes that new research took text from, 
 
 1. In the bin, open the folder that the Log names.
 2. If the role's folder has newer files with the same names, move those somewhere else.
-3. Move the files you want to the role's folder. Notes go in the one in `Roles/`. A CV and a letter go in the one in `documents_dir`, when you have set that.
+3. Move the files you want to the role's folder. Notes go in the one in `Roles/`. A CV and a letter go in the one in `documents_dir`, when you have set that. A card you added goes in `Roles/` itself, beside the role folders, and stays there.
 
 ### Keeping something longer, or deleting it sooner
 
@@ -321,7 +325,7 @@ The date in `applied` is part of the note, so it goes wherever the note goes, al
 
 If you did not apply, move the card back, clear `applied`, and then delete `.applied`.
 
-**Your own files never go to the bin.** Only a page with [the name a draft gives it](reference.md#in-your-vault) goes, with its PDF. It goes even when you edited it, so [keep a copy](#keeping-something-longer-or-deleting-it-sooner) if you need it. Any other page or PDF stays where it is, such as a short version of your CV that you saved beside the draft. If the new draft needs its name, it moves to `Earlier documents`, and the Log says so. A draft from before you changed `company` has another name too, so it stays beside the new one.
+**Your own files never go to the bin.** Of a role's documents, only a page with [the name a draft gives it](reference.md#in-your-vault) goes, with its PDF. It goes even when you edited it, so [keep a copy](#keeping-something-longer-or-deleting-it-sooner) if you need it. Any other page or PDF stays where it is, such as a short version of your CV that you saved beside the draft. If the new draft needs its name, it moves to `Earlier documents`, and the Log says so. A draft from before you changed `company` has another name too, so it stays beside the new one.
 
 <a id="sound-like-you"></a>
 

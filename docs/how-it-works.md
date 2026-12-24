@@ -249,6 +249,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
    - The link is the surest match. A job board often gives only a short ID for the company, while the note has the name Claude read in the advert. So the two names can differ for one role.
    - A role can still appear twice when its advert is at two links and the names differ too. One case is a job board and an advert that never give the employer's name, when another site does.
    - When you pasted text without giving the employer's name, the advert is known by its link's host. So a different employer's advert from that site, with the same title, is refused as already tracked. rolecrawl says so. Give the employer's name, with `--company` or as the card's title, and add it again.
+   - One link can hold several adverts, as a careers page does. So when you pasted text, it is compared with the `Ad` note of the role that has your link. When the words differ, rolecrawl says so and adds nothing. It cannot tell whether yours is another advert, or the same one with other words round it. For another advert, give its own link.
 3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When a job is listed once for each place, each entry is judged alone, as in a run. The role breaks a rule only when every entry does. The reason then comes from the first entry whose place passes, or from the first of all when none does. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, as it reads the text.
 4. **Claude's review, the pay and light research,** as for any role. The pay is looked for even when a run would leave the role out. The company's other adverts help only when rolecrawl read its whole job board in step 1. If the research fails, or Claude goes out of reach during it, the role is added without it.
 5. **Publish.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
@@ -269,16 +270,37 @@ The plus on the To add column makes a card you add: a note in `Roles/`, beside t
 2. **It checks.** A card with no advert link goes to Add failed. The link is the role's way to its advert, and how a duplicate is found. While old-layout role notes or an unfilled `Evidence.md` would stop a run, the card stays in To add.
 3. **It adds.** The card moves to Adding, and the advert is read, reviewed, priced and researched. One card is added at a time, in a thread of its own, so drafting and the daily run never wait for it.
 4. **It records the result.** The card moves to Added, with a link to the role in `added`, or to Add failed, with the reason in `why_failed`.
+5. **It clears the card away.** Added is no column, so the card leaves the board at once. A minute later its note goes to [the bin](applications.md#the-bin) ([A card once its role is there](#a-card-once-its-role-is-there)).
 
 Each move is one write, through the same rule as every other status change: only if the card is still where the work expected. So a card you move meanwhile stays where you put it. The reason written into a card is always in fixed words, never words from the advert or from Claude. The body reaches Claude only as advert text, marked as data.
-
-The card is never deleted or moved, so what you typed stays where you typed it. Added is no column, so the card leaves the board. Delete it whenever you like.
 
 When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. The third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If Claude's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
 
 A card's note may be impossible to write when the work ends, such as on a full disk. The watcher then keeps the result in `watch.json`, in your state folder, and writes it at a later look. If `watch.json` cannot be saved either, the result stays in memory, and each look tries again. So the finished work is not paid for again, but for the cases below.
 
 A write that fails leaves the card as it was ([A write that is cut off](#a-write-that-is-cut-off)).
+
+#### A card once its role is there
+
+The role has the advert, so the card has done its work. A minute after it reaches Added, its note goes to the bin, under the role's name. The Log in the role's `Application` note says where. So `Roles/` has one entry for the role, and not two ([decision 0048](development/decisions/0048-a-spent-card-goes-to-the-bin.md)). The same happens when the tracker had the role already.
+
+Only a card that is certain to be done with goes. The watcher writes each one down in `watch.json` before the card says Added. These stay in `Roles/`:
+
+- a card in Add failed, as you have to correct it
+- a card that you renamed, or moved to another column
+- a card that you typed in after the watcher took it for adding, if only a date
+- a card with a property of your own that has a value, such as `referral: Sam`, or with a comment among its properties
+- a card whose text is not in the role's `Ad` note, to the last letter. The tracker may know the role from another site's advert, by its company and title. Or cleaning the text took something out as a tag, such as an address in `<…>`. It also leaves out what follows the first 200,000 characters
+- a card whose role is no longer in `Roles/` or `Archive/` under the name it was given
+- a card with no entry in `watch.json`. An earlier version left it at Added, or that file was lost or could not be saved
+
+When a card cannot be moved yet, it stays at Added, and the watcher tries again every minute. It does so after a restart too. The disk may be full, another program may hold the note, or `documents_dir`, where the bin is, may be away. The role's Log says which. A drive that is away can leave an empty folder in its place. So an empty `documents_dir` counts as away while a card on the board is at Ready to apply, Draft failed, or Applied and later. With no such card, the note goes into that folder, and the drive hides it once it is back. The advert is in the role's `Ad` note all the same.
+
+**A card that comes back is not paid for again.** A sync tool can bring back a note that has moved, under its own name or as a copy in conflict. So `watch.json` keeps the link of every card that was added, with its role:
+
+- **A card at To add with such a link** goes to Added at once, also when you made a second one yourself. Nothing is fetched, and Claude is not asked. When the text in it differs from the role's advert, it goes to Add failed, and says what to do.
+- **When the role is gone,** the card goes to Add failed and says so. Move it to To add once more if you want the role again.
+- **A card that comes back at Added** stays there. So does one that comes back to To add within a day, once it is at Added again, when its text is the same. A sync tool and rolecrawl never pass a card back and forth.
 
 #### When a card can be paid for twice
 
@@ -288,6 +310,7 @@ The watcher can still repeat Claude's work on a card by itself when:
 - it stops after the review, before `watch.json` could be saved
 - the shared files stay busy, or a check stops the add. Each try can repeat the review and research, up to three tries in a row
 - the card's entry in `watch.json` is damaged. The entry is dropped, and the card goes back to To add
+- `watch.json` was lost, you deleted the role, and a sync tool then brings its card back to To add
 - it stops during a draft, or `./rolecrawl draft` is killed. The card goes back to To draft once, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
 - Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 

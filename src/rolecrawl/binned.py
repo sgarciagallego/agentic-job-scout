@@ -98,10 +98,18 @@ def where(cfg: Config, path: Path) -> str:
 # ---------- putting something in ----------
 
 
-def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path], copies: bool = False) -> Item:
+def put(
+    cfg: Config,
+    home: Path,
+    what: str,
+    why: str,
+    old: Sequence[Path],
+    copies: bool = False,
+    back: Path | None = None,
+) -> Item:
     """Move files of a role to the bin together, and say there what they are and why they went.
 
-    `home` is the folder of the role they belong in, and are put back to. `what` names them in a few words, such as
+    `home` is the folder of the role they belong to, and are put back to, unless `back` is another. `what` names them in a few words, such as
     "CV and cover letter", and `why` is a sentence. All of them move or none does. With `copies` they stay where they
     are and copies go: for a note that loses some of its text, and keeps what you wrote in it. Raises BinError when
     they cannot be moved, and files.PathTooLong before anything is.
@@ -117,8 +125,10 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path], copie
         "",
         f"{until.replace(' there ', ' here ')}{reason}.",
         "",
-        "To put them back, move them to the role's folder. It was this one, and may have moved since:",
-        where(cfg, home),
+        "To put them back, move them to this folder:"
+        if back
+        else "To put them back, move them to the role's folder. It was this one, and may have moved since:",
+        where(cfg, back or home),
         "Newer files there can have the same names. Move those away first.",
         "",
         "To keep them, move them out of the bin, or rename this folder.",
@@ -137,16 +147,20 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path], copie
     return Item(item, until)
 
 
-def put_since(cfg: Config, role: str, what: str, when: float, copied: Sequence[Path] = ()) -> Item | None:
+def put_since(
+    cfg: Config, role: str, what: str, when: float, copied: Sequence[Path] = (), file: str = ""
+) -> Item | None:
     """What put() moved there for a role since `when`, the last of it: for work that was stopped before it said so.
 
     A stop, or a drive that drops out, can leave a folder with its text and not its files. So one counts only with every
-    file it lists, and with a copy of each of the notes `copied` that is the same to the byte.
+    file it lists, and with a copy of each of the notes `copied` that is the same to the byte. With `file`, only one that
+    has a file of that name counts, as a role can have several cards there.
     """
     since = datetime.fromtimestamp(when).replace(microsecond=0)  # a folder's name has whole seconds
     for item in reversed(_folders(folder(cfg) / role)):
         then = _binned_at(item.name)
-        if then and then >= since and item.name.partition(" ")[2].startswith(what) and _whole(item, copied):
+        named = item.name.partition(" ")[2].startswith(what) and (not file or _real_file(item / file))
+        if then and then >= since and named and _whole(item, copied):
             return Item(item, _until(cfg, then, clock_is_behind=_listed(item) is None)[0])
     return None
 

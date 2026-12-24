@@ -21,11 +21,12 @@ from __future__ import annotations
 import logging
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import (
+    cards,
     changes,
     collect,
     direct,
@@ -88,6 +89,18 @@ SAME_TITLE = (
     "The tracker has a role with this company and title already. If this one is another employer's, give that "
     f"employer's name ({names.COMPANY_OPTION}, or the card's title) and add it again."
 )
+# Text you gave for a link that the tracker has, with other words than its role's advert. One careers page can list
+# several adverts. The same one can also read differently, as a page has other words round it than a job board gives.
+SAME_LINK = (
+    "The tracker has a role with this link already, and the text you gave differs from its advert. If it is another "
+    "advert, give that advert's own link and add it again. If it is the same one, the role is there already, and you "
+    "can delete the card if you used one."
+)
+# A card with the link of one that was added before, whose role is gone since
+ADDED_BEFORE = (
+    "An advert with this link was added before, and its role is no longer in the tracker. If a sync tool brought this "
+    f"card back, delete it. To add the advert again, move the card back to {names.TO_ADD}."
+)
 
 
 @dataclass
@@ -95,8 +108,8 @@ class Result:
     """How adding one advert ended.
 
     `outcome` is ADDED, TRACKED, WOULD_ADD or FAILED. `index` is the role's Index note when it was added
-    or was already tracked. `problem` says why it failed, or SAME_TITLE for a tracked role that
-    may be another employer's, in fixed words that quote nothing. `read` is how
+    or was already tracked. `problem` says why it failed, in fixed words that quote nothing. For a tracked role it is
+    SAME_LINK, as what you gave differs from its advert, or SAME_TITLE, as it may be another employer's. `read` is how
     reading the advert ended, so a caller can ask for its text. `would_drop` names the rules and thresholds
     a run would have left it out by.
     """
@@ -159,12 +172,56 @@ def add_advert(
 def tracked(cfg: Config, index: Path | None, found: collect.Advert, given: str, company: str) -> Result:
     """The result for a role the tracker has already, with where its Index note is and whether it is archived."""
     # A role with this very link comes first: one that only shares its title may be another employer's
-    links = ((r.index, (r.get(names.ADVERT.key), liveness.employer_page(r.text))) for r in publish.tracked_roles(cfg))
-    by_link = next((at for at, known in links if given in known), None)
+    j = found.job or {}
+    by_link = with_link(cfg, {given, j["url"]})
     index = by_link or index
     archived = index is not None and roles.archive_dir(cfg) in index.parents
-    unsure = not by_link and found.route == Route.PASTED and not found.board and not company.strip()
-    return Result(TRACKED, index, SAME_TITLE if unsure else "", found.outcome, archived=archived)
+    problem = ""
+    if found.route == Route.PASTED:
+        if by_link:
+            problem = "" if has_advert(by_link, j) else SAME_LINK
+        elif not found.board and not company.strip():
+            problem = SAME_TITLE
+    return Result(TRACKED, index, problem, found.outcome, archived=archived)
+
+
+def with_link(cfg: Config, links: Collection[str]) -> Path | None:
+    """The Index note of the role with one of these links, as its advert's or as the employer's own page, or None."""
+    known = ((r.index, (r.get(names.ADVERT.key), liveness.employer_page(r.text))) for r in publish.tracked_roles(cfg))
+    return next((index for index, its in known if any(link in links for link in its)), None)
+
+
+def has_advert(index: Path, j: Job) -> bool:
+    """Whether the Ad note of a role holds the advert of this listing, by its words. `index` is the role's Index note.
+
+    Both are compared as a note holds them, so what cleaning a text takes out of it makes no difference.
+    """
+    ad = index.with_name(f"{roles.AD}.md")
+    text = files.note_text(ad) if ad.is_file() else ""
+    return cards.same_words(roles.ad_text(text), roles.ad_text(roles.ad_note(j)))
+
+
+def has_pasted(index: Path, link: str, text: str) -> bool:
+    """Whether the Ad note of a role holds the text you pasted into a card with this link. No text is always there."""
+    if not text.strip():
+        return True
+    j = collect.advert(link, text).job  # nothing is fetched, as the text is given
+    return j is not None and has_advert(index, j)
+
+
+def added_before(cfg: Config, link: str, role: str, text: str = "") -> Result:
+    """The result for a card with a link that was added before, as `role`: that role, with nothing read or asked.
+
+    A sync tool can bring back a card that is done with, and it must not be paid for again. When the role is gone,
+    only you can say whether you want it again. With `text` that differs from the role's advert, the result says so.
+    """
+    archive = roles.archive_dir(cfg)
+    by_name = (home / role / f"{roles.INDEX}.md" for home in (Path(cfg["roles_dir"]), archive))
+    index = with_link(cfg, {link}) or next((index for index in by_name if index.is_file()), None)
+    if index is None:
+        return Result(FAILED, problem=ADDED_BEFORE)
+    problem = "" if has_pasted(index, link, text) else SAME_LINK
+    return Result(TRACKED, index, problem, archived=archive in index.parents)
 
 
 def already_tracked(cfg: Config, j: Job, given: str, dry_run: bool) -> Path | None:

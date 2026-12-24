@@ -93,6 +93,17 @@ class PuttingInTheBin(BinCase):
         self.assertIn(f"Job search/Roles/{ROLE}\n", about)
         self.assertIn("- Alex Example - Acme.html\n- Alex Example - Acme.pdf\n", about)
 
+    def test_a_file_that_was_not_in_the_role_s_folder_is_put_back_to_the_one_it_was_in(self) -> None:
+        card = self.root / "Roles" / "Acme.md"
+        files.write_text(card, "a card")
+        item = binned.put(self.cfg, self.docs, WHAT, WHY, [card], back=card.parent)
+        self.assertEqual(item.folder, self.bin / ROLE / ITEM)
+        about = (item.folder / binned.ABOUT).read_text(encoding="utf-8")
+        self.assertIn("\nTo put them back, move them to this folder:\nJob search/Roles\n", about)
+        self.assertNotIn("the role's folder", about)
+        self.look_twice()
+        self.assertFalse(item.folder.exists())  # it goes after its days there, as any other
+
     def test_what_is_said_for_the_log_gives_the_day_it_goes(self) -> None:
         item = binned.put(self.cfg, self.docs, WHAT, WHY, [self.document()])
         self.assertEqual(item.until, "They go for good after 22 January 2027")

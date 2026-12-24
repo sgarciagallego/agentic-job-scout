@@ -14,7 +14,8 @@ you add, and acts on these:
   advert's link in `advert`. Once it has been unchanged for 30 seconds, it moves to Adding
   and add.add_advert fetches, reviews, prices and researches the advert, one at a time. The card then
   moves to Added, with a link to the new role, or to Add failed with the reason in
-  `why_failed`. It stays where it is, and leaves the board (decision 0008).
+  `why_failed`. At Added it leaves the board, and a minute later its note goes to the bin
+  (spent.py, decision 0048).
 - To draft: the card moves to Drafting, the CV and cover letter are drafted and checked
   (draft.py), and it moves to Ready to apply, or to Draft failed with the reason in the role's
   Application note. Several cards are drafted at once, up to `draft_workers`.
@@ -52,12 +53,29 @@ import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import add, binned, cards, draft, files, llm, names, notify, rename, restructure, roles, run, ui, undo, yaml_text
+from . import (
+    add,
+    binned,
+    cards,
+    draft,
+    files,
+    llm,
+    names,
+    notify,
+    rename,
+    restructure,
+    roles,
+    run,
+    spent,
+    ui,
+    undo,
+    yaml_text,
+)
 from .collect import Outcome
 from .common import (
     HUNG_AFTER,
@@ -202,8 +220,12 @@ class Watcher:
         # note could not be given, or INTERRUPTED once its review is paid for. So no card is paid for twice. Kept in
         # watch.json too, and changed from the adding thread as well, under a lock of its own.
         self.owed: dict[str, dict[str, Any]] = saved("owed", is_due)
-        self.owed_unsaved = False  # watch.json could not take it, so each look tries again
-        self.saving = threading.RLock()
+        # Cards whose note goes to the bin once it has been at Added for a minute, by their files' names. Then the role
+        # that each link you added became, so that a card a sync tool brings back is not paid for again (spent.py).
+        # Both are changed and kept as self.owed is.
+        self.spent, self.added = spent.from_saved(saved("spent", spent.is_sound)), saved("added", is_text)
+        # The lock, and whether watch.json could not take one of these three, so that each look tries again
+        self.saving, self.owed_unsaved = threading.RLock(), False
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
         self.recover_owed = False  # the first look that can does recover(): not while init has work, or with no Roles/
         self.for_init = ""  # what init must do first, while the watcher waits for it (rename.py)
@@ -218,7 +240,8 @@ class Watcher:
         self.unmarked_saved = set(self.unmarked)
         # Cards that are moved back (cards.py). When each card's note was last read, or, for one this watcher has not
         # read yet, when an earlier watcher last read them all. Then, by self.clock, when each card's minute is over, and
-        # when to try again to move its documents, or to write its new research, after a held file or a full disk.
+        # when to try again to move its documents, or to write its new research, after a held file or a full disk. The
+        # note of a card you added is tried again by undo_again too, under its file's name.
         self.seen: dict[str, float] = {}
         self.seen_before = last_look()
         self.undo_at: dict[str, float] = {}
@@ -959,6 +982,9 @@ class Watcher:
                     log.exception("cannot act on %s, a card you added", stub.name)
         for note in cloud:
             self.only_in_cloud(note)
+        for name in list(self.spent):
+            if self.clock() >= self.undo_again.get(name, 0.0):
+                self.spent_card(name, seen)
         self.stub_seen = seen
 
     def stub_card(self, stub: Path, seen: dict[Path, tuple[tuple[int, int, str], float]]) -> None:
@@ -978,6 +1004,61 @@ class Watcher:
             self.left_in_adding(stub, text)
         elif status == TO_ADD and still >= STUB_SETTLE:
             self.start_adding(stub, text)
+
+    def spent_card(self, name: str, seen: Mapping[Path, tuple[tuple[int, int, str], float]]) -> None:
+        """Put the note of a card in the bin once it has been at Added for a minute, by the watcher's own clock.
+
+        `seen` has each card that this look read. What cannot be done yet is tried again every UNDO_AGAIN.
+        """
+        stub, due = self.cfg["roles_dir"] / name, self.spent[name]
+        if self.adding and self.adding[0] == stub:  # how its add ended is read first
+            return
+        try:
+            if stub in seen:
+                (_, _, text), since = seen[stub]
+                if frontmatter(text, "status") != ADDED:
+                    return
+                self.owe(name, None)  # it is written: a stop just after that left it owed
+                if self.clock() - since < spent.AFTER:
+                    return
+                spent.take(self.cfg, stub, due)
+            elif not stub.exists():
+                spent.gone(self.cfg, name, due)
+                if not any(self.is_owed(name, card, text) for card, ((_, _, text), _) in seen.items()):
+                    self.owe(name, None)
+            elif files.in_cloud(stub) or not self.left_adding(stub):
+                return
+        except (binned.BinError, OSError, ValueError, SystemExit) as e:
+            if name not in self.undo_again:  # said once
+                log.warning("the bin, or the Log of its role, cannot take the card %s yet; trying again: %s", name, e)
+                if stub.exists():  # not when it has moved, and only the Log could not be written
+                    spent.cannot_take(self.cfg, name, due, str(e))
+            self.undo_again[name] = self.clock() + UNDO_AGAIN
+            return
+        self.undo_again.pop(name, None)
+        with self.saving:
+            self.spent.pop(name, None)
+            self.save_owed()
+
+    def is_owed(self, name: str, card: Path, text: str) -> bool:
+        """Whether a card in Adding is the one that was called `name`, and is still to be given what is owed to it."""
+        return frontmatter(text, "status") == ADDING and self.debt_of(card, advert_of(text)) == name
+
+    def left_adding(self, stub: Path) -> bool:
+        """Whether you moved a card to a column that is not for adding. A note that is half written says nothing."""
+        return frontmatter(stub.read_text(encoding="utf-8"), "status") not in ("", *roles.STUB_STATUSES)
+
+    def spend(self, stub: Path, says: str, advert: str, index: Path) -> None:
+        """Write down that a card is spent, and which role its link became. Called before the card says Added.
+
+        It is owed that status in the same save, in place of INTERRUPTED: from here on a stop leaves nothing in doubt.
+        """
+        fields = {names.ADDED_LINK.key: roles.index_link(self.cfg, index)}
+        with self.saving:
+            self.owed[stub.name] = {"advert": advert, "status": ADDED, "fields": fields, "told": False}
+            self.added[advert] = roles.name_of(index)
+            self.spent[stub.name] = spent.Spent(roles.name_of(index), says, time.time())
+            self.save_owed()
 
     def left_in_adding(self, stub: Path, text: str) -> None:
         """Give a card left in Adding the status its work ended at, or put it back in To add when none is owed."""
@@ -1009,13 +1090,14 @@ class Watcher:
             self.save_owed()
 
     def save_owed(self) -> None:
-        """Save what is owed. It stays in memory when the disk refuses it, and the next look tries again."""
+        """Save what is still to be done for the cards you add. What the disk refuses stays in memory for the next look."""
         try:
-            self.save(owed=self.owed)
+            going = {name: asdict(due) for name, due in self.spent.items()}
+            self.save(owed=self.owed, spent=going, added=self.added)
             self.owed_unsaved = False
         except OSError:
             if not self.owed_unsaved:
-                log.exception("cannot save the status a card is still to be given; trying again at each look")
+                log.exception("cannot save what is still to be done for a card you added; trying again at each look")
             self.owed_unsaved = True
 
     def start_adding(self, stub: Path, text: str) -> None:
@@ -1037,15 +1119,21 @@ class Watcher:
         except SystemExit as e:
             self.wait_to_add(str(e.code))
             return
+        said = spent.said(text)
         clear = {k: "" for k in (names.WHY_FAILED.key, names.ADDED_LINK.key) if frontmatter(text, k)}
         if not draft.set_status(stub, ADDING, only_from=TO_ADD, fields=clear):
             return
         self.owe(stub.name, None)  # you asked for it again, so what the last try left is over
+        if cards.same_words(frontmatter(text, names.WHY_FAILED.key), add.ADDED_BEFORE):  # you want the role again
+            with self.saving:
+                self.added.pop(advert, None)
+                self.save_owed()
         card = Card(
             advert,
             roles.stub_body(text),
             roles.stub_company(stub),
             frontmatter(text, names.DRAFT_WHEN_ADDED.key) == "true",
+            self.added.get(advert, ""),
         )
         log.info("adding %s", stub.name)
         self.adding_advert = advert
@@ -1053,7 +1141,13 @@ class Watcher:
         self.adding = (
             stub,
             self.add_pool.submit(
-                add_card, self.cfg, stub, card, self.busy.get(stub, 0), lambda: self.owe(stub.name, paid)
+                add_card,
+                self.cfg,
+                stub,
+                card,
+                self.busy.get(stub, 0),
+                lambda: self.owe(stub.name, paid),
+                lambda index: self.spend(stub, said, advert, index),
             ),
         )
 
@@ -1296,12 +1390,16 @@ PAUSED, STOPPED, BUSY, MOVED = "paused", "stopped", "busy", "moved"
 
 @dataclass
 class Card:
-    """What a card you add gives: the advert's link, any pasted text, the company from its title, and draft_when_added."""
+    """What a card you add gives: the advert's link, any pasted text, the company from its title, and draft_when_added.
+
+    `added_as` is the role that a card with this link became before, or "".
+    """
 
     advert: str
     text: str
     company: str
     draft_when_added: bool
+    added_as: str = ""
 
 
 @dataclass
@@ -1316,18 +1414,27 @@ class AddEnded:
 
 
 def add_card(
-    cfg: Config, stub: Path, card: Card, busy_before: int = 0, reviewed: Callable[[], None] = lambda: None
+    cfg: Config,
+    stub: Path,
+    card: Card,
+    busy_before: int = 0,
+    reviewed: Callable[[], None] = lambda: None,
+    spend: Callable[[Path], None] = lambda _: None,
 ) -> AddEnded:
     """Add one card's advert with add.add_advert, then move the card: to Added, Add failed, or back to To add.
 
     Runs in the adding pool. The stub's new status and its properties go in one write, and only
     while it is still in Adding, so a card you moved meanwhile stays where you put it. `busy_before`
     is how many times in a row it met a busy lock or a stop: at BUSY_LIMIT it fails instead of going back.
-    `reviewed` is called once Claude's review is paid for.
+    `reviewed` is called once Claude's review is paid for, and `spend` with the role's Index note, before the card is
+    moved to Added.
     """
     forget_closed_sites()  # the watcher runs for weeks, and each add is a new try
     try:
-        r = add.add_advert(cfg, card.advert, card.text, card.company, card.draft_when_added, reviewed=reviewed)
+        if card.added_as:
+            r = add.added_before(cfg, card.advert, card.added_as, card.text)
+        else:
+            r = add.add_advert(cfg, card.advert, card.text, card.company, card.draft_when_added, reviewed=reviewed)
     except llm.UnavailableError as e:
         back = back_to_to_add(stub, PAUSED, str(e))
         back.for_the_day = isinstance(e, llm.CallLimitError)
@@ -1349,9 +1456,10 @@ def add_card(
         return end(stub, ADD_FAILED, UNEXPECTED)
     if r.outcome in (add.ADDED, add.TRACKED) and r.index is not None:
         link = roles.index_link(cfg, r.index)
-        if r.problem:  # it may be another employer's, so the card stays on the board and says what to do
+        if r.problem:  # it may be about another job, so the card stays on the board and says what to do
             why = f"{r.problem} The link in {names.ADDED_LINK.key} opens the role it has."
             return end(stub, ADD_FAILED, why, {names.ADDED_LINK.key: link})
+        spend(r.index)
         return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {names.ADDED_LINK.key: link})
     problem = r.problem or UNEXPECTED
     if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS) and not card.text:

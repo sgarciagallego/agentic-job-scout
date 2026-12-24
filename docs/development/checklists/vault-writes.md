@@ -70,6 +70,8 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **What never goes in the bin:** a document of a role the user applied for (`binned.was_sent`), "My notes", `motivation` and an archived role. Nor does a file with a name no draft gives (`binned.drafts_among`).
   Where one of these cannot be read, the answer is that it stays. The mark that says a role may have been applied for stands beside its documents or its notes (`binned.mark`), so it moves with them. Write it before a card leaves Applied, or a role leaves `Archive/`.
   Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md).
+- [ ] **A card the user added goes in the bin only when it is certain to be spent** (`spent.take`). It was written down before it said Added, says what it said when it was taken, and its role is there. The role has all that the user put in it (`spent._role_has_all`). The text is the advert in the `Ad` note to the letter, and no property of their own has a value. What cannot be moved yet is tried again. A card that comes back is never added, and paid for, again (`add.added_before`).
+  Source: project rule, [decision 0048](../decisions/0048-a-spent-card-goes-to-the-bin.md).
 - [ ] **A change that takes work away because a status changed asks `cards.moved_back` first.** When it is not certain that the user moved the card, nothing is taken. Text in a note goes only when `cards.is_ours` knows it as rolecrawl's own.
   Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
 - [ ] **A search through every note of the tracker folder leaves out what is in the bin** (`binned.NAME`). The bin has copies of notes, and nothing may take one for a live note.

@@ -1,6 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "bootstrap-sha": "c530ceb6494e879fa90a66985e4bf79723cc6fca",
+  "last-release-sha": "1227d95a54f7c8edf2aab6bfcd90c0945c0678d4",
   "include-component-in-tag": false,
   "changelog-sections": [
     { "type": "feat", "section": "Added" },

@@ -382,7 +382,7 @@ def pasted(source: str) -> str | None:
         ui.say_paste("the advert's text, with its title on the first line")
         return sys.stdin.read(MAX_BODY + 1)
     try:
-        with Path(source).expanduser().open(encoding="utf-8", errors="replace") as f:
+        with Path(source).expanduser().open(encoding="utf-8-sig", errors="replace") as f:
             return f.read(MAX_BODY + 1)
     except OSError:
         return None

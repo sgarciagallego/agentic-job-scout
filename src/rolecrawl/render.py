@@ -263,7 +263,7 @@ def master_html(cfg: Config) -> str:
     """Your master CV's HTML, or nothing when there is none to read."""
     path = cfg.get("master_cv_path")
     try:
-        return Path(path).read_text(encoding="utf-8", errors="replace") if path else ""
+        return files.read_text(Path(path), errors="replace") if path else ""
     except OSError:
         return ""
 
@@ -309,12 +309,12 @@ def asked_for(cfg: Config) -> set[str]:
     for guide in cfg.get("writing_guides") or []:
         path = Path(guide).expanduser()
         if path.is_file() and not (evidence.is_file() and path.samefile(evidence)):
-            own.append(path.read_text(encoding="utf-8", errors="replace"))
+            own.append(files.read_text(path, errors="replace"))
     for name in PROMPTS:
         mine, shipped = files.find(f"prompts/{name}.md"), files.SHIPPED / f"prompts/{name}.md"
         if mine != shipped:
             known = {*shipped.read_text(encoding="utf-8").split("\n"), *SHIPPED_EXAMPLES}
-            lines = mine.read_text(encoding="utf-8", errors="replace").split("\n")
+            lines = files.read_text(mine, errors="replace").split("\n")
             own += [line for line in lines if line not in known]
     text = "\n".join(own)
     return {name for name in secrets(cfg) if f"[{name}]" in text}

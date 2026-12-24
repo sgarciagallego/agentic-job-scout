@@ -123,6 +123,26 @@ Valencia = ["Spain", "United States"]
 Victoria = ["Australia", "Canada", "United States"]
 Wales = ["United Kingdom", "United States"]
 
+# Other names people type when ./rolecrawl init asks which country they live in: the country's name in its own languages,
+# as Debian's iso-codes translates the names of ISO 3166, and everyday ones. Only that question reads them.
+[also_called]
+"United Kingdom" = [
+  "Great Britain", "Britain", "GB", "England", "Scotland", "Wales", "Northern Ireland", "Cymru", "Y Deyrnas Unedig",
+]
+Ireland = ["Éire", "Eire"]
+Germany = ["Deutschland"]
+Spain = ["España", "Espana", "Espanya", "Espainia"]
+Netherlands = ["Nederland", "Holland"]
+Poland = ["Polska"]
+Sweden = ["Sverige"]
+Switzerland = ["Schweiz", "Suisse", "Svizzera"]
+"United States" = [
+  "America", "United States of America", "States", "U.S.A.", "Estados Unidos", "NYC", "New York City", "LA", "SF",
+]
+"New Zealand" = ["Aotearoa"]
+India = ["Bharat", "भारत"]
+Singapore = ["Singapura"]
+
 # The language each locale code names, as the review and research prompts ask for it. `locale` in
 # config.toml picks one. A code missing here is sent as its language with the code after it, such
 # as "English (en-ZA)", or as the code alone when its language is missing too.

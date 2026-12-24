@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import errno
 import importlib
+import io
 import json
 import os
 import re
@@ -18,7 +20,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, common, discover, files, notify, places, roles, ui
+from rolecrawl import add, calibrate, common, discover, draft, files, init, notify, places, render, roles, ui
 
 from .support import (
     CFG,
@@ -787,6 +789,51 @@ class ReadingToml(unittest.TestCase):
         self.assertIn("UTF-8", str(stop.exception.code))
 
 
+class ByteOrderMark(unittest.TestCase):
+    """Windows PowerShell 5 and older Notepads begin a UTF-8 file with a mark that nobody can see."""
+
+    def setUp(self) -> None:
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def marked(self, name: str, text: str) -> Path:
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(f"\ufeff{text}".encode())
+        return path
+
+    def test_a_file_you_edit_is_read_as_it_is_without_the_mark(self) -> None:
+        self.assertEqual(files.read_toml(self.marked("config.toml", "salary_floor = 1\n")), {"salary_floor": 1})
+        evidence = self.marked("Evidence.md", "# Evidence\n")
+        self.assertEqual(common.read_evidence(evidence), "# Evidence\n")
+        guide, cv = self.marked("voice.md", "Plain words."), self.marked("cv.html", "<html>")
+        self.assertIn(">\nPlain words.\n<", draft.guides({"writing_guides": [str(guide)]}))
+        self.assertEqual(render.master_html({"master_cv_path": str(cv)}), "<html>")
+        self.assertEqual(add.pasted(str(self.marked("advert.txt", "Data engineer\n"))), "Data engineer\n")
+
+    def test_your_own_copy_of_a_prompt_or_a_list_is_read(self) -> None:
+        shipped = (files.SHIPPED / "prompts/review.md").read_text(encoding="utf-8")
+        self.marked("prompts/review.md", shipped)
+        self.marked("data/models.toml", "a = 1\n")
+        self.marked("companies.json", "[]")
+        with (
+            mock.patch.object(files, "user_dir", return_value=self.folder),
+            mock.patch.object(common, "saved", return_value=self.folder / "companies.json"),
+        ):
+            self.assertEqual(files.prompt_file("review"), files.prompt_file("review", shipped=True))
+            self.assertEqual(files.reference("models"), {"a": 1})
+            self.assertEqual(common.load_state("companies.json", None), [])
+
+    def test_setup_changes_such_a_file_and_never_sets_a_setting_twice(self) -> None:
+        path = self.marked("config.toml", "salary_floor = 1\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            init.update(path, {}, {"salary_floor": 2})
+        self.assertEqual(path.read_text(encoding="utf-8"), "salary_floor = 2\n")
+        path = self.marked("config.toml", "#:schema old.json\nsalary_floor = 1\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            init.point_schema(path)
+        self.assertEqual(path.read_text(encoding="utf-8"), f"#:schema {init.SCHEMA}\nsalary_floor = 1\n")
+
+
 class HeldFiles(unittest.TestCase):
     """A rename another program's open file refuses for a moment is tried again (decision 0012)."""
 
@@ -1111,7 +1158,10 @@ def unnamed_encodings(source: str) -> list[tuple[int, str]]:
             continue  # **options: what it passes cannot be read here
         encoding = _keyword(node, "encoding")  # a test may name another on purpose, in a variable or a stream
         named = encoding is not None and (
-            not isinstance(encoding, ast.Constant) or _is(encoding, "utf-8") or kind in STREAMS
+            not isinstance(encoding, ast.Constant)
+            or _is(encoding, "utf-8")
+            or (_is(encoding, "utf-8-sig") and not _writes(node))  # UTF-8, without the mark an editor may put first
+            or kind in STREAMS
         )
         if not named or (kind == "subprocess" and not _is(_keyword(node, "errors"), "replace")):
             found.append((node.lineno, kind))
@@ -1285,10 +1335,14 @@ class Encoding(unittest.TestCase):
             "io.TextIOWrapper(raw)\n"
             "tempfile.NamedTemporaryFile('w')\n"
             "os.popen(cmd)\n"
+            "p.write_text(text, encoding='utf-8-sig')\n"  # rolecrawl writes no byte order mark
+            "p.open('w', encoding='utf-8-sig')\n"
         )
-        self.assertEqual([line for line, _ in unnamed_encodings(bad)], list(range(1, 16)))
+        self.assertEqual([line for line, _ in unnamed_encodings(bad)], list(range(1, 18)))
         good = (
             "p.read_text(encoding='utf-8')\n"
+            "p.read_text(encoding='utf-8-sig')\n"
+            "p.open(encoding='utf-8-sig')\n"
             "files.write_text(p, text)\n"
             "open(p, 'rb')\n"
             "p.open('ab')\n"

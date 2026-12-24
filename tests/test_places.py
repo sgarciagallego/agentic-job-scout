@@ -226,6 +226,12 @@ class RemotePlaces(unittest.TestCase):
                 listed = [n for n in owners if name in places.COUNTRIES[n]["places"] + places.STATES.get(n, [])]
                 self.assertTrue(listed)
 
+    def test_every_other_name_of_a_country_is_for_a_listed_one_and_for_no_other(self) -> None:
+        self.assertLessEqual(set(places.ALSO_CALLED), set(places.COUNTRIES))
+        named = [name.lower() for names in places.ALSO_CALLED.values() for name in names]
+        self.assertEqual(len(named), len(set(named)))
+        self.assertFalse(set(named) & {name.lower() for name in places.ELSEWHERE})
+
     def test_new_england_is_in_the_united_states(self) -> None:
         self.assertEqual(self.result("United States", "Remote - New England")[0][0]["where_doubt"], "")
         self.assertEqual(self.result("Canada", "Remote - New England")[0], [])

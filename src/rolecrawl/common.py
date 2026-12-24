@@ -1084,7 +1084,7 @@ def saved(name: str) -> Path:
 def load_state(name: str, default: Any) -> Any:
     """Read a saved file, or return `default` if it doesn't exist yet."""
     p = saved(name)
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
+    return json.loads(files.read_text(p)) if p.exists() else default  # companies.json can be edited by hand
 
 
 def save_state(name: str, value: Any, private: bool = False) -> None:

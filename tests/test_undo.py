@@ -42,7 +42,7 @@ from rolecrawl import (
     yaml_text,
 )
 
-from .support import CFG, own_state_folder
+from .support import CFG, one_day, own_state_folder
 
 ROLE = "Acme, Engineer - UK"
 CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
@@ -1444,17 +1444,22 @@ class ResearchedAgain(Board):
         self.wait(MINUTE + 10)
         self.assert_new_research_came(new)
 
-    def test_what_is_known_of_a_role_you_deleted_goes_the_next_day(self) -> None:
+    def test_what_is_known_of_a_role_you_deleted_goes_the_next_day_and_of_no_other(self) -> None:
         self.role("Shortlisted", "Another", documents=False)
+        passed_on = self.role("Shortlisted", "Passed on", documents=False)
         index = self.role("Shortlisted", documents=False)
-        self.wait(6)
-        shutil.rmtree(index.parent)
-        self.wait(6)
-        self.assertIsNotNone(cards.known(ROLE))
+        with one_day(watch):
+            self.wait(6)
+            (self.root / "Archive").mkdir()
+            passed_on.parent.rename(self.root / "Archive" / "Passed on")
+            shutil.rmtree(index.parent)
+            self.wait(6)
+            self.assertIsNotNone(cards.known(ROLE))
         self.watcher.pruned = None  # a day later
         self.look()
         self.assertIsNone(cards.known(ROLE))
-        self.assertIsNotNone(cards.known("Another"))
+        for name in ("Another", "Passed on"):
+            self.assertIsNotNone(cards.known(name))
 
     def test_what_is_known_of_its_research_goes_with_a_role_you_rename_as_a_new_day_begins(self) -> None:
         index = self.role("Shortlisted", documents=False)
@@ -1473,16 +1478,29 @@ class ResearchedAgain(Board):
         self.watcher.drafting[ROLE] = self.watcher.pool.submit(ended(ends))
         new = self.rename(index)
         self.now += 10
-        for last in (False, True):  # it ends just before the second of these looks
-            if last:
+        for what in ("it goes on", "it has ended", "you have moved the card"):
+            if what == "it has ended":
                 ends.set()
                 self.watcher.drafting[ROLE].result()
+            elif what == "you have moved the card":
+                self.drag(new, "Shortlisted")
             self.watcher.pruned = None
             self.assertTrue(self.watcher.look())
         self.assertEqual(self.watcher.drafting, {})
-        self.drag(new, "Shortlisted")
         self.moved_back(new, "To add")
         self.assert_new_research_came(new)
+
+    def test_a_role_whose_folder_is_away_during_its_draft_is_still_known(self) -> None:
+        self.role("Shortlisted", "Another", documents=False)
+        index = self.role("Drafting", documents=False)
+        self.wait(6)
+        ends = threading.Event()
+        self.addCleanup(ends.set)
+        self.watcher.drafting[ROLE] = self.watcher.pool.submit(ended(ends))
+        index.parent.rename(self.root / "being synced")
+        self.watcher.pruned = None
+        self.assertTrue(self.watcher.look())
+        self.assertIsNotNone(cards.known(ROLE))
 
     def test_an_answer_stays_while_the_folder_is_away_and_goes_with_its_new_name(self) -> None:
         self.role("Shortlisted", "Another", documents=False)  # or the whole vault would seem to be away

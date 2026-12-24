@@ -305,10 +305,10 @@ class Watcher:
         for name in set(self.held) - on_board:  # gone from Roles/ some other way: a new role of its name waits afresh
             self.let_go(name)
         self.stub_cards()
-        self.forget_gone()  # before what follows, as work on a role you renamed is taken to its new name once it has ended
         self.finished()
         self.finished_adding()
         self.finished_again()
+        self.forget_gone()
         if self.runs:
             self.daily_run()
         self.empty_bin()
@@ -582,12 +582,11 @@ class Watcher:
     def forget_gone(self) -> None:
         """Forget what is known of the cards of roles that are gone from Roles/ and Archive/, once a day.
 
-        It waits until each card on the board has been read: one that has not may be such a role under a new name.
+        It waits until each card on the board is known: one that is not may be such a role under a new name (renamed).
         """
         if self.pruned == (day := date.today()):
             return
-        on_board = {roles.name_of(index) for index in roles.index_notes(self.cfg)}
-        if not on_board <= self.seen.keys():
+        if any(cards.known(roles.name_of(index)) is None for index in roles.index_notes(self.cfg)):
             return
         self.pruned = day
         there = {roles.name_of(index) for index in roles.index_notes(self.cfg, archived=True)}

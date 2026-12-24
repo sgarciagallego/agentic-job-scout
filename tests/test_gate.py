@@ -728,10 +728,23 @@ class RestrictedElsewhere(unittest.TestCase):
             "Work from anywhere in the Continental U.S.",
             "This role is open to candidates based in the United States only.",
             "Remote if you are located in the USA and reside in one of these states.",
+            "Please apply only if you are based in the United States.",
+            "We can only hire you if you are resident in Canada.",
             "Remote (India)",
         ]:
             with self.subTest(text):
                 self.assertEqual(self.drops(text), {"restricted elsewhere": 1})
+
+    def test_a_notice_for_the_people_of_one_place_closes_the_job_to_nobody(self) -> None:
+        for text in [
+            "If you are based in New York, the salary range for this role is $120,000 to $150,000.",
+            "If you're located in California, see our privacy notice for applicants.",
+            "The pay depends on where you live: if you are based in the US, it is $150,000 to $180,000.",
+            "If you're based in France, we'll put together an equivalent package.",
+            "This role allows for a hybrid work schedule if you are based in Sydney.",
+        ]:
+            with self.subTest(text):
+                self.assertEqual(self.drops(text), {})
 
     def test_us_working_hours_are_a_doubt_and_never_drop(self) -> None:
         sign = "the advert asks for working hours on a US clock"

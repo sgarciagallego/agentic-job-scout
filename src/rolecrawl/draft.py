@@ -278,7 +278,7 @@ def brief(cfg: Config, folder: Path, index: str) -> tuple[str, str]:
         part
         for part in (
             f"<about_them>\n{research.about_you(cfg)}\n</about_them>",
-            f"<evidence>\n{Path(cfg['evidence_file']).read_text(encoding='utf-8')}\n</evidence>",
+            f"<evidence>\n{files.read_text(Path(cfg['evidence_file']))}\n</evidence>",
             f"<master_cv>\n{head}{body}\n</master_cv>",
             guides(cfg),
         )
@@ -431,7 +431,7 @@ class Work:
     @classmethod
     def of(cls, cfg: Config, cv: Path, index: str) -> Work:
         """The work for one role: its drafted CV, your evidence file, and what you wrote in its Index."""
-        evidence = Path(cfg["evidence_file"]).read_text(encoding="utf-8")
+        evidence = files.read_text(Path(cfg["evidence_file"]))
         return cls("\n".join(text_of(cv)), evidence, your_words(index))
 
     def blocks(self) -> str:

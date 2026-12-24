@@ -439,7 +439,7 @@ def unfilled_evidence(cfg: Config) -> list[str]:
             f"evidence_file in config.toml names {evidence}, and there's no file there. {files.program()} init creates one to fill in."
         )
     template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text(encoding="utf-8")))
-    return sorted(p for p in template if p in evidence.read_text(encoding="utf-8"))
+    return sorted(p for p in template if p in files.read_text(evidence))
 
 
 class AlreadyRunning(SystemExit):

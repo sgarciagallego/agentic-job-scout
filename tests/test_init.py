@@ -117,6 +117,35 @@ class WhereYouWork(unittest.TestCase):
     def test_rules_from_your_answers(self) -> None:
         from rolecrawl import init
 
+        asked: list[str] = []
+
+        def page(question: str, *_: Any, **__: Any) -> str:
+            asked.append(question)
+            return "" if "Bolt" in question else "shopify.com/careers"
+
+        with mock.patch("builtins.print"), mock.patch("rolecrawl.ui.ask", side_effect=page):
+            watch = init._watchlist(
+                "Acme https://acme.com/careers, https://www.example.org/jobs, Shopify, Bolt https://www.linkedin.com/company/bolt"
+            )
+        self.assertEqual(
+            asked, ["What's the careers page of Shopify?", "What's the careers page of Bolt?"]
+        )  # one not given, and one never read
+        self.assertEqual(
+            watch,
+            [
+                {"name": "Acme", "careers_url": "https://acme.com/careers"},
+                {"name": "Example", "careers_url": "https://www.example.org/jobs"},
+                {"name": "Shopify", "careers_url": "https://shopify.com/careers"},
+            ],
+        )
+        with mock.patch("builtins.print"):
+            self.assertEqual(
+                init._watchlist("Acme https://acme.com/careers and Bolt: https://bolt.com/jobs"),
+                [
+                    {"name": "Acme", "careers_url": "https://acme.com/careers"},
+                    {"name": "Bolt", "careers_url": "https://bolt.com/jobs"},
+                ],
+            )
         rule = init._claims(["Vue.js"])[0]
         self.assertTrue(settings.rule_regex(rule).search("I built it in Vue.js"))
         self.assertFalse(settings.rule_regex(rule).search("I built it in Vuex"))
@@ -265,7 +294,7 @@ class AskedAgain(unittest.TestCase):
             "Where should your Evidence.md go?": ["~/cv.pdf", str(self.root / "Evidence.md")],
             "Where's your master CV, as an HTML file?": [str(self.root / "cv.docx"), ""],
             "Which days should it run?": ["sometimes", "Mon, Thu"],
-            "At what times?": ["7am", "07:30"],
+            "At what times?": ["7", "7:30 am"],
             "How should it reach Claude?": ["chatgpt", "claude code"],
             "How many calls to Claude a day, at most?": ["lots", "300"],
         }
@@ -340,11 +369,15 @@ class AskedAgain(unittest.TestCase):
         cfg = files.read_toml(self.path)
         self.assertEqual((cfg["applicant_name"], cfg["country"]), ("Priya Tremblay", "Canada"))
 
-    def test_a_company_without_a_page_is_asked_about_again_with_the_rest_of_the_answer(self) -> None:
-        question = "Which companies should every run check?"
-        said, _ = self.answer({question: ["Acme https://acme.com/careers, Bolt", "Acme https://acme.com/careers"]})
-        self.assertIn("'Bolt' has no careers page after it", said)
-        self.assertEqual([c["name"] for c in files.read_toml(self.path)["watchlist"]], ["Acme"])
+    def test_a_company_typed_without_a_page_has_its_page_asked_for(self) -> None:
+        typed = {
+            "Which companies should every run check?": ["Acme https://acme.com/careers, Bolt"],
+            "What's the careers page of Bolt?": ["their site", "bolt.com/careers"],
+        }
+        said, _ = self.answer(typed)
+        self.assertIn("'their site' is not a page's address", said)
+        watched = {c["name"]: c["careers_url"] for c in files.read_toml(self.path)["watchlist"]}
+        self.assertEqual(watched, {"Acme": "https://acme.com/careers", "Bolt": "https://bolt.com/careers"})
 
     def test_the_town_is_offered_for_office_days_and_a_whole_country_is_said_to_be_one(self) -> None:
         places_asked = "Which places could you get to for office days?"

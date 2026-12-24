@@ -94,7 +94,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    ./rolecrawl init
    ```
 
-   It asks plain questions, with Enter for each default. An answer it cannot read is asked again. If you stop with Ctrl+C, it offers your answers the next time:
+   It asks plain questions, and Enter takes the answer in brackets. When it understood something other than what you typed, it says what. An answer it cannot read is asked again. If you stop halfway, it offers your answers the next time:
 
    - who you are, where you live and how you'd work (remote, hybrid, on-site)
    - the job titles you want, what you're best at and the skills you lack

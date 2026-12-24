@@ -184,7 +184,7 @@ def attended() -> bool:
 
     Judged by stderr alone, where every message goes: stdin may be a file, as with --from -.
     """
-    return sys.stderr.isatty()
+    return ui.watched(sys.stderr)
 
 
 def network_problem(patient: bool) -> str:

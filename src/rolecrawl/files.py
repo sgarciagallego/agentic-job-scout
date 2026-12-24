@@ -389,13 +389,16 @@ def replace(src: Path, dst: Path) -> None:
         time.sleep(REPLACE_POLL)
 
 
-def write_whole(path: Path, text: str) -> None:
+def write_whole(path: Path, text: str, private: bool = False) -> None:
     """Write a file of rolecrawl's own through a temporary file and a rename, so it is never left half written.
 
-    Never a file in the vault: decision 0002 says why.
+    Never a file in the vault: decision 0002 says why. `private`: only you can read it (0600).
     """
     make_dir(path.parent)
     tmp = path.with_name(f".{path.name}.tmp")
+    if private:
+        tmp.unlink(missing_ok=True)  # one that a crash left keeps the rights it was made with
+        tmp.touch(mode=0o600)
     write_text(tmp, text)
     replace(tmp, path)  # waits a moment if another program has the file open, as Windows refuses then
 

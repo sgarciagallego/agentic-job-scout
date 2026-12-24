@@ -90,10 +90,10 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 
 | Key | Default | What it does |
 |---|---|---|
-| `country` | `United Kingdom` | Where you live. It sets which places count as reachable, the job feeds' country filters and the usual currency. `./rolecrawl init` asks for it when it first writes your settings. The default is a project choice, and applies only with `init --defaults` or when the setting is missing. With the wrong country, adverts you could take are dropped, and ones you could not are kept. The countries known are in `data/places.toml` (inside `src/rolecrawl/`); [Customising](customising.md) says how to add one. |
+| `country` | `United Kingdom` | Where you live. It sets which places count as reachable, the job feeds' country filters and the usual currency. `./rolecrawl init` asks for it when it first writes your settings, and offers the country of your computer's time zone if it is one of these. The default is a project choice, and applies only with `init --defaults` or when the setting is missing. With the wrong country, adverts you could take are dropped, and ones you could not are kept. The countries known are in `data/places.toml` (inside `src/rolecrawl/`); [Customising](customising.md) says how to add one. |
 | `home` | empty | Where you live, as a town or area, such as `"Lyon"`. `./rolecrawl init` offers it as the first of your `commutable` places. |
 | `work_setup` | `["remote"]` | The kinds of work you'd take: any of `"remote"`, `"hybrid"` and `"on-site"`. |
-| `commutable` | none | A word list of places you could reach for office days, such as `["Lyon", "Grenoble"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. One name of a town stands for the others `data/places.toml` lists, such as Bengaluru for Bangalore. For a suburb or any other name, add it here. |
+| `commutable` | none | A word list of places you could reach for office days, such as `["Lyon", "Grenoble"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. A country puts every office in it within reach. One name of a town stands for the others `data/places.toml` lists, such as Bengaluru for Bangalore. For a suburb or any other name, add it here. |
 | `office_days_max` | `5` | For hybrid roles, the most office days a week you'd do, 1 to 5. A hybrid advert that asks for more ("3 days a week in the office") is dropped, and Claude is told the limit. |
 | `currency` | your country's own | The currency for pay, such as `GBP` or `EUR`. |
 | `salary_floor` | `0` (no floor) | Drops adverts whose stated pay tops out below this, a year, in your currency. Adverts with no pay pass. A figure that names no year is read as one only when it is worth 15,000 to 750,000 US dollars. In rupees that starts at ₹3 lakh. The lower end is about PLN 62,000 in Poland. Pay by the hour, day or month is under the floor only when [a full year of it](how-it-works.md#2-filter) is. A part-time salary given "pro rata" is compared as it is written, for full-time hours. Foreign pay is converted at rough built-in rates. |
@@ -182,7 +182,7 @@ Paths can start with `~` for your home folder.
 
 | Key | Default | What it does |
 |---|---|---|
-| `run_days` | `daily` | `daily`, `weekdays`, or a list such as `["Mon", "Thu"]`. |
+| `run_days` | `daily` | `daily`, `weekdays`, or a list such as `["Mon", "Thu"]`. With one day in it, rolecrawl says so once, because setup used to read "Monday to Friday" as Monday alone. |
 | `run_times` | `["07:00"]` | Times of day, 24-hour. Several mean several runs a day, each with [its own run note](../README.md#the-run-note). |
 | `discover_every_days` | `1` | Look for new companies at the start of a run every this many days. `0` turns discovery off. |
 

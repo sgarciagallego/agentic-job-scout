@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
 from rolecrawl import places
 from rolecrawl.gate import gate
 
-from .support import CFG, listing
+from .support import CFG, listing, posix_only
 
 
 class Countries(unittest.TestCase):
@@ -36,6 +39,48 @@ class Countries(unittest.TestCase):
         enum = review.schema(places.country({"country": "Germany"}))["properties"]["remote"]["enum"]
         self.assertEqual(enum, ["Germany", "Europe", "Worldwide", "Unclear"])
         self.assertIn("UK", review.SCHEMA["properties"]["remote"]["enum"])
+
+
+class Here(unittest.TestCase):
+    """The country setup offers: the one this computer's time zone is in, or none."""
+
+    def setUp(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (zones := root / "share" / "zoneinfo").mkdir(parents=True)
+        (zones / "zone.tab").write_text(
+            "# a comment\nGB\t+513030-0000731\tEurope/London\nCA\t+4339-07923\tAmerica/Toronto\tEastern\n"
+            "SE\t+5920+01803\tEurope/Stockholm\nAT\t+4813+01620\tEurope/Vienna\n",
+            encoding="utf-8",
+        )
+        self.zones, self.clock = zones, root / "localtime"
+        self.enterContext(mock.patch.object(places, "CLOCK", self.clock))
+        self.enterContext(mock.patch("zoneinfo.TZPATH", (str(root / "none"), str(zones))))
+        self.enterContext(mock.patch.dict(os.environ))
+        os.environ.pop("TZ", None)
+
+    def test_the_time_zone_names_the_country(self) -> None:
+        for zone, country in (
+            ("Europe/London", "United Kingdom"),
+            (":America/Toronto", "Canada"),
+            ("Europe/Vienna", ""),  # a country with no entry
+            ("UTC", ""),
+            ("EST5EDT", ""),
+        ):
+            with self.subTest(zone), mock.patch.dict(os.environ, {"TZ": zone}):
+                self.assertEqual(places.here(), country)
+
+    @posix_only("Windows has no /etc/localtime")
+    def test_without_tz_it_is_the_zone_the_clock_links_to(self) -> None:
+        self.assertEqual(places.here(), "")  # no clock file, as on Windows
+        # Some systems link one zone's file to another with the same hours: the first name is the one that was chosen.
+        (self.zones / "Europe").mkdir()
+        (self.zones / "Europe" / "Berlin").touch()
+        (self.zones / "Europe" / "Stockholm").symlink_to("Berlin")
+        self.clock.symlink_to(self.zones / "Europe" / "Stockholm")
+        self.assertEqual(places.here(), "Sweden")
+        self.clock.unlink()
+        self.clock.write_text("a copy of the zone's file, which names nothing", encoding="utf-8")
+        self.assertEqual(places.here(), "")
 
 
 # For each country: a town its list leaves out, a state or province, another country, and a town listed for another.

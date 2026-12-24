@@ -95,6 +95,28 @@ class TerminalOutput(unittest.TestCase):
             ui.ask("Where you live", note="optional")
             self.assertEqual(typed.call_args.args[0], "? Where you live (optional) ")
 
+    def test_a_yes_or_no_question_takes_only_a_yes_or_a_no(self) -> None:
+        from rolecrawl import ui
+
+        for typed, default, answer in (
+            (["y"], False, True),
+            (["OK"], False, True),
+            (["Yes."], False, True),
+            (["nope"], True, False),
+            ([""], True, True),
+            (["yolo", "maybe", "n"], True, False),  # neither is a yes for its first letter, nor a no for want of one
+            (["later", ""], False, False),
+            (["...", "no!"], True, False),  # not Enter, though nothing is left of it without its marks
+        ):
+            with (
+                self.subTest(typed),
+                mock.patch("rolecrawl.ui._prompt", side_effect=typed) as asked,
+                contextlib.redirect_stderr(io.StringIO()) as said,
+            ):
+                self.assertEqual(ui.confirm("Go on?", default), answer)
+                self.assertEqual(asked.call_count, len(typed))
+                self.assertEqual(said.getvalue().count("Type y for yes or n for no."), len(typed) - 1)
+
     def test_paths_under_home_are_shown_with_a_tilde(self) -> None:
         from rolecrawl import ui
 

@@ -109,6 +109,7 @@ def config() -> Config:
     loaded = settings.load(files.read_toml(path), ui.short(path))
     say_overlaps(loaded)
     say_corrections(loaded)
+    say_one_day(loaded)
     return loaded
 
 
@@ -122,7 +123,7 @@ def say_overlaps(cfg: Config) -> None:
     """
     new = [o for o in settings.overlaps(cfg) if o not in _said_overlaps]
     _said_overlaps.update(new)
-    if new and not sys.stderr.isatty():
+    if new and not ui.watched(sys.stderr):
         logging.getLogger(__name__).warning(
             "%s and employment_types disagree about the employment you accept. Run %s init to see how.",
             " and ".join(sorted({o.setting for o in new})),
@@ -138,7 +139,7 @@ _said_corrections: set[str] = set()
 
 def say_corrections(cfg: Config) -> None:
     """Say, once in each process, what to correct in the settings that stops nothing."""
-    shown = sys.stderr.isatty()
+    shown = ui.watched(sys.stderr)
     for text in settings.corrections(cfg, quote=shown):
         if text not in _said_corrections:
             _said_corrections.add(text)
@@ -146,6 +147,33 @@ def say_corrections(cfg: Config) -> None:
                 ui.warn(text)
             else:
                 logging.getLogger(__name__).warning("%s", text)
+
+
+def say_one_day(cfg: Config, chosen: bool = False) -> None:
+    """Say, once ever and only at a terminal, that runs start on a single day a week. The setting is never changed.
+
+    Setup used to save "Monday to Friday" as ["Mon"], which reads the same as a choice of Mondays. `chosen`: setup has
+    just asked, so there is nothing to say then or later.
+    """
+    days = cfg.get("run_days")
+    if not (isinstance(days, list) and len(days) == 1 and days[0] in settings.DAYS):
+        return
+    if not (chosen or ui.watched(sys.stderr)):
+        return
+    from . import schedule  # here: schedule imports this module
+
+    with contextlib.suppress(OSError, ValueError):  # where it cannot be noted that this was said, it is not said
+        if load_state("notices.json", {}).get("one_run_day"):
+            return
+        save_state("notices.json", {"one_run_day": True})
+        if not chosen:
+            restart = "docker compose restart rolecrawl" if schedule.in_image() else f"{files.program()} schedule"
+            ui.warn(
+                f"Runs start on {days[0]} only",
+                'if you chose that, there is nothing to do, and this is said once. Setup used to read "Monday to Friday" '
+                'as its first day alone: if that was your answer, set run_days = "weekdays" in config.toml, then run '
+                + restart,
+            )
 
 
 def overlap_text(o: settings.Overlap) -> str:
@@ -1011,12 +1039,13 @@ def load_state(name: str, default: Any) -> Any:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
 
 
-def save_state(name: str, value: Any) -> None:
+def save_state(name: str, value: Any, private: bool = False) -> None:
     """Write a saved file through a temporary file and a rename, so a crash of rolecrawl can't corrupt it.
 
     A file that a run, the watcher and an add all change (SHARED_STATE) goes through update_state instead.
+    `private`: only you can read it.
     """
-    files.write_whole(saved(name), json.dumps(value, ensure_ascii=False, indent=1))
+    files.write_whole(saved(name), json.dumps(value, ensure_ascii=False, indent=1), private)
 
 
 def read_reviews(path: Path) -> list[Job]:
@@ -1392,7 +1421,7 @@ def _saved_texts() -> list[Path]:
 
 def _tell(show: Callable[[str], object], level: int, text: str) -> None:
     """Say something in the log, or on screen for a command, which has not set its log up yet."""
-    if logging.root.handlers or not sys.stderr.isatty():
+    if logging.root.handlers or not ui.watched(sys.stderr):
         _log.log(level, "%s", text)
     else:
         show(text)

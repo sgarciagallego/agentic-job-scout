@@ -1292,8 +1292,8 @@ def carry_on_old_schedule(cfg: dict[str, Any]) -> str | None:
     Returns None when it was not, "" when it is back, or what stopped it. Linux only, as every one of those timers
     is systemd's.
     """
-    if not (shutil.which("systemctl") and schedule.retired()):
-        return None
+    if not (shutil.which("systemctl") and schedule.retired()) or schedule.temporary_copy():
+        return None  # a temporary copy leaves an old schedule to the copy you install (offer_schedule says so)
     # An old timer would start code that no longer exists, so it goes now. If it was on, the
     # schedule carries on under the new name; if it was off, it stays off.
     ui.heading("Schedule")
@@ -1861,6 +1861,10 @@ def offer_schedule(cfg: dict[str, Any], d: bool, carried_on: str | None) -> None
     if schedule.in_image():
         ui.say(f"{when[0].upper()}{when[1:]}. {schedule.IN_IMAGE}")
         return
+    if folder := schedule.temporary_copy():
+        kept = schedule.can_install() and schedule.is_on()
+        ui.warn("The schedule was left as it is" if kept else "No schedule was set", schedule.not_from_here(folder))
+        return
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
     if carried_on:
@@ -1892,7 +1896,10 @@ def next_steps(cfg: dict[str, Any]) -> None:
     """What to do next, numbered: fill in your files, read the settings, try a run, open the board."""
     ui.heading("Next")
     master = cfg.get("master_cv_path")
-    steps = [f"Fill in {ui.short(Path(cfg['evidence_file']))}: Claude judges every advert against it."]
+    steps = []
+    if not schedule.in_image() and schedule.temporary_copy():
+        steps.append(f"Keep rolecrawl, as this copy is temporary. {schedule.make_it_last()}. Your settings stay.")
+    steps += [f"Fill in {ui.short(Path(cfg['evidence_file']))}: Claude judges every advert against it."]
     if master:
         steps.append(f"Fill in {ui.short(Path(master))}: each tailored CV is chosen from it.")
     steps += [

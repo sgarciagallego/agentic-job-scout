@@ -10,9 +10,9 @@ Type=oneshot
 # never passes ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to Claude Code.
 EnvironmentFile=-%h/.config/rolecrawl/env
 # The folder holding the rolecrawl package: src/ in a clone, site-packages in an install.
-Environment=PYTHONPATH=%h/Projects/rolecrawl/src
+Environment="PYTHONPATH=%h/Projects/rolecrawl/src"
 WorkingDirectory=%h
-ExecStart=/usr/bin/python3 -m rolecrawl run
+ExecStart="/usr/bin/python3" -m rolecrawl run
 StandardOutput=append:%h/.local/state/rolecrawl/logs/pipeline.log
 StandardError=append:%h/.local/state/rolecrawl/logs/pipeline.log
 # Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.

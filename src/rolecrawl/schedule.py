@@ -151,14 +151,93 @@ def timer_text(cfg: Config) -> str:
     return "\n".join(lines)
 
 
+PIPX_ENV = "pipx_metadata.json"  # in every environment pipx makes
+# The system's own folders for temporary files on Linux, macOS and Windows, looked for in a path and never written to.
+SYSTEM_TEMP = ("/tmp", "/var/tmp", "/var/folders", os.path.expandvars("${LOCALAPPDATA}/Temp"))  # noqa: S108
+
+
+def temporary_copy() -> Path | None:
+    """The folder that makes this copy of rolecrawl a temporary one, or None for a copy that stays.
+
+    uvx and pipx run start a program from a cache, which each may empty, and a clone can sit in the system's folder for
+    temporary files. uv's cache holds its environments in archive-v0 and the like, and a CACHEDIR.TAG. pipx names one
+    in its cache by 15 digits of a hash, and one it installed after its package. A CACHEDIR.TAG alone proves nothing: uv
+    puts one in an installed copy as well, and people put them in folders their backups leave out. Nor does TMPDIR,
+    which can name a folder that stays.
+    """
+    env = Path(sys.prefix).resolve()
+    if (env / PIPX_ENV).is_file() and re.fullmatch("[0-9a-f]{15}", env.name):
+        return env.parent
+    if re.fullmatch(r"\w+-v\d+", env.parent.name) and (env.parent.parent / "CACHEDIR.TAG").is_file():
+        return env.parent.parent
+    temporary = {Path(p).resolve() for p in SYSTEM_TEMP}
+    return next((p for p in (*env.parents, *files.SHIPPED.resolve().parents) if p in temporary), None)
+
+
+def make_it_last() -> str:
+    """How to turn a temporary copy into one that stays, as a sentence with no full stop."""
+    if (ROOT / "rolecrawl").is_file():  # a clone's launcher
+        return "Move it to a folder that stays"
+    return f"Install it: {'pipx' if (Path(sys.prefix) / PIPX_ENV).is_file() else 'uv tool'} install rolecrawl"
+
+
+def not_from_here(folder: Path) -> str:
+    """Why nothing is scheduled from the temporary copy in `folder`, and what to do instead."""
+    return (
+        f"This copy of rolecrawl is temporary, so a schedule would stop working: {ui.short(folder)} can be emptied at "
+        f"any time. {make_it_last()}. Then run {files.program()} schedule."
+    )
+
+
 def render_unit(
     text: str, repo: Path, python: str, logs: Path = LOGS, code: Path = files.SHIPPED.parent, env: Path | None = None
 ) -> str:
     """A unit file pointed at this copy of the code, the right Python, your log folder and your key file.
 
-    `code` is the folder holding the package; `repo` only matters to unit files from older
-    versions, which ran the ./scout launcher in a clone. `env` is the key file, files.env_file() unless
-    given, so the unit loads the same file every command reads, wherever ROLECRAWL_HOME puts it.
+    `code` is the folder holding the package; `repo` only matters to unit files from older versions
+    (render_as_before). `env` is the key file, files.env_file() unless given, so the unit loads the same file every
+    command reads, wherever ROLECRAWL_HOME puts it.
+
+    systemd reads % as the start of a specifier (systemd.unit(5)). In a value it splits into words, it takes quotes off
+    and reads escapes (systemd.syntax(7)), and in a command $ starts a variable (systemd.service(5)). It starts no
+    program whose own path holds a quote or a backslash, whatever stands round it, so env starts that one.
+    """
+    home = str(Path.home())
+    icon = (code / "rolecrawl" / "images" / "icon.svg").as_uri()
+    put = {DEFAULT_LOGS: logs, DEFAULT_CODE: code, DEFAULT_ENV: env or files.env_file(), DEFAULT_REPO: repo}
+    each = re.compile("|".join(map(re.escape, sorted([DEFAULT_ICON, "/usr/bin/python3", *put], key=len, reverse=True))))
+
+    by_env = bool(re.search(r"""['"\\]""", python))
+    if by_env:
+        text = text.replace('ExecStart="/usr/bin/python3"', 'ExecStart=/usr/bin/env "/usr/bin/python3"')
+
+    def filled(line: str) -> str:
+        setting = line.partition("=")[0]
+
+        def written(found: re.Match[str]) -> str:
+            if found[0] == DEFAULT_ICON:  # an address writes a space as %20
+                return icon.replace("%", "%%")
+            path = str(put.get(found[0], python))
+            under = found[0] in put and path.startswith(home + "/")
+            path = path.removeprefix(home if under else "").replace("%", "%%")
+            if setting in ("Environment", "ExecStart"):  # the others take the rest of the line as it is
+                path = path.replace("\\", "\\\\").replace('"', '\\"')
+            if setting == "ExecStart" and (by_env or found[0] in put):  # the program itself is never a variable
+                path = path.replace("$", "$$")
+            return "%h" + path if under else path
+
+        return each.sub(written, line)
+
+    return "\n".join(map(filled, text.split("\n")))
+
+
+def render_as_before(
+    text: str, repo: Path, python: str, logs: Path = LOGS, code: Path = files.SHIPPED.parent, env: Path | None = None
+) -> str:
+    """A unit file as versions up to 5.14 wrote it, so one of theirs is known (generated) and never taken for an edit.
+
+    A space or a % in a folder's name went in as it was, and systemd read something else. `repo` is the clone, where
+    the oldest ran their launcher.
     """
     home, env = str(Path.home()), env or files.env_file()
 
@@ -182,11 +261,19 @@ def render_unit(
 def cron_line(cfg: Config, python: str) -> list[str]:
     days = day_list(cfg)
     dow = "*" if len(days) == 7 else ",".join(str(CRON_DAYS[d]) for d in days)
-    return [
-        f"{int(t[3:])} {int(t[:2])} * * {dow} cd && PYTHONPATH={shlex.quote(str(files.SHIPPED.parent))} "
-        f"{shlex.quote(python)} -m rolecrawl run >> {shlex.quote(str(LOGS / 'pipeline.log'))} 2>&1"
-        for t in cfg["run_times"]
-    ]
+    command = (
+        f"cd && PYTHONPATH={_cron_quote(files.SHIPPED.parent)} {_cron_quote(python)} -m rolecrawl run "
+        f">> {_cron_quote(LOGS / 'pipeline.log')} 2>&1"
+    )
+    return [f"{int(t[3:])} {int(t[:2])} * * {dow} {command}" for t in cfg["run_times"]]
+
+
+def _cron_quote(path: Path | str) -> str:
+    r"""A path for the shell in a cron line, where a % ends the command unless a \ stands before it, even in quotes.
+
+    That \ stands outside the quotes. Most crons take it off (crontab(5)), and where BusyBox's leaves it, the shell does.
+    """
+    return "\\%".join(shlex.quote(part) if part else "" for part in str(path).split("%"))
 
 
 def systemctl(*args: str, quiet: bool = False) -> bool:
@@ -261,13 +348,19 @@ KEY_BILLED_BY_CLAUDE_CODE = (
     '# on "claude-code", Claude Code bills a key it is given instead of your plan.\n'
 )
 
-# Unit files earlier versions wrote, so updating from one isn't taken for a hand edit.
+# The run's and the watcher's units as 5.0 to 5.14 shipped them, with no quotes round a folder.
+KEY_ONLY_FOR_THE_API = '# Only for claude_backend "api": a file with ANTHROPIC_API_KEY=... (chmod 600). Optional.\n'
+SERVICE_UNQUOTED = SERVICE_KEY_FOR_API_ONLY.replace(KEY_ONLY_FOR_THE_API, KEY_KEPT_FROM_CLAUDE_CODE)
+WATCH_UNQUOTED = WATCH_KEY_FOR_API_ONLY.replace(KEY_ONLY_FOR_THE_API, KEY_KEPT_FROM_CLAUDE_CODE)
+
+# Unit files earlier versions wrote, so updating from one isn't taken for a hand edit. render_as_before fills them in.
 PREVIOUS: dict[str, tuple[str, ...]] = {
-    "rolecrawl.service": (SERVICE_KEY_FOR_API_ONLY,),
-    "rolecrawl-watch.service": (WATCH_KEY_FOR_API_ONLY,),
+    "rolecrawl.service": (SERVICE_KEY_FOR_API_ONLY, SERVICE_UNQUOTED),
+    "rolecrawl-watch.service": (WATCH_KEY_FOR_API_ONLY, WATCH_UNQUOTED),
     "rolecrawl-failed.service": (
         '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/.local/state/rolecrawl/logs/pipeline.log"\n',
         '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "rolecrawl" "rolecrawl: the run stopped" "The daily run stopped with an error. Status.md beside the tracker says why; the log is ~/.local/state/rolecrawl/logs/pipeline.log"\n',  # 5.12 and earlier, before the alert had an icon
+        '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "rolecrawl" -i "file://%h/Projects/rolecrawl/src/rolecrawl/images/icon.svg" "rolecrawl: the run stopped" "The daily run stopped with an error. Status.md beside the tracker says why; the log is ~/.local/state/rolecrawl/logs/pipeline.log"\n',  # up to 5.14, which said so of a rolecrawl that was gone too
     ),
     "agentic-job-scout-failed.service": (
         OLD_FAILED,
@@ -302,15 +395,17 @@ def generated(name: str, logs: Path = LOGS) -> set[str]:
     """What this script writes for a unit with any Python it might pick, so its own files aren't taken for edits."""
     pythons = {sys.executable, "/usr/bin/python3", str(ROOT / ".venv" / "bin" / "python")}
     shipped = UNITS / name
-    templates = {*([shipped.read_text(encoding="utf-8")] if shipped.exists() else []), *PREVIOUS.get(name, ())}
-    templates |= {t.replace(KEY_KEPT_FROM_CLAUDE_CODE, KEY_BILLED_BY_CLAUDE_CODE) for t in templates}
+    before = PREVIOUS.get(name, ())
+    before += tuple(t.replace(KEY_KEPT_FROM_CLAUDE_CODE, KEY_BILLED_BY_CLAUDE_CODE) for t in before)
+    templates = [(render_as_before, t) for t in before]
+    templates += [(render_unit, shipped.read_text(encoding="utf-8"))] if shipped.exists() else []
     # This clone, and where it was before the rename: a unit written there is still one of ours.
     clones = {(ROOT, files.SHIPPED.parent), (OLD_CLONE, OLD_CLONE / "src")}
     # The key file as it is now, and the fixed one units named before they followed ROLECRAWL_HOME.
     envs = {files.env_file(), Path.home() / ".config" / files.APP / "env"}
     return {
-        render_unit(t, repo, p, logs, code, env)
-        for t in templates
+        render(t, repo, p, logs, code, env)
+        for render, t in templates
         for p in pythons
         for repo, code in clones
         for env in envs
@@ -357,11 +452,18 @@ def retire() -> None:
 
 
 def without_folder(unit: str) -> str:
-    """A unit with the folder left out of the mark's address, so a move isn't taken for an edit.
+    """A unit with the folder of the code and its Python left out, so one written from another copy is no edit.
 
-    Only a folder that holds code: a clone's src/, or an install's site-packages/. A picture anywhere else is the user's.
+    Only a folder that holds code: a clone's src/, or an install's site-packages/. A picture anywhere else is the user's,
+    and so is a command that does more than start a Python.
     """
-    return re.sub(r'(?<="file://)[^"]*/(?:src|(?:site|dist)-packages)(?=/rolecrawl/images/icon\.svg")', "", unit)
+    holds_code = r"/(?:src|(?:site|dist)-packages)"
+    unit = re.sub(rf'^Environment=("?)PYTHONPATH=.*{holds_code}\1$', "Environment=PYTHONPATH=", unit, flags=re.M)
+    # Up to 5.14 a space in the path stood there with no quotes round it. " /" starts another word.
+    python = r"""(?:/usr/bin/env )?(?:"(?:[^"\\]|\\.)*/python[\d.]*"|/(?:(?! /)[^"\n])*/python[\d.]*)"""
+    unit = re.sub(rf"^ExecStart={python}(?= -m )", "ExecStart=", unit, flags=re.M)
+    unit = re.sub(rf'(?<="file://)[^"]*{holds_code}(?=/rolecrawl/images/icon\.svg")', "", unit)
+    return re.sub(rf'(?<= sh ")(?:[^"\\]|\\.)*{holds_code}(?=/rolecrawl/__main__\.py")', "", unit)
 
 
 def install(cfg: Config, python: str) -> str:
@@ -485,6 +587,8 @@ def main() -> None:
         with ui.result():  # what was asked for: stdout
             show_linux(cfg)
         return
+    if folder := temporary_copy():
+        sys.exit(not_from_here(folder))
     python = python_for(cfg)
     if not shutil.which("systemctl"):
         ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
@@ -698,6 +802,8 @@ def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
             else:
                 not_answering()
         return
+    if folder := temporary_copy():
+        sys.exit(not_from_here(folder))
     stop_for(install_for_system(cfg))
     ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
     if slot := next_slot(cfg, datetime.now()):

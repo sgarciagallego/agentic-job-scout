@@ -874,7 +874,7 @@ class Setup(unittest.TestCase):
         from rolecrawl import schedule
 
         name = "agentic-job-scout.service"
-        old = schedule.render_unit(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
+        old = schedule.render_as_before(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
         self.assertIn(old, schedule.generated(name, schedule.OLD_LOGS))
 
     @posix_only("systemd units are written with POSIX paths")
@@ -882,7 +882,7 @@ class Setup(unittest.TestCase):
         from rolecrawl import schedule
 
         unit = "PYTHONPATH=%h/Projects/agentic-job-scout/src\nWorkingDirectory=%h/Projects/agentic-job-scout"
-        out = schedule.render_unit(
+        out = schedule.render_as_before(
             unit, Path.home() / "code" / "rc", "python3", code=Path.home() / "code" / "rc" / "src"
         )
         self.assertEqual(out, "PYTHONPATH=%h/code/rc/src\nWorkingDirectory=%h/code/rc")
@@ -895,7 +895,7 @@ class Setup(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(schedule, "USER_UNITS", Path(tmp)):
             units = Path(tmp)
-            generated = schedule.render_unit(schedule.OLD_FAILED, common.ROOT, sys.executable, schedule.OLD_LOGS)
+            generated = schedule.render_as_before(schedule.OLD_FAILED, common.ROOT, sys.executable, schedule.OLD_LOGS)
             (units / "agentic-job-scout-failed.service").write_text(generated, encoding="utf-8")
             (units / "agentic-job-scout.service").write_text("[Service]\nExecStart=/my/own/thing\n", encoding="utf-8")
             (units / "agentic-job-scout.timer").write_text("[Timer]\n", encoding="utf-8")
@@ -912,7 +912,7 @@ class Setup(unittest.TestCase):
         from rolecrawl import schedule
 
         name = "agentic-job-scout.service"
-        old_clone = schedule.render_unit(
+        old_clone = schedule.render_as_before(
             schedule.OLD_SERVICE, schedule.OLD_CLONE, sys.executable, schedule.OLD_LOGS, schedule.OLD_CLONE / "src"
         )
         self.assertIn("Projects/agentic-job-scout/src", old_clone)
@@ -989,8 +989,8 @@ class Setup(unittest.TestCase):
         shipped = (schedule.UNITS / "rolecrawl.service").read_text(encoding="utf-8")
         installed = Path("/opt/venv/lib/python3.12/site-packages")
         unit = schedule.render_unit(shipped, common.ROOT, "/opt/venv/bin/python", code=installed)
-        self.assertIn("ExecStart=/opt/venv/bin/python -m rolecrawl run", unit)
-        self.assertIn(f"Environment=PYTHONPATH={installed}", unit)
+        self.assertIn('ExecStart="/opt/venv/bin/python" -m rolecrawl run', unit)
+        self.assertIn(f'Environment="PYTHONPATH={installed}"', unit)
         self.assertNotIn("scout run", unit.replace("rolecrawl run", ""))
 
     def test_one_command_can_start_another_from_any_folder(self) -> None:
@@ -1319,6 +1319,7 @@ class SetupHarness:
         self.existed, self.interactive, self.systemctl, self.platform = False, True, True, "linux"
         self.refused = ""  # what the system says stopped the schedule going on or off
         self.retired, self.was_on, self.is_on = list[str](), False, False
+        self.temporary: Path | None = None  # the folder that makes this copy a temporary one
         self.flat, self.problems, self.answers = list[Path](), list[str](), dict[str, bool]()
         self.migrated, self.tracker = 0, mock.Mock(returncode=0, stderr="")
         self.stop: SystemExit | None = None
@@ -1350,6 +1351,7 @@ class SetupHarness:
             "flat_notes": (roles, t.fake("flat_notes", self.flat)),
             "command": (files, mock.Mock(side_effect=lambda *a: (["rolecrawl", *a], {}))),
             "make_dir": (files, t.fake("make_dir")),
+            "temporary_copy": (schedule, mock.Mock(return_value=self.temporary)),
             "retired": (schedule, t.fake("schedule.retired", self.retired)),
             "was_on": (schedule, t.fake("schedule.was_on", self.was_on)),
             "is_on": (schedule, t.fake("schedule.is_on", self.is_on)),
@@ -1589,6 +1591,19 @@ class SetupSteps(unittest.TestCase):
                 "call schedule.install",
             ],
         )
+
+    def test_a_temporary_copy_asks_nothing_about_a_schedule_and_first_says_how_to_keep_rolecrawl(self) -> None:
+        cache = Path("/home/me/.cache/uv")
+        for on, headline in ((False, "No schedule was set"), (True, "The schedule was left as it is")):
+            with self.subTest(on=on):
+                s = self.setup(existed=True, temporary=cache, retired=["old.timer"], was_on=True, is_on=on)
+                said = [e for e in s.trace.events if "chedule" in e and not e.startswith("call")]
+                self.assertTrue(any(headline in e and "This copy of rolecrawl is temporary" in e for e in said), said)
+                self.assertFalse([e for e in said if e.startswith("ask")])
+                for step in ("install", "retire", "off"):  # an old schedule waits for the copy that stays
+                    s.fakes[step].assert_not_called()  # type: ignore[attr-defined]
+                steps = s.trace.events[-len(NEXT) - 1 :]
+                self.assertTrue(any("Keep rolecrawl, as this copy is temporary" in e for e in steps), steps)
 
     def test_on_macos_a_new_schedule_is_the_launch_agent_when_asked(self) -> None:
         s = self.setup(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import os
 import plistlib
 import re
@@ -16,6 +17,7 @@ import tempfile
 import time
 import unittest
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -384,18 +386,18 @@ class KeyFileComment(unittest.TestCase):
         self,
     ) -> None:
         for name in ("rolecrawl.service", "rolecrawl-watch.service"):
-            shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
+            shipped = schedule.PREVIOUS[name][-1]
             before = shipped.replace(schedule.KEY_KEPT_FROM_CLAUDE_CODE, schedule.KEY_BILLED_BY_CLAUDE_CODE)
             with self.subTest(name):
                 self.assertNotEqual(before, shipped)
-                self.assertIn(schedule.render_unit(before, common.ROOT, sys.executable), schedule.generated(name))
+                self.assertIn(schedule.render_as_before(before, common.ROOT, sys.executable), schedule.generated(name))
 
     def test_a_unit_installed_with_the_old_comment_is_still_rolecrawls_own(self) -> None:
         for name, old in (
             ("rolecrawl.service", schedule.SERVICE_KEY_FOR_API_ONLY),
             ("rolecrawl-watch.service", schedule.WATCH_KEY_FOR_API_ONLY),
         ):
-            installed = schedule.render_unit(old, common.ROOT, sys.executable)
+            installed = schedule.render_as_before(old, common.ROOT, sys.executable)
             with self.subTest(name):
                 self.assertIn('Only for claude_backend "api"', installed)
                 self.assertIn(installed, schedule.generated(name))
@@ -411,7 +413,7 @@ class KeyFileComment(unittest.TestCase):
                     ("rolecrawl-watch.service", schedule.WATCH_KEY_FOR_API_ONLY),
                 ):
                     (units / name).write_text(
-                        schedule.render_unit(old, common.ROOT, "/usr/bin/python3"), encoding="utf-8"
+                        schedule.render_as_before(old, common.ROOT, "/usr/bin/python3"), encoding="utf-8"
                     )
                 schedule.install(CFG, "/usr/bin/python3")
                 self.assertEqual([p.name for p in units.glob("*.bak")], [])
@@ -427,13 +429,18 @@ FAILED_IN_5_12_0 = (
 
 
 def words(unit: str) -> list[str]:
-    """The command in a unit as systemd starts it: %h is the home folder, %% is one %, and quotes are taken off.
+    """The command in a unit as systemd starts it: %h is the home folder, %% is one %, $$ one $, and quotes are taken off.
 
     Any other % is a KeyError, because systemd would put something else in its place: %C is the cache folder.
     """
     line = next(line for line in unit.splitlines() if line.startswith("ExecStart="))
+    return [word.replace("$$", "$") for word in split(line.removeprefix("ExecStart="))]
+
+
+def split(value: str) -> list[str]:
+    """A value of a unit as the words systemd reads in it."""
     means = {"h": str(Path.home()), "%": "%"}
-    return shlex.split(re.sub("%(.)", lambda m: means[m[1]], line.removeprefix("ExecStart=")))
+    return [re.sub("%(.)", lambda m: means[m[1]], word) for word in shlex.split(value)]
 
 
 class MarkInTheFailedRunsAlert(unittest.TestCase):
@@ -451,12 +458,13 @@ class MarkInTheFailedRunsAlert(unittest.TestCase):
             with self.subTest(name):
                 code = Path("/opt") / name
                 said = words(schedule.render_unit(self.shipped, common.ROOT, sys.executable, code=code))
-                self.assertEqual(len(said), len(words(FAILED_IN_5_12_0)) + 2)
+                self.assertEqual(len(said), len(words(schedule.render_unit(self.shipped, common.ROOT, "python3"))))
+                self.assertIn(str(code / "rolecrawl/__main__.py"), said)
                 address = said[said.index("-i") + 1]
                 self.assertEqual(url2pathname(urlsplit(address).path), str(code / "rolecrawl/images/icon.svg"))
 
     def test_scheduling_again_gives_the_unit_from_5_12_0_the_mark_and_keeps_an_edited_one(self) -> None:
-        ours = schedule.render_unit(FAILED_IN_5_12_0, common.ROOT, sys.executable)
+        ours = schedule.render_as_before(FAILED_IN_5_12_0, common.ROOT, sys.executable)
         for installed, backups in ((ours, 0), (ours.replace("critical", "normal"), 1)):
             root = Path(self.enterContext(tempfile.TemporaryDirectory()))
             with (
@@ -502,10 +510,243 @@ class MarkInTheFailedRunsAlert(unittest.TestCase):
                 units.mkdir()
                 (units / FAILED).write_text(installed, encoding="utf-8")
                 schedule.install(CFG, sys.executable)
-                self.assertEqual((units / FAILED).read_text(encoding="utf-8"), ours)
+                now = schedule.render_unit(self.shipped, common.ROOT, sys.executable)
+                self.assertEqual((units / FAILED).read_text(encoding="utf-8"), now)
                 kept = [p.read_text(encoding="utf-8") for p in units.glob("*.bak")]
                 self.assertEqual(kept, [installed] * backups)
                 self.assertEqual(warned.getvalue().count("Kept your edited copy"), backups)
+
+
+ODD_FOLDERS = ("My Apps", "Año nuevo", "100% mine", "50%", 'a "b" c', "Sam's $HOME", "back\\slash", "rolecrawl-two")
+
+
+class FoldersSystemdReads(unittest.TestCase):
+    """Whatever a folder is called, a scheduled run and the watcher find rolecrawl in it."""
+
+    @posix_only("systemd units are written with POSIX paths")
+    def test_a_folder_with_a_space_or_a_percent_sign_reaches_python_whole(self) -> None:
+        for name in ("rolecrawl.service", "rolecrawl-watch.service"):
+            shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
+            for top in (Path("/opt"), Path.home() / "Projects"):
+                for folder in ODD_FOLDERS:
+                    with self.subTest(name, folder=str(top / folder)):
+                        code, python = top / folder / "src", str(top / folder / ".venv/bin/python")
+                        env, logs = top / folder / "env", top / folder / "logs"
+                        unit = schedule.render_unit(shipped, common.ROOT, python, logs, code, env)
+                        value = dict(line.split("=", 1) for line in unit.splitlines() if "=" in line and line[0] != "#")
+                        self.assertEqual(split(value["Environment"]), [f"PYTHONPATH={code}"])
+                        # systemd starts no program whose own path holds one of these, so env starts it there.
+                        by_env = ["/usr/bin/env"] if set(python) & set("'\"\\") else []
+                        self.assertEqual(words(unit)[: len(by_env) + 3], [*by_env, python, "-m", "rolecrawl"])
+                        # These two take the line as it is: a quote in it would be part of the name.
+                        whole = {k: v.replace("%h", str(Path.home())).replace("%%", "%") for k, v in value.items()}
+                        self.assertEqual(whole["EnvironmentFile"], f"-{env}")
+                        if name == "rolecrawl.service":
+                            self.assertEqual(whole["StandardOutput"], f"append:{logs / 'pipeline.log'}")
+
+    @posix_only("systemd is on Linux only")
+    @unittest.skipUnless(shutil.which("systemd-analyze"), "needs systemd-analyze")
+    def test_systemd_itself_finds_nothing_wrong_with_the_units(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for folder in ("My Apps", "100% mine", "Sam's Apps", 'a "b" c', "back\\slash"):
+            home = root / folder
+            (home / "bin").mkdir(parents=True)
+            (python := home / "bin" / "python").symlink_to(sys.executable)
+            for name in schedule.SERVICES:
+                shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
+                unit = schedule.render_unit(
+                    shipped, common.ROOT, str(python), home / "logs", home / "src", home / "env"
+                )
+                (home / name).write_text(unit, encoding="utf-8")
+            for name in schedule.SERVICES:
+                with self.subTest(folder, unit=name):
+                    # It reads the file and starts nothing.
+                    checked = subprocess.run(
+                        ["systemd-analyze", "--user", "verify", "--recursive-errors=no", str(home / name)],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                        encoding="utf-8",
+                        errors="replace",
+                        env={**os.environ, "XDG_RUNTIME_DIR": str(root), "SYSTEMD_UNIT_PATH": f"{home}:"},
+                    )
+                    self.assertNotIn(name, checked.stderr)
+
+    @posix_only("cron lines are written with POSIX paths")
+    def test_a_percent_sign_in_a_folder_never_ends_the_cron_line(self) -> None:
+        with mock.patch.object(files, "SHIPPED", Path("/opt/100% mine/src/rolecrawl")):
+            (line, *_) = schedule.cron_line(CFG, "/opt/100% mine/python")
+        self.assertNotRegex(line, r"(?<!\\)%")  # crontab(5): one with no \ before it ends the command
+        command = line.split(None, 5)[5]
+        # Most crons take the \ off before the shell sees the line, and BusyBox's leaves it there.
+        for shell_sees in (command, command.replace("\\%", "%")):
+            self.assertIn("PYTHONPATH=/opt/100% mine/src", shlex.split(shell_sees))
+            self.assertIn("/opt/100% mine/python", shlex.split(shell_sees))
+
+    @posix_only("systemd units are written with POSIX paths")
+    def test_the_units_of_another_copy_are_no_edit_and_a_changed_command_is_one(self) -> None:
+        def same(unit: str) -> str:
+            return unit
+
+        edits: dict[str, tuple[Callable[[str], str], int]] = {
+            "as it was written": (same, 0),
+            "with a line added": (lambda unit: f"{unit}\nCPUWeight=20\n", 1),
+            "started by another program": (lambda unit: unit.replace("ExecStart=", "ExecStart=/usr/bin/time "), 1),
+            "with an option": (lambda unit: unit.replace(" -m rolecrawl", " -X dev -m rolecrawl"), 1),
+        }
+        envs = (
+            "/home/me/.cache/uv/archive-v0/qyF0vTK9gx",
+            "/home/me/My cache/pipx/6553741a0c09784",
+            "/home/me/Sam's Apps/pipx/venvs/rolecrawl",
+        )
+        for env, name, before, case in itertools.product(
+            map(Path, envs), ("rolecrawl.service", "rolecrawl-watch.service"), (True, False), edits
+        ):
+            root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            code, python = env / "lib/python3.15/site-packages", str(env / "bin/python3.15")
+            change, backups = edits[case]
+            with (
+                self.subTest(env=env, unit=name, by_5_14=before, case=case),
+                scheduling_on("linux", SystemTools(), root, systemctl=True),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                if before:
+                    unit = schedule.render_as_before(schedule.PREVIOUS[name][-1], env, python, code=code)
+                else:
+                    shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
+                    unit = schedule.render_unit(shipped, env, python, code=code)
+                (units := root / "units").mkdir()
+                (units / name).write_text(change(unit), encoding="utf-8")
+                schedule.install(CFG, sys.executable)
+                self.assertEqual(len(list(units.glob("*.bak"))), backups)
+
+    def test_scheduling_again_replaces_the_units_of_5_14_and_takes_none_for_an_edit(self) -> None:
+        for folder in ("rolecrawl", "My Apps", "100% mine"):
+            root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            code = root / folder / "src" / "rolecrawl"
+            with (
+                self.subTest(folder),
+                mock.patch.object(schedule, "ROOT", root / folder),
+                mock.patch.object(files, "SHIPPED", code),
+                scheduling_on("linux", SystemTools(), root, systemctl=True),
+                contextlib.redirect_stderr(io.StringIO()) as said,
+            ):
+                units = root / "units"
+                units.mkdir()
+                for name in schedule.SERVICES:
+                    old = schedule.render_as_before(
+                        schedule.PREVIOUS[name][-1], root / folder, sys.executable, code=code.parent
+                    )
+                    (units / name).write_text(old, encoding="utf-8")
+                schedule.install(CFG, sys.executable)
+                self.assertEqual(list(units.glob("*.bak")), [])
+                self.assertNotIn("Kept your edited copy", said.getvalue())
+                self.assertIn('Environment="PYTHONPATH=', (units / "rolecrawl.service").read_text(encoding="utf-8"))
+
+
+class NoticeOfAFailedRun(unittest.TestCase):
+    """The alert says why a run failed only where it can know: a rolecrawl that is gone wrote nothing in Status.md."""
+
+    @posix_only("systemd is on Linux only")
+    def test_it_tells_a_run_that_stopped_from_a_rolecrawl_that_is_gone(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        code = root / "My Apps" / "src"
+        (code / "rolecrawl").mkdir(parents=True)
+        (main := code / "rolecrawl" / "__main__.py").touch()
+        notify_send = root / "notify-send"
+        notify_send.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
+        notify_send.chmod(0o755)
+        shipped = (schedule.UNITS / FAILED).read_text(encoding="utf-8")
+        command = words(schedule.render_unit(shipped, common.ROOT, "python3", code=code))
+        command = [word.replace("/usr/bin/notify-send", f"'{notify_send}'") for word in command]
+
+        def told(status: str) -> str:
+            env = {"PATH": os.defpath, **({"MONITOR_EXIT_STATUS": status} if status else {})}
+            ran = subprocess.run(
+                command, capture_output=True, text=True, check=True, encoding="utf-8", errors="replace", env=env
+            )
+            return ran.stdout
+
+        for status in ("1", ""):  # systemd gives the status from version 251 only
+            self.assertIn("rolecrawl: the run stopped\n", told(status))
+            self.assertIn("Status.md beside the tracker says why", told(status))
+        self.assertIn((code / "rolecrawl/images/icon.svg").as_uri(), told("1"))
+        gone = told("203")  # its Python is gone, as after an update of the system's
+        self.assertEqual(told("127"), gone)  # and as env says it
+        main.unlink()
+        self.assertEqual(told(""), gone)  # rolecrawl itself is gone, as after uv tool uninstall
+        self.assertIn("rolecrawl: the run could not start\n", gone)
+        self.assertNotIn("Status.md", gone)
+        self.assertIn("systemctl --user disable --now rolecrawl.timer rolecrawl-watch.service", gone)
+
+
+class TemporaryCopy(unittest.TestCase):
+    """A copy that uvx or pipx run started is gone one day, so nothing is scheduled from it."""
+
+    def setUp(self) -> None:
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        # The home itself is in the computer's temporary folder, so this test has one of its own.
+        self.enterContext(mock.patch.object(schedule, "SYSTEM_TEMP", (str(self.home / "tmp"),)))
+
+    def found(self, env: str, holds: tuple[str, ...] = (), code: str = "") -> str | None:
+        """The folder temporary_copy names for a Python in the environment `env`, with the files `holds` there."""
+        for name in holds:
+            (self.home / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / name).touch()
+        shipped = self.home / (code or f"{env}/lib/python3.15/site-packages") / "rolecrawl"
+        with mock.patch.object(sys, "prefix", str(self.home / env)), mock.patch.object(files, "SHIPPED", shipped):
+            folder = schedule.temporary_copy()
+        return folder.relative_to(self.home).as_posix() if folder else None
+
+    def test_a_copy_that_uvx_or_pipx_run_started_is_temporary(self) -> None:
+        env, tags = ".cache/uv/archive-v0/qyF0vTK9gx", (".cache/uv/CACHEDIR.TAG", ".cache/uv/archive-v0/CACHEDIR.TAG")
+        self.assertEqual(self.found(env, tags), ".cache/uv")
+        self.assertEqual(self.found("my cache/builds-v0/.tmpAb1", ("my cache/CACHEDIR.TAG",)), "my cache")
+        self.assertEqual(
+            self.found(".cache/pipx/6553741a0c09784", (".cache/pipx/6553741a0c09784/pipx_metadata.json",)),
+            ".cache/pipx",
+        )
+
+    def test_an_installed_copy_and_a_clone_stay(self) -> None:
+        uv, pipx = ".local/share/uv/tools/rolecrawl", ".local/share/pipx/venvs/rolecrawl"
+        self.assertIsNone(self.found(uv, (f"{uv}/CACHEDIR.TAG",)))  # uv puts one in every environment it makes
+        self.assertIsNone(self.found(pipx, (f"{pipx}/pipx_metadata.json",)))
+        # With pipx's venvs folder a link to one on another disk.
+        self.assertIsNone(self.found("disk/envs/rolecrawl", ("disk/envs/rolecrawl/pipx_metadata.json",)))
+        # A folder the user's backups leave out, by a tag of their own.
+        self.assertIsNone(self.found("Projects/rolecrawl/.venv", ("Projects/CACHEDIR.TAG",), "Projects/rolecrawl/src"))
+
+    def test_a_clone_in_the_folder_for_temporary_files_is_temporary(self) -> None:
+        self.assertEqual(self.found("usr", code="tmp/rolecrawl/src"), "tmp")
+        # TMPDIR is a choice of the user's, and may name a folder that nothing empties.
+        with mock.patch("tempfile.gettempdir", return_value=str(self.home)):
+            self.assertIsNone(self.found("usr", code="Projects/rolecrawl/src"))
+
+    def test_the_way_out_is_the_one_for_how_this_copy_was_started(self) -> None:
+        env = self.home / "env"
+        env.mkdir()
+        with mock.patch.object(sys, "prefix", str(env)), mock.patch.object(schedule, "ROOT", self.home):
+            self.assertEqual(schedule.make_it_last(), "Install it: uv tool install rolecrawl")
+            (env / "pipx_metadata.json").touch()
+            self.assertEqual(schedule.make_it_last(), "Install it: pipx install rolecrawl")
+            (self.home / "rolecrawl").touch()  # a clone's launcher
+            self.assertEqual(schedule.make_it_last(), "Move it to a folder that stays")
+
+    def test_schedule_changes_nothing_and_says_what_to_do_first(self) -> None:
+        for platform, systemctl in (("linux", True), ("linux", False), ("darwin", False), ("win32", False)):
+            tools = SystemTools()
+            with (
+                self.subTest(platform, systemctl=systemctl),
+                scheduling_on(platform, tools, self.home, systemctl=systemctl),
+                mock.patch.object(schedule, "temporary_copy", return_value=Path("/home/me/.cache/uv")),
+                mock.patch.object(schedule, "config", return_value=CFG),
+                mock.patch.object(sys, "argv", ["schedule"]),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                schedule.main()
+            self.assertIn("This copy of rolecrawl is temporary, so a schedule would stop working", str(stop.exception))
+            self.assertEqual(tools.calls, [])
+            self.assertFalse((self.home / "units").exists())
 
 
 TIMER_ON = ("systemctl --user enable --now rolecrawl.timer", "systemctl --user restart rolecrawl.timer")

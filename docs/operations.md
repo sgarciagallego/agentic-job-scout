@@ -141,13 +141,13 @@ Tried on a real Mac or Windows machine: nothing yet.
 ## 🏃 Running it
 
 - **On a server:** to run it on a machine that is always on, in a container, see [Running on a server](deployment.md).
-- **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS and Windows it works differently: see [Schedule it on macOS](#schedule-it-on-macos) and [Schedule it on Windows](#schedule-it-on-windows). On every system, the schedule names the folder that rolecrawl is in. After moving that folder, run `./rolecrawl schedule` again, or runs and the watcher can no longer start. With cron, put the lines it prints in place of your old ones. Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
+- **Schedule:** on Linux, `./rolecrawl schedule` writes one timer from `run_days` and `run_times` (`Persistent=true`), and one service that watches the board. On macOS and Windows it works differently: see [Schedule it on macOS](#schedule-it-on-macos) and [Schedule it on Windows](#schedule-it-on-windows). On every system, the schedule names the folder that rolecrawl is in. After moving that folder, run `./rolecrawl schedule` again, or runs and the watcher can no longer start. With cron, put the lines it prints in place of your old ones. A copy that will not last is not scheduled: one started with `uvx` or `pipx run`, or a clone in the system's folder for temporary files. The command says how to keep rolecrawl first. Each run first looks for new companies when `discover_every_days` says it's due. Then it collects.
 - **The watcher:** on Linux, `rolecrawl-watch.service` runs while you're logged in, and starts again if it stops with an error. To keep it running when you're logged out, run `loginctl enable-linger` once.
 - **Node:** a scheduled run and the watcher start with a bare `PATH`. So they add the newest Node that nvm installed, from `NVM_DIR` or else `~/.nvm`. That is for a Claude Code installed with npm, and for the cover letter's prose check. Node installed another way is found on the `PATH` as usual. On Windows, nvm's folder is not searched.
 - **Off or asleep at those times:** on Linux, the run starts as soon as the computer wakes or you log in. On macOS and Windows, it runs on waking only if that is the same day. It first waits up to 10 minutes for the network, and logs that it's waiting.
 - **Waiting for the network:** only a run nobody is watching waits, such as one the timer, cron or the watcher starts. A run you start at a terminal, a `--dry-run` or a `--no-review` run tries once and stops at once if it's offline. So does a run on a machine with no network connection at all, such as a sandbox.
 - **Network problems:** if the run collects nothing, or more than 80% of sources give no answer, it stops and changes nothing.
-- **Failures:** a run you start at a terminal says there why it stopped, and nowhere else. Any other run says why in `Status.md` beside the tracker, and in a desktop alert on Linux and macOS. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). On Linux, a crash also triggers `rolecrawl-failed.service`.
+- **Failures:** a run you start at a terminal says there why it stopped, and nowhere else. Any other run says why in `Status.md` beside the tracker, and in a desktop alert on Linux and macOS. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). On Linux, a crash also triggers `rolecrawl-failed.service`. Its alert says so when the run could not start, as when rolecrawl is no longer in the folder the schedule names.
 - **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. Nothing deletes old lines, so they grow until you empty them. A scheduled run and a run the watcher starts keep both stdout and stderr there, so the log has every line. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
 - **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all. What rolecrawl takes away waits in [the bin](applications.md#the-bin) for `keep_binned_days`, and is deleted after that.
 - **Where your files live:** your settings in `~/.config/rolecrawl/`, and what's worth backing up in `~/.local/share/rolecrawl/`. History between runs is in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code leaves it alone. [Reference](reference.md#where-your-files-live) has every file.
@@ -301,6 +301,8 @@ Read the [release notes](../CHANGELOG.md) first. A new major version (5.0.0 afte
    ```sh
    pipx upgrade rolecrawl
    ```
+
+   With uv, run `uv tool upgrade rolecrawl`.
 
 2. Run the setup again. It is safe to run any number of times:
 
@@ -777,7 +779,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 
    If you ran `loginctl enable-linger` for rolecrawl alone, undo it with `loginctl disable-linger`. If you added cron lines, take them out with `crontab -e`.
 
-3. Remove the code. In a clone, delete its folder. With pipx: `pipx uninstall rolecrawl`.
+3. Remove the code. In a clone, delete its folder. With pipx, run `pipx uninstall rolecrawl`. With uv, run `uv tool uninstall rolecrawl`.
 4. Before you delete your settings, note the files they point to. rolecrawl never deletes these, and `config.toml` is the only list of them:
 
    | Setting | What is there |

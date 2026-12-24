@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import answers, binned, changes, common, draft, files, gate, init, migrate, roles, settings, ui
+from rolecrawl import answers, binned, cards, changes, common, draft, files, gate, init, migrate, roles, settings, ui
 
 from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, held_files, index_note, listing, own_state_folder, posix_only
 
@@ -1109,6 +1109,36 @@ class SetupSteps(unittest.TestCase):
             setattr(s, k, v)
         s.fakes = s.run(*options)  # type: ignore[attr-defined]
         return s
+
+    MAKE = "Make the tracker's folders there again, with no roles?"
+
+    def test_a_used_vault_that_is_away_is_made_again_only_by_a_person_who_says_yes(self) -> None:
+        for options, answer, made in (
+            (("--defaults",), True, False),
+            (("--force",), True, False),
+            (("--defaults", "--force"), True, False),
+            ((), False, False),
+            ((), True, True),
+        ):
+            with self.subTest(options=options, answer=answer):
+                own_state_folder(self)
+                used = mock.patch.object(cards, "any_known", return_value=True)  # a role was on its board
+                with used:
+                    s = self.setup(*options, existed=True, answers={self.MAKE: answer})
+                self.assertEqual((s.home / "Notes" / "Roles").exists(), made)
+                if not made:
+                    assert s.stop is not None, "the setup went on"
+                    self.assertIn("The tracker's folders were not made again", str(s.stop.code))
+
+    def test_a_vault_that_goes_while_the_questions_are_answered_is_not_made_again(self) -> None:
+        used = mock.patch.object(cards, "any_known", return_value=True)
+        there = mock.patch.object(
+            roles, "board_can_be_written", side_effect=[True, roles.VaultAwayError("Away", "", "")]
+        )
+        with used, there:
+            s = self.setup(existed=True)
+        assert s.stop is not None, "the setup went on"
+        self.assertFalse((s.home / "Notes").exists())
 
     def test_setup_with_every_default_takes_each_step_in_the_same_order(self) -> None:
         s = self.setup("--defaults")
@@ -2390,6 +2420,55 @@ class ForScripts(unittest.TestCase):
             mock.patch.dict(os.environ, {"ROLECRAWL_NO_INPUT": "1"}),
         ):
             self.assertTrue(init.options().defaults)
+
+
+class VaultAway(unittest.TestCase):
+    """init makes a vault that is new, and never one in the place of a drive that is not there without asking."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        self.vault = Path(self.enterContext(tempfile.TemporaryDirectory())) / "Notes"
+        tracker_dir = self.vault / "Job search"
+        self.cfg = CFG | {"vault": str(self.vault), "tracker_dir": tracker_dir, "roles_dir": tracker_dir / "Roles"}
+
+    def stops(self, d: bool = False, answer: bool = False) -> str:
+        """What init stops with, or "" when it goes on to make the folders."""
+        with (
+            mock.patch("rolecrawl.ui.confirm", return_value=answer) as asked,
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
+            try:
+                init.stop_for_vault_away(self.cfg, d)
+            except SystemExit as e:
+                self.said = said.getvalue()
+                return str(e.code)
+            finally:
+                self.assertFalse(d and asked.called)
+        return ""
+
+    def test_a_first_setup_makes_the_vault_without_a_question(self) -> None:
+        self.assertEqual(self.stops(d=True), "")
+        self.vault.mkdir()
+        self.assertEqual(self.stops(d=True), "")
+
+    def test_a_vault_that_was_used_is_made_again_only_when_you_say_so(self) -> None:
+        common.save_state("seen.json", ["https://example.com/1"])
+        self.assertIn("folders were not made again, so the setup stopped here. If you moved it, change ", self.stops())
+        self.assertIn(f"Your vault is not at {self.vault}, and rolecrawl has used it before", self.said)
+        self.assertIn("say yes in ./rolecrawl init at a terminal.", self.stops(d=True))
+        self.assertEqual(self.stops(answer=True), "")
+        self.assertFalse(self.vault.exists())
+
+    def test_one_that_cannot_be_read_or_written_to_stops_with_the_reason_and_no_question(self) -> None:
+        self.cfg["roles_dir"].mkdir(parents=True)
+        refused = PermissionError(errno.EACCES, "Permission denied")
+        for call, how in (("scandir", "read (Permission denied)"), ("access", "written to")):
+            fails = mock.Mock(side_effect=refused if call == "scandir" else None, return_value=False)
+            with self.subTest(how), mock.patch.object(os, call, fails):
+                why = self.stops(answer=True)
+                self.assertIn(f"Your vault at {self.vault} cannot be {how}, so the setup stopped here.", why)
+                self.assertIn(", then run ./rolecrawl init again.", why)
+                self.assertEqual(self.said, "")
 
 
 class MovingEarlierDrafts(unittest.TestCase):

@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, names, roles
+from rolecrawl import cards, common, draft, files, names, roles
 
-from .support import CFG, TOP, held_files, one_day, only_in_cloud, vault_hashes
+from .support import CFG, TOP, held_files, one_day, only_in_cloud, own_state_folder, posix_only, vault_hashes
 
 
 class Restore(unittest.TestCase):
@@ -532,10 +532,104 @@ class FactsAboutTheCompany(unittest.TestCase):
 
 
 class WhetherThereIsABoard(unittest.TestCase):
+    """A vault can look present and not be: a mount point, a folder still syncing, a tracker folder renamed."""
+
+    def setUp(self) -> None:
+        self.state = own_state_folder(self)
+        self.vault = Path(self.enterContext(tempfile.TemporaryDirectory())) / "Notes"
+        self.cfg = CFG | {
+            "vault": str(self.vault),
+            "tracker_dir": self.vault / "Job search",
+            "roles_dir": self.vault / "Job search" / "Roles",
+        }
+
+    def known(self) -> None:
+        """A role was on the board, as far as cards.json knows."""
+        cards.told("Acme, Engineer - UK", "Shortlisted", '---\nstatus: "Shortlisted"\n---\n')
+
+    def has_run(self) -> None:
+        """A run has remembered adverts. It wrote its note in the tracker folder then."""
+        common.save_state("seen.json", ["https://example.com/1"])
+
+    def stopped(self, preview: bool = False) -> roles.VaultAwayStop:
+        with self.assertRaises(roles.VaultAwayStop) as stop:
+            roles.stop_without_vault(self.cfg, preview)
+        return stop.exception
+
     def test_a_drive_that_fails_after_its_folder_was_opened_is_no_empty_board(self) -> None:
         with mock.patch.object(os, "scandir") as opened, self.assertRaises(OSError):
             opened.return_value.__enter__.return_value.__iter__.side_effect = OSError(5, "Input/output error")
             roles.board_is_there(CFG)
+
+    def test_a_vault_that_is_not_there_stops_with_where_it_should_be_and_makes_nothing(self) -> None:
+        self.known()
+        said = str(self.stopped())
+        self.assertIn(f"Your vault is not at {self.vault}, so nothing was done. ", said)
+        self.assertIn("If it is on a drive or a synced folder, connect it, then run this again. ", said)
+        self.assertIn("If you moved it, change `vault` in ", said)
+        self.assertNotIn("init", said)  # init would make a new one in its place
+        self.assertFalse(self.vault.exists())
+
+    def test_one_that_nobody_has_made_yet_names_init_which_makes_it(self) -> None:
+        self.assertIn("If you have none yet, ./rolecrawl init makes it.", str(self.stopped()))
+
+    def test_an_empty_folder_where_the_vault_was_is_a_drive_that_is_not_mounted(self) -> None:
+        self.vault.mkdir()
+        for was_used in (self.known, self.has_run):
+            with self.subTest(was_used.__name__):
+                was_used()
+                said = str(self.stopped())
+                self.assertIn(f"{self.vault / 'Job search' / 'Roles'}, is not there, so nothing was done.", said)
+                self.assertIn("connect it or let it finish syncing", said)
+                for saved in self.state.iterdir():
+                    if saved.is_file():
+                        saved.unlink()
+
+    def test_a_tracker_folder_with_another_name_is_named_with_its_setting(self) -> None:
+        (self.vault / "Jobs" / "Roles").mkdir(parents=True)
+        self.has_run()
+        self.assertIn("If you renamed the tracker's folder, change `tracker_folder`", str(self.stopped()))
+
+    def test_a_new_vault_and_one_whose_roles_folder_was_never_made_are_no_reason_to_stop(self) -> None:
+        self.vault.mkdir()
+        roles.stop_without_vault(self.cfg)  # a volume that starts empty
+        self.cfg["tracker_dir"].mkdir()
+        self.has_run()  # a run that added no role
+        roles.stop_without_vault(self.cfg)
+        self.cfg["roles_dir"].mkdir()
+        self.known()  # every role was archived or deleted since
+        roles.stop_without_vault(self.cfg)
+        self.assertEqual(list(self.cfg["roles_dir"].iterdir()), [])
+
+    @posix_only("a folder's mode bits say nothing on Windows")
+    @unittest.skipIf(sys.platform != "win32" and os.geteuid() == 0, "root can write anywhere")
+    def test_a_vault_that_is_read_only_stops_a_command_that_writes_and_no_preview(self) -> None:
+        self.cfg["roles_dir"].mkdir(parents=True)
+        self.cfg["roles_dir"].chmod(0o500)
+        self.addCleanup(self.cfg["roles_dir"].chmod, 0o700)
+        self.assertIn(f"Your vault at {self.vault} cannot be written to, so nothing was done.", str(self.stopped()))
+        roles.stop_without_vault(self.cfg, preview=True)
+
+    def test_a_vault_that_cannot_be_read_says_why(self) -> None:
+        gone = OSError(107, "Transport endpoint is not connected")
+        with mock.patch.object(os, "scandir", side_effect=gone):
+            said = str(self.stopped(preview=True))
+        self.assertIn(f"Your vault at {self.vault} cannot be read (Transport endpoint is not connected)", said)
+
+    def test_a_preview_goes_on_with_no_vault_only_while_none_was_ever_used(self) -> None:
+        roles.stop_without_vault(self.cfg, preview=True)
+        self.known()
+        self.stopped(preview=True)
+
+    def test_what_an_alert_says_has_no_path_in_it(self) -> None:
+        self.known()
+        for there in (False, True):
+            if there:
+                self.vault.mkdir()
+            said = self.stopped().summary
+            self.assertNotIn(str(self.vault.parent), said)
+            self.assertNotIn("~", said)
+            self.assertIn(" in config.toml.", said)
 
 
 class CloudNotes(unittest.TestCase):

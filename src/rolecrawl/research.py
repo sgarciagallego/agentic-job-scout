@@ -218,7 +218,8 @@ def about_you(cfg: Config) -> str:
 
 
 def find_role(cfg: Config, name: str) -> Path:
-    """The role folder whose name is, or uniquely contains, `name`."""
+    """The role folder whose name is, or uniquely contains, `name`. Stops first when the vault is away."""
+    roles.stop_without_vault(cfg)
     hits = [p.parent for p in roles.index_notes(cfg) if name.lower() in p.parent.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if exact or len(hits) == 1:
@@ -302,11 +303,15 @@ def write_up(cfg: Config, role: str, url: str, advert: str, evidence: str, findi
     return own_sections(md, WRITING_SECTIONS, "writing step")
 
 
-def still_there(note: Path) -> None:
-    """Stop, with nothing saved, if the role was moved or archived during the wait.
+def still_there(cfg: Config, note: Path) -> None:
+    """Stop, with nothing saved, if the role was moved or archived during the wait, or the vault has gone.
 
     Writing now would bring back a half-empty folder.
     """
+    try:
+        roles.board_can_be_written(cfg)
+    except roles.VaultAwayError as e:
+        raise roles.VaultAwayStop(e, f"none of the research on {note.parent.name} was saved") from e
     if not note.exists():
         raise SystemExit(
             f"{note.parent.name} was moved or archived while it was being researched, so none of the research was saved."
@@ -337,9 +342,9 @@ def deep(name: str) -> Path:
     company, title = role.value("company"), role.value("role")
     advert = roles.without_title(advert, roles.title_line(company, title))  # sent once, on a line of its own
     findings = find_out(company or "not recorded", title or "not recorded", url, advert)
-    still_there(note)  # before the writing step, so a role you archived costs no second call
+    still_there(cfg, note)  # before the writing step, so a role you archived costs no second call
     found = findings | write_up(cfg, folder.name, url, advert, evidence, findings)
-    still_there(note)
+    still_there(cfg, note)
     with note_lock():  # never between `init` reading the note and writing it without its title
         profile = folder / f"{roles.COMPANY}.md"
         old = files.note_text(profile) if profile.exists() else ""

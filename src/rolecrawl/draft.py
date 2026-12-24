@@ -154,10 +154,12 @@ class Outcome:
     paused_for_day: bool = False  # paused for the day's limit of calls: the watcher waits until midnight
     # The role was moved or archived while it was drafted: nothing was saved, and there's nothing for you to fix.
     moved: str = ""
+    # The vault went away while it was drafted: the card is still in Drafting, and is drafted again once it is back.
+    away: roles.VaultAwayError | None = None
 
     @property
     def ok(self) -> bool:
-        return not self.bad and not self.moved
+        return not self.bad and not self.moved and not self.away
 
 
 # ---------- what the drafts are written from ----------
@@ -979,24 +981,37 @@ def log(cfg: Config, folder: Path, line: str) -> None:
         research.write_if_changed(path, roles.log_line(text, line))
 
 
+def no_note_left(cfg: Config, folder: Path) -> Outcome | None:
+    """How a draft ends when its role has no note left to write to: the vault has gone, or you moved the role. Else None.
+
+    No note is made again in either case.
+    """
+    try:
+        roles.board_can_be_written(cfg)
+    except roles.VaultAwayError as e:
+        return Outcome(away=e)
+    if Path(folder / f"{roles.INDEX}.md").exists():
+        return None
+    return Outcome(
+        moved=f"{folder.name} was moved or archived while it was drafted, so its notes were left as they are."
+    )
+
+
 def generate(cfg: Config, folder: Path) -> Outcome:
     """Draft a role's documents and move its card: to Ready to apply, or to Draft failed with the reason logged.
 
     When no draft can be written right now (Claude isn't signed in, a usage limit, the budget),
-    the card goes back to To draft and the outcome says why, so it's drafted later, not failed.
+    the card goes back to To draft and the outcome says why, so it's drafted later, not failed. When the vault goes
+    away meanwhile, the card cannot be moved, and the outcome says so in `away`.
     """
     index = folder / f"{roles.INDEX}.md"
     log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes 5 to 15 minutes.")
-    # Moved or archived meanwhile: no note is left to write to, and none is made again.
-    moved = Outcome(
-        moved=f"{folder.name} was moved or archived while it was drafted, so its notes were left as they are."
-    )
     before = in_place(cfg, folder)
     try:
         out = draft(cfg, folder)
     except llm.UnavailableError as e:
-        if not index.exists():
-            return moved
+        if gone := no_note_left(cfg, folder):
+            return gone
         log(
             cfg,
             folder,
@@ -1006,8 +1021,8 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         set_status(index, names.TO_DRAFT, only_from=names.DRAFTING)
         return Outcome(paused=str(e), paused_for_day=isinstance(e, llm.CallLimitError))
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
-        if not index.exists():
-            return moved
+        if gone := no_note_left(cfg, folder):
+            return gone
         out = Outcome(bad=[said(e)])
         log(
             cfg,
@@ -1016,8 +1031,8 @@ def generate(cfg: Config, folder: Path) -> Outcome:
             f"{still_there(cfg, folder, before)}",
         )
     else:
-        if not index.exists():
-            return moved
+        if gone := no_note_left(cfg, folder):
+            return gone
         record(cfg, folder, out)
     if not set_status(index, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED, only_from=names.DRAFTING):
         text = files.note_text(index)
@@ -1066,11 +1081,15 @@ def main() -> None:
             end_work(work)
             log(cfg, folder, f"the draft was stopped before it finished.{still_there(cfg, folder, before)}")
         raise
-    end_work(work)
+    end_work(work, cut=bool(out and out.away))  # so the watcher drafts it again, once the vault is back
     if out is None:
         sys.exit(f"{folder.name} changed while the draft was starting. Run the command again.")
     if out.paused:
         sys.exit(f"No draft was written: {out.paused}")
+    if out.away:
+        raise roles.VaultAwayStop(
+            out.away, f"the draft of {folder.name} stopped, and its card is still in {names.DRAFTING}"
+        )
     if out.moved:
         sys.exit(out.moved)
     with ui.result():  # the report below is what was asked for: stdout

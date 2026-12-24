@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -396,6 +397,52 @@ class AlwaysPublished(Added):
         self.assertEqual(note.read_text(encoding="utf-8"), "# Job search run\n")
 
 
+class VaultAway(Added):
+    """With the vault away an add costs nothing, and one that ends as the vault goes is never lost in a new folder."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.vault = self.root / "Notes"
+        self.cfg |= {
+            "vault": str(self.vault),
+            "tracker_dir": self.vault / "Job search",
+            "roles_dir": self.vault / "Job search" / "Roles",
+        }
+        common.save_state("seen.json", ["https://example.com/old"])
+
+    def test_nothing_is_read_asked_or_made(self) -> None:
+        for options in ((), ("--dry-run",)):
+            code, out, err = self.command(*options, BOARD_URL)
+            self.assertEqual((code, out), (1, ""))
+            self.assertIn(f"Your vault is not at {self.vault}, so nothing was done.", err)
+        self.assertEqual(self.reviewed, [])
+        self.assertFalse(self.vault.exists())
+
+    def test_a_vault_that_goes_while_the_advert_is_read_stops_the_command_before_anything_is_paid_for(self) -> None:
+        self.cfg["roles_dir"].mkdir(parents=True)
+        found = collect.advert(BOARD_URL)
+
+        def read(*_: Any) -> Advert:
+            shutil.rmtree(self.vault)
+            return found
+
+        with mock.patch.object(collect, "advert", side_effect=read):
+            code, _, err = self.command(BOARD_URL)
+        self.assertEqual(code, 1)
+        self.assertIn(f"so nothing was added for {BOARD_URL}", err)
+        self.assertEqual(self.reviewed, [])
+        self.assertFalse(self.vault.exists())
+
+    def test_a_vault_that_goes_while_the_advert_is_reviewed_stops_the_command_and_remembers_nothing(self) -> None:
+        self.cfg["roles_dir"].mkdir(parents=True)
+        with mock.patch.object(research, "light", side_effect=lambda *_a, **_k: shutil.rmtree(self.vault)):
+            code, _, err = self.command(BOARD_URL, BOARD_URL + "2")
+        self.assertEqual(code, 1)
+        self.assertIn(f"so nothing was added for {BOARD_URL} or any link after it.", err)
+        self.assertFalse(self.vault.exists())
+        self.assertEqual(common.load_state("seen.json", []), ["https://example.com/old"])
+
+
 class OnceAPlace(Added):
     """A job its board lists once for each place is judged as a run judges it: one entry that passes is enough."""
 
@@ -424,6 +471,7 @@ class OnceAPlace(Added):
         for n, places in enumerate((("Nonesuch (Remote)",), ("Nonesuch (Remote)", "United Kingdom (Remote)"))):
             with self.subTest(places):
                 self.cfg["roles_dir"] = self.root / str(n)
+                self.cfg["roles_dir"].mkdir()
                 self.reviews.mkdir(exist_ok=True)
                 (self.reviews / f"{today()}_reviewed.json").unlink(missing_ok=True)
                 self.assertEqual(self.listed(self.PARIS, *((place, "") for place in places)).would_drop, [])
@@ -442,6 +490,7 @@ class OnceAPlace(Added):
         ):
             with self.subTest(breaks):
                 self.cfg |= over | {"roles_dir": self.root / breaks, "off_stack_must_haves": ["Go", "Rails", "PHP"]}
+                self.cfg["roles_dir"].mkdir()
                 (self.reviews / f"{today()}_reviewed.json").unlink(missing_ok=True)
                 self.assertEqual(gate.drop_reason(job_in(loc, text), gate.Rules(self.cfg)), breaks)
                 r = self.listed((loc, ""), ("United Kingdom (Remote)", ""), text=text)
@@ -501,6 +550,7 @@ class Duplicates(Added):
 
     def test_an_advert_a_run_reviewed_and_left_out_is_added_again(self) -> None:
         common.update_state("seen.json", lambda _: [BOARD_URL], [])
+        self.cfg["roles_dir"].mkdir(parents=True)
         r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
         self.assertEqual(self.reviewed, [BOARD_URL])

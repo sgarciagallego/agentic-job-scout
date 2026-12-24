@@ -1160,10 +1160,11 @@ def start_work(name: str) -> int | None:
     return fd
 
 
-def end_work(fd: int) -> None:
-    """Say that the work start_work gave `fd` for has ended."""
+def end_work(fd: int, cut: bool = False) -> None:
+    """Say that the work start_work gave `fd` for has ended, or with `cut` that it stopped partway (work_on)."""
     try:
-        os.ftruncate(fd, 0)
+        if not cut:
+            os.ftruncate(fd, 0)
         _give_back_os_lock(fd)
     finally:
         os.close(fd)
@@ -1323,16 +1324,20 @@ def finish_writes() -> None:
 
     Every command calls this as it starts, and the watcher at each look. It writes only in the vault config.toml names
     now, and only over a note that is still cut short. A note that somebody changed since, or that has gone, is left
-    alone: its text goes to the backups folder, and a warning and an alert name both. It never raises: a saved text
-    it cannot deal with is logged and left for later.
+    alone: its text goes to the backups folder, and a warning and an alert name both. While the vault is away, by the
+    rule of roles.board_is_there, every text waits: the mount point of a drive has none of its notes. It never raises:
+    a saved text it cannot deal with is logged and left for later.
     """
     if not _saved_texts():
         return
+    from . import roles  # here: it imports this module
+
     try:
         cfg = files.read_toml(config_path())  # not config(): settings with a mistake elsewhere still name the vault
         vault = Path(str(cfg.get("vault") or "")).expanduser()
         if not vault.is_absolute() or not vault.is_dir():  # such as a drive that is not connected: it may come back
             return
+        roles.board_is_there(settings.board_in(cfg))
         with locked(NOTE_LOCK_WAIT):  # another program may be in the middle of a write
             told = [text for copy in _saved_texts() if (text := _finish_or_log(copy, vault))]
     except (OSError, RuntimeError, SystemExit, StateBusyError):  # no settings yet, or no lock: the next start tries

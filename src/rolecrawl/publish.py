@@ -429,9 +429,11 @@ def publish(job: Job, cfg: Config, status: str = names.SHORTLISTED, addresses: t
     The check and the write are one step under the state lock, so a role another process added
     since the gate ran, by its advert's address or its company and title, is never added twice. A role
     that is refused is logged with the reason, as a wrong match would hide it.
-    `addresses` are other addresses the role is known by, such as the one you gave `add`.
+    `addresses` are other addresses the role is known by, such as the one you gave `add`. Raises roles.VaultAwayError
+    when the vault has gone since the work began, as the role would be lost in a new folder in its place.
     """
     with locked():
+        roles.board_can_be_written(cfg)
         known = known_roles(cfg)
         if job["url"] in known or any(a in known for a in (*addresses, job.get("employer_page")) if a):
             why = "its link"
@@ -689,8 +691,10 @@ def write_run_note(
     """Write the run's own note in Runs/, named by when the run started (new_run_note).
 
     What needs you comes first: what was not reviewed, what was added, and what to check. What was left out and the
-    numbers come last. A section with nothing to say is left out.
+    numbers come last. A section with nothing to say is left out. Raises roles.VaultAwayError when the vault has gone
+    since the last role was written, as Runs/ would be a new folder in its place.
     """
+    roles.board_can_be_written(cfg)
     cfg["runs_dir"].mkdir(parents=True, exist_ok=True)
     lines = ["---", f"date: {started:%Y-%m-%d}", "---", ""]
     lines += not_reviewed_lines(stats)
@@ -949,8 +953,13 @@ def status_lines(path: Path) -> dict[str, str]:
 
 
 def save_status(cfg: Config, lines: dict[str, str]) -> Path:
-    """Write Status.md from its lines, in a fixed order, only when something in it changed."""
+    """Write Status.md from its lines, in a fixed order, only when something in it changed, and never while the vault is away."""
     path: Path = cfg["tracker_dir"] / "Status.md"
+    try:
+        roles.board_can_be_written(cfg)
+    except roles.VaultAwayError as e:
+        log.warning("Status.md was left as it was: %s", e.plain)
+        return path
     out = [f"- **{label}:** {lines[label]}" for label in STATUS_LINES if lines.get(label)]
     out += [
         "",

@@ -124,6 +124,8 @@ def _away_from_home(cfg: dict[str, Any]) -> dict[str, Any]:
 
 
 CFG = _away_from_home(config())
+# The vault as init makes it, with an empty Roles/. One that is not there stops every command that writes in it.
+Path(CFG["roles_dir"]).mkdir(parents=True, exist_ok=True)
 
 
 def listing(**overrides: object) -> dict[str, Any]:

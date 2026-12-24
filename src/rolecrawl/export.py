@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from . import files, names, ui
+from . import files, names, roles, ui
 from .common import Config, config
 from .publish import Role, tracked_roles
 
@@ -207,7 +207,9 @@ def main() -> None:
     args = parser.parse_args()
     output = None if args.output in (None, "-") else Path(args.output)
     try:
-        done = export(config(), output)
+        cfg = config()
+        roles.stop_without_vault(cfg, preview=True)  # or a board that cannot be read is written out as an empty file
+        done = export(cfg, output)
     except ExportError as e:
         sys.exit(str(e))
     except OSError as e:

@@ -141,6 +141,7 @@ def add_advert(
     broke = gate_it(j, cfg, found.others)
     if dry_run:
         return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]), because=broke)
+    roles.board_can_be_written(cfg)  # reading the advert took a while, and the review is paid for
     review([j], cfg)  # llm.UnavailableError goes up to the caller: nothing is remembered
     reviewed()
     if run.decision(j) not in ("include", "exclude"):
@@ -423,6 +424,7 @@ def main() -> None:
     urls, text, company, draft, dry_run = options()
     setup_logging()
     cfg = config()
+    roles.stop_without_vault(cfg, preview=dry_run)
     board_hint(cfg)
     run.stop_for_flat_notes(cfg)  # a stop before any address is tried, so stdout stays empty
     if not dry_run:
@@ -439,6 +441,8 @@ def main() -> None:
                 f"Stopped: {e}. Nothing was remembered for {url}, and {len(urls) - n - 1} more "
                 f"{'link was' if len(urls) - n - 1 == 1 else 'links were'} skipped. Run the command again once Claude can be reached."
             )
+        except roles.VaultAwayError as e:
+            raise roles.VaultAwayStop(e, f"nothing was added for {url} or any link after it") from e
         except StateBusyError as e:
             log.error("%s: %s", url, e)
             r = Result(FAILED)

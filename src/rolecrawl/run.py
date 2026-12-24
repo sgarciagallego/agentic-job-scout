@@ -333,29 +333,54 @@ def publish_each(to_add: list[Job], unwritten: list[Job], cfg: Config) -> list[P
 
     On Windows its path can be too long while long paths are off (files.PathTooLong), and any system can refuse a
     name or a folder. The rest are still written, and that advert is not remembered, so the next run tries it again.
-    A full disk stops the run instead, as it would refuse them all: this role and those after it are unwritten too.
+    A full disk or a vault that has gone raises its error instead, as it would refuse them all: this role and those
+    after it are unwritten too.
     """
-    added = []
-    for n, j in enumerate(to_add):
-        try:
-            if index := publish(j, cfg):
-                added.append(index)
-        except files.PathTooLong as e:
-            log.error("%s", e.code)
-        except OSError as e:
-            if disk_full(e):
-                for left in to_add[n:]:
-                    left["verdict"]["decision"] = "error"
-                unwritten += to_add[n:]
-                raise
-            log.error(
-                "could not write the role %s, %s: %s. The next run tries it again.", j["co"], j["title"], e.strerror
-            )
-        else:
-            continue
-        j["verdict"]["decision"] = "error"
-        unwritten.append(j)
+    added: list[Path] = []
+    waiting = list(to_add)
+    try:
+        roles.board_can_be_written(cfg)  # the reviews took a while, and a vault that has gone since would be made anew
+        while waiting:
+            j = waiting[0]
+            try:
+                if index := publish(j, cfg):
+                    added.append(index)
+            except files.PathTooLong as e:
+                log.error("%s", e.code)
+                leave_for_next(j, unwritten)
+            except OSError as e:
+                if disk_full(e) or isinstance(e, roles.VaultAwayError):
+                    raise
+                log.error(
+                    "could not write the role %s, %s: %s. The next run tries it again.", j["co"], j["title"], e.strerror
+                )
+                leave_for_next(j, unwritten)
+            waiting.pop(0)
+    except OSError:
+        for j in waiting:
+            leave_for_next(j, unwritten)
+        raise
     return added
+
+
+def leave_for_next(job: Job, unwritten: list[Job]) -> None:
+    """Keep a role that could not be written out of the adverts remembered, so the next run reviews it again."""
+    job["verdict"]["decision"] = "error"
+    unwritten.append(job)
+
+
+def no_run_note(added: int) -> str:
+    """What came of a run whose vault went after its last role was written."""
+    came = f"after {added} role{'' if added == 1 else 's'} went on your board" if added else "and it had no role to add"
+    return f"the note of this run could not be written, {came}"
+
+
+def roles_kept_back(n: int) -> str:
+    """What came of a vault that went away during a run which had `n` roles left to write."""
+    if not n:
+        return "this run could not write its note"
+    was, them = ("role was", "it") if n == 1 else ("roles were", "them")
+    return f"{n} {was} not added, and the next run reviews {them} again"
 
 
 def decision(job: Job) -> str | None:
@@ -518,6 +543,9 @@ def whole_run(args: argparse.Namespace) -> None:
     cfg, t0 = config(), time.time()
     make_ready(cfg, args)
     jobs, health = collect_listings(cfg, args.source)
+    # Again, as collecting takes minutes: with no role to compare with, the reviews are paid for and nothing is added
+    so = "no advert was reviewed and no role was added"
+    roles.stop_without_vault(cfg, preview=args.dry_run or args.no_review, so=so)
     seen = set(load_state("seen.json", []))
     fingerprints = changes.load()
     loaded = copy.deepcopy(fingerprints)  # changes.save stores only what this run changes
@@ -560,10 +588,13 @@ def whole_run(args: argparse.Namespace) -> None:
     unwritten: list[Job] = []
     try:
         added = publish_each(to_add, unwritten, cfg)
-    except OSError:  # the disk is full: what is written, or needs no note, is remembered, so it is not paid for again
+    except OSError as e:  # the disk is full, or the vault has gone since the run began
         with suppress(OSError, StateBusyError):  # the state folder can be on that disk
+            # What is written, or needs no note, is remembered, so it is not paid for again.
             remember_reviewed(batch, fingerprints)
             changes.save(fingerprints, loaded)
+        if isinstance(e, roles.VaultAwayError):
+            raise roles.VaultAwayStop(e, roles_kept_back(len(unwritten))) from e
         raise
     remember_reviewed(batch, fingerprints)
     changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
@@ -590,18 +621,37 @@ def whole_run(args: argparse.Namespace) -> None:
         stats["left_for_next"] = asked - len(batch)
     if none:
         stats["none_reviewed"] = none
-    report_run(cfg, stats, added, left_out, borderline, t0)
+    finish(cfg, stats, added, left_out, borderline, t0, stopped and stopped_partway(batch, asked, len(added), stopped))
+
+
+def finish(
+    cfg: Config,
+    stats: dict[str, Any],
+    added: list[Path],
+    left_out: list[Job],
+    borderline: list[Job],
+    t0: float,
+    partway: str,
+) -> None:
+    """Report the run, then stop with the reason when no advert could be reviewed, or only some (`partway`)."""
+    none = stats.get("none_reviewed", "")
+    try:
+        report_run(cfg, stats, added, left_out, borderline, t0)
+    except roles.VaultAwayError as e:
+        if none or partway:
+            log.error("%s", none or partway)
+        raise roles.VaultAwayStop(e, no_run_note(len(added))) from e
     if none:
         sys.exit(none)
-    if stopped:
-        why = stopped_partway(batch, asked, len(added), stopped)
+    if partway:
         # Here, as report_stop says nothing of a run at a terminal, and Status.md would show this one as whole
-        write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), problem=why.splitlines()[0])
-        sys.exit(why)
+        write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), problem=partway.splitlines()[0])
+        sys.exit(partway)
 
 
 def make_ready(cfg: Config, args: argparse.Namespace) -> None:
     """Stop for what would make this run's work useless, before it costs anything; then look for new companies."""
+    roles.stop_without_vault(cfg, preview=args.dry_run or args.no_review)
     for folder in (LISTINGS, REVIEWS, LOGS):
         files.make_dir(folder)
     stop_for_flat_notes(cfg)

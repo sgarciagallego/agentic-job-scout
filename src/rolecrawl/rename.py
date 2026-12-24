@@ -86,7 +86,7 @@ def pending_now() -> bool:
         return pending_step(config())
     except files.InCloud:  # a note to check that the system will not download: the command stops, naming it
         raise
-    except SystemExit:
+    except (OSError, SystemExit):  # a vault that cannot be read: the command's own check says so
         return False
 
 

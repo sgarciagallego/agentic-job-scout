@@ -159,6 +159,7 @@ def main() -> None:
     if args.apply and args.dry_run:
         ap.error("--apply and --dry-run ask for opposite things: use one")
     cfg = config()
+    roles.stop_without_vault(cfg, preview=not args.apply)  # it would say that every role has its own folder
     moves = plan(cfg)
     if not moves:
         ui.ok("Nothing to move", f"every role in {ui.short(cfg['roles_dir'])} already has its own folder")

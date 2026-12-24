@@ -38,6 +38,7 @@ from rolecrawl import (
     roles,
     schedule,
     settings,
+    ui,
     watch,
 )
 
@@ -459,6 +460,66 @@ class DraftsCutOff(RoleBoard):
         p.kill()
         p.wait()
 
+    def three_looks(self, index: Path, end: Callable[[], draft.Outcome]) -> mock.Mock:
+        """A look that starts a draft, one after it has ended by `end`, and one that finds its card still in Drafting.
+
+        It gives back what the alerts were sent through.
+        """
+        looked = threading.Event()
+
+        def generate(*_: Any) -> draft.Outcome:
+            looked.wait(10)
+            return end()
+
+        w = self.watcher()
+        send = mock.Mock()
+        with (
+            mock.patch.object(draft, "generate", side_effect=generate) as drafts,
+            mock.patch.object(notify, "send", send),
+        ):
+            self.settle(index)
+            w.look()
+            looked.set()
+            w.pool.shutdown(wait=True)
+            for _ in range(2):
+                self.settle(index)
+                w.look()
+        drafts.assert_called_once()
+        return send
+
+    def test_a_draft_whose_vault_went_is_drafted_again_once_and_then_fails(self) -> None:
+        away = draft.Outcome(away=roles.VaultAwayError("Your vault is not there", "", "Connect it"))
+        index = self.role("Acme", "To draft")
+        for moved_to in ("To draft", "Draft failed"):
+            self.three_looks(index, lambda: away)
+            self.assertEqual(self.status(index), moved_to)
+
+    def test_a_draft_that_raises_while_its_note_is_held_is_drafted_again_once_and_then_fails(self) -> None:
+        """A sync tool or a full disk can stop the draft and refuse its card's move too. Each draft is paid for."""
+        index = self.role("Acme", "To draft")
+        moved, held = draft.set_status, [True]
+
+        def refused() -> draft.Outcome:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def move(note: Path, status: str, **more: Any) -> bool:
+            if status == names.DRAFT_FAILED and held:
+                held.pop()  # until the look after, which can write again
+                refused()
+            return moved(note, status, **more)
+
+        for moved_to, alerts in (("To draft", 0), ("Draft failed", 1)):
+            with (
+                self.subTest(moved_to),
+                mock.patch.object(draft, "set_status", side_effect=move),
+                self.assertLogs("watch", "ERROR"),
+            ):
+                held[:] = [True]
+                send = self.three_looks(index, refused)
+                self.assertEqual(held, [])
+                self.assertEqual(self.status(index), moved_to)
+                self.assertEqual(send.call_count, alerts)  # one that is drafted again by itself needs nobody
+
     def test_a_draft_that_brings_the_watcher_down_is_tried_twice_and_then_fails(self) -> None:
         index = self.role("Acme", "To draft")
         with (
@@ -719,8 +780,11 @@ class TheLoop(Board):
             self.loop(comes)
         drafted.assert_called_once()
         self.assertEqual(self.status(index), "Drafting")
-        self.assertEqual([line.splitlines()[0] for line in logs.output], [
-            "ERROR:watch:a look at the board failed; trying again",
+        self.assertEqual(logs.output, [
+            (
+                f"ERROR:watch:Your vault at {self.cfg['vault']} cannot be read ({os.strerror(errno.ENOTCONN)}), so no "
+                "card is acted on until it is back. Check its drive or its sync tool."
+            ),
             f"WARNING:watch:{ROLE} was left in Drafting; queued again",
         ])  # fmt: skip
 
@@ -734,19 +798,87 @@ class TheLoop(Board):
 
     def test_a_single_look_that_fails_ends_as_a_failure(self) -> None:
         with (
-            self.away(errno.ENOTCONN) as (goes, _),
+            mock.patch.object(roles, "index_notes", side_effect=RuntimeError("a fault")),
             self.assertLogs("watch", "ERROR"),
             self.assertRaisesRegex(SystemExit, "The look at the board failed"),
         ):
-            goes()
             watch.watch(self.cfg, runs=False, once=True)
+
+    def test_a_vault_that_cannot_be_written_to_is_said_once_and_no_card_is_blamed(self) -> None:
+        index = self.role("To draft", documents=False)
+        before, files_before = index.read_bytes(), sorted(Path(self.cfg["vault"]).rglob("*"))
+        with (
+            mock.patch.object(os, "access", return_value=False),
+            mock.patch.object(notify, "send") as alert,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            self.loop()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("cannot be written to, so no card is acted on until it is back.", logs.output[0])
+        self.assertIn("Check that its drive is not read-only", logs.output[0])
+        self.assertNotIn("Traceback", logs.output[0])
+        alert.assert_not_called()
+        self.assertEqual((index.read_bytes(), sorted(Path(self.cfg["vault"]).rglob("*"))), (before, files_before))
+        with (
+            mock.patch.object(os, "access", return_value=False),
+            self.assertRaisesRegex(SystemExit, "cannot be written to, so nothing was done"),
+        ):
+            watch.watch(self.cfg, runs=False, once=True)
+
+    def test_a_single_look_with_the_vault_away_says_so_once_and_what_to_do(self) -> None:
+        with self.away(errno.ENOTCONN) as (goes, _), self.assertNoLogs("watch", "WARNING"):
+            goes()
+            with self.assertRaisesRegex(SystemExit, "Your vault at .* cannot be read .*, then run this again"):
+                watch.watch(self.cfg, runs=False, once=True)
+
+    def test_the_vault_going_and_coming_back_are_each_said_in_one_line(self) -> None:
+        self.role("Shortlisted", documents=False)
+        vault = Path(self.cfg["vault"])
+        out = vault.with_name(f"{vault.name}, out")
+        self.addCleanup(shutil.rmtree, out, True)
+        with self.assertLogs("watch", "INFO") as logs:
+            vault.rename(out)
+            self.loop(*([lambda: None] * 3), lambda: out.rename(vault))
+        config_file = ui.short(common.config_path())
+        self.assertEqual(logs.output[1:], [
+            (
+                f"ERROR:watch:Your vault is not at {vault}, so no card is acted on until it is back. If it is on a "
+                f"drive or a synced folder, connect it. If you moved it, change `vault` in {config_file}, then "
+                "restart the watcher."
+            ),
+            "INFO:watch:the vault is back, so the board is watched again",
+        ])  # fmt: skip
+
+    def test_a_run_that_waits_for_the_vault_is_told_once_after_ten_minutes(self) -> None:
+        self.cfg |= {"run_times": ["00:00"], "run_days": "daily"}
+        self.watcher.runs = True
+        beat = self.stand_in(notify, "heartbeat")
+        noon = datetime(2026, 12, 21, 12, 0)  # held, so that midnight never brings a second run
+        self.enterContext(mock.patch.object(watch, "datetime", wraps=datetime)).now.return_value = noon
+        with self.away(errno.ENOTCONN) as (goes, comes), mock.patch("subprocess.Popen") as started:
+            started.return_value.poll.return_value = 0
+            goes()
+            for minutes, alerts in ((0, 0), (9, 0), (2, 1), (30, 1)):
+                self.now += minutes * 60
+                self.assertRaises(roles.VaultAwayError, self.watcher.look)
+                self.assertEqual(self.alert.call_count, alerts)
+            started.assert_not_called()
+            comes()
+            self.watcher.look()
+            started.assert_called_once()  # the day's run is not lost: it starts once the vault is back
+        title, said = self.alert.call_args.args[1:]
+        self.assertEqual(title, "rolecrawl: the run stopped")
+        self.assertIn("Your vault cannot be read", said)
+        self.assertIn("so the run that is due has not started.", said)
+        self.assertNotIn(str(self.cfg["vault"]), said)
+        beat.assert_called_once_with(self.cfg, ok=False, detail=said)
 
     @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "needs a folder that this user cannot list")
     def test_a_roles_folder_that_really_cannot_be_listed_fails_the_look(self) -> None:
         self.role("Shortlisted", documents=False)
         self.cfg["roles_dir"].chmod(0)
         self.addCleanup(self.cfg["roles_dir"].chmod, 0o700)
-        with self.assertRaises(PermissionError):
+        with self.assertRaisesRegex(roles.VaultAwayError, "cannot be read .Permission denied."):
             self.watcher.look()
 
     def test_a_vault_that_is_not_there_is_no_empty_board_and_nothing_is_made_in_its_place(self) -> None:
@@ -3190,6 +3322,84 @@ class BusyLocks(StubBoard):
         self.assertEqual(adding.call_count, 3)
         self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text(encoding="utf-8"))
         self.assertEqual(w.busy, {})
+
+
+class VaultGoesWhileAdding(StubBoard):
+    """A card whose advert is being added when the vault goes: it is added once the vault is back."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        own_state_folder(self)
+        cards.told("Acme, Engineer", "Shortlisted", '---\nstatus: "Shortlisted"\n---\n')  # a role was on its board
+        vault = Path(self.tmp.name)
+        self.cfg |= {"vault": str(vault)}
+        self.out = vault.with_name(f"{vault.name}, out")
+        self.addCleanup(shutil.rmtree, self.out, True)
+
+    def goes(self, *_args: Any, reviewed: Callable[[], None], **_more: Any) -> Any:
+        reviewed()  # so it was paid for
+        self.tracker.rename(self.out)
+        roles.board_can_be_written(self.cfg)
+        raise AssertionError("the vault is still there")
+
+    def once_away_and_back(self, w: watch.Watcher) -> None:
+        self.settled(w)
+        self.done(w)
+        with self.assertRaises(roles.VaultAwayError):
+            w.look()
+        self.out.rename(self.tracker)
+        self.t += watch.SETTLE
+        w.look()
+        self.t += watch.SETTLE
+        w.look()
+
+    def test_the_card_goes_back_to_to_add_with_no_alert_and_no_traceback(self) -> None:
+        stub, adding = self.stub(), self.add_advert(index=self.role())
+        adding.side_effect = self.goes
+        w = self.watcher()
+        with self.assertNoLogs("watch", "ERROR"):
+            self.once_away_and_back(w)
+        self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
+        self.assertEqual(w.owed, {})
+        self.send.assert_not_called()
+        adding.side_effect = None
+        self.settled(w)
+        self.done(w)
+        self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
+
+    def test_a_card_still_being_added_is_left_alone_when_the_vault_is_back(self) -> None:
+        stub = self.stub()
+        adding = self.add_advert(index=self.role())
+        w = self.watcher()
+        self.settled(w)
+        self.tracker.rename(self.out)
+        with self.assertRaises(roles.VaultAwayError):
+            w.look()
+        self.out.rename(self.tracker)
+        self.t += watch.STUB_SETTLE
+        w.look()
+        self.assertIn('status: "Adding"', stub.read_text(encoding="utf-8"))
+        self.done(w)
+        self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
+        adding.assert_called_once()
+
+    def test_the_third_time_in_a_row_it_fails_with_the_reason_as_each_try_can_cost_a_review(self) -> None:
+        stub, adding = self.stub(), self.add_advert()
+        adding.side_effect = self.goes
+        w = self.watcher()
+        for _ in range(watch.BUSY_LIMIT - 1):
+            self.once_away_and_back(w)
+        self.send.assert_not_called()
+        with self.assertLogs("watch") as logs:
+            self.once_away_and_back(w)
+        text = stub.read_text(encoding="utf-8")
+        self.assertIn('status: "Add failed"', text)
+        self.assertIn(f'why_failed: "{watch.VAULT_WENT}"', text)
+        self.assertEqual(adding.call_count, watch.BUSY_LIMIT)
+        self.assertIn(watch.VAULT_WENT, " ".join(logs.output))
+        self.assertNotIn("moved or renamed", " ".join(logs.output))
+        self.assertEqual([r.getMessage() for r in logs.records if r.exc_info], [])
+        self.send.assert_called_once()
 
 
 class Restore(unittest.TestCase):

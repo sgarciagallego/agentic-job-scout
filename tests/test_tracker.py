@@ -16,7 +16,7 @@ from rolecrawl import common, files, names, roles, tracker
 from rolecrawl.export import COLUMNS
 from rolecrawl.publish import PROPERTIES
 
-from .support import CFG
+from .support import CFG, own_state_folder
 
 
 def as_obsidian_saves(base: str) -> str:
@@ -693,6 +693,21 @@ class Command(unittest.TestCase):
                 tracker.main()
             written = sorted(str(p.relative_to(tmp)) for p in Path(tmp).rglob("*") if p.is_file())
         return out.getvalue(), err.getvalue(), written
+
+    def test_with_the_vault_away_nothing_is_made_in_its_place(self) -> None:
+        own_state_folder(self)
+        common.save_state("seen.json", ["https://example.com/1"])
+        with tempfile.TemporaryDirectory() as tmp:
+            away = Path(tmp, "Notes")
+            cfg = CFG | {"vault": str(away), "tracker_dir": away / "Jobs", "roles_dir": away / "Jobs" / "Roles"}
+            for argv in (["tracker"], ["tracker", "--dry-run"]):
+                with (
+                    mock.patch.object(tracker, "config", return_value=cfg),
+                    mock.patch("sys.argv", argv),
+                    self.assertRaisesRegex(SystemExit, "Your vault is not at .*, so nothing was done"),
+                ):
+                    tracker.main()
+            self.assertFalse(away.exists())
 
     def test_dry_run_lists_the_files_on_stdout_and_writes_nothing(self) -> None:
         out, err, written = self.run_main("--dry-run")

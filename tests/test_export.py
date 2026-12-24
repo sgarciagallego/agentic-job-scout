@@ -20,7 +20,7 @@ from rolecrawl import cli, export, files, names, relocate, restructure, ui
 from rolecrawl.export import safe_cell
 from rolecrawl.publish import PROPERTIES, Role
 
-from .support import fixture_vault, held_files, index_note, posix_only, vault_hashes
+from .support import fixture_vault, held_files, index_note, own_state_folder, posix_only, vault_hashes
 
 # One export of the fixture vault (support.fixture_vault) to stdout, byte for byte. A file has the BOM first.
 FIXTURE_CSV = (
@@ -359,6 +359,7 @@ class RefusedOrFailed(ExportCase):
             self.refused(loop, f"{ui.short(loop)} could not be written: Symlink loop from {loop!r}.")
 
     def test_no_roles_folder_is_refused_naming_the_settings_to_check(self) -> None:
+        own_state_folder(self)  # with no role on record: a board that had one is a vault that is away
         self.cfg = self.cfg | {"roles_dir": self.root / "nowhere" / "Roles"}
         self.refused(
             self.out / "roles.csv",

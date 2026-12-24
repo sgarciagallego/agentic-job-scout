@@ -16,7 +16,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, common, files, ui
+from rolecrawl import cli, common, files, notify, run, ui
+
+from .support import TEST_CONFIG, own_state_folder
 
 # A fake key: no test may hold a real one. It must never appear in any output, log or exception.
 FAKE_KEY = "fake-key-0000-never-shown"
@@ -32,6 +34,63 @@ GATEWAY = ("ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS")
 def without_keys() -> dict[str, str]:
     """This environment without the key file's three names or a gateway, so nothing you exported plays a part."""
     return {k: v for k, v in os.environ.items() if k not in (*files.ENV_NAMES, *GATEWAY)}
+
+
+@unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "a folder's permissions stop neither Windows nor root")
+class AVaultThatCannotBeRead(unittest.TestCase):
+    """The checks before each command read the vault first, and leave what is wrong with it to the command's own."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.vault = tmp / "Notes"
+        self.roles = self.vault / "Job Search" / "Roles"
+        self.roles.mkdir(parents=True)
+        settings_file = TEST_CONFIG.read_text(encoding="utf-8").replace('"~/Notes"', files.toml_value(str(self.vault)))
+        files.write_text(tmp / "config.toml", settings_file)
+        self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(tmp / "config.toml"), "NO_COLOR": "1"}))
+        self.roles.chmod(0)
+        self.addCleanup(self.roles.chmod, 0o700)
+
+    def stop(self, *command: str) -> str:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+            cli.main(list(command))
+        self.assertEqual(stop.exception.code, 1)
+        return " ".join(err.getvalue().split())
+
+    def test_every_command_that_needs_the_board_names_the_vault_and_none_calls_it_a_bug(self) -> None:
+        why = "cannot be read (Permission denied), so nothing was done."
+        for command in (
+            ["calibrate"],
+            ["export"],
+            ["tracker"],
+            ["migrate"],
+            ["restore", "Acme"],
+            ["research", "Acme"],
+            ["draft", "Acme"],
+            ["add", "https://jobs.example.com/1"],
+        ):
+            for shut in (self.roles, self.roles.parent):
+                mode = shut.stat().st_mode
+                with self.subTest(command[0], shut=shut.name):
+                    shut.chmod(0)
+                    try:
+                        said = self.stop(*command)
+                    finally:
+                        shut.chmod(mode)
+                    self.assertIn(why, said)
+                    self.assertNotIn("bug", said)
+
+    def test_a_run_that_nobody_watches_sends_its_alert_and_its_failed_heartbeat(self) -> None:
+        with (
+            mock.patch.object(run, "setup_logging"),
+            mock.patch.object(notify, "send") as alert,
+            mock.patch.object(notify, "heartbeat") as heartbeat,
+        ):
+            self.stop("run")
+        self.assertIn("Your vault cannot be read (Permission denied), so nothing was done.", alert.call_args.args[2])
+        self.assertFalse(heartbeat.call_args.kwargs["ok"])
 
 
 class AFolderItCannotWriteTo(unittest.TestCase):

@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from . import files, names
-from .common import Config, Job, note_lock, today, write_note
+from . import files, names, ui
+from .common import Config, Job, config_path, note_lock, saved, today, write_note
 
 INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
 NOTES = (INDEX, AD, COMPANY, APPLICATION)
@@ -267,23 +267,121 @@ def archive_dir(cfg: Config) -> Path:
     return Path(cfg["roles_dir"]).parent / "Archive"
 
 
+class VaultAwayError(OSError):
+    """The vault, or the folder of roles in it, is not there or cannot be used, so nothing may be written.
+
+    `what` names it by its path and `plain` without one, for an alert. `check` is what to look at first, `moved` the
+    setting to correct when it is somewhere else, and `also` the one other cause. `is_new` says that rolecrawl has never
+    used it, so there is nothing to lose by making it. `there` says that it is in its place and cannot be used.
+    """
+
+    is_new = there = False
+
+    def __init__(self, what: str, plain: str, check: str, moved: str = "", also: str = ""):
+        super().__init__(what)
+        self.what, self.plain, self.check, self.moved, self.also = what, plain, check, moved, also
+
+    def says(self, so: str, then: str = ", then run this again", *, once_moved: str = "", paths: bool = True) -> str:
+        """What is wrong and what to do about it: `so` is what came of it, and `then` what follows the check."""
+        settings_file = ui.short(config_path()) if paths else "config.toml"
+        moved = f" {self.moved} in {settings_file}{once_moved}." if self.moved else ""
+        return f"{self.what if paths else self.plain}, so {so}. {self.check}{then}.{moved}{self.also}"
+
+
+class VaultAwayStop(SystemExit):
+    """A command's stop because the vault is away. `summary` has no path in it: an alert goes to another service."""
+
+    def __init__(self, away: VaultAwayError, so: str = "nothing was done") -> None:
+        super().__init__(away.says(so))
+        self.summary = away.says(so, paths=False)
+
+
 def board_is_there(cfg: Config) -> bool:
-    """Whether the vault has a Roles/ folder yet. Raises its OSError when that folder or the vault cannot be listed.
+    """Whether the vault has a Roles/ folder yet. Raises VaultAwayError when that folder or the vault cannot be listed.
 
     Path.glob, which lists the roles, hides such an error. So a drive that does not answer looks like an empty board.
-    A vault that had roles and has no Roles/ is one too: the mount point of a drive that is not there. init makes a new
-    Roles/ when you took it away yourself.
+    So does a vault that has lost what was in it: the mount point of a drive that is not there, a folder not synced yet,
+    or a tracker folder with another name. It had something when a role is known, or when a run has remembered adverts,
+    as each run writes a note in the tracker folder. init makes a new Roles/ when you took it away yourself.
     """
     from . import cards  # here: it imports this module
 
+    vault, folder = Path(cfg["vault"]), Path(cfg["roles_dir"])
+    has_run = saved("seen.json").exists()
+    connect = "If it is on a drive or a synced folder, connect it"
     try:
-        _list(cfg["roles_dir"])
+        _list(folder)
     except FileNotFoundError:
-        _list(Path(cfg["vault"]))
-        if cards.any_known():
-            raise
-        return False
-    return True
+        pass
+    except OSError as e:
+        raise _cannot_be_used(vault, "read", e) from e
+    else:
+        return True
+    try:
+        _list(vault)
+    except FileNotFoundError as e:
+        is_new = not (cards.any_known() or has_run)
+        away = VaultAwayError(
+            f"Your vault is not at {ui.short(vault)}",
+            "Your vault is not where config.toml says",
+            connect,
+            "If you moved it, change `vault`",
+            f" If you have none yet, {files.program()} init makes it." if is_new else "",
+        )
+        away.is_new = is_new
+        raise away from e
+    except OSError as e:
+        raise _cannot_be_used(vault, "read", e) from e
+    if cards.any_known() or (has_run and not Path(cfg["tracker_dir"]).is_dir()):
+        raise VaultAwayError(
+            f"The folder of your roles, {ui.short(folder)}, is not there",
+            "The folder of your roles is not in your vault",
+            "If your vault is on a drive or a synced folder, connect it or let it finish syncing",
+            "If you renamed the tracker's folder, change `tracker_folder`",
+            f" If you took the folder away yourself, {files.program()} init makes it again.",
+        )
+    return False
+
+
+def _cannot_be_used(vault: Path, how: str, e: OSError | None = None) -> VaultAwayError:
+    """The error for a vault that is there and cannot be read or written to."""
+    why = f" ({e.strerror})" if e and e.strerror else ""
+    check = (
+        "Check its drive or its sync tool"
+        if e
+        else "Check that its drive is not read-only and that the folder is yours"
+    )
+    away = VaultAwayError(
+        f"Your vault at {ui.short(vault)} cannot be {how}{why}", f"Your vault cannot be {how}{why}", check
+    )
+    away.there = True
+    return away
+
+
+def board_can_be_written(cfg: Config) -> bool:
+    """board_is_there, which also raises VaultAwayError when no note can be written in the vault. It writes no trial file."""
+    there = board_is_there(cfg)
+    if not _can_write(Path(cfg["roles_dir"])):
+        raise _cannot_be_used(Path(cfg["vault"]), "written to")
+    return there
+
+
+def stop_without_vault(cfg: Config, preview: bool = False, so: str = "nothing was done") -> None:
+    """Stop a command when the vault is away or cannot be written to: before a download, a call to the AI or a new folder.
+
+    A `preview` writes nothing, so it goes on for a vault that nobody has made yet, or that is read-only. `so` is what
+    came of the command, when it did some of its work before this.
+    """
+    try:
+        board_is_there(cfg) if preview else board_can_be_written(cfg)
+    except VaultAwayError as e:
+        if not (preview and e.is_new):
+            raise VaultAwayStop(e, so) from e
+
+
+def _can_write(folder: Path) -> bool:
+    """Whether a note can go in this folder, or in the nearest one above it that is there. It writes nothing to find out."""
+    return os.access(next(p for p in (folder, *folder.parents) if Path(p).exists()), os.W_OK | os.X_OK)
 
 
 def _list(folder: Path) -> None:
@@ -307,9 +405,7 @@ def restore(cfg: Config, name: str) -> Path:
     hits = [d for d in sorted(archive_dir(cfg).glob("*")) if d.is_dir() and name.lower() in d.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
     if not (exact or len(hits) == 1):
-        from .ui import no_match  # here: ui is only needed for this message
-
-        raise no_match(name, hits, archive_dir(cfg), "archived role")
+        raise ui.no_match(name, hits, archive_dir(cfg), "archived role")
     folder = (exact or hits)[0]
     target = Path(cfg["roles_dir"]) / folder.name
     if target.exists():

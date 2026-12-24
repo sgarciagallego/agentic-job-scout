@@ -15,7 +15,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import (
@@ -906,13 +906,22 @@ class CheckTheRules(unittest.TestCase):
 class RunNoteOfItsOwn(unittest.TestCase):
     """Each run writes a note named by when it started, and never touches one that is there."""
 
+    STATS: ClassVar[dict[str, Any]] = {"collected": 1, "gated": 1, "reviewed": 1, "dropped": {}}
+
     def setUp(self) -> None:
         self.runs = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
     def write(self, day: int, hour: int, minute: int, second: int = 0) -> Path:
-        stats = {"collected": 1, "gated": 1, "reviewed": 1, "dropped": {}}
         started = datetime(2026, 12, day, hour, minute, second)
-        return publish.write_run_note(CFG | {"runs_dir": self.runs}, stats, [], [], started=started)
+        return publish.write_run_note(CFG | {"runs_dir": self.runs}, self.STATS, [], [], started=started)
+
+    def test_a_vault_that_has_gone_gets_no_note_in_a_new_folder(self) -> None:
+        vault = Path(self.enterContext(tempfile.TemporaryDirectory())) / "Notes"
+        tracker_dir = vault / "Job search"
+        gone = CFG | {"vault": str(vault), "tracker_dir": tracker_dir, "roles_dir": tracker_dir / "Roles"}
+        with self.assertRaises(roles.VaultAwayError):
+            publish.write_run_note(gone | {"runs_dir": tracker_dir / "Runs"}, self.STATS, [], [], started=STARTED)
+        self.assertFalse(vault.exists())
 
     def test_what_you_typed_in_the_first_note_of_a_day_is_kept(self) -> None:
         first = self.write(23, 7, 0)
@@ -1074,7 +1083,8 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
                 self.assertEqual(told.call_args.args[1], said)
 
     def test_the_status_note_counts_the_reviews_that_failed(self) -> None:
-        cfg = CFG | {"tracker_dir": Path(self.enterContext(tempfile.TemporaryDirectory()))}
+        tracker_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        cfg = CFG | {"tracker_dir": tracker_dir, "roles_dir": tracker_dir}
         for failed, said in ((0, "1 role added\n"), (1, "1 role added, 1 review failed\n"), (2, "2 reviews failed\n")):
             text = publish.write_status(cfg, "2026-12-21 09:30", 1, failed=failed).read_text(encoding="utf-8")
             self.assertIn(said, text)

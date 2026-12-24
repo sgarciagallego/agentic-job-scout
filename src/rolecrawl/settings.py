@@ -788,6 +788,26 @@ def absolute_text(path: str) -> bool:
     return sys.platform == "win32" and (path.startswith("\\") or bool(ntpath.splitdrive(path)[0]))
 
 
+def tracker_folders(vault: str, tracker_folder: str) -> dict[str, Any]:
+    """The folders of the tracker in a vault, by the names config() gives them."""
+    folder = vault_folder(tracker_folder)
+    tracker = Path(vault) / folder if folder else Path(vault)
+    return {
+        "tracker_dir": tracker,
+        # Relative to the vault, for the tracker's filter and wiki links; no leading slash when the tracker is at the top.
+        "roles_folder": f"{folder}/Roles" if folder else "Roles",
+        "roles_dir": tracker / "Roles",
+        "runs_dir": tracker / "Runs",
+    }
+
+
+def board_in(raw: dict[str, Any]) -> dict[str, Any]:
+    """The vault and the tracker's folders alone, from settings as they were read, which can have a mistake elsewhere."""
+    vault = expand(str(raw.get("vault") or ""))
+    folder = keep_old_tracker(raw).get("tracker_folder", SETTINGS["tracker_folder"].default)
+    return {"vault": vault} | tracker_folders(vault, str(folder))
+
+
 def resolve(c: dict[str, Any]) -> dict[str, Any]:
     """Add the absolute paths the stages use."""
     for k in (
@@ -800,12 +820,7 @@ def resolve(c: dict[str, Any]) -> dict[str, Any]:
         "tracker_csv_file",
     ):
         c[k] = expand(c[k])
-    folder = vault_folder(c["tracker_folder"])
-    c["tracker_dir"] = Path(c["vault"]) / folder if folder else Path(c["vault"])
-    # Relative to the vault, for the tracker's filter and wiki links; no leading slash when the tracker is at the top.
-    c["roles_folder"] = f"{folder}/Roles" if folder else "Roles"
-    c["roles_dir"] = c["tracker_dir"] / "Roles"
-    c["runs_dir"] = c["tracker_dir"] / "Runs"
+    c |= tracker_folders(c["vault"], c["tracker_folder"])
     c["apps_dir"] = Path(c["documents_dir"]) if c["documents_dir"] else None
     c["master_cv_path"] = Path(c["master_cv"]) if c["master_cv"] else None
     return c

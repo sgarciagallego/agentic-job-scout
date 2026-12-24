@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import files, names, settings, ui
+from . import files, names, roles, settings, ui
 from .common import REVIEWS, Config, config, config_path, read_reviews, today
 from .publish import BY_HAND, tracked_roles
 from .verify_claims import TOOLS, as_written
@@ -196,6 +196,7 @@ def main() -> None:
         [f"{files.program()} calibrate"],
     ).parse_args()
     cfg = config()
+    roles.stop_without_vault(cfg, preview=True)
     folder: Path = cfg["tracker_dir"]
     if not folder.is_dir():  # a report on no roles would hide that the settings name the wrong folder
         sys.exit(

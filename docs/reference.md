@@ -456,6 +456,11 @@ The other views are tables, of seven columns at most:
 | A card's status has been none of the board's for a minute, so the Pipeline does not show it | "A card is on no column", naming the card, its status and the one you may have meant. Once for each card, or once for each status of your own | The card stays as it is. `Status.md` lists it until its status is one of the board's |
 | `config.toml` was changed while the watcher runs, and has a mistake | "Your settings need fixing", once, with the settings to fix | The watcher keeps the settings from before, and starts no run. Once the file is right, it uses it by itself, and makes the run that was due. A run that a timer or you start stops, as above |
 | A note was being written when rolecrawl stopped, and has been changed since, or is not there | "A note could not be finished", naming the note and the file with its full text | The note stays as it is. Copy what is missing from the file in `backups/unfinished-notes/` |
+| A run added roles | "4 new roles", with how many are rated High. It names no company. Only `notify_url` gets it, as the desktop has the summary of the run | The cards are in Shortlisted |
+| One draft is ready, and no other can be written now | "Draft ready", naming the role | The card is in Ready to apply |
+| More than one is ready, and no other can be written now | "3 drafts ready", naming none. A draft that failed has its own alert | The cards are in Ready to apply. One you have moved on is not counted |
+
+`notify_about` in [Configuration](configuration.md#housekeeping) says which alerts you want. The last three rows are `"new roles"` and `"drafts"`. Every other row is `"problems"`. Nothing tells you of new roles or a ready draft when you see the work end in your terminal. That is so for `./rolecrawl run`, `./rolecrawl draft` and `./rolecrawl watch --once`.
 
 Alerts go to `notify_url`, and to a desktop notification: through `notify-send` on Linux, where it is installed, and through `osascript` on macOS. Windows shows no desktop alerts from rolecrawl, so set `notify_url` there. A run you start yourself at a terminal shows its stop on screen instead, and leaves `Status.md` as it was. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
@@ -714,7 +719,7 @@ rolecrawl/                 a clone of the repository
     look.py           a page in rolecrawl's own styles, set tighter when it runs over
     check_look.py     what did not load in a printed page; fonts.py reads which fonts it asks for and got
     read_back.py      whether a program could read a printed page back
-    notify.py         failure alerts
+    notify.py         alerts
     migrate.py        one-file role notes into folders
     llm.py            each call to the AI: the day's count, the budget, what it cost and what an error says
     ai.py             the table of the AIs; ai_claude_code.py and ai_anthropic.py are the two ways to reach Claude

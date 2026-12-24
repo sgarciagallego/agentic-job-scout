@@ -380,7 +380,8 @@ class ClaudeOutOfReach(RoleBoard):
             self.now += 5 * 60
 
     def alerts(self) -> list[str]:
-        return [str(call.args[2]) for call in self.send.call_args_list]
+        """What each alert says, but for the one that a draft is ready."""
+        return [str(c.args[2]) for c in self.send.call_args_list if c.kwargs.get("about") != names.DRAFTS]
 
     def test_a_limit_of_three_days_is_told_once_and_moves_the_card_once(self) -> None:
         self.ends = self.now + 72 * 3600
@@ -650,6 +651,142 @@ class RunsThatNeverEnded(RoleBoard):
     def test_the_limit_is_the_one_the_systemd_timer_has(self) -> None:
         unit = (Path(watch.__file__).parent / "systemd" / "rolecrawl.service").read_text(encoding="utf-8")
         self.assertIn(f"TimeoutStartSec={watch.RUN_LIMIT // 60}min", unit)
+
+
+class DraftsReady(RoleBoard):
+    """Drafts that are ready are told in one alert, once no other is being written."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        own_state_folder(self)
+        self.cfg["draft_workers"] = 1
+        self.send = self.enterContext(mock.patch.object(notify, "send"))
+        self.ends = {name: threading.Event() for name in ("Acme", "Bolt", "Crux")}
+        self.outcomes: dict[str, draft.Outcome] = {}
+        self.enterContext(mock.patch.object(draft, "generate", side_effect=self.drafted))
+        self.enterContext(mock.patch.object(watch, "SETTLE", -1.0))  # each card is acted on at the next look
+
+    def drafted(self, _cfg: Any, folder: Path) -> draft.Outcome:
+        """A draft that ends when the test says so, and moves its card as a real one does."""
+        self.assertTrue(self.ends[folder.name].wait(20))
+        out = self.outcomes.get(folder.name, draft.Outcome())
+        to = "To draft" if out.paused else "Ready to apply" if out.ok else "Draft failed"
+        draft.set_status(folder / "Index.md", to, only_from="Drafting")
+        return out
+
+    def end(self, w: watch.Watcher, *names_: str) -> None:
+        """These drafts end, each when its turn has come, and the watcher looks."""
+        for name in names_:
+            for _ in range(2):  # one look sees that the last draft ended, and the next one starts this one
+                if name not in w.drafting:
+                    w.look()
+            self.ends[name].set()
+            w.drafting[name].result(20)
+        w.look()
+
+    def told(self) -> list[tuple[str, str]]:
+        return [c.args[1:3] for c in self.send.call_args_list]
+
+    def test_three_cards_make_one_alert_when_the_last_is_ready(self) -> None:
+        for name in self.ends:
+            self.role(name, "To draft")
+        w = self.watcher()
+        w.look()
+        self.end(w, "Acme")
+        self.end(w, "Bolt")
+        self.assertEqual(self.told(), [])
+        self.end(w, "Crux")
+        w.look()
+        self.assertEqual(self.told(), [("rolecrawl: 3 drafts ready", "Read each one before you send it.")])
+
+    def test_one_that_failed_among_three_has_its_own_alert_and_the_others_make_one(self) -> None:
+        for name in self.ends:
+            self.role(name, "To draft")
+        self.outcomes["Bolt"] = draft.Outcome(bad=[common.Plain("CV: 3 pages, expected at most 2")])
+        w = self.watcher()
+        w.look()
+        self.end(w, "Acme", "Bolt", "Crux")
+        self.assertEqual(
+            self.told(),
+            [
+                ("rolecrawl: a draft needs you", f"Bolt: {watch.failed(self.outcomes['Bolt'])}."),
+                ("rolecrawl: 2 drafts ready", "Read each one before you send it."),
+            ],
+        )
+
+    def test_a_pause_tells_you_of_the_draft_that_was_finished_before_it(self) -> None:
+        self.role("Acme", "To draft")
+        self.role("Bolt", "To draft")
+        self.outcomes["Bolt"] = draft.Outcome(paused="The usage limit is reached.")
+        w = self.watcher()
+        w.look()
+        self.end(w, "Acme", "Bolt")
+        w.look()
+        self.assertEqual(
+            [title for title, _ in self.told()], ["rolecrawl: drafting is waiting", "rolecrawl: draft ready"]
+        )
+
+    def test_a_card_you_moved_on_meanwhile_is_not_told(self) -> None:
+        a = self.role("Acme", "To draft")
+        self.role("Bolt", "To draft")
+        w = self.watcher()
+        w.look()
+        self.end(w, "Acme")
+        a.write_text(a.read_text(encoding="utf-8").replace("Ready to apply", "Applied"), encoding="utf-8")
+        self.end(w, "Bolt")
+        self.assertEqual(self.told(), [("rolecrawl: draft ready", "Bolt: read it before you send it.")])
+
+    def test_a_role_drafted_twice_before_you_are_told_counts_once(self) -> None:
+        a = self.role("Acme", "To draft")
+        self.role("Bolt", "To draft")
+        w = self.watcher()
+        w.look()
+        self.end(w, "Acme")
+        draft.set_status(a, "To draft", only_from="Ready to apply")
+        w.look()
+        self.end(w, "Acme", "Bolt")
+        w.look()
+        self.assertEqual([title for title, _ in self.told()], ["rolecrawl: 2 drafts ready"])
+
+    def test_a_watcher_started_again_tells_what_the_one_before_could_not(self) -> None:
+        self.role("Acme", "To draft")
+        self.role("Bolt", "To draft")
+        w = self.watcher()
+        w.look()
+        self.end(w, "Acme")  # and this watcher stops while Bolt waits for its turn
+        self.assertEqual(self.told(), [])
+        again = self.watcher()
+        again.look()
+        self.assertEqual(self.told(), [])
+        self.end(again, "Bolt")
+        self.assertEqual(self.told(), [("rolecrawl: 2 drafts ready", "Read each one before you send it.")])
+        self.watcher().look()
+        self.assertEqual(len(self.told()), 1)
+
+    def test_a_full_disk_never_keeps_the_alert_from_you(self) -> None:
+        self.role("Acme", "To draft")
+        w = self.watcher()
+        w.look()
+        with mock.patch.object(w, "save", side_effect=OSError(28, "No space left on device")):
+            self.end(w, "Acme")
+        w.look()
+        self.assertEqual(len(self.told()), 1)
+
+    def test_one_look_that_you_watch_end_in_a_terminal_sends_none(self) -> None:
+        self.ends["Acme"].set()
+        for terminal, alerts in ((True, 0), (False, 1)):
+            with self.subTest(terminal=terminal):
+                index = self.role("Acme", "To draft")
+                with (
+                    mock.patch.object(watch, "POLL", 0.01),
+                    mock.patch.object(sys.stderr, "isatty", return_value=terminal),
+                ):
+                    watch.watch(self.cfg, runs=False, once=True)
+                self.assertIn("Ready to apply", index.read_text(encoding="utf-8"))
+                self.assertEqual(len(self.told()), alerts)
+                shutil.rmtree(index.parent)
+        self.watcher().look()
+        self.assertEqual(len(self.told()), 1)  # nothing is left over for a later watcher
 
 
 class DraftsCutOff(RoleBoard):

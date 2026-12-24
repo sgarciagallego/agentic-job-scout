@@ -8,15 +8,18 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from rolecrawl import files, notify, publish
+from rolecrawl import files, notify, publish, settings
+from rolecrawl.common import Config
 
-from .support import CFG, posix_only
+from .support import CFG, TEST_CONFIG, posix_only
 
 
 class Alerts(unittest.TestCase):
@@ -78,10 +81,59 @@ class Alerts(unittest.TestCase):
             ["https://hc.example.org/ping/abc", "https://hc.example.org/ping/abc/fail"],
         )
 
+    def sent(self, tell: Callable[[Config], None], **settings: Any) -> tuple[list[str], list[tuple[str, str]]]:
+        """What reaches notify_url, as "title: message", and what is shown on the desktop."""
+        cfg = CFG | {"notify_url": "https://example.org/hook", **settings}
+        with mock.patch.object(notify, "get", return_value="ok") as post, mock.patch.object(notify, "desktop") as shown:
+            tell(cfg)
+        return [json.loads(c.kwargs["data"])["text"] for c in post.call_args_list], [
+            c.args[:2] for c in shown.call_args_list
+        ]
+
+    def test_notify_about_says_which_alerts_you_want_and_an_empty_list_means_none(self) -> None:
+        kinds: dict[str, Callable[[Config], None]] = {
+            "problems": lambda cfg: notify.send(cfg, "rolecrawl: a draft needs you", "Acme: too long."),
+            "new roles": lambda cfg: notify.new_roles(cfg, 2, 1),
+            "drafts": lambda cfg: notify.drafts_ready(cfg, ["Acme"]),
+        }
+        for about in ([], *([kind] for kind in kinds), list(kinds)):
+            for kind, tell in kinds.items():
+                with self.subTest(about=about, kind=kind):
+                    self.assertEqual(bool(self.sent(tell, notify_about=about)[0]), kind in about)
+
+    def test_every_kind_is_wanted_until_you_say_otherwise(self) -> None:
+        self.assertEqual(CFG["notify_about"], ["problems", "new roles", "drafts"])
+        raw = files.read_toml(TEST_CONFIG) | {"notify_about": ["drafts", "interviews"]}
+        [problem] = settings.problems(raw)
+        self.assertIn("notify_about: 'interviews' is not an option; use any of: problems, new roles, drafts", problem)
+        self.assertEqual(settings.problems(raw | {"notify_about": []}), [])
+
+    def test_the_heartbeat_is_sent_whatever_you_want_to_hear_about(self) -> None:
+        with mock.patch.object(notify, "get", return_value="OK") as ping:
+            notify.heartbeat(CFG | {"heartbeat_url": "https://hc.example.org/x", "notify_about": []}, ok=True)
+        ping.assert_called_once()
+
+    def test_new_roles_are_counted_and_never_named_and_only_your_address_is_told(self) -> None:
+        for n, high, says in (
+            (1, 0, "rolecrawl: 1 new role: Open your board to decide."),
+            (1, 1, "rolecrawl: 1 new role: It is rated High. Open your board to decide."),
+            (4, 1, "rolecrawl: 4 new roles: 1 is rated High. Open your board to decide."),
+            (4, 2, "rolecrawl: 4 new roles: 2 are rated High. Open your board to decide."),
+        ):
+            with self.subTest(n=n, high=high):  # the desktop has the summary of the run (publish.notify)
+                self.assertEqual(self.sent(partial(notify.new_roles, n=n, high=high)), ([says], []))
+
+    def test_one_ready_draft_is_named_and_several_are_counted(self) -> None:
+        for ready, title, message in (
+            (["Acme, Engineer"], "rolecrawl: draft ready", "Acme, Engineer: read it before you send it."),
+            (["Acme", "Bolt", "Crux"], "rolecrawl: 3 drafts ready", "Read each one before you send it."),
+        ):
+            with self.subTest(ready):
+                told = self.sent(partial(notify.drafts_ready, ready=ready))
+                self.assertEqual(told, ([f"{title}: {message}"], [(title, message)]))
+
     def test_a_web_address_setting_must_be_a_web_address(self) -> None:
         from rolecrawl import files, settings
-
-        from .support import TEST_CONFIG
 
         raw = files.read_toml(TEST_CONFIG) | {"notify_url": "ntfy.sh/mytopic"}
         self.assertIn(
@@ -91,8 +143,6 @@ class Alerts(unittest.TestCase):
 
     def test_a_malformed_address_is_named_without_its_value_and_never_stops_a_run(self) -> None:
         from rolecrawl import files, settings
-
-        from .support import TEST_CONFIG
 
         for url in (
             "http://[::1:8123/s3cret",
@@ -248,7 +298,7 @@ class DesktopAlerts(unittest.TestCase):
         for platform in ("linux", "darwin", "win32"):
             with self.subTest(platform), mock.patch("sys.platform", platform):
                 notify.desktop("t", "m")
-                publish.notify([])
+                publish.notify(CFG, [])
         self.started.assert_not_called()
 
     def test_every_alert_and_the_run_summary_go_through_the_one_desktop_alert(self) -> None:
@@ -261,7 +311,8 @@ class DesktopAlerts(unittest.TestCase):
                 ],
             )
         self.assertEqual(
-            self.sent_by(lambda: publish.notify([Path("a"), Path("b")])), ["rolecrawl", "2 new roles in your tracker"]
+            self.sent_by(lambda: publish.notify(CFG, [Path("a"), Path("b")], watched=True)),
+            ["rolecrawl", "2 new roles in your tracker"],
         )
 
     def sent_by(self, send: Any) -> list[str]:

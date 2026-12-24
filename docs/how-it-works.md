@@ -249,7 +249,7 @@ Each new eligible role at or above `tracker_min_fit` is researched first. The re
 Every other role gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. If the vault has gone since the run began, no folder is made in its place, and the next run reviews those roles again. If it goes after the last role, the run stops without its note. Then:
 
 - Each role's **Application** note is brought up to date with the documents saved for it.
-- The **run note** is written, and a **desktop notification** is sent on Linux and macOS.
+- The **run note** is written, and a **desktop notification** is sent on Linux and macOS. A run that added roles, and that nobody watched, tells `notify_url` how many.
 
 <a id="adverts-you-add-by-hand"></a>
 
@@ -689,7 +689,7 @@ When Claude declines a question on the API, another Claude model can answer it i
 
 ## 🔔 Alerts
 
-You hear once about each thing that needs you, such as a run that stopped or a draft that failed. Reading an advert never sends an alert by itself. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details. The one exception is a first failure built only from fixed text and numbers, such as a page count, which the alert names.
+You hear once about each thing to do or to decide: a run that stopped, new roles, a draft that failed or is ready. A run that added no role sends nothing to `notify_url`. Drafts that are ready make one alert, once no other can be written, so three cards never make three. Reading an advert never sends an alert by itself. [Alerts](reference.md#alerts) in Reference lists what triggers one. An alert can never stop the pipeline: if one fails to arrive, the work carries on. A draft's alert and log lines never quote your letter, your CV or your evidence. A failed check can quote a line of your letter, so only your own `Application` note gets the details. The one exception is a first failure built only from fixed text and numbers, such as a page count, which the alert names.
 
 Two things tell you when no alert can:
 

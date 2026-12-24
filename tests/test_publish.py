@@ -36,6 +36,7 @@ from .support import (
     fixture_vault,
     listing,
     nothing_slow_under_the_lock,
+    one_day,
     only_in_cloud,
     own_state_folder,
     second_writer_after,
@@ -118,6 +119,7 @@ class NoteProperties(unittest.TestCase):
         self.assertEqual(lines, ["note.employment:"])
 
     def test_written_note_is_in_standard_form(self) -> None:
+        self.enterContext(one_day())
         verdict = {
             "decision": "include",
             "skills_fit": "Medium",
@@ -155,7 +157,7 @@ class NoteProperties(unittest.TestCase):
         self.assertEqual(siblings, ["Ad.md", "Application.md", "Company.md", "Index.md"])
         self.assertTrue(ad.rstrip().endswith("We use React and TypeScript. Fully remote within the UK."))
         self.assertIn('advert: "https://example.com/1"', ad)
-        self.assertIn("copied: " + __import__("rolecrawl.common").common.today(), ad)
+        self.assertIn("copied: 2026-12-21", ad)
         self.assertNotIn("**Location:**", ad)  # where and what it pays are Index's properties, said once
         keys = [ln.split(":")[0] for ln in text.split("\n---\n")[0].splitlines()[1:] if not ln.startswith("  ")]
         self.assertEqual(keys, [k for k in PROPERTIES if k != "advert_changed"])  # added when the advert changes

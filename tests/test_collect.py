@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from rolecrawl import changes, collect, common, figures, gate, places
 from rolecrawl.common import Job
 
-from .support import CFG, GOLDEN, own_state_folder, seconds
+from .support import CFG, GOLDEN, one_day, own_state_folder, seconds
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -1371,6 +1371,7 @@ class OneAdvertFromABoard(unittest.TestCase):
         )
 
     def test_a_workday_advert_is_read_from_the_details_address_built_from_its_path(self) -> None:
+        self.enterContext(one_day(collect))
         detail = {
             "title": "Frontend Engineer",
             "location": "London",

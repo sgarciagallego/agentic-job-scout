@@ -209,7 +209,7 @@ class Board(unittest.TestCase):
 
     def log_of(self, index: Path) -> str:
         """The Log of its Application note, without the dates."""
-        return roles.sections(self.note(index))[1].get(roles.LOG, "").replace(f"- {common.today()}: ", "- ")
+        return re.sub(r"(?m)^- \d{4}-\d\d-\d\d: ", "- ", roles.sections(self.note(index))[1].get(roles.LOG, ""))
 
     def documents(self, index: Path) -> list[str]:
         return [name for name in DRAFTED if (index.parent / name).exists()]

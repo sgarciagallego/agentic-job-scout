@@ -279,10 +279,11 @@ class MovedCards(RoleBoard):
 class RunsThatNeverEnded(RoleBoard):
     """A daily run cut off with its watcher, one that never ends, and a clock that was wrong."""
 
-    SLOT = f"{datetime.now():%Y-%m-%d} 00:00"
-
     def setUp(self) -> None:
         super().setUp()
+        now = datetime(2026, 12, 21, 12, 0)  # held for the whole test: a new day in the middle of one starts a run
+        self.enterContext(mock.patch.object(watch, "datetime", wraps=datetime)).now.return_value = now
+        self.slot = f"{now:%Y-%m-%d} 00:00"
         own_state_folder(self)
         self.enterContext(mock.patch.object(watch, "LOGS", Path(self.tmp.name)))
         self.cfg |= {"run_times": ["00:00"], "vault": self.tmp.name, "tracker_dir": self.roles.parent}
@@ -350,7 +351,7 @@ class RunsThatNeverEnded(RoleBoard):
                 self.popen.assert_called_once()
 
     def test_a_run_cut_off_on_an_earlier_day_is_not_started_again(self) -> None:
-        common.save_state("watch.json", {"last_run": self.SLOT, "run_started": "2026-01-02 00:00"})
+        common.save_state("watch.json", {"last_run": self.slot, "run_started": "2026-01-02 00:00"})
         self.watcher().daily_run()
         self.popen.assert_not_called()
 
@@ -359,7 +360,7 @@ class RunsThatNeverEnded(RoleBoard):
         w = self.watcher()
         w.daily_run()
         self.popen.assert_called_once()
-        self.assertEqual(watch.watch_state()["last_run"], self.SLOT)
+        self.assertEqual(watch.watch_state()["last_run"], self.slot)
 
     def test_a_run_past_the_limit_is_stopped_and_said_every_way(self) -> None:
         w = self.watcher()

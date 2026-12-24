@@ -14,7 +14,7 @@ from unittest import mock
 from rolecrawl import calibrate
 from rolecrawl.common import Config
 
-from .support import CFG, fixture_vault
+from .support import CFG, fixture_vault, one_day
 
 
 class AddedByHand(unittest.TestCase):
@@ -105,6 +105,7 @@ class TheCommand(unittest.TestCase):
     """The report is the command's result, and nothing in the vault changes (decision 0018)."""
 
     def setUp(self) -> None:
+        self.enterContext(one_day())
         self.cfg = fixture_vault(Path(self.enterContext(tempfile.TemporaryDirectory())))
 
     def printed(self, cfg: Config) -> tuple[str, str]:

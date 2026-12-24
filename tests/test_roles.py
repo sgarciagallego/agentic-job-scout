@@ -11,7 +11,7 @@ from unittest import mock
 
 from rolecrawl import common, draft, files, names, roles
 
-from .support import CFG, TOP, held_files, only_in_cloud, vault_hashes
+from .support import CFG, TOP, held_files, one_day, only_in_cloud, vault_hashes
 
 
 class Restore(unittest.TestCase):
@@ -110,6 +110,7 @@ class Archive(unittest.TestCase):
         self.assertTrue((self.folder / "Index.md").exists())
 
     def test_a_refused_move_onto_a_folder_that_exists_is_a_name_clash_never_a_busy_folder(self) -> None:
+        self.enterContext(one_day())
         archive = roles.archive_dir(self.cfg)
         (archive / "Acme" / "x").mkdir(parents=True)
         (archive / f"Acme ({common.today()})" / "x").mkdir(parents=True)
@@ -198,6 +199,7 @@ class StubsBesideRoleFolders(unittest.TestCase):
         self.assertEqual(restructure.pending(self.cfg), [])
 
     def test_the_commands_that_walk_role_notes_never_read_or_write_a_stub(self) -> None:
+        self.enterContext(one_day())
         from rolecrawl import calibrate, changes, common, liveness, publish
 
         before = [p.read_text(encoding="utf-8") for p in self.stubs]

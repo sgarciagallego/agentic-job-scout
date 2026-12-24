@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22
+Accepted, 2026-12-22. [0049](0049-any-ai-can-do-the-work.md) widens it to every AI.
 
 ## 🧩 Context
 

@@ -9,7 +9,7 @@ This page lists the commands, the board, the notes each role gets, every file ro
 
 In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way. On Windows, a clone's commands are `python rolecrawl <command>`, since Windows runs no shebang line, and every message names them that way.
 
-`./rolecrawl` on its own lists the commands, and `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion.
+`./rolecrawl` on its own lists the commands, and `./rolecrawl version` or `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion. A word that other tools use, such as `update`, `logs` or `stop`, gets the way to do it here.
 
 In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text, judged for stdout and stderr separately.
 
@@ -33,7 +33,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 
 | Command | Its result, on stdout |
 |---|---|
-| `--help`, `help <command>`, `--version` | The help, or `rolecrawl` and the version |
+| `--help`, `help <command>`, `--version`, `version` | The help, or `rolecrawl` and the version |
 | `add` | One line for each link: the outcome, a tab, then the role's note or the link ([Adding an advert by hand](#adding-an-advert-by-hand)) |
 | `check`, `check --claims`, `draft` | The report for each role |
 | `collect` | How many adverts, and how many sources were down |

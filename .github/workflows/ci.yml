@@ -78,9 +78,9 @@ jobs:
       PYTHONWARNDEFAULTENCODING: "1"
       PYTHONWARNINGS: error::EncodingWarning
       # A run still going after ten minutes prints every thread's stack and stops (tests/__init__.py), so the
-      # log names the test that hangs, well before the step's own limit cancels the job and keeps no output.
-      # That is about twice the slowest run, not the usual one: the same code can take half as long again on
-      # one runner as on another. docs/development/releases-and-ci.md says when to raise the three limits.
+      # log names the test that hangs. That is well before the step's own limit, which fails the job and prints
+      # no stack. It is about twice the slowest run, not the usual one: the same code can take half as long again
+      # on one runner as on another. docs/development/releases-and-ci.md says when to raise the three limits.
       ROLECRAWL_TEST_WATCHDOG: "600"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

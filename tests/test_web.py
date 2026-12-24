@@ -3,6 +3,7 @@ the public addresses it may connect to and how much it reads."""
 
 from __future__ import annotations
 
+import collections
 import email.utils
 import io
 import ipaddress
@@ -372,6 +373,31 @@ class Feeds(unittest.TestCase):
             self.assertFalse(collect.feeds_due())
         self.assertEqual(list(saved["feeds.json"]), ["read"])
 
+    def test_feeds_that_no_connection_was_made_to_are_read_by_the_next_run(self) -> None:
+        from rolecrawl import collect
+
+        own_state_folder(self)
+        self.addCleanup(forget_hosts)
+        self.enterContext(mock.patch.object(common._log, "disabled", True))
+        self.enterContext(mock.patch.object(common, "wait_turn", return_value=True))
+        self.enterContext(mock.patch.object(common, "_connected", set()))
+        self.enterContext(mock.patch.object(collect, "load_companies", return_value=[]))
+        names: dict[str, Any] = collections.defaultdict(lambda: None)  # this computer is offline
+        before = {"read": time.time() - 7 * 3600}
+        common.save_state("feeds.json", before)
+        with FakeNet(names, {}):
+            forget_hosts()
+            _, health = collect.collect()
+        self.assertFalse(any(source["ok"] for source in health.values()))
+        self.assertEqual(common.load_state("feeds.json", {}), before)
+        names["remoteok.com"] = [PUBLIC]  # one feed is reached, and answers with an error
+        with FakeNet(names, {"remoteok.com/api": page("busy", 500)}) as net:
+            forget_hosts()
+            _, health = collect.collect()
+        self.assertFalse(any(source["ok"] for source in health.values()))
+        self.assertIn(PUBLIC, net.connected)
+        self.assertFalse(collect.feeds_due())
+
 
 SMALL_LIMIT = 16 * 1024  # MAX_BODY in these tests, so none of them holds more than a few hundred kilobytes
 CEILING = 1024 * 1024  # a fake endless body refuses to serve more than this
@@ -422,6 +448,7 @@ class FakeNet:
         self.streams: list[Stream] = []
         self.endless = False
         self.drip: Callable[[], None] | None = None  # called for each byte of a body sent on its own
+        self.refuses: OSError | None = None  # what a connection fails with
 
     def getaddrinfo(self, host: str, port: int, *_: Any) -> list[Any]:
         self.looked_up.append(host)
@@ -429,6 +456,8 @@ class FakeNet:
             answer: Any = [str(ipaddress.ip_address(host))]
         except ValueError:
             answer = self.names[host]
+        if answer is None:
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
         if answer and isinstance(answer[0], list):  # answers given in turn
             answer = answer.pop(0) if len(answer) > 1 else answer[0]
         return [
@@ -448,6 +477,8 @@ class FakeNet:
                 pass
 
             def connect(self, sockaddr: Any) -> None:
+                if net.refuses:
+                    raise net.refuses
                 net.connected.append(sockaddr[0])
 
             def sendall(self, data: bytes) -> None:
@@ -824,10 +855,70 @@ class WhyAFetchFailed(unittest.TestCase):
             self.assertEqual(common.fetch("http://other.example/x").refused, common.Refusal.ROBOTS)
         self.assertEqual(net.connected, [PUBLIC])  # robots.txt only: neither the page nor the private address
 
-    def test_a_site_whose_robots_txt_gives_no_answer_is_still_a_robots_refusal(self) -> None:
-        with FakeNet({"down.example": []}, {}) as net:
-            self.assertEqual(common.fetch("http://down.example/x").refused, common.Refusal.ROBOTS)
-        self.assertEqual(net.connected, [])
+    def test_a_site_that_no_request_gets_to_is_unreached_and_not_a_robots_refusal(self) -> None:
+        for reason in (
+            socket.gaierror(-3, "Temporary failure in name resolution"),
+            OSError(101, "Network is unreachable"),
+        ):
+            common._robots.clear()
+            with (
+                self.subTest(reason),
+                FakeNet({"down.example": [PUBLIC]}, {"down.example/x": page("advert")}) as net,
+                mock.patch.object(net, "getaddrinfo", side_effect=reason) as asked,
+                mock.patch.object(socket, "getaddrinfo", asked),
+            ):
+                self.assertEqual(common.fetch("http://down.example/x").refused, common.Refusal.UNREACHED)
+                self.assertEqual((asked.call_count, net.connected), (1, []))  # robots.txt only: the page is left alone
+
+    def test_a_connection_that_is_refused_or_never_answered_is_unreached(self) -> None:
+        for reason in (ConnectionRefusedError(111, "Connection refused"), TimeoutError("timed out")):
+            for known in (False, True):  # whether its robots.txt was read earlier today
+                common._robots.clear()
+                if known:
+                    common._robots["https://down.example"] = (None, 0.0)
+                with self.subTest(reason, known=known), FakeNet({"down.example": [PUBLIC]}, {}) as net:
+                    net.refuses = reason
+                    self.assertEqual(common.fetch("https://down.example/x").refused, common.Refusal.UNREACHED)
+
+    def test_a_site_that_drops_or_stalls_the_tls_handshake_was_reached(self) -> None:
+        # As a site that blocks scripts does: its advert's text is asked for, as another try would end the same
+        for reason in (ConnectionResetError(104, "Connection reset by peer"), TimeoutError("handshake timed out")):
+            for known, refused in ((False, common.Refusal.ROBOTS), (True, common.Refusal.NO_ANSWER)):
+                common._robots.clear()
+                if known:
+                    common._robots["https://wall.example"] = (None, 0.0)
+                with (
+                    self.subTest(reason, known=known),
+                    FakeNet({"wall.example": [PUBLIC]}, {}) as net,
+                    mock.patch.object(ssl.SSLContext, "wrap_socket", side_effect=reason),
+                ):
+                    self.assertEqual(common.fetch("https://wall.example/x").refused, refused)
+                    self.assertEqual(net.connected, [PUBLIC])
+                    self.assertTrue(common.got_through("https://wall.example/x"))
+
+    def test_a_link_that_redirects_to_a_site_that_is_gone_is_unreached_and_not_a_robots_refusal(self) -> None:
+        common._robots["http://jobs.example"] = (None, 0.0)
+        pages = {"jobs.example/1": page("", 302, Location="http://gone.example/1")}
+        with FakeNet({"jobs.example": [PUBLIC], "gone.example": None}, pages):
+            self.assertEqual(common.fetch("http://jobs.example/1").refused, common.Refusal.UNREACHED)
+
+    def test_a_robots_txt_that_redirects_to_a_site_that_is_gone_was_reached_itself(self) -> None:
+        pages = {"moved.example/robots.txt": page("", 302, Location="http://gone.example/robots.txt")}
+        with FakeNet({"moved.example": [PUBLIC], "gone.example": None}, pages):
+            self.assertEqual(common.fetch("http://moved.example/1").refused, common.Refusal.ROBOTS)
+
+    def test_a_site_known_from_before_is_unreached_too_when_this_computer_is_offline(self) -> None:
+        common._robots["http://jobs.example"] = (None, 0.0)  # its robots.txt was read earlier today
+        with FakeNet({"jobs.example": []}, {}):
+            self.assertEqual(common.fetch("http://jobs.example/1").refused, common.Refusal.UNREACHED)
+
+    def test_a_site_that_answers_badly_was_reached(self) -> None:
+        for wrong in (ssl.SSLCertVerificationError("certificate has expired"), "asked for fewer requests"):
+            with mock.patch.object(common.OPENER, "open", side_effect=urllib.error.URLError(wrong)):
+                common._robots["http://jobs.example"] = (None, 0.0)
+                self.assertEqual(common.fetch("http://jobs.example/1").refused, common.Refusal.NO_ANSWER)
+                common._robots.clear()
+                self.assertEqual(common.fetch("http://jobs.example/1").refused, common.Refusal.ROBOTS)
 
     def test_a_redirect_to_a_never_read_site_is_refused(self) -> None:
         names = {"jobs.example": [PUBLIC], "www.linkedin.com": [PUBLIC]}

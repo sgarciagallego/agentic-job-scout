@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sys
 import threading
 import time
 import urllib.parse as up
@@ -41,6 +42,7 @@ from .common import (
     fetch,
     get,
     get_json,
+    got_through,
     is_web,
     load_companies,
     load_state,
@@ -757,7 +759,8 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
 
     Reads the page itself, then up to `max_pages` job links on the same site, since many
     careers pages only put the markup on each job's own page. When robots.txt closes the site a job link
-    redirects to, SourceDownError carries the jobs that were read: the source answered only in part.
+    redirects to, or that site cannot be reached, SourceDownError carries the jobs that were read: the source answered
+    only in part, so no role of it is taken for closed.
     """
     if never_read(url):  # run.watchlist_boards leaves one out; a row in companies.json reaches here
         log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
@@ -777,7 +780,7 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
         if not allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
             continue
         found = fetch(link)
-        closed |= found.refused == Refusal.ROBOTS
+        closed |= found.refused in (Refusal.ROBOTS, Refusal.UNREACHED)
         jobs += read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
     if closed:
         raise SourceDownError(url, jobs)
@@ -799,7 +802,7 @@ SMARTRECRUITERS_ID = re.compile(r"^/[^/]+/(\d+)(?=[-/]|$)")  # /<company>/<posti
 
 
 class Outcome(StrEnum):
-    """How reading one advert ended. Every outcome but FOUND means the advert's text has to be pasted."""
+    """How reading one advert ended. `text_helps` says which of them the advert's own text, pasted, gets round."""
 
     FOUND = "found"
     BAD_ADDRESS = "bad address"  # not an http or https address
@@ -807,9 +810,15 @@ class Outcome(StrEnum):
     ROBOTS = "robots"  # the page's robots.txt turns rolecrawl away
     TOO_LONG = "too long"  # the link is too long to compare with its site's robots.txt
     NOT_PUBLIC = "not public"  # the address resolves to a private or local address
-    NO_ANSWER = "no answer"  # unreachable, an error status, or an answer over MAX_BODY
+    UNREACHED = "not reached"  # no connection to the site: this computer is offline, or no such host is there
+    NO_ANSWER = "no answer"  # an error status, no answer in time, or one over MAX_BODY
     NO_POSTING = "no posting"  # the page was read, and no posting on it matched the address
     EMPTY_TEXT = "empty text"  # the pasted text holds no words once cleaned
+
+
+def text_helps(outcome: Outcome | None) -> bool:
+    """Whether to ask for the advert's text. Not for a link to correct, nor for a site to try again once it is reached."""
+    return outcome not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS, Outcome.UNREACHED)
 
 
 class Route(StrEnum):
@@ -1048,6 +1057,7 @@ REFUSED = {
     common.Refusal.ROBOTS: Outcome.ROBOTS,
     common.Refusal.TOO_LONG: Outcome.TOO_LONG,
     common.Refusal.NOT_PUBLIC: Outcome.NOT_PUBLIC,
+    common.Refusal.UNREACHED: Outcome.UNREACHED,
     common.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
     common.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome
 }
@@ -1358,7 +1368,9 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
     tasks: list[Task] = [(board, c) for c in companies]
-    if feeds and feeds_due():
+    last_read = load_state("feeds.json", {}) if feeds else {}
+    with_feeds = feeds and feeds_due()
+    if with_feeds:
         # Job feeds publish how often they may be read (data/hosts.toml), so a second run the same day leaves them out.
         tasks += [(lambda a: himalayas(*a), (q, p)) for q in QUERIES for p in (1, 2, 3)]
         tasks += [(jobicy, t) for t in ("", *QUERIES[:5])]
@@ -1372,6 +1384,8 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
             return f"{a['ats']}:{a['slug']}"
         return f"{t[0].__name__ if hasattr(t[0], '__name__') and t[0].__name__ != '<lambda>' else 'himalayas'}:{a}"
 
+    unreached: set[str] = set()  # each source whose site no connection was made to
+
     def run(t: Task) -> tuple[str, list[Job], dict[str, Any]]:
         _unread.count = 0
         ok = True
@@ -1379,6 +1393,8 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
             out = t[0](t[1])
         except SourceDownError as e:
             out, ok = e.jobs, False  # the pages read before it stopped are kept
+            if not got_through(str(e)):
+                unreached.add(name(t))
         except Exception:  # noqa: BLE001 - one bad source never stops the run
             log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
             out, ok = [], False
@@ -1404,7 +1420,38 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
                 shown = time.monotonic()
                 log.info("read %s of %s job boards and feeds", f"{len(results):,}", f"{len(tasks):,}")
     health = {n: found for n, _, found in results}
+    if with_feeds and unreached.issuperset(n for n in health if n.split(":")[0] in JOB_FEEDS):
+        save_state("feeds.json", last_read)  # no feed was asked, so the run after this one reads them
     return each_once([j for _, out, _ in results for j in out]), health
+
+
+MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards
+
+
+def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
+    """How many sources gave no answer at all, and how many there are.
+
+    A job feed is one source however many searches it was asked: with a short company list, one feed's
+    searches outnumber the rest, and that feed being down would look like a lost network.
+    """
+    answered: dict[str, bool] = {}
+    for name, h in health.items():
+        kind = name.split(":")[0]
+        source = kind if kind in JOB_FEEDS else name
+        answered[source] = answered.get(source, False) or bool(h.get("ok"))
+    return sum(not ok for ok in answered.values()), len(answered)
+
+
+def network_fault(jobs: list[Job], health: dict[str, dict[str, Any]]) -> str:
+    """What to say when so few sources answered that this computer's network is the likely cause, or ""."""
+    down, asked = sources_down(health)
+    if not down or (jobs and down <= MAX_SOURCES_DOWN * asked):
+        return ""
+    came = f"Only {len(jobs):,} advert{'s' if len(jobs) != 1 else ''} came in" if jobs else "No advert came in"
+    boards = "job boards and feeds" if any(name.split(":")[0] in JOB_FEEDS for name in health) else "job boards"
+    return (
+        f"{came}: {down:,} of {asked:,} {boards} gave no answer. Check your internet connection, then run this again."
+    )
 
 
 def main() -> None:
@@ -1418,7 +1465,9 @@ def main() -> None:
     ui.say("Reading every job board. This takes a few minutes.")
     ui.say("The job feeds are not read: a feed allows only a few readings a day, and they are kept for the runs.")
     jobs, health = collect(feeds=False)
-    down = sum(not h["ok"] for h in health.values())
+    if why := network_fault(jobs, health):
+        sys.exit(why)
+    down, _ = sources_down(health)
     with ui.result():  # the count is what was asked for: stdout
         ui.ok(
             f"{len(jobs):,} adverts",

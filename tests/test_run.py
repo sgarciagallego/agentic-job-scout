@@ -1256,7 +1256,19 @@ class LostNetwork(unittest.TestCase):
     def test_every_source_down_stops_it(self) -> None:
         with self.assertRaises(SystemExit) as stop:
             self.listings(feeds_ok=False, boards_ok=False)
-        self.assertIn("6 of 6 sources down", str(stop.exception.code))
+        self.assertEqual(
+            stop.exception.code,
+            "Only 1 advert came in: 6 of 6 job boards and feeds gave no answer. "
+            "Check your internet connection, then run this again. Nothing was changed.",
+        )
+
+    def test_a_day_with_no_advert_anywhere_is_not_called_a_lost_network(self) -> None:
+        with (
+            mock.patch.object(run, "tracked_boards", return_value=[]),
+            mock.patch.object(run, "collect", return_value=([], {"ashby:acme": {"count": 0, "ok": True}})),
+            self.assertRaisesRegex(SystemExit, "every job board and feed answered"),
+        ):
+            run.collect_listings(CFG, None)
 
 
 class SourceHealth(unittest.TestCase):

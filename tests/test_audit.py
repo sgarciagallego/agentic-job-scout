@@ -29,7 +29,7 @@ from types import ModuleType
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files
+from rolecrawl import common, files
 
 from .support import section
 
@@ -1228,6 +1228,23 @@ class FakeWeb:
         return audit.Links(opener=self.open, robots_opener=self.open, sleep=self.sleep, clock=lambda: self.now)
 
 
+def unreached(cause: OSError) -> urllib.error.URLError:
+    """What a guarded opener raises when `cause` stops the lookup or the connection: connect_public's own error."""
+
+    def look_up(*_: Any) -> Any:
+        if isinstance(cause, socket.gaierror):
+            raise cause
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+
+    with mock.patch.object(socket, "getaddrinfo", look_up), mock.patch.object(socket, "socket") as made:
+        made.return_value.connect.side_effect = cause
+        try:
+            common.connect_public(("example.com", 443))
+        except OSError as e:
+            return urllib.error.URLError(e)
+    raise AssertionError("connect_public made a connection")
+
+
 def tree(pages: dict[str, str]) -> Path:
     root = Path(tempfile.mkdtemp())
     for name, text in pages.items():
@@ -1278,11 +1295,17 @@ class LinksAudit(unittest.TestCase):
         self.assertIn("https://example.com/elsewhere", [url for url, *_ in self.web.asked])
 
     def test_a_name_that_does_not_resolve_a_bad_certificate_or_a_refusal_is_a_finding(self) -> None:
-        reasons = (socket.gaierror(-2, "unknown"), ssl.SSLCertVerificationError("bad"), ConnectionRefusedError())
-        for reason in reasons:
-            with self.subTest(type(reason).__name__):
-                found, _ = self.found({"https://example.com/a": urllib.error.URLError(reason), SOURCE: GUIDE})
-                self.assertEqual(list(found), ["link:https://example.com/a"])
+        a = "https://example.com/a"
+        for error, says in (
+            (unreached(socket.gaierror(-2, "unknown")), "has a name that does not resolve"),
+            (urllib.error.URLError(ssl.SSLCertVerificationError("bad")), "has a certificate that failed to verify"),
+            (unreached(ConnectionRefusedError()), "refused the connection"),
+        ):
+            with self.subTest(says):
+                found, _ = self.found({a: error, SOURCE: GUIDE})
+                self.assertEqual(list(found), [f"link:{a}"])
+                self.assertIn(says, found[f"link:{a}"])
+                self.assertEqual([u for u, *_ in self.web.asked].count(a), 1)
 
     def test_a_403_is_listed_as_unchecked_and_is_not_a_finding(self) -> None:
         a = "https://example.com/a"
@@ -1318,7 +1341,7 @@ class LinksAudit(unittest.TestCase):
         self.assertEqual(self.web.slept.count(audit.LINK_RETRY_SECONDS), 2)
 
     def test_a_timeout_that_clears_on_the_second_try_gives_no_finding(self) -> None:
-        answers = {"https://example.com/a": [urllib.error.URLError(TimeoutError()), "ok"], SOURCE: GUIDE}
+        answers = {"https://example.com/a": [unreached(TimeoutError()), "ok"], SOURCE: GUIDE}
         self.assertEqual(self.found(answers)[0], {})
 
     def test_requests_to_one_host_are_a_second_apart_and_name_the_audit(self) -> None:
@@ -1392,7 +1415,7 @@ class LinksAudit(unittest.TestCase):
         self.assertNotIn("https://example.com/a", [url for url, *_ in self.web.asked])
 
     def test_a_busy_name_server_is_tried_again_and_then_listed(self) -> None:
-        busy = urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN, "busy"))
+        busy = unreached(socket.gaierror(socket.EAI_AGAIN, "busy"))
         found, ctx = self.found({"https://example.com/a": busy, SOURCE: GUIDE})
         self.assertEqual(found, {})
         self.assertEqual([u for u, *_ in self.web.asked].count("https://example.com/a"), 3)

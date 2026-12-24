@@ -332,6 +332,17 @@ class NotPublicError(OSError):
         self.host = host
 
 
+class UnreachedError(OSError):
+    """A host that no connection was made to: this computer is offline, or nothing answers under that name."""
+
+    def __init__(self, host: str) -> None:
+        super().__init__(f"{host} could not be reached")
+        self.host = host
+
+
+_connected: set[str] = set()  # each host that connect_public made a connection to
+
+
 def is_public(address: str) -> bool:
     """Whether an IP address is globally reachable, judged in its IPv4 form when it is an IPv4-mapped IPv6 one.
 
@@ -358,10 +369,14 @@ def connect_public(
 
     The host is looked up once, and the socket connects to an address from that same answer. So a name that
     answers differently the second time, or a redirect, cannot reach a private address. It replaces
-    `socket.create_connection` in the guarded connections below, which would look the host up again.
+    `socket.create_connection` in the guarded connections below, which would look the host up again. UnreachedError
+    is for these two steps alone: a site that resets or stalls what follows, such as the TLS handshake, was reached.
     """
     host, port = address
-    answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    try:
+        answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    except OSError as e:
+        raise UnreachedError(host) from e
     if not all(is_public(str(sockaddr[0])) for *_, sockaddr in answers):
         _log.warning("Refused to connect to %s: it resolves to an address that is not public", host)
         raise NotPublicError(host)
@@ -378,8 +393,14 @@ def connect_public(
             sock.close()
             last = e
             continue
+        _connected.add(host.lower())
         return sock
-    raise last
+    raise UnreachedError(host) from last
+
+
+def got_through(url: str) -> bool:
+    """Whether this process ever made a connection to the site of an address, whatever the site then answered."""
+    return (urllib.parse.urlsplit(url).hostname or "") in _connected
 
 
 class GuardedHTTPConnection(http.client.HTTPConnection):
@@ -458,6 +479,9 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
             if private_site(new.full_url):  # refused as a connection to it is, not as robots.txt's answer
                 raise urllib.error.URLError(NotPublicError(new.host))
             if not allowed(new.full_url):
+                if _why_not_allowed(new.full_url) == Refusal.UNREACHED:  # nobody there to have a robots.txt
+                    _log.warning("A redirect from %s leads to %s, which could not be reached", req.host, new.host)
+                    raise urllib.error.URLError(UnreachedError(new.host))
                 _log.warning(
                     "Refused a redirect from %s to %s: its robots.txt does not allow it, or could not be read",
                     req.host,
@@ -553,6 +577,10 @@ class _PrivateSite(_ClosedSite):
     """The rules for a site on a private or local network, never connected to: nothing on it may be read."""
 
 
+class _UnreachedSite(_ClosedSite):
+    """The rules for a site that no request got to: nothing on it may be read, and its robots.txt never said so."""
+
+
 def _robots_text(r: http.client.HTTPResponse, origin: str) -> str:
     """A robots.txt's text. One over robots.LIMIT loses the line cut there, as half a rule could close too much."""
     body = b""
@@ -583,11 +611,12 @@ def _robots_kept(status: int) -> bool:
     return 0 < status < 500 and status != 429
 
 
-PRIVATE = -1  # _fetch_robots' status for a site on a private or local network
+# _fetch_robots' status for a site on a private or local network, and for one that no connection was made to
+PRIVATE, UNREACHED = -1, -2
 
 
 def _fetch_robots(origin: str) -> tuple[str, int]:
-    """A site's robots.txt and the status it came with: 0 when nothing answered, or PRIVATE."""
+    """A site's robots.txt and the status it came with: 0 when it gave no answer, or PRIVATE or UNREACHED."""
     parts = urllib.parse.urlsplit(origin)
     with _pace_lock:
         _my_slots.__dict__[parts.netloc.lower()] = time.monotonic()
@@ -600,9 +629,10 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
             _robots_until[origin] = time.time() + (retry_after(e) or 0.0)
         return "", e.code
     except urllib.error.URLError as e:
-        # The site itself, not one its robots.txt redirects to: that site is public, with no robots.txt to read.
-        private = isinstance(e.reason, NotPublicError) and e.reason.host.lower() == parts.hostname
-        return "", PRIVATE if private else 0
+        # The site itself, not one its robots.txt redirects to: that site answered, with no robots.txt to read.
+        if isinstance(e.reason, NotPublicError | UnreachedError) and e.reason.host.lower() == parts.hostname:
+            return "", PRIVATE if isinstance(e.reason, NotPublicError) else UNREACHED
+        return "", 0
     except Exception:  # noqa: BLE001 - unreachable: treated as RFC 9309 says
         return "", 0
 
@@ -635,7 +665,7 @@ def _ask_robots(origin: str) -> tuple[robots.Robots | None, float]:
                 rules = robots.Robots(text, "rolecrawl")
                 delay = min(rules.delay, float(_HOSTS["max_gap"]))
         else:
-            rules = _PrivateSite() if status == PRIVATE else _ClosedSite()
+            rules = {PRIVATE: _PrivateSite, UNREACHED: _UnreachedSite}.get(status, _ClosedSite)()
         _robots[origin] = (rules, delay)
         return _robots[origin]
 
@@ -755,7 +785,8 @@ class Refusal(StrEnum):
     ROBOTS = "robots.txt says no"  # to the address, or to one it redirects to
     TOO_LONG = "too long to check"  # against the site's robots.txt (robots.LONGEST_ADDRESS)
     NOT_PUBLIC = "not a public address"
-    NO_ANSWER = "no answer"  # unreachable, an error status, a refused redirect or a body over MAX_BODY
+    UNREACHED = "not reached"  # no connection to the site, or to one it redirects to (UnreachedError)
+    NO_ANSWER = "no answer"  # an error status, no answer in time, a refused redirect or a body over MAX_BODY
 
 
 @dataclass(frozen=True)
@@ -773,6 +804,8 @@ def _why_not_allowed(url: str) -> Refusal:
         return Refusal.NOT_PUBLIC
     parts = urllib.parse.urlsplit(url)
     rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
+    if isinstance(rules, _UnreachedSite):
+        return Refusal.UNREACHED
     if rules and not isinstance(rules, _ClosedSite) and rules.too_long(url):
         return Refusal.TOO_LONG
     return Refusal.ROBOTS
@@ -821,7 +854,8 @@ def fetch(
                 continue
             return Fetched(None, Refusal.NO_ANSWER)
         except urllib.error.URLError as e:  # urllib wraps the socket's error, NotPublicError included
-            return Fetched(None, Refusal.NOT_PUBLIC if isinstance(e.reason, NotPublicError) else Refusal.NO_ANSWER)
+            why = Refusal.UNREACHED if isinstance(e.reason, UnreachedError) else Refusal.NO_ANSWER
+            return Fetched(None, Refusal.NOT_PUBLIC if isinstance(e.reason, NotPublicError) else why)
         except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers
             return Fetched(None, Refusal.NO_ANSWER)
     return Fetched(None, Refusal.NO_ANSWER)

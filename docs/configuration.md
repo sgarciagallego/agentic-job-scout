@@ -5,7 +5,7 @@ Every setting lives in `config.toml`, in `~/.config/rolecrawl/` on Linux and mac
 
 `./rolecrawl init` writes it for you from your answers, with a comment above every setting. Run it again after an update, and it lists what's already set and keeps it. Then it asks only for settings you've left unanswered so far, such as where you'd work, so each question comes once.
 
-To change a setting that's set, edit the file. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you've left alone are there too, commented out at their default: remove the `#` in front of one to change it. To write the file by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets].
+To change a setting that's set, edit the file. The watcher uses the change a few seconds after you save, once the drafts it is making end, so there is nothing to restart. A run or a draft that has started ends with the settings it started with. Only `monthly_budget` and `max_calls_per_day` count at once, for the work in progress too. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you've left alone are there too, commented out at their default: remove the `#` in front of one to change it. To write the file by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets].
 
 For setup and daily use, see the [README](../README.md). To change prompts and reference lists, see [Customising](customising.md).
 
@@ -157,7 +157,7 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 |---|---|---|
 | `draft_model`, `draft_effort` | review's | The model for drafting CVs and cover letters, and on the API its effort. |
 | `writing_guides` | none | Files that say how you write: a voice profile, samples of your own writing, your rules. Claude is given all of them with every draft, so they count for more than anything else in how a letter sounds. Paths can start with `~`. |
-| `draft_workers` | `3` | Roles drafted at the same time when you move several cards to To draft. |
+| `draft_workers` | `3` | Roles drafted at the same time when you move several cards to To draft. The others wait there. |
 
 <a id="files-and-folders"></a>
 
@@ -186,7 +186,7 @@ Paths can start with `~` for your home folder.
 | `run_times` | `["07:00"]` | Times of day, 24-hour. Several mean several runs a day, each with [its own run note](../README.md#the-run-note). |
 | `discover_every_days` | `1` | Look for new companies at the start of a run every this many days. `0` turns discovery off. |
 
-After changing `run_days` or `run_times`, run `./rolecrawl schedule` so the schedule matches.
+After changing `run_days` or `run_times` on Linux, run `./rolecrawl schedule`, which gives the timer the new times. On macOS, on Windows and in a container the watcher starts the runs, and uses the new times itself. A new time that has already passed today counts from its next day, so a change never starts a run. A run that was due before the change is still made.
 
 <a id="checks-on-your-cv-and-cover-letter"></a>
 

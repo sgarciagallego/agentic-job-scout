@@ -262,7 +262,7 @@ SECTIONS: dict[str, tuple[str, str]] = {
         f"The CV and cover letter written when you move a card to {names.TO_DRAFT}, or run the draft command.",
     ),
     "vault": ("Files and folders", "~ means your home folder."),
-    "run_days": ("When it runs", "After changing these, run the schedule command."),
+    "run_days": ("When it runs", "After changing these on Linux, run the schedule command."),
     "cv_pages": (
         "Checks on your CV and cover letter",
         (

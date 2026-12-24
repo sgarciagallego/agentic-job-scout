@@ -94,7 +94,7 @@ A card's column is its `status`, so a new status moves the card. In the tracker'
 2. Press `Tab` until a cell has an outline. The arrow keys then go from cell to cell.
 3. Go to the role's **Status (edit)** cell and press `Enter`, or click it.
 4. Select the old status with `Ctrl+A` or `Cmd+A`, and type the first letters of the new one. Obsidian lists the statuses that match.
-5. Choose one with the arrow keys and press `Enter`, or click it. Take it from the list, as a misspelt status has no column.
+5. Choose one with the arrow keys and press `Enter`, or click it. Take it from the list, as a card with a misspelt status is on no column. The watcher tells you of one after a minute.
 
 It worked when the cell shows the new status. A role that leaves **Open roles** did too: from Applied on, it is in the **Applied** view. At Not applying it goes to `Archive/` after a minute, and `./rolecrawl restore "<Company>"` brings it back. `Ctrl+Z` or `Cmd+Z` takes a change back. Obsidian's help has [every key for a table](https://obsidian.md/help/bases/views/table).
 
@@ -151,7 +151,7 @@ Move a role's card to **To draft** on the board, or run `./rolecrawl draft "<Com
 | 6 | Passed | Ready to apply |
 | 6 | Still failing, or something stopped it | Draft failed |
 
-One role usually takes 5 to 15 minutes, most of it Claude's reading and writing. The first time, with the deep research still to do, it can take longer. Several cards moved together are drafted at the same time, up to `draft_workers`.
+One role usually takes 5 to 15 minutes, most of it Claude's reading and writing. The first time, with the deep research still to do, it can take longer. Several cards moved together are drafted at the same time, up to `draft_workers`. The others wait at To draft until one of those is done.
 
 Then, with the card in **Ready to apply**:
 

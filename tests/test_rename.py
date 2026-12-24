@@ -495,7 +495,7 @@ class WatcherWaits(Vault):
         ):
             w.daily_run()
         started.assert_not_called()
-        saved.assert_not_called()  # the slot is still due once init has run
+        self.assertFalse([c for c in saved.call_args_list if "last_run" in c.args[1]])  # still due once init has run
 
     def test_role_notes_in_the_older_layout_hold_the_watcher_too(self) -> None:
         rename.apply(self.cfg)
@@ -614,7 +614,8 @@ class StaleDevice(Vault):
             self.look(w)
         self.assertEqual(self.drafts_of("Late"), 1)
         self.assertIn(f'status: "{names.READY_TO_APPLY}"', self.text(self.late))
-        notify.send.assert_not_called()  # type: ignore[attr-defined]
+        told = [c.args[2] for c in notify.send.call_args_list]  # type: ignore[attr-defined]
+        self.assertFalse([text for text in told if "Late" in text], told)
 
     def test_no_command_stops_for_it(self) -> None:
         with mock.patch.object(rename, "config", return_value=self.cfg):

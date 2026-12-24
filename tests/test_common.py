@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, common, draft, files, liveness, names, notify, publish, roles, run, ui
+from rolecrawl import add, calibrate, common, draft, files, liveness, names, notify, publish, research, roles, run, ui
 from rolecrawl.common import clean, key
 
 from .support import CFG, one_day, only_in_cloud, own_state_folder, posix_only, seconds
@@ -708,6 +708,78 @@ class LogFiles(unittest.TestCase):
                 with mock.patch("sys.argv", [name]), self.assertRaises(SystemExit):
                     run.run(run.options()) if module is run else module.main()
                 logs.assert_called_once_with(common.LOGS / name)
+
+
+class OneSetOfSettings(unittest.TestCase):
+    """A command that takes minutes, with config.toml changed while it works."""
+
+    def setUp(self) -> None:
+        self.shipped = common.config_path().read_text(encoding="utf-8")  # the tests' own
+        self.file = Path(self.enterContext(tempfile.TemporaryDirectory())) / "config.toml"
+        self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(self.file)}))
+        self.addCleanup(common.keep_settings, None)
+        self.read: list[tuple[str, int]] = []
+        self.change("model-1", "60")
+
+    def change(self, model: str, calls: str) -> None:
+        kept = [x for x in self.shipped.splitlines() if not x.startswith(("draft_model", "max_calls_per_day"))]
+        said = [f'draft_model = "{model}"', f"max_calls_per_day = {calls}"]
+        files.write_text(self.file, "\n".join(said + kept) + "\n")
+
+    def look(self) -> None:
+        cfg = common.config()
+        self.read.append((cfg["draft_model"], cfg["max_calls_per_day"]))
+
+    def work(self, *_args: object, **_more: object) -> None:
+        self.look()
+        self.change("model-2", "5")
+        self.look()
+        files.write_text(self.file, "draft_mod")  # half saved
+        self.look()
+        self.change("model-3", "7")
+        self.look()
+
+    def test_a_command_ends_with_the_settings_it_began_with_and_the_limits_there_are_now(self) -> None:
+        common.keeps_settings(self.work)()
+        self.assertEqual(self.read, [("model-1", 60), ("model-1", 5), ("model-1", 60), ("model-1", 7)])
+        self.look()
+        self.assertEqual(self.read[-1], ("model-3", 7))  # and the next one reads the file
+
+    def test_a_command_that_stops_leaves_nothing_kept(self) -> None:
+        def stops() -> None:
+            self.look()
+            sys.exit("stopped")
+
+        with self.assertRaises(SystemExit):
+            common.keeps_settings(stops)()
+        self.change("model-2", "5")
+        self.look()
+        self.assertEqual(self.read[-1], ("model-2", 5))
+
+    def test_each_command_that_works_for_minutes_keeps_them(self) -> None:
+        commands: list[tuple[types.ModuleType, object, str]] = [
+            (run, run, "run"),
+            (add, add, "options"),
+            (draft, ui, "parser"),
+            (research, ui, "parser"),
+        ]
+        for module, where, first in commands:
+            with (
+                self.subTest(module.__name__),
+                mock.patch("sys.argv", [module.__name__]),
+                mock.patch.object(run, "setup_logging"),
+                mock.patch.object(run, "report_stop"),
+                mock.patch.object(where, first, side_effect=self.stop_after_work),
+            ):
+                self.read = []
+                self.change("model-1", "60")
+                with self.assertRaises(SystemExit):
+                    module.main()
+                self.assertEqual({model for model, _ in self.read}, {"model-1"})
+
+    def stop_after_work(self, *_args: object) -> None:
+        self.work()
+        sys.exit("done")
 
 
 class NotesInAnotherEncoding(unittest.TestCase):

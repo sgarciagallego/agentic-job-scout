@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from . import cards, files, llm, names, places, roles, ui
-from .common import Config, config, note_lock, read_evidence, write_note
+from .common import Config, config, keeps_settings, note_lock, read_evidence, write_note
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
 from .liveness import change_field, frontmatter
 from .publish import Role, company_of
@@ -392,6 +392,7 @@ def write_if_changed(path: Path, text: str) -> None:
         write_note(path, text)
 
 
+@keeps_settings
 def main() -> None:
     ap = ui.parser(
         "Research a role in depth before an application: its Company and Application notes.",

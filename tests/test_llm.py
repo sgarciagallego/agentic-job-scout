@@ -1993,6 +1993,7 @@ AI_ALLOWED = {
     ("ai_anthropic.py", "send", "sdk"),  # the one place that sends a request to the API
     ("init.py", "check_tools", "sdk"),  # only checks the package imports
     ("llm.py", "_ask", "ask"),  # asks every question, inside counted_request
+    ("ai_anthropic.py", "forget_key", "sdk"),  # drops the client that has the old key, and asks nothing
 }
 # Each refuses first of all while calls are switched off. A module that can start or send something has one (a test).
 SENDERS = {"ai_program.py": "run", "ai_anthropic.py": "send"}

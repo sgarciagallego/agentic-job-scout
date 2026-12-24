@@ -12,7 +12,7 @@ import json
 import logging
 import os
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -947,7 +947,16 @@ def schedule_words(cfg: Config) -> str:
 
 DROPS_SHOWN, DROPS_READ = 25, 100  # in "Check the rules", and how many are read whole to find them: a few ms each
 PLACES_SHOWN = 10  # in "Check the rules": a list much longer than this is not read
-STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now", "Only in the cloud")
+STATUS_LINES = (
+    "Last run",
+    "Last attempt",
+    "Claude API this month",
+    "Watcher",
+    "Settings",
+    "Drafting now",
+    "On no column",
+    "Only in the cloud",
+)
 
 
 def status_lines(path: Path) -> dict[str, str]:
@@ -1031,12 +1040,21 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
 
 
 def write_watcher_status(
-    cfg: Config, when: str, drafting: list[str], waiting: str = "", cloud: int = 0, what: str = names.WAITING
+    cfg: Config,
+    when: str,
+    drafting: list[str],
+    waiting: str = "",
+    cloud: int = 0,
+    what: str = names.WAITING,
+    settings_wrong: str = "",
+    no_column: Mapping[str, str] | None = None,
 ) -> Path:
     """Record in Status.md that the board is being watched, and what is being drafted or why work is waiting.
 
     `what` says which work waits, in the words of its alert. `cloud` is how many notes the watcher left unread because
     they are only in the cloud (decision 0012).
+    `settings_wrong` says why a change to config.toml is not in use, and `no_column` has the status of each card that
+    no column shows.
     """
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
@@ -1051,7 +1069,20 @@ def write_watcher_status(
             lines["Only in the cloud"] = cloud_line(cloud)
         else:
             lines.pop("Only in the cloud", None)
+        lines["Settings"] = md_text(settings_wrong)
+        lines["On no column"] = "; ".join(
+            f"{md_text(name)}: {md_text(no_column_why(status))}" for name, status in sorted((no_column or {}).items())
+        )
         return save_status(cfg, lines)
+
+
+def no_column_why(status: str) -> str:
+    """Why a card with this status is on no column, and the status that was probably meant."""
+    if not status:
+        return f"its status is empty. With {names.SHORTLISTED}, it is back on the board"
+    said = f'its status is "{status[:40]}"'
+    meant = names.meant(status)
+    return f"{said}. Did you mean {meant}?" if meant else f"{said}, which is none of the board's"
 
 
 def cloud_line(n: int) -> str:

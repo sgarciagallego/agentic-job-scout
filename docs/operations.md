@@ -209,7 +209,7 @@ What to know:
 | Logs | `~/.local/state/rolecrawl/logs/watch.log` for the watcher, and `pipeline.log` for each run |
 | Where it looks for programs | In `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `/usr/bin`, `/bin`, `/usr/sbin` and `/sbin`, in that order. It also looks for `claude` and `node` in the newest Node that nvm installed. It does not read your shell's `PATH`, so `claude`, `node` and `pdftotext` have to be in one of these |
 | An older cron line | `schedule` warns when your crontab runs rolecrawl too, as each run would then happen twice. Remove the line with `crontab -e`: rolecrawl never edits your crontab |
-| After changing `config.toml` or updating | Run `./rolecrawl schedule` again, so the watcher starts again on the new settings and code |
+| After updating | Run `./rolecrawl schedule` again, so the watcher starts again on the new code. A change to `config.toml` needs nothing |
 
 To stop it, run `./rolecrawl schedule --off`. It unloads the LaunchAgent and deletes its file, and nothing else. To remove it by hand instead:
 
@@ -253,7 +253,7 @@ What to know:
 | Turning it on after a time in `run_times` | That day's run starts at once, unless the watcher already started it |
 | A run missed while the computer was asleep | Run on waking, the same day only. A computer asleep until the next day skips it |
 | Logs | `%LOCALAPPDATA%\rolecrawl\state\logs\watch.log` for the watcher, and `pipeline.log` for each run |
-| After changing `config.toml` or updating | Run `rolecrawl schedule` again. It ends the watcher, registers the task again and starts it |
+| After updating | Run `rolecrawl schedule` again. It ends the watcher, registers the task again and starts it on the new code. A change to `config.toml` needs nothing |
 
 To stop it, run `rolecrawl schedule --off`. It ends the watcher and deletes the task, and nothing else. To remove it by hand instead:
 
@@ -804,7 +804,7 @@ Search this page for a few words of the message you see. Where a message names a
 | Problem | What to check |
 |---|---|
 | On Windows, `python` opens the Microsoft Store, or says Python was not found | Windows has a `python` of its own that leads to the Store. Install Python as in [Install on Windows](#install-on-windows), and type `py` where this page says `python` |
-| A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each |
+| A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each. A watcher that is running keeps the settings from before until then |
 | "There's no command …", "Did you mean …?" | A mistyped command or option, or a word that other tools use. Do what the message says, or see `./rolecrawl --help` |
 | "rolecrawl is not set up here yet", after "There's no command …" | The answer needs your settings, and there is no `config.toml` yet. Run `./rolecrawl init`, which makes one. If you have one, rolecrawl looks elsewhere: see [Where your files live](reference.md#where-your-files-live) |
 | "… needs fixing first", after "There's no command …" | The answer needs your settings, and the file it names has a mistake. Run `./rolecrawl init`, which says what is wrong |
@@ -950,7 +950,7 @@ Search this page for a few words of the message you see. Where a message names a
 | A card is in Add failed with "The vault went away three times in a row while this was added" | Its drive or its sync tool comes and goes. Mend that first, as each try can cost a review. Then move the card back to To add |
 | Roles that a run added are not on the board, and the vault's drive or folder was away that day | An older version of rolecrawl made a new tracker folder in the vault's place, and wrote them there. If it was a drive, disconnect it and look in the folder it is mounted on. Move each role's folder into your vault's `Roles/`. Then delete the tracker folder left there, as it would pass for your vault. If you find none, `./rolecrawl add <link>` adds a role again. That day's file in `reviews/`, in your data folder, has the links |
 | `watch.log` says "a look at the board failed; trying again" | The lines under it give the reason. It is logged once, however long it lasts. The watcher looks again every two seconds, and goes on by itself once a look works |
-| `watch.log` says "cannot check the draft of … that you edited; trying again" | `config.toml` has a mistake, which the line names. Mend it, and your draft is printed and checked at the next look. Until then its PDF is the one from before your edit |
+| `watch.log` says "cannot check the draft of … that you edited; trying again" | A file that the check needs has a mistake, which the line names. Mend it, and your draft is printed and checked at the next look. Until then its PDF is the one from before your edit |
 | `./rolecrawl watch --once` stops with "The look at the board failed" | The lines above it give the reason. Mend that and run it again |
 | You moved a card to To draft and nothing happened | The watcher is stopped: `./rolecrawl schedule --show` says whether it is answering, and `./rolecrawl schedule` starts it. On Linux, `systemctl --user status rolecrawl-watch.service` says the same. If it is running, the end of `watch.log` says what it saw. A card is left alone for a few seconds after it changes, so a sync can finish |
 | A card went back to To draft or To add by itself | Claude is out of reach for that work (not signed in, a usage limit, the month's budget, the day's limit of calls). The alert "Drafting is waiting", "Adding is waiting" or "Drafting and adding are waiting" says which. The card is handled again once that's fixed. A card in To add also goes back when the shared files stay busy, and is tried again at once. So does either card once the vault is back, when it went away during the work: `watch.log` says so |

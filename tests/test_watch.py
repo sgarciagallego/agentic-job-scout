@@ -17,15 +17,19 @@ import threading
 import time
 import unittest
 from collections.abc import Callable, Iterator
-from concurrent.futures import Future
+from concurrent.futures import Future, wait
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
 from rolecrawl import (
+    ai_claude_code,
+    ai_program,
     binned,
     cards,
+    check_docs,
+    collect,
     common,
     draft,
     export,
@@ -40,6 +44,7 @@ from rolecrawl import (
     schedule,
     settings,
     ui,
+    verify_claims,
     watch,
 )
 
@@ -563,6 +568,66 @@ class RunsThatNeverEnded(RoleBoard):
         self.popen.assert_called_once()
         self.assertEqual(watch.watch_state()["last_run"], self.slot)
 
+    def at(self, hour: int, minute: int = 0) -> None:
+        watch.datetime.now.return_value = datetime(2026, 12, 21, hour, minute)  # type: ignore[attr-defined]
+
+    def test_new_times_start_no_run_for_one_that_has_passed(self) -> None:
+        w = self.watcher()
+        w.daily_run()
+        self.popen.return_value.poll.return_value = 0
+        w.daily_run()  # it has ended
+        w.cfg = self.cfg = self.cfg | {"run_times": ["11:00", "18:00"]}
+        for each in (w, self.watcher()):  # one started again keeps to it too
+            each.daily_run()
+            self.popen.assert_called_once()
+        self.at(18)
+        self.watcher().daily_run()
+        self.assertEqual(self.popen.call_count, 2)
+
+    def test_new_times_met_first_by_a_watcher_that_is_started_again_start_no_run_either(self) -> None:
+        self.watcher().daily_run()
+        self.popen.return_value.poll.return_value = 0
+        common.save_state("watch.json", watch.watch_state() | {"run_started": ""})
+        self.cfg["run_times"] = ["11:00"]
+        self.watcher().daily_run()
+        self.popen.assert_called_once()
+
+    def test_a_run_that_was_due_by_the_old_times_is_still_made_once_after_a_change(self) -> None:
+        w = self.watcher()
+        common.save_state("watch.json", {"plan": {"run_days": "daily", "run_times": ["00:00"]}})
+        w.plan = watch.saved_plan()
+        w.cfg = self.cfg | {"run_times": ["18:00"]}
+        w.daily_run()
+        self.popen.assert_called_once()
+        self.popen.return_value.poll.return_value = 0
+        w.daily_run()
+        w.daily_run()
+        self.popen.assert_called_once()
+
+    def test_times_that_watch_json_cannot_have_are_taken_for_none(self) -> None:
+        for plan in (
+            "daily",
+            {"run_days": "daily"},
+            {"run_days": 3, "run_times": 4},
+            {"run_days": [], "run_times": [""]},
+        ):
+            with self.subTest(plan):
+                common.save_state("watch.json", {"plan": plan})
+                self.assertEqual(self.watcher().plan, {})
+
+    def test_a_mistake_in_the_settings_uses_up_no_run(self) -> None:
+        w = self.watcher()
+        w.settings.wrong = "salary_floor must be a number"
+        w.daily_run()
+        self.popen.assert_not_called()
+        w.settings.wrong = ""
+        w.settings.last, w.settings.since = [None, None], w.clock()  # changed a moment ago: it may be half saved
+        w.daily_run()
+        self.popen.assert_not_called()
+        w.settings.taken()
+        w.daily_run()
+        self.popen.assert_called_once()
+
     def test_a_run_past_the_limit_is_stopped_and_said_every_way(self) -> None:
         w = self.watcher()
         w.clock = lambda: 1000.0
@@ -1079,8 +1144,7 @@ class TheLoop(Board):
         self.assertEqual(logs.output[1:], [
             (
                 f"ERROR:watch:Your vault is not at {vault}, so no card is acted on until it is back. If it is on a "
-                f"drive or a synced folder, connect it. If you moved it, change `vault` in {config_file}, then "
-                "restart the watcher."
+                f"drive or a synced folder, connect it. If you moved it, change `vault` in {config_file}."
             ),
             "INFO:watch:the vault is back, so the board is watched again",
         ])  # fmt: skip
@@ -1276,6 +1340,371 @@ class TheLoop(Board):
                 self.assertNotIn(str(self.root), logs.output[0])
 
 
+class SettingsThatChange(Board):
+    """config.toml and the key file, changed while the watcher runs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.file, self.key_file = home / "config.toml", home / "env"
+        self.shipped = common.config_path().read_text(encoding="utf-8")  # the tests' own
+        self.change("")
+        clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
+        self.enterContext(mock.patch.dict(os.environ, clean | {"ROLECRAWL_CONFIG": str(self.file)}, clear=True))
+        self.enterContext(mock.patch.object(files, "env_file", return_value=self.key_file))
+        self.addCleanup(llm.take_keys)
+        for module in (collect, check_docs, verify_claims):
+            self.addCleanup(module.forget_settings)
+        self.addCleanup(common.keep_settings, None)
+        self.generate = self.stand_in(draft, "generate", return_value=draft.Outcome())
+        self.watcher = self.start()
+        common.keep_settings(self.cfg)
+
+    def write(self, path: Path, text: str) -> None:
+        """Save a file as an editor does, with a time of its own."""
+        self.now += 1
+        files.write_text(path, text)
+        path.chmod(0o600)
+        self.dated(path, 0)
+
+    def change(self, more: str) -> None:
+        """Set this in config.toml, whose paths stay those of the test."""
+        said = f'vault = {json.dumps(self.cfg["vault"])}\ntracker_folder = "Job search"\n{more}\n'
+        given = "|".join(line.split(" = ")[0] for line in said.splitlines() if line)
+        kept = [line for line in self.shipped.splitlines() if not re.match(rf"({given}) = ", line)]
+        self.write(self.file, said + "\n".join(kept) + "\n")
+
+    def looks(self, seconds: float = 10) -> None:
+        """Look at the board every few seconds, for this long."""
+        for _ in range(int(seconds / watch.POLL) + 1):
+            self.now += watch.POLL
+            self.watcher.look()
+
+    def status_note(self) -> str:
+        return (self.root / "Status.md").read_text(encoding="utf-8")
+
+    def told(self, what: str) -> list[str]:
+        """The text of each alert with this title."""
+        return [c.args[2] for c in self.alert.call_args_list if c.args[1] == names.ALERT + what]
+
+    def test_a_change_is_in_use_without_a_restart(self) -> None:
+        self.change("draft_workers = 5\nkeep_binned_days = 7")
+        with self.assertLogs("watch", "INFO") as logs:
+            self.looks()
+        self.assertIn("Your settings changed, and are in use from now on.", "\n".join(logs.output))
+        self.assertEqual((self.watcher.cfg["draft_workers"], self.watcher.cfg["keep_binned_days"]), (5, 7))
+        self.assertEqual(self.watcher.pool._max_workers, 5)
+        with self.assertNoLogs("watch", "INFO"):  # and it is said once
+            self.looks()
+
+    def test_a_file_saved_with_nothing_changed_says_nothing(self) -> None:
+        self.change("")
+        self.looks()
+        self.dated(self.file, 0)
+        with self.assertNoLogs("watch", "INFO"):
+            self.looks()
+
+    def test_settings_read_once_by_a_module_are_read_again(self) -> None:
+        before = collect.QUERIES
+        self.shipped = re.sub(r"(?ms)^search_terms = \[.*?\]\n", "", self.shipped)
+        self.change('search_terms = ["lighthouse keeper"]')
+        self.looks()
+        self.assertNotEqual(collect.QUERIES, before)
+        self.assertEqual(collect.QUERIES, ["lighthouse keeper"])
+
+    def test_a_file_that_is_half_saved_is_left_until_it_is_still(self) -> None:
+        self.write(self.file, "salary_flo")
+        self.now += 1
+        self.watcher.look()
+        self.change("draft_workers = 2")
+        self.looks()
+        self.assertEqual(self.watcher.cfg["draft_workers"], 2)
+        self.assertEqual(self.told(names.SETTINGS_WRONG), [])
+
+    def test_a_mistake_keeps_the_settings_from_before_and_is_told_once(self) -> None:
+        self.change("draft_workers = 2")
+        self.looks()
+        for broken in ("draft_workers = 'Brightwell'", "draft_workers = 'Kelp'"):
+            self.change(broken)
+            with self.assertLogs("watch", "WARNING") as logs:
+                self.looks(60)
+            self.assertEqual(len(logs.output), 1)
+        self.assertEqual(self.watcher.cfg["draft_workers"], 2)
+        self.assertEqual(common.config()["draft_workers"], 2)  # what a draft reads for itself
+        (said,) = self.told(names.SETTINGS_WRONG)
+        self.assertIn("Your last change is not in use", said)
+        self.assertIn("The runs stop until it is put right.", said)
+        self.assertIn("draft_workers", said)
+        self.assertNotIn("Brightwell", said)
+        self.assertIn("- **Settings:** Your last change is not in use", self.status_note())
+        self.change("draft_workers = 4")
+        self.looks()
+        self.assertEqual(self.watcher.cfg["draft_workers"], 4)
+        self.assertNotIn("**Settings:**", self.status_note())
+
+    def test_a_config_that_goes_away_keeps_the_settings_from_before(self) -> None:
+        self.file.unlink()
+        self.looks()
+        self.assertEqual(self.watcher.cfg, self.cfg)
+        self.assertEqual(len(self.told(names.SETTINGS_WRONG)), 1)
+
+    def test_a_change_waits_for_the_draft_in_progress_and_no_other_starts_until_it_is_in_use(self) -> None:
+        self.role(names.TO_DRAFT, "Acme", documents=False)
+        go, workers = threading.Event(), []
+
+        def generate(cfg: dict[str, Any], *_args: Any, **_more: Any) -> draft.Outcome:
+            workers.append(cfg.get("draft_workers"))
+            go.wait(20)
+            return draft.Outcome()
+
+        self.addCleanup(go.set)
+        self.generate.side_effect = generate
+        self.looks(4)
+        self.assertEqual(set(self.watcher.drafting), {"Acme"})
+        self.change("draft_workers = 2")
+        self.role(names.TO_DRAFT, "Bolt", documents=False)
+        with self.assertLogs("watch", "INFO") as logs:
+            self.looks(60)
+        self.assertEqual(sum("They are used once the work in progress ends" in line for line in logs.output), 1)
+        self.assertEqual(set(self.watcher.drafting), {"Acme"})
+        self.assertNotEqual(self.watcher.cfg.get("draft_workers"), 2)
+        go.set()
+        wait(self.watcher.drafting.values(), timeout=20)
+        self.looks()
+        self.watcher.pool.shutdown(wait=True)
+        self.assertEqual(workers[1:], [2])
+
+    def test_a_draft_ends_with_the_settings_it_began_with_except_the_limits(self) -> None:
+        self.role(names.TO_DRAFT, "Acme", documents=False)
+        go, read = threading.Event(), []
+
+        def generate(*_args: Any, **_more: Any) -> draft.Outcome:
+            for _ in range(3):
+                go.wait(20)
+                go.clear()
+                cfg = common.config()
+                read.append((cfg["draft_model"], cfg["max_calls_per_day"], cfg["monthly_budget"]))
+                done.set()
+            return draft.Outcome()
+
+        done = threading.Event()
+        self.generate.side_effect = generate
+        self.change('draft_model = "draft-1"\nmax_calls_per_day = 60\nmonthly_budget = 9')
+        self.looks()
+        for text in (
+            'draft_model = "draft-2"\nmax_calls_per_day = 5\nmonthly_budget = 2',
+            'draft_model = "draft-3"\nmax_calls_per_day = "a few"',
+            'draft_model = "draft-4"\nmax_calls_per_day = 7\nmonthly_budget = 3',
+        ):
+            self.change(text)
+            self.looks()
+            go.set()
+            self.assertTrue(done.wait(20))
+            done.clear()
+        self.assertEqual(read, [("draft-1", 5, 2), ("draft-1", 60, 9), ("draft-1", 7, 3)])
+        wait(self.watcher.drafting.values(), timeout=20)
+        self.looks()
+        self.assertEqual(common.config()["draft_model"], "draft-4")
+
+    def test_a_change_holds_for_the_cards_that_wait_for_a_draft_worker(self) -> None:
+        for name in ("Acme", "Bolt", "Core"):
+            self.role(names.TO_DRAFT, name, documents=False)
+        go, models = threading.Event(), []
+
+        def generate(cfg: dict[str, Any], *_args: Any, **_more: Any) -> draft.Outcome:
+            models.append(cfg["draft_model"])
+            go.wait(20)
+            return draft.Outcome()
+
+        self.addCleanup(go.set)
+        self.generate.side_effect = generate
+        self.change('draft_workers = 1\ndraft_model = "draft-1"')
+        self.looks()
+        self.assertEqual(len(self.watcher.drafting), 1)
+        at_to_draft = [self.status(p) for p in self.cfg["roles_dir"].glob("*/Index.md")].count(names.TO_DRAFT)
+        self.assertEqual(at_to_draft, 2)
+        self.assertFalse(self.watcher.idle())  # so `watch --once` waits for them
+        self.change('draft_workers = 1\ndraft_model = "draft-2"')
+        self.looks()
+        go.set()
+        for _ in range(3):
+            wait(self.watcher.drafting.values(), timeout=20)
+            self.looks()
+        self.assertEqual(models, ["draft-1", "draft-2", "draft-2"])
+        self.assertTrue(self.watcher.idle())
+
+    def test_a_change_made_while_the_watcher_starts_is_seen(self) -> None:
+        read = watch.SettingsFiles()
+        cfg = common.read_config()
+        self.change("keep_binned_days = 7")  # after config.toml was read, and before the first look
+        self.watcher = watch.Watcher(cfg, read=read)
+        self.watcher.clock = lambda: self.now
+        self.addCleanup(self.watcher.pool.shutdown)
+        self.addCleanup(self.watcher.add_pool.shutdown)
+        self.looks()
+        self.assertEqual(self.watcher.cfg["keep_binned_days"], 7)
+
+    def test_a_key_put_in_the_key_file_is_used_and_one_you_exported_is_not_replaced(self) -> None:
+        self.write(self.key_file, "ANTHROPIC_API_KEY=made-up-1\n")
+        with self.assertLogs("watch", "INFO") as logs:
+            self.looks()
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "made-up-1")
+        self.assertEqual(ai_program.ENV["ANTHROPIC_API_KEY"], "made-up-1")
+        self.assertNotIn("ANTHROPIC_API_KEY", ai_claude_code.CC_ENV)  # never given to Claude Code, which would bill it
+        self.assertNotIn("made-up-1", "\n".join(logs.output))
+        exported = os.environ["CLAUDE_CODE_OAUTH_TOKEN"] = "-".join(("made", "up", "3"))
+        self.write(self.key_file, "CLAUDE_CODE_OAUTH_TOKEN=made-up-2\n")
+        self.looks()
+        self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+        self.assertNotIn("ANTHROPIC_API_KEY", ai_program.ENV)
+        self.assertEqual(os.environ["CLAUDE_CODE_OAUTH_TOKEN"], exported)
+
+    def test_a_pause_that_a_new_setting_may_end_ends_at_once_except_the_days_calls(self) -> None:
+        for by_day in (False, True):
+            with self.subTest(by_day=by_day):
+                until = self.now + 3600
+                self.watcher.add_paused_until = until
+                self.watcher.waits = {kind: watch.Wait(until, by_day, "out of reach") for kind in watch.MODELS}
+                self.change(f"draft_workers = {4 + by_day}")
+                with mock.patch.object(watch.Watcher, "limit_raised", return_value=False):
+                    self.looks()
+                self.assertEqual(self.watcher.add_paused_until, 0.0)
+                self.assertEqual({w.until for w in self.watcher.waits.values()}, {until if by_day else 0.0})
+
+    def test_another_model_is_used_for_the_cards_that_waited_for_claude(self) -> None:
+        def not_in_the_plan(_cfg: dict[str, Any], folder: Path) -> draft.Outcome:
+            draft.set_status(folder / "Index.md", names.TO_DRAFT, only_from=names.DRAFTING)  # as draft.generate does
+            return draft.Outcome(paused="your plan does not include this model")
+
+        self.role(names.TO_DRAFT, "Acme", documents=False)
+        self.generate.side_effect = not_in_the_plan
+        self.looks()
+        self.assertGreater(self.watcher.waits[watch.DRAFTS].until, self.now)
+        self.generate.side_effect = None
+        self.change('review_model = "review-2"\ndraft_model = "draft-2"\nresearch_model = "research-2"')
+        self.looks()
+        self.watcher.pool.shutdown(wait=True)
+        self.assertEqual(self.generate.call_count, 2)
+        used = self.generate.call_args.args[0]
+        self.assertEqual(
+            (used["review_model"], used["draft_model"], used["research_model"]), ("review-2", "draft-2", "research-2")
+        )
+        self.assertEqual(common.config()["research_model"], "research-2")  # what research reads for itself
+
+    def test_other_days_or_times_say_that_the_timer_needs_schedule(self) -> None:
+        self.change('run_times = ["09:15"]')
+        with self.assertLogs("watch", "WARNING") as logs:
+            self.looks()
+        self.assertIn("schedule", "\n".join(logs.output))
+        self.watcher.runs = True  # a watcher that starts the runs itself reads the times each time
+        self.change('run_times = ["10:15"]')
+        with self.assertNoLogs("watch", "WARNING"):
+            self.looks()
+
+
+class CardsOnNoColumn(Board):
+    """A status that no column has: said once, and never corrected."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.index = self.role(names.SHORTLISTED, "Brightwell")
+
+    def says(self, status: str, index: Path | None = None) -> None:
+        """Type this status, as someone does in the note."""
+        index = index or self.index
+        text = re.sub(r"(?m)^status:.*$", f"status: {status}".rstrip(), index.read_text(encoding="utf-8"))
+        files.write_text(index, text)
+        self.dated(index, 0)
+
+    def looks(self, seconds: float, w: watch.Watcher | None = None) -> None:
+        for _ in range(int(seconds / watch.POLL) + 1):
+            self.now += watch.POLL
+            (w or self.watcher).look()
+
+    def told(self) -> list[str]:
+        return [c.args[2] for c in self.alert.call_args_list if c.args[1] == names.ALERT + names.NO_COLUMN]
+
+    def status_note(self) -> str:
+        return (self.root / "Status.md").read_text(encoding="utf-8")
+
+    def test_a_misspelt_status_is_told_once_after_a_minute_with_the_one_meant(self) -> None:
+        self.says("Aplied")
+        self.looks(40)
+        self.assertEqual(self.told(), [])  # you may still be typing it
+        self.looks(40)
+        self.looks(600)
+        why = 'Brightwell is on no column: its status is "Aplied". Did you mean Applied?'
+        self.assertEqual(len(self.told()), 1)
+        self.assertEqual(self.told()[0], f"{why} If it is a status of your own, leave it: this is said once.")
+        self.assertIn(
+            '- **On no column:** Brightwell: its status is "Aplied". Did you mean Applied?', self.status_note()
+        )
+        self.assertIn("status: Aplied", self.index.read_text(encoding="utf-8"))  # never corrected
+        self.looks(120, self.start())  # nor said again after a restart
+        self.assertEqual(len(self.told()), 1)
+
+    def test_once_it_is_right_the_line_goes_and_another_slip_is_told_again(self) -> None:
+        self.says("Aplied")
+        self.looks(90)
+        self.says("Applied")
+        self.looks(90)
+        self.assertNotIn("On no column", self.status_note())
+        self.says("Rejectd")
+        self.looks(90)
+        self.assertEqual(len(self.told()), 2)
+        self.assertIn("Did you mean Rejected?", self.told()[1])
+
+    def test_a_word_of_your_own_is_told_once_however_many_cards_have_it(self) -> None:
+        other = self.role(names.SHORTLISTED, "Kelp")
+        self.says("On hold")
+        self.looks(90)
+        self.says("On hold", other)
+        self.looks(90)
+        (said,) = self.told()
+        self.assertIn('"On hold", which is none of the board\'s', said)
+        self.assertNotIn("Did you mean", said)
+
+    def test_an_empty_status_is_told_and_a_card_that_goes_leaves_no_line(self) -> None:
+        self.says("")
+        self.looks(90)
+        self.assertIn("its status is empty", self.told()[0])
+        shutil.rmtree(self.index.parent)
+        self.looks(10)
+        self.assertNotIn("On no column", self.status_note())
+
+    def test_a_card_you_add_with_a_misspelt_status_is_told_too(self) -> None:
+        card = self.cfg["roles_dir"] / "Kelp.md"
+        for status, meant in (("To ad", " Did you mean To add?"), ("someday", "")):
+            with self.subTest(status):
+                files.write_text(card, f"---\nstatus: {status}\nadvert: https://jobs.example.com/kelp/1\n---\n")
+                self.dated(card, 0)
+                self.looks(90)
+                self.assertIn(f'Kelp.md is on no column: its status is "{status}"', self.told()[-1])
+                self.assertIn(meant, self.told()[-1])
+                self.assertIn("Kelp.md", self.status_note())
+        self.assertEqual(len(self.told()), 2)
+        card.unlink()
+        self.looks(10)
+        self.assertNotIn("On no column", self.status_note())
+
+    def test_a_note_of_your_own_beside_the_roles_is_no_card(self) -> None:
+        for name, text in (
+            ("Ideas", "---\nstatus: someday\n---\nWrite to them."),
+            ("Plain", "status: To ad\nadvert: https://jobs.example.com/kelp/1"),
+            ("Blank", "---\nstatus:\nadvert: https://jobs.example.com/kelp/2\n---\n"),
+        ):
+            files.write_text(self.cfg["roles_dir"] / f"{name}.md", text)
+        self.looks(120)
+        self.assertEqual(self.told(), [])
+
+    def test_every_status_and_older_name_is_a_column(self) -> None:
+        w = self.watcher
+        for status in (*names.STATUSES, *names.RENAMED):
+            with self.subTest(status):
+                w.check_column(self.index, "Brightwell", status, self.index.stat(), self.now + 3600)
+        self.assertEqual((w.no_column.cards, self.told()), ({}, []))
+
+
 class NotesLeftCutShort(RoleBoard):
     def test_each_look_finishes_them_before_it_reads_a_card(self) -> None:
         index = self.role("Acme", "To draft", settled=False)
@@ -1370,13 +1799,13 @@ class TheBin(RoleBoard):
     def test_the_days_are_read_again_and_nothing_goes_while_the_settings_have_a_mistake(self) -> None:
         w = self.watcher()
         with mock.patch.object(binned, "empty") as empty:
-            with self.on("2026-12-23"), mock.patch.object(watch, "config", return_value={"keep_binned_days": 0}):
+            with self.on("2026-12-23"), mock.patch.object(watch, "read_config", return_value={"keep_binned_days": 0}):
                 w.look()
             empty.assert_called_once_with(self.cfg | {"keep_binned_days": 0})
             for day, wrong in (("2026-12-24", SystemExit("a mistake")), ("2026-12-25", OSError(13, "refused"))):
                 with (
                     self.on(day),
-                    mock.patch.object(watch, "config", side_effect=wrong),
+                    mock.patch.object(watch, "read_config", side_effect=wrong),
                     self.assertLogs("watch", "WARNING") as logs,
                 ):
                     self.assertTrue(w.look())

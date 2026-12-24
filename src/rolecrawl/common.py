@@ -7,6 +7,7 @@ import contextlib
 import copy
 import email.utils
 import errno
+import functools
 import hashlib
 import html
 import http.client
@@ -89,7 +90,54 @@ def config_path() -> Path:
     return Path(os.environ.get("ROLECRAWL_CONFIG") or files.user_dir() / "config.toml")
 
 
+_kept: Config | None = None  # the settings that this process works with, whatever config.toml says now
+_keeps = False  # whether the first ones that config() reads are kept
+LIMITS = ("monthly_budget", "max_calls_per_day")  # someone who lowers one means now, for the work in progress too
+
+
+def keep_settings(cfg: Config | None) -> None:
+    """Have config() answer with these settings, whatever becomes of config.toml meanwhile. None ends it.
+
+    The watcher takes new ones between two pieces of work, and any other command keeps its first (keeps_settings).
+    """
+    global _kept  # noqa: PLW0603 - one process works with one set of settings
+    _kept = cfg
+
+
+def keeps_settings(command: Callable[[], None]) -> Callable[[], None]:
+    """Have a command that takes minutes end with the settings it began with.
+
+    A change half way is for the next one, and a slip in it, or a file that is half saved, loses no work that was paid.
+    """
+
+    @functools.wraps(command)
+    def on_one_set() -> None:
+        global _keeps  # noqa: PLW0603 - as in keep_settings
+        _keeps = True
+        try:
+            command()
+        finally:
+            _keeps = False
+            keep_settings(None)
+
+    return on_one_set
+
+
 def config() -> Config:
+    """Your settings, as read_config gives them, or those that were kept, with the LIMITS that the file has now."""
+    if (kept := _kept) is None:
+        cfg = read_config()
+        if _keeps:
+            keep_settings(cfg)
+        return cfg
+    cfg = dict(kept)
+    with suppress(OSError, ValueError, SystemExit):  # half saved, or with a mistake: the limits from before
+        now = read_config()
+        cfg |= {name: now[name] for name in LIMITS}
+    return cfg
+
+
+def read_config() -> Config:
     """Load config.toml, check every setting, and add defaults and the absolute paths the stages use.
 
     A mistake stops the run with a list of what to fix (see settings.py), rather than

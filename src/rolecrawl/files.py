@@ -219,13 +219,38 @@ def load_env(path: Path | None = None) -> list[str]:
     as python-dotenv does by default, so a key you export, or the one systemd loaded, is never replaced.
     A warning names the file and line numbers only: never a value, nor a name, which a pasted token can look like.
     """
-    path = path or env_file()
+    found, warnings = read_env(path or env_file())
+    for name, value in (found or {}).items():
+        os.environ.setdefault(name, value)
+    return warnings
+
+
+def load_env_again(before: dict[str, str]) -> tuple[dict[str, str], list[str]]:
+    """Put what the env file holds now in os.environ, in place of what it held `before`. Returns that, and the warnings.
+
+    A variable with another value than the file's did not come from the file, so it is left as it is, as in load_env.
+    A file that cannot be read changes nothing.
+    """
+    found, warnings = read_env(env_file())
+    if found is None:
+        return before, warnings
+    for name in ENV_NAMES:
+        if os.environ.get(name) not in (None, before.get(name)):
+            continue
+        os.environ.pop(name, None)
+        if name in found:
+            os.environ[name] = found[name]
+    return found, warnings
+
+
+def read_env(path: Path) -> tuple[dict[str, str] | None, list[str]]:
+    """What the env file sets of ENV_NAMES, or None when it cannot be read, and what to warn about (load_env)."""
     try:
         text = path.read_text(encoding="utf-8").removeprefix("\ufeff")  # the BOM Windows PowerShell writes
     except FileNotFoundError:
-        return []
+        return {}, []
     except (OSError, UnicodeDecodeError):  # the error's own text is left out: it can quote the file's bytes
-        return [f"{ui.short(path)} could not be read as UTF-8 text, so no key or token was taken from it"]
+        return None, [f"{ui.short(path)} could not be read as UTF-8 text, so no key or token was taken from it"]
     warnings = [shared] if (shared := shared_warning(path)) else []
     found: dict[str, str] = {}
     ignored: list[int] = []
@@ -236,14 +261,12 @@ def load_env(path: Path | None = None) -> list[str]:
             continue
         name, equals, value = line.partition("=")
         name = name.strip()
-        if not equals or not ENV_NAME.fullmatch(name):
+        if not equals or not ENV_NAME.fullmatch(name) or "\0" in value:  # no environment can hold a NUL
             broken.append(number)
         elif name not in ENV_NAMES:
             ignored.append(number)
         else:
             found[name] = unquoted(value.strip())  # a later line wins, as in systemd
-    for name, value in found.items():
-        os.environ.setdefault(name, value)
     if broken:
         warnings.append(f"{ui.short(path)}: rolecrawl skipped {numbered(broken)}, {each(broken)} not NAME=value")
     if ignored:
@@ -251,7 +274,7 @@ def load_env(path: Path | None = None) -> list[str]:
             f"{ui.short(path)}: rolecrawl skipped {numbered(ignored)}, {each(ignored, 'sets')} a name it ignores. "
             f"It takes only {', '.join(ENV_NAMES)}"
         )
-    return warnings
+    return found, warnings
 
 
 def numbered(numbers: list[int]) -> str:

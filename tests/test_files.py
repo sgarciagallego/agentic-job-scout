@@ -1411,6 +1411,12 @@ class KeyFile(unittest.TestCase):
         self.load(f"ANTHROPIC_API_KEY={FAKE_KEY}\n")
         self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "exported")
 
+    def test_a_line_with_a_nul_is_skipped_as_no_variable_can_hold_one(self) -> None:
+        (warning,) = self.load(f"ANTHROPIC_AUTH_TOKEN=a\0b\nANTHROPIC_API_KEY={FAKE_KEY}\n")
+        self.assertIn("line 1", warning)
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE_KEY)
+        self.assertNotIn("ANTHROPIC_AUTH_TOKEN", os.environ)
+
     def test_a_later_line_wins_over_an_earlier_one(self) -> None:
         self.load(f"ANTHROPIC_API_KEY=first\nANTHROPIC_API_KEY={FAKE_KEY}\n")
         self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE_KEY)

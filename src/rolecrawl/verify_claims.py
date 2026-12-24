@@ -82,6 +82,14 @@ def load_settings() -> None:
 _load = load_settings
 
 
+def forget_settings() -> None:
+    """Read these settings again at their next use. The watcher asks for it once your settings have changed."""
+    with _LOADING:
+        _LOADED.clear()
+        for name in SETTINGS_NAMES:
+            globals().pop(name, None)
+
+
 def __getattr__(name: str) -> Any:
     """A setting read by name from outside, such as verify_claims.EVIDENCE, read from config.toml on first use."""
     if name in SETTINGS_NAMES:

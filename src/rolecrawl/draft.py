@@ -60,7 +60,7 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import Config, config, end_work, note_lock, start_work, write_note
+from .common import Config, config, end_work, keeps_settings, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
 from .verify_claims import names_a_tool, text_of
@@ -1177,6 +1177,7 @@ def report(cfg: Config, folder: Path, out: Outcome, before: dict[Path, int]) -> 
         )
 
 
+@keeps_settings
 def main() -> None:
     ap = ui.parser(__doc__.split("\n\n")[0], [f'{files.program()} draft "Acme"'])
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")

@@ -229,7 +229,7 @@ evidence_file = "~/Career/Evidence.md"
 
 # ---- When it runs ----
 
-# After changing these, run the schedule command.
+# After changing these on Linux, run the schedule command.
 
 # "daily", "weekdays", or a list of days such as ["Mon", "Thu"].
 # run_days = "daily"

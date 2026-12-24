@@ -46,6 +46,7 @@ from .common import (
     config,
     disk_full,
     end_work,
+    keeps_settings,
     key,
     load_state,
     locked,
@@ -430,6 +431,7 @@ class AlreadyRunning(SystemExit):
     """A stop because another run is going on. It sends an alert only when that one has gone on for too long."""
 
 
+@keeps_settings
 def main() -> None:
     """A run, with any stop reported where you'll see it.
 

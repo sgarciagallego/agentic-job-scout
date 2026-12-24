@@ -141,14 +141,17 @@ touches = "Any write, move or delete in the vault"
 standards = "[Decision 0002](decisions/0002-how-notes-in-the-vault-are-written.md), from how Obsidian and the sync tools behave"
 paths = [
     "src/rolecrawl/binned.py",
+    "src/rolecrawl/cards.py",
     "src/rolecrawl/headings.py",
     "src/rolecrawl/publish.py",
     "src/rolecrawl/restructure.py",
     "src/rolecrawl/roles.py",
+    "src/rolecrawl/undo.py",
     "src/rolecrawl/watch.py",
 ]
 calls = [
     "binned.*",
+    "undo.*",
     "write_note",
     "common.write_note",
     "write_if_changed",
@@ -214,10 +217,12 @@ defines = [
     "names.DRAFT_NEEDS_YOU",
     "names.INTERVIEWING",
     "names.NOTE_KEPT",
+    "names.NOT_AGAIN",
     "names.NOT_APPLYING",
     "names.OFFER",
     "names.READY_TO_APPLY",
     "names.REJECTED",
+    "names.RESEARCH_WAITING",
     "names.RUN_STOPPED",
     "names.SHORTLISTED",
     "names.SKIPPING",

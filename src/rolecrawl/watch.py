@@ -2,13 +2,13 @@
 """Watch the board and act when you move a card.
 
 Usage:
-  ./rolecrawl watch           react to cards added to To add or moved to To draft or Not applying, until stopped
+  ./rolecrawl watch           act on cards at To add, To draft and Not applying, or back at Shortlisted, until stopped
   ./rolecrawl watch --runs    also start the daily run at run_times, for a machine with no systemd timer
   ./rolecrawl watch --once    look once, wait for the work that starts, and stop
 
 Dragging a card to another column in Obsidian rewrites the `status` property of that role's
 Index note. Every couple of seconds this reads the status of every Index note and of every card
-you add, and acts on three:
+you add, and acts on these:
 
 - To add: a card you add with the plus on that column, a note directly in Roles/ with the
   advert's link in `advert`. Once it has been unchanged for 30 seconds, it moves to Adding
@@ -22,6 +22,10 @@ you add, and acts on three:
   Archive/, beside Roles/. It leaves the board, and
   is still remembered, so it isn't found again and still counts in the calibration report.
   `./rolecrawl restore "<Company>"` brings one back.
+- A role moved back, to Shortlisted or To add: after a minute too, what moving it forward made goes to the
+  bin (undo.py, decision 0042). From Ready to apply or Draft failed that is its CV and cover letter. At To add
+  its company is researched again, and it returns to Shortlisted. When it is not certain that you moved the
+  card, nothing is taken away.
 
 It also notices when you edit a draft: an HTML file newer than its PDF is printed again and
 checked, and the result goes in the role's Application note.
@@ -46,12 +50,12 @@ import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import add, binned, draft, files, llm, names, notify, rename, restructure, roles, run, ui
+from . import add, binned, cards, draft, files, llm, names, notify, rename, restructure, roles, run, ui, undo
 from .collect import Outcome
 from .common import (
     HUNG_AFTER,
@@ -78,6 +82,8 @@ log = logging.getLogger("watch")
 LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
 POLL = 2.0  # seconds between looks at the board
 MARK_AGAIN = 60.0  # seconds before it is tried again to mark the documents of a role you applied for
+UNDO_AGAIN = 60.0  # seconds before it is tried again to move what a card moved back takes away, such as a held file
+SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held file above all, before you are told
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
@@ -94,6 +100,7 @@ STUB_SETTLE = 30.0
 # whether it has run. It acts on no card meanwhile, and never exits: a service manager would only start it again.
 INIT_EVERY = 60.0
 TO_ADD, ADDING, ADD_FAILED, ADDED = names.TO_ADD, names.ADDING, names.ADD_FAILED, names.ADDED
+SHORTLISTED = names.SHORTLISTED
 
 # What a stub's why_failed says, in fixed words that quote nothing from the advert or from Claude.
 NO_LINK = f"Paste the advert's link into {names.ADVERT.label}. Paste its text below if the page cannot be read."
@@ -200,6 +207,17 @@ class Watcher:
         # names are kept in watch.json too, so that a restarted watcher and ./rolecrawl draft know them.
         self.unmarked = dict.fromkeys(binned.unmarked(), float("-inf"))
         self.unmarked_saved = set(self.unmarked)
+        # Cards that are moved back (cards.py). When each card's note was last read, or, for one this watcher has not
+        # read yet, when an earlier watcher last read them all. Then, by self.clock, when each card's minute is over, and
+        # when to try again to move its documents, or to write its new research, after a held file or a full disk.
+        self.seen: dict[str, float] = {}
+        self.seen_before = last_look()
+        self.undo_at: dict[str, float] = {}
+        self.undo_again: dict[str, float] = {}
+        self.again_at: dict[str, float] = {}
+        self.again_since: dict[str, float] = {}  # when new research was first kept waiting, or inf once you were told
+        self.again: tuple[str, Future[undo.Ended]] | None = None  # the role whose company is researched again
+        self.pruned: date | None = None  # the day roles that are gone were last forgotten
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -244,6 +262,7 @@ class Watcher:
             # Work already started still ends and is reported, and --once can stop; nothing new starts.
             self.finished()
             self.finished_adding()
+            self.finished_again()
             self.run_ended()
             self.show()
             return True
@@ -277,6 +296,8 @@ class Watcher:
         self.stub_cards()
         self.finished()
         self.finished_adding()
+        self.finished_again()
+        self.forget_gone()
         if self.runs:
             self.daily_run()
         self.empty_bin()
@@ -332,14 +353,31 @@ class Watcher:
         return bool(why)
 
     def card(self, index: Path, now: float) -> None:
-        """Act on one card: draft it, archive it, or check a draft you edited."""
+        """Act on one card: draft it, archive it, undo what it was moved back from, or check a draft you edited."""
         name, st = roles.name_of(index), index.stat()
-        if self.only_in_cloud(index, st) or self.still(index, st, now) < SETTLE:
+        if self.only_in_cloud(index, st):
             return
-        status = frontmatter(index.read_text(encoding="utf-8"), "status")
+        at_work = name in self.drafting or (self.again is not None and self.again[0] == name)
+        if self.still(index, st, now) < SETTLE:
+            if not at_work:
+                self.read_early(index, name, st, now)
+            return
+        text = index.read_text(encoding="utf-8")
+        status = frontmatter(text, "status")
         self.mark_sent(name, status)  # during its draft too, as you can move the card on before that ends
-        if name in self.drafting:
+        if at_work or (cards.known(name) is None and self.renamed(name, text)):
+            self.seen[name] = now
             return
+        back = self.moved_back(index, name, status, text, st, now)
+        if cards.again(name)[1] is not None:  # Claude has answered, and the notes do not have it yet
+            self.research_again(index, name, status)
+            # A held file holds up no other move than a draft, which would use the research from before
+            if name not in self.again_at or status in (TO_ADD, ADDING, TO_DRAFT):
+                return
+        self.act(index, name, status, st, now, back)
+
+    def act(self, index: Path, name: str, status: str, st: os.stat_result, now: float, back: cards.Back | None) -> None:
+        """Do what this card's column asks for, and forget what was kept for the one it has left."""
         if self.from_old.get(name) and status not in (*names.RENAMED, TO_DRAFT, DRAFTING, self.from_old[name]):
             self.remember(name, status)  # you moved it on: an old name written again brings it back here
         self.forget_past(index, name, status)
@@ -362,8 +400,177 @@ class Watcher:
         elif status == NOT_APPLYING:
             if self.still(index, index.stat(), now) >= ARCHIVE_AFTER:
                 self.archive(index.parent)
+        elif back or status in (TO_ADD, ADDING):
+            if self.still(index, st, now) >= undo.UNDO_AFTER or status == ADDING:
+                self.undo(index, name, status, back)
         else:
             self.edited_drafts(index.parent, now)
+
+    # ---------- cards moved back ----------
+
+    def read_early(self, index: Path, name: str, st: os.stat_result, now: float) -> None:
+        """Keep what a note says while you type in it, as long as its card has not moved.
+
+        A card can be dragged a moment after you type in its note, and those words are not part of the move then.
+        """
+        with suppress(OSError, ValueError):  # it may be half written: read again once it is still
+            text = index.read_text(encoding="utf-8")
+            before = cards.known(name)
+            if before and before.status == frontmatter(text, "status"):
+                self.moved_back(index, name, before.status, text, st, now)
+
+    def moved_back(
+        self, index: Path, name: str, status: str, text: str, st: os.stat_result, now: float
+    ) -> cards.Back | None:
+        """What this card waits to have undone, or None. Keeps what is known of the card for the next look."""
+        seen, self.seen[name] = self.seen.get(name, self.seen_before), now
+        if status not in names.STATUSES:  # half typed, or an old name: no column, so the card has not left the last one
+            return None
+        kept = cards.known(name)
+        before = kept and cards.clock_put_right(kept, now)
+        if before and (before.status, before.saved) == (status, st.st_mtime):
+            card = before
+        else:
+            saved = max(before.saved if before else 0.0, min(st.st_mtime, now))
+            back = before.back if before else None
+            card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text))
+        if before is None or before.status != status:
+            going = work_on(draft.work_name(index.parent)) == "going"  # ./rolecrawl draft is at it
+            back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)
+        else:
+            back = card.back and cards.still_watched(card.back, seen, now)
+        card = replace(card, back=back)
+        moved_on = before is None or replace(before, saved=card.saved) != card or before.saved < card.saved < now
+        if moved_on or before is not kept:
+            cards.keep(name, card)
+        waits = back is not None or status in (TO_ADD, ADDING)
+        if not waits or before is None or before.status != status:
+            self.undo_at.pop(name, None)
+            self.undo_again.pop(name, None)
+        if waits:
+            self.undo_at.setdefault(name, self.clock() + undo.UNDO_AFTER)
+        return back
+
+    def renamed(self, name: str, text: str) -> bool:
+        """Carry what is known of a role over to the new name of its folder. True while work under the old one goes on."""
+        places = (self.cfg["roles_dir"], roles.archive_dir(self.cfg))
+        was = cards.once_called(cards.link_in(text), lambda name: any((place / name).exists() for place in places))
+        if was and (was in self.drafting or (self.again is not None and self.again[0] == was)):
+            return True
+        if was:
+            cards.carry(was, name)
+        return False
+
+    def undo(self, index: Path, name: str, status: str, back: cards.Back | None) -> None:
+        """Undo what a card was moved back from, once it has been there for a minute by the watcher's own clock too.
+
+        A note that a sync tool brings late has an old time, and the copy that puts it right can be a moment behind.
+        """
+        if status == ADDING and back and back.research:  # a watcher that stopped left it there
+            if cards.again(name)[0]:
+                undo.cut_off(name)
+            self.research_again(index, name, status)
+            return
+        if self.clock() < self.undo_at.get(name, 0.0):
+            return
+        if status in (TO_ADD, ADDING) and not (back and back.research):
+            if said := undo.send_back(self.cfg, index, status, back):
+                self.tell_not_again(name, said)
+            return
+        if back and back.documents and not self.took_documents(index, name, status, back):
+            return
+        if status == TO_ADD:
+            self.research_again(index, name, status)
+        else:
+            cards.settled(name)
+
+    def took_documents(self, index: Path, name: str, status: str, back: cards.Back) -> bool:
+        """Put a role's draft in the bin, or log why it stays. False while a file cannot be moved: tried again later."""
+        if self.clock() < self.undo_again.get(name, 0.0):
+            return False
+        if (work := start_work(draft.work_name(index.parent))) is None:
+            return False  # ./rolecrawl draft has just started, and moves the card itself
+        try:
+            if not undo.take_documents(self.cfg, index.parent, status, back, owed=name in self.unmarked):
+                return False
+        except (binned.BinError, files.PathTooLong) as e:
+            if name not in self.undo_again:  # said once
+                log.warning("cannot move the documents of %s to the bin yet; trying again. Its Log says why", name)
+                undo.cannot_take(self.cfg, index.parent, str(e))
+            self.undo_again[name] = self.clock() + UNDO_AGAIN
+            return False
+        finally:
+            end_work(work)
+        cards.taken(name)
+        return True
+
+    def research_again(self, index: Path, name: str, status: str) -> None:
+        """Research a role's company again in the pool that adds the cards you add, one at a time with them."""
+        answered = cards.again(name)[1] is not None  # paid for already, so it waits for nothing but a held file
+        paused = time.time() < max(self.paused_until, self.add_paused_until)
+        if self.adding or self.again or (paused and not answered) or self.clock() < self.again_at.get(name, 0.0):
+            return
+        if (work := start_work(draft.work_name(index.parent))) is None:
+            return
+        try:
+            if status == TO_ADD and not draft.set_status(index, ADDING, only_from=TO_ADD):
+                end_work(work)
+                return
+        except BaseException:
+            end_work(work)
+            raise
+        log.info("researching the company of %s again", name)
+
+        def again() -> undo.Ended:
+            forget_closed_sites()  # as for a card you add: the watcher runs for weeks, and each is a new try
+            try:
+                return undo.research_again(self.cfg, index.parent)
+            finally:
+                end_work(work)
+
+        self.again = name, self.add_pool.submit(again)
+
+    def finished_again(self) -> None:
+        """Report the company that was researched again, once that has ended."""
+        if self.again is None or not self.again[1].done():
+            return
+        name, future = self.again
+        self.again = None
+        try:
+            ended = future.result()
+        except BaseException:  # the next look goes on from what cards.json has of it
+            log.exception("researching the company of %s again ended without a result", name)
+            ended = undo.Ended(undo.WAITS, undo.UNEXPECTED)
+        if ended.how != undo.WAITS:
+            self.again_at.pop(name, None)
+            self.again_since.pop(name, None)
+        if ended.how == undo.PAUSED:
+            self.wait_for_claude(ended.why, ended.for_the_day)
+        elif ended.how == undo.KEPT:
+            self.tell_not_again(name, f"{ended.why} The research from before stays.")
+        elif ended.how == undo.WAITS:
+            if name not in self.again_at:  # said once
+                log.warning("the new research of %s is not in its notes yet; trying again: %s", name, ended.why)
+            self.again_at[name] = self.clock() + UNDO_AGAIN
+            since = self.again_since.setdefault(name, self.clock())
+            if self.clock() - since >= SAY_IT_WAITS:
+                self.again_since[name] = float("inf")  # once
+                undo.say_it_waits(self.cfg, name, ended.why)
+                notify.send(self.cfg, names.ALERT + names.RESEARCH_WAITING, f"{name}: {undo.STILL_WAITS}")
+
+    def tell_not_again(self, name: str, why: str) -> None:
+        """One alert for a role whose research stays as it was, in fixed words that quote nothing."""
+        log.warning("%s was not researched again: %s", name, why)
+        notify.send(self.cfg, names.ALERT + names.NOT_AGAIN, f"{name}: {why}")
+
+    def forget_gone(self) -> None:
+        """Forget what is known of the cards of roles that are gone from Roles/ and Archive/, once a day."""
+        if self.pruned != (day := date.today()):
+            self.pruned = day
+            there = [*roles.index_notes(self.cfg), *roles.index_notes(self.cfg, archived=True)]
+            cards.forget_all_but({roles.name_of(index) for index in there})
+
+    # ---------- what is kept about a card ----------
 
     def mark_sent(self, name: str, status: str) -> None:
         """Mark the documents of a role you applied for, so they are never binned once its card has moved on.
@@ -717,7 +924,7 @@ class Watcher:
             if draft.set_status(stub, ADD_FAILED, only_from=TO_ADD, fields={names.WHY_FAILED.key: NO_LINK}):
                 self.tell_failed(stub, NO_LINK)
             return
-        if self.adding is not None or time.time() < max(self.paused_until, self.add_paused_until):
+        if self.adding or self.again or time.time() < max(self.paused_until, self.add_paused_until):
             return
         try:
             run.stop_for_flat_notes(self.cfg)
@@ -873,7 +1080,7 @@ class Watcher:
             log.exception("cannot write in the status note that the run was stopped")
 
     def idle(self) -> bool:
-        return not self.drafting and self.run is None and self.adding is None
+        return not self.drafting and self.run is None and self.adding is None and self.again is None
 
 
 def watch_state() -> dict[str, Any]:
@@ -1099,13 +1306,24 @@ def restore() -> None:
     ui.ok(f"Restored {target.name}", f"it's back on the board under {names.SHORTLISTED}")
 
 
-def beat(runs: bool) -> None:
+def beat(runs: bool, looked: float = 0.0) -> None:
     """Record that the watcher is alive, for a container's health check, and whether it starts the runs (`runs`).
 
-    schedule.watcher_runs reads the second line, for schedule --show.
+    schedule.watcher_runs reads the second line, for schedule --show. `looked` is when every card was last read, for
+    the next watcher (last_look): 0 when some were not.
     """
     now = datetime.now().isoformat(timespec="seconds")
-    files.write_whole(Path(LOGS / "watch.alive"), f"{now}\nruns={'yes' if runs else 'no'}\n")
+    line = f"looked={datetime.fromtimestamp(looked).astimezone().isoformat()}\n" if looked else ""
+    files.write_whole(Path(LOGS / "watch.alive"), f"{now}\nruns={'yes' if runs else 'no'}\n{line}")
+
+
+def last_look() -> float:
+    """When a watcher last read every card, by its own word in watch.alive, or 0 when it does not say."""
+    try:
+        said = (LOGS / "watch.alive").read_text(encoding="utf-8").splitlines()[2]
+        return datetime.fromisoformat(said.removeprefix("looked=")).timestamp()
+    except (OSError, ValueError, IndexError, OverflowError):
+        return 0.0
 
 
 def main() -> None:
@@ -1157,7 +1375,8 @@ def watch(cfg: Config, runs: bool, once: bool) -> None:
             return
         # Alive means the board is being read: a watcher that fails every look must show as unhealthy.
         if clean and time.time() - last_beat > 30:
-            beat(runs)
+            read_all = not watcher.for_init and not watcher.skipped
+            beat(runs, looked=time.time() if read_all else 0.0)
             last_beat = time.time()
         time.sleep(POLL)
 

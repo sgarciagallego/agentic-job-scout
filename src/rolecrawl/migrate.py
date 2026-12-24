@@ -132,7 +132,7 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
     pattern = re.compile(r"\[\[(" + "|".join(map(re.escape, renames)) + r")(#[^\]|]*)?(\|[^\]]*)?\]\]")
     changed = 0
     for note in vault.rglob("*.md"):
-        if ".obsidian" in note.parts or ".trash" in note.parts:
+        if restructure.NOT_NOTES & set(note.parts):
             continue
         with note_lock():
             if (t := restructure.text_to_relink(note)) is None:

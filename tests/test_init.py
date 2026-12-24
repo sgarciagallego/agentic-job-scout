@@ -1972,6 +1972,48 @@ class OutOfDateTrackerViews(unittest.TestCase):
                 self.assertEqual(yes.called, asked)
                 self.assertEqual(css.read_text(encoding="utf-8"), then)
 
+    def test_the_note_with_every_status_is_offered_to_a_board_that_has_none(self) -> None:
+        from rolecrawl import init
+
+        self.base.write_text(self.tracker.base_for(self.cfg), encoding="utf-8")
+        note = self.cfg["tracker_dir"] / self.tracker.VALUES
+        for was, answer, defaults, asked, then in (
+            (None, False, False, True, "missing"),
+            (None, True, True, False, "missing"),
+            ("My own note\n", True, False, False, "yours"),
+            (None, True, False, True, "current"),
+            (self.tracker.values_note(), True, False, False, "current"),
+            (self.tracker.values_note().replace("  - Offer\n", ""), True, False, True, "current"),
+        ):
+            note.unlink(missing_ok=True)
+            if was:
+                note.write_text(was, encoding="utf-8")
+            with (
+                self.subTest(was=was, answer=answer, defaults=defaults),
+                mock.patch.object(init, "yes", return_value=answer) as yes,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                init.offer_status_values(self.cfg, defaults)
+                self.assertEqual(yes.called, asked)
+                self.assertEqual(self.tracker.values_state(self.cfg), then)
+
+    def test_a_damaged_types_file_leaves_the_status_note_out_and_does_not_stop_init(self) -> None:
+        from rolecrawl import init
+
+        self.base.write_text(self.tracker.base_for(self.cfg), encoding="utf-8")
+        types = self.tracker.paths(self.cfg)[2]
+        types.parent.mkdir(parents=True, exist_ok=True)
+        types.write_text("{", encoding="utf-8")
+        self.addCleanup(types.unlink)
+        with (
+            mock.patch.object(init, "yes", return_value=True),
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
+            init.offer_status_values(self.cfg, False)
+        self.assertIn("types.json is damaged", said.getvalue())
+        self.assertEqual(types.read_text(encoding="utf-8"), "{")
+        self.assertEqual(self.tracker.values_state(self.cfg), "missing")
+
     def test_a_board_obsidian_has_saved_again_is_not_called_out_of_date(self) -> None:
         from tests.test_tracker import as_obsidian_saves
 

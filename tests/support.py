@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files
+from rolecrawl import cards, common, files
 from rolecrawl.common import config
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
@@ -325,10 +325,13 @@ def own_state_folder(test: unittest.TestCase) -> Path:
     """A folder of the test's own for every saved file and the state lock, removed when the test ends."""
     tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-state-"))
     test.addCleanup(shutil.rmtree, tmp, True)
-    for patch in (
+    patches: tuple[Any, ...] = (
         mock.patch.object(common, "STATE", tmp),
         mock.patch.dict(common.SAVED_IN, dict.fromkeys(common.SAVED_IN, tmp)),
-    ):
+        mock.patch.object(cards, "_held", {}),
+        mock.patch.object(cards, "_lost", set()),
+    )
+    for patch in patches:
         patch.start()
         test.addCleanup(patch.stop)
     return tmp

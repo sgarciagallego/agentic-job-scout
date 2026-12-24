@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files, roles, tracker
+from rolecrawl import common, files, names, roles, tracker
 from rolecrawl.export import COLUMNS
 from rolecrawl.publish import PROPERTIES
 
@@ -441,6 +441,64 @@ class BadgeColours(unittest.TestCase):
                     self.assertGreaterEqual(contrast(words, mixed(selected_text, badge_fill, own["selected"])), 4.5)
 
 
+class StatusValues(unittest.TestCase):
+    """Status values.md: Obsidian offers a value of a property once a note in the vault has it (decision 0042)."""
+
+    def setUp(self) -> None:
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        root = tmp / "Job search"
+        self.cfg = CFG | {"vault": str(tmp), "tracker_dir": root, "roles_dir": root / "Roles"}
+        self.cfg["roles_dir"].mkdir(parents=True)
+        self.types, self.note = tmp / ".obsidian" / "types.json", root / "Status values.md"
+
+    def write(self) -> dict[str, str]:
+        with contextlib.redirect_stderr(io.StringIO()):
+            tracker.write(self.cfg)
+        types: dict[str, str] = json.loads(self.types.read_text(encoding="utf-8"))["types"]
+        return types
+
+    def test_it_has_every_status_as_a_list(self) -> None:
+        self.write()
+        top = self.note.read_text(encoding="utf-8").split("---\n")[1]
+        self.assertEqual(top, "status:\n" + "".join(f"  - {status}\n" for status in names.STATUSES))
+
+    def test_the_vault_is_told_that_a_status_is_text_unless_you_chose_another_type(self) -> None:
+        self.assertEqual(self.write()["status"], "text")  # or the list would make it a list in every note
+        self.types.write_text('{"types": {"status": "aliases", "mine": "date"}}', encoding="utf-8")
+        types = self.write()
+        self.assertEqual((types["status"], types["mine"], types["applied"]), ("aliases", "date", "date"))
+
+    def test_the_type_is_written_before_the_note_that_needs_it(self) -> None:
+        with mock.patch.object(tracker, "write_note") as write:
+            tracker.write_values(self.cfg)
+        self.assertEqual([call.args[0].name for call in write.call_args_list], ["types.json", "Status values.md"])
+
+    def test_no_view_count_or_card_takes_it_for_a_role(self) -> None:
+        self.write()
+        self.assertNotIn(self.cfg["roles_dir"], self.note.parents)
+        self.assertEqual(roles.index_notes(self.cfg), [])
+        self.assertEqual(roles.stubs(self.cfg), [])
+        self.assertEqual(roles.flat_notes(self.cfg), [])
+        base = tracker.base_for(self.cfg | {"roles_folder": "Job search/Roles"})
+        self.assertIn(r"file.inFolder(\"Job search/Roles\")", base.partition("formulas:")[0])
+
+    def test_a_note_of_your_own_by_that_name_stays(self) -> None:
+        self.note.write_text("What each status means to me\n", encoding="utf-8")
+        self.write()
+        self.assertEqual(self.note.read_text(encoding="utf-8"), "What each status means to me\n")
+        self.assertEqual(tracker.values_state(self.cfg), "yours")
+
+    def test_one_without_a_status_of_today_is_written_again_and_obsidians_own_form_is_current(self) -> None:
+        self.assertEqual(tracker.values_state(self.cfg), "missing")
+        self.write()
+        text = self.note.read_text(encoding="utf-8")
+        self.assertEqual(tracker.values_state(self.cfg), "current")
+        self.note.write_text(text.replace("  - Offer\n", ""), encoding="utf-8")
+        self.assertEqual(tracker.values_state(self.cfg), "earlier")
+        self.write()
+        self.assertEqual(self.note.read_text(encoding="utf-8"), text)
+
+
 class Command(unittest.TestCase):
     """./rolecrawl tracker names what it writes, and --dry-run lists it without writing."""
 
@@ -563,14 +621,14 @@ class Command(unittest.TestCase):
     def test_dry_run_lists_the_files_on_stdout_and_writes_nothing(self) -> None:
         out, err, written = self.run_main("--dry-run")
         self.assertEqual(written, [])
-        self.assertEqual(len(out.splitlines()), 3)
-        for name in ("Tracker.base", "job-tracker.css", "types.json"):
+        self.assertEqual(len(out.splitlines()), 4)
+        for name in ("Tracker.base", "job-tracker.css", "types.json", "Status values.md"):
             self.assertIn(name, out)
         self.assertIn("Nothing changed", err)
 
     def test_each_file_written_is_named_on_stderr(self) -> None:
         out, err, written = self.run_main()
         self.assertEqual(out, "")
-        self.assertEqual(len(written), 3)
-        for name in ("Tracker.base", "job-tracker.css", "types.json"):
+        self.assertEqual(len(written), 4)
+        for name in ("Tracker.base", "job-tracker.css", "types.json", "Status values.md"):
             self.assertIn(name, err)

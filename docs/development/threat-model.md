@@ -32,7 +32,7 @@ It describes the current code. Each mitigation names the function or file that d
 | The API key or Claude token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
-| The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted |
+| The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted, a card moved back that takes nothing away |
 | The CSV export | Wherever `--output` or `tracker_csv_file` puts it | Every tracked role, your progress and what you typed in `motivation` and `why_not`, or in an older note's `contact` and `referral`. `contact` is another person's name. The file holds no evidence, CV, draft, note text or setting |
 
 <a id="threats-and-mitigations"></a>
@@ -197,7 +197,7 @@ Outside the public-address rule, on purpose:
 
 ### Notes that start work
 
-Moving a card to To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Anything that can write the vault can do all three.
+Moving a card to To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Moving a card back puts its CV and cover letter in the bin, or has its company researched again. Anything that can write the vault can do all of these.
 
 | Mitigation | Where |
 |---|---|
@@ -210,7 +210,8 @@ Moving a card to To draft starts a draft, and to Not applying moves a folder. A 
 | An added advert puts a job board on the list that later runs read only if the board is on a supported ATS | `common.add_companies` |
 | Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `files.UNSAFE`, the check in `draft.set_status` |
 | A card you add is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
-| Nothing in the vault is deleted, but for an earlier draft once its days in the bin are over | `roles.archive` moves; `roles.restore` brings back; `binned.put` moves an earlier draft to the bin |
+| A card that a sync tool, an old copy or rolecrawl itself moved back loses nothing. Two cases pass for you, and then the bin has what was taken away. A device can write the status alone, with a new time. Or a device that was offline took the card to Applied and back, and syncs within two minutes of the last move. Then the documents an employer may have go to the bin too | `cards.moved_back`, `cards.told` in `draft.set_status`, the marks of `binned.was_sent` ([decision 0042](decisions/0042-a-card-moved-back-undoes-the-work.md)) |
+| Nothing in the vault is deleted, but for what waits in the bin once its days there are over | `roles.archive` moves; `roles.restore` brings back; `binned.put` moves an earlier draft to the bin, or copies research there |
 | The bin deletes only the files that `About this.txt` lists, one by one, in a folder that still has the name it was given. It never follows a link. A file name in that list cannot lead out of its folder, as only names found in the folder count | `binned._delete`, `binned._listed`, `binned._real_folder`; `NeverDeleted` in `tests/test_binned.py` |
 | Drafting and adding stop at the day's limit of calls and, on the API, at the month's budget | `llm.count_call`, `llm.create` |
 

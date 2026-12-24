@@ -50,6 +50,12 @@ def read(text: str, key: str) -> str | None:
     return _node(first, under)
 
 
+def keys(text: str) -> list[str]:
+    """The names of a note's properties, in order, each as it is written."""
+    found = (_KEY.match(line) for line in text.split("\n---", 1)[0].split("\n") if not line.startswith("-"))
+    return [m[0].rstrip()[:-1].rstrip() for m in found if m]
+
+
 def as_written(text: str, key: str) -> list[str]:
     """The lines of a property as they are, down to the next one, for showing what read() says None for."""
     lines = [line.strip("\r") for line in text.split("\n---", 1)[0].split("\n")]

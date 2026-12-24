@@ -68,10 +68,11 @@ class Back:
 class Card:
     """Where a role's card was last known to be: its status, when its note was saved, and its other text (rest_of).
 
-    `link` is the advert's, by which a role is known again once you rename its folder. `applied` is the day you moved it
-    to Applied, until its note has that date, or "". `sent` is when it came to Applied or a later column, or 0 when it is
-    in none of them or nobody knows. `undated` says that it has left those columns with no date in its note: it may be an
-    application of long ago, so it is never dated.
+    `link` says which advert it is about (advert_in). By that a role is known again once you rename its folder, and is
+    told from another that gets the name. `applied` is the day you moved it to Applied, until its note has that date, or
+    "". `sent` is when it came to Applied or a later column, or 0 when it is in none of them or nobody knows. `undated`
+    says that it has left those columns with no date in its note: it may be an application of long ago, so it is never
+    dated.
     """
 
     status: str
@@ -286,12 +287,33 @@ def added(role: str) -> None:
         _lost[role] = False
 
 
+def met(role: str, text: str) -> None:
+    """Drop what is kept under this name if it is about another advert than this Index note.
+
+    You can give a folder the name of a role you deleted, and nothing that waits for that one may be done to this one.
+    A role whose link you change looks the same, and loses what waits for it too. That a card of this name may have left
+    Applied with no date stays, and so do the fingerprints of research: neither ever takes anything away.
+    """
+    entry = _entry(role)
+    card = _card(entry)
+    if card is None or card.link == advert_in(text):
+        return
+    past = _past(role, entry)
+    stays = ({"wrote": entry["wrote"]} if "wrote" in entry else {}) | ({"undated": True} if past else {})
+    if _save(lambda table: table | {role: stays}):
+        _held.pop(role, None)
+        _lost.pop(role, None)
+    else:
+        _held[role], _lost[role] = None, past
+
+
 def told(role: str, status: str, text: str, was: str = "") -> None:
     """rolecrawl itself is about to set this status, in a note with this text: so it is known, and is no move of yours.
 
     draft.set_status calls it for every status it writes. What waits for a card at To add stays while it is researched.
     `was` is the status the note has until then, which the watcher may not have seen: you can have moved it since.
     """
+    met(role, text)
 
     def change(kept: dict[str, Any]) -> dict[str, Any]:
         entry = kept if status in (names.TO_ADD, names.ADDING) else _over(kept)
@@ -299,7 +321,7 @@ def told(role: str, status: str, text: str, was: str = "") -> None:
         old = _past(role, kept) if before is None else before.undated
         unseen = was in SENT and (before is None or before.status not in SENT)
         undated = (old or unseen) and _has_no_date(text)
-        card = Card(status, time.time(), rest_of(text), link=link_in(text), undated=undated)
+        card = Card(status, time.time(), rest_of(text), link=advert_in(text), undated=undated)
         card = _followed(before, card, text)
         not_said = {"undated"} if _nobody_said(kept) and not card.undated else set()
         return entry | {k: v for k, v in asdict(card).items() if k not in {"back", "applied", *not_said}}
@@ -307,9 +329,10 @@ def told(role: str, status: str, text: str, was: str = "") -> None:
     _know(role, change)
 
 
-def link_in(text: str) -> str:
-    """The link of the advert in an Index note."""
-    return yaml_text.read(text, names.ADVERT.key) or ""
+def advert_in(text: str) -> str:
+    """Which advert an Index note is about: its link, or the company and the job title where the note has none."""
+    link, company, title = (yaml_text.read(text, key) or "" for key in (names.ADVERT.key, "company", "role"))
+    return link or ", ".join(filter(None, (company, title)))
 
 
 def was_there_undated(role: str, text: str, sent: Callable[[], bool]) -> bool:
@@ -343,7 +366,7 @@ def restored(role: str, text: str) -> None:
     That is so unless its card is known: by its advert too, as a later role can have had its name.
     """
     card = known(role)
-    if card is None or card.link != link_in(text):
+    if card is None or card.link != advert_in(text):
         _know(role, lambda kept: kept | {"undated": True})
 
 
@@ -360,7 +383,7 @@ def before_a_rewrite(role: str, text: str, saved: float, seen: float, sent: Call
     if kept is not None and status in names.STATUSES:
         before = clock_put_right(kept, now)
         # As the watcher does at its next look (watch.moved_back)
-        card = Card(status, max(before.saved, min(saved, now)), rest_of(text), before.back, link_in(text))
+        card = Card(status, max(before.saved, min(saved, now)), rest_of(text), before.back, advert_in(text))
         card = asked(role, before, card, text, sent)
         if status != before.status:
             card = replace(card, back=moved_back(before, replace(card, saved=saved), seen, now))
@@ -418,9 +441,9 @@ def _waits(role: str) -> bool:
     return any(again(role)) or card.back is not None or card.applied != ""
 
 
-def once_called(link: str, is_there: Callable[[str], bool]) -> str:
-    """The name a role had before you renamed its folder, or "": one that is gone, and had the same advert."""
-    gone = (name for name, entry in _table().items() if link and entry.get("link") == link and not is_there(name))
+def once_called(advert: str, is_there: Callable[[str], bool]) -> str:
+    """The name a role had before you renamed its folder, or "": one that is gone, and had this advert (advert_in)."""
+    gone = (name for name, entry in _table().items() if advert and entry.get("link") == advert and not is_there(name))
     return next(gone, "")
 
 

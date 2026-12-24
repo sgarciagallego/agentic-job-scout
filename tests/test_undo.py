@@ -49,6 +49,7 @@ CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
 DRAFTED = [f"{CV}.html", f"{CV}.pdf", f"{LETTER}.html", f"{LETTER}.pdf"]
 ADVERT = "We build maps for hospitals. You will write TypeScript with two designers."
 LINK = "https://jobs.example.com/acme/1"
+BOLT = '"https://jobs.example.com/bolt/9"'  # another role's, as its note has it
 WANTED = "| 1 | TypeScript | Three years of it | Strong |"
 OLD = {"stands_for": "Old mission.", "news": "Old news.", "values_fit": "Medium", "open_to_home": "Yes"}
 NEW = {"stands_for": "New mission.", "news": "New news.", "values_fit": "Medium", "open_to_home": "Yes"}
@@ -1522,6 +1523,169 @@ class ResearchedAgain(Board):
         self.wait(MINUTE + 10)
         self.assert_new_research_came(new)
 
+    def test_a_card_that_never_becomes_known_puts_the_forgetting_off_for_an_hour_at_most(self) -> None:
+        self.role("Shortlisted", "Another", documents=False)
+        typed_wrong = self.role("Shortlisted", "Mistyped", documents=False, advert=BOLT)
+        files.write_text(typed_wrong, re.sub(r"(?m)^status:.*$", "status: Shortlised", self.note(typed_wrong, "Index")))
+        self.dated(typed_wrong, -600)
+        cards.forget_all_but({"Another"})  # as for a note that came with this status from another device
+        for day in (1, 2):
+            index = self.role("Shortlisted", documents=False)
+            with self.subTest(day=day), one_day(watch):
+                self.watcher.pruned = None
+                self.wait(6)
+                shutil.rmtree(index.parent)
+                for minutes, there in ((30, True), (31, False)):
+                    self.now += minutes * 60
+                    self.look()
+                    self.assertIs(cards.known(ROLE) is not None, there)
+        self.assertIsNone(cards.known("Mistyped"))
+
+    def deleted_and_its_name_given_to_another(self, index: Path, advert: str) -> None:
+        """You delete a role, and give the folder of another one its name."""
+        shutil.rmtree(index.parent)
+        other = self.role("Shortlisted", "Bolt, Designer", documents=False, advert=advert, company='"Bolt"')
+        self.wait(6)
+        other.parent.rename(index.parent)
+
+    def notes_of(self, index: Path) -> dict[str, str]:
+        return {p.name: p.read_text(encoding="utf-8") for p in sorted(index.parent.glob("*.md"))}
+
+    def test_an_answer_is_never_written_to_another_role_that_you_give_the_name(self) -> None:
+        for link in (BOLT, '""'):
+            for off in (False, True):
+                with self.subTest(link=link, off=off):
+                    index = self.role("Shortlisted", documents=False)
+                    if link == '""':  # neither has a link, as when you gave the adverts' text yourself
+                        text = re.sub(r"(?m)^advert:.*$", 'advert: ""', index.read_text(encoding="utf-8"))
+                        files.write_text(index, text)
+                        ad = index.parent / "Ad.md"
+                        files.write_text(ad, ad.read_text(encoding="utf-8").replace('"ashby"', '"pasted"'))
+                        self.dated(index, -600)
+                    with self.held_notes():
+                        self.moved_back(index, "To add")
+                    self.assertIsNotNone(cards.again(ROLE)[1])
+                    self.deleted_and_its_name_given_to_another(index, link)
+                    before = self.notes_of(index)
+                    if off:  # it was renamed while no watcher ran
+                        self.watcher = self.start()
+                    self.wait(MINUTE * 5)
+                    self.assertEqual(self.notes_of(index), before)
+                    self.assertEqual(cards.again(ROLE), (False, None))
+                    self.assertTrue(cards.is_ours(ROLE, "Mission", "Deep Mission."))  # and it is known by its own past
+                    self.assertIsNone(cards.known("Bolt, Designer"))
+                    shutil.rmtree(index.parent)
+                    common.saved(cards.CARDS).unlink()
+
+    def test_nor_to_one_you_give_the_name_while_claude_is_asked(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        before: list[dict[str, str]] = []
+
+        def answer(*_: Any) -> dict[str, str]:
+            shutil.rmtree(index.parent)
+            self.role("Shortlisted", documents=False, advert=BOLT, company='"Bolt"')
+            before.append(self.notes_of(index))
+            return dict(NEW)
+
+        self.claude.side_effect = answer
+        self.moved_back(index, "To add")
+        self.wait(MINUTE * 5)
+        self.assertEqual(self.notes_of(index), before[0])
+        self.assertEqual(cards.again(ROLE), (False, None))
+
+    def test_nor_is_a_date_or_a_move_that_waits_done_to_it(self) -> None:
+        for was, to in (("Ready to apply", "Shortlisted"), ("Ready to apply", "Applied")):
+            with self.subTest(to):
+                index = self.role(was)
+                self.wait(6)
+                self.drag(index, to)
+                self.wait(6)
+                shutil.rmtree(index.parent)
+                self.wait(4)
+                other = self.role(to, "Bolt, Designer", advert=BOLT, company='"Bolt"')
+                other.parent.rename(index.parent)
+                before = self.notes_of(index)
+                self.wait(MINUTE * 3)
+                self.assertEqual(self.notes_of(index), before)
+                self.assertEqual(self.documents(index), DRAFTED)
+                shutil.rmtree(index.parent)
+                common.saved(cards.CARDS).unlink()
+
+    def before_the_look(self, how: str, index: Path) -> None:
+        """What reads or writes a note before the watcher has looked at it as a still one."""
+        if how == "a status rolecrawl sets":
+            draft.set_status(index, "Ready to apply", only_from="Shortlisted")
+        elif how == "a note you are typing in":
+            self.dated(index, 0)
+        elif how == "init":
+            self.assertTrue(headings.is_kept(self.cfg, index, files.note_text(index), index.stat().st_mtime))
+
+    def test_nor_is_an_answer_the_version_before_kept_which_does_not_say_what_it_is_about(self) -> None:
+        full = mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device"))
+        nothing: contextlib.AbstractContextManager[Any] = contextlib.nullcontext()
+        for how in (
+            "a status rolecrawl sets",
+            "a note you are typing in",
+            "init",
+            "a full disk",
+            "a disk that was full",
+        ):
+            with self.subTest(how):
+                index = self.role("Shortlisted", documents=False)
+                self.wait(6)
+                with full if how == "a disk that was full" else nothing:  # then it is held in memory
+                    cards.answered(ROLE, {"asked": self.now, "research": dict(NEW), "advert": ""})
+                self.deleted_and_its_name_given_to_another(index, BOLT)
+                self.before_the_look(how, index)
+                company = self.note(index, roles.COMPANY)
+                with full if how == "a full disk" else nothing:
+                    self.wait(MINUTE * 3)
+                    self.assertEqual(self.note(index, roles.COMPANY), company)
+                self.wait(MINUTE * 3)
+                self.assertEqual(self.note(index, roles.COMPANY), company)
+                self.assertEqual(cards.again(ROLE), (False, None))
+                shutil.rmtree(index.parent)
+                common.saved(cards.CARDS).unlink()
+
+    def test_nor_does_its_draft_go_to_the_bin_for_a_move_of_the_older_role(self) -> None:
+        for how in ("a note you are typing in", "init"):
+            with self.subTest(how):
+                index = self.role("Ready to apply")
+                other = self.role("Shortlisted", "Bolt, Designer", advert=BOLT, company='"Bolt"')
+                self.wait(6)
+                self.drag(index, "Shortlisted")
+                self.wait(6)
+                shutil.rmtree(index.parent)
+                other.parent.rename(index.parent)
+                self.before_the_look(how, index)
+                self.wait(MINUTE * 3)
+                self.assertEqual(self.documents(index), DRAFTED)
+                shutil.rmtree(index.parent)
+                common.saved(cards.CARDS).unlink()
+
+    def test_a_link_you_correct_loses_no_more_than_what_waited(self) -> None:
+        index = self.role("Applied", documents=False)
+        self.wait(6)
+        files.write_text(index, self.note(index, "Index").replace(LINK, f"{LINK}?from=you"))
+        self.dated(index, 0)
+        self.wait(6)
+        self.assertTrue(cards.is_ours(ROLE, "Mission", "Deep Mission."))
+        known = cards.known(ROLE)
+        assert known is not None
+        self.assertEqual((known.status, known.link), ("Applied", f"{LINK}?from=you"))
+        self.drag(index, "Shortlisted")
+        self.wait(6)
+        known = cards.known(ROLE)
+        assert known is not None
+        self.assertTrue(known.undated)  # it was in Applied, so an employer may have its documents
+        files.write_text(index, self.note(index, "Index").replace("?from=you", ""))
+        self.dated(index, 0)
+        with mock.patch.object(binned, "was_sent", return_value=False):  # even with its mark gone
+            self.wait(6)
+        known = cards.known(ROLE)
+        assert known is not None
+        self.assertEqual((known.link, known.undated), (LINK, True))
+
     def test_one_you_move_to_archive_by_hand_gets_it_once_it_is_back(self) -> None:
         index = self.role("Shortlisted", documents=False)
         archived = self.root / "Archive" / ROLE
@@ -1983,7 +2147,7 @@ class AfterNotesGetTheirNewNames(Board):
                 name = f"Acme, {status}"
                 index = self.older(status, name)
                 self.dated(index, -30)
-                rest, link = cards.rest_of(files.note_text(index)), cards.link_in(files.note_text(index))
+                rest, link = cards.rest_of(files.note_text(index)), cards.advert_in(files.note_text(index))
                 self.assertEqual(link, LINK)
                 cards.keep(name, cards.Card(status, since, rest, link=link, **more))
                 cards.answered(name, {"research": NEW})

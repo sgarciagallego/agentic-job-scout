@@ -31,6 +31,7 @@ from rolecrawl import (
     export,
     files,
     liveness,
+    names,
     notify,
     publish,
     research,
@@ -632,6 +633,31 @@ class TheLoop(Board):
         with mock.patch.object(where, name, side_effect=answer):
             yield broken.set, broken.clear
 
+    @contextlib.contextmanager
+    def away(self, code: int) -> Iterator[tuple[Callable[[], object], ...]]:
+        """Give two steps: the vault stops answering with this error, and it is back.
+
+        Only os.scandir says so. Path.glob, which lists the roles, hides the error and finds none.
+        """
+        vault, broken = Path(self.cfg["vault"]), threading.Event()
+        lists = {name: getattr(roles, name) for name in ("index_notes", "stubs")}
+        scandir = os.scandir
+
+        def listed(path: Any = ".") -> Any:
+            if broken.is_set() and isinstance(path, str | Path) and Path(path).is_relative_to(vault):
+                raise OSError(code, os.strerror(code), str(path))
+            return scandir(path)
+
+        def hides(name: str) -> Callable[..., Any]:
+            return lambda *args, **more: [] if broken.is_set() else lists[name](*args, **more)
+
+        with (
+            mock.patch.object(os, "scandir", side_effect=listed),
+            mock.patch.object(roles, "index_notes", side_effect=hides("index_notes")),
+            mock.patch.object(roles, "stubs", side_effect=hides("stubs")),
+        ):
+            yield broken.set, broken.clear
+
     def test_a_heartbeat_that_cannot_be_written_stops_nothing_and_is_written_again_once_it_can_be(self) -> None:
         index = self.role("Not applying", documents=False)
         later = self.role("Shortlisted", "Bolt, Engineer", documents=False)
@@ -683,9 +709,8 @@ class TheLoop(Board):
 
     def test_a_watcher_that_starts_while_the_vault_cannot_be_read_waits_for_it(self) -> None:
         index = self.role("Drafting", documents=False)  # left there by a watcher that stopped
-        away = OSError(errno.ENOTCONN, "Transport endpoint is not connected")
         with (
-            self.failing(roles, "index_notes", away) as (goes, comes),
+            self.away(errno.ENOTCONN) as (goes, comes),
             mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted,
             self.assertLogs("watch", "WARNING") as logs,
         ):
@@ -700,24 +725,93 @@ class TheLoop(Board):
 
     def test_a_look_that_fails_is_logged_once_until_one_works_and_writes_no_heartbeat(self) -> None:
         self.role("Shortlisted", documents=False)
-        away = OSError(errno.EIO, "Input/output error")
         read: list[float] = []
-        with (
-            self.failing(roles, "index_notes", away) as (goes, comes),
-            self.assertLogs("watch", "ERROR") as logs,
-        ):
+        with self.away(errno.EIO) as (goes, comes), self.assertLogs("watch", "ERROR") as logs:
             self.loop(goes, lambda: read.append(self.now - watch.last_look()), comes, goes)
         self.assertGreater(read[0], 50)
         self.assertEqual(len(logs.output), 2)
 
     def test_a_single_look_that_fails_ends_as_a_failure(self) -> None:
-        away = OSError(errno.ENOTCONN, "Transport endpoint is not connected")
         with (
-            mock.patch.object(roles, "index_notes", side_effect=away),
+            self.away(errno.ENOTCONN) as (goes, _),
             self.assertLogs("watch", "ERROR"),
             self.assertRaisesRegex(SystemExit, "The look at the board failed"),
         ):
+            goes()
             watch.watch(self.cfg, runs=False, once=True)
+
+    @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "needs a folder that this user cannot list")
+    def test_a_roles_folder_that_really_cannot_be_listed_fails_the_look(self) -> None:
+        self.role("Shortlisted", documents=False)
+        self.cfg["roles_dir"].chmod(0)
+        self.addCleanup(self.cfg["roles_dir"].chmod, 0o700)
+        with self.assertRaises(PermissionError):
+            self.watcher.look()
+
+    def test_a_vault_that_is_not_there_is_no_empty_board_and_nothing_is_made_in_its_place(self) -> None:
+        index = self.role("Drafting", documents=False)
+        vault = Path(self.cfg["vault"])
+        out = vault.with_name(f"{vault.name}, out")
+        self.addCleanup(shutil.rmtree, out, True)
+        read: list[float] = []
+
+        def look() -> None:
+            read.append(self.now - watch.last_look())
+            self.assertFalse(vault.exists())
+
+        with (
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted,
+            self.assertLogs("watch", "ERROR") as logs,
+        ):
+            vault.rename(out)
+            self.loop(*([lambda: None] * 11), look, lambda: out.rename(vault))
+        self.assertGreater(read[0], 600)
+        self.assertEqual(len(logs.output), 1)
+        drafted.assert_called_once()  # what a stopped watcher left waited for it
+        self.assertEqual(self.status(index), "Drafting")
+
+    def test_a_board_with_no_role_or_no_roles_folder_yet_is_watched_all_the_same(self) -> None:
+        folder = self.cfg["roles_dir"]
+        beats: list[float] = []
+
+        def beat() -> None:
+            beats.append(self.now - watch.last_look())
+
+        def first_role() -> None:
+            beat()
+            folder.rmdir()
+
+        def left_in_drafting() -> None:
+            beat()
+            self.role("Drafting", documents=False)
+
+        folder.mkdir(parents=True)
+        with (
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted,
+            self.assertNoLogs("watch", "ERROR"),
+        ):
+            self.loop(first_role, left_in_drafting)
+        self.assertLess(max(beats), 40)
+        drafted.assert_not_called()  # it was not there when the watcher started, so another computer may be at it
+
+    def test_a_card_left_in_drafting_waits_for_a_roles_folder_that_comes_later(self) -> None:
+        self.role("Drafting", documents=False)  # on a drive that is connected only after the watcher starts
+        out = self.root / "out"
+        self.cfg["roles_dir"].rename(out)
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted:
+            self.loop(lambda: out.rename(self.cfg["roles_dir"]))
+        drafted.assert_called_once()
+
+    def test_work_that_ends_while_the_vault_is_away_is_still_told(self) -> None:
+        self.role("Drafting", documents=False)
+        self.wait(6)
+        self.watcher.drafting[ROLE] = self.watcher.pool.submit(lambda: draft.Outcome(bad=["the vault went away"]))
+        self.watcher.drafting[ROLE].result()
+        with self.away(errno.ENOTCONN) as (goes, _), self.assertRaises(OSError):
+            goes()
+            self.watcher.look()
+        self.assertEqual(self.watcher.drafting, {})
+        self.assertIn(names.DRAFT_NEEDS_YOU, self.alert.call_args.args[1])
 
     def test_a_stop_meant_for_a_command_never_ends_the_watcher(self) -> None:
         index = self.role("Not applying", documents=False)
@@ -746,6 +840,51 @@ class TheLoop(Board):
             logs.output,
             [f"ERROR:watch:cannot check the draft of {ROLE} that you edited; trying again: salary_floor is no number"],
         )
+
+    def edited(self) -> tuple[Path, Any]:
+        """A draft you edited, and a stand-in for its check."""
+        self.role("Ready to apply")
+        page = self.cfg["roles_dir"] / ROLE / f"{self.cfg['applicant_name']} - Acme.html"
+        self.dated(page, -20)
+        return page, mock.patch.object(draft, "recheck", return_value=draft.Outcome())
+
+    def test_a_second_mistake_in_the_settings_is_logged_too(self) -> None:
+        page, check = self.edited()
+        mistake = settings.ConfigError('salary_floor = "a lot" is no number', "salary_floor is no number")
+        with check as checked, self.assertLogs("watch", "ERROR") as logs:
+
+            def another() -> None:
+                checked.side_effect = mistake
+                self.dated(page, -20)
+
+            another()
+            self.loop(lambda: checked.configure_mock(side_effect=None), another)
+        self.assertEqual(len(logs.output), 2)
+
+    def test_a_note_that_is_not_utf_8_is_no_mistake_in_the_settings_and_sends_its_alert(self) -> None:
+        page, check = self.edited()
+        note = page.with_name("Application.md")
+        with check as checked, self.assertLogs("watch", "ERROR") as logs:
+            checked.side_effect = files.NotTextError(note)
+            self.loop(lambda: None)
+        checked.assert_called_once()
+        self.alert.assert_called_once()
+        self.assertIn(names.SKIPPING, self.alert.call_args.args[1])
+        self.assertIn(f"cannot act on {ROLE}", logs.output[0])
+        self.assertNotIn("trying again", " ".join(logs.output))
+
+    def test_a_status_note_that_is_busy_or_no_text_fails_no_look_either(self) -> None:
+        for error in (common.StateBusyError("another program holds it"), files.NotTextError(self.root / "Status.md")):
+            with (
+                self.subTest(error),
+                mock.patch.object(watch, "write_watcher_status", side_effect=error),
+                self.assertLogs("watch", "WARNING") as logs,
+            ):
+                self.loop(lambda: None)
+                self.assertLess(self.now - watch.last_look(), 40)
+                self.assertEqual(len(logs.output), 1)
+                self.assertIn("cannot write Status.md; trying again within ten minutes: ", logs.output[0])
+                self.assertNotIn(str(self.root), logs.output[0])
 
 
 class NotesLeftCutShort(RoleBoard):

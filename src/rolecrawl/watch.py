@@ -89,6 +89,7 @@ MARK_AGAIN = 60.0  # seconds before it is tried again to mark the documents of a
 UNDO_AGAIN = 60.0  # seconds before it is tried again to move what a card moved back takes away, such as a held file
 SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held file above all, before you are told
 DATE_AGAIN = 60.0  # seconds before it is tried again to write the day you applied in a note
+KNOWN_WITHIN = 60 * 60.0  # seconds that forgetting the roles that are gone waits for a card nothing is known of
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
@@ -185,8 +186,8 @@ class Watcher:
         self.started = time.time()  # a Drafting written after this is a draft running elsewhere, never one to recover
         self.waiting = ""  # why drafting is paused, for the status note
         self.shown: tuple[tuple[str, ...], str, int] | None = None  # what Status.md last said
-        self.shown_at = 0.0
-        self.status_refused = False  # whether the log has said that Status.md cannot be written
+        # When that was last tried, and whether the log has said that it cannot be written
+        self.shown_at, self.status_refused = 0.0, False
         # Cards you add are added one at a time, in a pool of their own, so drafting and the run never wait on them.
         self.add_pool = ThreadPoolExecutor(1, thread_name_prefix="add")
         self.adding: tuple[Path, Future[AddEnded]] | None = None
@@ -204,7 +205,7 @@ class Watcher:
         self.owed_unsaved = False  # watch.json could not take it, so each look tries again
         self.saving = threading.RLock()
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
-        self.recover_owed = False  # the first look that can does recover(): not while init has work
+        self.recover_owed = False  # the first look that can does recover(): not while init has work, or with no Roles/
         self.for_init = ""  # what init must do first, while the watcher waits for it (rename.py)
         self.init_checked = float("-inf")  # when, by self.clock, the watcher last looked whether init has run
         # Roles whose card came at an old status name, and the status their draft ended at ("" until it has), so a
@@ -226,6 +227,7 @@ class Watcher:
         self.again_since: dict[str, float] = {}  # when new research was first kept waiting, or inf once you were told
         self.again: tuple[str, Future[undo.Ended]] | None = None  # the role whose company is researched again
         self.pruned: date | None = None  # the day roles that are gone were last forgotten
+        self.prune_since: float | None = None  # when, by self.clock, the first look came that was to forget them
         # Cards you moved to Applied: when, by self.clock, to write the day in each one's note, and those it could not be
         # written in yet.
         self.date_at: dict[str, float] = {}
@@ -261,24 +263,26 @@ class Watcher:
             self.paused_until, self.day_paused = resume, True
             self.waiting = day_limit_reached()
             log.info("drafting and adding wait until midnight: %s", self.waiting)
-        self.recover_owed = False  # not before: when the vault cannot be listed, the next look starts this again
+        self.recover_owed = False  # not before: when this fails, the next look starts it again
 
     def look(self) -> bool:
         """One look at the board: act on each card, report drafts that ended, start a run that is due.
 
         Each card is handled on its own, so one note that can't be read never stops the
         others, the drafts in progress or the daily run. Returns whether every card was read.
+        Raises the OSError of a vault that cannot be listed. It would look like a board with no card.
         """
         finish_writes()  # a note this watcher or another program left cut short is whole before it is read
+        try:
+            there = roles.board_is_there(self.cfg)
+        except OSError:
+            self.work_ended()
+            raise
         if self.waiting_for_init():
-            # Work already started still ends and is reported, and --once can stop; nothing new starts.
-            self.finished()
-            self.finished_adding()
-            self.finished_again()
-            self.run_ended()
+            self.work_ended()
             self.show()
             return True
-        if self.recover_owed:
+        if self.recover_owed and there:
             self.recover()
         now, clean = time.time(), True
         self.limit_raised(now)
@@ -316,6 +320,13 @@ class Watcher:
         self.show()
         return clean
 
+    def work_ended(self) -> None:
+        """Report work already started that has ended, so --once can stop, while nothing new may start."""
+        self.finished()
+        self.finished_adding()
+        self.finished_again()
+        self.run_ended()
+
     def empty_bin(self) -> None:
         """Delete what is past its date in the bin, once a day.
 
@@ -346,9 +357,10 @@ class Watcher:
             try:
                 write_watcher_status(self.cfg, when, list(now[0]), waiting, cloud=len(self.skipped))
                 self.status_refused = False
-            except OSError as e:
+            except (OSError, ValueError, StateBusyError) as e:
                 if not self.status_refused:
-                    log.warning("cannot write Status.md; trying again within ten minutes: %s", e)
+                    why = getattr(e, "summary", e)  # with no path to the vault
+                    log.warning("cannot write Status.md; trying again within ten minutes: %s", why)
                 self.status_refused = True
 
     def waiting_for_init(self) -> bool:
@@ -383,6 +395,7 @@ class Watcher:
         text = index.read_text(encoding="utf-8")
         status = frontmatter(text, "status")
         self.mark_sent(name, status)  # during its draft too, as you can move the card on before that ends
+        cards.met(name, text)
         if at_work or (cards.known(name) is None and self.renamed(name, text)):
             self.seen[name] = now
             return
@@ -435,7 +448,7 @@ class Watcher:
         with suppress(OSError, ValueError):  # it may be half written: read again once it is still
             text = index.read_text(encoding="utf-8")
             before = cards.known(name)
-            if before and before.status == frontmatter(text, "status"):
+            if before and (before.status, before.link) == (frontmatter(text, "status"), cards.advert_in(text)):
                 self.moved_back(index, name, before.status, text, st, now)
 
     def moved_back(
@@ -455,7 +468,7 @@ class Watcher:
         else:
             saved = max(before.saved if before else 0.0, min(st.st_mtime, now))
             back = before.back if before else None
-            card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text))
+            card = cards.Card(status, saved, cards.rest_of(text), back, cards.advert_in(text))
         card = cards.asked(name, before, card, text, lambda: binned.was_sent(self.cfg, name, text))
         if before is None or before.status != status:
             going = work_on(draft.work_name(index.parent)) == "going"  # ./rolecrawl draft is at it
@@ -477,7 +490,7 @@ class Watcher:
     def renamed(self, name: str, text: str) -> bool:
         """Carry what is known of a role over to the new name of its folder. True while work under the old one goes on."""
         places = (self.cfg["roles_dir"], roles.archive_dir(self.cfg))
-        was = cards.once_called(cards.link_in(text), lambda name: any((place / name).exists() for place in places))
+        was = cards.once_called(cards.advert_in(text), lambda name: any((place / name).exists() for place in places))
         if was and (was in self.drafting or (self.again is not None and self.again[0] == was)):
             return True
         if was:
@@ -590,12 +603,15 @@ class Watcher:
         """Forget what is known of the cards of roles that are gone from Roles/ and Archive/, once a day.
 
         It waits until each card on the board is known: one that is not may be such a role under a new name (renamed).
+        But no longer than KNOWN_WITHIN, as a card with a mistyped status or a note only in the cloud never is.
         """
         if self.pruned == (day := date.today()):
             return
-        if any(cards.known(roles.name_of(index)) is None for index in roles.index_notes(self.cfg)):
+        self.prune_since = self.clock() if self.prune_since is None else self.prune_since
+        unknown = any(cards.known(roles.name_of(index)) is None for index in roles.index_notes(self.cfg))
+        if unknown and self.clock() - self.prune_since < KNOWN_WITHIN:
             return
-        self.pruned = day
+        self.pruned, self.prune_since = day, None
         there = {roles.name_of(index) for index in roles.index_notes(self.cfg, archived=True)}
         cards.forget_all_but(there, at_work=self.drafting)  # a company researched again waits for its answer there
 
@@ -847,6 +863,8 @@ class Watcher:
             self.rechecked[p] = p.stat().st_mtime
         try:
             out = draft.recheck(self.cfg, folder)
+        except files.NotTextError:  # a stop too, but one of the role's notes: an alert names it, as for any other
+            raise
         except SystemExit as e:  # config.toml has a mistake: the edit is still to be printed, so each look tries again
             for p in pages:
                 del self.rechecked[p]
@@ -855,6 +873,7 @@ class Watcher:
                 log.error("cannot check the draft of %s that you edited; trying again: %s", folder.name, why)
             self.unchecked.add(folder.name)
             return
+        self.unchecked.discard(folder.name)
         # How many checks failed, never what they quote: a failure can hold a line of your letter.
         log.info("%s: edited draft %s", folder.name, "passes" if out.ok else f"fails: {failed(out)}")
 

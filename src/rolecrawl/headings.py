@@ -162,8 +162,9 @@ def unchanged(note: Path, before: bytes) -> bool:
 def is_kept(cfg: Config, note: Path, text: str, saved: float) -> bool:
     """Keep what is known of a card before its Index note, with this text, gets a new time. False when it has to wait."""
     name, places = roles.name_of(note), (cfg["roles_dir"], roles.archive_dir(cfg))
+    cards.met(name, text)
     if cards.known(name) is None:  # you may have renamed the role's folder since the watcher last looked
-        was = cards.once_called(cards.link_in(text), lambda name: any((place / name).exists() for place in places))
+        was = cards.once_called(cards.advert_in(text), lambda name: any((place / name).exists() for place in places))
         if was and work_on(work_name(Path(was))) == "going":
             return False
         if was:

@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22. Changed in part by [0031](0031-a-short-form-for-each-option.md), which gives every option but the `--no-…` ones a letter, where clig.dev keeps letters for the common ones.
+Accepted, 2026-12-22. Changed in part by [0031](0031-a-short-form-for-each-option.md), which gives every option but the `--no-…` ones a letter, where clig.dev keeps letters for the common ones. Also by [0051](0051-status-doctor-and-why.md), which gives `status` a `--json`.
 
 ## 🧩 Context
 

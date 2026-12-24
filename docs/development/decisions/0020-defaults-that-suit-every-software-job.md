@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22. Changed in part by [0026](0026-a-rule-drops-only-what-it-is-sure-of.md), which counts a rate against the floor, and keeps a fixed-term role for someone who takes contracts.
+Accepted, 2026-12-22. Changed in part by [0026](0026-a-rule-drops-only-what-it-is-sure-of.md), which counts a rate against the floor, and keeps a fixed-term role for someone who takes contracts. Also by [0050](0050-setup-in-six-questions.md): job titles stand in for strengths until you give them.
 
 ## 🧩 Context
 

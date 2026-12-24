@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22
+Accepted, 2026-12-22. Changed in part by [0055](0055-the-look-of-a-cv-from-settings.md), which lets the settings name an image or a font too.
 
 ## 🧩 Context
 

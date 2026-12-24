@@ -2,7 +2,7 @@
 
 # rolecrawl
 
-Finds jobs that fit your skills, adds them to an Obsidian tracker, and checks each application before you send it.
+**Reads a thousand careers pages, then asks you.**
 
 It is for people looking for a software job, remote, hybrid or on-site. It knows these countries: Australia, Canada, France, Germany, India, Ireland, the Netherlands, New Zealand, Poland, Portugal, Singapore, Spain, Sweden, Switzerland, the UK and the US. For another country, [add it](docs/customising.md#reference-lists) before the setup. Its rules look for English words, so they can misjudge an advert in another language.
 

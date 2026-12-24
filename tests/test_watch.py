@@ -1241,14 +1241,20 @@ class TheDayYouApplied(Board):
         self.assertEqual(self.back_to_applied(index), "")
 
     def test_a_role_you_rename_within_its_minute_gets_the_day_of_the_move(self) -> None:
-        index = self.ready()
-        self.at(10, 23, 59, 30)
-        self.look()
-        self.drag(index, "Applied")
-        self.wait(20)
-        index = self.rename(index, "Bolt, Engineer")
-        self.wait(MINUTE + 10)
-        self.assertEqual(self.applied(index), "2026-12-10")
+        for a_new_day in (False, True):
+            with self.subTest(a_new_day=a_new_day):
+                self.at(10, 23, 59, 20)
+                index = self.ready(name=f"Acme, {a_new_day}")
+                self.drag(index, "Applied")
+                self.wait(20)
+                index = self.rename(index, f"Bolt, {a_new_day}")
+                self.dated(index, 0)  # Obsidian changes the links in it, so a sync may still be at work on the note
+                if a_new_day:
+                    self.watcher.pruned = None
+                self.wait(MINUTE + 10)
+                self.assertEqual(self.applied(index), "2026-12-10")
+                shutil.rmtree(index.parent)  # or the next one, with the same advert, would be taken for it
+                common.saved(cards.CARDS).unlink()
 
     def test_two_roles_of_one_name_in_archive_each_keep_their_own_past(self) -> None:
         old = self.ready("Applied")

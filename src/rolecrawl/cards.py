@@ -40,6 +40,9 @@ AHEAD = 60.0  # a note's time further ahead of the clock than this was set by a 
 # many seconds ago or less. Long enough for a sync tool, and for a watcher that starts again after an update.
 WATCHED = 2 * 60.0
 SLIP = 60.0  # seconds: a card dragged to Applied or a later column and out of it within this had slipped
+# Seconds that what waits for a role is kept once its folder is gone, from when its note was last saved. You may have
+# deleted the role, and Claude's answer is not kept for good then.
+GONE_FOR = 30 * 24 * 3600.0
 DRAFTED = (names.READY_TO_APPLY, names.DRAFT_FAILED)  # the columns a finished draft leaves a card in
 # What becomes of the documents of a card that was moved back
 TAKE = "take"
@@ -392,15 +395,27 @@ def dated(role: str) -> None:
     _know(role, lambda kept: _without(kept, "applied"))
 
 
-def forget_all_but(there: Collection[str]) -> None:
-    """Forget the roles that are gone. `there` names those in Roles/ and Archive/: none at all is a vault that is away."""
+def forget_all_but(there: Collection[str], at_work: Collection[str] = ()) -> None:
+    """Forget the roles that are gone. `there` names those in Roles/ and Archive/: none at all is a vault that is away.
+
+    One in `at_work` is not gone, nor is one for which something waits: you may have renamed its folder, and carry()
+    takes what is kept of it to the new name.
+    """
     if not there:
         return
-    for name in {*_held, *_lost} - set(there):
-        _held.pop(name, None)
-        _lost.pop(name, None)
-    if set(_table()) - set(there):
-        _save(lambda table: {name: entry for name, entry in table.items() if name in there})
+    gone = {role for role in {*_table(), *_held, *_lost} - {*there, *at_work} if not _waits(role)}
+    if gone and _save(lambda table: {role: entry for role, entry in table.items() if role not in gone}):
+        for role in gone:
+            _held.pop(role, None)
+            _lost.pop(role, None)
+
+
+def _waits(role: str) -> bool:
+    """Whether an answer of Claude's or a move still has to reach this role's notes, from less than GONE_FOR ago."""
+    card = _card(_entry(role))
+    if card is None or time.time() - card.saved >= GONE_FOR:
+        return False
+    return any(again(role)) or card.back is not None or card.applied != ""
 
 
 def once_called(link: str, is_there: Callable[[str], bool]) -> str:

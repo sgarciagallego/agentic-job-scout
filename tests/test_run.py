@@ -356,6 +356,7 @@ class PipelineSteps(unittest.TestCase):
                 "dropped": {"title": 1},
                 "health": {"boards": 1},
                 "discards": [{"url": "https://example.com/dropped", "why": "title"}],
+                "adverts": p.listings,
                 "live": (1, []),
                 "edited": [],
                 "changed": ["Zeta"],

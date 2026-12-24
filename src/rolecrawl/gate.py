@@ -8,8 +8,10 @@ stage 3's job. Missing information is never a reason to drop.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 from itertools import islice
 from typing import Any
 
@@ -41,7 +43,7 @@ REMOTE_IN_TEXT = re.compile(
     r"(this|the) (role|position|job) is (fully )?remote|fully remote|remote[- ]first|100\s?% (remote|home-?office)",
     re.I,
 )
-REMOTE_ANYWHERE = re.compile(r"remote|anywhere|worldwide|work from home|distributed", re.I)
+REMOTE_ANYWHERE = ("remote", "anywhere", "worldwide", "work from home", "distributed")  # in lower case
 # The same in a location, where it can say nothing else.
 REMOTE_PLACE = re.compile(r"remote|work(?:ing)? from home|\bwfh\b|\bhome-?office\b|t[e\u00e9]l[e\u00e9]travail", re.I)
 HYBRID = re.compile(r"\bhybrid\b|on-?site", re.I)
@@ -132,6 +134,30 @@ STALE_PENALTY = 4
 # The rules that drop a role for where it is, though the place may only be one the lists lack.
 PLACE_RULES = ("location", "not remote", "not in reach")
 LISTED_TWICE = "listed twice"  # not a rule: another advert for the same role passed in the same run
+LOC_SHOWN = 80  # characters of a location that the discards file keeps
+
+
+@dataclass(frozen=True)
+class Broken:
+    """A rule that a listing breaks, through one setting of yours.
+
+    `words` are your own entries that matched, when the setting lists what to leave out. Otherwise they are the
+    advert's own words that broke it, or nothing when it broke the rule by leaving something out. `setting` is empty
+    when there is none to change: the advert gives no location, or takes nobody who lives where you do.
+    """
+
+    rule: str
+    setting: str
+    words: tuple[str, ...] = ()
+
+    @property
+    def closed(self) -> bool:
+        """Whether the advert takes nobody who lives where you do, so no setting would let it through."""
+        return not self.setting and bool(self.words)
+
+    def saved(self) -> dict[str, Any]:
+        """It as a discards file has it. The rule is under "by", as "rule" is the line's own: the first one broken."""
+        return {"by": self.rule, "setting": self.setting, "words": list(self.words)}
 
 
 def age_days(job: Job) -> int | None:
@@ -156,6 +182,12 @@ class Rules:
         # Platform Engineer, Design Systems" isn't dropped for "platform".
         self.core_title = matcher(c["core_titles"])
         self.core_title_exclude = matcher(c["core_title_exclude"])
+        # Each entry by itself, to say which one it was, with a word that a title it matches surely holds ("" when none
+        # is sure), as trying every pattern on every title is slow. A list of one may be plain text in config.toml.
+        self.exclusions = {
+            name: {e: (sure_word(e), matcher([e])) for e in ([c[name]] if isinstance(c[name], str) else c[name])}
+            for name in ("title_exclude", "core_title_exclude")
+        }
         home = places.country(c)
         self.currency, self.usd, self.floor = home["currency"], places.rates(c), places.floor(c)
         self.us_based, self.us_hours = home["code"] == "US", home["region"] == "North America"
@@ -167,6 +199,7 @@ class Rules:
         # A list of your own says exactly what counts, so nothing is read more loosely around it. The built-in
         # one cannot name every town.
         self.own_places = bool(c.get("locations_ok"))
+        self.own_blocked = [p for p in c.get("locations_blocked") or [] if p.strip()]
         built_in = places.locations_blocked(home)
         blocked = c.get("locations_blocked") or (built_in if self.own_places else places.not_yours(home, built_in))
         self.location_ok = places.place_pattern(ok, longer=() if self.own_places else places.beyond(home))
@@ -181,7 +214,9 @@ class Rules:
         self.country_named = places.place_pattern([home["name"], home["short"]], longer=places.beyond(home))
         self.country_code = places.state_code([home["code"]])
         # Places an advert can limit a role to that leave you out: everywhere blocked, and the EU from outside it.
-        self.restricted = restriction_pattern([*blocked, *([] if home["eu"] else places.EU_TERMS)])
+        eu = [] if home["eu"] else places.EU_TERMS
+        self.restricted = restriction_pattern([*blocked, *eu])
+        self.not_home = [*built_in, *eu]
         # With a list of your own, what the text rules out stays as it was too.
         self.lives_elsewhere = NEVER if self.own_places else residence_pattern(places.lives_elsewhere(home, self.near))
         # With a list of your own, only that list says which places you take.
@@ -197,6 +232,21 @@ class Rules:
         self.off_stack = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, off)) + r")(?![\w#])") if off else NEVER
         self.must_mention = words_regex(c["advert_must_mention"])
         self.boosts = each_regex(c["boost_keywords"])
+
+    def blocked_by_you(self, words: str) -> tuple[str, ...]:
+        """The entries of your own locations_blocked that these words name. The built-in list is not yours to change."""
+        return tuple(p for p in self.own_blocked if places.place_pattern([p]).search(words))
+
+    def abroad_too(self, words: str) -> bool:
+        """Whether these words name a place outside your own by the built-in list, so they leave you out in any case."""
+        return bool(places.place_pattern(self.not_home).search(words))
+
+
+def sure_word(entry: str) -> str:
+    """The first letters of a word-list entry, in lower case, or "" for one that can match in several ways."""
+    several = entry.strip().lower().startswith("re:") or re.search(r"\sor\s", entry, re.I)
+    found = None if several else re.match(r"\s*(\w+)", entry)
+    return found.group(1).lower() if found else ""
 
 
 def towns_matcher(entries: list[str]) -> re.Pattern[str]:
@@ -342,21 +392,21 @@ def open_to_you(text: str, r: Rules) -> bool:
     return bool(r.open_here and r.open_here.said(text))
 
 
-def restricted_elsewhere(text: str, r: Rules) -> bool:
-    """Whether the advert limits the role to somewhere that leaves you out.
+def restricted_elsewhere(text: str, r: Rules) -> str:
+    """The advert's words that limit the role to somewhere that leaves you out, or "" when none do.
 
     A sentence that also names a place you can work from ("based in the US or the UK") is
     passed over: the advert is listing where it hires, and you're on the list. So is an advert that
     says elsewhere in its text that people in your country may do the job.
     """
     if open_to_you(text, r):
-        return False
+        return ""
     for sentence in SENTENCE_END.split(text):
         for m in r.restricted.finditer(sentence):
             rest = sentence[: m.start()] + " " + sentence[m.end() :]
             if not r.reachable.search(rest):
-                return True
-    return False
+                return m.group(0)
+    return ""
 
 
 def where_doubt(j: Job, r: Rules) -> str:
@@ -392,7 +442,7 @@ def where_doubt(j: Job, r: Rules) -> str:
 def remote_reason(j: Job, r: Rules) -> str | None:
     """Why a role doesn't pass as remote from where you live, or None if it does."""
     loc, text = j["loc"], j["text"]
-    plainly_remote = bool(REMOTE_IN_TEXT.search(text) or r.remote_here.search(text))
+    plainly_remote = says_remote(text, r.remote_here)
     if not r.location_ok.search(loc) and may_be_remote(loc, plainly_remote, r):
         return None
     # The advert's own words on who may apply win over its location, for a role that is plainly remote.
@@ -401,12 +451,24 @@ def remote_reason(j: Job, r: Rules) -> str | None:
             return "location"
         if remote_elsewhere(loc, r):
             return "remote elsewhere"
+    return None if reads_remote(j, plainly_remote) else "not remote"
+
+
+@lru_cache(maxsize=1)  # asked again of the same advert when it is dropped for its place
+def says_remote(text: str, here: re.Pattern[str]) -> bool:
+    """Whether an advert's text says plainly that the role is remote. `here` is Rules.remote_here."""
+    return bool(REMOTE_IN_TEXT.search(text) or here.search(text))
+
+
+def reads_remote(j: Job, plainly_remote: bool) -> bool:
+    """Whether a role reads as remote at all, by its board, its location or its text (says_remote)."""
+    loc = j["loc"]
     if HYBRID.search(loc) and "remote" not in loc.lower() and not plainly_remote:
-        return "not remote"
-    said = plainly_remote or REMOTE_PLACE.search(loc) or REMOTE_ANYWHERE.search(loc + " " + text)
-    if j["src"] not in REMOTE_ONLY_BOARDS and not said:
-        return "not remote"
-    return None
+        return False
+    if plainly_remote or REMOTE_PLACE.search(loc) or j["src"] in REMOTE_ONLY_BOARDS:
+        return True
+    words = f"{loc} {j['text']}".lower()
+    return any(said in words for said in REMOTE_ANYWHERE)
 
 
 def may_be_remote(loc: str, plainly_remote: bool, r: Rules) -> bool:
@@ -428,11 +490,19 @@ def in_reach(loc: str, r: Rules) -> bool:
     """
     if not ({"hybrid", "on-site"} & r.work_setup) or not r.commutable.search(loc):
         return False
+    return takes_office(office_way(loc), r)
+
+
+def office_way(loc: str) -> str:
+    """What a location says of the days in an office, by the word that work_setup has for it, or "" when nothing."""
     if re.search(r"\bhybrid\b", loc, re.I):
-        return "hybrid" in r.work_setup
-    if ONSITE.search(loc):
-        return "on-site" in r.work_setup
-    return True
+        return "hybrid"
+    return "on-site" if ONSITE.search(loc) else ""
+
+
+def takes_office(way: str, r: Rules) -> bool:
+    """Whether you would work this way, or either way when a location does not say which."""
+    return way in r.work_setup if way else bool({"hybrid", "on-site"} & r.work_setup)
 
 
 def office_days(text: str) -> int | None:
@@ -460,8 +530,8 @@ def location_reason(j: Job, r: Rules) -> str | None:
     return remote_reason(j, r)
 
 
-def other_employment(j: Job, accepted: set[str]) -> bool:
-    """Whether the advert surely names a kind of employment, and none you accept (employment_types).
+def other_employment(j: Job, accepted: set[str]) -> set[str]:
+    """The kinds of employment that the advert surely names, when you accept none of them (employment_types).
 
     The board's field comes first. The text is read when the field names no kind of contract, or lists full-time as a
     choice of its own ("Full-time, Contract"), which is often a permanent job. Anything less sure passes, and Claude
@@ -470,22 +540,22 @@ def other_employment(j: Job, accepted: set[str]) -> bool:
     field, text = ALSO_PERMANENT.sub("permanent", plain(j["employment"])), j["text"]
     named = kinds_named(field)
     if "part-time" in named and "part-time" not in accepted and not FULL_TIME.search(field):
-        return True
+        return {"part-time"}
     kinds = named - {"part-time"}
     if kinds & accepted or fixed_term_contract(kinds, accepted):
-        return False
+        return set()
     a_choice = any(FULL_TIME.search(part) and not kinds_named(part) for part in re.split(r" \| | or ", field))
     if "permanent" in kinds or (kinds and not a_choice):
-        return True
+        return kinds
     if "permanent" in accepted and "permanent" in text.lower():
-        return False
+        return set()
     said = (
         m["kind"] or "contract" for m in TERMS.finditer(text) if not REFUSED.search(text, m.start() - 70, m.start())
     )
     named = {kind for words in said for kind in kinds_named(plain(words))}
     if "part-time" in named and FULL_TIME.search(f"{field} | {plain(text)}"):
         named.remove("part-time")
-    return bool(named and not named & accepted) and not fixed_term_contract(named, accepted)
+    return set() if named & accepted or fixed_term_contract(named, accepted) else named
 
 
 def fixed_term_contract(named: set[str], accepted: set[str]) -> bool:
@@ -498,46 +568,145 @@ def advert_pay(j: Job, r: Rules) -> figures.Reading:
     return figures.read(j, r.currency, r.usd, own_dollar=in_your_country(j.get("loc", ""), r))
 
 
-def requirements(j: Job, r: Rules) -> None:
-    """Set off_stack and years on the listing, from the advert's requirement lines, whatever rule it breaks.
+def asked_for(text: str, r: Rules) -> tuple[list[str], int | None]:
+    """The skills you lack and the years of experience that an advert's requirement lines ask for.
 
     Only lines that read as requirements count: before any nice-to-have heading, and not softened.
+    """
+    required = "\n".join(line for line in NICE_HEADING.split(text)[0].splitlines() if not SOFT.search(line))
+    years = [int(m.group(1)) for m in YEARS.finditer(required) if int(m.group(1)) < 20]
+    return sorted({m.group(0) for m in r.off_stack.finditer(required)}, key=str.lower), max(years, default=None)
+
+
+def requirements(j: Job, r: Rules) -> None:
+    """Set off_stack and years on the listing (asked_for), whatever rule it breaks.
+
     The off-stack rule, the ranking and the role's notes all read them.
     """
-    required = "\n".join(line for line in NICE_HEADING.split(j["text"])[0].splitlines() if not SOFT.search(line))
-    j["off_stack"] = sorted({m.group(0) for m in r.off_stack.finditer(required)}, key=str.lower)
-    years = [int(m.group(1)) for m in YEARS.finditer(required) if int(m.group(1)) < 20]
-    j["years"] = max(years) if years else None
+    j["off_stack"], j["years"] = asked_for(j["text"], r)
 
 
 def drop_reason(j: Job, r: Rules, check_location: bool = True) -> str | None:
-    """The first hard rule the listing breaks, or None if it passes.
+    """The first hard rule the listing breaks, or None if it passes (see each_broken)."""
+    found = first_broken(j, r, check_location)
+    return found[0].rule if found else None
 
-    Sets off_stack and years on the listing (see requirements) once every earlier rule has
-    passed, because the off-stack rule and the ranking both need them. With check_location
+
+def first_broken(j: Job, r: Rules, check_location: bool = True) -> list[Broken]:
+    """The first rule the listing breaks, once for each setting behind it, or nothing if it passes. No more is read."""
+    return next(each_broken(j, r, check_location), [])
+
+
+def broken(j: Job, r: Rules, check_location: bool = True) -> list[Broken]:
+    """Every rule the listing breaks and the setting behind each, in the rules' order, or nothing if it passes.
+
+    The first is the one it is dropped for. The rest say what else would drop it once that one is changed. That reads
+    the whole advert, several times slower than first_broken, so it is for the few whose reasons are shown.
+    """
+    return [b for rule in each_broken(j, r, check_location) for b in rule]
+
+
+def each_broken(j: Job, r: Rules, check_location: bool = True) -> Iterator[list[Broken]]:
+    """The rules a listing breaks, in order, each worked out only when it is asked for.
+
+    Sets off_stack and years on the listing (see requirements) when no earlier rule is broken,
+    because the off-stack rule and the ranking both need them. With check_location
     False, the rules that read the location field are skipped: within reach, office days, not
     in reach and the remote rules. An advert that gives no location is gated that way, because
     missing information is never a reason to drop.
     """
-    title, text = j["title"], j["text"]
-    exclude = r.core_title_exclude if r.core_title.search(title) else r.title_exclude
-    if not r.title_include.search(title) or exclude.search(title):
-        return "title"
-    if check_location and (drop := location_reason(j, r)):
-        return drop
-    if other_employment(j, r.employment):
-        return "employment type"
-    if restricted_elsewhere(text, r):
-        return "restricted elsewhere"
+    text, passes = j["text"], True
+    if not r.title_include.search(j["title"]):
+        passes = False
+        yield [Broken("title", "job_titles")]
+    if found := title_excluded(j["title"], r):
+        passes = False
+        yield found
+    if check_location and (rule := location_reason(j, r)):
+        passes = False
+        yield place_broken(rule, j, r)
+    if kinds := other_employment(j, r.employment):
+        passes = False
+        yield [Broken("employment type", "employment_types", tuple(sorted(kinds)))]
+    if said := restricted_elsewhere(text, r):
+        passes = False
+        own = r.blocked_by_you(said)
+        blocked = [Broken("restricted elsewhere", "locations_blocked", own)] if own else []
+        yield [*blocked, *([] if own and not r.abroad_too(said) else [Broken("restricted elsewhere", "", (said,))])]
     if r.must_mention and len(text) > MIN_TEXT_FOR_STACK_CHECK and not r.must_mention.search(text):
-        return "missing a must-mention word"
-    most = advert_pay(j, r).most
-    if most and most < r.floor:
-        return "pay under floor"
-    requirements(j, r)
-    if len(j["off_stack"]) > r.cfg["max_off_stack_terms"]:
-        return "off-stack must-haves"
-    return None
+        passes = False
+        yield [Broken("missing a must-mention word", "advert_must_mention")]
+    pay = advert_pay(j, r)
+    if pay.most and pay.most < r.floor:
+        passes = False
+        yield [Broken("pay under floor", "salary_floor", (pay.words,) if pay.words else ())]
+    off_stack, years = asked_for(text, r)
+    if passes:
+        j["off_stack"], j["years"] = off_stack, years
+    if len(off_stack) > r.cfg["max_off_stack_terms"]:
+        yield [Broken("off-stack must-haves", "off_stack_must_haves", tuple(off_stack))]
+
+
+def title_excluded(title: str, r: Rules) -> list[Broken]:
+    """The entries of the exclusions that rule a title out, or nothing.
+
+    The other list of exclusions is named too when it has the same entry, as only a change to both lets titles like
+    this one through.
+    """
+    core = bool(r.core_title.search(title))
+    if not (r.core_title_exclude if core else r.title_exclude).search(title):
+        return []
+    used, other = ("core_title_exclude", "title_exclude") if core else ("title_exclude", "core_title_exclude")
+    low = title.lower()
+    words = tuple(e for e, (word, pattern) in r.exclusions[used].items() if word in low and pattern.search(title))
+    there = {entry.strip().lower() for entry in r.exclusions[other]}
+    same = tuple(entry for entry in words if entry.strip().lower() in there)
+    return [Broken("title", used, words), *([Broken("title", other, same)] if same else [])]
+
+
+def place_broken(rule: str, j: Job, r: Rules) -> list[Broken]:
+    """Everything that a rule on where a role is (location_reason) turns it away for, and the setting behind each.
+
+    All of them, as changing one alone would let the next turn it away. A role that reads as remote is judged as one,
+    and any other by whether you could get to it.
+    """
+    loc = j["loc"]
+    if not loc.strip():
+        return [Broken(rule, "")]
+    if rule not in ("too many office days", "not remote"):
+        why = remote_reason(j, r) if rule == "not in reach" else rule
+        if why != "not remote" and reads_remote(j, says_remote(j["text"], r.remote_here)):
+            closed = closed_to_you(rule, loc, r) if why else []
+            if closed or not why:
+                return [*([] if "remote" in r.work_setup else [Broken(rule, "work_setup", ("remote",))]), *closed]
+    found, way = [], office_way(loc)
+    if not takes_office(way, r):
+        found.append(Broken(rule, "work_setup", (way,) if way else ()))
+    if not r.commutable.search(loc):
+        found.append(Broken(rule, "commutable", (loc[:LOC_SHOWN],)))
+    limited = r.office_days_max < 5 and "on-site" not in r.work_setup and way != "on-site"
+    if limited and (days := office_days(j["text"]) or 0) > r.office_days_max:
+        found.append(Broken(rule, "office_days_max", (str(days),)))
+    return found
+
+
+def closed_to_you(rule: str, loc: str, r: Rules) -> list[Broken]:
+    """What turns a remote role's location away. Nothing for a place that is on no list, as that is no reason by itself.
+
+    A place abroad has no setting: `country` is where you live, and changing it would change every other place too.
+    """
+    here = (loc[:LOC_SHOWN],)
+    blocked = bool(r.location_blocked.search(loc)) and not r.reachable.search(loc)
+    yours = r.blocked_by_you(loc) if blocked else ()
+    found = [Broken(rule, "locations_blocked", yours)] if yours else []
+    if r.own_places:
+        if not r.location_ok.search(loc) or remote_elsewhere(loc, r):
+            found.insert(0, Broken(rule, "locations_ok", here))
+        if blocked and not r.own_blocked:
+            found.append(Broken(rule, "locations_blocked"))
+    elif abroad(loc, r) or (blocked and not yours):
+        found.append(Broken(rule, "", here))
+    return found
 
 
 def score(j: Job, r: Rules) -> None:
@@ -557,21 +726,24 @@ def gate(
 
     `seen` holds reviewed URLs and keys (an edited advert gets through again); `known` holds
     roles already in the tracker. If `log` is a list, every drop except "already seen" is
-    appended to it, so each rule can be audited. An advert a rule drops never stands in for
-    another of the same company and title, which may be open to you. Of several that pass, the
-    first with no doubt about its place is kept, and each other is logged as "listed twice".
+    appended to it, so each rule can be audited: "rule" is the first one broken, and "matched" has the settings
+    behind it and what matched. An advert a rule drops never stands in for another of the same company and title, which may be
+    open to you. Of several that pass, the first with no doubt about its place is kept, and each other is logged as
+    "listed twice".
     """
     rules = Rules(cfg)
     passed: dict[str, Job] = {}
     dropped: dict[str, int] = {}
 
-    def drop(j: Job, why: str) -> None:
+    def drop(j: Job, why: str, found: list[Broken] | None = None) -> None:
         dropped[why] = dropped.get(why, 0) + 1
         if log is None:
             return
-        line = {"rule": why, **{k: j[k] for k in ("src", "co", "title")}, "loc": j["loc"][:80], "url": j["url"]}
+        line = {"rule": why, **{k: j[k] for k in ("src", "co", "title")}, "loc": j["loc"][:LOC_SHOWN], "url": j["url"]}
         if why in PLACE_RULES and unknown_place(j["loc"], rules):
             line["place"] = "unknown"
+        if found:
+            line["matched"] = [b.saved() for b in found]
         log.append(line)
 
     for j in jobs:
@@ -579,8 +751,8 @@ def gate(
         if ((j["url"] in seen or k in seen) and not j.get("edited")) or k in known or j["url"] in known:
             dropped["already seen"] = dropped.get("already seen", 0) + 1
             continue
-        if why := drop_reason(j, rules):
-            drop(j, why)
+        if found := first_broken(j, rules):  # a run reads thousands of adverts, so no more of each than this needs
+            drop(j, found[0].rule, found)
             continue
         j["where_doubt"] = where_doubt(j, rules)
         if k in passed:

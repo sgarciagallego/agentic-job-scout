@@ -107,7 +107,13 @@ How to set rolecrawl up with your own details and draft your first application. 
 
    Then it checks your tools and writes your settings to `config.toml` in your settings folder: `~/.config/rolecrawl/` on Linux and macOS, `%APPDATA%\rolecrawl\` on Windows. It creates your folders, with an `Evidence.md` and a `Master CV.html` to fill in. Last, it offers to run every day and watch the board.
 
-3. **Fill in `Evidence.md`** (by default `~/Career/Evidence.md`): your roles, projects, skills and results, with a "Known gaps" section at the end. Claude rates every advert against it, and every draft is written from it. The template says what to write in each part. A run stops while the template's placeholders are still in it.
+3. **Start `Evidence.md` from your CV** (by default `~/Career/Evidence.md`). Every advert is rated against it, and every draft is written from it:
+
+   ```sh
+   ./rolecrawl init --from ~/Documents/"My CV.docx"
+   ```
+
+   It copies your CV word for word, and leaves out what looks like your email address, phone number and street. It reads Word, OpenDocument, PDF, HTML and text files on your computer, with no AI. Read the result, add what your CV leaves out, and list what you have never used at work under "Known gaps". Without a CV to hand, fill in the template in that file instead. A run stops while the template's placeholders are still in it.
 
 4. **Fill in `Master CV.html`**: everything you'd ever put on a CV. Each tailored CV is chosen from it. The template's comment explains its shape. `./rolecrawl preview` shows how it will look, and [your theme, colour and fonts](docs/your-cv.md) are yours to choose.
 

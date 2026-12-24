@@ -66,6 +66,7 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl demo` | See what rolecrawl does, with a made-up person and eight made-up adverts. It goes from the rules to the board, then to a CV and a letter for one job. It needs no setup, downloads nothing, asks no AI and reads none of your files. It writes to a new folder, `~/rolecrawl-demo`, and stops if that is there already ([Try rolecrawl on made-up adverts](tutorial.md)) |
 | `./rolecrawl demo --folder <folder>` | The same, in another new folder |
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule). It says what it understood when that is not simply what you typed. An answer with any part it cannot read is asked again, with an example. Each answer is kept as you give it. When setup ends before your settings are written, by Ctrl+C or a closed terminal, the next one offers your answers again |
+| `./rolecrawl init --from <your CV>` | Start `Evidence.md` from your CV, word for word: a Word (`.docx`), OpenDocument (`.odt`), PDF, HTML or text file. It is read on your computer, with no AI. A PDF needs `pdftotext`, and the Word file reads best: a PDF in two columns can come out in an odd order. What looks like your email address, phone number and street is left out, so read the file before a run. An `Evidence.md` that you have filled in stays as it is, and the text goes to `Evidence from your CV.md` beside it. Once you are set up, it does only this |
 | `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. The name is a made-up person's, `Alex Example`, and it reminds you to change it. `strengths` has no default, so your job titles stand in until you change it. So does a missing `search_terms`, or setup stops and names it. A file that takes hybrid or on-site roles and has no `commutable` gets the town in `home`. Without one, setup stops and says what to add. For a machine with no terminal |
 | `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
 | `./rolecrawl run` | A full run now (discovery first, if it's due) |
@@ -119,7 +120,7 @@ Every option can also be typed as one letter, except those that start with `--no
 | `--output` | `-o` | `export` |
 | `--folder` | `-F` | `demo` |
 | `--defaults` | `-y` | `init` |
-| `--from` | `-i` | `run` |
+| `--from` | `-i` | `init`, `run` |
 | `--limit` | `-l` | `run` |
 | `--discover` | `-D` | `run` |
 | `--draft` | `-d` | `add` |
@@ -694,6 +695,7 @@ rolecrawl/                 a clone of the repository
     settings.py       every setting's meaning and default, and the check that runs on load
     init.py, schedule.py   setup, and the schedule from run_days and run_times
     answers.py        reads and checks each answer to init
+    cv.py             reads the CV you have, for init --from
     relocate.py, rename.py   init's moves of files and statuses from older versions
     run.py            stages 0 to 5 and the follow-up checks
     add.py            adds one advert you found, for the command and the board

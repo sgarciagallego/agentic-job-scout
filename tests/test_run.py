@@ -876,8 +876,9 @@ class PipelineSteps(unittest.TestCase):
         self.assertEqual(
             why,
             f"{ui.short(Path(CFG['evidence_file']))} still has 3 of the template's placeholders in square "
-            "brackets, such as [Your job title]. Claude judges every advert against this file, so replace them "
-            "with your own facts first. Nothing was changed.",
+            "brackets, such as [Your job title]. Every advert is rated against this file, so replace them with your "
+            f"own facts first. While the file is still the template, {files.program()} init --from <your CV> starts "
+            "it from your CV. Nothing was changed.",
         )
 
     def test_two_placeholders_left_in_the_evidence_file_do_not_stop_the_run(self) -> None:

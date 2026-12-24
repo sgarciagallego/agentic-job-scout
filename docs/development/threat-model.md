@@ -17,6 +17,7 @@ It describes the current code. Each mitigation names the function or file that d
 | The career-ops registry of employers' job boards, which `discover` reads | No | Anyone can propose a row, and its slugs become addresses |
 | Claude's answers | No | An advert can steer them |
 | Notes in the vault that start work | Partly | You write them, but so can any device or sync server with access to the vault |
+| The CV file you give `init --from` | Partly | You chose it, but it can be damaged, renamed, or made by a program nobody knows |
 | `config.toml`, your evidence, your master CV | Yes | Only you edit them, in your own folders |
 | The shipped code, prompts and data | Yes | Each change passes review and CI before it merges |
 
@@ -74,6 +75,7 @@ Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 | Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | An earlier draft is deleted after `keep_binned_days`, so copies of your CV do not pile up. The log line names the role and the date, never what was in it | `binned.empty` ([decision 0041](decisions/0041-a-bin-that-empties-after-30-days.md)) |
+| `Evidence.md` started from your CV leaves out what looks like your email address, phone number and street, as it goes with every advert. They are found by their shape, so one can be missed: `init` says to read the file | `cv.without_contact`, `init.start_evidence` ([decision 0050](decisions/0050-setup-in-six-questions.md)) |
 | A PDF's properties name you and not the browser or the system that printed it | `pdf_properties.finish`, in `render.to_pdf` |
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
@@ -181,6 +183,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A body is read at most 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
 | A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it, and the lines around the parts of a body sent in chunks, have only the limit on each read. The 150 minutes that a run started by the watcher may take cover them | `common.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
 | One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `collect.read_each`, `run.publish_each` |
+| A CV file is read up to a limit: 50 MB, 40 pages and 10,000 words. Each part of a Word file is unpacked up to 20 MB. XML that declares a document type is refused, so no entity can grow or name another file. What kind of file it is comes from what it holds | `cv.read`, `cv._part`, `cv._Tree` |
 | An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `common.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
 | A redirect's own body is closed unread | `common._WebRedirects` |
 

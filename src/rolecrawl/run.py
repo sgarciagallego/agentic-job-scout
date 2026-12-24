@@ -717,8 +717,9 @@ def stop_for_unfilled_evidence(cfg: Config) -> None:
     if (left := unfilled_evidence(cfg)) and len(left) >= 3:
         sys.exit(
             f"{ui.short(Path(cfg['evidence_file']))} still has {len(left)} of the template's placeholders in "
-            f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Claude judges every advert against this file, so "
-            "replace them with your own facts first. Nothing was changed."
+            f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Every advert is rated against this file, so "
+            "replace them with your own facts first. While the file is still the template, "
+            f"{files.program()} init --from <your CV> starts it from your CV. Nothing was changed."
         )
 
 

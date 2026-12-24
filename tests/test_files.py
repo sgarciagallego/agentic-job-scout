@@ -1242,6 +1242,7 @@ class Encoding(unittest.TestCase):
             "export.main": "nowhere: the null device",
             "look.fit": "a new CV or letter, set tighter",
             "llm.keep": "the logs",
+            "pdf_properties.finish": "a temporary folder, before the PDF is copied from it",
             "preview.in_theme": "a temporary folder",
             "preview.letter": "a temporary folder",
             "preview.save": "the cache folder",

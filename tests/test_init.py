@@ -2455,7 +2455,7 @@ class VaultAway(unittest.TestCase):
         common.save_state("seen.json", ["https://example.com/1"])
         self.assertIn("folders were not made again, so the setup stopped here. If you moved it, change ", self.stops())
         self.assertIn(f"Your vault is not at {self.vault}, and rolecrawl has used it before", self.said)
-        self.assertIn("say yes in ./rolecrawl init at a terminal.", self.stops(d=True))
+        self.assertIn(f"say yes in {files.program()} init at a terminal.", self.stops(d=True))
         self.assertEqual(self.stops(answer=True), "")
         self.assertFalse(self.vault.exists())
 
@@ -2467,7 +2467,7 @@ class VaultAway(unittest.TestCase):
             with self.subTest(how), mock.patch.object(os, call, fails):
                 why = self.stops(answer=True)
                 self.assertIn(f"Your vault at {self.vault} cannot be {how}, so the setup stopped here.", why)
-                self.assertIn(", then run ./rolecrawl init again.", why)
+                self.assertIn(f", then run {files.program()} init again.", why)
                 self.assertEqual(self.said, "")
 
 

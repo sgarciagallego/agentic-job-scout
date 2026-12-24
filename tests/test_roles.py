@@ -571,7 +571,7 @@ class WhetherThereIsABoard(unittest.TestCase):
         self.assertFalse(self.vault.exists())
 
     def test_one_that_nobody_has_made_yet_names_init_which_makes_it(self) -> None:
-        self.assertIn("If you have none yet, ./rolecrawl init makes it.", str(self.stopped()))
+        self.assertIn(f"If you have none yet, {files.program()} init makes it.", str(self.stopped()))
 
     def test_an_empty_folder_where_the_vault_was_is_a_drive_that_is_not_mounted(self) -> None:
         self.vault.mkdir()

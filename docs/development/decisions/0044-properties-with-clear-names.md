@@ -36,8 +36,8 @@ The `Ad` note, the run notes and `Status.md` lose their tag for the same reason.
 
 **The rewrite is no move of yours.** `cards.json` keeps a fingerprint of each `Index` note and the time it was saved ([0042](0042-a-card-moved-back-undoes-the-work.md)). A card moved back after an update, or after `init`, still has to count as yours.
 
-- The fingerprint counts the reason under its earlier name, whichever the note has. It counts rolecrawl's own tag as if every note had it. So it is what the version before made of the note, and stays so when `init` changes the note, here or on another device. A tag of yours counts as before.
-- A watcher that starts makes the fingerprint of an unchanged note again. A note whose tag you had taken out had another one before.
+- The fingerprint counts the reason under its earlier name, whichever the note has. It counts rolecrawl's own tag as if every note had it, before any of yours. So it is what the version before made of the note, and stays so when `init` changes the note, here or on another device. A tag of yours counts as before.
+- A watcher that starts makes the fingerprint of an unchanged note again. A note whose tag you had taken out, or with a tag of yours before it, had another one until then.
 - `init` changes the saved time. So it first keeps what the watcher's next look would have. That is a move it has not seen, by the note's old time, and the day of one to Applied ([0043](0043-the-watcher-dates-an-application.md)). Then it keeps the new time.
 - When that cannot be saved, the note is left for the next `init`. With a new time and nothing kept, an old move would look like one made just now.
 
@@ -57,7 +57,7 @@ This was checked against the [code](../checklists/code.md), [settings and migrat
 
 - You have to do nothing. Until you say yes in `init`, the Dealbreaker column does not show the reasons in older notes. `init` says so before it writes the new views, and `./rolecrawl tracker` after. `calibrate` and the export have the reasons all the same.
 - A search, template or other base file of your own that names `why_not` or a tag finds nothing in the changed notes. `init` says so before it asks.
-- Each changed note is a new revision for a sync tool.
+- Each changed note is a new revision for a sync tool. On a device that is behind, `init` gives an old copy of a card a new time, and its fingerprint is the same. So the watcher takes it for a move of yours, and the CV and cover letter go to the bin. The how-to says to let the vault sync first.
 - Going back to an older version, `calibrate` no longer counts the reasons under `dealbreaker`. The copies in `backups/` have the notes as they were.
 - `why_not` stays in the code and in the export until a major release.
 - A person who took the first sentence out of a `Company` note no longer sees how deep its research was.

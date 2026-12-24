@@ -612,6 +612,17 @@ class ReasonsTheTrackerDoesNotShow(OlderVault):
         said = self.tracker_says()
         self.assertIn(f"2 notes have {hidden} ./rolecrawl init offers to change that.", said)
 
+    def test_a_note_that_init_cannot_change_is_not_counted_as_one_it_offers_to(self) -> None:
+        hidden = "a reason under why_not, which the Dealbreaker column does not show."
+        both = INDEX.format(' "Too far"  # ask Sam\ndealbreaker: "Too junior"')
+        self.assertEqual(properties.renamed(both), both)
+        self.role("Roles/Cove, Engineer - UK")
+        self.write(self.tracker / "Roles/Cove, Engineer - UK/Index.md", both)
+        self.assertIn(f"1 note has {hidden} A later question offers to change that.", self.views())
+        self.assertIn(f"1 note has {hidden} ./rolecrawl init offers to change that.", self.tracker_says())
+        self.write(self.acme / "Index.md", both)
+        self.assertNotIn("why_not", self.tracker_says())
+
     def test_with_no_reason_there_nothing_is_said(self) -> None:
         # A role in Archive is in no view, and one only in the cloud is never downloaded to look
         self.role("Roles/Cove, Engineer - UK")
@@ -667,6 +678,18 @@ class BeforeInitRuns(OlderVault):
                 note = INDEX.format(written).replace("  - job-role\n", f"  - job-role\n{yours}")
                 self.assertEqual(cards.rest_of(note), kept)
                 self.assertEqual(cards.rest_of(properties.brought_up(self.cfg, self.acme / "Index.md", note)), kept)
+
+    def test_the_place_of_rolecrawls_own_tag_among_yours_does_not_count(self) -> None:
+        listed = "tags:\n  - job-role\n"
+        for yours in ("dream", "job-role/uk", "my-job-role"):
+            first = INDEX.format("").replace(listed, f"{listed}  - {yours}\n")
+            for tags in (f"tags:\n  - {yours}\n  - job-role\n", f"tags: [{yours}, job-role]\n", f"tags: {yours}\n"):
+                with self.subTest(tags):
+                    note = INDEX.format("").replace(listed, tags)
+                    after = properties.brought_up(self.cfg, self.acme / "Index.md", note)
+                    self.assertNotIn("job-role", after.replace(yours, ""))
+                    self.assertEqual(cards.rest_of(note), cards.rest_of(first))
+                    self.assertEqual(cards.rest_of(after), cards.rest_of(first))
 
 
 if __name__ == "__main__":

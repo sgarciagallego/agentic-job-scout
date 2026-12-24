@@ -447,14 +447,15 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 - **It knew where the card was.** The first time it reads a card, it only takes notes. A role whose folder you rename is known again by its advert's link.
 - **rolecrawl did not move the card.** Each status it sets is written down there first.
 - **The note was saved after the last time known.** Sync tools keep the time of a note, so an old copy that arrives late is older.
-- **Nothing else changed with the status,** not even a tag or a property of your own. Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too. Only a date or a time in a property of your own does not count, as a plugin may write one there at each save.
+- **Nothing else changed with the status,** not even a tag or a property of your own. Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too. Three changes do not count. One is a date or a time in a property of your own, as a plugin may write one there at each save. The others are what [`init` changes in older notes](operations.md#give-older-notes-the-clearer-properties): `why_not` that becomes `dealbreaker`, and rolecrawl's own tag, there or gone.
 
 The CV and cover letter need one thing more: the watcher was looking. When it saw the move, it had read the note within the last two minutes, and the note was saved within them too. Otherwise the card could have been in Applied meanwhile, and an employer could have the documents. Research goes to nobody, so a move made while the watcher was off still counts there.
 
-Two things can still pass for your move. The bin has the work for 30 days then.
+Three things can still pass for your move. The bin has the work for 30 days then.
 
 - **A device that was offline took the card to Applied and back.** When it syncs within two minutes of the last move, the watcher sees that move alone. So the documents go to the bin, though an employer may have them. Fill in `applied`, or let the device sync while the card is in Applied, and they stay.
 - **A device saved an old copy again,** with the same words and a new time.
+- **You ran `init` on a device that was behind,** and it gave older notes the clearer properties. Its old copy of a card gets a new time, and what `init` changed there does not count. So the watcher takes the status in it for your move, and the CV and cover letter go to the bin. Let the vault sync first.
 
 The day that the watcher writes in `applied` rests on the same record ([After you apply](applications.md#after-you-apply)). Writing a date takes nothing away. So other changes in the note count against it only when the watcher did not see the move happen. They can have been made days after it. A date or a time in a property of your own counts against it then too, as nobody can tell when it was written.
 

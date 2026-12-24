@@ -80,13 +80,14 @@ def find(cfg: Config, notes: Iterable[Path]) -> Found:
 def say_what_is_not_shown(cfg: Config, what_does: str) -> None:
     """Say how many notes have a reason under `why_not`, as the tracker's Dealbreaker column does not show it.
 
-    `what_does` names what offers to change them. A role in Archive is in no view, so it is not counted, and a note
-    only in the cloud is not downloaded for this.
+    `what_does` names what offers to change them, so a note that keeps both names is not counted. Nor is a role in
+    Archive, which is in no view, and a note only in the cloud is not downloaded for this.
     """
     found = 0
     for index in roles.index_notes(cfg):
         try:
-            if not files.in_cloud(index) and Role(index, False, files.note_text(index)).value(names.WHY_NOT):
+            text = "" if files.in_cloud(index) else files.note_text(index)
+            if renamed(text) != text and Role(index, False, text).value(names.WHY_NOT):
                 found += 1
         except (OSError, ValueError):  # moved since the folder was listed, or not text
             continue

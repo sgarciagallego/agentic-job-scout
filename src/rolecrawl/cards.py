@@ -186,8 +186,9 @@ def rest_of(text: str) -> str:
     apart = {"status", "tags", names.DEALBREAKER.key, names.WHY_NOT, *_moments_of_yours(text)}
     values = {key: _value(text, key) for key in {*PROPERTIES, *yaml_text.keys(text)} - apart}
     values[names.WHY_NOT] = Role(Path(), False, text).dealbreaker
-    tags, own = _value(text, "tags"), OWN_TAGS[roles.INDEX]
-    values["tags"] = tags if re.search(rf"(?<![\w/-]){own}(?![\w/-])", tags) else f"{own} {tags}"
+    own = OWN_TAGS[roles.INDEX]
+    yours = re.sub(rf"(?<![\w/-]){own}(?![\w/-])", " ", _value(text, "tags"))
+    values["tags"] = f"{own} {yours}"  # first, wherever it is among them
     said = [f"{key} {value}" for key, value in sorted(values.items())]
     return _hash(_words(" ".join([*said, text.partition("\n---")[2]])))
 

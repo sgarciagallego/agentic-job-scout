@@ -429,7 +429,7 @@ Three properties that older notes have were hard to understand, or of no use. Ne
 | rolecrawl's own tag, such as `job-role` | It goes. `tags` goes too, unless it has a tag of yours |
 | `depth` in `Company` | It goes. The note's first sentence says "Quick research" or "Full research" instead |
 
-1. If the vault syncs, wait until it has finished.
+1. If the vault syncs, wait until it has finished. On a device that is behind, a card can still be in the column it was in before. `init` gives that old copy a new time, so [the watcher takes it for your move](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). The role's CV and cover letter then go to the bin, for 30 days.
 2. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`. You can leave the watcher running.
 3. Say yes to "Change them now?". It first says how many notes each change is for. If you say no, nothing changes, and the next `init` asks again.
 4. If a search, a template or another base file of your own names `why_not` or one of the tags, change it there too.

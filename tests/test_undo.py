@@ -1819,14 +1819,18 @@ class AfterNotesGetTheirNewNames(Board):
                 self.assertEqual(self.in_bin(name), {"CV and cover letter": DRAFTED})
 
     def test_a_move_that_comes_with_what_init_changed_on_another_device_is_still_your_move(self) -> None:
-        for name, tags in (("Acme, ours", ""), ("Acme, one of yours", "\n  - dream")):
+        for name, tags in (
+            ("Acme, ours", "  - job-role"),
+            ("Acme, yours after it", "  - job-role\n  - dream"),
+            ("Acme, yours before it", "  - dream\n  - job-role"),
+        ):
             with self.subTest(name):
                 index = self.older("Ready to apply", name)
-                files.write_text(index, files.note_text(index).replace("  - job-role", f"  - job-role{tags}"))
+                files.write_text(index, files.note_text(index).replace("  - job-role", tags))
                 self.dated(index, -600)
                 self.moved_back(index, "Shortlisted", self.changed_elsewhere)
                 self.assertNotIn("job-role", files.note_text(index))
-                self.assertEqual("  - dream" in files.note_text(index), bool(tags))
+                self.assertEqual("  - dream" in files.note_text(index), "dream" in tags)
                 self.assertEqual(self.in_bin(name), {"CV and cover letter": DRAFTED})
 
     def test_a_tag_of_yours_that_came_with_it_is_a_change_of_its_own(self) -> None:

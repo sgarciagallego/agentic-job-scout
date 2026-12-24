@@ -25,6 +25,7 @@ import socket
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import date, datetime, timedelta
@@ -61,7 +62,16 @@ from .gate import gate
 from .liveness import check as check_live
 from .liveness import tracked_boards
 from .pay import pay
-from .publish import known_roles, note_name, notify, publish, tell_hung_run, write_run_note, write_status
+from .publish import (
+    known_roles,
+    note_name,
+    notify,
+    publish,
+    review_failure,
+    tell_hung_run,
+    write_run_note,
+    write_status,
+)
 from .review import review
 from .settings import ConfigError
 
@@ -83,6 +93,8 @@ ATS_TYPES = (
 NETWORK_WAIT_SECONDS = 600
 NETWORK_PROBE = ("boards-api.greenhouse.io", 443)
 MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards
+ALL_FAILED_FROM = 3  # this many failed reviews, and none that worked, is a fault to report rather than bad luck
+OF_THEIR_OWN_FROM = 10  # so is this many when the adverts may be the cause: they share what is sent with each
 FIT_RANK = {"High": 3, "Medium": 2, "Low": 1}
 DISCOVER_TIMEOUT = 60 * 60  # discovery stops itself at 40 minutes; this is the backstop
 
@@ -316,12 +328,12 @@ def save_verdicts(batch: list[Job]) -> None:
         files.write_whole(out, json.dumps(kept + batch, ensure_ascii=False, indent=1))
 
 
-def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path]:
-    """Write each role to the tracker, and the Index notes written. A role that cannot be written is an error.
+def publish_each(to_add: list[Job], unwritten: list[Job], cfg: Config) -> list[Path]:
+    """Write each role to the tracker, and the Index notes written. One that cannot be written goes in `unwritten`.
 
     On Windows its path can be too long while long paths are off (files.PathTooLong), and any system can refuse a
     name or a folder. The rest are still written, and that advert is not remembered, so the next run tries it again.
-    A full disk stops the run instead, as it would refuse them all: this role and those after it are errors then too.
+    A full disk stops the run instead, as it would refuse them all: this role and those after it are unwritten too.
     """
     added = []
     for n, j in enumerate(to_add):
@@ -332,9 +344,9 @@ def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path
             log.error("%s", e.code)
         except OSError as e:
             if disk_full(e):
-                for unwritten in to_add[n:]:
-                    unwritten["verdict"]["decision"] = "error"
-                errors += to_add[n:]
+                for left in to_add[n:]:
+                    left["verdict"]["decision"] = "error"
+                unwritten += to_add[n:]
                 raise
             log.error(
                 "could not write the role %s, %s: %s. The next run tries it again.", j["co"], j["title"], e.strerror
@@ -342,7 +354,7 @@ def publish_each(to_add: list[Job], errors: list[Job], cfg: Config) -> list[Path
         else:
             continue
         j["verdict"]["decision"] = "error"
-        errors.append(j)
+        unwritten.append(j)
     return added
 
 
@@ -355,14 +367,44 @@ def decision(job: Job) -> str | None:
 def log_without_reasons(jobs: list[Job], closed: bool) -> None:
     """Log reviews that failed, or roles research found closed to where you live: what happened and where to look.
 
-    Never the reason itself. It can name the country you live in, or quote what Claude was sent.
+    Never the reason itself. It can name the country you live in, or quote what the AI was sent. A failed review says
+    why in one of publish.review_failure's fixed phrases, and its own error is in the day's file.
     """
-    verdicts = REVIEWS / f"{today()}_reviewed.json"
+    verdicts = ui.short(REVIEWS / f"{today()}_reviewed.json")
     for j in jobs:
         if closed:
             log.info("left out after research: %s, %s: closed to where you live (%s)", j["co"], j["title"], verdicts)
         else:
-            log.error("review failed for %s, %s: the reason is in %s", j["co"], j["title"], verdicts)
+            log.error("%s, %s could not be reviewed: %s", j["co"], j["title"], review_failure(j).why)
+    if jobs and not closed:
+        log.info(
+            "the next run tries %s again; the error for each is in %s", "it" if len(jobs) == 1 else "them", verdicts
+        )
+
+
+def none_reviewed(failed: list[Job], cfg: Config) -> str:
+    """What a run says when every one of its reviews failed: why, what happens to the adverts, and what to do.
+
+    "" when that is no sign of a fault: fewer than ALL_FAILED_FROM, not counting those the advert itself may have caused.
+    One the AI declines, or cannot finish, fails every day while the AI works. OF_THEIR_OWN_FROM or more are counted
+    whatever the reason, as the evidence, the settings and the prompt go with every advert, and can be the cause.
+    """
+    every = Counter(review_failure(j) for j in failed)
+    reasons = Counter({failure: n for failure, n in every.items() if not failure.its_own})
+    if reasons.total() < ALL_FAILED_FROM:
+        if len(failed) < OF_THEIR_OWN_FROM:
+            return ""
+        reasons = every
+    (why, fix, _), times = reasons.most_common(1)[0]
+    if not fix and cfg["claude_backend"] == "claude-code":
+        fix = "Run `claude` where rolecrawl runs, to see whether it answers."
+    elif not fix:
+        fix = "https://status.claude.com says whether the AI has a fault."
+    because = f": {why}" if times == len(failed) else f", {times} of them because {why}"
+    return (
+        f"None of the {len(failed)} adverts could be reviewed{because}. No role was added, and the next run tries "
+        f"them again. {fix.format(program=files.program())}"
+    )
 
 
 def unfilled_evidence(cfg: Config) -> list[str]:
@@ -447,7 +489,7 @@ def report_stop(why: str) -> None:
     ways: dict[str, Callable[[], object]] = {
         "an alert": lambda: alerts.send(cfg, names.ALERT + names.RUN_STOPPED, first),
         "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=why),
-        "Status.md": lambda: write_status(cfg, when, problem=first),
+        "Status.md": lambda: write_status(cfg, when, spent=month_spent(cfg), problem=first),  # failed calls cost too
     }
     for way, tell in ways.items():
         try:
@@ -474,14 +516,7 @@ def run(args: argparse.Namespace) -> None:
 def whole_run(args: argparse.Namespace) -> None:
     """Every step of a run, in order."""
     cfg, t0 = config(), time.time()
-    for folder in (LISTINGS, REVIEWS, LOGS):
-        files.make_dir(folder)
-    stop_for_flat_notes(cfg)
-    if not args.no_review:
-        stop_for_unfilled_evidence(cfg)
-    if not args.source:
-        network_then_discovery(cfg, args)
-
+    make_ready(cfg, args)
     jobs, health = collect_listings(cfg, args.source)
     seen = set(load_state("seen.json", []))
     fingerprints = changes.load()
@@ -512,17 +547,19 @@ def whole_run(args: argparse.Namespace) -> None:
     asked = len(batch)
     with reviews_counted_if_stopped(batch):
         batch, stopped = review_and_pay(batch, jobs, cfg)
-    to_add, borderline, left_out, errors = sort_verdicts(batch, cfg)
+    to_add, borderline, left_out, failed = sort_verdicts(batch, cfg)
+    none = none_reviewed(failed, cfg) if len(failed) == len(batch) else ""
     if args.dry_run:
         log.info("dry run: nothing written")
-        if stopped:
-            sys.exit(stopped_partway(batch, asked, 0, stopped))
+        if stopped or none:
+            sys.exit(none or stopped_partway(batch, asked, 0, stopped))
         return
 
     with reviews_counted_if_stopped(batch):
         to_add = research_new_roles(to_add, left_out, cfg)
+    unwritten: list[Job] = []
     try:
-        added = publish_each(to_add, errors, cfg)
+        added = publish_each(to_add, unwritten, cfg)
     except OSError:  # the disk is full: what is written, or needs no note, is remembered, so it is not paid for again
         with suppress(OSError, StateBusyError):  # the state folder can be on that disk
             remember_reviewed(batch, fingerprints)
@@ -534,13 +571,14 @@ def whole_run(args: argparse.Namespace) -> None:
     stats = {
         "collected": len(jobs),
         "gated": len(passed),
-        "reviewed": len(batch),
+        "reviewed": len(batch) - len(failed),
+        "failed": failed,
+        "unwritten": unwritten,
         "dropped": dropped,
-        "errors": len(errors),
         "health": source_health(health),
         "discards": discards,
         "live": check_live(cfg, jobs, health) if health else (0, []),
-        "edited": [j for j in batch if j.get("edited")],
+        "edited": [j for j in batch if j.get("edited") and decision(j) != "error"],
         "changed": changed,
         "board_only": [j for j in board_only if j in to_add],
         # Only measured when direct.resolve ran (not on --from or --dry-run runs).
@@ -549,12 +587,27 @@ def whole_run(args: argparse.Namespace) -> None:
     }
     if stopped:
         stats["left_for_next"] = asked - len(batch)
+    if none:
+        stats["none_reviewed"] = none
     report_run(cfg, stats, added, left_out, borderline, t0)
+    if none:
+        sys.exit(none)
     if stopped:
         why = stopped_partway(batch, asked, len(added), stopped)
         # Here, as report_stop says nothing of a run at a terminal, and Status.md would show this one as whole
         write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), problem=why.splitlines()[0])
         sys.exit(why)
+
+
+def make_ready(cfg: Config, args: argparse.Namespace) -> None:
+    """Stop for what would make this run's work useless, before it costs anything; then look for new companies."""
+    for folder in (LISTINGS, REVIEWS, LOGS):
+        files.make_dir(folder)
+    stop_for_flat_notes(cfg)
+    if not args.no_review:
+        stop_for_unfilled_evidence(cfg)
+    if not args.source:
+        network_then_discovery(cfg, args)
 
 
 def at_least_one(typed: str) -> int:
@@ -673,13 +726,13 @@ def stopped_partway(batch: list[Job], asked: int, added: int, why: str) -> str:
 
 
 def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], list[Job], list[Job]]:
-    """Save the verdicts and log them; the roles to add, the borderline ones, those left out and the errors."""
+    """Save the verdicts and log them; the roles to add, the borderline ones, those left out and the failed reviews."""
     floor = FIT_RANK[cfg["tracker_min_fit"]]
     included = [j for j in batch if decision(j) == "include"]
     to_add = [j for j in included if FIT_RANK.get(j["verdict"].get("skills_fit"), 0) >= floor]
     borderline = [j for j in included if j not in to_add]
     left_out = [j for j in batch if decision(j) == "exclude"]
-    errors = [j for j in batch if decision(j) == "error"]
+    failed = [j for j in batch if decision(j) == "error"]
     save_verdicts(batch)
     for j in to_add:
         p = j["pay_info"]
@@ -693,8 +746,8 @@ def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], 
             else p["pay_advertised"] or "no pay given",
             p["pay_basis"],
         )
-    log_without_reasons(errors, closed=False)
-    return to_add, borderline, left_out, errors
+    log_without_reasons(failed, closed=False)
+    return to_add, borderline, left_out, failed
 
 
 def research_new_roles(to_add: list[Job], left_out: list[Job], cfg: Config) -> list[Job]:
@@ -738,6 +791,13 @@ def keep_csv_copy(cfg: Config) -> None:
         log.warning("left %s out of the CSV copy at %s: its Index note could not be read", folder, path)
 
 
+def month_spent(cfg: Config) -> float | None:
+    """This month's API use in US dollars, for Status.md: None on Claude Code, or when its record cannot be read."""
+    with suppress(OSError, ValueError, TypeError, AttributeError):  # damaged, it never keeps a stop out of Status.md
+        return llm.spent() if cfg["claude_backend"] == "api" else None
+    return None
+
+
 def report_run(
     cfg: Config, stats: dict[str, Any], added: list[Any], left_out: list[Job], borderline: list[Job], t0: float
 ) -> None:
@@ -747,9 +807,11 @@ def report_run(
     keep_csv_copy(cfg)
     prune(cfg["keep_run_files_days"])
     binned.empty(cfg)
+    if stats.get("none_reviewed"):  # it ends as a stop: report_stop tells you, and nothing says that no role is new
+        return
     notify(added, stats)
-    spent = llm.spent() if cfg["claude_backend"] == "api" else None
-    write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), len(added), spent)
+    when = datetime.now().strftime("%Y-%m-%d %H:%M")
+    write_status(cfg, when, len(added), month_spent(cfg), failed=len(stats["failed"]))
     if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop
         alerts.heartbeat(cfg, ok=True)
     log.info("added %d role%s in %.0fs", len(added), "" if len(added) == 1 else "s", time.time() - t0)

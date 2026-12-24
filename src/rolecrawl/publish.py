@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 from . import cards, common, files, gate, names, roles, settings, yaml_text
@@ -455,13 +455,120 @@ def md_url(u: str) -> str:
     return "<" + (u or "").replace("<", "%3C").replace(">", "%3E").replace(" ", "%20") + ">"
 
 
-def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
-    """The run note's Coverage section: how today's roles were found, and what the pipeline can't see."""
+class ReviewFailure(NamedTuple):
+    """Why a review failed, and what to do about it in a run in which every one did, "" for nothing in particular.
+
+    `its_own` says that the advert may be the cause, as another one can be reviewed all the same.
+    """
+
+    why: str
+    fix: str = ""
+    its_own: bool = False
+
+
+# What to do when an advert that fails for a reason of its own is one of many, and none was reviewed.
+SENT_TOO = (
+    "Check what goes with every advert: your evidence, your settings, and your own review prompt if you made one."
+)
+
+# Why a review failed, in the only words a note, an alert or a log says it with. Each is chosen by what the reason
+# matches, and the reason itself is never shown: it comes from the AI's tool, and can quote what the AI was sent, a key
+# or a path. The first match counts.
+REVIEW_FAILURES = tuple(
+    (re.compile(pattern, re.I), failure)
+    for pattern, failure in (
+        (
+            r'claude_backend is "api" but',
+            ReviewFailure("the AI's API is not set up", "`{program} init` says what is missing."),
+        ),
+        (
+            r"hit your .{0,40}(?:limit|budget)|(?:usage|rate|spend)[ _-]limit|\b429\b",
+            ReviewFailure("the AI's usage limit is reached", "Reviews work again once the limit resets."),
+        ),
+        (
+            r"selected model|not a recogni[sz]ed model|not_found_error|\bmodel\b.{0,80}\bnot (?:found|available)",
+            ReviewFailure("the AI does not know the model it was asked for", "Correct `review_model` in config.toml."),
+        ),
+        (r"took longer than|timed? ?out", ReviewFailure("the AI took too long to answer")),
+        (r"overloaded|high load|\b529\b", ReviewFailure("the AI was too busy to answer")),
+        (r"unable to connect|connection|socket", ReviewFailure("the AI could not be reached")),
+        (r"safety classifier|usage policy|safeguards", ReviewFailure("the AI declined to answer", SENT_TOO, True)),
+        (r"output tokens?\b|of its turns", ReviewFailure("the AI stopped before it finished", SENT_TOO, True)),
+        (r"unreadable|no verdict|no usable|line \d+ column \d+", ReviewFailure("the AI's answer could not be read")),
+    )
+)
+REVIEW_ERROR = ReviewFailure("the AI reported an error")  # any other reason
+LISTED = 25  # adverts named under one heading of a run note: a longer list is not read
+
+
+def review_failure(job: Job) -> ReviewFailure:
+    """Why an advert's review failed, in fixed words."""
+    reason = str((job.get("verdict") or {}).get("reason") or "")
+    return next((failure for found, failure in REVIEW_FAILURES if found.search(reason)), REVIEW_ERROR)
+
+
+def adverts(n: int) -> str:
+    """ "1 advert", "2 adverts"."""
+    return f"{n:,} advert{'s' if n != 1 else ''}"
+
+
+def advert_link(job: Job) -> str:
+    """A link to an advert, by its company and title."""
+    return f"[{md_text(company_of(job))}, {md_text(job['title'])}]({md_url(job['url'])})"
+
+
+def not_reviewed_lines(stats: dict[str, Any]) -> list[str]:
+    """The run note's first section, when it has one: the adverts nobody has judged, so that they never pass for poor fits."""
+    failed, left = stats.get("failed") or [], stats.get("left_for_next") or 0
+    if not failed and not left:
+        return []
+    lines, whys = ["## Adverts that were not reviewed", ""], [review_failure(j).why for j in failed]
+    same = len(set(whys)) == 1  # said once, above the list, rather than on every line
+    if stats.get("none_reviewed"):
+        lines += [stats["none_reviewed"], ""]
+    elif failed:
+        because, them = f": {whys[0]}" if same else "", "it" if len(failed) == 1 else "them"
+        lines += [f"{adverts(len(failed))} could not be reviewed{because}. The next run tries {them} again.", ""]
+    if failed:
+        lines += [
+            f"- {advert_link(j)}" + ("" if same else f": {why}") for j, why in zip(failed[:LISTED], whys, strict=False)
+        ]
+        if len(failed) > LISTED:
+            lines.append(f"- {len(failed) - LISTED} more")
+        errors = f"`{common.REVIEWS.name}/{today()}_reviewed.json`"  # by its name: a full path would go to every device
+        lines += [
+            "",
+            f"The error for each is in {errors}, in rolecrawl's data folder on the computer that ran this.",
+            "",
+        ]
+    if left:
+        lines += [f"The AI went out of reach partway, so {adverts(left)} are left for the next run.", ""]
+    return lines
+
+
+def no_new_roles(stats: dict[str, Any]) -> str:
+    """What a run that added nothing says. That nothing fits is said only when every advert was judged.
+
+    "" when no advert was: the note's first section says so, and why.
+    """
+    reviewed = stats["reviewed"]
+    if not reviewed and (stats.get("failed") or stats.get("left_for_next")):
+        return ""
+    if not stats["gated"]:
+        return "No new advert passed your rules today, so there was nothing to review."
+    if not reviewed:
+        return "No advert was reviewed today. `max_reviews_per_run` in `config.toml` sets how many a run takes."
+    if reviewed == stats["gated"] and not stats.get("unwritten"):
+        return "No new roles fit your skills today."
+    return f"No role was added from the {adverts(reviewed)} that {'was' if reviewed == 1 else 'were'} reviewed."
+
+
+def coverage_lines(stats: dict[str, Any]) -> list[str]:
+    """How today's roles were found, and what the pipeline cannot see: nothing on a rerun from saved adverts."""
     c = stats.get("coverage")
-    lines = ["## Coverage", ""]
     if c is None:
-        return [*lines, "Not measured on a rerun from saved adverts.", ""]
-    total = sum(c.values())
+        return []
+    lines, total = [], sum(c.values())
     if total:
         seen_direct = c["employer"] + c["board_and_direct"]
 
@@ -511,13 +618,19 @@ def coverage_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
                 + ".",
             ]
         lines.append("")
-    if cfg.get("manual_check"):
-        lines += ["### Check by hand", "", "Careers pages the pipeline cannot read:", ""]
-        lines += [
-            f"- [{md_text(m['name'])}]({md_url(m['url'])})" + (f": {m['note']}" if m.get("note") else "")
-            for m in cfg["manual_check"]
-        ] + [""]
     return lines
+
+
+def by_hand_lines(cfg: Config) -> list[str]:
+    """The run note's links to the careers pages in manual_check, which only you can read."""
+    if not cfg.get("manual_check"):
+        return []
+    lines = ["## Check by hand", "", "Careers pages the pipeline cannot read:", ""]
+    lines += [
+        f"- [{md_text(m['name'])}]({md_url(m['url'])})" + (f": {m['note']}" if m.get("note") else "")
+        for m in cfg["manual_check"]
+    ]
+    return [*lines, ""]
 
 
 def role_link(cfg: Config, job: Job) -> str:
@@ -528,10 +641,10 @@ def role_link(cfg: Config, job: Job) -> str:
 
 
 def source_lines(h: dict[str, Any]) -> list[str]:
-    """The run note's Sources section from run.source_health: each kind's counts, and which gave nothing."""
+    """What run.source_health found, for the run note's Sources: each kind's counts, and which gave nothing."""
     if not h:
         return []
-    lines = ["## Sources", "", "| Source | Checked | Adverts | Down |", "|---|---|---|---|"]
+    lines = ["| Source | Checked | Adverts | Down |", "|---|---|---|---|"]
     lines += [f"| {k} | {n} | {c} | {d} |" for k, (n, c, d) in sorted(h["by_kind"].items(), key=lambda x: -x[1][1])]
     lines += [""]
     if h["went_empty"]:
@@ -563,37 +676,43 @@ def write_run_note(
 ) -> Path:
     """Write the run's own note in Runs/, named by when the run started (new_run_note).
 
-    It says what was added, left out, closed and edited, and how the sources did.
+    What needs you comes first: what was not reviewed, what was added, and what to check. What was left out and the
+    numbers come last. A section with nothing to say is left out.
     """
     cfg["runs_dir"].mkdir(parents=True, exist_ok=True)
-    lines = [
-        "---",
-        f"date: {started:%Y-%m-%d}",
-        "---",
-        "",
-        f"- Adverts collected: {stats['collected']}",
-        f"- Passed the rules: {stats['gated']}",
-        f"- Reviewed by Claude: {stats['reviewed']}",
-        f"- Added to the tracker: {len(added)}",
-        *(
-            [f"- Left for the next run, as Claude was out of reach: {left}"]
-            if (left := stats.get("left_for_next"))
-            else []
-        ),
-        "",
-    ]
-    if added:
-        lines += ["## New roles", ""] + [f"- {roles.link(cfg, roles.name_of(p))}" for p in added] + [""]
-    else:
-        lines += ["No new roles fit your skills today.", ""]
-    if stats.get("changed"):
+    lines = ["---", f"date: {started:%Y-%m-%d}", "---", ""]
+    lines += not_reviewed_lines(stats)
+    lines += new_role_lines(cfg, stats, added)
+    lines += tracked_role_lines(cfg, stats)
+    lines += borderline_lines(borderline)
+    lines += rule_lines(cfg, stats.get("discards", []))
+    lines += by_hand_lines(cfg)
+    lines += left_out_lines(near, stats.get("edited") or [])
+    lines += number_lines(stats, len(added))
+    lines += source_section(cfg, stats)
+    with note_lock():  # from finding the name free to writing the note
+        p = new_run_note(cfg["runs_dir"], started)
+        common.write_note(p, "\n".join(lines))
+    return p
+
+
+def new_role_lines(cfg: Config, stats: dict[str, Any], added: list[Path]) -> list[str]:
+    """The run note's new roles, those that could not be written, and those with no advert of the employer's own."""
+    lines = []
+    if unwritten := stats.get("unwritten") or []:
         lines += [
-            "## Tracked adverts that changed",
+            "## Roles that could not be written",
             "",
-            "Reread these before applying: the employer edited the advert.",
+            "The AI chose these, and their notes could not be written: the log says why. The next run tries them again.",
+            "",
+            *[f"- {advert_link(j)}" for j in unwritten[:LISTED]],
+            *([f"- {len(unwritten) - LISTED} more"] if len(unwritten) > LISTED else []),
             "",
         ]
-        lines += [f"- {roles.link(cfg, n)}" for n in stats["changed"]] + [""]
+    if added:
+        lines += ["## New roles", ""] + [f"- {roles.link(cfg, roles.name_of(p))}" for p in added] + [""]
+    elif none := no_new_roles(stats):
+        lines += ["## New roles", "", none, ""]
     if stats.get("board_only"):
         lines += [
             "## Only on job boards",
@@ -602,54 +721,90 @@ def write_run_note(
             "",
         ]
         lines += [f"- {role_link(cfg, j)} ({j['src']})" for j in stats["board_only"]] + [""]
-    lines += coverage_lines(cfg, stats)
-    if stats.get("edited"):
+    return lines
+
+
+def tracked_role_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
+    """The run note's roles on the board that need another look: their advert changed, or has closed."""
+    lines = []
+    if stats.get("changed"):
+        lines += [
+            "## Tracked adverts that changed",
+            "",
+            "Reread these before applying: the employer edited the advert.",
+            "",
+        ]
+        lines += [f"- {roles.link(cfg, n)}" for n in stats["changed"]] + [""]
+    if closed := stats.get("live", (0, []))[1]:
+        lines += ["## Tracked roles that closed", ""] + [f"- {roles.link(cfg, c)}" for c in closed] + [""]
+    return lines
+
+
+def borderline_lines(borderline: list[Job] | tuple[Any, ...]) -> list[str]:
+    """The run note's roles under tracker_min_fit, each with its reason and its gaps."""
+    if not borderline:
+        return []
+    return [
+        "## Borderline, not added",
+        "",
+        "These fit on paper but lean on gaps. Add one by hand if it appeals.",
+        "",
+        *[
+            f"- {advert_link(j)}: {roles.inline(j['verdict'].get('reason', ''))} "
+            f"Gaps: {roles.inline(j['verdict'].get('gaps', ''))}"
+            for j in borderline
+        ],
+        "",
+    ]
+
+
+def left_out_lines(near: list[Job], edited: list[Job]) -> list[str]:
+    """The run note's adverts the AI judged and left out, then those it judged again as they were edited."""
+    lines = []
+    if near:
+        lines += ["## Reviewed but left out", ""]
+        lines += [
+            f"- {md_text(company_of(j))}, {md_text(j['title'])}: {roles.inline(j['verdict'].get('reason', ''))}"
+            for j in near[:15]
+        ]
+        lines += [""]
+    if edited:
         lines += ["## Reviewed again after an edit", ""]
         lines += [
             f"- {md_text(company_of(j))}, {md_text(j['title'])}: {j['verdict'].get('decision', '')} ({j['verdict'].get('skills_fit', '')})"
-            for j in stats["edited"]
-        ] + [""]
-    if borderline:
-        lines += [
-            "## Borderline, not added",
-            "",
-            "These fit on paper but lean on gaps. Add one by hand if it appeals.",
-            "",
+            for j in edited
         ]
-        lines += [
-            f"- [{md_text(company_of(j))}, {md_text(j['title'])}]({md_url(j['url'])}): "
-            f"{roles.inline(j['verdict'].get('reason', ''))} Gaps: {roles.inline(j['verdict'].get('gaps', ''))}"
-            for j in borderline
-        ] + [""]
-    if near:
-        lines += (
-            ["## Reviewed but left out", ""]
-            + [
-                f"- {md_text(company_of(j))}, {md_text(j['title'])}: {roles.inline(j['verdict'].get('reason', ''))}"
-                for j in near[:15]
-            ]
-            + [""]
-        )
-    checked, closed = stats.get("live", (0, []))
-    if checked:
-        lines += ["## Tracked roles", "", f"Checked {checked} roles not yet applied for."]
-        lines += [f"- Closed: {roles.link(cfg, c)}" for c in closed] or ["All still open."]
         lines += [""]
-    if sources := source_lines(stats.get("health") or {}):
-        lines += sources
-        if skipped := [md_text(t) for t in settings.corrections(cfg) if t.startswith("watchlist:")]:
-            lines += ["**To correct in config.toml:**", "", *[f"- {t}" for t in skipped], ""]
+    return lines
+
+
+def number_lines(stats: dict[str, Any], added: int) -> list[str]:
+    """The run note's counts, in the order an advert goes through them, and what each rule dropped."""
+    failed, checked = len(stats.get("failed") or []), stats.get("live", (0, []))[0]
+    lines = [
+        "## The numbers",
+        "",
+        f"- Adverts collected: {stats['collected']}",
+        f"- Passed the rules: {stats['gated']}",
+        f"- Reviewed: {stats['reviewed']}",
+        *([f"- Reviews that failed: {failed}"] if failed else []),
+        f"- Added to the tracker: {added}",
+        *([f"- Tracked roles looked up, to see if they are still open: {checked}"] if checked else []),
+        "",
+    ]
     if stats["dropped"]:
-        lines += (
-            ["## Dropped by the rules", ""]
-            + [f"- {k}: {v}" for k, v in sorted(stats["dropped"].items(), key=lambda x: -x[1])]
-            + [""]
-        )
-    lines += rule_lines(cfg, stats.get("discards", []))
-    with note_lock():  # from finding the name free to writing the note
-        p = new_run_note(cfg["runs_dir"], started)
-        common.write_note(p, "\n".join(lines))
-    return p
+        lines += ["### Dropped by the rules", ""]
+        lines += [f"- {k}: {v}" for k, v in sorted(stats["dropped"].items(), key=lambda x: -x[1])] + [""]
+    return lines
+
+
+def source_section(cfg: Config, stats: dict[str, Any]) -> list[str]:
+    """The run note's Sources section: how each did, what to correct in the watchlist, and what they cannot show."""
+    lines = source_lines(stats.get("health") or {})
+    if lines and (skipped := [md_text(t) for t in settings.corrections(cfg) if t.startswith("watchlist:")]):
+        lines += ["**To correct in config.toml:**", "", *[f"- {t}" for t in skipped], ""]
+    lines += coverage_lines(stats)
+    return ["## Sources", "", *lines] if lines else []
 
 
 def new_run_note(folder: Path, started: datetime) -> Path:
@@ -747,13 +902,13 @@ def save_status(cfg: Config, lines: dict[str, str]) -> Path:
 
 
 def write_status(
-    cfg: Config, when: str, added: int | None = None, spent: float | None = None, problem: str = ""
+    cfg: Config, when: str, added: int | None = None, spent: float | None = None, problem: str = "", failed: int = 0
 ) -> Path:
     """Record a run in Status.md beside the tracker: one that finished, or an attempt that stopped and why.
 
     A notification can fail to arrive, so this is the health signal in the place you already
     look. A run that stops says why here; a date that is days old says the runs themselves
-    have stopped. `spent` is the month's API use, on that backend.
+    have stopped. `spent` is the month's API use, on that backend, and `failed` how many reviews failed.
     """
     with locked():  # from reading its lines to writing them, so the watcher's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
@@ -761,12 +916,19 @@ def write_status(
             lines.setdefault("Last run", "none has finished yet")
             lines["Last attempt"] = f"{when}, stopped: {problem}"
         else:
-            lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added"
+            lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
+                f", {reviews_failed(failed)}" if failed else ""
+            )
             lines.pop("Last attempt", None)
         if spent is not None:
             budget = float(cfg.get("monthly_budget") or 0)
             lines["Claude API this month"] = f"${spent:.2f}" + (f" of ${budget:.2f}" if budget else "")
         return save_status(cfg, lines)
+
+
+def reviews_failed(n: int) -> str:
+    """ "1 review failed", "2 reviews failed"."""
+    return f"{n:,} review{'s' if n != 1 else ''} failed"
 
 
 def tell_hung_run(cfg: Config, when: str) -> bool:
@@ -820,6 +982,11 @@ def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
     if closed:
         msg += f". {len(closed)} tracked role{'s' if len(closed) != 1 else ''} closed"
     health = stats.get("health") or {}
-    if health.get("went_empty") or health.get("feeds_down") or stats.get("errors"):
-        msg += ". Some sources or reviews failed: see the run note"
+    wrong = [
+        reviews_failed(len(stats["failed"])) if stats.get("failed") else "",
+        "Some roles could not be written" if stats.get("unwritten") else "",
+        "Some sources gave no adverts" if health.get("went_empty") or health.get("feeds_down") else "",
+    ]
+    if any(wrong):
+        msg += f". {'. '.join(filter(None, wrong))}: see the run note"
     desktop("rolecrawl", msg, urgent=False)

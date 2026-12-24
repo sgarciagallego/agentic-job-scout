@@ -379,7 +379,7 @@ class StoppedRuns(unittest.TestCase):
         said = "\n".join(logs.output)
         self.assertNotIn("Narnia", said)
         self.assertIn("left out after research: Acme, Engineer", said)
-        self.assertIn("review failed for Acme, Engineer: the reason is in", said)
+        self.assertIn("Acme, Engineer could not be reviewed: the AI reported an error\n", said)
 
     def test_a_preview_run_reports_nothing(self) -> None:
         from rolecrawl import run

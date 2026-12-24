@@ -131,6 +131,7 @@ class Pipeline:
         self.health = {"ashby:acme": {"count": 5, "ok": True}}
         self.due, self.network, self.flat, self.placeholders = False, "", list[Path](), list[str]()
         self.review_error: Exception | None = None
+        self.verdicts: dict[str, dict[str, Any]] = dict(VERDICTS)
         self.refused: dict[str, OSError] = {}  # by company: what the system says when its note is written
         self.fakes: dict[str, mock.Mock] = {}
         self.reviews: int | None = None  # how many adverts are reviewed before Claude is out of reach
@@ -153,7 +154,7 @@ class Pipeline:
             if self.review_error:
                 raise self.review_error
             for j in batch[: self.reviews]:
-                j["verdict"] = dict(VERDICTS[j["co"]])
+                j["verdict"] = dict(self.verdicts[j["co"]])
             if self.reviews is not None:
                 raise self.reviews_end
 
@@ -243,7 +244,8 @@ REVIEW = ["call review", "call pay", "call pay", "call pay", "call save_verdicts
 INCLUDED = [
     "info include High   Acme, Frontend Engineer: 50000 to 60000 (advert)",
     "info include Medium Echo, Frontend Engineer: 50000 to 60000 (advert)",
-    "error review failed for Dyno, Frontend Engineer: the reason is in <tmp>/reviews/2026-12-21_reviewed.json",
+    "error Dyno, Frontend Engineer could not be reviewed: the AI reported an error",
+    "info the next run tries it again; the error for each is in <tmp>/reviews/2026-12-21_reviewed.json",
 ]
 FINISH = [
     "call write_run_note",
@@ -348,9 +350,10 @@ class PipelineSteps(unittest.TestCase):
             {
                 "collected": 5,
                 "gated": 5,
-                "reviewed": 5,
+                "reviewed": 4,
+                "failed": [p.passed[3]],
+                "unwritten": [],
                 "dropped": {"title": 1},
-                "errors": 1,
                 "health": {"boards": 1},
                 "discards": [{"url": "https://example.com/dropped", "why": "title"}],
                 "live": (1, []),
@@ -364,7 +367,7 @@ class PipelineSteps(unittest.TestCase):
         fakes["prune"].assert_called_once_with(p.cfg["keep_run_files_days"])
         fakes["binned.empty"].assert_called_once_with(p.cfg)
         fakes["notify"].assert_called_once_with(["Acme.md"], stats)
-        fakes["write_status"].assert_called_once_with(p.cfg, "2026-12-21 09:30", 1, 1.25)
+        fakes["write_status"].assert_called_once_with(p.cfg, "2026-12-21 09:30", 1, 1.25, failed=1)
         fakes["alerts.heartbeat"].assert_called_once_with(p.cfg, ok=True)
         self.assertEqual(acme["pay_info"], {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"})
         self.assertNotIn("pay_info", core)
@@ -553,6 +556,113 @@ class PipelineSteps(unittest.TestCase):
         for again in (dyno, echo):  # one failed its review, and one has no note yet
             self.assertNotIn(again["url"], seen)
         p.fakes["changes.save"].assert_called_once()
+
+    def test_a_run_whose_every_review_failed_ends_as_a_stop_that_says_so(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.passed = [ranked("Dyno", url=f"https://example.com/dyno-{n}") for n in range(3)]
+            p.verdicts["Dyno"] = {"decision": "error", "reason": "review failed: Claude took longer than 4 minutes"}
+
+        p, fakes = self.run_pipeline("--no-discover", setup=setup, claude_backend="claude-code")
+        assert p.stop is not None, "the run ended as if nothing were wrong"
+        why = (
+            "None of the 3 adverts could be reviewed: the AI took too long to answer. No role was added, and the next "
+            "run tries them again. Run `claude` where rolecrawl runs, to see whether it answers."
+        )
+        self.assertEqual(p.stop.code, why)
+        stats = fakes["write_run_note"].call_args.args[1]
+        self.assertEqual((stats["reviewed"], stats["failed"], stats["none_reviewed"]), (0, p.passed, why))
+        # main() reports the stop (report_stop), so nothing here says that a run finished or that no role is new
+        for never in ("notify", "write_status", "alerts.heartbeat", "publish"):
+            fakes[never].assert_not_called()
+        self.assertEqual(fakes["update_state"].call_args.args[1](["seen before"]), ["seen before"])
+
+    def test_a_run_goes_on_when_one_review_worked_or_fewer_than_three_were_asked_for(self) -> None:
+        for companies in (["Dyno"], ["Dyno", "Dyno"], ["Dyno", "Dyno", "Dyno", "Core"]):
+            with self.subTest(companies):
+                passed = [ranked(co, url=f"https://example.com/{n}") for n, co in enumerate(companies)]
+                p, fakes = self.run_pipeline(
+                    "--no-discover", setup=lambda p, passed=passed: setattr(p, "passed", passed)
+                )
+                self.assertIsNone(p.stop)
+                self.assertEqual(len(fakes["write_run_note"].call_args.args[1]["failed"]), companies.count("Dyno"))
+                fakes["alerts.heartbeat"].assert_called_once_with(p.cfg, ok=True)
+
+    def test_adverts_the_ai_declines_or_cannot_finish_never_stop_a_run_by_themselves(self) -> None:
+        declined, cut, busy = "declined by a safety classifier (no category)", "ran out of output tokens", "Overloaded"
+
+        def fail(p: Pipeline, reasons: list[str]) -> None:
+            p.passed = [ranked(f"Company {n}", url=f"https://example.com/{n}") for n in range(len(reasons))]
+            p.verdicts = {j["co"]: {"decision": "error", "reason": r} for j, r in zip(p.passed, reasons, strict=True)}
+
+        for reasons, stops in (
+            ([declined] * 3, False),
+            ([declined, declined, cut, busy, busy], False),
+            ([declined] * 9, False),
+            ([declined, declined, declined, declined, busy, busy, busy], True),
+        ):
+            with self.subTest(reasons):
+                p, fakes = self.run_pipeline("--no-discover", setup=lambda p, reasons=reasons: fail(p, reasons))
+                self.assertEqual(p.stop is not None, stops)
+                self.assertEqual(len(fakes["write_run_note"].call_args.args[1]["failed"]), len(reasons))
+                if p.stop:  # the fault is named, not the commoner reason that is no fault
+                    said = "None of the 7 adverts could be reviewed, 3 of them because the AI was too busy to answer."
+                    self.assertIn(said, str(p.stop.code))
+
+    def test_ten_declined_adverts_stop_a_run_as_what_goes_with_each_can_be_the_cause(self) -> None:
+        def failed(n: int) -> list[dict[str, Any]]:
+            reason = "declined by a safety classifier (no category)"
+            return [ranked("Dyno") | {"verdict": {"decision": "error", "reason": reason}} for _ in range(n)]
+
+        self.assertEqual(run.none_reviewed(failed(9), CFG), "")
+        why = run.none_reviewed(failed(10), CFG)
+        self.assertIn("None of the 10 adverts could be reviewed: the AI declined to answer. ", why)
+        self.assertIn("Check what goes with every advert: your evidence, your settings,", why)
+
+    def test_an_edited_advert_whose_review_failed_is_listed_as_not_reviewed_only(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.passed = [p.passed[2] | {"edited": True}, p.passed[3] | {"edited": True}]
+
+        _, fakes = self.run_pipeline("--no-discover", setup=setup)
+        stats = fakes["write_run_note"].call_args.args[1]
+        self.assertEqual([j["co"] for j in stats["edited"]], ["Core"])
+        self.assertEqual([j["co"] for j in stats["failed"]], ["Dyno"])
+
+    def test_a_dry_run_whose_every_review_failed_stops_too(self) -> None:
+        def setup(p: Pipeline) -> None:
+            p.passed = [ranked("Dyno") for _ in range(3)]
+
+        p, why = self.stopped("--dry-run", setup=setup)
+        self.assertTrue(why.startswith("None of the 3 adverts could be reviewed: the AI reported an error."), why)
+        self.assertEqual(p.trace.events[-1], "info dry run: nothing written")
+
+    def test_the_stop_names_the_commonest_reason_and_what_to_do_about_it(self) -> None:
+        cases = [
+            (["You've hit your session limit"] * 3, "the AI's usage limit is reached. ", "once the limit resets."),
+            (["issue with the selected model (x)"] * 3, "the AI does not know the model", "Correct `review_model`"),
+            (
+                ["Overloaded", "Overloaded", "no verdict"],
+                "None of the 3 adverts could be reviewed, 2 of them because the AI was too busy to answer",
+                "",
+            ),
+        ]
+        for reasons, because, fix in cases:
+            with self.subTest(because):
+                jobs = [ranked("Dyno") | {"verdict": {"decision": "error", "reason": r}} for r in reasons]
+                why = run.none_reviewed(jobs, CFG)
+                self.assertIn(because, why)
+                self.assertIn(fix, why)
+
+    def test_nothing_the_ai_said_reaches_the_screen_the_log_or_an_alert(self) -> None:
+        said = "sk-ant-api03-SECRET at /home/alex/private: You are reviewing for Alex, floor 60000"
+
+        def setup(p: Pipeline) -> None:
+            p.passed = [ranked("Dyno") for _ in range(3)]
+            p.verdicts["Dyno"] = {"decision": "error", "reason": f"review failed: {said}"}
+
+        p, why = self.stopped("--no-discover", setup=setup)
+        for line in (why, *p.trace.events):
+            for part in ("SECRET", "/home/alex", "Alex", "60000"):
+                self.assertNotIn(part, line)
 
     def test_a_run_whose_only_reviews_failed_before_claude_was_lost_adds_nothing(self) -> None:
         def setup(p: Pipeline) -> None:
@@ -896,6 +1006,27 @@ class Output(unittest.TestCase):
                 for told in (status, send, heartbeat):
                     told.assert_called_once()
 
+    def test_a_stop_on_the_api_tells_status_the_months_total_as_failed_calls_are_paid_for(self) -> None:
+        own_state_folder(self)
+        spent = common.saved("usage.json")
+        for record, backend, total in (
+            (json.dumps({llm.month(): {"usd": 1.25}}), "api", 1.25),
+            (json.dumps({llm.month(): {"usd": 1.25}}), "claude-code", None),
+            *(
+                (damaged, "api", None)
+                for damaged in ("{damaged", "null", "[]", f'{{"{llm.month()}": {{"usd": null}}}}')
+            ),
+        ):
+            spent.write_text(record, encoding="utf-8")
+            with (
+                self.subTest(record=record, backend=backend),
+                mock.patch.object(run, "attended", return_value=False),
+                mock.patch.object(run, "config", return_value=CFG | {"claude_backend": backend}),
+                mock.patch.object(run, "write_status") as status,
+            ):
+                run.report_stop("None of the 7 adverts could be reviewed.")
+                self.assertEqual(status.call_args.kwargs["spent"], total)
+
     def test_a_stop_at_a_terminal_is_not_reported_as_unattended_when_stdin_is_a_file(self) -> None:
         with (
             mock.patch("sys.stdin.isatty", return_value=False),
@@ -1051,4 +1182,4 @@ class SourceHealth(unittest.TestCase):
         self.assertIn("**These job feeds gave no answer today** (they are tried again in a later run):", lines)
         with mock.patch.object(publish, "desktop") as told:
             publish.notify([], {"health": found})
-        self.assertIn("Some sources or reviews failed", told.call_args.args[1])
+        self.assertEqual(told.call_args.args[1], "No new roles today. Some sources gave no adverts: see the run note")

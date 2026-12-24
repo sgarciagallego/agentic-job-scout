@@ -433,7 +433,7 @@ The other views are tables, of seven columns at most:
 
 | What happened | Alert | What the pipeline does |
 |---|---|---|
-| A run stopped (no network, settings to fix, Claude out of reach) | "The run stopped", with the reason | An advert that was not reviewed is not remembered as seen, so the next run covers it. Roles found before Claude went out of reach are added first |
+| A run stopped (no network, settings to fix, Claude out of reach, or [every review failed](how-it-works.md#when-a-review-fails)) | "The run stopped", with the reason | An advert that was not reviewed is not remembered as seen, so the next run covers it. Roles found before Claude went out of reach are added first |
 | `./rolecrawl watch --runs` stopped a run that was still going after 150 minutes | "The run stopped", with that reason | The next run reads the adverts it did not finish |
 | A run that the watcher did not start is still going after 150 minutes, and a later run or the watcher finds it | "The run stopped", with when that run started and its process number. Once for each such run | No other run starts until it ends. End that process, or restart the computer |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
@@ -526,7 +526,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | File | What it is |
 |---|---|
 | `companies.json` | The job boards your runs found, added to the shipped list |
-| `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it |
+| `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day, or the error of a review that failed. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it |
 | `reviews/<date>_reviewed.json.damaged` | A reviews file that could not be read, set aside as it was. The calibration report leaves its verdicts out. Delete it if you do not need them |
 | `market_pay.json` | Published salary figures, fetched at most once every 30 days |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |

@@ -5,10 +5,16 @@ from __future__ import annotations
 import csv
 import io
 import itertools
+import json
+import os
+import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
@@ -852,3 +858,230 @@ class RunNoteOfItsOwn(unittest.TestCase):
     def test_the_date_is_the_day_the_run_started(self) -> None:
         with mock.patch.object(publish, "today", return_value="2026-12-24"):
             self.assertIn("date: 2026-12-23\n", self.write(23, 23, 58).read_text(encoding="utf-8"))
+
+
+def not_reviewed(reason: str, **overrides: object) -> dict[str, Any]:
+    """An advert whose review failed, with the reason review.py keeps."""
+    return listing(verdict={"decision": "error", "reason": f"review failed: {reason}"}) | overrides
+
+
+class WhatTheRunNoteSaysFirst(unittest.TestCase):
+    """A run note opens with what went wrong and what is new, and says that nothing fits only when that is known."""
+
+    def note(self, added: int = 0, borderline: int = 0, **stats: Any) -> str:
+        counts = {"collected": 9, "gated": 4, "reviewed": 4, "dropped": {"title": 5}} | stats
+        runs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        paths = [runs / "Roles" / f"Acme {n}" / "Index.md" for n in range(added)]
+        cfg = CFG | {"runs_dir": runs, "manual_check": [{"name": "Beta", "url": "https://beta.example"}]}
+        out = [reviewed()]
+        written = publish.write_run_note(cfg, counts, paths, out, [reviewed()] * borderline, started=STARTED)
+        return written.read_text(encoding="utf-8")
+
+    def headings(self, text: str) -> list[str]:
+        return re.findall(r"^## (.+)$", text, re.M)
+
+    def test_what_needs_you_comes_before_what_was_left_out_and_the_numbers(self) -> None:
+        everything = self.note(
+            added=1,
+            borderline=1,
+            reviewed=2,
+            failed=[not_reviewed("no verdict")],
+            unwritten=[reviewed()],
+            board_only=[reviewed(src="himalayas")],
+            changed=["Acme - Tester"],
+            live=(3, ["Acme - Editor"]),
+            discards=[listing(rule="employment type")],
+            edited=[reviewed()],
+            health={"by_kind": {"ashby": (1, 9, 0)}, "went_empty": [], "down": [], "boards": 1},
+        )
+        self.assertEqual(
+            self.headings(everything),
+            [
+                "Adverts that were not reviewed",
+                "Roles that could not be written",
+                "New roles",
+                "Only on job boards",
+                "Tracked adverts that changed",
+                "Tracked roles that closed",
+                "Borderline, not added",
+                "Check the rules",
+                "Check by hand",
+                "Reviewed but left out",
+                "Reviewed again after an edit",
+                "The numbers",
+                "Sources",
+            ],
+        )
+
+    def test_a_section_with_nothing_to_say_is_left_out(self) -> None:
+        self.assertEqual(
+            self.headings(self.note(added=1)), ["New roles", "Check by hand", "Reviewed but left out", "The numbers"]
+        )
+
+    def test_each_advert_whose_review_failed_is_linked_with_why(self) -> None:
+        failed = [
+            not_reviewed("Claude took longer than 4 minutes to answer.", co="Dyno", url="https://dyno.example/1"),
+            not_reviewed("no verdict", co="Echo", url="https://echo.example/2"),
+        ]
+        note = self.note(reviewed=2, failed=failed)
+        self.assertIn("2 adverts could not be reviewed. The next run tries them again.", note)
+        self.assertIn("- [Dyno, Frontend Engineer](<https://dyno.example/1>): the AI took too long to answer\n", note)
+        self.assertIn(
+            "- [Echo, Frontend Engineer](<https://echo.example/2>): the AI's answer could not be read\n", note
+        )
+        self.assertIn("- Reviewed: 2\n- Reviews that failed: 2\n", note)
+
+    def test_a_long_list_of_failed_reviews_is_cut_and_counted(self) -> None:
+        note = self.note(reviewed=0, failed=[not_reviewed("no verdict")] * 28)
+        self.assertEqual(note.count("\n- [Acme, "), publish.LISTED)
+        self.assertEqual(note.count("the AI's answer could not be read"), 1)  # the same reason is said once
+        self.assertIn("- 3 more\n", note)
+
+    def test_a_long_list_of_roles_that_could_not_be_written_is_cut_and_counted_too(self) -> None:
+        for n, more in ((25, ""), (28, "- 3 more\n")):
+            section = self.note(unwritten=[reviewed()] * n).split("## Roles that could not be written", 1)[1]
+            section = section.split("\n## ", 1)[0]
+            self.assertEqual(section.count("\n- [Acme, "), publish.LISTED)
+            self.assertEqual("".join(line + "\n" for line in section.splitlines() if line.endswith(" more")), more)
+
+    def test_no_new_roles_fit_is_said_only_when_every_advert_was_judged(self) -> None:
+        fits = "No new roles fit your skills today."
+        self.assertIn(fits, self.note())
+        for stats, said in (
+            (
+                {"reviewed": 3, "failed": [not_reviewed("x")]},
+                "No role was added from the 3 adverts that were reviewed.",
+            ),
+            ({"reviewed": 1, "left_for_next": 3}, "No role was added from the 1 advert that was reviewed."),
+            ({"unwritten": [reviewed()]}, "No role was added from the 4 adverts that were reviewed."),
+            ({"gated": 0, "reviewed": 0}, "No new advert passed your rules today, so there was nothing to review."),
+            (
+                {"gated": 9, "reviewed": 0},
+                "No advert was reviewed today. `max_reviews_per_run` in `config.toml` sets how",
+            ),
+            ({"gated": 90, "reviewed": 60}, "No role was added from the 60 adverts that were reviewed."),
+        ):
+            with self.subTest(said):
+                note = self.note(**stats)
+                self.assertIn(said, note)
+                self.assertNotIn(fits, note)
+
+    def test_a_run_that_reviewed_nothing_says_why_once_and_nothing_about_new_roles(self) -> None:
+        why = "None of the 3 adverts could be reviewed: the AI took too long to answer."
+        note = self.note(gated=3, reviewed=0, failed=[not_reviewed("no verdict")] * 3, none_reviewed=why)
+        self.assertEqual(note.count(why), 1)
+        self.assertNotIn("## New roles", note)
+
+    def test_one_or_two_adverts_that_all_failed_are_never_counted_as_none_reviewed(self) -> None:
+        for stats in ({"failed": [not_reviewed("no verdict")]}, {"left_for_next": 2}):
+            note = self.note(gated=2, reviewed=0, **stats)
+            self.assertIn("## Adverts that were not reviewed", note)
+            self.assertNotIn("## New roles", note)
+            self.assertNotIn("0 adverts", note)
+
+    def test_the_note_names_the_file_with_each_error_and_not_where_this_computer_keeps_it(self) -> None:
+        elsewhere = Path(self.enterContext(tempfile.TemporaryDirectory())) / "reviews"
+        with mock.patch.object(common, "REVIEWS", elsewhere):
+            note = self.note(reviewed=0, failed=[not_reviewed("no verdict")])
+        file = f"`reviews/{common.today()}_reviewed.json`"
+        self.assertIn(
+            f"The error for each is in {file}, in rolecrawl's data folder on the computer that ran this.", note
+        )
+        self.assertNotIn(str(elsewhere.parent), note)
+
+    def test_the_desktop_message_tells_failed_reviews_from_quiet_sources(self) -> None:
+        cases: tuple[tuple[dict[str, Any], str], ...] = (
+            ({"failed": [{}]}, "No new roles today. 1 review failed: see the run note"),
+            ({"failed": [{}, {}]}, "No new roles today. 2 reviews failed: see the run note"),
+            ({"health": {"went_empty": ["x"]}}, "No new roles today. Some sources gave no adverts: see the run note"),
+            ({"health": {"feeds_down": ["x"]}}, "No new roles today. Some sources gave no adverts: see the run note"),
+            ({"unwritten": [{}]}, "No new roles today. Some roles could not be written: see the run note"),
+            ({}, "No new roles today"),
+        )
+        for stats, said in cases:
+            with self.subTest(said), mock.patch.object(publish, "desktop") as told:
+                publish.notify([], stats)
+                self.assertEqual(told.call_args.args[1], said)
+
+    def test_the_status_note_counts_the_reviews_that_failed(self) -> None:
+        cfg = CFG | {"tracker_dir": Path(self.enterContext(tempfile.TemporaryDirectory()))}
+        for failed, said in ((0, "1 role added\n"), (1, "1 role added, 1 review failed\n"), (2, "2 reviews failed\n")):
+            text = publish.write_status(cfg, "2026-12-21 09:30", 1, failed=failed).read_text(encoding="utf-8")
+            self.assertIn(said, text)
+
+
+class WhyAReviewFailed(unittest.TestCase):
+    """A failed review is explained in fixed words. What the AI's tool said is never repeated: it can hold anything."""
+
+    def reviewed_by(self, stdout: str = "", error: Exception | None = None) -> str:
+        """Why an advert was not reviewed, by the real review with a stand-in for the AI's own program."""
+        done = SimpleNamespace(stdout=stdout, stderr="", returncode=0)
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch.object(llm, "claude_program", return_value="claude"),
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=done, side_effect=error),
+        ):
+            return publish.review_failure({"verdict": review.review_one(listing(), CFG, "evidence")})[0]
+
+    def test_each_way_a_review_fails_has_its_own_words(self) -> None:
+        def said(result: str) -> str:
+            return json.dumps({"is_error": True, "result": result})
+
+        for stdout, why in (
+            ("<html>not an answer</html>", "the AI's answer could not be read"),
+            ("", "the AI's answer could not be read"),
+            (json.dumps({"structured_output": {"decision": "maybe"}}), "the AI's answer could not be read"),
+            (json.dumps({"structured_output": {"decision": "include"}}), "the AI's answer could not be read"),
+            (json.dumps({"result": "Here is my verdict"}), "the AI's answer could not be read"),
+            (json.dumps({"is_error": True, "subtype": "error_max_turns"}), "the AI stopped before it finished"),
+            (
+                said("Claude's response exceeded the 32000 output token maximum. To configure this behavior, ..."),
+                "the AI stopped before it finished",
+            ),
+            (said("You've hit your session limit \u00b7 resets 3:45pm"), "the AI's usage limit is reached"),
+            (said("You've hit your org's monthly spend limit"), "the AI's usage limit is reached"),
+            (said("API Error: Repeated 529 Overloaded errors"), "the AI was too busy to answer"),
+            (said("Request timed out"), "the AI took too long to answer"),
+            (said("Unable to connect to API (ECONNREFUSED)"), "the AI could not be reached"),
+            (
+                said("There's an issue with the selected model (sonet). It may not exist"),
+                "the AI does not know the model it was asked for",
+            ),
+            (said("Something nobody has seen before"), "the AI reported an error"),
+        ):
+            with self.subTest(stdout):
+                self.assertEqual(self.reviewed_by(stdout), why)
+        late = subprocess.TimeoutExpired(["claude"], 240)
+        self.assertEqual(self.reviewed_by(error=late), "the AI took too long to answer")
+
+    def test_the_api_backends_own_failures_are_known_too(self) -> None:
+        for stop_reason, why in (
+            ("refusal", "the AI declined to answer"),
+            ("max_tokens", "the AI stopped before it finished"),
+        ):
+            with self.assertRaises(llm.ClaudeError) as stop:
+                llm._check(SimpleNamespace(stop_reason=stop_reason, stop_details=None))
+            self.assertEqual(publish.review_failure(not_reviewed(str(stop.exception))).why, why)
+        without_a_key = {"anthropic": SimpleNamespace(Anthropic=None)}
+        no_keys = {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}
+        for installed in (without_a_key, {"anthropic": None}):
+            with (
+                mock.patch.dict(sys.modules, installed),
+                mock.patch.dict(os.environ, no_keys),
+                mock.patch.object(llm, "client", llm.client.__wrapped__),
+                self.assertRaises(llm.ClaudeError) as stop,
+            ):
+                llm.client()
+            why, fix, its_own = publish.review_failure(not_reviewed(str(stop.exception)))
+            self.assertFalse(its_own)
+            self.assertEqual((why, fix), ("the AI's API is not set up", "`{program} init` says what is missing."))
+
+    def test_a_key_a_path_or_the_prompt_in_the_reason_never_reaches_the_note(self) -> None:
+        told = "usage limit for sk-ant-SECRET, /home/alex/evidence.md, You are reviewing adverts for Alex"
+        with tempfile.TemporaryDirectory() as tmp:
+            stats = {"collected": 1, "gated": 1, "reviewed": 0, "dropped": {}, "failed": [not_reviewed(told)]}
+            path = publish.write_run_note(CFG | {"runs_dir": Path(tmp)}, stats, [], [], started=STARTED)
+            note = path.read_text(encoding="utf-8")
+        self.assertIn("the AI's usage limit is reached", note)
+        for part in ("SECRET", "/home/alex", "Alex"):
+            self.assertNotIn(part, note)

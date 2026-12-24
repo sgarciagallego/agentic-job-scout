@@ -447,7 +447,7 @@ The other views are tables, of seven columns at most:
 | A run that the watcher did not start is still going after 150 minutes, and a later run or the watcher finds it | "The run stopped", with when that run started and its process number. Once for each such run | No other run starts until it ends. End that process, or restart the computer |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
 | Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting is waiting", "Adding is waiting" or, for the day's limit of calls, "Drafting and adding are waiting", once for each reason | The card goes back to To draft or To add. That kind of work pauses for 30 minutes, or until midnight for the day's limit. Then the watcher [asks Claude a short question](how-it-works.md#when-claude-is-out-of-reach), and pauses again until it is answered. `Status.md` says which work is waiting too, with the reason |
-| A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words | The card waits in Add failed until you move it back to To add |
+| A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words. When more than one fails before the last is tried, one alert says how many: "5 adverts could not be added". It comes at most 10 minutes after the first failed | The card waits in Add failed until you move it back to To add |
 | A role you moved back to To add keeps the research it had. Its advert has closed or cannot be read, a check stopped it, Claude's research failed, or it was not certain that you moved the card | "A company was not researched again", naming the role and the reason in fixed words | The card goes back to Shortlisted, or to where it was when the move was not certain. The Log in the role's `Application` note says the same |
 | For 10 minutes, a role's notes could not take what came of researching its company again. Another program has one open, or the disk is full | "New research is waiting", once, naming the role | The watcher keeps Claude's answer and tries again every minute, with no second call. The card waits in Adding or To draft meanwhile. A restarted watcher waits 10 minutes afresh |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting" too, once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
@@ -462,7 +462,7 @@ The other views are tables, of seven columns at most:
 
 `notify_about` in [Configuration](configuration.md#housekeeping) says which alerts you want. The last three rows are `"new roles"` and `"drafts"`. Every other row is `"problems"`. Nothing tells you of new roles or a ready draft when you see the work end in your terminal. That is so for `./rolecrawl run`, `./rolecrawl draft` and `./rolecrawl watch --once`.
 
-Alerts go to `notify_url`, and to a desktop notification: through `notify-send` on Linux, where it is installed, and through `osascript` on macOS. Windows shows no desktop alerts from rolecrawl, so set `notify_url` there. A run you start yourself at a terminal shows its stop on screen instead, and leaves `Status.md` as it was. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
+Alerts go to `notify_url`, and to a desktop notification: through `notify-send` on Linux, where it is installed, and through `osascript` on macOS. Windows shows no desktop alerts from rolecrawl, so set `notify_url` there. A scheduled run that was killed cannot send an alert. On Linux, systemd then sends "The run stopped" for it, without the reason. A run you start yourself at a terminal shows its stop on screen instead, and leaves `Status.md` as it was. A run counts as started at a terminal when its stderr is one, even with its input from a file. [Alerts](alerts.md) says how to receive them on your phone.
 
 <a id="where-your-files-live"></a>
 
@@ -652,6 +652,7 @@ Names are cut only at those lengths, and never to fit a path. On Windows, a path
 | `~/rolecrawl-demo/`, or the folder `--folder` names | What `./rolecrawl demo` made: a vault of its own, with nothing of yours in it. Delete it when you have seen it |
 | `~/.config/systemd/user/rolecrawl.timer`, `rolecrawl.service`, `rolecrawl-watch.service`, `rolecrawl-failed.service` | The schedule, written by `./rolecrawl schedule`. It goes in this folder whatever `XDG_CONFIG_HOME` says, as systemd reads that variable from its own environment |
 | `~/.config/systemd/user/<unit>.<date>-<time>.bak` | A unit file you had edited, kept by `./rolecrawl schedule` before it wrote a new one |
+| `$XDG_RUNTIME_DIR/rolecrawl-told` | An empty file that a scheduled run on Linux leaves once the desktop has shown why it stopped. With it there, systemd sends no second alert. The next run removes it |
 | `~/Library/LaunchAgents/rolecrawl.watch.plist` | On macOS, the LaunchAgent that starts the watcher at login, written by `./rolecrawl schedule`. `./rolecrawl schedule --off` deletes it |
 | The task `rolecrawl\watch` in Task Scheduler | On Windows, the task that starts the watcher when you log on, registered by `./rolecrawl schedule`. `./rolecrawl schedule --off` deletes it |
 
@@ -775,7 +776,7 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 | `PLAYWRIGHT_BROWSERS_PATH` | Where Playwright keeps the browsers it downloads, read to find its Chromium, as Playwright reads it |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check, and looks for `claude` there too. Not read on Windows |
 
-`ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. Leave them unset.
+`ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG` and `ROLECRAWL_PROGRAM` are set by rolecrawl for the programs it starts. `ROLECRAWL_TOLD` is set by the systemd unit of a scheduled run. Leave them unset.
 
 ### The key file
 

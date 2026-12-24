@@ -3274,6 +3274,7 @@ class StubBoard(unittest.TestCase):
         self.assertEqual(len(pool.waiting), 1)  # one stub at a time
         pool.run_next()
         w.finished_adding()
+        w.tell_not_added()
 
     def add_advert(self, **result: Any) -> mock.Mock:
         r = self.add.Result(**({"outcome": self.add.ADDED} | result))
@@ -3643,6 +3644,51 @@ class StubCards(StubBoard):
             "Paste the advert's link into Advert link. Paste its text below if the page cannot be read.",
         )
         self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", f"Acme: {watch.NO_LINK}")
+
+    def test_five_cards_that_meet_one_outage_make_one_alert_with_how_many_and_why(self) -> None:
+        for n in range(5):
+            self.stub(f"Acme {n}", advert=f"https://example.org/{n}")
+        problem = self.add.READ_PROBLEMS[self.Outcome.UNREACHED]
+        adding = self.add_advert(outcome=self.add.FAILED, problem=problem, read=self.Outcome.UNREACHED)
+        w = self.watcher()
+        self.settled(w)
+        for _ in range(5):
+            self.send.assert_not_called()
+            self.done(w)
+            w.look()
+        self.assertEqual(adding.call_count, 5)
+        self.send.assert_called_once()
+        self.assertEqual(self.send.call_args.args[1], "rolecrawl: 5 adverts could not be added")
+        self.assertIn("The site could not be reached.", self.send.call_args.args[2])
+
+    def test_a_card_that_failed_is_told_within_ten_minutes_while_others_are_still_added(self) -> None:
+        self.stub("Acme", advert="")
+        self.stub("Bolt", advert="https://example.org/bolt")
+        self.add_advert(index=self.role())
+        w = self.watcher()
+        self.settled(w)
+        w.look()
+        self.send.assert_not_called()  # Bolt is being added
+        self.t += watch.TELL_BY
+        w.look()
+        self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", f"Acme: {watch.NO_LINK}")
+        self.done(w)
+        self.send.assert_called_once()
+
+    def test_a_card_you_ask_for_again_before_you_were_told_is_left_out(self) -> None:
+        w = self.watcher()
+        w.keep_not_added({"Acme": "It is gone.", "Bolt": "It is gone."})
+        w.not_added_since = self.t
+        self.assertEqual(self.watcher().not_added, w.not_added)  # kept for a watcher that is started again
+        self.stub("Acme")
+        self.stub("Crux", advert="https://example.org/crux")
+        self.add_advert(index=self.role())
+        self.settled(w)
+        self.done(w)
+        w.look()
+        self.done(w)
+        w.look()
+        self.assertEqual([c.args[2] for c in self.send.call_args_list], ["Bolt: It is gone."])
 
     # To add -> To add: a check before work stops
 
@@ -4154,7 +4200,9 @@ class UnwrittenCards(StubBoard):
                     self.settled(w)
                     w.add_pool.run_next()  # type: ignore[attr-defined]
                 self.send.reset_mock()
-                self.watcher().recover()  # started again, with the end of that add never seen
+                w = self.watcher()
+                w.recover()  # started again, with the end of that add never seen
+                w.tell_not_added()
                 text = stub.read_text(encoding="utf-8")
                 self.assertIn(f'why_failed: "{watch.INTERRUPTED}"' if paid else 'status: "To add"', text)
                 self.assertEqual(self.send.call_count, int(paid))

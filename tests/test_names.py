@@ -86,7 +86,11 @@ def alerts(roles: Path) -> list[list[str]]:
                 w.wait_for_claude(kind, f"Claude cannot be reached for {kind}.")
             w.wait_for_claude(watch.DRAFTS, "Claude cannot be reached.", for_the_day=True)
             w.wait_to_add("Fill in Evidence.md first.")
-            w.tell_failed(roles / "Acme.md", watch.NO_LINK)
+            for name in ("Acme", "Bolt"):  # one by itself, then two
+                w.tell_failed(roles / f"{name}.md", watch.NO_LINK)
+                w.tell_not_added()
+            w.not_added = {"Acme": watch.NO_LINK, "Bolt": watch.NO_LINK}
+            w.tell_not_added()
             ended: Future[draft.Outcome] = Future()
             ended.set_result(draft.Outcome(bad=["Cover letter: 2 pages, expected at most 1"]))
             w.drafting["Acme, Engineer"] = ended

@@ -443,6 +443,37 @@ def split(value: str) -> list[str]:
     return [re.sub("%(.)", lambda m: means[m[1]], word) for word in shlex.split(value)]
 
 
+class OneAlertForAStoppedRun(unittest.TestCase):
+    """systemd speaks for a run that could not say itself why it stopped, and stays silent after one that did."""
+
+    def test_the_runs_unit_clears_the_word_and_the_failed_one_looks_for_the_same_file(self) -> None:
+        run, failed = ((schedule.UNITS / name).read_text(encoding="utf-8") for name in ("rolecrawl.service", FAILED))
+        word = "%t/rolecrawl-told"  # in the folder for the session, which is emptied when you log out
+        self.assertIn(f"Environment=ROLECRAWL_TOLD={word}\n", run)
+        clears = run.index(f"ExecStartPre=-/usr/bin/rm -f {word}\n")  # the one before may have left it
+        self.assertLess(clears, run.index("\nExecStart="))
+        self.assertIn(f"ConditionPathExists=!{word}\n", failed.partition("[Service]")[0])
+
+    def test_units_installed_before_a_run_left_word_are_renewed_without_a_backup(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with (
+            scheduling_on("linux", SystemTools(), root, systemctl=True),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            units = root / "units"
+            units.mkdir()
+            for name, before in (
+                ("rolecrawl.service", schedule.SERVICE_UNQUOTED),
+                (FAILED, schedule.PREVIOUS[FAILED][-1]),
+            ):
+                installed = schedule.render_as_before(before, common.ROOT, sys.executable)
+                (units / name).write_text(installed, encoding="utf-8")
+            schedule.install(CFG, sys.executable)
+            self.assertEqual([p.name for p in units.glob("*.bak")], [])
+            for name in ("rolecrawl.service", FAILED):
+                self.assertIn("%t/rolecrawl-told", (units / name).read_text(encoding="utf-8"))
+
+
 class MarkInTheFailedRunsAlert(unittest.TestCase):
     """The alert systemd sends when a run fails shows the mark, as every other alert does (decision 0047)."""
 
@@ -533,8 +564,10 @@ class FoldersSystemdReads(unittest.TestCase):
                         code, python = top / folder / "src", str(top / folder / ".venv/bin/python")
                         env, logs = top / folder / "env", top / folder / "logs"
                         unit = schedule.render_unit(shipped, common.ROOT, python, logs, code, env)
-                        value = dict(line.split("=", 1) for line in unit.splitlines() if "=" in line and line[0] != "#")
-                        self.assertEqual(split(value["Environment"]), [f"PYTHONPATH={code}"])
+                        given = [line.partition("=") for line in unit.splitlines() if "=" in line and line[0] != "#"]
+                        value = {k: v for k, _, v in given}
+                        paths = [split(v) for k, _, v in given if k == "Environment" and "PYTHONPATH" in v]
+                        self.assertEqual(paths, [[f"PYTHONPATH={code}"]])
                         # systemd starts no program whose own path holds one of these, so env starts it there.
                         by_env = ["/usr/bin/env"] if set(python) & set("'\"\\") else []
                         self.assertEqual(words(unit)[: len(by_env) + 3], [*by_env, python, "-m", "rolecrawl"])
@@ -669,7 +702,7 @@ class NoticeOfAFailedRun(unittest.TestCase):
 
         for status in ("1", ""):  # systemd gives the status from version 251 only
             self.assertIn("rolecrawl: the run stopped\n", told(status))
-            self.assertIn("Status.md beside the tracker says why", told(status))
+            self.assertIn("See Status.md beside the tracker", told(status))
         self.assertIn((code / "rolecrawl/images/icon.svg").as_uri(), told("1"))
         gone = told("203")  # its Python is gone, as after an update of the system's
         self.assertEqual(told("127"), gone)  # and as env says it

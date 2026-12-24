@@ -12,6 +12,9 @@ EnvironmentFile=-%h/.config/rolecrawl/env
 # The folder holding the rolecrawl package: src/ in a clone, site-packages in an install.
 Environment="PYTHONPATH=%h/Projects/rolecrawl/src"
 WorkingDirectory=%h
+# A run that tells you itself why it stopped leaves this file, and then rolecrawl-failed.service stays silent.
+Environment=ROLECRAWL_TOLD=%t/rolecrawl-told
+ExecStartPre=-/usr/bin/rm -f %t/rolecrawl-told
 ExecStart="/usr/bin/python3" -m rolecrawl run
 StandardOutput=append:%h/.local/state/rolecrawl/logs/pipeline.log
 StandardError=append:%h/.local/state/rolecrawl/logs/pipeline.log

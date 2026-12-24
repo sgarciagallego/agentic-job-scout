@@ -117,6 +117,14 @@
       "Acme: Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
     ],
     [
+      "rolecrawl: an advert could not be added",
+      "Bolt: Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
+    ],
+    [
+      "rolecrawl: 2 adverts could not be added",
+      "Paste the advert's link into Advert link. Paste its text below if the page cannot be read. That goes for each of them."
+    ],
+    [
       "rolecrawl: a draft needs you",
       "Acme, Engineer: the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what to fix."
     ],

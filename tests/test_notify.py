@@ -81,7 +81,7 @@ class Alerts(unittest.TestCase):
             ["https://hc.example.org/ping/abc", "https://hc.example.org/ping/abc/fail"],
         )
 
-    def sent(self, tell: Callable[[Config], None], **settings: Any) -> tuple[list[str], list[tuple[str, str]]]:
+    def sent(self, tell: Callable[[Config], object], **settings: Any) -> tuple[list[str], list[tuple[str, str]]]:
         """What reaches notify_url, as "title: message", and what is shown on the desktop."""
         cfg = CFG | {"notify_url": "https://example.org/hook", **settings}
         with mock.patch.object(notify, "get", return_value="ok") as post, mock.patch.object(notify, "desktop") as shown:
@@ -91,7 +91,7 @@ class Alerts(unittest.TestCase):
         ]
 
     def test_notify_about_says_which_alerts_you_want_and_an_empty_list_means_none(self) -> None:
-        kinds: dict[str, Callable[[Config], None]] = {
+        kinds: dict[str, Callable[[Config], object]] = {
             "problems": lambda cfg: notify.send(cfg, "rolecrawl: a draft needs you", "Acme: too long."),
             "new roles": lambda cfg: notify.new_roles(cfg, 2, 1),
             "drafts": lambda cfg: notify.drafts_ready(cfg, ["Acme"]),
@@ -122,6 +122,24 @@ class Alerts(unittest.TestCase):
         ):
             with self.subTest(n=n, high=high):  # the desktop has the summary of the run (publish.notify)
                 self.assertEqual(self.sent(partial(notify.new_roles, n=n, high=high)), ([says], []))
+
+    def test_one_card_that_could_not_be_added_is_named_and_several_are_counted_with_a_shared_reason(self) -> None:
+        for why, title, message in (
+            ({"Acme": "It is gone."}, "rolecrawl: an advert could not be added", "Acme: It is gone."),
+            (
+                {"Acme": "It is gone.", "Bolt": "It is gone."},
+                "rolecrawl: 2 adverts could not be added",
+                "It is gone. That goes for each of them.",
+            ),
+            (
+                {"Acme": "It is gone.", "Bolt": "It has closed.", "Crux": "It is gone."},
+                "rolecrawl: 3 adverts could not be added",
+                "Each card in Add failed says why.",
+            ),
+        ):
+            with self.subTest(title):
+                told = self.sent(partial(notify.not_added, why=why))
+                self.assertEqual(told, ([f"{title}: {message}"], [(title, message)]))
 
     def test_one_ready_draft_is_named_and_several_are_counted(self) -> None:
         for ready, title, message in (
@@ -401,6 +419,49 @@ class StoppedRuns(unittest.TestCase):
         self.assertEqual(send.call_args.args[1], "rolecrawl: the run stopped")
         beat.assert_called_once()
         self.assertFalse(beat.call_args.kwargs["ok"])
+
+    def left_word(self, stop: BaseException, shown: bool = True, **settings: Any) -> bool:
+        """Whether a run that systemd started, and that ends in `stop`, leaves word that it has told you."""
+        from rolecrawl import run
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        word = folder / "told"
+        with (
+            mock.patch.dict(os.environ, {"ROLECRAWL_TOLD": str(word)}),
+            mock.patch.object(run, "config", return_value=CFG | {"tracker_dir": folder, **settings}),
+            mock.patch.object(run, "run", side_effect=stop),
+            mock.patch.object(run, "attended", return_value=False),
+            mock.patch.object(notify, "desktop", return_value=shown),
+            mock.patch("rolecrawl.common.hung_run", return_value=("", False)),
+            mock.patch("sys.argv", ["rolecrawl run"]),
+            self.assertRaises(type(stop)),
+        ):
+            run.main()
+        return word.exists()
+
+    def test_a_stop_that_the_desktop_showed_leaves_word_so_that_systemd_does_not_say_it_again(self) -> None:
+        self.assertTrue(self.left_word(SystemExit("No network.")))
+        self.assertTrue(self.left_word(RuntimeError("a fault")))
+
+    def test_a_stop_that_nobody_could_be_told_of_leaves_no_word(self) -> None:
+        self.assertFalse(self.left_word(SystemExit("No network."), shown=False))  # systemd may reach the desktop
+        self.assertFalse(self.left_word(SystemExit("No network."), notify_about=["drafts"]))  # its own notice stays
+        self.assertFalse(self.left_word(KeyboardInterrupt()))
+
+    def test_a_run_that_stopped_for_another_leaves_word_as_it_is_no_failure(self) -> None:
+        from rolecrawl import run
+
+        self.assertTrue(self.left_word(run.AlreadyRunning("A run is already going on this computer.")))
+
+    def test_a_run_that_systemd_did_not_start_leaves_no_file(self) -> None:
+        with mock.patch.dict(os.environ), mock.patch.object(Path, "touch") as touched:
+            os.environ.pop("ROLECRAWL_TOLD", None)
+            notify.leave_word()
+            touched.assert_not_called()
+            os.environ["ROLECRAWL_TOLD"] = "/nowhere/told"
+            touched.side_effect = OSError("no such folder")
+            notify.leave_word()  # and one that cannot be left stops nothing
+            touched.assert_called_once()
 
     def test_a_settings_error_reaches_the_alert_and_heartbeat_without_your_values(self) -> None:
         from rolecrawl import run, settings

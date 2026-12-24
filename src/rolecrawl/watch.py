@@ -124,6 +124,7 @@ NO_COLUMN_AFTER = 60.0  # seconds a card has a status that no column has before 
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
 )
+TELL_BY = 10 * 60.0  # seconds after which you are told of cards that could not be added, though others still are
 PAUSE = 30 * 60  # seconds to hold new drafts and adds after Claude couldn't be reached, before asking it again
 QUOTED = re.compile(r" \(.*\)", re.DOTALL)  # in a reason: when a limit resets, which changes, or the name of a command
 # The work that waits for the AI, each kind apart, and the steps it goes through, for the models it asks (llm.chosen).
@@ -263,6 +264,9 @@ class Watcher:
         # How many times in a row each stub met a busy lock. Kept in memory only: a restart starts it at zero,
         # which allows at most BUSY_LIMIT more tries, as a busy lock never stops the watcher.
         self.busy: dict[Path, int] = {}
+        # Cards that went to Add failed, each with why, until you are told, and since when the first has waited for that,
+        # by self.clock. The cards are kept in watch.json too: a watcher that is started again tells you at once.
+        self.not_added, self.not_added_since = saved("not_added", is_text), float("-inf")
         # The status each card in Adding is to be given if it is ever found left there, by its file's name: the one its
         # note could not be given, or INTERRUPTED once its review is paid for. So no card is paid for twice. Kept in
         # watch.json too, and changed from the adding thread as well, under a lock of its own.
@@ -398,6 +402,7 @@ class Watcher:
         self.finished()
         self.tell_ready()
         self.finished_adding()
+        self.tell_not_added()
         self.finished_again()
         self.forget_gone()
         if self.runs:
@@ -1471,6 +1476,7 @@ class Watcher:
         if not draft.set_status(stub, ADDING, only_from=TO_ADD, fields=clear):
             return
         self.owe(stub.name, None)  # you asked for it again, so what the last try left is over
+        self.keep_not_added({name: why for name, why in self.not_added.items() if name != stub.stem})
         if cards.same_words(frontmatter(text, names.WHY_FAILED.key), add.ADDED_BEFORE):  # you want the role again
             with self.saving:
                 self.added.pop(advert, None)
@@ -1510,9 +1516,34 @@ class Watcher:
         self.add_paused_until = time.time() + PAUSE
 
     def tell_failed(self, stub: Path, problem: str) -> None:
-        """One alert for a stub that went to Add failed, naming the stub and the fixed reason, never the advert."""
+        """Say in the log that a stub went to Add failed, with the fixed reason, and keep it for the next alert."""
         log.warning("%s could not be added: %s", stub.name, problem)
-        notify.send(self.cfg, names.ALERT + names.COULD_NOT_ADD, f"{stub.stem}: {problem}")
+        if not self.not_added:
+            self.not_added_since = self.clock()
+        self.keep_not_added({**self.not_added, stub.stem: problem})
+
+    def tell_not_added(self) -> None:
+        """One alert for the cards that went to Add failed, once no other can be added now, or after TELL_BY.
+
+        So five cards that meet one outage make one alert.
+        """
+        if not self.not_added:
+            return
+        held = time.time() < self.add_paused_until or self.waits[ADDS].why
+        others = (text for stub, ((_, _, text), _) in self.stub_seen.items() if stub.stem not in self.not_added)
+        more = self.adding or (not held and any(frontmatter(text, "status") == TO_ADD for text in others))
+        if more and self.clock() - self.not_added_since < TELL_BY:
+            return
+        why = self.not_added
+        self.keep_not_added({})  # first, so that nothing is told twice
+        notify.not_added(self.cfg, why)
+
+    def keep_not_added(self, why: dict[str, str]) -> None:
+        """Keep which cards you are still to be told of. When the disk refuses that, a stop now would lose them."""
+        if why != self.not_added:
+            self.not_added = why
+            with suppress(OSError):
+                self.save(not_added=why)
 
     def finished_adding(self) -> None:
         """Report the add that has ended, if it has: an alert for a failure, a pause for Claude."""

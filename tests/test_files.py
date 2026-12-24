@@ -1434,7 +1434,7 @@ class KeyFile(unittest.TestCase):
             [
                 (
                     f"{self.file}: rolecrawl skipped lines 1, 2, 3, each of which sets a name it ignores. "
-                    "It takes only ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN"
+                    f"It takes only {', '.join(files.ENV_NAMES)}"
                 )
             ],
         )

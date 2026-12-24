@@ -29,7 +29,7 @@ It describes the current code. Each mitigation names the function or file that d
 | Your evidence and master CV | `evidence_file`, `master_cv` | Your work history, contact details and address |
 | Drafted CVs and cover letters | The role's folder, or `documents_dir`, with earlier ones in `.bin` and `Earlier documents` | The same, tailored to an employer |
 | Your settings | `config.toml` | Salary floor, places, values and the rules you set |
-| The API key or Claude token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, the `env` file | Spend on your account |
+| An AI's key or token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, the `env` file | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
 | The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted, a card moved back that takes nothing away |
@@ -63,6 +63,9 @@ Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 | Research that can read the web is never sent your evidence, your about-you text or your name. Of you, deep research's web step is sent only the language `locale` names. Light research is also sent your `country` and `personal_values` | `research.find_out`, `research.light`, `research.NOBODY` |
 | Deep research reads your evidence in a second step, which has no tools | `research.write_up`, `llm.writing` |
 | On the API, the fetch tool "can only fetch URLs that have previously appeared in the conversation context" ([Anthropic](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool.md)). Claude Code's documentation states no such rule for its own. This narrows [the first known gap](#known-gaps) and does not close it | Anthropic's servers |
+| An AI's key goes to one address. A redirect is never followed, the certificate has to be right, and the key is in a header alone | `ai_http.exchange`, `ai_http.connected`; a test sends each kind of redirect to a second server and looks for the key there |
+| What an AI says went wrong can quote the key or the question back. The key, every e-mail address and any 12 characters in a row that are in the question too are taken out before it is kept | `ai_http.clean`, which `ai_http.send` puts every failure through, and `ai_http.refusal` |
+| Nothing is left to be stored beyond what an AI's terms say | `store` in `ai_responses.request` |
 | Logs and alerts never quote your letter, CV, evidence or settings. A log can hold a file's path, which can hold your name | `common.Plain`, `read_back.Fault`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
 | The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file and line numbers, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
 | Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
@@ -139,7 +142,8 @@ The switches keep your own instructions out of a call. That is checked by hand o
 |---|---|
 | Each call gets only the tools its task needs. OWASP: "Limit the extensions that LLM agents are allowed to call to only the minimum necessary" ([LLM06](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM06_ExcessiveAgency.md)) | `llm.verdict`, `llm.writing`, `llm.research` |
 | The review, drafting and the step of deep research that reads your evidence have no tools | `llm.verdict` and `llm.writing` (`--tools ""`, or no tools on the API) |
-| Research has web search and fetch only, with no files, commands or MCP servers. The never-read sites are blocked | `llm.research`, `ai_claude_code.CC_WEB`, `ai_anthropic.web_tools`, `--strict-mcp-config` |
+| Research has web search and fetch only, with no files, commands or MCP servers. The never-read sites are blocked | `llm.research`, `ai_claude_code.CC_WEB`, `ai_anthropic.web_tools`, `ai_responses.request`, `--strict-mcp-config` |
+| OpenAI's own word is not taken for what it read. Every address it reports or writes is checked, and research that names a never-read site, or that came without a search, is thrown away | `ai_responses.check_research` |
 | Claude's answer never names a file, a command or an address the code then uses | The [prompts checklist](checklists/prompts.md) |
 
 ### Misinformation (LLM09)
@@ -156,7 +160,9 @@ The switches keep your own instructions out of a call. That is checked by hand o
 |---|---|
 | A limit on calls to the AI in a day, whichever it is: 400 unless you change it, and `0` turns it off. A call is counted before it is made. While the count cannot be saved, at most three calls go ahead uncounted | `max_calls_per_day`, checked in `llm.count_call` (`UNCOUNTED_LIMIT`) |
 | A monthly budget, on the API backend only | `monthly_budget`, checked in `llm.within_budget` |
-| A limit inside each research call: 50 turns on Claude Code. On the API, 12 requests, each with at most 10 searches and 10 fetches | `ai_claude_code.MAX_TURNS`, `llm.MOST_REQUESTS`, `max_uses` in `ai_anthropic.web_tools` |
+| A limit inside each research call: 50 turns on Claude Code. On the API, 12 requests, each with at most 10 searches and 10 fetches. On OpenAI, 10 searches and pages together | `ai_claude_code.MAX_TURNS`, `llm.MOST_REQUESTS`, `max_uses` in `ai_anthropic.web_tools`, `max_tool_calls` in `ai_responses.request` |
+| The whole time of a call is limited, with every try and wait in it, and so is the size of an answer | `ai_http.send`, `ai_http.hang_up`, `ai_http.whole` (`MOST`) |
+| What may have been billed without an answer is counted, at the least it can have cost. After a fault of the AI's server a question is sent once more at most, and research never | `ai_http.known`, `ai_http.send` |
 | Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
 | Drafting, adding and new research each pause when Claude is out of reach for them, and all until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
@@ -186,14 +192,15 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 | robots.txt is itself read under these rules | `common._robots_for`, through `OPENER` |
 | No proxy from the environment, and no FTP, file or data handler | `common.OPENER` and `common.NO_REDIRECT_OPENER`, built without `build_opener` |
 | robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `common.allowed`, `common.wait_turn`, `common._WebRedirects`; `documented_apis` in `data/hosts.toml` |
-| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `common.NEVER_READ`, in `collect.advert`, `common._WebRedirects`, `ai_claude_code.CC_BLOCKED` and `ai_anthropic.web_tools` |
+| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `common.NEVER_READ`, in `collect.advert`, `common._WebRedirects`, `ai_claude_code.CC_BLOCKED`, `ai_anthropic.web_tools` and `ai_responses.request` |
 | `careers_page` follows links on the same host only | `collect.careers_page` |
 
 Outside the public-address rule, on purpose:
 
 - `notify_url` and `heartbeat_url` are your own addresses, often on your home network. `common.get(polite=False)` opens them with the system's opener.
 - `discover.registry` runs `git clone` on a fixed address in the code.
-- Claude's own web search and fetch run in Claude Code or on Anthropic's servers, not in rolecrawl.
+- An AI's own web search and fetch run in its program or on its maker's servers, not in rolecrawl.
+- `ai_http.send` opens the address in an AI's row of `ai.PROVIDERS`, through the proxy your environment names.
 - `run.reachable` opens a socket to a fixed address only to see whether the network is up, and sends nothing.
 
 <a id="what-adding-an-advert-by-hand-adds"></a>

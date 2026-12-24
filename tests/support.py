@@ -11,6 +11,8 @@ import ast
 import contextlib
 import errno
 import hashlib
+import http.client
+import http.server
 import io
 import json
 import logging
@@ -24,14 +26,19 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import unittest
-from collections.abc import Callable, Iterator, Mapping
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import ai, cards, common, files, llm, render
+from rolecrawl import ai, ai_http, cards, common, files, llm, render
 from rolecrawl.common import config
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
@@ -379,6 +386,312 @@ def ai_allowed() -> Iterator[None]:
     with mock.patch.dict(os.environ):
         os.environ.pop("ROLECRAWL_NO_AI", None)
         yield
+
+
+# ---------- an AI reached over a network ----------
+
+
+@dataclass(frozen=True)
+class Reply:
+    """One answer of `Replay`. `body` is sent as JSON, or as it is when it is bytes."""
+
+    body: Any = b""
+    status: int = 200
+    headers: Mapping[str, str] = field(default_factory=dict)
+    drip: float = 0.0  # seconds between blank lines sent before the body, without end
+    headers_drip: float = 0.0  # seconds between headers, without end
+    lost: bool = False  # the connection is closed in place of an answer
+    short: int = 0  # bytes of the body that never arrive
+    early: bool = False  # it answers with the question unread
+
+
+@dataclass(frozen=True)
+class Asked:
+    """One request that `Replay` was sent."""
+
+    method: str
+    path: str
+    headers: dict[str, str]  # by their names in lower case
+    body: dict[str, Any]
+    raw: str  # all of it as text, to look for what must not be there
+
+
+class Replay:
+    """A server on this computer that stands in for an AI: it gives `replies` in order and keeps what it was `asked`."""
+
+    def __init__(self, *replies: Reply) -> None:
+        self.replies, self.asked, self.waits = list(replies), list[Asked](), list[float]()
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def answer(self) -> None:
+                early = bool(outer.replies and outer.replies[0].early)
+                raw = "" if early else self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+                headers = {k.lower(): v for k, v in self.headers.items()}
+                body = json.loads(raw) if raw else {}
+                outer.asked.append(Asked(self.command, self.path, headers, body, f"{self.path}\n{self.headers}{raw}"))
+                outer.give(self, outer.replies.pop(0) if outer.replies else Reply(b"no reply is left", 500))
+
+            do_GET = do_POST = answer  # noqa: N815 - the names http.server looks for
+
+            def log_message(self, *_args: Any) -> None:
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
+
+    def give(self, to: http.server.BaseHTTPRequestHandler, reply: Reply) -> None:
+        to.close_connection = True
+        if reply.lost:
+            return
+        body = reply.body if isinstance(reply.body, bytes) else json.dumps(reply.body).encode()
+        to.send_response(reply.status)
+        for name, value in reply.headers.items():
+            to.send_header(name, value)
+        with contextlib.suppress(OSError):
+            while reply.headers_drip:
+                to.send_header("X-Wait", "1")
+                to.flush_headers()
+                time.sleep(reply.headers_drip)
+        if reply.headers_drip:
+            return
+        if not reply.drip:
+            to.send_header("Content-Length", str(len(body)))
+        to.end_headers()
+        with contextlib.suppress(OSError):  # the client may have stopped waiting
+            while reply.drip:
+                to.wfile.write(b"\n")
+                to.wfile.flush()
+                time.sleep(reply.drip)
+            to.wfile.write(body[: len(body) - reply.short])
+
+
+def closed_port() -> int:
+    """A port of this computer that nothing listens on."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def only_here(address: tuple[str, int], *args: Any, **kwargs: Any) -> socket.socket:
+    """socket.create_connection, for this computer alone: no test may reach an AI, whatever address it has."""
+    if address[0] != "127.0.0.1":
+        raise AssertionError(f"a test tried to reach {address[0]}")
+    return CREATE_CONNECTION(address, *args, **kwargs)
+
+
+CREATE_CONNECTION = socket.create_connection
+
+
+@contextlib.contextmanager
+def replaying(*replies: Reply) -> Iterator[Replay]:
+    """A `Replay` that is answering, with no proxy, no other address in reach, and every wait noted in place of made."""
+    replay = Replay(*replies)
+    clock = SimpleNamespace(monotonic=time.monotonic, sleep=replay.waits.append)
+    threading.Thread(target=replay.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    try:
+        with (
+            ai_allowed(),
+            mock.patch.object(ai_http, "time", clock),
+            mock.patch.object(socket, "create_connection", only_here),
+            mock.patch.object(urllib.request, "getproxies", dict),
+        ):
+            yield replay
+    finally:
+        replay.server.shutdown()
+        replay.server.server_close()
+
+
+def with_one_odd(found: Any) -> Iterator[Any]:
+    """`found` again and again, each time with one value in it changed for one that has no business there."""
+    for key in found if isinstance(found, dict) else range(len(found)):
+        before = found[key]
+        for odd in (None, -1, 7, float("nan"), float("inf"), "odd", [], [3], {}, {"odd": 3}):
+            found[key] = odd
+            yield found
+        found[key] = before
+        if isinstance(before, dict | list):
+            yield from (found for _ in with_one_odd(before))
+
+
+def recording(service: str, name: str) -> Any:
+    """One answer of an AI, from tests/ai/. Each file says where it is from."""
+    return json.loads((RECORDINGS / service / f"{name}.json").read_text(encoding="utf-8"))["answer"]
+
+
+RECORDINGS = Path(__file__).parent / "ai"
+
+
+class ServiceCase(unittest.TestCase):
+    """What every AI that is reached over a network owes. A subclass names its row, and holds what is its own.
+
+    Its recordings are in tests/ai/<name>/: verdict, writing, refusal and cut-short, and errors.json, where each error
+    is beside the fault it means.
+    """
+
+    name: ClassVar[str] = ""
+    # Made-up words: none may be in a log, an error or an address.
+    KEY: ClassVar[str] = "zqkey-7f3a9c0e5b1d-never-shown"
+    SCHEMA: ClassVar[dict[str, Any]] = {
+        "type": "object",
+        "properties": {"decision": {"type": "string", "enum": ["include", "exclude"]}, "reason": {"type": "string"}},
+        "required": ["decision", "reason"],
+    }
+    QUESTION: ClassVar[ai.Ask] = ai.Ask(
+        rules="You review job adverts for Quillon Zetterby.",
+        prompt="<advert>\nSenior Python engineer, remote in the UK.\n</advert> Return the JSON verdict.",
+        context="<evidence>\nLed the vellichor migration in 2021.\n</evidence>",
+        model="",
+        schema=SCHEMA,
+        timeout=20,
+    )
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        cls.row = ai.PROVIDERS[cls.name]
+        cls.question = replace(cls.QUESTION, model=cls.row.pick or "a-model")
+
+    row: ClassVar[ai.Provider]
+    question: ClassVar[ai.Ask]
+    logged: Sequence[str] = ()
+
+    def ask(self, replay: Replay, question: ai.Ask | None = None, **changes: Any) -> ai.Answer:
+        """One question to the row, at the stand-in's address, with the made-up key set."""
+        row = replace(self.row, url=self.at(replay))
+        others = {name: "another-key-0000" for other in ai.PROVIDERS.values() for name in other.keys}
+        keys = dict.fromkeys(self.row.keys[:1], self.KEY)
+        with mock.patch.dict(os.environ, others | keys):
+            return ai.ask(row, replace(question or self.question, **changes))
+
+    def at(self, replay: Replay) -> str:
+        """The stand-in's address, with the path the row's own has."""
+        return replay.url.removesuffix("/v1") + urllib.parse.urlsplit(self.row.url).path
+
+    def fails(self, *replies: Reply, **changes: Any) -> tuple[ai.Failed, Replay]:
+        """The failure that those replies end in. What was logged on the way is in `logged`."""
+        with replaying(*replies) as replay, self.assertLogs("rolecrawl") as log:
+            logging.getLogger("rolecrawl").info("a line, as assertLogs has to see one")
+            with self.assertRaises(ai.Failed) as failed:
+                self.ask(replay, **changes)
+        self.logged = log.output[1:]
+        return failed.exception, replay
+
+    def assert_never_breaks(self, status: int, whole: Any, **changes: Any) -> None:
+        """With any one value in that answer changed for an odd one, it is still an answer or a failure."""
+        with (
+            replaying() as replay,
+            mock.patch.object(ai_http, "exchange") as exchange,
+            mock.patch.object(ai_http, "_log"),
+        ):
+            for odd in with_one_odd(whole):
+                body = json.dumps(odd)
+                exchange.return_value = (status, http.client.HTTPMessage(), body.encode())
+                with self.subTest(body), contextlib.suppress(ai.Failed):
+                    self.assertIsInstance(self.ask(replay, **changes).text, str)
+
+    def errors(self) -> dict[str, Any]:
+        text = (RECORDINGS / self.name / "errors.json").read_text(encoding="utf-8")
+        found: dict[str, Any] = json.loads(text.replace("KEY", self.KEY))["errors"]
+        return found
+
+
+class ServiceRules:
+    """The tests of `ServiceCase`, apart from it so that they run for its subclasses alone."""
+
+    def test_a_verdict_comes_back_as_its_json(self: Any) -> None:
+        with replaying(Reply(recording(self.name, "verdict"))) as replay:
+            answer = self.ask(replay)
+        self.assertEqual(json.loads(answer.text)["decision"], "include")
+        self.assertEqual(answer.usage.model, self.question.model)
+        self.assertGreater(answer.usage.written, 0)
+        self.assertIsNone(answer.unfinished)
+
+    def test_a_piece_of_writing_comes_back_as_markdown(self: Any) -> None:
+        with replaying(Reply(recording(self.name, "writing"))) as replay:
+            answer = self.ask(replay, schema=None, context="")
+        self.assertEqual(answer.text, "## What they want most\n\nA steady hand with Python.\n")
+
+    def test_its_own_key_goes_in_a_header_and_no_other_key_goes_anywhere(self: Any) -> None:
+        with replaying(Reply(recording(self.name, "verdict"))) as replay:
+            self.ask(replay)
+        [asked] = replay.asked
+        self.assertNotIn("another-key-0000", asked.raw)
+        self.assertNotIn(self.KEY, asked.path + json.dumps(asked.body))
+        self.assertEqual(any(self.KEY in v for v in asked.headers.values()), bool(self.row.keys))
+
+    def test_the_question_arrives_whole_and_the_same_part_comes_first(self: Any) -> None:
+        with replaying(Reply(recording(self.name, "verdict"))) as replay:
+            self.ask(replay)
+        sent = json.dumps(replay.asked[0].body)
+        places = [sent.find(json.dumps(part)[1:-1]) for part in (self.question.context, self.question.prompt)]
+        self.assertNotIn(-1, places)
+        self.assertLess(*places)  # an AI keeps what is the same at the start, and only that
+        self.assertEqual(replay.asked[0].body["model"], self.question.model)
+
+    def test_a_question_that_may_not_search_is_sent_no_tool(self: Any) -> None:
+        with replaying(Reply(recording(self.name, "verdict"))) as replay:
+            self.ask(replay)
+        self.assertFalse(replay.asked[0].body.get("tools"))
+
+    def test_each_error_means_what_the_service_says_it_does(self: Any) -> None:
+        for what, error in self.errors().items():
+            with self.subTest(what):
+                reply = Reply(error["answer"], error["status"], error["headers"])
+                failed, _ = self.fails(*[reply] * 4)
+                self.assertEqual(failed.fault.name, error["means"])
+
+    QUOTES: ClassVar[str] = "Bad: Led the vellichor migration in 2021. You review job adverts for Quillon Zetterby. KEY"
+
+    def assert_nothing_shown(self: Any, failed: ai.Failed, more: str = "") -> None:
+        """No key and no part of the question is in the failure, in its traceback, in the log or in `more`."""
+        shown = "".join([*traceback.format_exception(failed), repr(vars(failed)), *self.logged, more])
+        for word in (self.KEY, self.KEY[:5], self.KEY[-5:], "Quillon", "Zetterby", "vellichor", "2021"):
+            self.assertNotIn(word, shown)
+
+    def test_no_error_holds_the_key_or_the_question(self: Any) -> None:
+        body = {"error": {"message": self.QUOTES.replace("KEY", self.KEY), "code": "x"}}
+        replies = [*((e["answer"], e["status"]) for e in self.errors().values()), (body, 400), (body, 500)]
+        for answer, status in replies:
+            with self.subTest(answer):
+                failed, _ = self.fails(*[Reply(answer, status)] * 4)
+                self.assert_nothing_shown(failed)
+
+    def test_nothing_an_answer_can_hold_ends_in_any_other_error(self: Any) -> None:
+        wholes = [(200, recording(self.name, name)) for name in ("verdict", "writing", "refusal", "cut-short")]
+        errors = [(e["status"], e["answer"]) for e in self.errors().values() if isinstance(e["answer"], dict)]
+        for status, whole in wholes + errors:
+            self.assert_never_breaks(status, whole)
+
+    def test_a_refusal_is_a_refusal_with_http_200_too(self: Any) -> None:
+        failed, _ = self.fails(Reply(recording(self.name, "refusal")))
+        self.assertIs(failed.fault, ai.Fault.REFUSED)
+
+    def test_an_answer_cut_short_is_never_taken_for_a_whole_one(self: Any) -> None:
+        failed, _ = self.fails(Reply(recording(self.name, "cut-short")))
+        self.assertIs(failed.fault, ai.Fault.CUT_SHORT)
+        self.assertGreater(failed.usage.written, 0)  # it is paid for all the same
+
+    def test_an_answer_that_is_not_json_is_unreadable_and_is_not_quoted(self: Any) -> None:
+        for body in (b"<html>Sign in to the hotel's network</html>", b"", b"[1]", b"null", b'{"output": 3}'):
+            with self.subTest(body):
+                failed, replay = self.fails(Reply(body))
+                self.assertIs(failed.fault, ai.Fault.UNREADABLE)
+                self.assertNotIn("hotel", failed.detail)
+                self.assertEqual(len(replay.asked), 1)  # it may be paid for, so it is not asked again
+
+    def test_nobody_at_its_address_is_out_of_reach_and_tried_once_more(self: Any) -> None:
+        with replaying() as replay, self.assertRaises(ai.Failed) as failed:
+            replay.url = f"http://127.0.0.1:{closed_port()}/v1"
+            self.ask(replay)
+        self.assertIs(failed.exception.fault, ai.Fault.UNREACHED)
+        self.assertEqual(len(replay.waits), 1)
+
+    def test_a_connection_lost_after_sending_is_not_asked_again(self: Any) -> None:
+        for reply in (Reply(lost=True), Reply(recording(self.name, "verdict"), short=20)):
+            with self.subTest(reply):
+                failed, replay = self.fails(reply)
+                self.assertIs(failed.fault, ai.Fault.DROPPED)
+                self.assertEqual(len(replay.asked), 1)
 
 
 def claude_answers(test: unittest.TestCase) -> mock.Mock:

@@ -83,6 +83,17 @@ Obsidian writes your sentence in a form rolecrawl can read. If you edit the note
 
 You can leave it empty. The draft goes on, and the role's Log and "Reasons to want this job" say that the reason was Claude's, not yours. A reason you wrote under "My notes" still counts. Keep "My notes" for instructions, such as a point to make or to leave out.
 
+### A reason that would fit another company
+
+A separate reading of each letter asks whether the reason for applying would still be true of another company. When it would, what happens depends on whose reason it is:
+
+| The role's `motivation` | What happens |
+|---|---|
+| Holds your sentence | The draft passes, as your reason is yours to give. The Log has a note to reread: "the reason for applying is your own, and would fit another company too" |
+| Is empty, or could not be read | The letter is written again, up to twice, and then the draft fails. The same goes for a role with only "My notes", as those may hold no reason |
+
+To make your own reason stronger, add a detail about this company to `motivation`, such as something they make that you use. The facts under Summary may hold one. Then move the card back to To draft, or change the sentence in the letter's HTML and save it. You can also leave the letter as it is.
+
 <a id="drafting"></a>
 
 ## 📝 Drafting

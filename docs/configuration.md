@@ -82,7 +82,7 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 | `elevator_pitch` | empty | Who you are in two or three sentences, as you'd say it to someone you've just met. The deep research writes letter openings in its voice. |
 | `personal_values` | none | What matters to you in work, such as "mentoring" or "open source". The review and the research rate each employer against them (the `values` property), and the research looks for what a company shares with them. |
 | `personal_interests` | none | Interests outside work you'd happily talk about. Used the same way, and only where there's a true connection. |
-| `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the country, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. `./rolecrawl check` warns when a CV leaves it out. Empty leaves it out. |
+| `right_to_work` | empty | Your right to work, as your CV should say it in one line with your contact details, such as "Full right to work in the country, no sponsorship needed". Leave your nationality out. It goes on the CV, not the cover letter. A draft and `./rolecrawl check` warn when a CV has neither [these words nor a term from them](application-rules.md#what-the-checks-test). Empty turns that check off. |
 
 <a id="where-you-live-and-what-youll-take"></a>
 

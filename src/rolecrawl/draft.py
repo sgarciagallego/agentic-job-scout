@@ -124,6 +124,11 @@ LOGGED_FROM = {
 USED = re.compile(r"(?m)^\*\*Used in the letter\b.*:\*\*$")  # any of these, or the one before decision 0039
 # A value kept out of the HTML, such as [password]: one lower-case word in square brackets, filled from secrets_file.
 PLACEHOLDER = re.compile(r"\[([a-z][a-z0-9_]*)\]")
+# A reason that would fit another company, when it is the one you wrote: a note to reread, never a failure
+YOUR_REASON = (
+    "Cover letter: the reason for applying is your own, and would fit another company too. "
+    f"A detail about this company in {names.MOTIVATION.label} would make it stronger"
+)
 NEXT_STEP = f"Edit the HTML and save it to have it checked again, or move the card to {names.TO_DRAFT} for a new draft."
 
 
@@ -483,11 +488,14 @@ def coverage(
     paragraphs: list[str],
     work: Work | None = None,
     gaps: Mapping[str, str] | None = None,
+    yours: str = "",
 ) -> tuple[list[str], list[str]]:
     """What a separate reading finds wrong with the drafts, as failures and warnings. Both empty when it finds nothing.
 
     It asks what the letter leaves unanswered and, given your `work`, what goes against its limits. A want in
     `gaps`, from `lacked`, is a warning when left out: with nothing near it in your evidence, silence is right.
+    So is a reason for applying that would fit another company, when the letter had your motivation (`yours`, from
+    `whose_reason`): a new draft would only be given the same sentence again.
 
     A want the reading leaves out is asked about once more on its own. One still left out
     fails the draft as the check's gap, not the letter's: it starts "Coverage check", so it
@@ -507,9 +515,13 @@ def coverage(
             bad.append(f'Coverage check: the check never said whether it answers something they want most: "{want}"')
         elif answered == "No" and want not in gaps:
             bad.append(f'Cover letter: leaves something they want most unanswered: "{want}"')
-    if found.get("specific") is False:
-        bad.append(f"Cover letter: the reason for applying would fit another company: {found.get('why_generic', '')}")
     fails, warns = beyond_limits(found, paragraphs, work) if work else ([], [])
+    if found.get("specific") is False:
+        if yours == names.MOTIVATION.key:
+            warns.append(YOUR_REASON)
+        else:
+            why = found.get("why_generic", "")
+            bad.append(f"Cover letter: the reason for applying would fit another company: {why}")
     left_out = [
         f"Cover letter: leaves out something they want most that your evidence lacks: {want}{gaps[want]}"
         for want, answered in answers.items()
@@ -841,7 +853,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             + echoes(paragraphs, letter_rules, f"{same}\n{this}")
             + work_left_out(cfg, letter_path)
         )
-        read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index), lacked(files.note_text(application_path)))
+        gaps = lacked(files.note_text(application_path))
+        read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index), gaps, out.yours)
         out.bad, out.warn = out.bad + read[0], out.warn + read[1]
         if not any(b.startswith(("Cover letter", "CV")) for b in content_failures(out.bad)):
             break  # it passed, or only the coverage check or the page count fell short: a new draft would fix nothing

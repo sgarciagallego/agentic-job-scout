@@ -122,7 +122,7 @@ def target_of(output: Path) -> Path:
     try:  # a symbolic link loop (RuntimeError before Python 3.13), ~nobody, a null byte (ValueError)
         path = output.expanduser().resolve()
     except (OSError, RuntimeError, ValueError) as e:
-        raise ExportError(f"{output} could not be written: {e}.") from e
+        raise ExportError(f"{ui.short(output)} could not be written: {e}.") from e
     shown = ui.short(path)
     if output.suffix.lower() != ".csv" or path.suffix.lower() != ".csv":
         raise ExportError(f"{shown} is not a .csv file name. Give a name that ends in .csv, such as {EXAMPLE}.")

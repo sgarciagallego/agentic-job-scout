@@ -36,6 +36,8 @@ from datetime import date
 from pathlib import Path
 from typing import IO, Any
 
+from . import ui
+
 # The files that ship with the code: prompts/, data/, templates/, systemd/, images/ and the settings
 # template and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
 SHIPPED = Path(str(importlib.resources.files(__package__ or "rolecrawl")))
@@ -223,7 +225,7 @@ def load_env(path: Path | None = None) -> list[str]:
     except FileNotFoundError:
         return []
     except (OSError, UnicodeDecodeError):  # the error's own text is left out: it can quote the file's bytes
-        return [f"{path} could not be read as UTF-8 text, so no key or token was taken from it"]
+        return [f"{ui.short(path)} could not be read as UTF-8 text, so no key or token was taken from it"]
     warnings = [shared] if (shared := shared_warning(path)) else []
     found: dict[str, str] = {}
     ignored: list[int] = []
@@ -243,10 +245,10 @@ def load_env(path: Path | None = None) -> list[str]:
     for name, value in found.items():
         os.environ.setdefault(name, value)
     if broken:
-        warnings.append(f"{path}: rolecrawl skipped {numbered(broken)}, {each(broken)} not NAME=value")
+        warnings.append(f"{ui.short(path)}: rolecrawl skipped {numbered(broken)}, {each(broken)} not NAME=value")
     if ignored:
         warnings.append(
-            f"{path}: rolecrawl skipped {numbered(ignored)}, {each(ignored, 'sets')} a name it ignores. "
+            f"{ui.short(path)}: rolecrawl skipped {numbered(ignored)}, {each(ignored, 'sets')} a name it ignores. "
             f"It takes only {', '.join(ENV_NAMES)}"
         )
     return warnings
@@ -286,7 +288,7 @@ def shared_warning(path: Path) -> str | None:
     if not mode & 0o077:
         return None
     _warned_shared.add(path)
-    return f"{path} can be read by other users: run chmod 600 {path}"
+    return f"{ui.short(path)} can be read by other users: run chmod 600 {ui.short(path)}"
 
 
 def write_text(path: Path, text: str, flush: bool = False) -> None:
@@ -476,7 +478,7 @@ def read_note(path: Path) -> str:
     except OSError as e:
         if in_cloud(path):
             raise InCloud(
-                f"{path} is only in the cloud and could not be downloaded. Keep the vault downloaded "
+                f"{ui.short(path)} is only in the cloud and could not be downloaded. Keep the vault downloaded "
                 f"({IN_THE_CLOUD}), then run this again."
             ) from e
         raise
@@ -504,7 +506,7 @@ def too_long(path: Path, move: str = "the vault") -> str | None:
     if not on_windows() or length < MAX_PATH or long_paths():
         return None
     return (
-        f"{path} is {length} characters long, over Windows' limit of {MAX_PATH}. Move {move} to a shorter "
+        f"{ui.short(path)} is {length} characters long, over Windows' limit of {MAX_PATH}. Move {move} to a shorter "
         "path, or turn on long paths: in the Python installer, choose Disable path length limit."
     )
 
@@ -621,9 +623,13 @@ def read_toml(path: Path) -> dict[str, Any]:
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
-        raise SystemExit(f"{path} has a mistake in its TOML: {e}. Check the quotes, commas and brackets there.") from e
+        raise SystemExit(
+            f"{ui.short(path)} has a mistake in its TOML: {e}. Check the quotes, commas and brackets there."
+        ) from e
     except UnicodeDecodeError as e:  # TOML is UTF-8 only; an editor may have saved it in another encoding
-        raise SystemExit(f"{path} is saved in another encoding, and TOML needs UTF-8. Save it again as UTF-8.") from e
+        raise SystemExit(
+            f"{ui.short(path)} is saved in another encoding, and TOML needs UTF-8. Save it again as UTF-8."
+        ) from e
 
 
 def reference(name: str) -> dict[str, Any]:
@@ -643,11 +649,11 @@ def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     text = path.read_text(encoding="utf-8")
     m = FRONT.match(text)
     if not m:
-        raise SystemExit(f"{path} should start with front matter between +++ lines (see docs/customising.md)")
+        raise SystemExit(f"{ui.short(path)} should start with front matter between +++ lines (see docs/customising.md)")
     try:
         meta = tomllib.loads(m.group(1))
     except tomllib.TOMLDecodeError as e:
-        raise SystemExit(f"{path}: the front matter has a mistake in its TOML: {e}") from e
+        raise SystemExit(f"{ui.short(path)}: the front matter has a mistake in its TOML: {e}") from e
     return meta, text[m.end() :].strip() + "\n"
 
 

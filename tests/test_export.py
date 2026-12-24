@@ -356,7 +356,7 @@ class RefusedOrFailed(ExportCase):
         loop = self.out / "loop.csv"
         loop.symlink_to(loop)
         with mock.patch.object(Path, "resolve", side_effect=RuntimeError(f"Symlink loop from {loop!r}")):
-            self.refused(loop, f"{loop} could not be written: Symlink loop from {loop!r}.")
+            self.refused(loop, f"{ui.short(loop)} could not be written: Symlink loop from {loop!r}.")
 
     def test_no_roles_folder_is_refused_naming_the_settings_to_check(self) -> None:
         self.cfg = self.cfg | {"roles_dir": self.root / "nowhere" / "Roles"}

@@ -426,7 +426,7 @@ def property_types(types_file: Path) -> dict[str, Any]:
         types = None
     if not isinstance(types, dict) or not isinstance(types.get("types", {}), dict):
         raise SystemExit(
-            f"{types_file} is damaged, so nothing was written. It holds the type of each property in your vault. "
+            f"{ui.short(types_file)} is damaged, so nothing was written. It holds the type of each property in your vault. "
             "Put back a copy of it, or delete it and set your own types again in Obsidian. Then run this again."
         )
     return types

@@ -667,9 +667,9 @@ On Claude Code, each research call also stops after 50 turns. That is a brake on
 | A first full run: 100 reviews and 10 roles researched | 2 to 9 |
 | One draft, with its research | 0.50 to 2 |
 
-A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `Status.md` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
+For another AI, see [Choosing an AI](choosing-an-ai.md). A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `Status.md` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
 
-With an AI paid by use, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. Three things about money or use stop a run cleanly, instead of failing one advert at a time:
+With an AI paid by use, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. A model that is not in that file is counted at the price of its maker's dearest one. When a call fails and the AI never says what it cost, its question is counted, as the least it can have cost. The log then says that the month's total may be short. Three things about money or use stop a run cleanly, instead of failing one advert at a time:
 
 - The day's count of calls reaches `max_calls_per_day`, whichever AI does the work. Every further call is refused until midnight.
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.

@@ -2206,6 +2206,12 @@ class DailyCallLimit(unittest.TestCase):
             "a module found by its name": "from importlib import import_module\n",
             "the same, without an import": "def ask():\n    __import__('subprocess').run(command)\n",
             "by way of another module": "from . import files\ndef ask():\n    files.subprocess.run(command)\n",
+            "a request sent past the guard": (
+                "from . import ai_http\ndef ask():\n    ai_http.exchange(provider, '/x', None, {}, 1.0)\n"
+            ),
+            "a connection by way of the module that may": (
+                "from . import ai_http\ndef ask():\n    ai_http.http.client.HTTPSConnection('example.com')\n"
+            ),
         }.items():
             with self.subTest(name):
                 self.assertNotEqual(ways_to_an_ai(source, "ai_other.py"), [])
@@ -2237,6 +2243,13 @@ class DailyCallLimit(unittest.TestCase):
             ("llm.py", "an ask handed on from inside the count", counted, counted.replace("ai.ask(", "go(ai.ask, ")),
             ("ai_program.py", "the switch taken away from programs", off, ""),
             ("ai_anthropic.py", "the switch taken away from the API", off, ""),
+            ("ai_http.py", "the switch taken away from services", off, ""),
+            (
+                "ai_http.py",
+                "a request sent by another of its functions",
+                "def bearer(key: str) -> dict[str, str]:\n",
+                "def bearer(key: str) -> dict[str, str]:\n    http.client.HTTPSConnection('example.com')\n",
+            ),
         ):
             source = (files.SHIPPED / module).read_text(encoding="utf-8")
             with self.subTest(name):
@@ -2626,15 +2639,22 @@ AI_ALLOWED = {
     ("run.py", "none_reviewed", "program"),  # names it, to say what to run
     ("ai_program.py", "run", "start"),  # the one place that starts an AI's program, by way of `finished`
     ("ai_program.py", "finished", "start"),
+    ("ai_http.py", "send", "start"),  # the one place that sends a request over a network, and what it does it with
+    ("ai_http.py", "exchange", "start"),
+    ("ai_http.py", "connected", "start"),
+    ("ai_http.py", "connection", "start"),
+    ("ai_responses.py", "ask", "sender"),
     ("ai_claude_code.py", "run", "sender"),  # inside ask, for its one more try
     ("ai_anthropic.py", "ask", "sender"),
     ("ai_anthropic.py", "client_for", "sdk"),  # makes the one client, which only send uses
     ("ai_anthropic.py", "send", "sdk"),  # the one place that sends a request to the API
     ("init.py", "check_ai", "sdk"),  # only checks the package imports
     ("llm.py", "_ask", "ask"),  # asks every question, inside counted_request
+    ("ai_http.py", "hang_up", "start"),  # names the type of a connection, and ends one
+    ("ai_http.py", "keep_alive", "start"),  # names the type, for one that is open
 }
 # Each refuses first of all while calls are switched off. A module that can start or send something has one (a test).
-SENDERS = {"ai_program.py": "run", "ai_anthropic.py": "send"}
+SENDERS = {"ai_program.py": "run", "ai_anthropic.py": "send", "ai_http.py": "send"}
 # What the AI layer may import, so that it can start and send nothing in any other way: a module, or one name in it.
 AI_IMPORTS = {
     *(
@@ -2651,11 +2671,17 @@ AI_IMPORTS = {
         "re",
     ),
     *("shutil", "sys", "tempfile", "time", "typing"),
-    *("ai", "ai_anthropic", "ai_program", "common.NEVER_READ", "common.NEVER_READ_NAMES", "files", "scratch"),
+    *("ai", "ai_anthropic", "ai_http", "ai_program", "files", "scratch"),
+    *("common.NEVER_READ", "common.NEVER_READ_NAMES", "common.never_read"),
 }
 AI_IMPORTS_OF = {  # and these, for the one module that needs it
     "ai.py": {"importlib.import_module"},
     "ai_anthropic.py": {"anthropic"},
+    "ai_http.py": {
+        *("base64", "contextlib.suppress", "datetime", "email.utils", "http.client", "logging", "math", "random"),
+        *("socket", "ssl", "threading"),  # a thread only to end a connection when the time is over
+        *("urllib.parse", "urllib.request", "common.user_agent"),
+    },
     "ai_program.py": {"subprocess"},
 }
 PROGRAMS = "|".join(re.escape(row.program) for row in ai.PROVIDERS.values() if row.program)
@@ -2669,12 +2695,12 @@ REACH = (
     ("sdk", re.compile(r"anthropic\b|ai_anthropic\.client\b")),
 )
 # What starts a program or opens a connection, in the AI layer: any use of subprocess but the names of its results, and
-# what opens one in the modules that can.
+# each step of a request that comes after the guard.
 STARTS = re.compile(
     r"(\w+\.)*subprocess\b(?!\.(CompletedProcess|TimeoutExpired)\b)|__import__\b|"
     r"os\.(system|popen|exec|spawn|posix_spawn|startfile|fork)|"
-    r"(\w+\.)*http\.client\.HTTPS?Connection\b|(\w+\.)*urllib\.request\.(urlopen|build_opener|Request)\b|"
-    r"(\w+\.)*socket\.(socket|create_connection)\b"
+    r"ai_http\.(exchange|connected|connection)\b|(\w+\.)*http\.client\.HTTPS?Connection\b|"
+    r"(\w+\.)*urllib\.request\.(urlopen|build_opener|Request)\b|(\w+\.)*socket\.(socket|create_connection)\b"
 )
 
 

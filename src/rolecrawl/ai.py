@@ -196,6 +196,24 @@ PROVIDERS = {
             models_start=CLAUDE_MODELS,
             web=True,
         ),
+        Provider(
+            name="openai",
+            label="OpenAI",
+            adapter="ai_responses",
+            billed=True,
+            url="https://api.openai.com/v1",
+            keys=("OPENAI_API_KEY",),
+            key_page="https://platform.openai.com/settings/organization/api-keys",
+            money_page="https://platform.openai.com/settings/organization/billing/overview",
+            sign_in="put a key that works in OPENAI_API_KEY where rolecrawl runs. Make one at "
+            "https://platform.openai.com/settings/organization/api-keys",
+            look="Look at your organisation, and at the countries and addresses it may be used from, at "
+            "https://platform.openai.com/settings/organization/general",
+            status_page="https://status.openai.com",
+            pick="gpt-6.2-sol",
+            models_start=("gpt-", "chatgpt-", "o1", "o3", "o4"),
+            web=True,
+        ),
     )
 }
 

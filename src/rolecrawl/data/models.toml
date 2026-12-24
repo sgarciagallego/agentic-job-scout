@@ -51,3 +51,20 @@ web_search = 0.01
 "gpt-4.1-mini" = { input = 0.4, output = 1.6, cache_write = 0.4, cache_read = 0.1 }
 "gpt-4o" = { input = 2.5, output = 10.0, cache_write = 2.5, cache_read = 1.25 }
 "gpt-4o-mini" = { input = 0.15, output = 0.6, cache_write = 0.15, cache_read = 0.075 }
+
+# From https://aistudio.google.com/docs/pricing, read on 24 December 2026: every model it lists there that writes text.
+# The free tier is counted as if you paid. Two prices change soon, and what is here is the later one. The models of
+# Gemini 4 store for free until 12 January 2027. The two Flash models cost half until 31 December 2026.
+# gemini-3.1-pro-preview costs up to twice as much for a request of over 200,000 tokens, which none of these is.
+[prices.gemini]
+"gemini-4-carbon" = { input = 4.0, output = 20.0, cache_write = 5.0, cache_read = 0.2 }
+"gemini-4-neon" = { input = 3.0, output = 15.0, cache_write = 3.75, cache_read = 0.15 }
+"gemini-helium" = { input = 1.5, output = 7.5, cache_write = 1.875, cache_read = 0.075 }
+"gemini-4-hydrogen" = { input = 1.5, output = 7.5, cache_write = 1.875, cache_read = 0.075 }
+"gemini-3.8-flash" = { input = 1.5, output = 7.5, cache_write = 1.5, cache_read = 0.15 }
+"gemini-3.6-flash" = { input = 1.5, output = 7.5, cache_write = 1.5, cache_read = 0.15 }
+"gemini-3.5-flash-lite" = { input = 0.3, output = 2.5, cache_write = 0.3, cache_read = 0.03 }
+"gemini-3.1-pro-preview" = { input = 2.0, output = 12.0, cache_write = 2.0, cache_read = 0.2 }
+"gemini-3.1-flash-lite" = { input = 0.25, output = 1.5, cache_write = 0.25, cache_read = 0.025 }
+"gemini-3-flash-preview" = { input = 0.5, output = 3.0, cache_write = 0.5, cache_read = 0.05 }
+"gemini-2.5-flash-lite" = { input = 0.1, output = 0.4, cache_write = 0.1, cache_read = 0.01 }

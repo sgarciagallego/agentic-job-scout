@@ -1,0 +1,35 @@
+{
+  "from": "The shape is https://aistudio.google.com/api-reference/interactions-api, read on 24 December 2026. The text and the token counts are ours",
+  "answer": {
+    "created": "2026-12-24T12:25:15Z",
+    "id": "v1_ChdPU0F4YWFtNkFwS2kxZThQZ05lbXdROBIX",
+    "model": "gemini-helium",
+    "object": "interaction",
+    "status": "completed",
+    "steps": [
+      {
+        "type": "thought",
+        "signature": "EpoGCpcGAXLI2nx",
+        "summary": []
+      },
+      {
+        "type": "model_output",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"decision\":\"include\",\"reason\":\"Remote in the UK, and Python.\"}"
+          }
+        ]
+      }
+    ],
+    "updated": "2026-12-24T12:25:40Z",
+    "usage": {
+      "total_cached_tokens": 8000,
+      "total_input_tokens": 12000,
+      "total_output_tokens": 60,
+      "total_thought_tokens": 240,
+      "total_tool_use_tokens": 0,
+      "total_tokens": 12300
+    }
+  }
+}

@@ -2644,6 +2644,7 @@ AI_ALLOWED = {
     ("ai_http.py", "connected", "start"),
     ("ai_http.py", "connection", "start"),
     ("ai_responses.py", "ask", "sender"),
+    ("ai_gemini.py", "ask", "sender"),
     ("ai_claude_code.py", "run", "sender"),  # inside ask, for its one more try
     ("ai_anthropic.py", "ask", "sender"),
     ("ai_anthropic.py", "client_for", "sdk"),  # makes the one client, which only send uses

@@ -468,7 +468,7 @@ class GuessedCommand(unittest.TestCase):
                     self.assertIn(f"There's no command {word!r}.", err)
                     for part in parts:
                         self.assertIn(part, err)
-                    self.assertNotIn("commands:", err)
+                    self.assertNotIn("usage:", err)
                     self.assertNotIn("{", err)
 
     def test_every_word_in_the_table_is_tried_here(self) -> None:

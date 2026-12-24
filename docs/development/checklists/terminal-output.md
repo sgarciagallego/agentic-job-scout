@@ -7,8 +7,8 @@ Use this for a new command or option, and for any change to what a command print
 
 ## 🔧 A command
 
-- [ ] **A new command is a `main()` listed in `COMMANDS` in `cli.py`,** and another command is started with `files.command()`, never by path to `./rolecrawl`.
-  Source: project rule, AGENTS.md's Conventions.
+- [ ] **A new command is a `main()` listed in `COMMANDS` in `cli.py`, and in the group of `GROUPS` where someone would look for it.** `--help` shows the groups in that order. Another command is started with `files.command()`, never by path to `./rolecrawl`.
+  Source: project rule, AGENTS.md's Conventions; clig.dev, "Display the most common flags and commands at the start of the help text" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **Its parser comes from `ui.parser()`, with at least one example.** `--help` shows the examples before the options, and links the docs.
   Source: clig.dev, "Lead with examples. Users tend to use examples over other forms of documentation" and "In help text, link to the web version of the documentation" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
 - [ ] **`--help` writes nothing and changes nothing:** the parser is the first thing `main()` runs.

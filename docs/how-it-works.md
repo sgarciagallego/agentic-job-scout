@@ -29,23 +29,25 @@ Pulls every advert from:
 
 - **The company job boards on your list,** over 1,300 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob and Workday. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
 - **The job board of every role in your tracker,** so closed roles can be spotted. Roles with Workable's short link are left out ([Closed roles](#closed-roles)).
-- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [the gate](#2-gate) keeps the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. A run reads the feeds only when six hours have passed since the last run that did, as their terms ask. `./rolecrawl collect` does not read them. So a second run on the same morning leaves them out.
+- **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [your rules](#2-filter) keep the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. A run reads the feeds only when six hours have passed since the last run that did, as their terms ask. `./rolecrawl collect` does not read them. So a second run on the same morning leaves them out.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS (applicant tracking system, the software an employer takes applications with) is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
 
 ### The employer's own advert first
 
-The employer's own careers page holds the original advert, and it is where an application goes in the end. A copy elsewhere can be cut short or out of date. So after the gate, each advert found on a job feed or another job board is checked:
+The employer's own careers page holds the original advert, and it is where an application goes in the end. A copy elsewhere can be cut short or out of date. So each advert that passes your rules and was found on a job feed or another job board is checked:
 
 1. If the job board already links to the employer's ATS, that link is kept. The ATS is told from the address: Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A Teamtailor or Breezy job board on the employer's own domain cannot be told from its address.
 2. Otherwise the company's own job board is looked for, using slugs guessed from its name. The platforms tried are Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob. If the same role is there, the advert switches to the employer's own. An advert from Himalayas keeps its link, because [its terms](https://himalayas.app/api) ask for that link on every application. Its text, pay and place still come from the employer's advert, and `Index` shows that page as "Employer's own page".
 3. A job board where the role was found is added to your `companies.json`, so the company's later roles come direct.
 4. A role with no advert on the employer's own job board keeps the job board's link. Its note says so, and the run note lists it under "Only on job boards". A company with no advert of its own is left for a week before it's looked up again (`direct_misses.json`).
 
-### Coverage: what the pipeline cannot see
+<a id="coverage-what-the-pipeline-cannot-see"></a>
+
+### What the pipeline cannot see
 
 No crawler sees every job, so the run note measures the gap instead of hiding it. The first three are at the end of its **Sources** section, and the last has a section of its own:
 
-- **Coverage share:** of the roles that passed the rules, how many were on an employer's job board the pipeline reads. They were either found there, or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline cannot look.
+- **On the employer's own job board:** of the roles that passed the rules, how many were on an employer's job board the pipeline reads. They were either found there, or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline cannot look.
 - **Only seen on job boards (last 30 days):** each company seen only there, with its latest role and the days it's been seen (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
 - **Platforms the pipeline cannot read yet:** each new company seen only on job boards is checked against Join and Jobvite. Both can be asked whether a company has an account. A platform that keeps coming up is the next reader to write. These checks follow robots.txt, are spaced out and wait out a "too many requests" answer, like every other request ([Data sources and terms](../README.md#data-sources-and-terms)). Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they cannot be detected this way.
 - **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle. One kind is a page that shows its jobs only after a script has run.
@@ -61,8 +63,9 @@ An advert with no title or no link is left out. So is one with a part in a form 
 A company, a title, the pay or the employment is cut at 500 characters, and a place at 5,000. An advert with a cut part is read like any other. One whose link is over 5,000 characters is left out.
 
 <a id="2-gate"></a>
+<a id="2-filter"></a>
 
-## 🚧 2. Gate
+## 🚧 2. Filter
 
 Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the first rule it breaks:
 
@@ -113,7 +116,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - Pay by the day, hour or month counts only from the pay field, and only when a full year of it is under the floor. A full year is 260 days, 2,080 hours or 14 months.
 10. **Off-stack must-haves:** more than `max_off_stack_terms` skills from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
-The rules look for English words, and a few others named above. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. The gate notes any sign that the employer hires elsewhere, and hands that doubt to the review. Such a sign is a location rolecrawl does not know, or one abroad when only the advert's text names your country. The office address the job board gives is another. If you live outside the US, a US pension in the benefits is one more. So are US working hours, if you live outside North America.
+The rules look for English words, and a few others named above. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. Any sign that the employer hires elsewhere is noted, and that doubt goes to the review. Such a sign is a location rolecrawl does not know, or one abroad when only the advert's text names your country. The office address the job board gives is another. If you live outside the US, a US pension in the benefits is one more. So are US working hours, if you live outside North America.
 
 It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every other drop is recorded in `<date>_discards.jsonl`, in your cache folder. The record has the first rule the advert breaks, with the setting behind it and what matched. The run note's "Check the rules" reads the roles it lists again, and names every rule each one breaks. So you see everything to change at once. It only counts the roles that are also closed to people where you live, as no change would let them through. When two adverts from one employer have the same title and both pass, one goes on. It is the first whose place raises no doubt. The other is recorded as **listed twice**. An advert that a rule drops never stands in for another. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
@@ -167,7 +170,7 @@ The review prompt tells Claude the same: a Not stated role is still eligible on 
 
 "For that alone" keeps every other rule. A hybrid role still has to fit `office_days_max`. A hybrid or on-site role is still left out when your `work_setup` leaves that kind out.
 
-The employer's own address, and any doubt the gate passed on, are signs and not rules. A company based abroad that says nothing about where it hires is Not stated, never No.
+The employer's own address, and any doubt the rules passed on, are signs and not rules. A company based abroad that says nothing about where it hires is Not stated, never No.
 
 The program turns a No into an exclusion, but never turns an exclusion back. It cannot tell why Claude left a role out: the reason is a sentence, and the role may also fail on skills. So the prompt has to get this right in the answer itself.
 
@@ -225,13 +228,14 @@ A figure in the text counts only when words beside it say it is pay, such as "sa
 
 Other currencies are converted to yours at rough built-in rates. A plain "$" is US dollars, unless the pay field also names another dollar, such as CAD.
 
-When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. "Before you apply" says which, and asks you to check. The amount stays in Details. The gate reads it the same way.
+When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. "Before you apply" says which, and asks you to check. The amount stays in Details. The rules read it the same way.
 
 The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under Details. The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures. With no figure for a year, it shows the advert's own words.
 
 <a id="5-publish"></a>
+<a id="5-add"></a>
 
-## 📰 5. Publish
+## 📰 5. Add
 
 Each new eligible role at or above `tracker_min_fit` is researched first. The research looks for where the employer hires, on its own careers page and on the same role elsewhere. That is often where "US only" is written. A role it finds closed to your country is left out, and listed in the run note with the finding.
 
@@ -260,7 +264,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
    - One link can hold several adverts, as a careers page does. So when you pasted text, it is compared with the `Ad` note of the role that has your link. When the words differ, rolecrawl says so and adds nothing. It cannot tell whether yours is another advert, or the same one with other words round it. For another advert, give its own link.
 3. **Your rules,** without dropping anything. Every rule it breaks is kept for the note, and calibration counts the first. When a job is listed once for each place, each entry is judged alone, as in a run. The role breaks a rule only when every entry does. The reason then comes from the first entry whose place passes, or from the first of all when none does. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, as it reads the text.
 4. **Claude's review, the pay and light research,** as for any role. The pay is looked for even when a run would leave the role out. The company's other adverts help only when rolecrawl read its whole job board in step 1. If the research fails, or Claude goes out of reach during it, the role is added without it.
-5. **Publish.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
+5. **Its notes.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
 
 On the board, a card you add does the same ([From the board](#from-the-board)).
 
@@ -469,7 +473,7 @@ It polls rather than listening for file events. With a few dozen small notes tha
 
 Obsidian does its half without help: it ["automatically refreshes your vault to keep up with any external changes"](https://obsidian.md/help/data-storage). So a card the watcher moves changes column in front of you.
 
-Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things. The gate treats them as known, so a role you passed on stays off the board when its advert is edited. And the calibration report counts them.
+Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things. A run treats them as known, so a role you passed on stays off the board when its advert is edited. And the calibration report counts them.
 
 On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)).
 
@@ -610,7 +614,7 @@ Notes are written with LF line endings on every system, Windows included. Obsidi
 
 ## 💰 Spend
 
-On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter, a CV and a coverage reading each count one. A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
+On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
 A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
 

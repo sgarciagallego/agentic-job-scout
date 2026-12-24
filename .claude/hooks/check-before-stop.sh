@@ -8,7 +8,7 @@
 # it can never loop.
 
 set -u
-# Started by the pipeline itself (llm.py sets this on every claude -p): never run the checks there.
+# Started by the pipeline itself (ai_program.py sets this on every claude -p): never run the checks there.
 # The checks run the tests, and a test that reached Claude would start more runs, each firing this
 # hook again. stop_hook_active below only stops one session looping on itself, not that.
 [ -n "${ROLECRAWL_HEADLESS:-}" ] && exit 0

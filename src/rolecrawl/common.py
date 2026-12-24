@@ -237,7 +237,7 @@ def is_web(url: str) -> bool:
     return url.lower().startswith(("https://", "http://"))
 
 
-# Sites whose terms ban automated collection, never read by rolecrawl and blocked from Claude's research (llm.BLOCKED).
+# Sites whose terms ban automated collection, never read by rolecrawl and blocked from the AI's research (ai_*.py).
 # A project rule, not a preference, so it lives here: a user's copy of data/hosts.toml replaces the shipped one whole,
 # and a copy made to tune pacing would drop it. Each name covers its subdomains too. never_read and Claude Code know a
 # country site by its name (NEVER_READ_NAMES). The API's block list takes no wildcard, so it blocks those named here.

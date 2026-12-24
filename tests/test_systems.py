@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, llm, notify, render, schedule, settings, systems, ui, watch
+from rolecrawl import ai, ai_program, files, notify, render, schedule, settings, systems, ui, watch
 
 from .support import CFG, TEST_CONFIG, FakeClock, SystemTools, on_system, scheduling_on, section
 
@@ -411,13 +411,13 @@ def claude_code(platform: str) -> str:
     with tempfile.TemporaryDirectory() as nvm:
         Path(nvm, "versions", "node", "v22.1.0", "bin").mkdir(parents=True)
         with mock.patch.object(sys, "platform", platform), mock.patch.dict(os.environ, {"NVM_DIR": nvm}):
-            from_nvm = bool(llm.node_dirs())
+            from_nvm = bool(ai_program.node_dirs())
             npm = {"claude.cmd": str(Path(nvm, "claude.cmd"))}
-            with mock.patch("rolecrawl.llm.shutil.which", side_effect=lambda name, **_: npm.get(name)):
+            with mock.patch("rolecrawl.files.shutil.which", side_effect=lambda name, **_: npm.get(name)):
                 try:
-                    llm.claude_program()
+                    ai_program.find(ai.PROVIDERS["claude-code"])
                     refused = False
-                except llm.SignInError as stop:  # elsewhere nothing is found: a claude.cmd is no program there
+                except ai.Failed as stop:  # elsewhere nothing is found: a claude.cmd is no program there
                     refused = "claude.cmd" in str(stop)
     return {
         (True, False): "On `PATH`, and in the newest Node that nvm installed",

@@ -7,6 +7,7 @@ and set expect_gate ("pass" or "drop") and expect_review ("include", "exclude" o
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import errno
 import hashlib
@@ -156,6 +157,32 @@ def listing(**overrides: object) -> dict[str, Any]:
         "text": "We use React and TypeScript. Fully remote within the UK.",
     }
     return base | overrides
+
+
+def without_package(name: str) -> str:
+    """A dotted name as the scans write it, with rolecrawl's own modules by their name alone: "ai.ask"."""
+    return name.lstrip(".").removeprefix("rolecrawl.")
+
+
+def imported(tree: ast.AST) -> dict[str, str]:
+    """What each name that a module imports stands for, as `without_package` writes it.
+
+    `from .ai import ask as go` gives {"go": "ai.ask"}, and `import subprocess as sp` gives {"sp": "subprocess"}.
+    """
+    found = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:  # without "as", `import a.b` gives the name a
+                found[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom):
+            found |= {a.asname or a.name: without_package(f"{node.module or ''}.{a.name}") for a in node.names}
+    return found
+
+
+def origin(node: ast.AST, names: Mapping[str, str]) -> str:
+    """The dotted name that a name or an attribute stands for, given what the module imports."""
+    first, dot, rest = ast.unparse(node).partition(".")
+    return without_package(names.get(first, first) + dot + rest)
 
 
 def index_note(**props: str) -> str:
@@ -441,7 +468,7 @@ def nothing_slow_under_the_lock() -> Iterator[list[str]]:
             (subprocess, "Popen"),
         ):
             stack.enter_context(mock.patch.object(target, name, side_effect=refuse(f"{target.__name__}.{name}")))
-        stack.enter_context(mock.patch("rolecrawl.llm.client", side_effect=refuse("llm.client")))
+        stack.enter_context(mock.patch("rolecrawl.ai_anthropic.client", side_effect=refuse("ai_anthropic.client")))
         stack.enter_context(mock.patch.object(time, "sleep", side_effect=sleep))
         yield tried
 

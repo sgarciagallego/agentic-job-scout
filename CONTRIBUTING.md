@@ -171,7 +171,7 @@ Write them as [Conventional Commits](https://www.conventionalcommits.org/), such
 ### Pull requests
 
 1. **Check it:** `pre-commit run --all-files` must pass.
-2. **After changing the review prompt, `review.py`, `llm.py` or a model,** push, then run the golden review cases on that commit. Paste the result in the pull request. The maintainer also runs them on `main` in each quarterly review. They run again when the weekly dependencies audit reports that the review's alias moved.
+2. **After changing the review prompt, `review.py`, `llm.py`, an `ai*.py` module or a model,** push, then run the golden review cases on that commit. Paste the result in the pull request. The maintainer also runs them on `main` in each quarterly review. They run again when the weekly dependencies audit reports that the review's alias moved.
 3. **Open the pull request against `main`** from the template. Name the tier, the issue, the design note for Ask and the pages you changed. Tick each checklist the change owes, or say after its name why it does not apply. CI names the ones it needs ([how](docs/development/workflow.md#which-checklists-a-pull-request-owes)).
 
 GitHub Actions runs the same checks on every pull request, on Python 3.12 to 3.15. It also installs the wheel to check it works outside a clone, and checks every commit message. All of these must pass before a merge, but for [the tests on macOS](docs/development/releases-and-ci.md#when-the-tests-fail-on-macos). Show and Ask changes also get an independent review against their acceptance criteria, and the maintainer reads every Ask change. Replies can take a few days.

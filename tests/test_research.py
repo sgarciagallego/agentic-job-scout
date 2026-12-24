@@ -16,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import cards, collect, common, draft, files, llm, research, roles
 
-from .support import CFG, one_day, own_state_folder
+from .support import CFG, imported, one_day, origin, own_state_folder
 
 
 def answer(headings: tuple[str, ...] | list[str], text: str = "Something about it.") -> str:
@@ -260,10 +260,56 @@ class CallsWithWebTools(unittest.TestCase):
                 }
         return found
 
+    def searching(self, source: str) -> set[str]:
+        """Each top-level statement in `source` that can give a question searches, by its name.
+
+        That is any `searches=` given to any function, any "searches" in a string, and a `**` where a question is made
+        or copied, whatever those functions are imported as. Only counting the searches that were used is no such thing.
+        """
+        tree = ast.parse(source)
+        names = imported(tree)
+
+        def gives(n: ast.AST) -> bool:
+            if isinstance(n, ast.Constant):
+                return n.value == "searches"
+            if not isinstance(n, ast.Call) or origin(n.func, names) in ("ai.Usage", "Usage"):
+                return False
+            makes = origin(n.func, names).rpartition(".")[2] in ("Ask", "replace", "__replace__", "partial")
+            return any(k.arg == "searches" or (k.arg is None and makes) for k in n.keywords)
+
+        return {getattr(part, "name", "<module>") for part in tree.body if any(gives(n) for n in ast.walk(part))}
+
+    def test_each_way_to_give_a_question_searches_is_found(self) -> None:
+        for source in (
+            "ai.Ask(rules='r', prompt='p', model='m', searches=5)",
+            "from .ai import Ask as Q\nQ(searches=5)",
+            "from .ai import Ask as Q\nQ(**parts)",
+            "dataclasses.replace(question, searches=5)",
+            "import dataclasses as d\nd.replace(question, searches=5)",
+            "from dataclasses import replace as but\nbut(question, **more)",
+            "copy.replace(question, searches=5)",
+            "question.__replace__(searches=5)",
+            "functools.partial(ai.Ask, searches=5)()",
+            "object.__setattr__(question, 'searches', 5)",
+            "ai.Ask(**{'searches': 5})",
+        ):
+            with self.subTest(source):
+                self.assertEqual(self.searching(source), {"<module>"})
+        for source in ("ai.Usage(model='m', searches=5)", "replace(question, prompt='p')", "ai.Ask(rules='r')"):
+            with self.subTest(source):
+                self.assertEqual(self.searching(source), set())
+
     def test_every_such_call_is_one_these_tests_check(self) -> None:
         """A new one fails here until it goes through ask() and has a test of what it sends."""
-        web = self.users("CC_WEB", "llm.CC_WEB", "'WebSearch", "'WebFetch", "'web_search_2", "'web_fetch_2")
-        self.assertEqual(web, {"llm.CC_BLOCKED", "llm.CC_WEB", "llm.research"})  # two lists of options, and the call
+        web = self.users("CC_WEB", "ai_claude_code.CC_WEB", "'WebSearch", "'WebFetch", "'web_search_2", "'web_fetch_2")
+        options = {"ai_claude_code.CC_BLOCKED", "ai_claude_code.CC_WEB", "ai_anthropic.web_tools"}
+        self.assertEqual(web, options | {"ai_claude_code.ask"})
+        searching = {
+            f"{path.stem}.{name}"
+            for path in sorted(files.SHIPPED.rglob("*.py"))
+            for name in self.searching(path.read_text(encoding="utf-8"))
+        }
+        self.assertEqual(searching, {"llm.research"})  # the only question any AI may search for
         self.assertEqual(self.users("llm.research"), {"research.ask"})
         self.assertEqual(self.users("llm as", "research as"), set())  # another name would hide a call from this test
         asks = {f for f in self.users("ask") if f.startswith("research.")} | self.users("research.ask")

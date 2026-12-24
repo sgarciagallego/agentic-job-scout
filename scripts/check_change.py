@@ -63,6 +63,7 @@ SRC = "src/rolecrawl/"
 ASK_PATHS = (
     "src/rolecrawl/prompts/*",
     "src/rolecrawl/llm.py",
+    "src/rolecrawl/ai*.py",
     "src/rolecrawl/data/hosts.toml",
     ".github/**",
     ".pre-commit-config.yaml",
@@ -103,6 +104,7 @@ GOLDEN_PATHS = (
     "src/rolecrawl/prompts/review.md",
     "src/rolecrawl/review.py",
     "src/rolecrawl/llm.py",
+    "src/rolecrawl/ai*.py",
     "tests/evidence.md",
     "tests/golden.json",
 )
@@ -638,15 +640,15 @@ def golden_problems(change: Change) -> list[str]:
         for k in after
         if k.endswith("_model") and before.get(k) != after[k]
     ]
-    if not (any(p in GOLDEN_PATHS for p in change.paths) or models):
+    if not (any(matches(p, GOLDEN_PATHS) for p in change.paths) or models):
         return []
     ran = GOLDEN_LINE.findall(change.body)
     if any(c.startswith(sha) for sha in ran for c in change.golden_commits):
         return []
     return [
         (
-            "A change to the review prompt, review.py, llm.py, a model or the golden cases' evidence or adverts "
-            "needs a golden run on its pushed branch: "
+            "A change to the review prompt, review.py, llm.py, an ai*.py module, a model or the golden cases' "
+            "evidence or adverts needs a golden run on its pushed branch: "
             "run ROLECRAWL_REVIEW=1 python3 -m unittest on the pull request's last commit, or one that comes "
             "after its last change to those, and paste the result under 'Golden run on <commit>:' in the body."
         )

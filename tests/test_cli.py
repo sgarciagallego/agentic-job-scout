@@ -26,7 +26,7 @@ FAKE_SIGN_IN = "fake-oauth-0000-never-shown"
 SRC = Path(__file__).resolve().parent.parent / "src"
 
 
-# Where a gateway the machine's environment names would send Claude Code: llm.GATEWAY, written out so this
+# Where a gateway the machine's environment names would send Claude Code: ai_claude_code.GATEWAY, written out so this
 # module never imports llm, whose import the tests here time.
 GATEWAY = ("ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS")
 
@@ -181,22 +181,23 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
         self.assertIn("skipped line 1", err.getvalue())
         self.assertNotIn("\x1b", err.getvalue())
 
-    # Run in a child process, as a real command is: llm.ENV and llm.CC_ENV are built when llm is first imported.
+    # Run in a child process, as a real command is: ai_program.ENV and ai_claude_code.CC_ENV are built on import.
     # It prints only whether each name is there, never a value, so a failure shows no key.
     REPORT = (
         "import json, sys\n"
         "from rolecrawl import cli\n"
-        "assert 'rolecrawl.llm' not in sys.modules, 'cli loads llm before the key file is read'\n"
+        "early = [m for m in sys.modules if m.startswith(('rolecrawl.llm', 'rolecrawl.ai_'))]\n"
+        "assert not early, f'cli loads {early} before the key file is read'\n"
         "cli.load_env()\n"
-        "from rolecrawl import llm\n"
+        "from rolecrawl import ai_claude_code, ai_program\n"
         "names = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN')\n"
-        "gone = names + (llm.GATEWAY if any(llm.ENV.get(n) for n in names[:2]) else ())\n"
-        "rest = llm.claude_env({k: v for k, v in llm.ENV.items() if k not in gone})\n"
+        "gone = names + (ai_claude_code.GATEWAY if any(ai_program.ENV.get(n) for n in names[:2]) else ())\n"
+        "rest = ai_claude_code.claude_env({k: v for k, v in ai_program.ENV.items() if k not in gone})\n"
         "print(json.dumps({\n"
-        "    'pipeline': [n for n in names if n in llm.ENV],\n"
-        "    'claude_code': [n for n in names if n in llm.CC_ENV],\n"
-        "    'oauth_intact': llm.CC_ENV.get('CLAUDE_CODE_OAUTH_TOKEN') == llm.ENV.get('CLAUDE_CODE_OAUTH_TOKEN'),\n"
-        "    'rest_unchanged': {k: v for k, v in llm.CC_ENV.items() if k not in gone} == rest,\n"
+        "    'pipeline': [n for n in names if n in ai_program.ENV],\n"
+        "    'claude_code': [n for n in names if n in ai_claude_code.CC_ENV],\n"
+        "    'oauth_intact': ai_claude_code.CC_ENV.get('CLAUDE_CODE_OAUTH_TOKEN') == ai_program.ENV.get('CLAUDE_CODE_OAUTH_TOKEN'),\n"
+        "    'rest_unchanged': {k: v for k, v in ai_claude_code.CC_ENV.items() if k not in gone} == rest,\n"
         "}))\n"
     )
 

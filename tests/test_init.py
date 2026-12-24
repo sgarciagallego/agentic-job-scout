@@ -17,7 +17,23 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import answers, binned, cards, changes, common, draft, files, gate, init, migrate, roles, settings, ui
+from rolecrawl import (
+    ai_claude_code,
+    ai_program,
+    answers,
+    binned,
+    cards,
+    changes,
+    common,
+    draft,
+    files,
+    gate,
+    init,
+    migrate,
+    roles,
+    settings,
+    ui,
+)
 
 from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, held_files, index_note, listing, own_state_folder, posix_only
 
@@ -2711,7 +2727,7 @@ class InstallHints(unittest.TestCase):
         self.assertIn("which is not a file: point it at the browser, or unset it", out.getvalue())
 
     def test_setup_finds_claude_code_as_a_call_to_claude_would_and_names_what_stops_one(self) -> None:
-        from rolecrawl import init, llm, render
+        from rolecrawl import init, render
 
         def setup(platform: str, found: str | None) -> tuple[str, list[str]]:
             def which(name: str, **_: object) -> str | None:  # only the file there, by its own name
@@ -2734,7 +2750,10 @@ class InstallHints(unittest.TestCase):
         self.assertIn("irm https://claude.ai/install.ps1 | iex", out)
         out, problems = setup("linux", None)
         self.assertIn("Claude Code", problems)
-        self.assertIn(llm.MISSING, out)
+        self.assertIn(
+            'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".',
+            out,
+        )
         for platform, found in (("win32", "claude.exe"), ("linux", "claude")):
             with self.subTest(platform):
                 out, problems = setup(platform, found)
@@ -2748,7 +2767,7 @@ class SavedKeyOnClaudeCode(unittest.TestCase):
     FAKE_KEY = "fake-key-0000-never-shown"
 
     def setup(self, backend: str, saved: str = "", exported: dict[str, str] | None = None) -> str:
-        from rolecrawl import init, llm, render
+        from rolecrawl import init, render
 
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp:
@@ -2759,7 +2778,7 @@ class SavedKeyOnClaudeCode(unittest.TestCase):
                 mock.patch.dict(os.environ, clean | {"ROLECRAWL_HOME": tmp} | (exported or {}), clear=True),
                 mock.patch("shutil.which", return_value="/usr/bin/claude"),
                 mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
-                mock.patch.object(llm, "claude_program", return_value="/usr/bin/claude"),
+                mock.patch.object(ai_program, "find", return_value="/usr/bin/claude"),
                 contextlib.redirect_stderr(out),
                 contextlib.redirect_stdout(out),
             ):
@@ -2768,19 +2787,17 @@ class SavedKeyOnClaudeCode(unittest.TestCase):
         return out.getvalue()
 
     def test_a_key_saved_on_claude_code_is_named_once_with_how_to_use_it_and_no_value(self) -> None:
-        from rolecrawl import llm
 
         for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
             with self.subTest(name):
                 out = self.setup("claude-code", f"{name}={self.FAKE_KEY}\n")
-                self.assertEqual(out.count(llm.KEY_UNUSED), 1)
+                self.assertEqual(out.count(ai_claude_code.KEY_UNUSED), 1)
                 self.assertNotIn(self.FAKE_KEY, out)
 
     def test_a_key_exported_on_claude_code_is_named_once_too(self) -> None:
-        from rolecrawl import llm
 
         out = self.setup("claude-code", exported={"ANTHROPIC_API_KEY": self.FAKE_KEY})
-        self.assertEqual(out.count(llm.KEY_UNUSED), 1)
+        self.assertEqual(out.count(ai_claude_code.KEY_UNUSED), 1)
         self.assertNotIn(self.FAKE_KEY, out)
 
     def test_on_the_api_a_bearer_token_alone_passes_the_check_as_the_client_takes_it(self) -> None:
@@ -2791,10 +2808,9 @@ class SavedKeyOnClaudeCode(unittest.TestCase):
         self.assertIn("put ANTHROPIC_API_KEY", self.setup("api"))
 
     def test_nothing_is_said_on_the_api_or_with_no_key_set(self) -> None:
-        from rolecrawl import llm
 
         for backend, saved in (("api", f"ANTHROPIC_API_KEY={self.FAKE_KEY}\n"), ("claude-code", "")):
             with self.subTest(backend):
                 out = self.setup(backend, saved)
-                self.assertNotIn(llm.KEY_UNUSED, out)
+                self.assertNotIn(ai_claude_code.KEY_UNUSED, out)
                 self.assertNotIn(self.FAKE_KEY, out)

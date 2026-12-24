@@ -33,6 +33,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 from . import (
+    ai,
+    ai_claude_code,
+    ai_program,
     answers,
     binned,
     calibrate,
@@ -40,7 +43,6 @@ from . import (
     draft,
     files,
     headings,
-    llm,
     names,
     places,
     properties,
@@ -210,13 +212,13 @@ def check_tools(backend: str) -> list[str]:
     if backend == "claude-code":
         # Found as each call to Claude finds it, so setup never passes a claude.cmd that a call would refuse.
         try:
-            llm.claude_program()
+            ai_program.find(ai.PROVIDERS["claude-code"])
             line(True, "Claude Code (claude)")
-        except llm.SignInError as e:
-            line(False, "Claude Code (claude)", str(e))
+        except ai.Failed as e:
+            line(False, "Claude Code (claude)", e.detail)
             problems.append("Claude Code")
-        if llm.key_unused():  # Claude Code is never given it, so say how it would be used
-            ui.warn(llm.KEY_UNUSED)
+        if ai_claude_code.key_unused():  # Claude Code is never given it, so say how it would be used
+            ui.warn(ai_claude_code.KEY_UNUSED)
     else:
         try:
             import anthropic  # noqa: F401
@@ -229,7 +231,7 @@ def check_tools(backend: str) -> list[str]:
             "anthropic SDK",
             "python3 -m venv .venv && .venv/bin/pip install -e '.[api]', then run .venv/bin/python rolecrawl init",
         )
-        key = any(os.environ.get(name) for name in llm.API_CREDENTIALS)  # either is what llm.client takes
+        key = any(os.environ.get(name) for name in ai_claude_code.API_CREDENTIALS)  # either will do
         line(
             key,
             "ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN",

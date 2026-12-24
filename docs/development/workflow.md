@@ -19,7 +19,7 @@ A change is Ask tier when:
 
 - its title has `!`, or its body a `BREAKING CHANGE:` footer
 - it touches a path in `ASK_PATHS` in `scripts/check_change.py`:
-  - Claude and fetching: `src/rolecrawl/prompts/*`, `src/rolecrawl/llm.py`, `src/rolecrawl/data/hosts.toml`
+  - The AIs and fetching: `src/rolecrawl/prompts/*`, `src/rolecrawl/llm.py`, `src/rolecrawl/ai*.py`, `src/rolecrawl/data/hosts.toml`
   - GitHub and the hooks: `.github/**`, `.pre-commit-config.yaml`
   - the agents' setup: `.claude/settings.json`, `.claude/hooks/*`, `.claude/agents/*`, `.claude/skills/*`, `.agents/skills/*/*`
   - releases and the image: `release-please-config.json`, `Dockerfile`, `requirements/*`
@@ -75,7 +75,7 @@ Everything in Ship, and:
 Everything in Show, and:
 
 - [ ] A design note in `docs/development/decisions/`, written from the [template](decisions/template.md), was accepted by the maintainer **before any code was written**. The pull request links it. CI checks it says Accepted. It also checks the note is either added in this pull request or already accepted on the base branch. So a pull request cannot accept an earlier note for itself. CI cannot tell whether an earlier pull request already used the note: one decision may take several pull requests.
-- [ ] A change to the review prompt, `review.py`, `llm.py`, a `*_model` setting, `tests/evidence.md` or `tests/golden.json` has a golden run on its pushed branch. It's pasted in the body under `Golden run on <commit>:`. CI checks the commit is the pull request's last, or comes after its last change to those files ([prompts checklist](checklists/prompts.md#testing-it)).
+- [ ] A change to the review prompt, `review.py`, `llm.py`, an `ai*.py` module, a `*_model` setting, `tests/evidence.md` or `tests/golden.json` has a golden run on its pushed branch. It's pasted in the body under `Golden run on <commit>:`. CI checks the commit is the pull request's last, or comes after its last change to those files ([prompts checklist](checklists/prompts.md#testing-it)).
 - [ ] A new check is shown failing on a deliberately bad sample, then passing.
 - [ ] A breaking change has `!` and a `BREAKING CHANGE:` footer saying what the user must run. It also has a step in `./rolecrawl init` that moves their settings and data ([settings checklist](checklists/settings.md#a-breaking-change)).
 
@@ -102,7 +102,7 @@ Every file in the repository belongs to one area or more. Each area follows a re
 | The change touches | Checklist | Standards |
 |---|---|---|
 | Any Python or shell code, and its tests | [Code and tests](checklists/code.md) | [PEP 8](https://peps.python.org/pep-0008/), [PEP 20](https://peps.python.org/pep-0020/), [PEP 257](https://peps.python.org/pep-0257/), Google's [Python](https://google.github.io/styleguide/pyguide.html) and [shell](https://google.github.io/styleguide/shellguide.html) guides |
-| A prompt, a schema Claude answers in, `llm.py`, a model, the golden cases | [Prompts and golden cases](checklists/prompts.md) | [OWASP Top 10 for LLM applications](https://genai.owasp.org/llm-top-10/) |
+| A prompt, a schema the AI answers in, `llm.py`, an `ai*.py` module, a model, the golden cases | [Prompts and golden cases](checklists/prompts.md) | [OWASP Top 10 for LLM applications](https://genai.owasp.org/llm-top-10/) |
 | A setting, a shipped list, what `./rolecrawl init` asks, a saved file's layout, a breaking change | [Settings and migration](checklists/settings.md) | [TOML](https://toml.io/en/v1.0.0), [XDG folders](https://specifications.freedesktop.org/basedir/latest/), [Semantic Versioning](https://semver.org/), [Nielsen's heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) for setup |
 | A job source, any outbound request | [Fetching and site terms](checklists/fetching.md) | [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html) for robots.txt, [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html), OWASP on [server-side request forgery](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html) |
 | Anything about the user, or people named in an advert | [Personal data](checklists/personal-data.md) | [OpenSSF's guide for AI code assistants](https://best.openssf.org/Security-Focused-Guide-for-AI-Code-Assistant-Instructions) |

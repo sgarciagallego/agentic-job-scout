@@ -31,7 +31,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from . import binned, check_look, files, llm, names, render, roles, scratch, ui
+from . import ai_program, binned, check_look, files, names, render, roles, scratch, ui
 from .common import Config, config, plain
 from .liveness import frontmatter
 from .settings import rule_regex
@@ -371,11 +371,11 @@ def prose_check(paras: list[str]) -> str:
 
     missing = (
         "The cover letter's prose check needs Node.js, which is missing or cannot start where rolecrawl runs. "
-        f"{files.cmd_only('node', llm.ENV['PATH'])}"
+        f"{files.cmd_only('node', ai_program.ENV['PATH'])}"
         f"Install it ({hint('node')}) and check again."
     )
-    # On the PATH the check runs with: a scheduled run's own is bare, and llm.ENV adds the Node that nvm installed.
-    node = files.program_path("node", llm.ENV["PATH"])
+    # On the PATH the check runs with: a scheduled run's own is bare, and ai_program.ENV adds the Node that nvm installed.
+    node = files.program_path("node", ai_program.ENV["PATH"])
     if not node:
         sys.exit(missing)
     # A folder, not a file, so the letter's text is deleted however the check ends.
@@ -394,7 +394,7 @@ def prose_check(paras: list[str]) -> str:
                 ],
                 capture_output=True,
                 text=True,
-                env=llm.ENV,  # a scheduled run's or the watcher's bare PATH, plus the Node that nvm installed
+                env=ai_program.ENV,  # a scheduled run's or the watcher's bare PATH, plus the Node that nvm installed
                 check=False,  # the prose check's findings are read from its output, whatever its exit code
                 encoding="utf-8",
                 errors="replace",

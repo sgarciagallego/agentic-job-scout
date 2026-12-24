@@ -698,7 +698,9 @@ rolecrawl/                 a clone of the repository
     read_back.py      whether a program could read a printed page back
     notify.py         failure alerts
     migrate.py        one-file role notes into folders
-    llm.py            Claude, through Claude Code or the API, and what the API calls cost
+    llm.py            each call to the AI: the day's count, the budget, what it cost and what an error says
+    ai.py             the table of the AIs; ai_claude_code.py and ai_anthropic.py are the two ways to reach Claude
+    ai_program.py     finds an AI's program and starts it, for each AI reached that way
     ui.py             what the commands print: headings, prompts and colour
     common.py         paths, logging, HTTP, text cleaning and state helpers
   scripts/            developer tooling: the commit-message check, build_reference.py and more

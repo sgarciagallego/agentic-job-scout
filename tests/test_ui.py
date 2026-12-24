@@ -566,11 +566,12 @@ class InOnePiece(unittest.TestCase):
         from rolecrawl import cli, ui
 
         for width in (40, 50, 80, 120):
-            with mock.patch("sys.stderr", self.Tty()), self.at(width):
+            started_as = mock.patch.object(cli, "program", return_value="./rolecrawl")  # a longer one never fits in 40
+            with mock.patch("sys.stderr", self.Tty()), self.at(width), started_as:
                 lines = cli.usage().splitlines()
             with self.subTest(width=width):
                 for line in lines:
-                    whole = re.search(r"https://|--output \S+|usage:|rolecrawl (?:help|--version) ", line)
+                    whole = re.search(r"https://|--output \S+|usage:", line)
                     self.assertTrue(len(line) <= min(width, ui.WIDTH) or whole, line)
                 self.assertTrue(any(line.startswith("             ") for line in lines))
                 self.assertEqual([n for n in cli.COMMANDS if not any(x.startswith(f"  {n} ") for x in lines)], [])

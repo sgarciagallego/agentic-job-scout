@@ -1120,6 +1120,7 @@ def main() -> None:
         raw, existed = settings_file(d)
     cfg = settings.load(raw)
     move_saved_files(d or args.force)
+    anew = stop_for_vault_away(cfg, d or args.force)
     carried_on = carry_on_old_schedule(cfg)  # so the question at the end isn't asked again
     move_flat_notes(cfg, d, args.force)
     convert_role_notes(cfg, d, args.force)
@@ -1128,6 +1129,8 @@ def main() -> None:
     ui.heading("Tools")
     problems = check_tools(cfg["claude_backend"])
     problems += check_own_files()
+    if not anew:
+        stop_for_vault_away(cfg, True)  # again, as you may have taken long to answer
     problems += make_folders(cfg)
     problems += copy_templates(cfg)
     if not existed and not rename.pending_step(cfg):  # the tracker views; on an existing setup, only when you say yes
@@ -1171,6 +1174,32 @@ def options() -> argparse.Namespace:
             f"There's no terminal to answer questions on. Run {files.program()} init --defaults to take every default."
         )
     return args
+
+
+def stop_for_vault_away(cfg: dict[str, Any], d: bool) -> bool:
+    """Stop when the vault rolecrawl used is away, unless you say that the tracker's folders are to be made again.
+
+    Made in the place of a drive that is not there, they would pass for your vault, and the runs would add roles there.
+    So only a person can say it: not --defaults, nor --force, which a script gives after every update. A vault that is
+    new is made without a question. One that is there and cannot be used is only a stop. Returns whether the folders
+    are to be made in a vault that is not there.
+    """
+    try:
+        roles.board_can_be_written(cfg)
+    except roles.VaultAwayError as e:
+        if e.is_new:
+            return True
+        init = f"{files.program()} init"
+        if e.there:
+            sys.exit(e.says("the setup stopped here", f", then run {init} again"))
+        ui.say()
+        ui.warn(f"{e.what}, and rolecrawl has used it before", f"{e.check}, then run {init} again")
+        if not yes("Make the tracker's folders there again, with no roles?", d, default=False):
+            moved = f" {e.moved} in {ui.short(common.config_path())}." if e.moved else ""
+            again = f" If you took them away yourself, say yes in {init} at a terminal." if d else ""
+            sys.exit(f"The tracker's folders were not made again, so the setup stopped here.{moved}{again}")
+        return True
+    return False
 
 
 def carry_on_old_schedule(cfg: dict[str, Any]) -> str | None:

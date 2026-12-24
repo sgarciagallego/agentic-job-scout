@@ -63,7 +63,11 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 7. **Check that it works.** `docker compose ps` says `healthy` once the watcher has looked at the board. Then move one card to To draft in Obsidian, and watch it go through Drafting to Ready to apply.
 
-`docker compose ps` says `unhealthy` when the watcher has not read every card for about five minutes, or could not write that it did. A note that cannot be read and a full disk both do that. The watcher keeps running, and Docker leaves it so, as it [restarts a container that stops](https://docs.docker.com/engine/containers/start-containers-automatically/). Mend the cause, and the container is `healthy` again within a minute or two.
+`docker compose ps` says `unhealthy` when the watcher has not read every card for about five minutes, or could not write that it did. A note that cannot be read and a full disk both do that. So does a vault that is away, or that cannot be read or written to, as no card is acted on then. `docker compose logs` says which.
+
+The watcher keeps running, and Docker leaves it so, as it [restarts a container that stops](https://docs.docker.com/engine/containers/start-containers-automatically/). Mend the cause, and the container is `healthy` again within a minute or two. For a vault that cannot be written to, that is [who owns the folders](#folders), and a restart changes nothing.
+
+One cause does need a restart: a vault on a drive that was connected after the container started. The container still sees the empty folder that was there before, as [a mount made later does not reach it](https://docs.docker.com/engine/storage/bind-mounts/#configure-bind-propagation). Run `docker compose restart rolecrawl` once the drive is there.
 
 To see what the watcher does, run `docker compose logs -f`. It shows everything the container prints, results and messages alike, as `docker logs rolecrawl` does. The same lines are kept in `data/state/rolecrawl/logs/watch.log`, and each run's in `pipeline.log` beside it.
 
@@ -242,7 +246,7 @@ Do these in order, so no advert is reviewed twice and two machines never write t
 2. Follow the [quick start](#quick-start) on the server as far as building the image. Instead of running the setup, copy your `config.toml` to `config/rolecrawl/`. Change the settings listed under [Settings on a server](#settings-on-a-server). Copy your evidence, master CV and fonts to `profile/`.
 3. Copy `~/.local/share/rolecrawl/` to `data/share/rolecrawl/` on the server, and `~/.local/state/rolecrawl/` to `data/state/rolecrawl/`. These hold the job boards your runs found and every advert already seen. On Windows they are elsewhere: see [Where your files live](reference.md#where-your-files-live).
 4. If you kept drafts in `documents_dir`, copy each role's folder to wherever drafts will live on the server ([Documents](#documents)).
-5. Start the container with `docker compose up -d`. After the next time in `run_times`, `Status.md`, beside the tracker, shows that run.
+5. Start the container with `docker compose up -d`. Until your vault has synced to the server, the watcher waits, and `docker compose logs` says so. After the next time in `run_times`, `Status.md`, beside the tracker, shows that run.
 
 Keep the old schedule off. To go back, stop the container before turning it on again.
 
@@ -366,6 +370,12 @@ docker compose run --rm -T rolecrawl init --defaults --force
 ```
 
 Leave out `--force` and `init` takes every default, but never renames or converts your notes. It says "Nothing changed", which is not an error, so it still exits with code 0. After an update to 5.0.0, the watcher then waits and every other command stops, until you run it with `--force`. With `--force` it still backs up your notes first.
+
+`init` exits with code 1 when the vault is not there, cannot be written to, or has lost its roles folder. It makes nothing in its place, so a script that stops at an error leaves the container stopped. Mount the vault, or let it finish syncing, then run the script again. If you took the roles folder away yourself, run `init` once at a terminal and say yes:
+
+```sh
+docker compose run --rm rolecrawl init
+```
 
 ### Go back to an older version
 

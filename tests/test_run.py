@@ -7,10 +7,12 @@ import errno
 import io
 import json
 import os
+import shutil
 import socket
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -76,6 +78,7 @@ class WaitingForTheNetwork(unittest.TestCase):
             mock.patch("sys.stdin", mock.Mock(isatty=lambda: terminal)),  # no terminal: as a timer starts it
             mock.patch("sys.stderr", mock.Mock(isatty=lambda: terminal)),
             mock.patch.object(run, "setup_logging"),  # it would ask the stand-in stderr for its file
+            mock.patch.object(run, "config", return_value=CFG),
             mock.patch.object(run, "unfilled_evidence", return_value=[]),
             mock.patch("rolecrawl.roles.flat_notes", return_value=[]),
             mock.patch("sys.argv", ["rolecrawl run", *options]),
@@ -124,6 +127,7 @@ class Pipeline:
     def __init__(self, tmp: str, **cfg: object) -> None:
         self.trace, self.tmp = Trace(), Path(tmp)
         self.cfg = CFG | {"roles_dir": self.tmp / "Roles", "claude_backend": "api", "tracker_min_fit": "Medium"} | cfg
+        self.cfg["roles_dir"].mkdir()  # as init makes it: without it, a role known to another test is a vault away
         self.listings = [listing(co=co, url=f"https://example.com/{co.lower()}") for co in VERDICTS]
         self.passed = [ranked(co) for co in VERDICTS]
         self.closed: list[dict[str, Any]] = []
@@ -132,12 +136,19 @@ class Pipeline:
         self.due, self.network, self.flat, self.placeholders = False, "", list[Path](), list[str]()
         self.review_error: Exception | None = None
         self.verdicts: dict[str, dict[str, Any]] = dict(VERDICTS)
+        self.while_collecting: Callable[[], object] = lambda: None  # and while they are downloaded
+        self.while_reviewing: Callable[[], object] = lambda: None  # what else happens while the adverts are reviewed
         self.refused: dict[str, OSError] = {}  # by company: what the system says when its note is written
         self.fakes: dict[str, mock.Mock] = {}
+        self.write_run_note: mock.Mock | None = None
         self.reviews: int | None = None  # how many adverts are reviewed before Claude is out of reach
         self.reviews_end: BaseException = llm.LimitError("your plan's usage limit is reached.")
         self.discards = ""
         self.stop: SystemExit | None = None
+
+    def collect(self, *_: Any) -> Any:
+        self.while_collecting()
+        return self.listings, self.health
 
     def run(self, *options: str) -> dict[str, mock.Mock]:
         """Run with `options`; the stand-ins by name, to check what each was given."""
@@ -155,6 +166,7 @@ class Pipeline:
                 raise self.review_error
             for j in batch[: self.reviews]:
                 j["verdict"] = dict(self.verdicts[j["co"]])
+            self.while_reviewing()
             if self.reviews is not None:
                 raise self.reviews_end
 
@@ -176,7 +188,7 @@ class Pipeline:
             "attended": t.fake("attended", False),
             "discovery_due": t.fake("discovery_due", self.due),
             "discover": t.fake("discover"),
-            "collect_listings": t.fake("collect_listings", (self.listings, self.health)),
+            "collect_listings": t.fake("collect_listings", effect=self.collect),
             "load_state": t.fake("load_state", effect=load_state),
             "gate": t.fake("gate", effect=gate),
             "known_roles": t.fake("known_roles", set()),
@@ -188,7 +200,7 @@ class Pipeline:
             "update_state": t.fake("update_state"),
             "source_health": t.fake("source_health", {"boards": 1}),
             "check_live": t.fake("check_live", (1, [])),
-            "write_run_note": t.fake("write_run_note"),
+            "write_run_note": self.write_run_note or t.fake("write_run_note"),
             "prune": t.fake("prune"),
             "notify": t.fake("notify"),
             "write_status": t.fake("write_status"),
@@ -558,6 +570,73 @@ class PipelineSteps(unittest.TestCase):
             self.assertNotIn(again["url"], seen)
         p.fakes["changes.save"].assert_called_once()
 
+    def test_a_vault_that_is_not_there_stops_a_run_before_anything_is_fetched_asked_or_made(self) -> None:
+        for option in ("--no-discover", "--dry-run", "--no-review", "--from=saved.json"):
+            with self.subTest(option), tempfile.TemporaryDirectory() as tmp:
+                away = Path(tmp) / "Notes"
+                own_state_folder(self)
+                common.save_state("seen.json", ["https://example.com/1"])  # a run has been here before
+                p = Pipeline(tmp, vault=str(away), tracker_dir=away)
+                p.cfg["roles_dir"] = away / "Roles"
+                p.run(option)
+                assert p.stop is not None, "the run went on"
+                self.assertIn(f"Your vault is not at {away}, so nothing was done.", str(p.stop.code))
+                self.assertEqual(p.trace.events, ["call setup_logging", "call config"])
+                self.assertFalse(away.exists())
+
+    def test_a_vault_that_goes_while_the_adverts_are_downloaded_costs_no_review(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            own_state_folder(self)
+            common.save_state("seen.json", ["https://example.com/1"])
+            p = Pipeline(tmp, vault=str(Path(tmp) / "Notes"), tracker_dir=Path(tmp) / "Notes")
+            p.cfg["roles_dir"].rmdir()
+            p.cfg["roles_dir"] = Path(tmp) / "Notes" / "Roles"
+            p.cfg["roles_dir"].mkdir(parents=True)
+            p.while_collecting = lambda: shutil.rmtree(p.cfg["vault"])
+            fakes = p.run("--no-discover")
+        assert p.stop is not None, "the run went on"
+        self.assertIn("so no advert was reviewed and no role was added.", str(p.stop.code))
+        for never in ("gate", "review", "publish", "update_state"):
+            fakes[never].assert_not_called()
+
+    def test_a_vault_that_goes_during_a_run_keeps_the_roles_it_found_for_the_next(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            own_state_folder(self)
+            common.save_state("seen.json", ["https://example.com/1"])
+            p = Pipeline(tmp, vault=str(Path(tmp) / "Notes"))
+            p.cfg["roles_dir"].rmdir()
+            p.cfg |= {"roles_dir": Path(tmp) / "Notes" / "Roles", "tracker_dir": Path(tmp) / "Notes"}
+            p.cfg["roles_dir"].mkdir(parents=True)
+            p.while_reviewing = lambda: shutil.rmtree(p.cfg["vault"])
+            fakes = p.run("--no-discover")
+            self.assertFalse(Path(p.cfg["vault"]).exists())
+        assert p.stop is not None, "the run went on"
+        self.assertIn("so 2 roles were not added, and the next run reviews them again.", str(p.stop.code))
+        acme, bolt, core, dyno, echo = p.passed
+        seen = fakes["update_state"].call_args.args[1]([])
+        for kept in (bolt, core):  # left out, so there was no note to write
+            self.assertIn(kept["url"], seen)
+        for again in (acme, dyno, echo):
+            self.assertNotIn(again["url"], seen)
+        for never in ("publish", "write_run_note", "write_status", "alerts.heartbeat"):
+            fakes[never].assert_not_called()
+
+    def test_a_vault_that_goes_after_the_last_role_stops_the_run_and_says_what_it_did(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Pipeline(tmp)
+            away = roles.VaultAwayError("Your vault is not at ~/Notes", "Your vault is not there", "Connect it")
+            p.write_run_note = mock.Mock(side_effect=away)
+            fakes = p.run("--no-discover")
+        assert p.stop is not None, "the run ended as if nothing were wrong"
+        self.assertEqual(
+            p.stop.code,
+            "Your vault is not at ~/Notes, so the note of this run could not be written, after 1 role went on your "
+            "board. Connect it, then run this again.",
+        )
+        fakes["update_state"].assert_called()  # what it reviewed is remembered all the same
+        for never in ("notify", "write_status", "alerts.heartbeat"):
+            fakes[never].assert_not_called()
+
     def test_a_run_whose_every_review_failed_ends_as_a_stop_that_says_so(self) -> None:
         def setup(p: Pipeline) -> None:
             p.passed = [ranked("Dyno", url=f"https://example.com/dyno-{n}") for n in range(3)]
@@ -767,6 +846,27 @@ class OneRunAtATime(unittest.TestCase):
         ):
             run.main()
         return (self.state / "Status.md").read_text(encoding="utf-8")
+
+    def test_a_vault_that_is_away_is_told_by_alert_without_its_path_and_nothing_is_made_in_its_place(self) -> None:
+        away = self.state / "Notes"
+        cfg = CFG | {"vault": str(away), "tracker_dir": away / "Job search", "roles_dir": away / "Job search" / "Roles"}
+        with (
+            mock.patch.object(run, "config", return_value=cfg),
+            mock.patch("sys.argv", ["run"]),
+            mock.patch.object(run, "attended", return_value=False),
+            mock.patch.object(notify, "send") as alert,
+            mock.patch.object(notify, "heartbeat") as beat,
+            self.assertLogs("rolecrawl", "WARNING") as logs,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            run.main()
+        self.assertIn(str(away), str(stop.exception.code))  # your own screen names the folder
+        self.assertEqual(alert.call_args.args[1], "rolecrawl: the run stopped")
+        self.assertIn("Your vault is not where config.toml says, so nothing was done.", alert.call_args.args[2])
+        for told in (alert.call_args.args[2], beat.call_args.kwargs["detail"], *logs.output):
+            self.assertNotIn(str(self.state), told)
+        self.assertEqual(len(logs.output), 1)  # Status.md was left as it was, with no traceback
+        self.assertFalse(away.exists())
 
     def test_an_unattended_run_that_stops_for_another_says_so_without_an_alert(self) -> None:
         work = common.start_work("run")

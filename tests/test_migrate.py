@@ -6,13 +6,14 @@ import contextlib
 import io
 import os
 import shutil
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import changes, files, migrate
-from tests.support import CFG
+from rolecrawl import changes, common, files, migrate
+from tests.support import CFG, own_state_folder
 
 
 class Command(unittest.TestCase):
@@ -65,6 +66,19 @@ class Command(unittest.TestCase):
             migrate.main()
         self.assertEqual(relink.call_args.args[2], {"Acme, Engineer": "Acme, Engineer, Remote"})
         self.assertTrue(relink.call_args.kwargs["apply"])
+
+    def test_a_vault_that_is_away_never_passes_for_one_with_nothing_to_move(self) -> None:
+        own_state_folder(self)
+        common.save_state("seen.json", ["https://example.com/1"])
+        away = Path(self.enterContext(tempfile.TemporaryDirectory())) / "Notes"
+        cfg = CFG | {"vault": str(away), "tracker_dir": away / "Jobs", "roles_dir": away / "Jobs" / "Roles"}
+        for argv in (["migrate"], ["migrate", "--apply"]):
+            with (
+                mock.patch.object(migrate, "config", return_value=cfg),
+                mock.patch("sys.argv", argv),
+                self.assertRaisesRegex(SystemExit, "Your vault is not at .*, so nothing was done"),
+            ):
+                migrate.main()
 
     def test_apply_and_dry_run_together_is_a_usage_mistake(self) -> None:
         for typed in (["--apply", "--dry-run"], ["-a", "-n"], ["-an"], ["-na"]):

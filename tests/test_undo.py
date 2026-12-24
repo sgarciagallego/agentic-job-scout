@@ -198,7 +198,7 @@ class Board(unittest.TestCase):
         if self.cfg["roles_dir"].is_dir() or not cards.any_known():
             self.assertTrue(self.watcher.look())
         else:  # its roles are away, as a disk that is taken out has them
-            self.assertRaises(FileNotFoundError, self.watcher.look)
+            self.assertRaises(roles.VaultAwayError, self.watcher.look)
         self.watcher.add_pool.submit(int).result()  # what a look gave to the pools has ended
         wait(self.watcher.drafting.values())
 

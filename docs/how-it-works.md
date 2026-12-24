@@ -235,7 +235,7 @@ The note stores the range as numbers (`pay_min`, `pay_max`), says where it came 
 
 Each new eligible role at or above `tracker_min_fit` is researched first. The research looks for where the employer hires, on its own careers page and on the same role elsewhere. That is often where "US only" is written. A role it finds closed to your country is left out, and listed in the run note with the finding.
 
-Every other role gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. Then:
+Every other role gets its own folder in `Roles/` (see [Role folders](#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. If the vault has gone since the run began, no folder is made in its place, and the next run reviews those roles again. If it goes after the last role, the run stops without its note. Then:
 
 - Each role's **Application** note is brought up to date with the documents saved for it.
 - The **run note** is written, and a **desktop notification** is sent on Linux and macOS.
@@ -282,7 +282,7 @@ The plus on the To add column makes a card you add: a note in `Roles/`, beside t
 
 Each move is one write, through the same rule as every other status change: only if the card is still where the work expected. So a card you move meanwhile stays where you put it. The reason written into a card is always in fixed words, never words from the advert or from Claude. The body reaches Claude only as advert text, marked as data.
 
-When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. The third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If Claude's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
+When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. So does a card whose vault went away before the role was written, once the vault is back. The third such try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If Claude's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
 
 A card's note may be impossible to write when the work ends, such as on a full disk. The watcher then keeps the result in `watch.json`, in your state folder, and writes it at a later look. If `watch.json` cannot be saved either, the result stays in memory, and each look tries again. So the finished work is not paid for again, but for the cases below.
 
@@ -316,10 +316,10 @@ The watcher can still repeat Claude's work on a card by itself when:
 
 - it stops while Claude is reviewing the card
 - it stops after the review, before `watch.json` could be saved
-- the shared files stay busy, or a check stops the add. Each try can repeat the review and research, up to three tries in a row
+- the shared files stay busy, a check stops the add, or the vault goes away before the role is written. Each try can repeat the review and research, up to three tries in a row
 - the card's entry in `watch.json` is damaged. The entry is dropped, and the card goes back to To add
 - `watch.json` was lost, you deleted the role, and a sync tool then brings its card back to To add
-- it stops during a draft, or `./rolecrawl draft` is killed. The card goes back to To draft once, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
+- it stops during a draft, `./rolecrawl draft` is killed, or the vault goes away before the draft is recorded. The card goes back to To draft once, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
 - Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 
 <a id="role-folders"></a>
@@ -461,7 +461,7 @@ Nine rules keep it safe beside a sync tool and beside you:
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
 - One watcher runs at a time on a computer. A second one stops with a message, so no card is acted on twice.
 - Each card is handled on its own. A role whose `Index` cannot be read or acted on is reported once and skipped. The container's health check fails until it can be. An unreadable card you add, or a note that is only in the cloud, is skipped too, and the watcher still counts as healthy.
-- It keeps running when the disk is full, when the vault cannot be read, and when `config.toml` gets a mistake. It logs each failure once and keeps trying, so work that waited goes on by itself once that is over. [Its heartbeat](reference.md#when-the-heartbeat-is-old) grows old meanwhile, if it cannot be written or the cards cannot be read.
+- It keeps running when the disk is full, when the vault is away, and when `config.toml` gets a mistake. It logs each failure once and keeps trying, so work that waited goes on by itself once that is over. [Its heartbeat](reference.md#when-the-heartbeat-is-old) grows old meanwhile, if it cannot be written or the cards cannot be read.
 - Windows refuses to move a file that another program has open. So there, moving a folder or replacing a saved file waits up to two seconds for it. A role in Not applying whose folder is still held stays on the board. The folder moves whole or not at all, so nothing is ever half moved. The log says so once, and the next look tries again. After 2 hours, one alert names the folder, and the watcher keeps trying.
 - A role moved out of `Roles/` while it's being researched or drafted is left where you put it. Its notes and card are not written back, the watcher's log says so, and no alert is sent. Drafts already saved in `documents_dir` stay there.
 
@@ -586,6 +586,7 @@ The lock works between programs on one computer. Keep the state folder on a loca
 
 - **Ctrl+C on `./rolecrawl draft`** puts the card back where it was. A card that was in Drafting already goes to To draft.
 - **A draft that is killed,** or lost when the computer stops, leaves its card in Drafting. The watcher moves it to To draft, and drafts it again. That happens once, as each draft is paid for. Cut off a second time in a row, the card goes to Draft failed, with an alert. With no watcher running, that waits until one starts. Or run `./rolecrawl draft` again.
+- **A draft whose vault goes away** leaves its card in Drafting too, as no note can be written. It says so, and it counts as one that was cut off once the vault is back. So does a draft that fails while a full disk or a sync tool refuses its card's note.
 - **A draft still going** is left alone. A second draft of the same role on that computer stops with a message.
 - **A draft on another computer** that shares the vault is left alone too, except when the watcher starts. It then takes every card in Drafting for its own.
 

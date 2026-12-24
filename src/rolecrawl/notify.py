@@ -26,6 +26,7 @@ import subprocess
 import sys
 
 from .common import Config, get
+from .files import SHIPPED
 from .settings import address_fault
 
 log = logging.getLogger("notify")
@@ -56,6 +57,9 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
 # the script, so no text of an advert's can be read as AppleScript (osascript(1): "Any arguments following the script
 # will be passed as a list of strings to the direct parameter of the run handler").
 APPLESCRIPT = ("on run argv", "display notification (item 2 of argv) with title (item 1 of argv)", "end run")
+# The mark, which Linux shows beside an alert. An address and not a path, as the notification specification asks: "an URI
+# (file:// is the only URI schema supported right now) or a name in a freedesktop.org-compliant icon theme".
+ICON = (SHIPPED / "images" / "icon.svg").as_uri()
 DESKTOP_WAIT = 10  # seconds: a desktop alert that takes longer than this is forgotten, as a failed one is
 _said: set[str] = set()  # what this process has said once in the log: "windows", that it shows no desktop alerts
 
@@ -79,7 +83,7 @@ def desktop(title: str, message: str, urgent: bool = True) -> None:
         args = [a for line in APPLESCRIPT for a in ("-e", line)] + [title, message]
     else:
         program = shutil.which("notify-send")
-        args = [*(["-u", "critical"] if urgent else []), "-a", "rolecrawl", title, message]
+        args = [*(["-u", "critical"] if urgent else []), "-a", "rolecrawl", "-i", ICON, title, message]
     if not program:
         return
     try:

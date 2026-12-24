@@ -53,6 +53,7 @@ RETIRED = {
 }
 DEFAULT_REPO = "%h/Projects/rolecrawl"  # the clone the unit files are written for
 DEFAULT_CODE = f"{DEFAULT_REPO}/src"  # and the folder holding the package in it
+DEFAULT_ICON = f"file://{DEFAULT_CODE}/rolecrawl/images/icon.svg"  # the mark, which the failed run's alert shows
 DEFAULT_LOGS = "%h/.local/state/rolecrawl/logs"  # and where they log, XDG_STATE_HOME's default
 DEFAULT_ENV = "%h/.config/rolecrawl/env"  # and the key file they load, in XDG_CONFIG_HOME's default
 # The same three in the unit files from before the rename, and where those logged.
@@ -164,6 +165,9 @@ def render_unit(
     def short(path: Path) -> str:
         return str(path).replace(home, "%h", 1) if str(path).startswith(home + "/") else str(path)
 
+    if DEFAULT_ICON in text:  # a file address writes a space as %20, and systemd reads %% as one %
+        icon = (code / "rolecrawl" / "images" / "icon.svg").as_uri()
+        text = text.replace(DEFAULT_ICON, icon.replace("%", "%%"))
     # Each code folder before the repo it starts with; the old names for unit files from before the rename.
     out = text
     swaps = (((DEFAULT_LOGS, OLD_LOGS_DEFAULT), logs), ((DEFAULT_CODE, OLD_CODE), code), ((DEFAULT_ENV,), env))
@@ -263,6 +267,7 @@ PREVIOUS: dict[str, tuple[str, ...]] = {
     "rolecrawl-watch.service": (WATCH_KEY_FOR_API_ONLY,),
     "rolecrawl-failed.service": (
         '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "Job search" "Job search failed" "The daily run stopped with an error. See ~/.local/state/rolecrawl/logs/pipeline.log"\n',
+        '[Unit]\nDescription=Tell me when the job search pipeline fails\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/notify-send -u critical -a "rolecrawl" "rolecrawl: the run stopped" "The daily run stopped with an error. Status.md beside the tracker says why; the log is ~/.local/state/rolecrawl/logs/pipeline.log"\n',  # 5.12 and earlier, before the alert had an icon
     ),
     "agentic-job-scout-failed.service": (
         OLD_FAILED,
@@ -351,6 +356,14 @@ def retire() -> None:
         systemctl("reset-failed", timer, quiet=True)
 
 
+def without_folder(unit: str) -> str:
+    """A unit with the folder left out of the mark's address, so a move isn't taken for an edit.
+
+    Only a folder that holds code: a clone's src/, or an install's site-packages/. A picture anywhere else is the user's.
+    """
+    return re.sub(r'(?<="file://)[^"]*/(?:src|(?:site|dist)-packages)(?=/rolecrawl/images/icon\.svg")', "", unit)
+
+
 def install(cfg: Config, python: str) -> str:
     """Write the units, retire the ones from earlier versions, and turn the timer and the watcher on.
 
@@ -364,7 +377,9 @@ def install(cfg: Config, python: str) -> str:
         new = render_unit((UNITS / name).read_text(encoding="utf-8"), ROOT, python)
         if target.is_symlink():
             target.unlink(missing_ok=True)  # older installs linked into the repo; a real file can't change under it
-        elif target.exists() and target.read_text(encoding="utf-8") not in generated(name):
+        elif target.exists() and without_folder(target.read_text(encoding="utf-8")) not in {
+            without_folder(unit) for unit in generated(name)
+        }:
             # Edited by hand: keep it under a dated name, so a later run can't overwrite the backup.
             kept = target.with_name(f"{target.name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
             shutil.copy(target, kept)

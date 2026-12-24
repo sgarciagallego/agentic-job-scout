@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
-from rolecrawl import notify, publish
+from rolecrawl import files, notify, publish
 
-from .support import CFG
+from .support import CFG, posix_only
 
 
 class Alerts(unittest.TestCase):
@@ -177,15 +182,21 @@ class DesktopAlerts(unittest.TestCase):
         self.started.reset_mock()
         return args
 
-    def test_on_linux_notify_send_is_called_as_before(self) -> None:
+    def test_on_linux_notify_send_shows_the_alert_with_the_mark(self) -> None:
+        mark = ["-a", "rolecrawl", "-i", notify.ICON]
         self.assertEqual(
             self.shown("linux", "rolecrawl: a draft needs you", "Acme"),
-            ["/usr/bin/notify-send", "-u", "critical", "-a", "rolecrawl", "rolecrawl: a draft needs you", "Acme"],
+            ["/usr/bin/notify-send", "-u", "critical", *mark, "rolecrawl: a draft needs you", "Acme"],
         )
         self.assertEqual(
             self.shown("linux", "rolecrawl", "2 new roles", urgent=False),
-            ["/usr/bin/notify-send", "-a", "rolecrawl", "rolecrawl", "2 new roles"],
+            ["/usr/bin/notify-send", *mark, "rolecrawl", "2 new roles"],
         )
+
+    def test_a_missing_mark_never_stops_an_alert(self) -> None:
+        with mock.patch.object(notify, "ICON", "file:///gone/icon.svg"):
+            args = self.shown("linux", "rolecrawl: a draft needs you", "Acme")
+        self.assertEqual(args[-2:], ["rolecrawl: a draft needs you", "Acme"])
 
     def test_on_macos_the_title_and_message_reach_osascript_only_as_arguments(self) -> None:
         for text in HOSTILE:
@@ -260,6 +271,30 @@ class DesktopAlerts(unittest.TestCase):
         self.assertEqual(args[1:-2], SCRIPT)
         self.started.reset_mock()
         return args[-2:]
+
+
+class AddressOfTheMark(unittest.TestCase):
+    """notify.ICON: the file address that Plasma, GNOME Shell, dunst and mako read (decision 0047)."""
+
+    def test_it_is_the_address_of_a_file_that_ships(self) -> None:
+        self.assertTrue(notify.ICON.startswith("file:///"))
+        self.assertTrue(Path(url2pathname(urlsplit(notify.ICON).path)).is_file())
+
+    @posix_only("a link to a folder needs a right on Windows, which shows no alerts")
+    def test_a_folder_with_a_space_an_accent_or_a_quote_in_its_name_gives_a_plain_address(self) -> None:
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'Año nuevo, 100% "$HOME"'
+        folder.mkdir()
+        (folder / "rolecrawl").symlink_to(files.SHIPPED)
+        icon = subprocess.run(
+            [sys.executable, "-c", "from rolecrawl import notify; print(notify.ICON)"],
+            env=os.environ | {"PYTHONPATH": str(folder)},
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        ).stdout.strip()
+        self.assertRegex(icon, r"^file:///[A-Za-z0-9._/%~-]+$")
+        self.assertEqual(url2pathname(urlsplit(icon).path), str(folder / "rolecrawl/images/icon.svg"))
 
 
 class StatusNote(unittest.TestCase):

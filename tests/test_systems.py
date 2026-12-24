@@ -209,7 +209,9 @@ def desktop_alerts(platform: str) -> str:
     if not shown.called:
         return "None: alerts go to `notify_url`"
     program = Path(shown.call_args.args[0][0]).name
-    return {"notify-send": "Through `notify-send`, where it is installed", "osascript": "Through `osascript`"}[program]
+    mark = "with rolecrawl's mark" if notify.ICON in shown.call_args.args[0] else "without the mark"
+    where = {"notify-send": "`notify-send`, where it is installed", "osascript": "`osascript`"}[program]
+    return f"Through {where}, {mark}"
 
 
 def scheduled(platform: str, systemctl: bool) -> tuple[str, Any]:

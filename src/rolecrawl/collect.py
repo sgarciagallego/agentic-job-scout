@@ -132,7 +132,7 @@ def job(
         "url": printable(url),
         "pay": printable(pay)[:MAX_NAME],
         "employment": printable(employment)[:MAX_NAME],
-        "text": printable(clean((text or "").translate(WINDOWS_1252))),  # first, as clean would trim one as a space
+        "text": advert_text(text),
         "based": printable(based_in(based))[:MAX_FACT],
     }
 
@@ -156,6 +156,11 @@ PRINTABLE: dict[int, str | None] = {
 def printable(value: Any) -> str:
     """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
     return str(value or "").replace("\r\n", "\n").translate(PRINTABLE)
+
+
+def advert_text(text: Any) -> str:
+    """An advert's text as a listing holds it: plain, and only what a note can hold."""
+    return printable(clean((text or "").translate(WINDOWS_1252)))  # first, as clean would trim one as a space
 
 
 _unread = threading.local()  # `count`: adverts this thread's source gave that could not be read
@@ -959,20 +964,42 @@ def _from_board(entry: dict[str, str], url: str) -> Advert | None:
     return Advert(Outcome.FOUND, found, Route.BOARD, others, entry)
 
 
-def _pasted(url: str, text: str, company: str) -> Advert:
-    """The advert from text you pasted: its first line is the title, and nothing is fetched.
+# Markdown's marks round a whole line, as text copied from a web page into Obsidian has them. A heading's come first,
+# with a space after them, and more may close it, with a space before those. So "C#" and "#1" are no headings.
+_HEADING = re.compile(r"#{1,6}(?:\s+|$)")
+_EMPHASIS = re.compile(r"(\*{1,3})([^*]+)\1|(_{1,3})([^_]+)\3")
 
-    On a job board rolecrawl reads, the company falls back to the board's name and the address is normalised,
-    as a run's crawl of that board names them, so the role is known again when a run finds it.
+
+def plain_title(line: str) -> str:
+    """A line of Markdown without the marks round the whole of it: those of a heading, and of bold or italics."""
+    for _ in range(3):  # a heading, bold and italics can each hold another
+        line = line.strip()
+        if m := _HEADING.match(line):
+            line = line[m.end() :]
+            opened = line.rstrip("#")
+            line = line if opened and not opened[-1].isspace() else opened
+        elif m := _EMPHASIS.fullmatch(line):
+            line = m[2] or m[4]
+    return line.strip()
+
+
+def _pasted(url: str, text: str, company: str) -> Advert:
+    """The advert from text you pasted: its first line with any words is the title, and nothing is fetched.
+
+    That line loses the Markdown round it, in the title and in the advert. On a job board rolecrawl reads, the company
+    falls back to the board's name and the address is normalised, as a run's crawl of that board names them, so the role
+    is known again when a run finds it.
     """
-    first = next((line.strip() for line in clean(text).splitlines() if line.strip()), "")
-    if not first:
+    words = advert_text(text)
+    first, title = next(((line, t) for line in words.splitlines() if (t := plain_title(line))), ("", ""))
+    if not title:
         return Advert(Outcome.EMPTY_TEXT)
     entry = None if never_read(url) else board_of(normalised(url))
     host = (up.urlsplit(url).hostname or "").removeprefix("www.")
     co = company.strip() or (entry["slug"].split("/")[0] if entry else host)
     address = normalised(url) if entry or WORKABLE_SHORT.match(url.strip()) else url.strip()
-    listing = job("pasted", co, first[:TITLE_MAX], "", "", address, text=text)
+    listing = job("pasted", co, title[:TITLE_MAX], "", "", address)
+    listing["text"] = words.replace(first, title, 1)
     return Advert(Outcome.FOUND, listing, Route.PASTED, board=entry)
 
 

@@ -1868,6 +1868,9 @@ class OneAdvertFromItsPage(unittest.TestCase):
         self.assertEqual(set(collect.REFUSED), set(common.Refusal))
 
 
+PASTED_FROM = "https://acme.example/jobs/1"
+
+
 class OneAdvertNeverFetched(unittest.TestCase):
     """Never-read sites and pasted text: nothing is fetched."""
 
@@ -1956,6 +1959,61 @@ class OneAdvertNeverFetched(unittest.TestCase):
         found, _, _ = read_advert("https://acme.example/1", {}, text="x" * 300)
         assert found.job is not None
         self.assertEqual(len(found.job["title"]), collect.TITLE_MAX)
+
+    def test_a_pasted_title_and_the_first_line_of_the_advert_lose_the_markdown_round_them(self) -> None:
+        for first, title in (
+            ("## Senior Platform Engineer", "Senior Platform Engineer"),
+            ("# Senior Platform Engineer #", "Senior Platform Engineer"),
+            ("   ###\tSenior Platform Engineer ###  ", "Senior Platform Engineer"),
+            ("**Senior Platform Engineer**", "Senior Platform Engineer"),
+            ("_Senior Platform Engineer_", "Senior Platform Engineer"),
+            ("## ***Senior Platform Engineer***", "Senior Platform Engineer"),
+            ("## **_Senior Platform Engineer_** ##", "Senior Platform Engineer"),
+            ("**## Senior Platform Engineer**", "Senior Platform Engineer"),
+            ("## C#", "C#"),
+            ("## **C# Engineer**", "C# Engineer"),
+        ):
+            with self.subTest(first):
+                found, _, _ = read_advert(PASTED_FROM, {}, text=f"\n\n{first}\n\n## About **you**\nWe use C#.")
+                assert found.job is not None
+                self.assertEqual(found.job["title"], title)
+                self.assertEqual(found.job["text"], f"{title}\n## About **you**\nWe use C#.")
+
+    def test_a_pasted_title_that_only_contains_such_a_mark_keeps_it(self) -> None:
+        for title in (
+            "C# Engineer",
+            "Engineer (C++ / F#)",
+            "Engineer, C#",
+            "#1 Agency: Engineer",
+            "Engineer #2",
+            "**Senior** Engineer, **Remote**",
+            "*Engineer* or *Designer*",
+            "Engineer*",
+            "Engineer, snake_case_",
+            "***",
+        ):
+            with self.subTest(title):
+                found, _, _ = read_advert(PASTED_FROM, {}, text=f"{title}\nWe use React.")
+                assert found.job is not None
+                self.assertEqual((found.job["title"], found.job["text"]), (title, f"{title}\nWe use React."))
+
+    def test_a_heading_with_no_words_is_no_pasted_title(self) -> None:
+        found, _, _ = read_advert(PASTED_FROM, {}, text="##\n## ##\n## Engineer\nWe use React.")
+        assert found.job is not None
+        self.assertEqual(found.job["title"], "Engineer")
+        self.assertIn("\nEngineer\nWe use React.", found.job["text"])
+        self.assertEqual(read_advert(PASTED_FROM, {}, text="#\n\n## ##")[0].outcome, collect.Outcome.EMPTY_TEXT)
+
+    def test_a_long_pasted_title_loses_its_marks_before_it_is_cut_and_is_whole_in_the_advert(self) -> None:
+        found, _, _ = read_advert(PASTED_FROM, {}, text=f"## **{'x' * 300}**\nWe use React.")
+        assert found.job is not None
+        self.assertEqual(found.job["title"], "x" * collect.TITLE_MAX)
+        self.assertEqual(found.job["text"], f"{'x' * 300}\nWe use React.")
+
+    def test_a_pasted_first_line_made_of_marks_is_read_at_once(self) -> None:
+        for line in ("# " * 90_000, "#" + " " * 150_000 + "x", "*_" * 90_000, "#" * 150_000, "# x" + " #" * 90_000):
+            with self.subTest(line[:10]):
+                self.assertLess(seconds(lambda: collect.plain_title(line)), 1)  # noqa: B023 - called at once
 
     def test_the_company_of_pasted_text_is_the_one_given_else_the_host_without_www(self) -> None:
         for company, url, expected in (

@@ -162,7 +162,7 @@ With `--text`, these come from what you give:
 
 | Part of the advert | Where it comes from |
 |---|---|
-| Title | The first line of the text that is not empty, up to 120 characters |
+| Title | The first line of the text with any words, up to 120 characters. Text copied from a web page can hold Markdown, so the title loses a heading's `#` marks, and bold or italics round the whole line |
 | Company | `--company`. Without it, the job board's name for the company when the link is on a job board rolecrawl reads. Otherwise the link's host, without `www.` |
 
 A role added by hand is always written, even where a run would have left it out. Its `Index` note gets these points:
@@ -371,7 +371,7 @@ Each role is a folder in `Roles/` named "Company, Role - Location". The location
 | Note | What's in it |
 |---|---|
 | `Index` | The role's properties, which the tracker reads, then Summary, Fit, Before you apply, Details and My notes. Summary has up to three facts about the company, from the light research. Fit ends with the gaps. "Before you apply" holds only what to check or do, such as a currency that was assumed. Details has how the pay was worked out, the years asked, and when and where the advert was found. The pipeline never writes below "My notes" |
-| `Ad` | The advert word for word, and nothing else. Its link, source and copy date are properties. `source` says where the text was read: the job board or feed, `careers` for a company's own page, or `pasted`. So it differs from `Index`, where a role you added has `by hand`. An advert first found on a job feed also has the feed's link, in `found_on`. For Himalayas that is the advert's link too, and `Index` shows the employer's own page |
+| `Ad` | The advert word for word, and nothing else. When you pasted its text, the title on its first line is plain text, as [the role's title](#adding-an-advert-by-hand) is. Its link, source and copy date are properties. `source` says where the text was read: the job board or feed, `careers` for a company's own page, or `pasted`. So it differs from `Index`, where a role you added has `by hand`. An advert first found on a job feed also has the feed's link, in `found_on`. For Himalayas that is the advert's link too, and `Index` shows the employer's own page |
 | `Company` | One profile of the employer. Its first sentence says "Quick research" when it comes from a run, `./rolecrawl add` or a card at To add, also one you moved back there. It says "Full research" once the company was researched for a draft. Then come Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources |
 | `Application` | What you need to apply: the sections below, then Documents and Log |
 

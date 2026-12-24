@@ -677,7 +677,7 @@ You need the board's To add column. If your board has none, run `./rolecrawl tra
 2. Type the company's name as the title, such as `Acme`. A title is a file name, so never type the link there.
 3. Paste the advert's link into **Advert link** (`advert`). It is required, even when you paste the text.
 4. To have the CV and cover letter drafted once the advert is added, tick **Draft when added** (`draft_when_added`). It does what `--draft` does on the command line.
-5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line. Leave out anything about yourself, such as a message that greets you by name. Deep research sends the text to a step that can read the web.
+5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line, where one copied as a heading loses its `#` marks. Leave out anything about yourself, such as a message that greets you by name. Deep research sends the text to a step that can read the web.
 6. Close the card and leave it. The watcher waits until the card has been unchanged for 30 seconds, so you can finish typing.
 
 Then the card moves to **Adding**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are added one at a time. Then one of two things happens:

@@ -643,6 +643,22 @@ class TheCommand(Added):
         self.assertEqual(code, 0)
         self.assertEqual(read.call_args.args, (PAGE_URL, "Frontend Engineer\n\n" + TEXT, "Acme"))
 
+    def test_a_title_pasted_as_a_heading_is_plain_text_wherever_it_goes(self) -> None:
+        pasted = self.root / "advert.txt"
+        pasted.write_text(f"## Senior Platform Engineer\n\n## About the role\n\n{TEXT}\n", encoding="utf-8")
+        with mock.patch.object(collect, "advert", REAL_ADVERT):
+            code, out, _ = self.command("--text", str(pasted), "--company", "Acme", PAGE_URL)
+        self.assertEqual(code, 0)
+        role = Path(out.strip().split("\t")[1]).parent
+        self.assertTrue(role.name.startswith("Acme, Senior Platform Engineer"), role.name)
+        self.assertIn('\nrole: "Senior Platform Engineer"\n', (role / "Index.md").read_text(encoding="utf-8"))
+        ad = roles.ad_text((role / "Ad.md").read_text(encoding="utf-8"))
+        self.assertTrue(ad.startswith("Senior Platform Engineer\n## About the role\n"), ad)
+        [verdicts] = self.reviews.glob("*_reviewed.json")
+        self.assertIn('"Senior Platform Engineer"', verdicts.read_text(encoding="utf-8"))
+        self.assertNotIn("## Senior", verdicts.read_text(encoding="utf-8"))
+        self.assertIn("acme|senior platform engineer", self.seen())
+
     def test_text_from_stdin_reaches_the_reader(self) -> None:
         with mock.patch.object(collect, "advert", side_effect=lambda url, *_: pasted_advert(url)) as read:
             code, _, _ = self.command("--text", "-", PAGE_URL, stdin="Frontend Engineer\n" + TEXT)

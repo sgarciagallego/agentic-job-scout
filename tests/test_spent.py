@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import time
+from concurrent.futures import wait
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,7 @@ class SpentBoard(StubBoard):
         """A look now, and one after this many seconds by the watcher's own clock."""
         w.look()
         self.t += seconds
+        wait([kind.asked for kind in w.waits.values() if kind.asked])
         w.look()
 
     def looks(self, w: watch.Watcher, n: int = 8) -> None:
@@ -686,7 +688,7 @@ class ComesBack(SpentBoard):
         self.stub(why_failed=f'"{self.add.ADDED_BEFORE}"')
         self.adding.side_effect = llm.UnavailableError("Claude is signed out")
         self.looks(w, 2)
-        w.paused_until, self.adding.side_effect = 0.0, None
+        w.waits[watch.ADDS].until, self.adding.side_effect = 0.0, None
         self.adding.return_value = self.add.Result(self.add.ADDED, self.role(ROLE))
         self.looks(w, 2)
         self.assertEqual(self.adding.call_count, 3)

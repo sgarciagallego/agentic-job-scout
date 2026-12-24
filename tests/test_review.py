@@ -12,12 +12,15 @@ from unittest import mock
 
 from rolecrawl import files, llm, review
 
-from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, listing
+from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
 class GoldenReview(unittest.TestCase):
     """Claude's include or exclude on each golden case with an expected verdict."""
+
+    def setUp(self) -> None:
+        self.enterContext(ai_allowed())
 
     def test_claude_includes_or_excludes_each_golden_advert_as_recorded(self) -> None:
         from rolecrawl.review import review

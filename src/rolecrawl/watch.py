@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -113,10 +114,17 @@ SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
 )
-PAUSE = 30 * 60
-STATUS_EVERY = (
-    10 * 60
-)  # how often Status.md's Watcher line is refreshed while nothing else changes  # how long to hold new drafts after Claude couldn't be reached, before trying one again
+PAUSE = 30 * 60  # seconds to hold new drafts and adds after Claude couldn't be reached, before asking it again
+QUOTED = re.compile(r" \(.*\)", re.DOTALL)  # what Claude said, in a reason: a time or a request's number in it changes
+# The work that waits for Claude, each kind apart, and the settings that name the models it asks. Claude's plans have
+# limits for one family of models: with Opus at its limit, a card is still added with Sonnet.
+DRAFTS, ADDS, AGAIN = "drafting", "adding", "researching a company again"
+MODELS = {
+    DRAFTS: ("draft_model", "research_model", "review_model"),  # the review model reads the finished letter
+    ADDS: ("review_model",),  # with its light research refused, a role is added without it
+    AGAIN: ("research_model",),
+}
+STATUS_EVERY = 10 * 60  # how often Status.md's Watcher line is refreshed while nothing else changes
 TO_DRAFT, DRAFTING, NOT_APPLYING = names.TO_DRAFT, names.DRAFTING, names.NOT_APPLYING
 # A card you add unchanged this long, by the watcher's own clock, is one you have finished typing into. Measured
 # from when the watcher first saw it as it is now, as Obsidian keeps a file's modification time when it renames it.
@@ -125,6 +133,8 @@ STUB_SETTLE = 30.0
 # whether it has run. It acts on no card meanwhile, and never exits: a service manager would only start it again.
 INIT_EVERY = 60.0
 TO_ADD, ADDING, ADD_FAILED, ADDED = names.TO_ADD, names.ADDING, names.ADD_FAILED, names.ADDED
+# Where the cards of each alert stay
+STAY = {names.WAITING: f"{TO_DRAFT} and {TO_ADD}", names.DRAFT_WAITING: TO_DRAFT, names.ADD_WAITING: TO_ADD}
 SHORTLISTED = names.SHORTLISTED
 
 # What a stub's why_failed says, in fixed words that quote nothing from the advert or from Claude.
@@ -173,6 +183,18 @@ def failed(out: draft.Outcome) -> str:
     return f"{FAILED}. The first: {first}" if isinstance(first, Plain) else FAILED
 
 
+@dataclass
+class Wait:
+    """One kind of work that waits for Claude."""
+
+    until: float = 0.0  # no new work of this kind before it
+    for_the_day: bool = False  # whether that is for the day's limit of calls, which a raised limit ends
+    why: str = ""  # for the status note, until Claude answers again
+    # The reason you were last told, until this work ends or no card needs it, so one that lasts for days is told once
+    told: str = ""
+    asked: Future[llm.UnavailableError | None] | None = None  # whether Claude answers, asked when a pause is over
+
+
 class Watcher:
     """The board's state between looks: which roles are being drafted, and the run in progress."""
 
@@ -195,8 +217,7 @@ class Watcher:
         # Roles whose draft was cut off once and queued again: a second time in a row, the card goes to Draft failed.
         cut = watch_state().get("cut_drafts")
         self.cut_drafts = {str(name) for name in cut} if isinstance(cut, list) else set()
-        self.paused_until = 0.0  # no new drafts before this time: Claude can't be reached, and why was said once
-        self.day_paused = False  # whether that pause is for the day's limit of calls, which a raised limit ends
+        self.waits = {kind: Wait() for kind in MODELS}
         self.unreadable: set[str] = set()  # cards already reported as unreadable, so each is reported once
         # Roles whose archive waits for a file another program holds, logged once each, with when it was first refused
         # by self.clock; and those already alerted, once each, until the role is archived or leaves Not applying. Kept
@@ -211,8 +232,7 @@ class Watcher:
         self.skipped: set[Path] = set()
         self.unrecovered: set[Path] = set()  # notes recover() left unread, so put back in the queue once downloaded
         self.started = time.time()  # a Drafting written after this is a draft running elsewhere, never one to recover
-        self.waiting = ""  # why drafting is paused, for the status note
-        self.shown: tuple[tuple[str, ...], str, int] | None = None  # what Status.md last said
+        self.shown: tuple[tuple[str, ...], str, int, str] | None = None  # what Status.md last said
         # When that was last tried, and whether the log has said that it cannot be written
         self.shown_at, self.status_refused = 0.0, False
         # Cards you add are added one at a time, in a pool of their own, so drafting and the run never wait on them.
@@ -292,9 +312,9 @@ class Watcher:
             except (OSError, ValueError):
                 continue
         if resume := calls_resume_at():
-            self.paused_until, self.day_paused = resume, True
-            self.waiting = day_limit_reached()
-            log.info("drafting and adding wait until midnight: %s", self.waiting)
+            why = day_limit_reached()
+            self.waits = {kind: Wait(until=resume, for_the_day=True, why=why) for kind in MODELS}
+            log.info("drafting and adding wait until midnight: %s", why)
         self.recover_owed = False  # not before: when this fails, the next look starts it again
 
     def look(self) -> bool:
@@ -347,6 +367,7 @@ class Watcher:
         for name in set(self.held) - on_board:  # gone from Roles/ some other way: a new role of its name waits afresh
             self.let_go(name)
         self.stub_cards()
+        self.answered()
         self.finished()
         self.finished_adding()
         self.finished_again()
@@ -403,13 +424,13 @@ class Watcher:
         It's written when what's drafting changes, and otherwise every ten minutes, so a stopped
         watcher shows as a time that has gone stale, without a write on every look.
         """
-        waiting = self.for_init or (self.waiting if time.time() < self.paused_until else "")
-        now = (tuple(sorted(self.drafting)), waiting, len(self.skipped))
+        what, waiting = (names.WAITING, self.for_init) if self.for_init else self.held_back()
+        now = (tuple(sorted(self.drafting)), waiting, len(self.skipped), what)
         if now != self.shown or time.time() - self.shown_at >= STATUS_EVERY:
             self.shown, self.shown_at = now, time.time()
             when = datetime.now().strftime("%Y-%m-%d %H:%M")
             try:
-                write_watcher_status(self.cfg, when, list(now[0]), waiting, cloud=len(self.skipped))
+                write_watcher_status(self.cfg, when, list(now[0]), waiting, cloud=len(self.skipped), what=what)
                 self.status_refused = False
             except (OSError, ValueError, StateBusyError) as e:
                 if not self.status_refused:
@@ -478,7 +499,7 @@ class Watcher:
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
-            if now >= self.paused_until and name not in self.unmarked:  # or the draft could bin what you sent
+            if name not in self.unmarked and not self.out_of_reach(DRAFTS):  # or the draft could bin what you sent
                 self.start_draft(index, name)
         elif status == DRAFTING:
             if work_on(draft.work_name(index.parent)) == "cut":
@@ -603,8 +624,9 @@ class Watcher:
     def research_again(self, index: Path, name: str, status: str) -> None:
         """Research a role's company again in the pool that adds the cards you add, one at a time with them."""
         answered = cards.again(name)[1] is not None  # paid for already, so it waits for nothing but a held file
-        paused = time.time() < max(self.paused_until, self.add_paused_until)
-        if self.adding or self.again or (paused and not answered) or self.clock() < self.again_at.get(name, 0.0):
+        if self.adding or self.again or self.clock() < self.again_at.get(name, 0.0):
+            return
+        if not answered and (time.time() < self.add_paused_until or self.out_of_reach(AGAIN)):
             return
         if (work := start_work(draft.work_name(index.parent))) is None:
             return
@@ -641,8 +663,10 @@ class Watcher:
             self.again_at.pop(name, None)
             self.again_since.pop(name, None)
         if ended.how == undo.PAUSED:
-            self.wait_for_claude(ended.why, ended.for_the_day)
-        elif ended.how == undo.KEPT:
+            self.wait_for_claude(AGAIN, ended.why, ended.for_the_day)
+            return
+        self.worked(AGAIN)
+        if ended.how == undo.KEPT:
             self.tell_not_again(name, f"{ended.why} The research from before stays.")
         elif ended.how == undo.WAITS:
             if name not in self.again_at:  # said once
@@ -963,8 +987,10 @@ class Watcher:
             if name in self.from_old and not out.paused and not out.moved:
                 self.remember(name, ended_at(self.cfg, name, out))
             if out.paused:
-                self.wait_for_claude(out.paused, out.paused_for_day)
-            elif out.moved:
+                self.wait_for_claude(DRAFTS, out.paused, out.paused_for_day)
+                continue
+            self.worked(DRAFTS)
+            if out.moved:
                 log.info("%s", out.moved)  # you moved it yourself, so there's nothing to tell you
             elif out.ok:
                 log.info("%s is ready to apply", name)
@@ -985,28 +1011,79 @@ class Watcher:
             return False
         return True
 
-    def wait_for_claude(self, why: str, for_the_day: bool = False) -> None:
-        """Hold new drafts and new adds for PAUSE: Claude is out of reach. Said once, not once a card.
+    def wait_for_claude(self, kind: str, why: str, for_the_day: bool = False) -> None:
+        """Hold new work of this kind for PAUSE: Claude is out of reach. Said once for each reason, however long it lasts.
 
-        For the day's limit of calls (`for_the_day`, from the error's type), they are held until
-        midnight instead, so the limit is said once a day and never tried again every half hour.
+        For the day's limit of calls (`for_the_day`, from the error's type), every kind is held until
+        midnight instead, so the limit is never tried again every half hour.
         """
         until = max(time.time() + PAUSE, llm.next_midnight() if for_the_day else 0.0)
-        if time.time() >= self.paused_until:  # the first card to hit it
-            log.warning("drafting and adding paused for %d minutes: %s", round((until - time.time()) / 60), why)
-            notify.send(
-                self.cfg,
-                names.ALERT + names.WAITING,
-                f"{why} Cards in {TO_DRAFT} and {TO_ADD} stay there and are handled once that's fixed.",
-            )
-        self.paused_until, self.day_paused = until, for_the_day
-        self.waiting = why
+        minutes, reason = round((until - time.time()) / 60), QUOTED.sub("", why)
+        # Another kind of work met it first, with the same words, or this kind did before
+        known = reason == self.waits[kind].told or any(wait.why == why for wait in self.waits.values())
+        for held in self.waits if for_the_day else (kind,):
+            self.waits[held] = Wait(until, for_the_day, why, told=reason)
+        if known:
+            log.info("Claude is still out of reach for %s: asked again in %d minutes", kind, minutes)
+            return
+        what = names.WAITING if for_the_day else names.DRAFT_WAITING if kind == DRAFTS else names.ADD_WAITING
+        log.warning("%s for %d minutes: %s", what, minutes, why)
+        notify.send(
+            self.cfg,
+            names.ALERT + what,
+            f"{why} Cards in {STAY[what]} stay there and are handled once that's fixed.",
+        )
+
+    def held_back(self) -> tuple[str, str]:
+        """Which work waits for Claude, in the words of its alert, and why. The reason is empty while none does."""
+        now = time.time()
+        held = {kind: wait.why for kind, wait in self.waits.items() if wait.why and (now < wait.until or wait.asked)}
+        both = names.WAITING if len(held) > 1 else names.DRAFT_WAITING
+        return both if DRAFTS in held else names.ADD_WAITING, " ".join(dict.fromkeys(held.values()))
+
+    def out_of_reach(self, kind: str) -> bool:
+        """Whether a card has to wait for Claude: during a pause, and after it until a short question is answered.
+
+        The question comes before any card is moved. So while a limit lasts for days, the vault is left alone.
+        """
+        wait = self.waits[kind]
+        if time.time() < wait.until:
+            return True
+        if not wait.why:
+            return False
+        if wait.asked is None:
+            wait.asked = self.pool.submit(llm.out_of_reach, self.cfg, MODELS[kind])
+        return True
+
+    def answered(self) -> None:
+        """Start work again once Claude has answered its question, or hold it for another PAUSE."""
+        adds = self.adding or self.again  # these two take turns
+        at_work = {DRAFTS: self.drafting, ADDS: adds, AGAIN: adds}
+        for kind, wait in self.waits.items():
+            if wait.asked is None:
+                if time.time() >= wait.until and not at_work[kind]:  # no card needed Claude for it at this look
+                    wait.why = wait.told = ""
+                continue
+            if not wait.asked.done():
+                continue
+            stop, wait.asked = wait.asked.result(), None
+            if stop is not None:
+                self.wait_for_claude(kind, str(stop), isinstance(stop, llm.CallLimitError))
+                continue
+            log.info("Claude answers again, so %s starts again", kind)
+            wait.why = ""
+
+    def worked(self, kind: str) -> None:
+        """Forget the reason you were told, as Claude did its part. During a pause it stays: that work began before it."""
+        if time.time() >= self.waits[kind].until:
+            self.waits[kind].told = ""
 
     def limit_raised(self, now: float) -> None:
         """End a pause for the day's limit of calls once max_calls_per_day is raised above today's count."""
-        if self.day_paused and now < self.paused_until and calls_resume_at() == 0.0:
+        held = [kind for kind, wait in self.waits.items() if wait.for_the_day and now < wait.until]
+        if held and calls_resume_at() == 0.0:
             log.info("max_calls_per_day is above today's count now, so drafting and adding start again")
-            self.paused_until, self.day_paused = 0.0, False
+            self.waits |= {kind: Wait() for kind in held}
 
     # ---------- cards you add ----------
 
@@ -1160,7 +1237,7 @@ class Watcher:
             if draft.set_status(stub, ADD_FAILED, only_from=TO_ADD, fields={names.WHY_FAILED.key: NO_LINK}):
                 self.tell_failed(stub, NO_LINK)
             return
-        if self.adding or self.again or time.time() < max(self.paused_until, self.add_paused_until):
+        if self.adding or self.again or time.time() < self.add_paused_until or self.out_of_reach(ADDS):
             return
         try:
             run.stop_for_flat_notes(self.cfg)
@@ -1232,10 +1309,12 @@ class Watcher:
             self.busy[stub] = self.busy.get(stub, 0) + 1
         else:  # a success, another failure or an outage ends a run of busy locks and stops
             self.busy.pop(stub, None)
+        if out.ended == PAUSED:
+            self.wait_for_claude(ADDS, out.why, out.for_the_day)
+            return
+        self.worked(ADDS)
         if out.ended == ADD_FAILED:
             self.tell_failed(stub, out.why)
-        elif out.ended == PAUSED:
-            self.wait_for_claude(out.why, out.for_the_day)
         elif out.ended == STOPPED:
             self.wait_to_add(out.why)
         elif out.ended == BUSY and out.left is not None:
@@ -1328,7 +1407,8 @@ class Watcher:
             log.exception("cannot write in the status note that the run was stopped")
 
     def idle(self) -> bool:
-        return not self.drafting and self.run is None and self.adding is None and self.again is None
+        at_work = self.drafting or self.run or self.adding or self.again
+        return not at_work and not any(wait.asked for wait in self.waits.values())
 
 
 def watch_state() -> dict[str, Any]:

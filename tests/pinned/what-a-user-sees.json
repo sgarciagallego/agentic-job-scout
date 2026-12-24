@@ -97,6 +97,14 @@
   ],
   "alerts": [
     [
+      "rolecrawl: drafting is waiting",
+      "Claude cannot be reached for drafting. Cards in To draft stay there and are handled once that's fixed."
+    ],
+    [
+      "rolecrawl: adding is waiting",
+      "Claude cannot be reached for adding. Cards in To add stay there and are handled once that's fixed."
+    ],
+    [
       "rolecrawl: drafting and adding are waiting",
       "Claude cannot be reached. Cards in To draft and To add stay there and are handled once that's fixed."
     ],

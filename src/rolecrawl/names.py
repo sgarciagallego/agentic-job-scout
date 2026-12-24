@@ -133,8 +133,9 @@ WATCHED = (TO_ADD, SHORTLISTED, TO_DRAFT, APPLIED, NOT_APPLYING)
 ALERT = "rolecrawl: "
 RUN_STOPPED = "the run stopped"
 DRAFT_NEEDS_YOU = "a draft needs you"
-WAITING = "drafting and adding are waiting"  # Claude is out of reach. Status.md's Watcher line says it too
-ADD_WAITING = "adding is waiting"  # a check before work stops adding
+WAITING = "drafting and adding are waiting"  # Claude is out of reach. Status.md's Watcher line says these three too
+DRAFT_WAITING = "drafting is waiting"  # it is for drafting alone, as at the limit of the model that drafts
+ADD_WAITING = "adding is waiting"  # it is for adding alone, or a check before work stops adding
 COULD_NOT_ADD = "an advert could not be added"
 SKIPPING = "a card is being skipped"
 CANNOT_ARCHIVE = "a card cannot be archived"  # Windows: a role's folder still refused after HELD_LIMIT
@@ -145,6 +146,7 @@ ALERTS = (
     RUN_STOPPED,
     DRAFT_NEEDS_YOU,
     WAITING,
+    DRAFT_WAITING,
     COULD_NOT_ADD,
     NOT_AGAIN,
     RESEARCH_WAITING,

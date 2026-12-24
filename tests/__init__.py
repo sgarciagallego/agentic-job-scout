@@ -28,6 +28,9 @@ tempfile.tempdir = str(Path(_saved) / "tmp")
 Path(tempfile.tempdir).mkdir()
 # No test may reach you: no desktop notification, no message to notify_url, no heartbeat (see notify.py).
 os.environ["ROLECRAWL_NO_ALERTS"] = "1"
+# Nor may one start Claude or ask its API, on the account of whoever runs them (see llm.stop_if_off). A test that puts a
+# stand-in where the program is started takes this off for itself, and so do the golden cases.
+os.environ["ROLECRAWL_NO_AI"] = "1"
 for _kind in ("DATA", "STATE", "CACHE"):
     os.environ[f"XDG_{_kind}_HOME"] = str(Path(_saved) / _kind.lower())
 # Nor may a test reach this repository through git. A commit hook runs the tests with GIT_DIR,

@@ -42,7 +42,7 @@ from rolecrawl import (
     yaml_text,
 )
 
-from .support import CFG, one_day, own_state_folder
+from .support import CFG, claude_answers, one_day, own_state_folder
 
 ROLE = "Acme, Engineer - UK"
 CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
@@ -92,6 +92,7 @@ class Board(unittest.TestCase):
         self.claude = self.stand_in(research, "light", return_value=dict(NEW))
         self.web = self.stand_in(collect, "advert", return_value=posting())
         self.alert = self.stand_in(notify, "send")
+        claude_answers(self)
         self.stand_in(time, "time", side_effect=lambda: self.now)
         self.stand_in(binned, "now", side_effect=lambda: datetime.fromtimestamp(self.now))
         self.stand_in(files, "write_text", side_effect=self.write_as_the_disk_does(files.write_text))
@@ -201,6 +202,7 @@ class Board(unittest.TestCase):
             self.assertRaises(roles.VaultAwayError, self.watcher.look)
         self.watcher.add_pool.submit(int).result()  # what a look gave to the pools has ended
         wait(self.watcher.drafting.values())
+        wait([kind.asked for kind in self.watcher.waits.values() if kind.asked])
 
     def moved_back(self, index: Path, to: str, edit: Callable[[str], str] = str) -> None:
         """The watcher has seen the card where it is, then you move it, and well over a minute passes."""

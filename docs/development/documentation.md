@@ -135,7 +135,7 @@ The tests cover the names in `names.py`. Check other text against this section y
 - **Work in progress ends in "-ing":** Adding, Drafting. Atlassian advises against that form in the same guide. These two are kept: they match each other, and Drafting is saved in users' notes.
 - **Labels, columns and alerts are in sentence case,** as headings are.
 - **A checkbox label is a statement that ticking makes true.** Microsoft: "Word the checkbox label as a statement that the check mark makes true" ([check boxes](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/checkbox)). Ours on the board is "Draft when added".
-- **Problems that stop different work get different alerts.** When Claude is out of reach, drafting and adding both wait. When a check before work fails, only adding waits. So each has its own alert.
+- **Problems that stop different work get different alerts.** At the limit of the model that drafts, only drafting waits. When a check before work fails, only adding waits. So each has its own alert.
 - **An option that could be misread says its effect in its help.** `add --draft` could mean "add it as a draft", so its help says what it does.
 - **A retired name appears in no page, `--help` or message.** It may stay where the text says that it is deprecated or was replaced, or is about an older version. The design notes and the changelog keep it. The test covers the names in the list `RETIRED`, in `tests/test_documentation.py`.
 - **A new property key is specific,** so it cannot clash with one of the user's own. `draft_when_added` leaves a `draft` property alone.

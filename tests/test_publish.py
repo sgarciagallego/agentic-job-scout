@@ -39,6 +39,7 @@ from rolecrawl.publish import PROPERTIES, Role, frontmatter_block, write_note
 
 from .support import (
     CFG,
+    ai_allowed,
     fixture_vault,
     listing,
     nothing_slow_under_the_lock,
@@ -1097,6 +1098,7 @@ class WhyAReviewFailed(unittest.TestCase):
         """Why an advert was not reviewed, by the real review with a stand-in for the AI's own program."""
         done = SimpleNamespace(stdout=stdout, stderr="", returncode=0)
         with (
+            ai_allowed(),
             mock.patch.object(llm, "backend", return_value="claude-code"),
             mock.patch.object(llm, "claude_program", return_value="claude"),
             mock.patch("rolecrawl.llm.subprocess.run", return_value=done, side_effect=error),
@@ -1118,8 +1120,8 @@ class WhyAReviewFailed(unittest.TestCase):
                 said("Claude's response exceeded the 32000 output token maximum. To configure this behavior, ..."),
                 "the AI stopped before it finished",
             ),
-            (said("You've hit your session limit \u00b7 resets 3:45pm"), "the AI's usage limit is reached"),
-            (said("You've hit your org's monthly spend limit"), "the AI's usage limit is reached"),
+            # A limit llm.py knows stops the run instead (test_llm.CannotBeReached). This one has new words and no status.
+            (said("API Error: 429 words nobody has seen before"), "the AI's usage limit is reached"),
             (said("API Error: Repeated 529 Overloaded errors"), "the AI was too busy to answer"),
             (said("Request timed out"), "the AI took too long to answer"),
             (said("Unable to connect to API (ECONNREFUSED)"), "the AI could not be reached"),

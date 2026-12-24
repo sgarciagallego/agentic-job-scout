@@ -249,6 +249,7 @@ paths = [
     "src/rolecrawl/check_docs.py",
     "src/rolecrawl/check_look.py",
     "src/rolecrawl/fonts.py",
+    "src/rolecrawl/look.py",
     "src/rolecrawl/safe_html.py",
     "src/rolecrawl/verify_claims.py",
     "src/rolecrawl/prompts/draft-*.md",

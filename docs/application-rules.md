@@ -129,6 +129,19 @@ To help it, write each limit in the same bullet as the work, in plain words. Whe
 
 A warning never fails a draft or starts a new one. The card still moves to Ready to apply, and the Log in the role's `Application` note lists what to reread.
 
+### When a document runs over
+
+A CV or letter that takes more than `cv_pages` or `letter_pages` is first set tighter. That holds about 15% more words, and none of yours is changed. If that is not enough, the page goes back to how it was, and the document is written again:
+
+1. Line spacing, gaps and margins become smaller.
+2. A letter's text goes from 10.5 to 10 points. A CV's text is 10 points already, and nothing goes below that.
+
+The role's Log says when this happened: "CV: fitted to 2 pages with compact spacing". The tighter styles are in the document's HTML, so it stays that way when you edit it.
+
+A letter with more than 330 words for each page is never set tighter. It is written again, and shorter.
+
+All this is only for the styles that rolecrawl's own `Master CV.html` template came with. Styles you have changed or written are never touched, and one `style=` on a single element counts. Changing the paper from A4 to `letter` does not count as a change.
+
 ### Where the text comes from
 
 The `doc_bans`, the letter's logistics questions and `right_to_work` read each document's text. That text comes from `pdftotext`, part of poppler, when it is installed. Without it, or when it fails, they read the HTML the PDF was printed from. The check then warns once. Two things differ then:

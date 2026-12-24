@@ -146,7 +146,7 @@ Move a role's card to **To draft** on the board, or run `./rolecrawl draft "<Com
 | 1 | Your master CV is printed once, to find [what does not load](#its-fonts-images-and-layout). The role is researched in depth, if that's not done yet. Its `Application` note gets "What they want most": the four to six things the employer most wants, ranked, with your best evidence for each | Drafting |
 | 2 | The cover letter is drafted from the whole advert, that list, the company's profile, your `Evidence.md`, your own words and your `writing_guides` | Drafting |
 | 3 | Your master CV (`master_cv`) is tailored to the role | Drafting |
-| 4 | Both are saved as HTML in the role's folder and printed to PDF | Drafting |
+| 4 | Both are saved as HTML in the role's folder and printed to PDF. One that runs a few lines over its pages [may be set tighter](application-rules.md#when-a-document-runs-over) | Drafting |
 | 5 | They're checked (see [What the checks test](application-rules.md#what-the-checks-test)). Each document is drafted up to three times, with the failed checks listed each time | Drafting |
 | 6 | Passed | Ready to apply |
 | 6 | Still failing, or something stopped it | Draft failed |

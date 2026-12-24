@@ -101,12 +101,12 @@ GUESSES: dict[tuple[str, ...], str] = {
     ("undo", "archive", "bin", "remove", "delete", "rm"): "Move the role's card on the board: back to "
     f"{names.SHORTLISTED} to undo a draft, or to {names.NOT_APPLYING} to archive the role. "
     '{me} restore "<Company>" brings an archived one back. {docs}applications.md#moving-a-card-back has the rest.',
-    ("cost", "usage", "spend"): "Only the api backend charges by use. This month's cost on it is in {status}. On any "
-    "backend, each day's calls to the AI are in {state}, in usage.json. {docs}how-it-works.md#spend has the rest.",
+    ("cost", "usage", "spend"): "Only an AI that you reach with a key charges by use. This month's cost is in "
+    "{status}. For any AI, each day's calls are in {state}, in usage.json. {docs}how-it-works.md#spend has the rest.",
     ("model",): "The AI model for each job is set by review_model, research_model and draft_model in {settings}. "
     "The last two, left empty, follow the first. {docs}configuration.md#how-claude-reviews lists the values.",
-    ("ai", "login"): "Which AI rolecrawl uses, and how it signs in, is set by claude_backend in {settings}. "
-    "{docs}operations.md#switch-claude-backend has the steps.",
+    ("ai", "login"): "Which AI rolecrawl uses, and how it signs in, is set by ai_provider in {settings}. "
+    "{docs}operations.md#switch-to-another-ai has the steps.",
     (
         "uninstall",
     ): "{me} schedule --off turns off the runs and the watcher. {docs}operations.md#uninstall has the other "
@@ -200,7 +200,7 @@ def main(argv: list[str] | None = None) -> None:
     replace_unshowable()
     args = take_global_options(sys.argv[1:] if argv is None else argv)
     if not args or args[0] not in ALONE:
-        load_env()  # before any command is imported: ai_program.ENV copies the environment once, when it loads
+        load_env()  # before any command is imported, so everything it starts finds the keys
     if not args or args[0] in ("-h", "--help", "help"):
         with ui.result():  # help that was asked for is the result: stdout, as GNU and argparse do
             ui.out(usage())

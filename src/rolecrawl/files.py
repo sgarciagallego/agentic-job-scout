@@ -36,7 +36,7 @@ from datetime import date
 from pathlib import Path
 from typing import IO, Any
 
-from . import ui
+from . import ai, ui
 
 # The files that ship with the code: prompts/, data/, templates/, systemd/, images/ and the settings
 # template and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
@@ -216,8 +216,9 @@ def env_file() -> Path:
     return user_dir() / "env"
 
 
-# The only names taken from the env file, so it can never quietly change PATH, a proxy or anything else.
-ENV_NAMES = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
+# The only names taken from the env file, so it can never quietly change PATH, a proxy or anything else: the keys of each
+# AI, from the table of them, and the token Claude Code signs in with.
+ENV_NAMES = (*dict.fromkeys(name for row in ai.PROVIDERS.values() for name in row.keys), "CLAUDE_CODE_OAUTH_TOKEN")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 

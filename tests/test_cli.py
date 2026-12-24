@@ -181,7 +181,7 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
         self.assertIn("skipped line 1", err.getvalue())
         self.assertNotIn("\x1b", err.getvalue())
 
-    # Run in a child process, as a real command is: ai_program.ENV and ai_claude_code.CC_ENV are built on import.
+    # Run in a child process, as a real command is: ai_program.ENV is built on import.
     # It prints only whether each name is there, never a value, so a failure shows no key.
     REPORT = (
         "import json, sys\n"
@@ -191,13 +191,14 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
         "cli.load_env()\n"
         "from rolecrawl import ai_claude_code, ai_program\n"
         "names = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN')\n"
+        "given = ai_claude_code.claude_env(ai_program.environment())\n"
         "gone = names + (ai_claude_code.GATEWAY if any(ai_program.ENV.get(n) for n in names[:2]) else ())\n"
         "rest = ai_claude_code.claude_env({k: v for k, v in ai_program.ENV.items() if k not in gone})\n"
         "print(json.dumps({\n"
         "    'pipeline': [n for n in names if n in ai_program.ENV],\n"
-        "    'claude_code': [n for n in names if n in ai_claude_code.CC_ENV],\n"
-        "    'oauth_intact': ai_claude_code.CC_ENV.get('CLAUDE_CODE_OAUTH_TOKEN') == ai_program.ENV.get('CLAUDE_CODE_OAUTH_TOKEN'),\n"
-        "    'rest_unchanged': {k: v for k, v in ai_claude_code.CC_ENV.items() if k not in gone} == rest,\n"
+        "    'claude_code': [n for n in names if n in given],\n"
+        "    'oauth_intact': given.get('CLAUDE_CODE_OAUTH_TOKEN') == ai_program.ENV.get('CLAUDE_CODE_OAUTH_TOKEN'),\n"
+        "    'rest_unchanged': {k: v for k, v in given.items() if k not in gone} == rest,\n"
         "}))\n"
     )
 
@@ -428,7 +429,7 @@ class GuessedCommand(unittest.TestCase):
             "applications.md#moving-a-card-back",
         ),
         ("cost", "usage", "spend"): (
-            "'. Only the api backend charges by use.",
+            "'. Only an AI that you reach with a key charges by use.",
             f"{Path('Job Search', 'Status.md')}",
             "usage.json",
             "how-it-works.md#spend",
@@ -438,7 +439,7 @@ class GuessedCommand(unittest.TestCase):
             ui.short(common.config_path()),
             "configuration.md#how-claude-reviews",
         ),
-        ("ai", "login"): ("claude_backend", "operations.md#switch-claude-backend"),
+        ("ai", "login"): ("ai_provider", "operations.md#switch-to-another-ai"),
         ("uninstall",): ("rolecrawl schedule --off", "operations.md#uninstall"),
         ("https://jobs.example.com/acme/1?a=1&b=2",): ('rolecrawl add "<link>"',),
     }

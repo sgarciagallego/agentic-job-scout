@@ -14,10 +14,10 @@ import copy
 import json
 import os
 from collections.abc import Mapping
-from functools import cache
+from functools import lru_cache
 from typing import Any
 
-from .ai import Answer, Ask, Failed, Fault, Provider, Signs, Usage, fault_in
+from .ai import PROVIDERS, Answer, Ask, Failed, Fault, Provider, Signs, Usage, fault_in, key
 from .ai_program import switched_off
 from .common import NEVER_READ
 
@@ -179,30 +179,30 @@ NOT_STARTED = (
 )
 
 
-@cache
 def client() -> Any:
-    """One shared client. Imported here so the rest of the pipeline and its tests run without the package."""
+    """The client for the key that is set now: the watcher reads your key file again when you change it."""
+    key(PROVIDERS["anthropic"])  # with none set, a stop that says how to get one
+    return client_for(*(os.environ.get(name) for name in PROVIDERS["anthropic"].keys))
+
+
+@lru_cache(maxsize=1)
+def client_for(*_keys: str | None) -> Any:
+    """One client, shared until a key changes. The package reads the keys from the environment itself.
+
+    It is imported here so the rest of the pipeline and its tests run without it.
+    """
     try:
         import anthropic
     except ImportError as e:
         raise Failed(
             Fault.MISSING,
-            'claude_backend is "api" but the anthropic package is missing: run '
+            'rolecrawl is set to use "anthropic", which needs the anthropic package, and that is missing: run '
             "`python3 -m venv .venv && .venv/bin/pip install anthropic` and use .venv/bin/python",
         ) from e
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        raise Failed(
-            Fault.MISSING, 'claude_backend is "api" but neither ANTHROPIC_API_KEY nor ANTHROPIC_AUTH_TOKEN is set'
-        )
     try:
         return anthropic.Anthropic(max_retries=3, timeout=600)
     except Exception as e:  # its words can hold a proxy's address, with the name and the password in it
         raise Failed(Fault.MISSING, NOT_STARTED, said=f"{type(e).__name__}: {e}"[:300]) from e
-
-
-def forget_key() -> None:
-    """Make the next call read the key again, once the key file has another."""
-    client.cache_clear()
 
 
 def model_id(name: str) -> str:
@@ -250,21 +250,37 @@ def system(rules: str, context: str = "") -> list[dict[str, Any]]:
 
 
 def usage_of(model: str, resp: Any) -> Usage | None:
-    """What the API says a request used, or None when it does not say."""
+    """What the API says a request used, or None when it does not say.
+
+    Its own counts are those of the model that answered. When another one declined first, that one's are in
+    `iterations`, and each is billed at the price of the model that ran it
+    (https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing).
+    """
     if (u := getattr(resp, "usage", None)) is None:
         return None
 
-    def n(field: str, of: Any = u) -> int:
-        return int(getattr(of, field, 0) or 0)
+    def tokens(of: Any) -> dict[str, Any]:
+        return {
+            "sent": number(of, "input_tokens"),
+            "written": number(of, "output_tokens"),
+            "stored": number(of, "cache_creation_input_tokens"),
+            "cached": number(of, "cache_read_input_tokens"),
+        }
 
+    tries = getattr(u, "iterations", None) or []
+    other = next((t.model for t in tries if t.type == "fallback_message"), "")  # the model that answered in its place
+    declined = [t for t in tries if other and t.type == "message" and t.model != other]
     return Usage(
-        model=model,
-        sent=n("input_tokens"),
-        written=n("output_tokens"),
-        stored=n("cache_creation_input_tokens"),
-        cached=n("cache_read_input_tokens"),
-        searches=n("web_search_requests", getattr(u, "server_tool_use", None)),
+        model=other or model,
+        **tokens(u),
+        searches=number(getattr(u, "server_tool_use", None), "web_search_requests"),
+        also=tuple(Usage(model=t.model, **tokens(t)) for t in declined),
     )
+
+
+def number(of: Any, field: str) -> int:
+    """A count in what the API says was used, or 0 when it is not there."""
+    return int(getattr(of, field, 0) or 0)
 
 
 def web_tools(question: Ask) -> list[dict[str, Any]]:

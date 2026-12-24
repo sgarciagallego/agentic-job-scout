@@ -884,7 +884,7 @@ class TheCommand(Added):
             code, out, err = self.command(BOARD_URL, second)
         self.assertEqual(code, 1)
         self.assertEqual([line.split("\t")[0] for line in out.splitlines()], ["failed", "skipped"])
-        self.assertIn("today's limit of 400 calls to Claude is reached", err)
+        self.assertIn("today's limit of 400 calls to the AI is reached", err)
         self.assertIn("max_calls_per_day", err)
         self.assertNotIn(BOARD_URL, self.seen())
 

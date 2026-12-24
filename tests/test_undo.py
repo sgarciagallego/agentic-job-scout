@@ -42,7 +42,7 @@ from rolecrawl import (
     yaml_text,
 )
 
-from .support import CFG, claude_answers, one_day, own_state_folder
+from .support import CFG, claude_answers, made_up_ai, one_day, own_state_folder
 
 ROLE = "Acme, Engineer - UK"
 CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
@@ -2100,6 +2100,16 @@ class ResearchedAgain(Board):
         self.assertEqual(self.in_bin(), {})
         self.assertIn("Claude's research failed", self.log_of(index))
         self.assertNotIn("secret words", self.log_of(index) + self.alert.call_args.args[2])
+
+    def test_an_ai_that_does_no_research_on_the_web_ends_it_and_names_the_setting(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        with made_up_ai(), mock.patch.dict(self.cfg, {"ai_provider": "robin", "research_model": ""}):
+            self.moved_back(index, "To add")
+        self.claude.assert_not_called()
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assertIn(
+            "Robin does no research on the web here. Name an AI that does in research_provider", self.log_of(index)
+        )
 
     def test_a_check_that_stops_it_is_yours_to_mend_and_is_not_called_a_bug(self) -> None:
         self.claude.side_effect = SystemExit("research-light.md has a mistake on line 3")

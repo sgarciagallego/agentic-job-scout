@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, files, llm, render
+from rolecrawl import ai, cards, common, files, llm, render
 from rolecrawl.common import config
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
@@ -44,6 +44,13 @@ EVIDENCE = Path(__file__).parent / "evidence.md"
 
 
 EXAMPLE = files.SHIPPED / "config.example.toml"
+
+
+def made_up_ai(**fields: Any) -> contextlib.AbstractContextManager[Any]:
+    """An AI in the table that does not exist, for what only an AI with other needs than the real ones would show."""
+    row = {"name": "robin", "label": "Robin", "adapter": "ai_robin", "pick": "robin-2", "models_start": ("robin-",)}
+    made = ai.Provider(**(row | fields))
+    return mock.patch.dict(ai.PROVIDERS, {made.name: made})
 
 
 def posix_only(why: str) -> Callable[[Any], Any]:

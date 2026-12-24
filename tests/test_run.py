@@ -366,6 +366,7 @@ class PipelineSteps(unittest.TestCase):
                 "reviewed": 4,
                 "failed": [p.passed[3]],
                 "unwritten": [],
+                "unresearched": ["no answer for Echo"],
                 "dropped": {"title": 1},
                 "health": {"boards": 1},
                 "discards": [{"url": "https://example.com/dropped", "why": "title"}],
@@ -381,7 +382,9 @@ class PipelineSteps(unittest.TestCase):
         fakes["prune"].assert_called_once_with(p.cfg["keep_run_files_days"])
         fakes["binned.empty"].assert_called_once_with(p.cfg)
         fakes["notify"].assert_called_once_with(["Acme.md"], stats)
-        fakes["write_status"].assert_called_once_with(p.cfg, "2026-12-21 09:30", 1, 1.25, failed=1)
+        fakes["write_status"].assert_called_once_with(
+            p.cfg, "2026-12-21 09:30", 1, 1.25, failed=1, unresearched=["no answer for Echo"]
+        )
         fakes["alerts.heartbeat"].assert_called_once_with(p.cfg, ok=True)
         self.assertEqual(acme["pay_info"], {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"})
         self.assertNotIn("pay_info", core)
@@ -858,7 +861,7 @@ class PipelineSteps(unittest.TestCase):
         p, why = self.stopped("--no-discover", setup=setup)
         self.assertEqual(
             why,
-            "Stopped before any role was added: today's limit of 400 calls to Claude is reached. Calls start again "
+            "Stopped before any role was added: today's limit of 400 calls to the AI is reached. Calls start again "
             "at midnight, local time, or raise max_calls_per_day in config.toml.",
         )
         self.assertEqual(p.trace.events[-1], "call review")
@@ -1187,19 +1190,19 @@ class Output(unittest.TestCase):
     def test_a_stop_on_the_api_tells_status_the_months_total_as_failed_calls_are_paid_for(self) -> None:
         own_state_folder(self)
         spent = common.saved("usage.json")
-        for record, backend, total in (
-            (json.dumps({llm.month(): {"usd": 1.25}}), "api", 1.25),
+        for record, used, total in (
+            (json.dumps({llm.month(): {"usd": 1.25}}), "anthropic", 1.25),
             (json.dumps({llm.month(): {"usd": 1.25}}), "claude-code", None),
             *(
-                (damaged, "api", None)
+                (damaged, "anthropic", None)
                 for damaged in ("{damaged", "null", "[]", f'{{"{llm.month()}": {{"usd": null}}}}')
             ),
         ):
             spent.write_text(record, encoding="utf-8")
             with (
-                self.subTest(record=record, backend=backend),
+                self.subTest(record=record, used=used),
                 mock.patch.object(run, "attended", return_value=False),
-                mock.patch.object(run, "config", return_value=CFG | {"claude_backend": backend}),
+                mock.patch.object(run, "config", return_value=CFG | {"ai_provider": used}),
                 mock.patch.object(run, "write_status") as status,
             ):
                 run.report_stop("None of the 7 adverts could be reviewed.")

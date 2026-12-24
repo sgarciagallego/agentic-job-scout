@@ -277,7 +277,7 @@ class AskedAgain(unittest.TestCase):
         self.assertEqual(cfg["evidence_file"], str(self.root / "Evidence.md"))
         self.assertEqual(Path(cfg["master_cv"]), self.root / "Master CV.html")
         self.assertEqual((cfg["run_days"], cfg["run_times"]), (["Mon", "Thu"], ["07:30"]))
-        self.assertEqual((cfg["claude_backend"], cfg["max_calls_per_day"]), ("claude-code", 300))
+        self.assertEqual((cfg["ai_provider"], cfg["max_calls_per_day"]), ("claude-code", 300))
         self.assertEqual(cfg["job_titles"], ["ios*", "android*", "mobile developer"])
         self.assertEqual(cfg["search_terms"], ["ios", "android", "mobile developer"])  # a site would search for the *
         self.assertEqual(settings.problems(cfg), [])
@@ -818,6 +818,7 @@ class Setup(unittest.TestCase):
         self.assertEqual((c["run_days"], c["run_times"]), (["Mon", "Thu"], ["07:30", "13:00"]))
         self.assertLessEqual(set(c), set(settings.SETTINGS))  # nothing that isn't a setting
         self.assertEqual(settings.problems(c), [])  # every placeholder filled
+        self.assertEqual((c["ai_provider"], "claude_backend" in c), ("anthropic", False))  # by its name of today
 
     def test_your_own_words_go_into_the_config(self) -> None:
         from rolecrawl import init, settings
@@ -1490,7 +1491,7 @@ class SetupSteps(unittest.TestCase):
         )
         fakes = s.fakes  # type: ignore[attr-defined]
         fakes["load"].assert_called_once_with({"raw": True})
-        fakes["check_tools"].assert_called_once_with("claude-code")
+        fakes["check_tools"].assert_called_once_with(s.cfg)
         fakes["move_renamed_folders"].assert_called_once_with(True)
         fakes["settings_file"].assert_called_once_with(True)
         fakes["move_saved_files"].assert_called_once_with(True)
@@ -3013,7 +3014,7 @@ class InstallHints(unittest.TestCase):
                 contextlib.redirect_stderr(err),
                 contextlib.redirect_stdout(err),
             ):
-                init.check_tools("claude-code")
+                init.check_tools({})
             seen[platform] = err.getvalue()
         for platform, out in seen.items():
             with self.subTest(platform):
@@ -3038,7 +3039,7 @@ class InstallHints(unittest.TestCase):
             contextlib.redirect_stderr(out),
             contextlib.redirect_stdout(out),
         ):
-            init.check_tools("claude-code")
+            init.check_tools({})
         self.assertIn("which is not a file: point it at the browser, or unset it", out.getvalue())
 
     def test_setup_finds_claude_code_as_a_call_to_claude_would_and_names_what_stops_one(self) -> None:
@@ -3056,7 +3057,7 @@ class InstallHints(unittest.TestCase):
                 contextlib.redirect_stderr(out),
                 contextlib.redirect_stdout(out),
             ):
-                problems = init.check_tools("claude-code")
+                problems = init.check_tools({})
             return out.getvalue(), problems
 
         # An npm install on Windows gives claude.cmd, which a call to Claude refuses: setup says so, and why.
@@ -3066,7 +3067,8 @@ class InstallHints(unittest.TestCase):
         out, problems = setup("linux", None)
         self.assertIn("Claude Code", problems)
         self.assertIn(
-            'Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set claude_backend = "api".',
+            "Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set "
+            'ai_provider = "anthropic" in config.toml, which is paid by use.',
             out,
         )
         for platform, found in (("win32", "claude.exe"), ("linux", "claude")):
@@ -3081,7 +3083,7 @@ class SavedKeyOnClaudeCode(unittest.TestCase):
 
     FAKE_KEY = "fake-key-0000-never-shown"
 
-    def setup(self, backend: str, saved: str = "", exported: dict[str, str] | None = None) -> str:
+    def setup(self, backend: str, saved: str = "", exported: dict[str, str] | None = None, **more: str) -> str:
         from rolecrawl import init, render
 
         out = io.StringIO()
@@ -3098,8 +3100,18 @@ class SavedKeyOnClaudeCode(unittest.TestCase):
                 contextlib.redirect_stdout(out),
             ):
                 files.load_env(files.env_file())
-                init.check_tools(backend)
+                init.check_tools({"claude_backend": backend} | more)
         return out.getvalue()
+
+    def test_setup_looks_for_each_ai_the_settings_name_and_for_no_other(self) -> None:
+        self.assertNotIn("ANTHROPIC_API_KEY", self.setup("claude-code"))
+        out = self.setup("api")
+        self.assertNotIn("Claude Code", out)
+        self.assertIn("ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN", out)
+        self.assertIn("https://platform.claude.com/keys/api-keys", out)
+        both = self.setup("claude-code", draft_provider="anthropic")
+        self.assertIn("Claude Code (claude)", both)
+        self.assertEqual(both.count("ANTHROPIC_API_KEY or"), 1)
 
     def test_a_key_saved_on_claude_code_is_named_once_with_how_to_use_it_and_no_value(self) -> None:
 

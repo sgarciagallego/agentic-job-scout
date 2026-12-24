@@ -338,9 +338,9 @@ class MissingTools(unittest.TestCase):
             check_docs.prose_check(["Dear Acme,"])
         self.assertEqual(which.call_args.kwargs["path"], ai_program.ENV["PATH"])
         self.assertEqual(run.call_args.args[0][0], "/nvm/bin/node")
-        self.assertTrue(
-            run.call_args.kwargs.get("env") == ai_program.ENV, "not ai_program.ENV"
-        )  # the watcher's bare PATH plus nvm's Node
+        given = run.call_args.kwargs["env"]
+        self.assertEqual(given["PATH"], ai_program.ENV["PATH"])  # the watcher's bare PATH plus nvm's Node
+        self.assertFalse(any(name in given for name in files.ENV_NAMES), "a key or a token")
 
 
 class ClaimsOption(unittest.TestCase):

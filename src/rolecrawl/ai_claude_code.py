@@ -10,10 +10,11 @@ from __future__ import annotations
 import json
 import os
 import time
+from collections.abc import Mapping
 from typing import Any
 
 from . import ai_program
-from .ai import PROVIDERS, Answer, Ask, Failed, Fault, Provider, fault_in
+from .ai import PROVIDERS, STEPS, Answer, Ask, Failed, Fault, Provider, fault_in, named
 from .ai_anthropic import SIGNS
 from .common import NEVER_READ, NEVER_READ_NAMES
 
@@ -30,7 +31,7 @@ API_CREDENTIALS = PROVIDERS["anthropic"].keys
 GATEWAY = ("ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS")
 KEY_UNUSED = (
     "You have an API key or token set, which Claude Code is not given. "
-    'To use it with the Anthropic API, set claude_backend = "api" in config.toml.'
+    'To use it with the Anthropic API, set ai_provider = "anthropic" in config.toml.'
 )
 
 
@@ -54,12 +55,12 @@ def claude_env(env: dict[str, str]) -> dict[str, str]:
     return kept | dict.fromkeys(off, "1")
 
 
-def key_unused() -> bool:
-    """Whether ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN is set, which Claude Code is never given: from the key file or not."""
-    return any(os.environ.get(name) for name in API_CREDENTIALS)
+def key_unused(settings: Mapping[str, Any]) -> bool:
+    """Whether ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN is set and no step uses it: Claude Code is never given either."""
+    used = {key for step in STEPS for key in PROVIDERS[named(settings, step)[1]].keys}
+    return any(os.environ.get(name) for name in API_CREDENTIALS if name not in used)
 
 
-CC_ENV = claude_env(ai_program.ENV)  # ENV itself is unchanged: the prose check runs with it too
 # Your own Claude Code setup stays out of rolecrawl's calls (decision 0011). User settings are left out,
 # with their hooks, plugins, output style and synced skills; the project source is the call's empty
 # folder. The settings below turn off hooks and claude.ai connectors, and every AGENTS.md and rule file.
@@ -135,7 +136,8 @@ def ask(provider: Provider, question: Ask) -> Answer:
     prompt = f"{question.context}\n\n{question.prompt}" if question.context else question.prompt
 
     def run() -> dict[str, Any]:
-        return read_answer(ai_program.run(provider, command, prompt, env=CC_ENV, timeout=question.timeout))
+        env = claude_env(ai_program.environment())
+        return read_answer(ai_program.run(provider, command, prompt, env=env, timeout=question.timeout))
 
     try:
         out = run()

@@ -136,15 +136,22 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 # How much the company's mission and values count.
 # mission_rule = "Mission only decides between roles that already fit. Never include a role for its mission alone."
 
-# How to reach Claude: "claude-code" uses your Claude plan, "api" is billed by use and needs an API
-# key.
-# claude_backend = "claude-code"
+# The AI that does the work: "claude-code" uses your Claude plan, and "anthropic" is Claude paid by
+# use, with a key; empty means "claude-code".
+# ai_provider = ""
 
-# The model for reviews: sonnet, opus, haiku or a full model ID.
-# review_model = "sonnet"
+# The older name of ai_provider, which still works: "api" there is "anthropic" here; leave it empty.
+# claude_backend = ""
 
-# Only with claude_backend = "api": how much Claude thinks: low, medium, high, xhigh or max; empty
-# for its default.
+# Where the AI answers, only for one that runs on your own computer or network.
+# ai_url = ""
+
+# The model for reviews, by the name its maker gives it, or for Claude also sonnet, opus or haiku;
+# empty means rolecrawl's choice for your AI.
+# review_model = ""
+
+# How much the AI thinks when it reviews: low, medium, high, xhigh or max; empty means its own
+# default; Claude Code does not use it.
 # review_effort = ""
 
 # Adverts Claude reviews in one run.
@@ -153,11 +160,11 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 # The lowest skills fit added to the tracker.
 # tracker_min_fit = "Medium"
 
-# Only with claude_backend = "api": whole US dollars of use a month at which every call stops; 0 for
-# no limit.
+# Only for an AI paid by use: whole US dollars a month at which every call to it stops; 0 for no
+# limit.
 # monthly_budget = 0
 
-# Calls to Claude in one day, on either backend, at which calls stop until midnight; 0 for no limit.
+# Calls to the AI in one day at which calls stop until midnight; 0 for no limit.
 # max_calls_per_day = 400
 
 
@@ -171,10 +178,15 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 # Time allowed for that research.
 # research_minutes = 12
 
-# The model for research; empty means review_model.
+# The AI that researches companies on the web, which is never sent your evidence; empty means
+# ai_provider.
+# research_provider = ""
+
+# The model for research; empty means review_model, or rolecrawl's choice when research_provider is
+# another AI.
 # research_model = ""
 
-# Only with claude_backend = "api": how much Claude thinks when it researches.
+# How much the AI thinks when it researches, as review_effort.
 # research_effort = ""
 
 
@@ -182,10 +194,14 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 
 # The CV and cover letter written when you move a card to To draft, or run the draft command.
 
-# The model that drafts CVs and cover letters; empty means review_model.
+# The AI that writes your CVs, your letters and your notes on a role; empty means ai_provider.
+# draft_provider = ""
+
+# The model that drafts CVs and cover letters; empty means review_model, or rolecrawl's choice when
+# draft_provider is another AI.
 # draft_model = ""
 
-# Only with claude_backend = "api": how much Claude thinks when it drafts.
+# How much the AI thinks when it drafts, as review_effort.
 # draft_effort = ""
 
 # Files that say how you write (a voice profile, samples, rules), given to Claude with every draft.

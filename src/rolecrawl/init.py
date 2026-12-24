@@ -25,7 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -227,7 +227,39 @@ def yes(question: str, use_defaults: bool, default: bool = False) -> bool:
     return default if use_defaults else ui.confirm(question, default)
 
 
-def check_tools(backend: str) -> list[str]:
+def check_ai(cfg: Mapping[str, Any], row: ai.Provider, line: Callable[[bool, str, str], None]) -> list[str]:
+    """What an AI needs and does not find here, printing a line for each part."""
+    problems = []
+    if row.program:
+        found = f"{row.program_name} ({row.program})"
+        # Found as each call finds it, so setup never passes a claude.cmd that a call would refuse.
+        try:
+            ai_program.find(row)
+            line(True, found, "")
+        except ai.Failed as e:
+            line(False, found, e.detail)
+            problems.append(row.program_name)
+        # Claude Code is never given a key, so say how one would be used.
+        if row.name == "claude-code" and ai_claude_code.key_unused(cfg):
+            ui.warn(ai_claude_code.KEY_UNUSED)
+    if row.name == "anthropic":
+        try:
+            import anthropic  # noqa: F401
+
+            sdk = True
+        except ImportError:
+            sdk = False
+        fix = "python3 -m venv .venv && .venv/bin/pip install -e '.[api]', then run .venv/bin/python rolecrawl init"
+        line(sdk, "anthropic SDK", fix)
+        if not sdk:
+            problems.append("the anthropic SDK")
+    if row.keys and not row.key_optional:
+        fix = f"make one at {row.key_page}, then put {row.keys[0]}=... in {ui.short(files.env_file())} (chmod 600)"
+        line(any(os.environ.get(name) for name in row.keys), " or ".join(row.keys), fix)
+    return problems
+
+
+def check_tools(cfg: dict[str, Any]) -> list[str]:
     """Problems that stop the pipeline, printing a line for each tool checked."""
     problems = []
 
@@ -243,36 +275,8 @@ def check_tools(backend: str) -> list[str]:
     line(py_ok, f"Python {sys.version.split()[0]}", "Python 3.12 or later is needed")
     if not py_ok:
         problems.append("Python 3.12 or later")
-    if backend == "claude-code":
-        # Found as each call to Claude finds it, so setup never passes a claude.cmd that a call would refuse.
-        try:
-            ai_program.find(ai.PROVIDERS["claude-code"])
-            line(True, "Claude Code (claude)")
-        except ai.Failed as e:
-            line(False, "Claude Code (claude)", e.detail)
-            problems.append("Claude Code")
-        if ai_claude_code.key_unused():  # Claude Code is never given it, so say how it would be used
-            ui.warn(ai_claude_code.KEY_UNUSED)
-    else:
-        try:
-            import anthropic  # noqa: F401
-
-            sdk = True
-        except ImportError:
-            sdk = False
-        line(
-            sdk,
-            "anthropic SDK",
-            "python3 -m venv .venv && .venv/bin/pip install -e '.[api]', then run .venv/bin/python rolecrawl init",
-        )
-        key = any(os.environ.get(name) for name in ai_claude_code.API_CREDENTIALS)  # either will do
-        line(
-            key,
-            "ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN",
-            f"put ANTHROPIC_API_KEY=... in {ui.short(files.env_file())} (chmod 600)",
-        )
-        if not sdk:
-            problems.append("the anthropic SDK")
+    for name in dict.fromkeys(ai.named(cfg, step)[1] for step in ai.STEPS):
+        problems += check_ai(cfg, ai.PROVIDERS[name], line)
     tools = [
         (
             "pdftotext",
@@ -342,7 +346,7 @@ def build_config(example: dict[str, Any], given: dict[str, Any], own: dict[str, 
         tracker_folder=given["tracker_folder"],
         run_days=given["days"],
         run_times=given["times"],
-        claude_backend=given["backend"],
+        ai_provider=ai.OLDER_NAMES.get(given["backend"], given["backend"]),
     )
     return c
 
@@ -1212,7 +1216,7 @@ def main() -> None:
     rename_statuses(cfg, d, args.force)
 
     ui.heading("Tools")
-    problems = check_tools(cfg["claude_backend"])
+    problems = check_tools(cfg)
     problems += check_own_files()
     if not anew:
         stop_for_vault_away(cfg, True)  # again, as you may have taken long to answer

@@ -1295,9 +1295,9 @@ class LogonTask(unittest.TestCase):
                 Path(schedule.python_for({"claude_backend": "api"})), common.ROOT / ".venv" / "Scripts" / "python.exe"
             )
         with mock.patch.object(sys, "platform", "linux"), mock.patch.object(Path, "exists", return_value=True):
-            self.assertEqual(
-                Path(schedule.python_for({"claude_backend": "api"})), common.ROOT / ".venv" / "bin" / "python"
-            )
+            for cfg in ({"claude_backend": "api"}, {"ai_provider": "anthropic"}, {"draft_provider": "anthropic"}):
+                self.assertEqual(Path(schedule.python_for(cfg)), common.ROOT / ".venv" / "bin" / "python")
+            self.assertEqual(schedule.python_for({"ai_provider": "claude-code"}), sys.executable)
 
 
 RUNNER = {**GITHUB_HOSTED, "RUNNER_OS": "Windows"}  # what a Windows runner GitHub hosts sets

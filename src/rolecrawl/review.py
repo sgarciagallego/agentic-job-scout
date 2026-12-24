@@ -1,7 +1,7 @@
 """Stage 3, review: Claude reads each advert against Evidence.md and decides if it fits.
 
 Claude gets no tools, and the advert is treated as data. The call goes through
-`llm.verdict`, on Claude Code or the Anthropic API as `claude_backend` says. Only
+`llm.verdict`, to the AI and the model that the settings name for reviews. Only
 listings that passed the gate are sent, up to `max_reviews_per_run`.
 """
 
@@ -164,7 +164,7 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
     prompt = f"{advert_block(job)}\n\n{files.DATA.format('advert')} Return the JSON verdict."
     try:
         v = llm.verdict(
-            system, prompt, schema(home), model=cfg["review_model"], context=context, effort=cfg.get("review_effort")
+            system, prompt, schema(home), by=llm.chosen(cfg, "review"), context=context, effort=cfg.get("review_effort")
         )
         return settle_location(v, home["name"])
     except llm.UnavailableError:
@@ -179,11 +179,14 @@ def review(jobs: list[Job], cfg: Config, workers: int = 3) -> list[Job]:
     """Add a `verdict` to each listing, reviewing a few at a time.
 
     Once Claude is out of reach no other call is started, and that error is raised when those under way have ended.
-    Each listing reviewed by then has its verdict, as it is paid for, and the others have none.
+    Each listing reviewed by then has its verdict, as it is paid for, and the others have none. Beside it is `by`, the
+    AI and the model that gave it: a listing saved without one is from before that was kept.
     """
     evidence = Path(cfg["evidence_file"]).read_text(encoding="utf-8")
     for j in jobs:
         j.pop("verdict", None)  # one from an earlier run, in adverts read with --from
+        j.pop("by", None)
+    row, model = llm.chosen(cfg, "review")
     stopped: list[llm.UnavailableError] = []
 
     def give_verdict(j: Job) -> None:
@@ -191,6 +194,7 @@ def review(jobs: list[Job], cfg: Config, workers: int = 3) -> list[Job]:
             return
         try:
             j["verdict"] = review_one(j, cfg, evidence)
+            j["by"] = {"ai": row.name, "model": model}
         except llm.UnavailableError as e:
             stopped.append(e)
 

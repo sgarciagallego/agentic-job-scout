@@ -1,7 +1,7 @@
 """Calls to the AI for the review, research and drafting stages.
 
-`claude_backend` in config.toml picks how Claude is reached: "claude-code" (default) is headless Claude Code on your
-own login (ai_claude_code.py), and "api" the Anthropic API with a key (ai_anthropic.py). ai.py holds the table of both.
+The settings name an AI and a model for each step, and `chosen` is the one place that reads them (decision 0049). Every
+call is given what it answers, as `by`. ai.py holds the table of the AIs.
 
 Three kinds of call, the same whatever answers:
 
@@ -15,8 +15,8 @@ All three end in `_ask`, the one place that reaches an AI. What it needs is the 
 budget, the day's count, the cost of each answer and the message for each fault (`WORDS`). An answer in the form of a
 schema is checked here too, and asked for once more when it does not fit (`usable`).
 
-Every answer that is billed is priced (data/models.toml) and added to usage.json in your state folder, by month. Once
-a month's total reaches `monthly_budget`, or the AI says the credit has run out, calls stop with a BudgetError, which
+Every answer that is billed is priced (`cost`) and added to usage.json in your state folder, by month. Once a month's
+total reaches `monthly_budget`, or the AI says the credit has run out, calls stop with a BudgetError, which
 ends the run instead of failing one advert at a time.
 
 Each `verdict`, `writing` and `research` call counts as one call that day, however many requests it makes, in
@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -36,9 +35,9 @@ from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-from . import ai, ai_anthropic, ai_claude_code, ai_program, common, files, ui
+from . import ai, ai_claude_code, common, files, ui
 from .common import Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
@@ -78,7 +77,7 @@ class CallLimitError(BudgetError):
 
     def __init__(self, limit: int) -> None:
         super().__init__(
-            f"today's limit of {limit} calls to Claude is reached. Calls start again at midnight, local time, "
+            f"today's limit of {limit} calls to the AI is reached. Calls start again at midnight, local time, "
             "or raise max_calls_per_day in config.toml."
         )
 
@@ -95,6 +94,7 @@ Fault = ai.Fault
 # The stop each fault is. Any other is an UnavailableError, or a ClaudeError when it is about one question alone.
 KINDS_OF_STOP: dict[ai.Fault, type[ClaudeError]] = {
     Fault.MISSING: SignInError,
+    Fault.NO_KEY: SignInError,
     Fault.SIGNED_OUT: SignInError,
     Fault.WAY_IN: SignInError,
     Fault.NOT_ALLOWED: SignInError,
@@ -108,6 +108,8 @@ KINDS_OF_STOP: dict[ai.Fault, type[ClaudeError]] = {
 WORDS: dict[ai.Fault, str] = {
     Fault.OFF: "No AI is asked while ROLECRAWL_NO_AI is set. Unset it, then try again.",
     Fault.MISSING: "{detail}{kept}",
+    Fault.NO_KEY: 'rolecrawl is set to use "{row.name}", which needs a key, and {key} is not set. Make a key at '
+    "{row.key_page}, then put {key}=<key> in {env}.",
     Fault.BLOCKED: "{detail}",
     Fault.UNREACHED: "{ai} cannot be reached from this computer. Check that it is online, and that no firewall or proxy is "
     "in the way.",
@@ -123,8 +125,7 @@ WORDS: dict[ai.Fault, str] = {
     "when it passes.",
     Fault.TOO_MANY: "{ai}, or a gateway on the way to it, takes no more requests for now. Calls will work again when it "
     "does.",
-    Fault.NO_MODEL: '{ai} has no model called "{model}", or your account cannot use it. Correct {settings} in config.toml, '
-    "or remove {lines} to use the default.",
+    Fault.NO_MODEL: '{ai} has no model called "{model}", or your account cannot use it. {correct}',
     Fault.REFUSED: "{ai} declined to answer this one.",
     Fault.CUT_SHORT: "{ai} stopped before it finished, as this one took more than fits in one call.",
     Fault.SLOW: "{ai} took too long to answer, so the call was stopped.",
@@ -145,11 +146,19 @@ def wrong_with(failed: ai.Failed) -> str:
     return failed.wrong if isinstance(failed, Misfit) else "it was empty, or not whole"
 
 
+def correct_model(provider: ai.Provider, model: str) -> str:
+    """Where to correct the name of a model that an AI does not have."""
+    cfg = config()
+    if named := [key for _, key in ai.STEPS.values() if cfg.get(key) == model]:
+        lines = "those lines" if len(named) > 1 else "that line"
+        return f"Correct {' and '.join(named)} in config.toml, or remove {lines} to use the default."
+    steps = [step for step in ai.STEPS if chosen(cfg, step).provider.name == provider.name]
+    return f"Set {ai.model_named(cfg, steps[0] if steps else 'review')[0]} in config.toml to a model that it has."
+
+
 def explained(provider: ai.Provider, failed: ai.Failed, question: ai.Ask) -> ClaudeError:
     """The error for a fault, in rolecrawl's own words."""
     said = failed.said
-    cfg = config() if failed.fault is Fault.NO_MODEL else {}
-    named = [key for key in ("review_model", "research_model", "draft_model") if cfg.get(key) == question.model]
     when = RESETS.search(said)
     file = ui.short(keep(provider, said))
     words = WORDS[failed.fault].format(
@@ -157,12 +166,13 @@ def explained(provider: ai.Provider, failed: ai.Failed, question: ai.Ask) -> Cla
         row=provider,
         detail=failed.detail,
         unused=f" {ai_claude_code.KEY_UNUSED}"
-        if provider.name == "claude-code" and ai_claude_code.key_unused()
+        if provider.name == "claude-code" and ai_claude_code.key_unused(config())
         else "",
         when=f" ({when[0]})" if when else "",
         model=question.model,
-        settings=" and ".join(named) or "review_model",
-        lines="those lines" if len(named) > 1 else "that line",
+        correct=correct_model(provider, question.model) if failed.fault is Fault.NO_MODEL else "",
+        key=next(iter(provider.keys), "its key"),
+        env=ui.short(files.env_file()),
         wrong=wrong_with(failed),
         kept=f" What it said is in {file}." if said else "",
         file=file,
@@ -194,24 +204,63 @@ def spent(when: str | None = None) -> float:
     return float(log.get(when or month(), {}).get("usd", 0.0))
 
 
-def cost(usage: ai.Usage) -> float:
-    """What one answer cost in US dollars, from its token counts and data/models.toml."""
-    ref = files.reference("models")
-    price = ref["models"].get(usage.model) or ref["models"]["default"]
+def prices(name: str) -> dict[str, Any]:
+    """What one AI costs, by model, in US dollars for a million tokens, and `web_search` for a search (data/models.toml).
+
+    Your own copy of the file is laid over the shipped one, so a model that was added since keeps its price.
+    """
+    shipped = files.read_toml(files.SHIPPED / "data/models.toml")["prices"].get(name, {})
+    mine = files.reference("models")
+    own = mine.get("prices", {}).get(name, {})
+    if name == "anthropic" and "models" in mine:  # a copy from when only Claude had prices here
+        own = mine["models"] | ({"web_search": mine["web_search"]} if "web_search" in mine else {}) | own
+    return dict(shipped | own)
+
+
+DATED = re.compile(r"-\d{4}-?\d\d-?\d\d$")  # the day of a version, at the end of a model's name
+_no_price: set[str] = set()  # the models this process has said it knows no price of
+
+
+def cost(usage: ai.Usage, name: str) -> float:
+    """What one answer of an AI cost in US dollars, by its token counts.
+
+    A model with no price of its own costs what the dearest one there does, so it is never counted as free. A dated
+    version of a model costs what the model does.
+    """
+    also = sum(cost(part, name) for part in usage.also)
+    if usage.usd is not None:
+        return usage.usd + also
+    table = prices(name)
+    models = {model: price for model, price in table.items() if isinstance(price, dict)}
+    dearest = max(models.values(), key=lambda price: float(price.get("output", 0)))
+    price = models.get(usage.model) or models.get(DATED.sub("", usage.model))
+    price = price or models.get("default")  # `default` is in copies of the older file alone
+    if not price and usage.model not in _no_price:
+        _no_price.add(usage.model)
+        logging.getLogger(__name__).warning(
+            "data/models.toml has no price for %s, so it is counted at the price of the dearest model there. "
+            "Your own copy of that file can add it",
+            usage.model,
+        )
+    price = dearest | {"times": 1} | price if price else dearest
     tokens = (
         usage.sent * price["input"]
         + usage.written * price["output"]
         + usage.stored * price["cache_write"]
         + usage.cached * price["cache_read"]
     )
-    return float(tokens / 1_000_000 + usage.searches * ref["web_search"])
+    size = usage.sent + usage.stored + usage.cached
+    if size > price.get("over", size):  # a long question that costs more
+        tokens *= price["times"]
+    return float(tokens / 1_000_000 + usage.searches * table.get("web_search", 0)) + also
 
 
-def record(usage: ai.Usage | None) -> None:
-    """Add one answer's tokens and cost to this month's total in usage.json."""
+def record(usage: ai.Usage | None, name: str) -> None:
+    """Add one answer's tokens and cost to this month's total in usage.json. `name` is the AI's in ai.PROVIDERS."""
     if usage is None:
         return
-    usd = cost(usage)
+    usd = cost(usage, name)
+    parts = (usage, *usage.also)
 
     def add(log: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
         m = log.setdefault(month(), {})
@@ -219,8 +268,8 @@ def record(usage: ai.Usage | None) -> None:
             m.setdefault(field, zero)  # a month the day's count started holds only calls_by_day
         m["usd"] = round(m["usd"] + usd, 6)
         m["calls"] += 1
-        m["input_tokens"] += usage.sent + usage.stored + usage.cached
-        m["output_tokens"] += usage.written
+        m["input_tokens"] += sum(part.sent + part.stored + part.cached for part in parts)
+        m["output_tokens"] += sum(part.written for part in parts)
         return log
 
     # Under the state lock, which also keeps threads apart: a run and the watcher's drafts both add to it.
@@ -277,7 +326,7 @@ def calls_resume_at() -> float:
 def unreadable(e: ValueError) -> UnavailableError:
     """The stop for a usage.json that cannot be read, so no call can be counted. Names no folder of yours."""
     return UnavailableError(
-        f"usage.json in the state folder cannot be read ({e}), so calls to Claude cannot be counted. "
+        f"usage.json in the state folder cannot be read ({e}), so calls to the AI cannot be counted. "
         "Move the file aside, and a new one is started."
     )
 
@@ -321,7 +370,7 @@ def count_call() -> bool:
 
 
 def give_back(day: date, in_file: bool) -> None:
-    """Take one call off `day`'s count: Claude refused it before doing any work, so it used nothing up.
+    """Take one call off `day`'s count: the AI refused it before doing any work, so it used nothing up.
 
     Best effort: when the lock stays busy or the file is damaged, the call stays counted, which only over-counts.
     """
@@ -339,7 +388,7 @@ def give_back(day: date, in_file: bool) -> None:
     try:
         update_state("usage.json", take, {})
     except (StateBusyError, ValueError) as e:
-        logging.getLogger(__name__).warning("a call Claude refused stays counted: %s", e)
+        logging.getLogger(__name__).warning("a call the AI refused stays counted: %s", e)
 
 
 def busy_call(limit: int, day: date, e: StateBusyError) -> None:
@@ -353,22 +402,22 @@ def busy_call(limit: int, day: date, e: StateBusyError) -> None:
             raise CallLimitError(limit) from e
         if _uncounted["calls"] >= UNCOUNTED_LIMIT:
             raise UnavailableError(
-                f"calls to Claude stopped: {UNCOUNTED_LIMIT} calls could not be counted against max_calls_per_day, "
+                f"calls to the AI stopped: {UNCOUNTED_LIMIT} calls could not be counted against max_calls_per_day, "
                 "as another rolecrawl process held the shared files. Try again in a minute."
             ) from e
         _uncounted["calls"] += 1
         owed = _uncounted["calls"]
-    logging.getLogger(__name__).warning("a call to Claude went uncounted (%d so far): %s", owed, e)
+    logging.getLogger(__name__).warning("a call to the AI went uncounted (%d so far): %s", owed, e)
 
 
 @contextmanager
 def one_call() -> Iterator[None]:
-    """One call to Claude, however many requests it makes inside: `verdict` and `research` are one each.
+    """One call to the AI, however many requests it makes inside: `verdict` and `research` are one each.
 
     Only a second try, after an answer that did not fit, is a call more (`count_again`).
 
     It is counted by the first request inside it (`counted_request`), so a call refused before it
-    reaches Claude, by the budget or a missing key, is never counted.
+    reaches the AI, by the budget or a missing key, is never counted.
     """
     outermost = not getattr(_scope, "depth", 0)
     if outermost:
@@ -387,11 +436,11 @@ def count_again() -> None:
 
 @contextmanager
 def counted_request() -> Iterator[None]:
-    """Count a request to Claude just before it is made, unless the call it belongs to is counted already.
+    """Count a request to the AI just before it is made, unless the call it belongs to is counted already.
 
     `_ask`, the only place that reaches an AI, uses it. So a new kind of call that forgets `one_call`
     is still counted, once for each request. When the request that counted the call is refused with
-    no work done (signed out, the plan's limit, no credit, no `claude` command), the count is given
+    no work done (signed out, the plan's limit, no credit, no program), the count is given
     back: an outage never uses up the day.
     """
     inside = getattr(_scope, "depth", 0) > 0
@@ -410,18 +459,6 @@ def counted_request() -> Iterator[None]:
             if inside:
                 _scope.counted = False
         raise
-
-
-def take_keys() -> None:
-    """Make the calls still to come use the keys that os.environ has now, in place of those the watcher started with."""
-    for name in files.ENV_NAMES:
-        ai_program.ENV.pop(name, None)
-        if name in os.environ:
-            ai_program.ENV[name] = os.environ[name]
-    kept = ai_claude_code.claude_env(ai_program.ENV)
-    ai_claude_code.CC_ENV.clear()
-    ai_claude_code.CC_ENV.update(kept)
-    ai_anthropic.forget_key()
 
 
 # --- The form of an answer ------------------------------------------------------
@@ -478,11 +515,43 @@ def usable(text: str, schema: Mapping[str, Any] | None) -> Any:
     return fitted(found, schema)
 
 
-def backend() -> str:
-    b = str(config().get("claude_backend", "claude-code"))
-    if b not in ("claude-code", "api"):
-        raise ClaudeError(f'claude_backend must be "claude-code" or "api", not {b!r}')
-    return b
+class Chosen(NamedTuple):
+    """What does a step: a row of ai.PROVIDERS, and the name of one of its models."""
+
+    provider: ai.Provider
+    model: str
+
+
+def chosen(cfg: Config, step: str) -> Chosen:
+    """The AI and the model for "review", "research" or "drafts" (ai.STEPS), or for "write-up" or "reading".
+
+    "write-up" is the half of deep research that holds your evidence. It is done with the research, but never by an
+    AI you named for research alone: that one is only for what is sent there, and the drafting AI has your evidence.
+    "reading" checks a finished letter and CV. It is done as a review is, but never by an AI other than the one that
+    wrote them, as you chose that one for your documents.
+    """
+    if step == "write-up":
+        step = "research" if ai.named(cfg, "research")[1] == ai.named(cfg, "drafts")[1] else "drafts"
+    elif step == "reading":
+        step = "review" if ai.named(cfg, "review")[1] == ai.named(cfg, "drafts")[1] else "drafts"
+    row = ai.PROVIDERS[ai.named(cfg, step)[1]]
+    if row.own_server and cfg.get("ai_url"):
+        row = replace(row, url=str(cfg["ai_url"]).rstrip("/"))
+    return Chosen(row, ai.model_named(cfg, step)[1] or row.pick)
+
+
+def current(cfg: Config) -> dict[str, dict[str, str] | None]:
+    """What does each step, as names alone. Research is None when its AI does none on the web."""
+    by = {step: chosen(cfg, step) for step in ai.STEPS}
+    return {
+        step: {"provider": row.name, "model": model} if step != "research" or row.web else None
+        for step, (row, model) in by.items()
+    }
+
+
+def billed(cfg: Config) -> bool:
+    """Whether any step is done by an AI that is paid by use."""
+    return any(chosen(cfg, step).provider.billed for step in ai.STEPS)
 
 
 def within_budget() -> None:
@@ -495,7 +564,7 @@ def within_budget() -> None:
         )
 
 
-def _ask(question: ai.Ask) -> Any:
+def _ask(provider: ai.Provider, question: ai.Ask) -> Any:
     """The answer to one question: Markdown, or a dict in the form of its schema.
 
     It takes one request, or as many as the AI needs to finish. An answer in another form is asked for once more, told
@@ -505,19 +574,23 @@ def _ask(question: ai.Ask) -> Any:
     """
     if saved:
         return usable(saved(question), question.schema)
-    provider = ai.PROVIDERS["anthropic" if backend() == "api" else "claude-code"]
+    if question.searches and not provider.web:
+        raise explained(provider, ai.Failed(Fault.BLOCKED, ai.NO_WEB.format(provider.label)), question)
     asked = question
     for _ in range(MOST_REQUESTS):
+        size = len(f"{asked.rules}{asked.context}{asked.prompt}".encode())
+        if provider.longest and size > provider.longest:  # the AI would answer about the part that reached it
+            raise explained(provider, ai.Failed(Fault.CUT_SHORT), question)
         if provider.billed:
             within_budget()
         try:
             with counted_request():
                 answer = ai.ask(provider, asked)
-            record(answer.usage)
+            record(answer.usage, provider.name)
             if answer.unfinished is None:
                 return usable(answer.text, question.schema)
         except ai.Failed as e:
-            record(e.usage)
+            record(e.usage, provider.name)
             if e.fault is not Fault.UNREADABLE or not question.schema or asked.prompt != question.prompt:
                 raise explained(provider, e, question) from None  # a log would show the AI's words with it
             asked = replace(question, prompt=f"{question.prompt}\n\n{ONCE_MORE.format(wrong_with(e))}")
@@ -533,7 +606,7 @@ def verdict(
     prompt: str,
     schema: dict[str, Any],
     *,
-    model: str,
+    by: Chosen,
     context: str = "",
     effort: str | None = None,
     max_tokens: int = 16000,
@@ -549,18 +622,18 @@ def verdict(
         prompt=prompt,
         context=context,
         schema=schema,
-        model=model,
+        model=by.model,
         effort=effort or "",
         max_tokens=max_tokens,
         timeout=timeout,
     )
-    found: dict[str, Any] = _ask(question)
+    found: dict[str, Any] = _ask(by.provider, question)
     return found
 
 
 @one_call()
 def writing(
-    rules: str, prompt: str, *, model: str, effort: str | None = None, max_tokens: int = 16000, timeout: float = 600
+    rules: str, prompt: str, *, by: Chosen, effort: str | None = None, max_tokens: int = 16000, timeout: float = 600
 ) -> str:
     """Markdown from one request with no tools, as `verdict` runs: the AI can search, fetch and run nothing.
 
@@ -568,7 +641,8 @@ def writing(
     can get the AI to send your data anywhere (decision 0010).
     """
     text: str = _ask(
-        ai.Ask(rules=rules, prompt=prompt, model=model, effort=effort or "", max_tokens=max_tokens, timeout=timeout)
+        by.provider,
+        ai.Ask(rules=rules, prompt=prompt, model=by.model, effort=effort or "", max_tokens=max_tokens, timeout=timeout),
     )
     return text
 
@@ -579,7 +653,7 @@ def research(
     prompt: str,
     schema: dict[str, Any] | None = None,
     *,
-    model: str,
+    by: Chosen,
     effort: str | None = None,
     max_searches: int = 10,
     max_tokens: int = 16000,
@@ -587,38 +661,41 @@ def research(
 ) -> dict[str, Any] | str:
     """Research with web search and fetch. Markdown back, or a dict matching `schema`.
 
-    `timeout` applies to the Claude Code backend; the SDK has its own.
+    `timeout` applies to an AI's program; the `anthropic` package has its own.
     """
     found: dict[str, Any] | str = _ask(
+        by.provider,
         ai.Ask(
             rules=rules,
             prompt=prompt,
             schema=schema,
             searches=max_searches,
-            model=model,
+            model=by.model,
             effort=effort or "",
             max_tokens=max_tokens,
             timeout=timeout,
-        )
+        ),
     )
     return found
 
 
-def out_of_reach(cfg: Config, settings: Iterable[str]) -> UnavailableError | None:
-    """Why a piece of work cannot start yet, or None once Claude answers: one short question to each model it needs.
+def asked_in(cfg: Config, steps: Iterable[str]) -> list[Chosen]:
+    """Each AI and model that these steps of `chosen` ask, once. None for research by an AI that does none on the web."""
+    return list(dict.fromkeys(chosen(cfg, s) for s in steps if s != "research" or not ai.no_web(cfg)))
 
-    `settings` are the settings that name those models. The watcher asks when a pause is over, before it moves a card,
-    so a reason that lasts for days writes nothing in the vault. The question holds nothing of yours, and a refused
-    one is not counted, as for any call.
+
+def out_of_reach(cfg: Config, steps: Iterable[str]) -> UnavailableError | None:
+    """Why a piece of work cannot start yet, or None once the AI answers: one short question to each model it needs.
+
+    `steps` are those of `chosen` that the work goes through. The watcher asks when a pause is over, before it moves a
+    card, so a reason that lasts for days writes nothing in the vault. The question holds nothing of yours, and a
+    refused one is not counted, as for any call.
     """
-    models = [str(cfg.get(key) or cfg["review_model"]) for key in settings]
-    for model in dict.fromkeys(models):
+    for by in asked_in(cfg, steps):
         try:
-            writing(
-                "Answer with the word OK, and nothing else.", "Do you answer?", model=model, max_tokens=64, timeout=120
-            )
+            writing("Answer with the word OK, and nothing else.", "Do you answer?", by=by, max_tokens=64, timeout=120)
         except UnavailableError as e:
             return e
         except (Exception, SystemExit) as e:  # noqa: BLE001 - an ordinary failure: the work itself meets and reports it
-            logging.getLogger(__name__).info("a question to see whether Claude answers failed: %s", type(e).__name__)
+            logging.getLogger(__name__).info("a question to see whether the AI answers failed: %s", type(e).__name__)
     return None

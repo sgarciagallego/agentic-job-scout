@@ -610,7 +610,7 @@ class ReasonsTheTrackerDoesNotShow(OlderVault):
         self.assertIn(f"1 note has {hidden} A later question offers to change that.", self.views())
         self.role("Roles/Cove, Engineer - UK")
         said = self.tracker_says()
-        self.assertIn(f"2 notes have {hidden} ./rolecrawl init offers to change that.", said)
+        self.assertIn(f"2 notes have {hidden} {files.program()} init offers to change that.", said)
 
     def test_a_note_that_init_cannot_change_is_not_counted_as_one_it_offers_to(self) -> None:
         hidden = "a reason under why_not, which the Dealbreaker column does not show."
@@ -619,7 +619,7 @@ class ReasonsTheTrackerDoesNotShow(OlderVault):
         self.role("Roles/Cove, Engineer - UK")
         self.write(self.tracker / "Roles/Cove, Engineer - UK/Index.md", both)
         self.assertIn(f"1 note has {hidden} A later question offers to change that.", self.views())
-        self.assertIn(f"1 note has {hidden} ./rolecrawl init offers to change that.", self.tracker_says())
+        self.assertIn(f"1 note has {hidden} {files.program()} init offers to change that.", self.tracker_says())
         self.write(self.acme / "Index.md", both)
         self.assertNotIn("why_not", self.tracker_says())
 

@@ -1502,6 +1502,30 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
                 self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
                 self.assertEqual(asked, list(pages))  # its list is read once, not again for the page
 
+    def test_markup_on_a_workable_page_is_taken_only_when_its_own_address_holds_the_code_of_the_link(self) -> None:
+        pages: dict[str, Any] = {next(iter(listed_once_a_place())): {"jobs": []}}
+        another = {"title": "Web Developer", "url": GIVEN["workable"][2]}
+        for given in (FULL, SHORT):
+            for markup in (
+                another,
+                another | {"url": FULL.replace("7D", "7D0")},
+                another | {"url": f"https://acme.example/3F4A5B6C7D?from={FULL}"},
+                {"title": "Web Developer"},  # it says of no job that it is this one
+            ):
+                with self.subTest(given, markup=markup):
+                    page = common.Fetched(ld_json(markup), url=FULL)
+                    found, _, _ = read_advert(given, pages, page)
+                    self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
+            for mine in (FULL, SHORT):
+                with self.subTest(given, mine=mine):
+                    right = {"title": "Frontend Engineer", "url": mine}
+                    page = common.Fetched(ld_json(another, right), url=FULL)
+                    found, _, _ = read_advert(given, pages, page)
+                    self.assertEqual((found.outcome, found.route), (collect.Outcome.FOUND, collect.Route.CAREERS))
+                    assert found.job is not None
+                    self.assertEqual((found.job["title"], found.job["url"]), ("Frontend Engineer", mine))
+                    self.assertEqual(found.board, {"ats": "workable", "slug": "acme"})
+
     def test_a_short_link_that_leads_to_no_company_asks_no_board(self) -> None:
         for leads_to in (
             SHORT,  # it leads nowhere, and "j" is no company
@@ -1553,9 +1577,19 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
                 "baseSalary": {"currency": currency, "value": {"minValue": 70000, "maxValue": high}},
             }
 
-        page = ld_json(posting("United States", "USD", 90000), posting("United Kingdom", "GBP", 80000))
+        page = ld_json(
+            posting("United States", "USD", 90000),
+            posting("United Kingdom", "GBP", 80000),
+            {"title": "Web Developer", "url": "https://acme.example/jobs/2"},
+        )
         found, _, _ = read_advert("https://acme.example/jobs/1", {}, page)
         assert found.job is not None
+        self.assertEqual([j["loc"] for j in found.others], ["United States", "United Kingdom"])  # for add.gate_it
+        relative = [posting(country, "GBP", 80000) | {"url": "/jobs/123456"} for country in ("France", "Spain")]
+        odd, _, _ = read_advert("https://acme.example/jobs/123456", {}, ld_json(*relative))
+        assert odd.job is not None
+        self.assertEqual(collect.entries_of(odd.job, odd.others), odd.others)  # each is still known as one of its own
+        self.assertEqual({j["url"] for j in odd.others}, {"https://acme.example/jobs/123456"})
         self.assertEqual(found.job["loc"], "United States; United Kingdom")
         self.assertEqual(found.job["pay"], "70000-90000 USD; 70000-80000 GBP")
 

@@ -793,6 +793,8 @@ TITLE_MAX = 120  # characters of pasted text's first line kept as the title
 GREENHOUSE_EMBED = re.compile(r"greenhouse\.io/embed/job_(?:board|app)(?:/js)?\?(?:[^\"'<>\s?]*&)?for=([A-Za-z0-9_-]+)")
 WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath
 WORKABLE_SHORT = re.compile(r"https?://apply\.workable\.com/j/", re.I)  # the link its list gives: no company
+# The code in either of its links, with the /j/ that posting_ids keeps before it
+WORKABLE_CODE = re.compile(r"https?://apply\.workable\.com(?:/[^/?#]+)?(/j/[^/?#]+)", re.I)
 SMARTRECRUITERS_ID = re.compile(r"^/[^/]+/(\d+)(?=[-/]|$)")  # /<company>/<posting id>-<title>
 
 
@@ -822,7 +824,8 @@ class Route(StrEnum):
 class Advert:
     """What `advert` found: an outcome always, and for FOUND the listing, how it was read and the board's listings.
 
-    `others` holds the board's other listings, for the pay stage; it is empty when only the one posting was read.
+    `others` holds every listing of the board, for the pay stage, or those a page has of this job (`entries_of`). It is
+    empty for pasted text, and when a board was asked for the one posting.
     `board` is the {ats, slug} job board the advert's address is on, for direct.add_boards, on every route that
     found a listing; None when the address is on no board rolecrawl reads.
     """
@@ -875,8 +878,8 @@ def once_a_job(jobs: list[Job]) -> list[Job]:
 def in_every_place(copies: list[Job]) -> Job:
     """One job from its listings for each place, with every place and pay they give, as a reader joins several.
 
-    The gate passes a place when any part of it is open to you, so it judges this as a run judges the copies, where one
-    that passes is enough. It keeps the fingerprint of a copy, or the next run would take the job for an edited one.
+    It is for reading: `add.gate_it` judges the listings one by one, as a run does. It keeps the fingerprint of the first,
+    or the next run would take the job for an edited one.
     """
 
     def every(part: str, most: int) -> str:
@@ -884,6 +887,11 @@ def in_every_place(copies: list[Job]) -> Job:
 
     joined = {"loc": every("loc", MAX_FACT), "pay": every("pay", MAX_NAME)}
     return copies[0] | joined | {"fingerprint": changes.fingerprint(copies[0])}
+
+
+def entries_of(j: Job, jobs: list[Job]) -> list[Job]:
+    """The listings among `jobs` that `pick` made `j` of: itself, or one for each place."""
+    return [o for o in jobs if o is j or normalised(o["url"]) == normalised(j["url"])]
 
 
 def pick(url: str, jobs: list[Job], slug: str = "") -> Job | None:
@@ -971,7 +979,8 @@ def _pasted(url: str, text: str, company: str) -> Advert:
 def _from_page(url: str, company: str) -> Advert:
     """The advert from the page itself: a Greenhouse board it embeds, else its schema.org JobPosting markup.
 
-    Workable's short link leads to the page that names the company, so its board is read first.
+    Workable's short link leads to the page that names the company, so its board is read first. When the
+    board lacks the advert, a Workable page may show another job: markup counts only if its address holds the link's code.
     """
     page = common.fetch(url)
     if page.body is None:
@@ -983,15 +992,24 @@ def _from_page(url: str, company: str) -> Advert:
     token = GREENHOUSE_EMBED.search(page.body) if "gh_jid" in up.urlsplit(url).query else None
     if token and (found := _from_board({"ats": "greenhouse", "slug": token.group(1)}, url)):
         return found
-    jobs = read_each(job_postings(page.body), lambda p: posting_job(p, url, company))
+    code = WORKABLE_CODE.match(url)
+
+    def one(p: dict[str, Any]) -> Job | None:
+        if code and code[1].lower() not in posting_ids(p.get("url") or ""):
+            return None
+        return posting_job(p, url, company)
+
+    jobs = read_each(job_postings(page.body), one)
     chosen = jobs[0] if len(jobs) == 1 else pick(url, jobs)
     if not chosen or not chosen["title"]:
         return Advert(Outcome.NO_POSTING)
+    entries = entries_of(chosen, jobs)
     # The markup's own url is untrusted: a relative or odd one gives way to yours
     if not is_web(chosen["url"]) or keeps_link(url):
-        chosen["url"] = url.strip()
+        for j in (chosen, *entries):
+            j["url"] = url.strip()
     # A board address whose reader missed still names its board, so its company is added like any other.
-    return Advert(Outcome.FOUND, chosen, Route.CAREERS, board=entry)
+    return Advert(Outcome.FOUND, chosen, Route.CAREERS, entries, entry)
 
 
 def keeps_link(url: str) -> bool:

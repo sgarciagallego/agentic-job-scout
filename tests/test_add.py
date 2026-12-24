@@ -377,6 +377,51 @@ class AlwaysPublished(Added):
         self.assertEqual(note.read_text(encoding="utf-8"), "# Job search run\n")
 
 
+class OnceAPlace(Added):
+    """A job its board lists once for each place is judged as a run judges it: one entry that passes is enough."""
+
+    PARIS = ("Paris, France (Remote)", "")
+
+    def listed(self, *entries: tuple[str, str], text: str = "We use React.", route: Route = Route.BOARD) -> add.Result:
+        """The result for an advert with one entry for each place and pay, held against what a run keeps of them."""
+        listed = [
+            collect.job("workable", "acme", "Frontend Engineer", loc, "", BOARD_URL, pay, text=text)
+            for loc, pay in entries
+        ]
+        other = collect.job("workable", "acme", "Web Developer", "UK (Remote)", "", BOARD_URL + "9", text=text)
+        job = collect.pick(BOARD_URL, [*listed, other])
+        self.adverts[BOARD_URL] = Advert(Outcome.FOUND, job, route, [*listed, other])
+        kept, dropped = gate.gate([dict(j) for j in listed], self.cfg, set(), set())
+        r = self.add_advert()
+        self.assertEqual(r.would_drop == [], bool(kept))
+        self.assertTrue(set(r.would_drop) <= set(dropped))
+        saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved[0]["loc"], "; ".join(loc for loc, _ in entries if loc))  # the note has every place
+        if kept:
+            self.assertEqual(saved[0]["where_doubt"], kept[0]["where_doubt"])
+        return r
+
+    def test_one_that_passes_beside_a_place_abroad_is_not_said_to_be_left_out(self) -> None:
+        self.assertEqual(self.listed(self.PARIS, ("(Remote)", "")).would_drop, [])
+
+    def test_a_doubt_about_the_place_that_passes_is_kept_unless_another_passes_without_one(self) -> None:
+        for n, places in enumerate((("Nonesuch (Remote)",), ("Nonesuch (Remote)", "United Kingdom (Remote)"))):
+            with self.subTest(places):
+                self.cfg["roles_dir"] = self.root / str(n)
+                self.reviews.mkdir(exist_ok=True)
+                (self.reviews / f"{today()}_reviewed.json").unlink(missing_ok=True)
+                self.assertEqual(self.listed(self.PARIS, *((place, "") for place in places)).would_drop, [])
+
+    def test_entries_that_each_break_a_rule_break_one_together_and_the_first_gives_the_reason(self) -> None:
+        r = self.listed(self.PARIS, ("London, United Kingdom", ""))
+        self.assertEqual(r.would_drop, ["remote elsewhere"])
+        self.assertIn("it is remote only from another country", self.before_you_apply(r)[0])
+
+    def test_higher_pay_for_another_country_never_clears_your_salary_floor(self) -> None:
+        r = self.listed(("United Kingdom (Remote)", "30000-40000 GBP"), (self.PARIS[0], "90000-100000 GBP"))
+        self.assertEqual(r.would_drop, ["pay under floor"])
+
+
 class Duplicates(Added):
     """An advert the tracker has already writes nothing; one a run only reviewed is added again."""
 

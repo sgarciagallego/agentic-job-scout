@@ -125,7 +125,7 @@ ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
 )
 PAUSE = 30 * 60  # seconds to hold new drafts and adds after Claude couldn't be reached, before asking it again
-QUOTED = re.compile(r" \(.*\)", re.DOTALL)  # what Claude said, in a reason: a time or a request's number in it changes
+QUOTED = re.compile(r" \(.*\)", re.DOTALL)  # in a reason: when a limit resets, which changes, or the name of a command
 # The work that waits for Claude, each kind apart, and the settings that name the models it asks. Claude's plans have
 # limits for one family of models: with Opus at its limit, a card is still added with Sonnet.
 DRAFTS, ADDS, AGAIN = "drafting", "adding", "researching a company again"
@@ -1224,7 +1224,8 @@ class Watcher:
         if not wait.why:
             return False
         if wait.asked is None:
-            wait.asked = self.pool.submit(llm.out_of_reach, self.cfg, MODELS[kind])
+            pool = self.pool if kind == DRAFTS else self.add_pool  # its own, so adding never waits for a long draft
+            wait.asked = pool.submit(llm.out_of_reach, self.cfg, MODELS[kind])
         return True
 
     def answered(self) -> None:

@@ -3234,6 +3234,18 @@ class OneKindOfWorkWaits(StubBoard):
         self.assertEqual(set(self.asked), {"sonnet"})
         self.assertEqual(self.added.call_count, 1)
 
+    def test_a_long_draft_does_not_hold_the_question_that_adding_waits_for(self) -> None:
+        self.limits = {"sonnet": self.SONNET}
+        self.stub()
+        w = self.watcher()
+        self.pass_time(w, 0.25)
+        self.added.assert_called_once()  # and it was refused
+        w.pool = mock.Mock(submit=lambda *_: Future())  # a draft is at work, and whatever comes after it waits
+        self.limits = {}
+        self.pass_time(w, 1)
+        self.assertEqual(self.asked, ["sonnet"])
+        self.assertEqual(len([*self.roles.glob("Added*")]), 1)
+
     def test_two_kinds_of_work_that_wait_for_two_reasons_are_told_apart(self) -> None:
         self.limits["sonnet"] = self.SONNET
         self.to_draft()

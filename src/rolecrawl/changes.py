@@ -76,10 +76,15 @@ def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]])
     return edited
 
 
+def set_aside(job: Job) -> bool:
+    """Whether the AI has declined this advert in two runs. No later run asks about it, unless the advert changes."""
+    return int(job.get("times_declined") or 0) > 1
+
+
 def remember(batch: list[Job], fps: dict[str, dict[str, str]]) -> None:
-    """Store the fingerprint of every listing Claude reviewed (not errors, which are retried)."""
+    """Store the fingerprint of every listing that is done with: reviewed, or set aside. An error is tried again."""
     for j in batch:
-        if j["verdict"].get("decision") != "error" and j.get("text"):
+        if (j["verdict"].get("decision") != "error" or set_aside(j)) and j.get("text"):
             fps[j["url"]] = {"fp": fingerprint(j), "date": today()}
 
 

@@ -450,7 +450,7 @@ def main() -> None:
             for rest in urls[n + 1 :]:
                 result_line(SKIPPED, rest)
             sys.exit(
-                f"Stopped: {e}. Nothing was remembered for {url}, and {len(urls) - n - 1} more "
+                f"Stopped: {str(e).rstrip('.')}. Nothing was remembered for {url}, and {len(urls) - n - 1} more "
                 f"{'link was' if len(urls) - n - 1 == 1 else 'links were'} skipped. Run the command again once Claude can be reached."
             )
         except roles.VaultAwayError as e:

@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import files, llm, places
+from . import ai, files, llm, places
 from .common import Config, Job
 from .settings import OLD_EMPLOYMENT
 
@@ -133,14 +133,12 @@ def settle_location(v: dict[str, Any], country: str) -> dict[str, Any]:
     return v
 
 
-def unanswered(v: dict[str, Any]) -> list[str]:
-    """The fields SCHEMA requires that a verdict lacks, or holds as another type. Claude Code can answer unchecked."""
-    kinds = {"string": str, "boolean": bool}
-    return [f for f in SCHEMA["required"] if not isinstance(v.get(f), kinds[SCHEMA["properties"][f]["type"]])]
-
-
 def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
-    """Claude's verdict on one advert, or {"decision": "error", ...} if the call fails."""
+    """Claude's verdict on one advert, or {"decision": "error", ...} if the call fails.
+
+    That one has the `fault`, which publish.review_failure explains, and in `reason` what the AI said of it, which only
+    the day's file may show.
+    """
     home = places.country(cfg)
     system = files.prompt(
         "review",
@@ -168,15 +166,13 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
         v = llm.verdict(
             system, prompt, schema(home), model=cfg["review_model"], context=context, effort=cfg.get("review_effort")
         )
-        if v.get("decision") not in ("include", "exclude"):
-            raise ValueError("no verdict")
-        if missing := unanswered(v):
-            raise ValueError(f"the verdict has no usable {', '.join(missing)}")
         return settle_location(v, home["name"])
     except llm.UnavailableError:
         raise  # no point asking again for the next advert: the run stops and says why
-    except Exception as e:  # noqa: BLE001 - recorded as an error verdict and retried next run
-        return {"decision": "error", "reason": f"review failed: {e}"}
+    except llm.ClaudeError as e:  # recorded as an error verdict and retried next run
+        return {"decision": "error", "fault": e.fault.name, "reason": f"review failed: {e.said or e}"}
+    except Exception as e:  # noqa: BLE001 - anything else, such as a prompt that cannot be filled in, is too
+        return {"decision": "error", "fault": ai.Fault.BROKEN.name, "reason": f"review failed: {e}"}
 
 
 def review(jobs: list[Job], cfg: Config, workers: int = 3) -> list[Job]:

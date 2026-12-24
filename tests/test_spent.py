@@ -75,6 +75,8 @@ class SpentBoard(StubBoard):
         """A look now, and one after this many seconds by the watcher's own clock."""
         w.look()
         self.t += seconds
+        if any(w.waits[kind].asked for kind in (watch.ADDS, watch.AGAIN)):
+            w.add_pool.run_next()  # type: ignore[attr-defined]
         wait([kind.asked for kind in w.waits.values() if kind.asked])
         w.look()
 

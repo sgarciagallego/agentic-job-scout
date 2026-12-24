@@ -32,8 +32,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import binned, changes, direct, export, files, llm, names, places, research, roles, ui
+from . import ai, binned, changes, direct, export, files, llm, names, places, research, roles, ui
 from . import notify as alerts
+from .changes import set_aside
 from .collect import JOB_FEEDS, collect, network_fault
 from .common import (
     DISK_FULL,
@@ -64,6 +65,7 @@ from .liveness import check as check_live
 from .liveness import tracked_boards
 from .pay import pay
 from .publish import (
+    declined_twice,
     known_roles,
     note_name,
     notify,
@@ -94,6 +96,7 @@ ATS_TYPES = (
 NETWORK_WAIT_SECONDS = 600
 NETWORK_PROBE = ("boards-api.greenhouse.io", 443)
 ALL_FAILED_FROM = 3  # this many failed reviews, and none that worked, is a fault to report rather than bad luck
+DECLINED = "declined: "  # comes before an advert's address in seen.json once the AI has declined it
 OF_THEIR_OWN_FROM = 10  # so is this many when the adverts may be the cause: they share what is sent with each
 FIT_RANK = {"High": 3, "Medium": 2, "Low": 1}
 DISCOVER_TIMEOUT = 60 * 60  # discovery stops itself at 40 minutes; this is the backstop
@@ -385,10 +388,21 @@ def log_without_reasons(jobs: list[Job], closed: bool) -> None:
             log.info("left out after research: %s, %s: closed to where you live (%s)", j["co"], j["title"], verdicts)
         else:
             log.error("%s, %s could not be reviewed: %s", j["co"], j["title"], review_failure(j).why)
-    if jobs and not closed:
-        log.info(
-            "the next run tries %s again; the error for each is in %s", "it" if len(jobs) == 1 else "them", verdicts
-        )
+    if closed or not jobs:
+        return
+    if again := sum(not set_aside(j) for j in jobs):
+        them = "it" if again == 1 else "them"
+        log.info("the next run tries %s again; the error for each is in %s", them, verdicts)
+
+
+def count_declined(failed: list[Job], seen: set[str]) -> None:
+    """Count in how many runs the AI has declined each of these adverts: set_aside is true from the second.
+
+    One refusal can be chance. A second one is a rule of the AI's maker, and asking every day would only use up calls.
+    """
+    for j in failed:
+        if j["verdict"].get("fault") == ai.Fault.REFUSED.name:
+            j["times_declined"] = 2 if f"{DECLINED}{j['url']}" in seen else 1
 
 
 def none_reviewed(failed: list[Job], cfg: Config) -> str:
@@ -562,6 +576,10 @@ def whole_run(args: argparse.Namespace) -> None:
         batch, stopped = review_and_pay(batch, jobs, cfg)
     to_add, borderline, left_out, failed = sort_verdicts(batch, cfg)
     none = none_reviewed(failed, cfg) if len(failed) == len(batch) else ""
+    # With none reviewed, what goes with every advert can be the cause, and not these. A preview remembers nothing.
+    if len(failed) < len(batch) and not args.dry_run:
+        count_declined(failed, seen)
+    log_without_reasons(failed, closed=False)
     if args.dry_run:
         log.info("dry run: nothing written")
         if stopped or none:
@@ -782,7 +800,6 @@ def sort_verdicts(batch: list[Job], cfg: Config) -> tuple[list[Job], list[Job], 
             else p["pay_advertised"] or "no pay given",
             p["pay_basis"],
         )
-    log_without_reasons(failed, closed=False)
     return to_add, borderline, left_out, failed
 
 
@@ -802,12 +819,30 @@ def research_new_roles(to_add: list[Job], left_out: list[Job], cfg: Config) -> l
 
 
 def remember_reviewed(batch: list[Job], fingerprints: dict[str, Any]) -> None:
-    """Add the batch to the listings seen, and to the fingerprints of reviewed adverts."""
-    # Remember every reviewed listing by URL and by company and title (not errors, so they're retried).
-    reviewed = {v for j in batch if decision(j) != "error" for v in (j["url"], key(j), j.get("employer_page")) if v}
-    # Merged with seen.json as it is now, not as the run read it before reviewing: another process may have added to it.
-    update_state("seen.json", lambda now: sorted(set(now) | reviewed), [])
-    changes.remember(batch, fingerprints)
+    """Add the batch to the listings seen, and to the fingerprints of reviewed adverts. Not errors, so they're retried."""
+    done = [j for j in batch if decision(j) != "error"]
+    see(done, {f"{DECLINED}{j['url']}" for j in batch if j.get("times_declined")})
+    changes.remember(done, fingerprints)
+
+
+def remember_set_aside(failed: list[Job]) -> None:
+    """Ask no more about the adverts the AI declined twice. Only once the run note, which alone names them, is written."""
+    if aside := [j for j in failed if set_aside(j)]:
+        see(aside, set())
+        fingerprints: dict[str, dict[str, str]] = {}
+        changes.remember(aside, fingerprints)
+        changes.save(fingerprints, {})
+        verdicts = ui.short(REVIEWS / f"{today()}_reviewed.json")
+        log.info("%s The run note has the link, and %s the error", declined_twice(len(aside)), verdicts)
+
+
+def see(jobs: list[Job], more: set[str]) -> None:
+    """Add these listings to seen.json, each by its address and by company and title, and `more` beside them.
+
+    Merged with the file as it is now, not as the run read it before reviewing: another process may have added to it.
+    """
+    names_of = {v for j in jobs for v in (j["url"], key(j), j.get("employer_page")) if v} | more
+    update_state("seen.json", lambda now: sorted(set(now) | names_of), [])
 
 
 def keep_csv_copy(cfg: Config) -> None:
@@ -839,6 +874,7 @@ def report_run(
 ) -> None:
     """Write the run note and the status, tidy up old files and the bin, and send the alerts."""
     write_run_note(cfg, stats, added, left_out, borderline, started=datetime.fromtimestamp(t0))
+    remember_set_aside(stats["failed"])
     roles.refresh_documents(cfg)  # each role's Application note lists the files saved since
     keep_csv_copy(cfg)
     prune(cfg["keep_run_files_days"])

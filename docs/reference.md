@@ -720,7 +720,7 @@ rolecrawl/                 a clone of the repository
     ai.py             the table of the AIs; ai_claude_code.py and ai_anthropic.py are the two ways to reach Claude
     ai_codex.py       ChatGPT, through OpenAI's program Codex
     ai_program.py     finds an AI's program and starts it, for each AI reached that way
-    ai_http.py        sends one request to an AI reached over a network; ai_responses.py speaks OpenAI's protocol, and ai_gemini.py Google's
+    ai_http.py        sends one request to an AI reached over a network; ai_responses.py speaks OpenAI's protocol, for every AI that takes it, and ai_gemini.py Google's
     ui.py             what the commands print: headings, prompts and colour
     common.py         paths, logging, HTTP, text cleaning and state helpers
   scripts/            developer tooling: the commit-message check, build_reference.py and more
@@ -738,8 +738,15 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 | `ANTHROPIC_API_KEY` | The key for `ai_provider = "anthropic"`, which needs one. Export it, or put it in [the key file](#the-key-file). rolecrawl never passes it to Claude Code |
 | `ANTHROPIC_AUTH_TOKEN` | Accepted for `anthropic` in place of `ANTHROPIC_API_KEY`, by `./rolecrawl init` too. The `anthropic` package sends it as a bearer token. rolecrawl never passes it to Claude Code either |
 | `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS` | Read by Claude Code and the `anthropic` package, for a gateway. rolecrawl never takes them from the key file, though the systemd services load them from it. rolecrawl leaves them out of Claude Code's environment while `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set ([The key file](#the-key-file)) |
+| `DEEPSEEK_API_KEY` | The key for DeepSeek. Needed when `ai_provider`, or the AI of one step, is `deepseek` ([Choosing an AI](choosing-an-ai.md#deepseek)) |
 | `GEMINI_API_KEY` | The key for Gemini. Needed when `ai_provider`, or the AI of one step, is `gemini` ([Choosing an AI](choosing-an-ai.md#gemini)). Without it, `GOOGLE_API_KEY` is used |
+| `LLAMA_API_KEY` | The key for `llama-cpp`, only when its server was started with one ([Choosing an AI](choosing-an-ai.md#llamacpp)) |
+| `LM_API_TOKEN` | A token for `lm-studio`, only when its server asks for one ([Choosing an AI](choosing-an-ai.md#lm-studio)) |
+| `MISTRAL_API_KEY` | The key for Mistral. Needed when `ai_provider`, or the AI of one step, is `mistral` ([Choosing an AI](choosing-an-ai.md#mistral)) |
 | `OPENAI_API_KEY` | The key for OpenAI. Needed when `ai_provider`, or the AI of one step, is `openai` ([Choosing an AI](choosing-an-ai.md#openai)) |
+| `OPENROUTER_API_KEY` | The key for OpenRouter. Needed when `ai_provider`, or the AI of one step, is `openrouter` ([Choosing an AI](choosing-an-ai.md#openrouter)) |
+| `ROLECRAWL_AI_KEY` | The key for `openai-compatible`, only when your server asks for one ([Choosing an AI](choosing-an-ai.md#any-other-server)) |
+| `XAI_API_KEY` | The key for Grok. Needed when `ai_provider`, or the AI of one step, is `xai` ([Choosing an AI](choosing-an-ai.md#grok)) |
 | `SSL_CERT_FILE` | Python's own: a file of certificates to trust, for a network that reads what passes through it |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, where nobody is signed in to it, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
 | `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)) |

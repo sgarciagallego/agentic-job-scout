@@ -1,0 +1,122 @@
+{
+  "from": "The status and name of each are from https://api-docs.deepseek.com/quick_start/error_codes, read on 24 December 2026. It shows no body, so the shape is OpenAI's, which it says it follows. The words are ours, or as people have reported them",
+  "errors": {
+    "a wrong key": {
+      "means": "SIGNED_OUT",
+      "status": 401,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Authentication Fails, Your api key: KEY is invalid",
+          "type": "authentication_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    },
+    "no credit": {
+      "means": "NO_CREDIT",
+      "status": 402,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Insufficient Balance",
+          "type": "unknown_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    },
+    "a model it does not have": {
+      "means": "NO_MODEL",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Model Not Exist",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    },
+    "too many requests": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Rate limit reached for requests",
+          "type": "rate_limit_error",
+          "param": null,
+          "code": "rate_limit_reached"
+        }
+      }
+    },
+    "a question it will not read": {
+      "means": "REFUSED",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Content Exists Risk",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    },
+    "a question that is too long": {
+      "means": "CUT_SHORT",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "This model's maximum context length is 1048576 tokens. However, you requested 1100000 tokens.",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    },
+    "a wrong value": {
+      "means": "BROKEN",
+      "status": 422,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Invalid Parameters",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_request_error"
+        }
+      }
+    },
+    "a fault of its servers": {
+      "means": "OVERLOADED",
+      "status": 500,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Server Error",
+          "type": "server_error",
+          "param": null,
+          "code": null
+        }
+      }
+    },
+    "no room": {
+      "means": "OVERLOADED",
+      "status": 503,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Server Overloaded",
+          "type": "service_unavailable_error",
+          "param": null,
+          "code": "service_unavailable_error"
+        }
+      }
+    }
+  }
+}

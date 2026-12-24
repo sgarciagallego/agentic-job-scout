@@ -530,6 +530,7 @@ class ServiceCase(unittest.TestCase):
     """
 
     name: ClassVar[str] = ""
+    recordings: ClassVar[str] = ""  # their folder, when it is not the AI's name
     # Made-up words: none may be in a log, an error or an address.
     KEY: ClassVar[str] = "zqkey-7f3a9c0e5b1d-never-shown"
     SCHEMA: ClassVar[dict[str, Any]] = {
@@ -549,6 +550,7 @@ class ServiceCase(unittest.TestCase):
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         cls.row = ai.PROVIDERS[cls.name]
+        cls.recordings = cls.__dict__.get("recordings", cls.name)  # never the folder of the class it builds on
         cls.question = replace(cls.QUESTION, model=cls.row.pick or "a-model")
 
     row: ClassVar[ai.Provider]
@@ -590,7 +592,7 @@ class ServiceCase(unittest.TestCase):
                     self.assertIsInstance(self.ask(replay, **changes).text, str)
 
     def errors(self) -> dict[str, Any]:
-        text = (RECORDINGS / self.name / "errors.json").read_text(encoding="utf-8")
+        text = (RECORDINGS / self.recordings / "errors.json").read_text(encoding="utf-8")
         found: dict[str, Any] = json.loads(text.replace("KEY", self.KEY))["errors"]
         return found
 
@@ -599,7 +601,7 @@ class ServiceRules:
     """The tests of `ServiceCase`, apart from it so that they run for its subclasses alone."""
 
     def test_a_verdict_comes_back_as_its_json(self: Any) -> None:
-        with replaying(Reply(recording(self.name, "verdict"))) as replay:
+        with replaying(Reply(recording(self.recordings, "verdict"))) as replay:
             answer = self.ask(replay)
         self.assertEqual(json.loads(answer.text)["decision"], "include")
         self.assertEqual(answer.usage.model, self.question.model)
@@ -607,12 +609,12 @@ class ServiceRules:
         self.assertIsNone(answer.unfinished)
 
     def test_a_piece_of_writing_comes_back_as_markdown(self: Any) -> None:
-        with replaying(Reply(recording(self.name, "writing"))) as replay:
+        with replaying(Reply(recording(self.recordings, "writing"))) as replay:
             answer = self.ask(replay, schema=None, context="")
         self.assertEqual(answer.text, "## What they want most\n\nA steady hand with Python.\n")
 
     def test_its_own_key_goes_in_a_header_and_no_other_key_goes_anywhere(self: Any) -> None:
-        with replaying(Reply(recording(self.name, "verdict"))) as replay:
+        with replaying(Reply(recording(self.recordings, "verdict"))) as replay:
             self.ask(replay)
         [asked] = replay.asked
         self.assertNotIn("another-key-0000", asked.raw)
@@ -620,7 +622,7 @@ class ServiceRules:
         self.assertEqual(any(self.KEY in v for v in asked.headers.values()), bool(self.row.keys))
 
     def test_the_question_arrives_whole_and_the_same_part_comes_first(self: Any) -> None:
-        with replaying(Reply(recording(self.name, "verdict"))) as replay:
+        with replaying(Reply(recording(self.recordings, "verdict"))) as replay:
             self.ask(replay)
         sent = json.dumps(replay.asked[0].body)
         places = [sent.find(json.dumps(part)[1:-1]) for part in (self.question.context, self.question.prompt)]
@@ -629,7 +631,7 @@ class ServiceRules:
         self.assertEqual(replay.asked[0].body["model"], self.question.model)
 
     def test_a_question_that_may_not_search_is_sent_no_tool(self: Any) -> None:
-        with replaying(Reply(recording(self.name, "verdict"))) as replay:
+        with replaying(Reply(recording(self.recordings, "verdict"))) as replay:
             self.ask(replay)
         self.assertFalse(replay.asked[0].body.get("tools"))
 
@@ -649,7 +651,8 @@ class ServiceRules:
             self.assertNotIn(word, shown)
 
     def test_no_error_holds_the_key_or_the_question(self: Any) -> None:
-        body = {"error": {"message": self.QUOTES.replace("KEY", self.KEY), "code": "x"}}
+        key = self.KEY if self.row.keys else ""  # a server that takes no key cannot quote one
+        body = {"error": {"message": self.QUOTES.replace("KEY", key), "code": "x"}}
         replies = [*((e["answer"], e["status"]) for e in self.errors().values()), (body, 400), (body, 500)]
         for answer, status in replies:
             with self.subTest(answer):
@@ -657,17 +660,17 @@ class ServiceRules:
                 self.assert_nothing_shown(failed)
 
     def test_nothing_an_answer_can_hold_ends_in_any_other_error(self: Any) -> None:
-        wholes = [(200, recording(self.name, name)) for name in ("verdict", "writing", "refusal", "cut-short")]
+        wholes = [(200, recording(self.recordings, name)) for name in ("verdict", "writing", "refusal", "cut-short")]
         errors = [(e["status"], e["answer"]) for e in self.errors().values() if isinstance(e["answer"], dict)]
         for status, whole in wholes + errors:
             self.assert_never_breaks(status, whole)
 
     def test_a_refusal_is_a_refusal_with_http_200_too(self: Any) -> None:
-        failed, _ = self.fails(Reply(recording(self.name, "refusal")))
+        failed, _ = self.fails(Reply(recording(self.recordings, "refusal")))
         self.assertIs(failed.fault, ai.Fault.REFUSED)
 
     def test_an_answer_cut_short_is_never_taken_for_a_whole_one(self: Any) -> None:
-        failed, _ = self.fails(Reply(recording(self.name, "cut-short")))
+        failed, _ = self.fails(Reply(recording(self.recordings, "cut-short")))
         self.assertIs(failed.fault, ai.Fault.CUT_SHORT)
         self.assertGreater(failed.usage.written, 0)  # it is paid for all the same
 
@@ -687,7 +690,7 @@ class ServiceRules:
         self.assertEqual(len(replay.waits), 1)
 
     def test_a_connection_lost_after_sending_is_not_asked_again(self: Any) -> None:
-        for reply in (Reply(lost=True), Reply(recording(self.name, "verdict"), short=20)):
+        for reply in (Reply(lost=True), Reply(recording(self.recordings, "verdict"), short=20)):
             with self.subTest(reply):
                 failed, replay = self.fails(reply)
                 self.assertIs(failed.fault, ai.Fault.DROPPED)

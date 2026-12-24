@@ -50,6 +50,7 @@ Add a `Provider` to `PROVIDERS` in `ai.py`. The comment beside each field there 
 | `billed` | True when each call costs money. `monthly_budget` applies then, and it needs prices |
 | `pick` | The model used while no setting names one. Leave it empty when there is no sound choice, and the settings ask for one |
 | `models_start` | How the names of its models start. It lets rolecrawl notice a model left behind after a switch. Leave it empty for a server that can hold any model |
+| `own_server`, `start`, `room` | For a server on a person's own computer. `ai_url` can move it, and its `key_optional` is true. `start` says how to start it, and `room` how to give its model room for a whole question |
 | `web` | True only for an AI that can search and be kept off the sites above. Without it, roles are prepared from the advert and the evidence alone, with no more to do |
 | `longest` | The most bytes of a question that arrive whole, when its maker gives a limit or a test found one |
 

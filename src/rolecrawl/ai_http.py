@@ -95,7 +95,8 @@ def refusal(status: int, body: Any) -> Refusal:
         words = "; ".join(f"{steps(e.get('loc'))} {e.get('msg', '')}".strip() for e in rows(error))
     else:
         words = str(inner.get("message") or "") if inner else str(error or "")
-    found = [source.get(field) for source in (inner, top) for field in ("code", "type", "status")]
+    places = (inner, top, dict_in(inner, "metadata"))
+    found = [place.get(field) for place in places for field in ("code", "type", "status", "error_type", "limit_source")]
     codes = dict.fromkeys(str(code).lower() for code in found if isinstance(code, str | int) and code != "")
     codes.pop("error", None)
     if "<" in words and ">" in words:  # a page for people, from something in between

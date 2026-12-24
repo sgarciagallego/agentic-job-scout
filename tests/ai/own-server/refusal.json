@@ -1,0 +1,39 @@
+{
+  "from": "The shape is what https://github.com/ollama/ollama/blob/main/openai/responses.go writes, read on 24 December 2026: the status is `completed` also for an answer that stopped at its limit. The text and the counts are ours",
+  "answer": {
+    "id": "resp_1",
+    "object": "response",
+    "created_at": 1793000000,
+    "status": "completed",
+    "error": null,
+    "incomplete_details": null,
+    "model": "a-model",
+    "output": [
+      {
+        "type": "message",
+        "id": "msg_1",
+        "status": "completed",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "refusal",
+            "refusal": "I cannot help with that."
+          }
+        ]
+      }
+    ],
+    "truncation": "disabled",
+    "store": false,
+    "usage": {
+      "input_tokens": 400,
+      "input_tokens_details": {
+        "cached_tokens": 40
+      },
+      "output_tokens": 40,
+      "output_tokens_details": {
+        "reasoning_tokens": 0
+      },
+      "total_tokens": 440
+    }
+  }
+}

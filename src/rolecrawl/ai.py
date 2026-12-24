@@ -155,6 +155,8 @@ class Provider:
     first_know: str = ""  # what someone could regret not knowing before they choose it, in a sentence or two
     pick: str = ""  # rolecrawl's choice of model for it, used while no setting names one. "" means one has to
     models_start: tuple[str, ...] = ()  # how the names of its models start, to notice one left behind by another AI
+    start: str = ""  # how to start a server of your own, said when nothing answers there
+    room: str = ""  # how to give its model room for a whole question, said when it has too little
     web: bool = False  # it can search the web, and be kept off every site that rolecrawl never reads
     longest: int = 0  # the most bytes of a question that reach it whole. 0 when no limit is known
 
@@ -254,6 +256,132 @@ PROVIDERS = {
             "monthly_budget does not see that.",
             pick="gpt-6.2-sol",
             models_start=("gpt-",),
+        ),
+        Provider(
+            name="xai",
+            label="Grok",
+            adapter="ai_responses",
+            billed=True,
+            url="https://api.grok.com/v1",
+            keys=("XAI_API_KEY",),
+            key_page="https://console.x.ai",
+            money_page="https://console.x.ai",
+            status_page="https://status.x.ai",
+            sign_in="put a key that works in XAI_API_KEY where rolecrawl runs. Make one at https://console.x.ai",
+            look="Look at your team, and at what your key may do, at https://console.x.ai",
+            pick="grok-4.7",
+            models_start=("grok-",),
+        ),
+        Provider(
+            name="deepseek",
+            label="DeepSeek",
+            adapter="ai_responses",
+            billed=True,
+            url="https://api.deepseek.com",
+            keys=("DEEPSEEK_API_KEY",),
+            key_page="https://platform.deepseek.com/api_keys",
+            money_page="https://platform.deepseek.com/top_up",
+            status_page="https://status.deepseek.com",
+            first_know="DeepSeek stores what you send in China, and trains its models on it unless you opt out.",
+            sign_in="put a key that works in DEEPSEEK_API_KEY where rolecrawl runs. Make one at "
+            "https://platform.deepseek.com/api_keys",
+            look="Look at your account at https://platform.deepseek.com",
+            pick="deepseek-flash",
+            models_start=("deepseek-",),
+        ),
+        Provider(
+            name="mistral",
+            label="Mistral",
+            adapter="ai_responses",
+            billed=True,
+            url="https://api.mistral.ai/v1",
+            keys=("MISTRAL_API_KEY",),
+            key_page="https://console.mistral.ai/api-keys",
+            money_page="https://admin.mistral.ai/organization/billing",
+            status_page="https://status.mistral.ai",
+            first_know="Mistral trains its models on what you send unless you turn that off in its Admin panel.",
+            sign_in="put a key that works in MISTRAL_API_KEY where rolecrawl runs. Make one at "
+            "https://console.mistral.ai/api-keys",
+            look="Look at your organisation, and at what your plan and your key may do, at https://admin.mistral.ai",
+            pick="mistral-large-4",
+            models_start=(
+                "mistral-",
+                "ministral-",
+                "magistral-",
+                "codestral-",
+                "devstral-",
+                "zai-glm-",
+                "deepseek-v4-",
+            ),
+        ),
+        Provider(
+            name="openrouter",
+            label="OpenRouter",
+            adapter="ai_responses",
+            billed=True,
+            url="https://openrouter.ai/api/v1",
+            keys=("OPENROUTER_API_KEY",),
+            key_page="https://openrouter.ai/settings/keys",
+            money_page="https://openrouter.ai/settings/credits",
+            status_page="https://status.openrouter.ai",
+            sign_in="put a key that works in OPENROUTER_API_KEY where rolecrawl runs. Make one at "
+            "https://openrouter.ai/settings/keys",
+            look="Look at your key, and at the rules set for your account, at https://openrouter.ai/settings/privacy",
+            pick="anthropic/claude-sonnet-5.6",  # it has every maker's models, so no name shows one left behind
+            web=True,
+        ),
+        # Servers of your own. Each can hold any model, so there is none to pick and none to take for another AI's.
+        Provider(
+            name="ollama",
+            label="Ollama",
+            adapter="ai_responses",
+            url="http://localhost:11434/v1",
+            own_server=True,
+            key_optional=True,  # it takes none
+            start="Open its app, or run `ollama serve`. If it is on another computer, put its address in ai_url in "
+            "config.toml.",
+            room="Set its context length to 32,768 tokens or more, in the settings of its app or by starting it with "
+            "`OLLAMA_CONTEXT_LENGTH=32768 ollama serve`.",
+        ),
+        Provider(
+            name="lm-studio",
+            label="LM Studio",
+            adapter="ai_responses",
+            url="http://localhost:1234/v1",
+            own_server=True,
+            keys=("LM_API_TOKEN",),
+            key_optional=True,
+            sign_in="put a token from its server settings in LM_API_TOKEN where rolecrawl runs",
+            look="Look at what your token may do, in its server settings.",
+            start="Start the server in its Developer page, or run `lms server start`. If it is on another computer, put "
+            "its address in ai_url in config.toml.",
+            room="Load the model again with a context length of 32,768 tokens or more.",
+        ),
+        Provider(
+            name="llama-cpp",
+            label="llama.cpp",
+            adapter="ai_responses",
+            url="http://localhost:9931/v1",
+            own_server=True,
+            keys=("LLAMA_API_KEY",),
+            key_optional=True,
+            sign_in="put the key that llama-server was started with in LLAMA_API_KEY where rolecrawl runs",
+            look="Look at the key that llama-server was started with.",
+            start="Start `llama-server` with your model. If it has another port or is on another computer, put its "
+            "address in ai_url in config.toml.",
+            room="Start `llama-server` again with `--ctx-size 32768` or more.",
+        ),
+        Provider(
+            name="openai-compatible",
+            label="Your AI server",
+            adapter="ai_responses",
+            own_server=True,  # with no address of its own, so the settings ask for ai_url
+            keys=("ROLECRAWL_AI_KEY",),
+            key_optional=True,
+            sign_in="put a key that it takes in ROLECRAWL_AI_KEY where rolecrawl runs",
+            look="Look at what your key may do on that server.",
+            start="Start it, and check that address.",
+            room="Give the model a context of 32,768 tokens or more there.",
         ),
     )
 }

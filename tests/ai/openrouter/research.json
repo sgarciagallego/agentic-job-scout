@@ -1,0 +1,61 @@
+{
+  "from": "The fields are those of its OpenAPI file, and the counts and cost have the shape of https://openrouter.ai/docs/cookbook/administration/usage-accounting, read on 24 December 2026. Its pages show no whole answer. The text and the numbers are ours",
+  "answer": {
+    "id": "gen-1",
+    "object": "response",
+    "created_at": 1793000000,
+    "completed_at": 1793000004,
+    "status": "completed",
+    "error": null,
+    "incomplete_details": null,
+    "model": "anthropic/claude-sonnet-5.6",
+    "output": [
+      {
+        "type": "message",
+        "id": "msg_1",
+        "status": "completed",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "output_text",
+            "text": "They make maps for hospitals. See https://example.com/about.\n",
+            "annotations": [
+              {
+                "type": "url_citation",
+                "start_index": 0,
+                "end_index": 10,
+                "url": "https://example.com/about",
+                "title": "About"
+              }
+            ],
+            "logprobs": []
+          }
+        ]
+      }
+    ],
+    "usage": {
+      "input_tokens": 12000,
+      "input_tokens_details": {
+        "cached_tokens": 4000,
+        "cache_write_tokens": 7000
+      },
+      "output_tokens": 300,
+      "output_tokens_details": {
+        "reasoning_tokens": 200
+      },
+      "total_tokens": 12300,
+      "cost": 0.0123,
+      "is_byok": false,
+      "cost_details": {
+        "upstream_inference_cost": null,
+        "upstream_inference_input_cost": 0.0199,
+        "upstream_inference_output_cost": 0.003
+      },
+      "server_tool_use_details": {
+        "web_search_requests": 2,
+        "tool_calls_requested": 2,
+        "tool_calls_executed": 2
+      }
+    }
+  }
+}

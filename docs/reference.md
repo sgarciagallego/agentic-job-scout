@@ -223,13 +223,13 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Adding, when the watcher stopped after Claude's review | Sets Add failed when it starts again, with "The watcher stopped after Claude's review and before the role was added." You choose whether to pay for another review, but for [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
 | Shortlisted, on a role that was at Ready to apply or Draft failed | After a minute, puts its CV and cover letter in [the bin](applications.md#the-bin), and says so in its Log. They stay when an employer may have them, or when you changed them after the move. So they do when it is [not certain that you moved the card](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). The Log says which, except when rolecrawl [did not know where the card was](applications.md#when-a-card-moves-back-and-nothing-goes) |
 | To add, on a role | After a minute, does the same with its documents, if it was at Ready to apply or Draft failed. Then sets Adding, reads its advert and researches its company again, in turn with the cards you add. The old research goes to the bin once the new is ready. Then sets Shortlisted. A card you moved meanwhile stays where you put it, and gets the new research |
-| To add or Adding, on a role, when it is not certain that you moved the card | Sets Shortlisted, or the column it was in before both when that was Draft failed, Ready to apply or one after it. A role you drag to Adding yourself always goes back so. It takes nothing away. The Log and the alert "A company was not researched again" say so |
+| To add or Adding, on a role, when it is not certain that you moved the card | Sets Shortlisted, or the column it was in before both when that was Draft failed, Ready to apply or one after it. A role you move to Adding yourself always goes back so. It takes nothing away. The Log and the alert "A company was not researched again" say so |
 | Adding, on a role, when its advert has closed or cannot be read, or Claude's research fails | Sets Shortlisted, and keeps the old research. The Log and the same alert give the reason |
 | Adding, on a role, when Claude is out of reach | Sets To add again, and holds adding and drafting, as for a card you add |
 | Adding, on a role, when it starts | A stopped watcher left it there. With Claude's answer kept, writes that into the notes. When it stopped while Claude was at work, sets Shortlisted, keeps the old research and sends the same alert |
 | Any status, on a role whose notes could not take its new research | Keeps Claude's answer, and tries every minute to write it. After 10 minutes, sends the alert "New research is waiting", once. The Log says so too, unless it is in the note that is held. A card at To draft waits for it |
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
-| Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted. It writes `.applied` first, as you may have applied for the role |
+| Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you put right a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted. It writes `.applied` first, as you may have applied for the role |
 | Applied, on a role you moved there with no date in `applied` | After a minute, writes the day you moved the card in `applied`, and changes nothing else in the note. A note that cannot be written is tried again every minute. [After you apply](applications.md#after-you-apply) says which day it is, and when the date stays empty |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there. A card that `./rolecrawl draft` is still drafting on this computer stays |
 | Drafting, when `./rolecrawl draft` was killed on this computer | Sets To draft again, so the role is drafted once more |
@@ -263,7 +263,7 @@ Each action has one name on the board and on the command line, so the words you 
 | The role was written | The card goes to Added, with a link in `added` | `added` |
 | The tracker has the role already | The card goes to Added, with a link to that role. It goes to Add failed instead when you pasted text without giving the employer's name, as it may be another employer's role. So it does when the text differs from the advert of the role with that link | `already tracked` |
 | It could not be added | The card goes to Add failed, with the reason in `why_failed` | `failed` |
-| Draft the CV and cover letter | Drag the card to To draft | `./rolecrawl draft "<Company>"` |
+| Draft the CV and cover letter | Move the card to To draft | `./rolecrawl draft "<Company>"` |
 | Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
 | Check only an application's claims | Not on the board | `./rolecrawl check --claims "<Company>"` |
 
@@ -411,11 +411,11 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Location | `location` | "Remote, UK" |
 | Pay | `pay_min`, `pay_max`, `pay_advertised` | "€60k to €85k", "(market)" after a market estimate, the advert's words such as "€600 per day", or "Pay unknown" |
 | After the pay, when it applies | `listing`, `closes`, `advert_changed` | "Advert closed". Otherwise "Closes 14 Jan", orange inside a week and red once passed. "Advert changed" once the advert was edited |
-| Motivation | `motivation` | Your sentence. A Shortlisted card without one shows "Add motivation", and a card in another column shows a dash |
 | Advert link | `advert` | The advert's link, which you paste into a card you add |
+| Motivation | `motivation` | Your sentence. A Shortlisted card without one shows "Add motivation", and a role's card in another column leaves the row out |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
 
-Obsidian prints each field's name above its value on a card, and a dash where there is none. So every role's card shows the last two rows too, as the advert's link and a dash. A value takes one line, cut at the card's edge. A card shows its values but is not where you edit them: open it, or use a table view. A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed.
+Obsidian prints each field's name above its value on a card, and a dash where there is none. The CSS snippet leaves "Motivation" and "Draft when added" off a role's card while they are empty and nothing is shown below them. Every card keeps the space for them. A value takes one line, cut at the card's edge. A card shows its values but is not where you edit them: open it, or use a table view. A status can be changed there too, [without dragging](applications.md#move-a-card-without-dragging). A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed.
 
 The board always shows every column, the empty ones too. Obsidian has no setting to hide an empty column and keep the order.
 
@@ -423,9 +423,9 @@ The other views are tables, of seven columns at most:
 
 | View | Roles | For |
 |---|---|---|
-| Open roles | Not yet applied for | Comparing them side by side, and typing a motivation |
-| Applied | From Applied on | When you applied, and where each one is now |
-| All roles | Every role | How the pay was worked out, how confident the review was, and why you passed on a role |
+| Open roles | Not yet applied for | Comparing them side by side, changing a status and typing a motivation |
+| Applied | From Applied on | When you applied, and where each one is now, which you can change |
+| All roles | Every role | How the pay was worked out, how confident the review was, and why you passed on a role. The status is a coloured badge there, and cannot be changed |
 
 <a id="alerts"></a>
 
@@ -438,7 +438,7 @@ The other views are tables, of seven columns at most:
 | A run that the watcher did not start is still going after 150 minutes, and a later run or the watcher finds it | "The run stopped", with when that run started and its process number. Once for each such run | No other run starts until it ends. End that process, or restart the computer |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
 | Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting and adding are waiting", once | Each card goes back to To draft or To add. Drafting and adding pause for 30 minutes before trying one again, or until midnight for the day's limit of calls. `Status.md` says "Drafting and adding are waiting" too, with the reason |
-| A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words | The card waits in Add failed until you drag it back to To add |
+| A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words | The card waits in Add failed until you move it back to To add |
 | A role you moved back to To add keeps the research it had. Its advert has closed or cannot be read, Claude's research failed, or it was not certain that you moved the card | "A company was not researched again", naming the role and the reason in fixed words | The card goes back to Shortlisted, or to where it was when the move was not certain. The Log in the role's `Application` note says the same |
 | For 10 minutes, a role's notes could not take what came of researching its company again. Another program has one open, or the disk is full | "New research is waiting", once, naming the role | The watcher keeps Claude's answer and tries again every minute, with no second call. The card waits in Adding or To draft meanwhile. A restarted watcher waits 10 minutes afresh |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
@@ -540,7 +540,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 
 | File | What it is |
 |---|---|
-| `seen.json` | Every advert already reviewed. Remove a link from it to have that advert reviewed again |
+| `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](operations.md#review-a-role-again) |
 | `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
 | `source_health.json` | Whether each job board and feed answered, and how many adverts it gave |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |

@@ -1565,7 +1565,7 @@ NEXT = [
     "print      writes their notes.",
     "print   5. Open Tracker.base in Obsidian, and turn on the job-tracker snippet under Settings,",
     "print      Appearance.",
-    "print   6. Drag a card to To draft to have its CV and cover letter drafted. That needs the",
+    "print   6. Move a card to To draft to have its CV and cover letter drafted. That needs the",
     "print      board watched: rolecrawl schedule starts the daily run and the watcher, or run",
     "print      rolecrawl watch yourself.",
 ]
@@ -1987,7 +1987,8 @@ class OutOfDateTrackerViews(unittest.TestCase):
         css = self.tracker.paths(self.cfg)[1]
         css.parent.mkdir(parents=True)
         ours = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
-        earlier, mine = ours.replace(" 40%,", " 55%,"), ours.replace(" 40%,", " 80%,")  # 55%: as 5.1.0 wrote it
+        earlier = (Path(__file__).parent / "pinned" / "job-tracker-5.14.0.css").read_text(encoding="utf-8")
+        mine = ours.replace(" 40%,", " 80%,")
         for was, answer, defaults, asked, then in (
             (earlier, True, False, True, ours),
             (earlier, False, False, True, earlier),

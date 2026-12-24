@@ -61,6 +61,24 @@ Edge prints with the options Chromium uses. Microsoft does not document them for
 
 Commands ignore a `CHROME_PATH` line in the `env` file in your settings folder, which is for the API keys only.
 
+<a id="move-a-card-without-dragging"></a>
+
+## 🃏 Move a card without dragging
+
+A card's column is its `status`, so a new status moves the card. In the tracker's tables you can change it from the keyboard, or with single clicks. The watcher acts on it as it does on a card you dragged.
+
+1. Open the tracker and switch to its **Open roles** view. Use **Applied** for a role you have applied for. From the keyboard, open the command palette (`Ctrl+P`, or `Cmd+P` on macOS) and choose "Switch view".
+2. Press `Tab` until a cell has an outline. The arrow keys then go from cell to cell.
+3. Go to the role's **Status (edit)** cell and press `Enter`, or click it.
+4. Select the old status with `Ctrl+A` or `Cmd+A`, and type the first letters of the new one. Obsidian lists the statuses that match.
+5. Choose one with the arrow keys and press `Enter`, or click it. Take it from the list, as a misspelt status has no column.
+
+It worked when the cell shows the new status. A role that leaves **Open roles** did too: from Applied on, it is in the **Applied** view. At Not applying it goes to `Archive/` after a minute, and `./rolecrawl restore "<Company>"` brings it back. `Ctrl+Z` or `Cmd+Z` takes a change back. Obsidian's help has [every key for a table](https://obsidian.md/help/bases/views/table).
+
+If your table has no **Status (edit)** column, [get the newer tracker views](operations.md#get-the-newer-tracker-views). Or choose it in the view's **Properties** menu.
+
+You can change `status` in a note's properties too. That is the way for [a card you add](operations.md#add-an-advert-from-the-board), which no table shows. On the board, `Tab` goes from card to card and `Enter` opens the note. From its first line, the up arrow goes into the properties.
+
 <a id="say-why-you-want-the-job"></a>
 
 ## 💡 Say why you want the job
@@ -166,7 +184,7 @@ You can keep your answers to an application form in `Form answers.md`, in the ro
 
 ## 📮 After you apply
 
-Once you have sent the application, move its card to Applied. You can drag the card, or change `status` in the role's `Index` note. Once the note has been unchanged for a minute, the watcher writes the day of the move in `applied`. The Applied view is sorted by that date. If you drag the card back within the minute, `applied` stays empty.
+Once you have sent the application, move its card to Applied, by dragging it or [without](#move-a-card-without-dragging). Once the note has been unchanged for a minute, the watcher writes the day of the move in `applied`. The Applied view is sorted by that date. If you move the card back within the minute, `applied` stays empty.
 
 A date that is already there is never changed. So type your own when you moved the card on another day than you applied, before or after the watcher fills it in.
 
@@ -199,7 +217,7 @@ The watcher leaves `applied` empty when it cannot know the day. You can type the
 
 ## 🔙 Moving a card back
 
-Move a role's card back on the board, and what moving it forward made is taken away. The watcher does it (`./rolecrawl schedule` starts it), once the card has been there for a minute. So you can drag back a slip:
+Move a role's card back on the board, and what moving it forward made is taken away. The watcher does it (`./rolecrawl schedule` starts it), once the card has been there for a minute. So you can put right a slip:
 
 | You move a card | What happens |
 |---|---|
@@ -209,7 +227,7 @@ Move a role's card back on the board, and what moving it forward made is taken a
 
 A card you move to To add from any other column has its company researched again too, and goes to Shortlisted.
 
-You can drag the card, or change `status` in the properties of the role's `Index` note. The Log in its `Application` note says what was done.
+You can drag the card, or [move it without dragging](#move-a-card-without-dragging). The Log in the role's `Application` note says what was done.
 
 New research is one call to Claude. The role's next draft researches it in depth again too, as its first draft did.
 
@@ -221,7 +239,7 @@ For another draft in place of one you do not like, there is no need to move the 
 - **The rest of `Index`,** as you may have corrected it: the ratings, the pay and the summary. When the new research rates the company's values differently, the Log says so.
 - **The documents of a role you applied for,** or may have ([What is deleted, and what never is](#what-is-deleted-and-what-never-is)).
 - **A draft you changed after you moved the card.** One you changed before that goes to the bin, with your changes in it.
-- **A draft that was still being written when you moved its card.** A card dragged out of Drafting stays where you put it. The draft is finished, as it is paid for, and the Log says that it stays.
+- **A draft that was still being written when you moved its card.** A card moved out of Drafting stays where you put it. The draft is finished, as it is paid for, and the Log says that it stays.
 - **Research that you changed, or that an earlier version of rolecrawl wrote.** It moves to "Earlier research", at the end of the same note, and no draft reads it.
 - **The advert you applied to.** The `Ad` note keeps its text when you may have applied, even when the page reads differently now. So does one you wrote in. Any other gets the new text, and the old goes to the bin.
 - **The old research, when the new cannot be had.** The advert may have closed, or its page may not be readable. An alert and the Log say why.

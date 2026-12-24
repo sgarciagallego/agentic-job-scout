@@ -86,8 +86,8 @@ views:
       - formula.fit
       - note.location
       - formula.pay_card
-      - formula.motivation
       - note.advert
+      - formula.motivation
       - note.draft_when_added
   - type: table
     name: "Open roles"
@@ -101,7 +101,7 @@ views:
         - "note.status != \"Offer\""
     order:
       - formula.role
-      - formula.status_pill
+      - note.status
       - note.motivation
       - formula.fit
       - note.location
@@ -127,7 +127,7 @@ views:
         - "note.status != \"Ready to apply\""
     order:
       - formula.role
-      - formula.status_pill
+      - note.status
       - note.applied
       - note.location
       - formula.advert_link

@@ -109,6 +109,19 @@ class BoardSlugs(unittest.TestCase):
             self.assertEqual(json.loads(mine.read_text(encoding="utf-8")), [{"ats": "lever", "slug": "beta"}])
 
 
+class NoSettings(unittest.TestCase):
+    def test_a_missing_settings_file_says_how_to_make_one_and_what_to_do_with_a_backup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gone = Path(tmp) / "config.toml"
+            with mock.patch.object(common, "config_path", return_value=gone), self.assertRaises(SystemExit) as stop:
+                common.config()
+        self.assertEqual(
+            str(stop.exception.code),
+            f"There are no settings at {ui.short(gone)}. Run {files.program()} init to make them. If you had settings "
+            "before, put your backup of them there instead: your roles and history are kept.",
+        )
+
+
 class SavedFiles(unittest.TestCase):
     def test_every_file_with_a_folder_of_its_own_is_listed_in_reference(self) -> None:
         reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text(encoding="utf-8")
@@ -279,7 +292,7 @@ class StateLock(unittest.TestCase):
             self.fail("took a lock another process holds")
         self.assertGreaterEqual(time.monotonic() - start, 0.6)
         self.assertIn("Try again in a minute", str(stop.exception))
-        self.assertIn(str(self.state / "state.lock"), str(stop.exception))
+        self.assertIn("such as a run or the watcher, kept its shared files busy for 0.6 seconds", str(stop.exception))
 
     def test_a_second_process_gets_the_lock_once_the_first_lets_go(self) -> None:
         self.other_process(OTHER_PROCESS, "5", "0.5")

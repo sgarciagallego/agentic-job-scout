@@ -409,7 +409,10 @@ def restore(cfg: Config, name: str) -> Path:
     folder = (exact or hits)[0]
     target = Path(cfg["roles_dir"]) / folder.name
     if target.exists():
-        raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
+        raise SystemExit(
+            f"Your tracker's Roles folder already has {folder.name}, so the archived one cannot be restored over it. "
+            "Rename or remove one of the two folders, then restore again."
+        )
     index = folder / f"{INDEX}.md"
     text = files.note_text(index)
     was = frontmatter(text, "status")

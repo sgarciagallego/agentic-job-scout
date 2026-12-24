@@ -30,6 +30,7 @@ from rolecrawl import (
     render,
     research,
     roles,
+    ui,
     verify_claims,
     watch,
 )
@@ -165,6 +166,7 @@ class DraftCase(unittest.TestCase):
             roles.application_note(self.cfg, self.folder.name, {roles.WANT: WANTS}), encoding="utf-8"
         )
         self.asked: list[str] = []
+        self.reachable = self.enterContext(mock.patch.object(draft, "stop_if_unreachable"))  # so none need be installed
 
     def claude(self, _rules: str, prompt: str, schema: dict[str, Any], **_: Any) -> dict[str, Any]:
         """Stands in for llm.verdict: a letter, a CV or a coverage reading, by the schema asked for."""
@@ -187,10 +189,115 @@ class DraftCase(unittest.TestCase):
         ):
             return draft.generate(self.cfg, self.folder)
 
+    def command(self, answer: BaseException) -> str:
+        """All that ./rolecrawl draft says up to its stop, on one line, when the AI's first answer is this error."""
+        err = io.StringIO()
+        with (
+            mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.object(llm, "verdict", side_effect=answer),
+            contextlib.redirect_stderr(err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            draft.main()
+        return " ".join(f"{err.getvalue()} {stop.exception.code}".split())
+
     def logged(self) -> str:
         """The last line of the role's Log."""
         note = (self.folder / "Application.md").read_text(encoding="utf-8")
         return roles.sections(note)[1][roles.LOG].strip().splitlines()[-1]
+
+
+class TheCommandStops(DraftCase):
+    """`draft` typed at a terminal: where its card is left, and what to do, when there is no draft to read."""
+
+    def test_a_cv_that_is_still_the_template_stops_it_with_the_card_where_it_was(self) -> None:
+        cv = Path(self.tmp.name) / "CV.html"
+        cv.write_text("<h1>[Your name]</h1><h2>Experience</h2>", encoding="utf-8")
+        self.cfg["master_cv_path"] = cv
+        before = {p: p.read_bytes() for p in self.folder.iterdir()}
+        said = self.command(AssertionError("the AI was asked"))
+        self.assertIn(
+            f"Nothing was drafted: {ui.short(cv)} is still the template. Fill in your master CV there, then try again.",
+            said,
+        )
+        self.assertNotIn("Drafting Acme", said)
+        self.assertEqual({p: p.read_bytes() for p in self.folder.iterdir()}, before)
+        self.assertEqual(common.work_on(draft.work_name(self.folder)), "")  # nothing for the watcher to take up
+
+    def stopped_before_it_started(self, why: str) -> None:
+        """The command says this, asks no AI, and leaves the card and the Log as they were."""
+        before = {p: p.read_bytes() for p in self.folder.iterdir()}
+        said = self.command(AssertionError("the AI was asked"))
+        self.assertIn(f"Nothing was drafted: {why} The card stays in Drafting.", said)
+        self.assertNotIn("Drafting Acme", said)
+        self.assertNotIn("bug", said)
+        self.assertEqual({p: p.read_bytes() for p in self.folder.iterdir()}, before)
+
+    def test_a_cv_guide_or_evidence_saved_in_another_encoding_stops_it_with_how_to_save_it(self) -> None:
+        cv, guide = Path(self.cfg["master_cv_path"]), Path(self.tmp.name) / "Guide.md"
+        guide.write_text("Write plainly.", encoding="utf-8")
+        self.cfg["writing_guides"] = [str(guide)]
+        for path in (cv, guide, Path(self.cfg["evidence_file"])):
+            with self.subTest(path.name):
+                good = path.read_bytes()
+                path.write_bytes(good + "Renée".encode("cp1252"))
+                self.stopped_before_it_started(
+                    f"{ui.short(path)} is saved in another encoding, so it cannot be read. Open it in a text editor, "
+                    "and save it again with UTF-8 as its encoding."
+                )
+                path.write_bytes(good)
+
+    def test_a_role_with_no_advert_and_no_research_says_where_to_put_one(self) -> None:
+        (self.folder / "Ad.md").write_text('---\nrole: "[[Index]]"\n---\n', encoding="utf-8")
+        (self.folder / "Application.md").unlink()
+        self.stopped_before_it_started(
+            "Acme, Frontend Engineer has no advert to research: its Ad note is empty, and its Index note has no link "
+            "in `advert`. Paste the advert into Ad, or its link into `advert`, then try again."
+        )
+
+    def test_when_the_way_to_the_ai_is_not_set_up_it_says_so_before_the_card_moves(self) -> None:
+        for error in (
+            llm.SignInError("Claude Code (the `claude` command) is missing. Install it."),
+            llm.ClaudeError("the anthropic package is missing: install it."),
+        ):
+            with self.subTest(error):
+                self.reachable.side_effect = error
+                self.stopped_before_it_started(str(error))
+
+    def test_a_research_that_failed_says_that_nothing_was_drafted_and_where_the_card_is(self) -> None:
+        (self.folder / "Application.md").unlink()
+        with mock.patch.object(research, "deep", side_effect=llm.ClaudeError("The answer was cut off")):
+            said = self.command(AssertionError("the letter was asked for"))
+        self.assertIn(
+            "Nothing was drafted: The answer was cut off. The card is in Draft failed. To try again, run this again, "
+            "or move the card to To draft.",
+            said,
+        )
+        self.assertNotIn("need fixing", said)
+        self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
+
+    def test_a_draft_that_stopped_after_its_pages_were_written_still_says_they_need_fixing(self) -> None:
+        no_pdf = render.RenderError("the browser made no PDF. Try again.")
+        with (
+            mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch("sys.argv", ["draft", "Acme"]),
+            mock.patch.object(llm, "verdict", side_effect=self.claude),
+            mock.patch.object(render, "to_pdf", side_effect=no_pdf),
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            draft.main()
+        self.assertIn("The drafts need fixing", str(stop.exception.code))
+
+    def test_when_the_ai_is_out_of_reach_it_says_where_the_card_waits_and_what_drafts_it(self) -> None:
+        said = self.command(llm.UnavailableError("Claude is not signed in."))
+        self.assertIn(
+            "No draft was written: Claude is not signed in. The card waits in To draft. The watcher drafts it once the "
+            "AI answers again. Without the watcher, run this again then.",
+            said,
+        )
 
 
 class TheVaultGoes(DraftCase):
@@ -451,7 +558,7 @@ class WholeDraft(DraftCase):
         self.assertEqual(out.bad, ["no Chromium found"])  # the message, without a Python class name in front
         self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
         log = (self.folder / "Application.md").read_text(encoding="utf-8")
-        self.assertIn("the draft stopped: no Chromium found Move the card to To draft to try again", log)
+        self.assertIn("the draft stopped: no Chromium found. Move the card to To draft to try again", log)
 
     def test_a_stop_raised_as_an_exit_is_still_a_failed_draft_not_a_dead_watcher(self) -> None:
         # research.deep stops with SystemExit when a role has no advert; in a watcher thread that must not escape.
@@ -876,17 +983,6 @@ class DocumentsAlreadySent(DraftCase):
             "Roles/Acme, Frontend Engineer/.applied could not be written: Permission denied.", str(stop.exception)
         )
 
-    def command(self) -> None:
-        """./rolecrawl draft, with Claude out of reach: it moves the card, and then puts it in To draft."""
-        with (
-            mock.patch.object(draft, "config", return_value=self.cfg),
-            mock.patch("sys.argv", ["draft", "Acme"]),
-            mock.patch.object(llm, "verdict", side_effect=llm.UnavailableError("Claude is not signed in.")),
-            contextlib.redirect_stderr(io.StringIO()),
-            self.assertRaises(SystemExit),
-        ):
-            draft.main()
-
     def test_a_card_that_leaves_applied_while_the_documents_are_out_of_reach_is_remembered(self) -> None:
         away = Path(self.tmp.name) / "Away"
         for by_command in (True, False):
@@ -898,7 +994,7 @@ class DocumentsAlreadySent(DraftCase):
                 self.cfg["apps_dir"].rename(away)
                 self.card("Applied")
                 if by_command:
-                    self.command()
+                    self.command(llm.UnavailableError("Claude is not signed in."))
                 else:
                     self.look()
                 shutil.rmtree(self.cfg["apps_dir"], ignore_errors=True)
@@ -927,7 +1023,7 @@ class DocumentsAlreadySent(DraftCase):
 
         def command() -> None:
             self.card("Shortlisted")
-            self.command()
+            self.command(llm.UnavailableError("Claude is not signed in."))  # it moves the card, then to To draft
             self.assertTrue((self.docs / ".applied").exists())
 
         for then in (next_watcher, command, lambda: None):
@@ -991,6 +1087,22 @@ class TheNewReplacesTheOld(DraftCase):
         self.assertFalse(self.bin.exists())
         self.assertIn("The earlier draft is still where it was.", self.logged())
         self.assertFalse(any("pelican" in a for a in self.asked))
+
+    def test_the_command_says_what_becomes_of_the_earlier_draft(self) -> None:
+        for name in self.OLD:
+            os.utime(self.folder / name, (datetime(2026, 12, 3, 12).timestamp(),) * 2)
+        for days, says in ((30, "for 30 days"), (1, "for 1 day"), (0, "until you delete it")):
+            with self.subTest(days):
+                self.cfg["keep_binned_days"] = days
+                self.assertIn(
+                    f"the draft from 3 December 2026 goes to the bin, where it stays {says}.",
+                    self.command(llm.UnavailableError("Claude is not signed in.")),
+                )
+        self.index.write_text(self.index.read_text(encoding="utf-8").replace("To draft", "Applied"), encoding="utf-8")
+        self.assertIn(
+            "the draft from 3 December 2026 is kept in a folder beside it, as the employer may have it.",
+            self.command(llm.UnavailableError("Claude is not signed in.")),
+        )
 
     def test_when_claude_is_out_of_reach_for_either_document_the_earlier_ones_stay(self) -> None:
         for at in (draft.LETTER_SCHEMA, draft.CV_SCHEMA):
@@ -1956,6 +2068,7 @@ class StatusChanges(unittest.TestCase):
                 mock.patch.object(draft, "config", return_value=cfg),
                 mock.patch("sys.argv", ["draft", "Acme"]),
                 mock.patch.object(draft, "set_status", wraps=draft.set_status) as set_status,
+                mock.patch.object(draft, "stop_if_it_cannot_start"),
                 mock.patch.object(draft, "generate", return_value=draft.Outcome()),
                 mock.patch("rolecrawl.ui.ok"),
             ):
@@ -1974,6 +2087,7 @@ class StatusChanges(unittest.TestCase):
             with (
                 mock.patch.object(draft, "config", return_value=CFG | {"roles_dir": Path(tmp) / "Roles"}),
                 mock.patch("sys.argv", ["draft", "Acme"]),
+                mock.patch.object(draft, "stop_if_it_cannot_start"),
                 mock.patch.object(draft, "generate", return_value=moved),
                 mock.patch("rolecrawl.ui.fail") as fail,
                 self.assertRaises(SystemExit) as stop,
@@ -1991,6 +2105,7 @@ class StatusChanges(unittest.TestCase):
                 mock.patch.object(draft, "config", return_value=CFG | {"roles_dir": Path(tmp) / "Roles"}),
                 mock.patch("sys.argv", ["draft", "Acme"]),
                 mock.patch.object(draft, "set_status", return_value=False),
+                mock.patch.object(draft, "stop_if_it_cannot_start"),
                 mock.patch.object(draft, "generate") as generate,
                 self.assertRaises(SystemExit) as stop,
             ):
@@ -2619,6 +2734,7 @@ class Command(unittest.TestCase):
             mock.patch.object(draft, "config", return_value=CFG),
             mock.patch("rolecrawl.research.find_role", return_value=folder),
             mock.patch.object(draft, "set_status"),
+            mock.patch.object(draft, "stop_if_it_cannot_start"),
             mock.patch.object(draft, "generate", return_value=done),
             mock.patch("sys.argv", ["draft", "Acme"]),
             mock.patch.dict(os.environ, {"NO_COLOR": "1"}),

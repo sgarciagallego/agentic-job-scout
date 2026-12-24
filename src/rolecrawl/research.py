@@ -330,12 +330,8 @@ def deep(name: str) -> Path:
     folder = find_role(cfg, name)
     stop_if_researched_again(folder)
     note = folder / f"{roles.INDEX}.md"
-    ad = folder / f"{roles.AD}.md"
-    advert = files.note_text(ad) if ad.exists() else ""
     index = files.note_text(note)
-    url = frontmatter(index, names.ADVERT.key)
-    if not advert and not url:
-        raise SystemExit(f"No saved advert or advert link for {folder.name}")
+    advert, url = advert_of(folder, index)
     evidence = read_evidence(Path(cfg["evidence_file"]))  # a missing file stops here, before either step
     warn_old_prompt()
     role = Role(note, False, index)
@@ -365,6 +361,22 @@ def deep(name: str) -> Path:
     return application
 
 
+def advert_of(folder: Path, index: str) -> tuple[str, str]:
+    """A role's Ad note and the link to its advert, or a stop that says where to put one when it has neither.
+
+    `index` is the text of its Index note.
+    """
+    ad = folder / f"{roles.AD}.md"
+    advert, url = files.note_text(ad) if ad.exists() else "", frontmatter(index, names.ADVERT.key)
+    if not roles.ad_text(advert) and not url:
+        raise SystemExit(
+            f"{folder.name} has no advert to research: its {roles.AD} note is empty, and its {roles.INDEX} note has no "
+            f"link in `{names.ADVERT.key}`. Paste the advert into {roles.AD}, or its link into `{names.ADVERT.key}`, "
+            "then try again."
+        )
+    return advert, url
+
+
 def stop_if_researched_again(folder: Path) -> None:
     """Stop while the watcher has new research to write: a draft would use the old, and other research be replaced."""
     if any(cards.again(folder.name)):
@@ -386,8 +398,9 @@ def main() -> None:
         [f'{files.program()} research "Acme"'],
     )
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
-    role = ap.parse_args().role
-    ui.say(f'Researching "{role}". This takes a few minutes.')  # before Claude's long silence (clig.dev)
+    args = ap.parse_args()
+    role = find_role(config(), args.role).name  # first: a name that no role has is a stop at once
+    ui.say(f"Researching {role}. This takes a few minutes.")  # before Claude's long silence (clig.dev)
     try:
         application = deep(role)
     except llm.ClaudeError as e:  # raised before anything is written; out of reach already says what to do

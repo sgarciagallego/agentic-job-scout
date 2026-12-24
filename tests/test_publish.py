@@ -217,7 +217,12 @@ class NoteProperties(unittest.TestCase):
         for gaps, points in (("Rust; leading a team.", ["Rust", "Leading a team"]), ("None", []), ("", [])):
             job["verdict"]["gaps"] = gaps
             fit = publish.index_body(job)["Fit"].splitlines()
-            self.assertEqual(fit[2:], [f"- **Gap:** {p}" for p in points])
+            self.assertEqual(fit[2:], [*(f"- **Gap:** {p}" for p in points), "", publish.WHAT_RATINGS_MEAN])
+
+    def test_what_the_ratings_mean_links_to_a_section_the_docs_have(self) -> None:
+        page = (files.ROOT / "docs" / "how-it-works.md").read_text(encoding="utf-8")
+        self.assertIn("how-it-works.md#skills-fit-on-skills-alone)", publish.WHAT_RATINGS_MEAN)
+        self.assertIn("\n### Skills fit, on skills alone\n", page)
 
     def test_every_property_in_order_with_standard_formats(self) -> None:
         lines = frontmatter_block(
@@ -611,7 +616,7 @@ CHANGED = {
         "Roles/Acme, Web Developer - UK/Ad.md": "e14cdcc9f0c4bdaa6428d53c8a52a4a2a9f84c8fd7c9fd9559fc7b511bc16505",
         "Roles/Acme, Web Developer - UK/Application.md": "f136eccdcf5b972d3679660e528a6cc6d58a6a96d666079e5f93243ed8e9554f",
         "Roles/Acme, Web Developer - UK/Company.md": "dc2c790ae831881600feb8f9584d56dbfcb9dd9ee1e80855cc2cb39abf8ec109",
-        "Roles/Acme, Web Developer - UK/Index.md": "1c6c424842156f2eb800fb74a159d247b10b5f7980588b814614b6e42c41be08",
+        "Roles/Acme, Web Developer - UK/Index.md": "e184f058c57f01ad62f39849bc2c30739b693d74a8c06a1bc0e28a44eeb29512",
     },
     "set_status": {
         "Roles/Acme, Frontend Engineer - UK/Index.md": "e3e859ea036005f78cb32b61d3be882342422eee54ec1a17246805b1bc1797e5",

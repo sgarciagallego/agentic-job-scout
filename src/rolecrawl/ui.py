@@ -490,7 +490,16 @@ class Parser(argparse.ArgumentParser):
             print("\nexamples:\n" + "\n".join(f"  {e}" for e in self.examples), file=sys.stderr)
         hint = ""
         if message.startswith("unrecognized arguments:"):
-            for word in message.split(":", 1)[1].split():
+            words = message.split(":", 1)[1].split()
+            options = [w for w in given if w.startswith("-") and w != "-"]  # a "-" alone is a word, as in "Acme - UK"
+            one_name = [a.nargs for a in self._actions if not a.option_strings] == [None]
+            if unknown := [w for w in words if w in options]:
+                message = f"there is no option {unknown[0]}"
+            elif one_name and not options:
+                message = f'a name of more than one word goes in quotes: {self.prog} "{" ".join(given)}"'
+            else:
+                message = f'nothing here takes "{" ".join(words)}"'
+            for word in words:
                 meant = self.one_hyphen(word)
                 if hint := f" Did you mean {meant}?" if meant else suggest(word, self.full_names()):
                     break

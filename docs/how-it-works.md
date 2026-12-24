@@ -688,7 +688,7 @@ Two things tell you when no alert can:
 
 `./rolecrawl calibrate` prints a report that compares Claude's ratings with what you did. It writes nothing to the vault:
 
-- **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`dealbreaker`).
+- **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`dealbreaker`). A role in To draft, Drafting or Draft failed counts as one you went ahead with, as you asked for its draft.
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
 - **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.

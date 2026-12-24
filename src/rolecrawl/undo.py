@@ -43,7 +43,14 @@ MAY_HAVE_CLOSED = "The advert may have closed. "
 NO_ADVERT = "The role has no advert to read: its Index note has no link."
 ONCE_MORE = f"Move the card to {names.TO_ADD} to try again."
 FAILED = f"Claude's research failed. {ONCE_MORE}"
-UNEXPECTED = "Something unexpected stopped it. The watcher's log has the details."
+UNEXPECTED = (
+    f"Something in rolecrawl went wrong. {ONCE_MORE} If it fails again, report it as a bug: the end of the watcher's log "
+    "says what happened."
+)
+# A check before work, such as one of a setting or a prompt, is yours to mend, and no fault of rolecrawl's.
+TO_MEND = "The end of the watcher's log says which, and what to do. Once that is mended,"
+CHECK_STOPPED = f"A check stopped it. {TO_MEND} move the card to {names.TO_ADD} to try again."
+NOT_YET = "Something in rolecrawl went wrong, and the end of the watcher's log says what."  # and it is tried again
 CUT_OFF = f"rolecrawl stopped while Claude was at work on it. {ONCE_MORE}"
 NOT_SAVED = "rolecrawl could not save that it asks Claude, so it did not. Check that the disk is not full."
 NO_BIN = "The bin cannot be used. The Log in the role's Application note says why."
@@ -201,7 +208,10 @@ def research_again(cfg: Config, folder: Path) -> Ended:
         with suppress(OSError, ValueError):  # a note that is held or gone: the card is at Adding, and starts again
             draft.set_status(index, names.TO_ADD, only_from=names.ADDING)
         return Ended(PAUSED, str(e), isinstance(e, llm.CallLimitError))
-    except (Exception, SystemExit):
+    except SystemExit as e:
+        log.error("%s could not be researched again: %s", name, e.code)
+        answer = _stays(CHECK_STOPPED)
+    except Exception:
         log.exception("%s could not be researched again", name)
         answer = _stays(UNEXPECTED)
     if answer is None:
@@ -218,11 +228,11 @@ def research_again(cfg: Config, folder: Path) -> Ended:
             ended = Ended(MOVED)
     except (binned.BinError, files.PathTooLong, files.NotTextError, OSError) as e:
         return Ended(WAITS, _why(e))
-    except (Exception, SystemExit):  # it would be the same at each try
+    except (Exception, SystemExit) as e:  # it would be the same at each try
         if "stays" in answer:
             raise
         log.exception("the new research of %s could not be written", name)
-        cards.answered(name, _stays(UNEXPECTED))
+        cards.answered(name, _stays(CHECK_STOPPED if isinstance(e, SystemExit) else UNEXPECTED))
         return research_again(cfg, folder)
     cards.ended(name)
     return ended

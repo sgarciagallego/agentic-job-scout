@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, cli, draft, files, notify, publish, run, settings, tracker, ui, watch
+from rolecrawl import add, cli, draft, files, names, notify, publish, run, settings, tracker, ui, watch
 
 from .support import CFG
 from .test_documentation import outside_code, shipped_messages
@@ -265,3 +265,19 @@ class TheCommandList(unittest.TestCase):
             with self.subTest(heading=heading):
                 self.assertEqual([line.split()[0] for line in under if line[2] != " "], list(group))
                 self.assertEqual({len(line) - len(line[13:].lstrip()) for line in under}, {13})
+
+
+class HowLongADraftTakes(unittest.TestCase):
+    """The time is written in names.py for the messages, and by hand in the two pages that lead to a first draft."""
+
+    TIME = re.compile(r"\d+ to \d+ minutes")
+
+    def test_the_readme_and_applications_say_the_time_that_the_messages_say(self) -> None:
+        for page in ("README.md", "docs/applications.md"):
+            with self.subTest(page):
+                text = (files.ROOT / page).read_text(encoding="utf-8")
+                self.assertEqual(self.TIME.findall(text), [names.DRAFT_TAKES])
+
+    def test_no_message_has_the_time_written_out_a_second_time(self) -> None:
+        said = [(where, line) for where, line, text in shipped_messages() if self.TIME.search(text)]
+        self.assertEqual([where for where, _ in said], ["names.py"], said)

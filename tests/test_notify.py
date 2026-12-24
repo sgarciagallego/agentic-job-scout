@@ -311,6 +311,12 @@ class StatusNote(unittest.TestCase):
         self.assertIn("- **Last run:** 2026-12-20 10:07, 3 roles added", text)
         self.assertIn("- **Last attempt:** 2026-12-21 10:01, stopped: Claude is signed out.", text)
 
+    def test_a_reason_that_opens_with_stopped_says_it_once(self) -> None:
+        note = publish.write_status(self.cfg, "2026-12-21 10:01", problem="Stopped partway: the disk is full.")
+        self.assertIn(
+            "- **Last attempt:** 2026-12-21 10:01, stopped partway: the disk is full.", note.read_text(encoding="utf-8")
+        )
+
     def test_the_next_run_that_finishes_clears_the_failed_attempt(self) -> None:
         publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.")
         text = publish.write_status(self.cfg, "2026-12-22 10:05", added=1).read_text(encoding="utf-8")

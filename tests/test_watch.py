@@ -158,7 +158,8 @@ class MovedCards(RoleBoard):
         self.assertEqual(title, "rolecrawl: a draft needs you")
         self.assertEqual(
             message,
-            "Acme: the draft failed its checks or stopped. The role's Application note says why, or the watcher's log.",
+            "Acme: the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what "
+            "to fix.",
         )
         self.assertNotIn("Leeds", "\n".join(logs.output))
 
@@ -767,6 +768,7 @@ class DraftsCutOff(RoleBoard):
         with (
             mock.patch("sys.argv", ["draft", "Acme"]),
             mock.patch.object(draft, "config", return_value=self.cfg),
+            mock.patch.object(draft, "stop_if_it_cannot_start"),
             mock.patch.object(draft, "generate", **generate),
             contextlib.redirect_stderr(io.StringIO()),
         ):
@@ -817,7 +819,7 @@ class DraftsCutOff(RoleBoard):
             mock.patch.object(watch, "config", return_value=self.cfg),
             mock.patch.object(watch, "setup_logging"),
             mock.patch.object(watch, "watch") as look,
-            self.assertRaisesRegex(SystemExit, "already running"),
+            self.assertRaisesRegex(SystemExit, "already being watched on this computer.* it acts on every card"),
         ):
             watch.main()
         look.assert_not_called()
@@ -965,6 +967,70 @@ class TheLoop(Board):
             self.loop(goes, lambda: read.append(self.now - watch.last_look()), comes, goes)
         self.assertGreater(read[0], 50)
         self.assertEqual(len(logs.output), 2)
+
+    KEEP_ON = f"Leave {files.program()} watch running for that"
+
+    def one_look(self) -> list[str]:
+        """What `watch --once` logs after its first line."""
+        with self.assertLogs("watch", "INFO") as logs:
+            watch.watch(self.cfg, runs=False, once=True)
+        self.assertEqual(logs.output[0], f"INFO:watch:watching your board in {ui.short(self.cfg['tracker_dir'])}")
+        return [line.removeprefix("INFO:watch:") for line in logs.output[1:]]
+
+    def test_a_single_look_names_the_cards_it_left_and_what_acts_on_them(self) -> None:
+        self.assertEqual(self.one_look(), [])
+        self.role("Shortlisted", documents=False)
+        for name, status in (("Bolt", "To add"), ("Crux", "Added")):
+            note = f'---\nstatus: "{status}"\nadvert: "https://example.com/{name}"\n---\n'
+            files.write_text(self.cfg["roles_dir"] / f"{name}.md", note)
+        self.assertEqual(
+            self.one_look(),
+            [f"1 card in To add left alone, as one look never adds a card: Bolt. {self.KEEP_ON}"],
+        )
+        common.save_state("watch.json", {"spent": {"Crux.md": {"role": ROLE, "says": "x", "since": self.now}}})
+        self.assertEqual(
+            self.one_look()[0],
+            f"1 card left alone, as what comes next waits for a minute and one look does not: Crux. {self.KEEP_ON}",
+        )
+
+    def test_a_single_look_says_that_a_card_you_just_changed_was_left_and_when_to_look_again(self) -> None:
+        for n in range(1, 8):
+            index = self.role("To draft", f"Acme, Engineer {n}", documents=False, deep=False)
+            self.dated(index, 0 if n < 7 else -60)
+        with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted:
+            said = self.one_look()
+        drafted.assert_called_once()
+        names = "; ".join(f"Acme, Engineer {n}" for n in range(1, 6))
+        self.assertIn(
+            f"6 cards changed a moment ago, so left alone: {names}; and 1 more. Run this again in a few seconds", said
+        )
+
+    def test_a_single_look_says_which_cards_are_inside_the_minute_that_mends_a_slip(self) -> None:
+        for was, to, says in (
+            ("Shortlisted", "Not applying", "archives it once a minute has passed"),
+            ("Ready to apply", "Shortlisted", ""),
+            ("Ready to apply", "Applied", ""),
+        ):
+            with self.subTest(to):
+                index = self.role(was, f"Acme, {to}")
+                self.watcher = self.start()
+                self.wait(6)
+                self.drag(index, to)
+                self.now += 10
+                name = index.parent.name
+                self.assertEqual(
+                    self.one_look(),
+                    [
+                        (
+                            f"1 card moved to Not applying in the last minute, so left alone: {name}. Run this again in a "
+                            "minute"
+                        )
+                        if says
+                        else "1 card left alone, as what comes next waits for a minute and one look does not: "
+                        f"{name}. {self.KEEP_ON}"
+                    ],
+                )
+                shutil.rmtree(index.parent)
 
     def test_a_single_look_that_fails_ends_as_a_failure(self) -> None:
         with (
@@ -2380,7 +2446,7 @@ class EditedDrafts(MovedCards):
         failed = draft.Outcome(bad=['Cover letter: asks about location or logistics: "…could I work from Leeds?"'])
         with mock.patch.object(draft, "recheck", return_value=failed), self.assertLogs("watch") as logs:
             self.watcher().look()
-        self.assertIn("Acme: edited draft fails: the draft failed its checks or stopped", "\n".join(logs.output))
+        self.assertIn("Acme: edited draft fails: the draft did not pass its checks", "\n".join(logs.output))
         self.assertNotIn("Leeds", "\n".join(logs.output))
 
 
@@ -3627,7 +3693,9 @@ class BusyLocks(StubBoard):
                 w.add_paused_until = 0.0  # the 30 minutes have passed
                 self.settled(w)
         self.assertEqual(adding.call_count, 3)
-        self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text(encoding="utf-8"))
+        self.assertIn(f'why_failed: "{watch.CHECK_STOPPED}"', stub.read_text(encoding="utf-8"))
+        self.assertIn(watch.CHECK_STOPPED, self.send.call_args.args[2])
+        self.assertNotIn("bug", watch.CHECK_STOPPED)  # it is yours to mend
         self.assertEqual(w.busy, {})
 
 

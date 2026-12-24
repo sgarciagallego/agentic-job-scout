@@ -455,7 +455,7 @@ def main() -> None:
         raise
     except Exception as e:
         if not preview:
-            unexpected = f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}"
+            unexpected = f"something unexpected went wrong. The log has the details: {ui.short(LOGS / 'pipeline.log')}"
             report_stop(DISK_FULL if disk_full(e) else unexpected)
         raise
 
@@ -848,7 +848,8 @@ def report_run(
     write_status(cfg, when, len(added), month_spent(cfg), failed=len(stats["failed"]))
     if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop
         alerts.heartbeat(cfg, ok=True)
-    log.info("added %d role%s in %.0fs", len(added), "" if len(added) == 1 else "s", time.time() - t0)
+    where = f": now in {names.SHORTLISTED} on your board" if added else ""
+    log.info("added %d role%s in %.0fs%s", len(added), "" if len(added) == 1 else "s", time.time() - t0, where)
 
 
 if __name__ == "__main__":

@@ -35,12 +35,15 @@ import sys
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
 from . import (
+    ai,
+    ai_anthropic,
+    ai_program,
     binned,
     cards,
     check_look,
@@ -191,7 +194,7 @@ def guides(cfg: Config) -> str:
             raise DraftError(
                 f"writing_guides names {entry}, and there's no file there. Fix or remove it in config.toml."
             )
-        parts.append(f'<guide file="{path.name}">\n{path.read_text(encoding="utf-8").strip()}\n</guide>')
+        parts.append(f'<guide file="{path.name}">\n{files.own_text(path).strip()}\n</guide>')
     return "\n\n".join(parts)
 
 
@@ -224,16 +227,14 @@ def master_parts(cfg: Config) -> tuple[str, str]:
     path = cfg.get("master_cv_path")
     if not path or not Path(path).is_file():
         raise DraftError("A CV is tailored from your master CV: set master_cv in config.toml to its HTML file.")
-    text = Path(path).read_text(encoding="utf-8")
+    text = files.own_text(Path(path))
     m = re.search(r"(?i)<h2\b", text)
     if not m:
         raise DraftError(
             f"{ui.short(path)} has no <h2> section headings, so there's nowhere to split the header from the CV."
         )
     if "[Your name]" in text:
-        raise DraftError(
-            f"{ui.short(path)} is still the template: fill in your master CV before drafting an application."
-        )
+        raise DraftError(f"{ui.short(path)} is still the template. Fill in your master CV there, then try again.")
     return text[: m.start()], text[m.start() :]
 
 
@@ -403,7 +404,7 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
     """The tailored CV's page: your master CV's header and styles, then the tailored sections."""
     body = body.replace("\x00", "")  # a browser and the cleaner drop it, so it could split a name looked for here
     if re.search(r"(?i)<\s*(script|style|html|head|body|iframe|link)\b", body):
-        raise DraftError("the tailored CV came back with page elements it was told to leave out")
+        raise DraftError("the CV came back with a script or other page parts it must not have, so it was not kept.")
     head, _ = master_parts(cfg)
     title = f"{cfg['applicant_name']}, CV ({company})"
     head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
@@ -695,10 +696,36 @@ def preflight(cfg: Config) -> None:
     guides(cfg)
     if not Path(cfg["evidence_file"]).is_file():
         raise DraftError(f"evidence_file in config.toml names {cfg['evidence_file']}, and there's no file there.")
+    files.own_text(Path(cfg["evidence_file"]))
     try:
         render.browser()
     except render.RenderError as e:
         raise DraftError(str(e)) from e
+
+
+def stop_if_unreachable() -> None:
+    """Stop when no question could leave this computer: the AI's program, package or key is missing. It asks nothing."""
+    by_key = llm.backend() == "api"
+    provider = ai.PROVIDERS["anthropic" if by_key else "claude-code"]
+    try:
+        if by_key:
+            ai_anthropic.client()
+        else:
+            ai_program.find(provider)
+    except ai.Failed as e:
+        raise llm.explained(provider, e) from e
+
+
+def stop_if_it_cannot_start(cfg: Config, folder: Path, index: str) -> None:
+    """Stop before a role's card moves when no draft could come of it, so the card never says that one failed.
+
+    `index` is the text of its Index note.
+    """
+    preflight(cfg)
+    application = folder / f"{roles.APPLICATION}.md"
+    if not (application.is_file() and top_wants(files.note_text(application))):  # draft() researches it first
+        research.advert_of(folder, index)
+    stop_if_unreachable()
 
 
 # ---------- one draft, start to finish ----------
@@ -799,6 +826,17 @@ def in_place(cfg: Config, folder: Path) -> dict[Path, int]:
     return {}
 
 
+def earlier_goes(cfg: Config, folder: Path, before: dict[Path, int]) -> str:
+    """What becomes of the draft a role has now, `before`, once a new one is ready (set_aside)."""
+    day = date.fromtimestamp(max(before.values()) / 1e9)
+    earlier_one = f"Once the new one is ready, the draft from {day.day} {day:%B %Y}"
+    if binned.was_sent(cfg, folder.name, files.note_text(folder / f"{roles.INDEX}.md")):
+        return f"{earlier_one} is kept in a folder beside it, as the employer may have it."
+    days = cfg["keep_binned_days"]
+    stays = f"for {days} day{'' if days == 1 else 's'}" if days else "until you delete it"
+    return f"{earlier_one} goes to the bin, where it stays {stays}."
+
+
 def still_there(cfg: Config, folder: Path, before: dict[Path, int]) -> str:
     """What the Log adds when a draft stopped before it touched the earlier one, which was `before`."""
     return " The earlier draft is still where it was." if before and in_place(cfg, folder) == before else ""
@@ -852,7 +890,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
         research.deep(folder.name)
         wants = top_wants(files.note_text(application_path))
     if not wants:
-        raise DraftError('the research has no "What they want most" table, so there is nothing to aim the letter at.')
+        raise DraftError("the research came back incomplete, so nothing was drafted. The next try does it again.")
     if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
         raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     index = files.note_text(folder / f"{roles.INDEX}.md")  # again: you may have written in it during the research
@@ -1053,7 +1091,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     away meanwhile, the card cannot be moved, and the outcome says so in `away`.
     """
     index = folder / f"{roles.INDEX}.md"
-    log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes 5 to 15 minutes.")
+    log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes {names.DRAFT_TAKES}.")
     before = in_place(cfg, folder)
     try:
         out = draft(cfg, folder)
@@ -1075,7 +1113,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         log(
             cfg,
             folder,
-            f"the draft stopped: {said(e)} Move the card to {names.TO_DRAFT} to try again once that's fixed."
+            f"the draft stopped: {said(e).rstrip('.')}. Move the card to {names.TO_DRAFT} to try again."
             f"{still_there(cfg, folder, before)}",
         )
     else:
@@ -1097,8 +1135,29 @@ def work_name(folder: Path) -> str:
     return f"draft {folder.name}"
 
 
-def report(folder: Path, out: Outcome) -> None:
-    """Print what came of a draft, and stop with exit code 1 when it needs fixing."""
+def report(cfg: Config, folder: Path, out: Outcome, before: dict[Path, int]) -> None:
+    """Print what a draft you asked for came to, or stop with why there is none to read.
+
+    `before` is the draft the role had already: a page that differs from it is a new one, also when the work stopped
+    after writing it.
+    """
+    if out.paused:
+        sys.exit(
+            f"No draft was written: {out.paused} The card waits in {names.TO_DRAFT}. The watcher drafts it once the AI "
+            "answers again. Without the watcher, run this again then."
+        )
+    if out.away:
+        raise roles.VaultAwayStop(
+            out.away, f"the draft of {folder.name} stopped, and its card is still in {names.DRAFTING}"
+        )
+    if out.moved:
+        sys.exit(out.moved)
+    if not out.ok and not out.files and in_place(cfg, folder) == before:
+        why = " ".join(f"{b.rstrip('.')}." for b in out.bad)
+        sys.exit(
+            f"Nothing was drafted: {why} The card is in {names.DRAFT_FAILED}. To try again, run this again, or move the "
+            f"card to {names.TO_DRAFT}.{still_there(cfg, folder, before)}"
+        )
     with ui.result():  # the report below is what was asked for: stdout
         ui.heading(folder.name)
         for b in out.bad:
@@ -1125,13 +1184,18 @@ def main() -> None:
     cfg = config()
     folder = research.find_role(cfg, args.role)
     index = folder / f"{roles.INDEX}.md"
-    was = frontmatter(files.note_text(index), "status")
+    text = files.note_text(index)
+    was = frontmatter(text, "status")
     try:  # before the card leaves that column, and with it the only sign that you applied
         if was in binned.SENT or folder.name in binned.unmarked():
             binned.mark(cfg, folder.name)
     except OSError as e:
         sys.exit(binned.not_marked(cfg, folder, e, "nothing was drafted"))
     research.stop_if_researched_again(folder)
+    try:
+        stop_if_it_cannot_start(cfg, folder, text)
+    except (DraftError, llm.ClaudeError, SystemExit) as e:
+        sys.exit(f"Nothing was drafted: {said(e).rstrip('.')}." + (f" The card stays in {was}." if was else ""))
     if (work := start_work(work_name(folder))) is None:
         if was == names.ADDING:
             sys.exit(f"{folder.name} is being researched again. Its card leaves {names.ADDING} when that ends.")
@@ -1139,8 +1203,10 @@ def main() -> None:
             f"{folder.name} is already being drafted, by the watcher or another command. Its card leaves "
             f"{names.DRAFTING} when that draft ends."
         )
-    ui.say(f"Drafting {folder.name}. This takes a few minutes.")
+    ui.say(f"Drafting {folder.name}. This usually takes {names.DRAFT_TAKES}.")
     before = in_place(cfg, folder)
+    if before:
+        ui.say(earlier_goes(cfg, folder, before))
     try:
         out = generate(cfg, folder) if set_status(index, names.DRAFTING, only_from=was) else None
     except BaseException:  # Ctrl+C above all. Should this fail or be stopped too, the watcher finds the work cut off
@@ -1153,15 +1219,7 @@ def main() -> None:
     end_work(work, cut=bool(out and out.away))  # so the watcher drafts it again, once the vault is back
     if out is None:
         sys.exit(f"{folder.name} changed while the draft was starting. Run the command again.")
-    if out.paused:
-        sys.exit(f"No draft was written: {out.paused}")
-    if out.away:
-        raise roles.VaultAwayStop(
-            out.away, f"the draft of {folder.name} stopped, and its card is still in {names.DRAFTING}"
-        )
-    if out.moved:
-        sys.exit(out.moved)
-    report(folder, out)
+    report(cfg, folder, out, before)
 
 
 if __name__ == "__main__":

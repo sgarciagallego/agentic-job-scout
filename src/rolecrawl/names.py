@@ -80,6 +80,7 @@ TO_DRAFT = (
 DRAFTING = "Drafting"  # the watcher: a draft is being written
 DRAFT_FAILED = "Draft failed"  # the watcher: the reason is in the role's Application note
 READY_TO_APPLY = "Ready to apply"  # the watcher: the drafts are written and checked
+DRAFT_TAKES = "5 to 15 minutes"  # how long one usually takes. The README and the docs say it too: a test compares them
 
 # Statuses a major release renamed, each with its new name. `rolecrawl init` renames them in the notes, after a
 # backup, and every other command stops while a role's Index still has one (rename.py; decision 0009).

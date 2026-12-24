@@ -202,6 +202,7 @@ class ResearchThatClaudeCannotDo(unittest.TestCase):
         ):
             with (
                 self.subTest(says),
+                mock.patch.object(research, "find_role", return_value=Path("Roles/Acme")),
                 mock.patch.object(research, "deep", side_effect=error),
                 mock.patch("sys.argv", ["rolecrawl research", "Acme"]),
                 mock.patch("sys.stderr"),
@@ -618,6 +619,7 @@ class Command(unittest.TestCase):
             return note
 
         with (
+            mock.patch.object(research, "find_role", return_value=note.parent),
             mock.patch.object(research, "deep", side_effect=deep),
             mock.patch("sys.argv", ["research", "Acme"]),
             mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
@@ -627,6 +629,36 @@ class Command(unittest.TestCase):
             research.main()
         self.assertEqual(out.getvalue(), f"{note}\n")
 
+    def test_a_name_that_no_role_has_stops_before_it_says_that_it_has_started(self) -> None:
+        err = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(research, "config", return_value=CFG | {"vault": tmp, "roles_dir": Path(tmp)}),
+            mock.patch.object(research, "deep") as deep,
+            mock.patch("sys.argv", ["research", "Zyx"]),
+            contextlib.redirect_stderr(err),
+            self.assertRaisesRegex(SystemExit, 'No role matches "Zyx"'),
+        ):
+            research.main()
+        deep.assert_not_called()
+        self.assertEqual(err.getvalue(), "")
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_a_role_with_no_advert_and_no_link_says_where_to_put_one_and_asks_nothing(self) -> None:
+        for advert in (None, "", '---\nadvert: ""\nsource: "you"\ncopied: 2026-12-24\n---\n\n'):
+            with self.subTest(advert=advert), tempfile.TemporaryDirectory() as tmp:
+                role = Path(tmp) / "Acme"
+                role.mkdir()
+                (role / "Index.md").write_text('---\nstatus: "Shortlisted"\n---\n', encoding="utf-8")
+                if advert is not None:
+                    (role / "Ad.md").write_text(advert, encoding="utf-8")
+                with (
+                    mock.patch.object(research, "config", return_value=CFG | {"vault": tmp, "roles_dir": Path(tmp)}),
+                    mock.patch.object(research, "find_out", side_effect=AssertionError("the AI was asked")),
+                    self.assertRaises(SystemExit) as stop,
+                ):
+                    research.deep("Acme")
+                self.assertEqual(
+                    str(stop.exception.code),
+                    "Acme has no advert to research: its Ad note is empty, and its Index note has no link in `advert`. "
+                    "Paste the advert into Ad, or its link into `advert`, then try again.",
+                )

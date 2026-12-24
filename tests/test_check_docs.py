@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -932,3 +935,79 @@ class FindingARolesDocuments(unittest.TestCase):
             with mock.patch.object(check_docs, "APPS", Path(tmp)), mock.patch.object(check_docs, "_load"):
                 self.assertEqual(check_docs.find("bin").name, "Robin Ltd, Engineer - UK")
                 self.assertEqual(check_docs.find(".net").name, ".NET Labs, Engineer - UK")
+
+    def checked(self, board: Path, documents: Path | None, *args: str) -> tuple[str, str, object]:
+        """What `check` prints on stdout and stderr and stops with, its settings read as it reads them itself."""
+        from rolecrawl import check_docs, verify_claims
+
+        evidence = board.parent / "Evidence.md"
+        evidence.write_text("Rebuilt signup.\n", encoding="utf-8")
+        cfg = CFG | {"roles_dir": board, "apps_dir": documents, "evidence_file": str(evidence)}
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for module in (check_docs, verify_claims):
+                stack.enter_context(mock.patch.dict(vars(module)))  # what they read stays in this test
+                stack.enter_context(mock.patch.object(module, "config", return_value=cfg))
+                stack.enter_context(mock.patch.object(module, "_LOADED", threading.Event()))
+            stack.enter_context(mock.patch("sys.argv", ["check", *args]))
+            stack.enter_context(contextlib.redirect_stdout(out))
+            stack.enter_context(contextlib.redirect_stderr(err))
+            stop = stack.enter_context(self.assertRaises(SystemExit))
+            check_docs.main()
+        return out.getvalue(), err.getvalue(), stop.exception.code
+
+    def test_a_role_with_no_draft_yet_is_told_apart_from_a_name_that_no_role_has(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "Roles"
+            for name in ("Acme, Engineer - UK", "Bolt, Engineer - UK", "Bolt, Designer - UK"):
+                (board / name).mkdir(parents=True)
+                (board / name / "Index.md").write_text("---\n---\n", encoding="utf-8")
+            apart = Path(tmp) / "Applications"
+            (Path(tmp) / "Empty" / "Acme, Engineer - UK").mkdir(parents=True)
+            one = (
+                "Acme, Engineer - UK has no CV or cover letter yet. To have them written, run "
+                f'{files.program()} draft "Acme, Engineer - UK".'
+            )
+            # The documents in each role's own folder, as by default. Then in a folder of their own: not made yet, there
+            # with no such role, and there with nothing in the role's folder.
+            for documents in (None, apart, Path(tmp), Path(tmp) / "Empty"):
+                for claims in ([], ["--claims"]):
+                    with self.subTest(documents=documents and documents.name, claims=claims):
+                        self.assertEqual(self.checked(board, documents, *claims, "acme"), ("", "", one))
+                        self.assertEqual(
+                            self.checked(board, documents, *claims, "bolt")[2],
+                            'The 2 roles that match "bolt" have no CV or cover letter yet:\n'
+                            "  Bolt, Designer - UK\n  Bolt, Engineer - UK\n"
+                            f"To have them written for one role, run {files.program()} draft with its name in quotes.",
+                        )
+                        self.assertNotIn("has no CV", str(self.checked(board, documents, *claims, "zyx")[2]))
+
+    def test_of_the_roles_a_name_matches_the_ones_with_a_draft_are_meant_unless_it_is_the_whole_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "Roles"
+            for name in ("Acme", "Acme Labs", "Acme Works"):
+                (board / name).mkdir(parents=True)
+                (board / name / "Index.md").write_text(f'---\ncompany: "{name}"\n---\n', encoding="utf-8")
+            page = board / "Acme Labs" / f"{CFG['applicant_name']} - Acme Labs.html"
+            page.write_text("<p>Rebuilt signup.</p>", encoding="utf-8")
+            out, _, code = self.checked(board, None, "acme l")
+            self.assertEqual((out.split()[:2], code), (["Acme", "Labs"], 1))  # it has no PDF yet
+            self.assertIn("no PDF next to the HTML", out)
+            self.assertEqual(
+                self.checked(board, None, "acme")[2],
+                f'Acme has no CV or cover letter yet. To have them written, run {files.program()} draft "Acme".',
+            )
+            (board / "Acme Works" / page.name).write_text("<p>Rebuilt signup.</p>", encoding="utf-8")
+            self.assertIn('"acme " matches 2 roles.', str(self.checked(board, None, "acme ")[2]))
+
+    def test_pages_under_a_name_you_had_before_are_a_failure_that_names_what_is_looked_for(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            role = Path(tmp) / "Roles" / "Acme"
+            role.mkdir(parents=True)
+            (role / "Index.md").write_text("---\n---\n", encoding="utf-8")
+            (role / "Zoe Former - Acme.html").write_text("<p>Rebuilt signup.</p>", encoding="utf-8")
+            for claims in ([], ["--claims"]):
+                with self.subTest(claims=claims):
+                    out, _, code = self.checked(role.parent, None, *claims, "acme")
+                    self.assertIn(f"no CV HTML ({CFG['applicant_name']} - <Company>.html)", out)
+                    self.assertEqual(code, 1)

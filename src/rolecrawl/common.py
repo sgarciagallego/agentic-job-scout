@@ -102,7 +102,10 @@ def config() -> Config:
                 f"Your settings are still in {ui.short(LEGACY_CONFIG)}: run {files.program()} init to move them to "
                 f"{ui.short(path)}"
             )
-        raise SystemExit(f"No {ui.short(path)}: run {files.program()} init to make one")
+        raise SystemExit(
+            f"There are no settings at {ui.short(path)}. Run {files.program()} init to make them. If you had settings "
+            "before, put your backup of them there instead: your roles and history are kept."
+        )
     loaded = settings.load(files.read_toml(path), ui.short(path))
     say_overlaps(loaded)
     say_corrections(loaded)
@@ -170,7 +173,7 @@ def read_evidence(path: Path) -> str:
         raise SystemExit(
             f"evidence_file in config.toml names {ui.short(path)}, and there's no file there. {files.program()} init creates one to fill in."
         )
-    return path.read_text(encoding="utf-8")
+    return files.own_text(path)
 
 
 class TerminalFormatter(logging.Formatter):
@@ -1097,8 +1100,8 @@ _holder: dict[str, int] = {"depth": 0, "fd": -1, "thread": 0}
 def busy() -> StateBusyError:
     """The error for a lock held too long, saying what to do."""
     return StateBusyError(
-        f"Another rolecrawl process or task held {STATE / LOCK_FILE} for {LOCK_WAIT} seconds, so this step stopped. "
-        "Nothing was half written. Try again in a minute."
+        "Another part of rolecrawl, such as a run or the watcher, kept its shared files busy for "
+        f"{LOCK_WAIT} seconds, so this step stopped. Nothing was half written. Try again in a minute."
     )
 
 

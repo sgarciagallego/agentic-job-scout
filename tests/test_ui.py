@@ -696,6 +696,50 @@ class Help(unittest.TestCase):
         self.assertEqual(stop.exception.code, 2)
         self.assertIn("Did you mean --dry-run?", err.getvalue().strip().splitlines()[-1])
 
+    def test_a_name_typed_without_quotes_is_shown_with_them(self) -> None:
+        from rolecrawl import ui
+
+        quoted = 'A name of more than one word goes in quotes: ./rolecrawl draft "Acme, Engineer - UK".'
+        for typed, says in (
+            (["Acme,", "Engineer", "-", "UK"], quoted),
+            (["Acme", "Ltd", "--loud"], "There is no option --loud."),
+            (["Acme", "Ltd", "--dry-run"], 'Nothing here takes "Ltd".'),
+        ):
+            err = io.StringIO()
+            with (
+                self.subTest(typed),
+                contextlib.redirect_stderr(err),
+                mock.patch("sys.argv", ["draft", *typed]),
+                mock.patch.dict(os.environ, {"NO_COLOR": "1", "ROLECRAWL_PROG": "./rolecrawl draft"}),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                parser = ui.parser("Draft a role.", ["./rolecrawl draft"])
+                parser.add_argument("role")
+                parser.add_argument("--dry-run", action="store_true")
+                parser.parse_args()
+            self.assertIn(says, err.getvalue())
+            self.assertEqual(stop.exception.code, 2)
+
+    def test_what_a_command_does_not_take_is_named_in_plain_words(self) -> None:
+        from rolecrawl import ui
+
+        for typed, says in (
+            (["--loud"], "There is no option --loud"),
+            (["Acme", "Ltd"], 'Nothing here takes "Acme Ltd"'),
+            (["Acme", "-", "UK"], 'Nothing here takes "Acme - UK"'),
+        ):
+            err = io.StringIO()
+            with (
+                self.subTest(typed),
+                contextlib.redirect_stderr(err),
+                mock.patch("sys.argv", ["thing", *typed]),
+                mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                ui.parser("Do a thing.", ["./rolecrawl thing"]).parse_args()
+            self.assertEqual(stop.exception.code, 2)
+            self.assertIn(says, err.getvalue())
+
     def test_a_command_missing_its_argument_shows_a_short_help(self) -> None:
         from rolecrawl import ui
 

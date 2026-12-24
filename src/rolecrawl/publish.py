@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import cards, common, files, gate, names, reasons, roles, settings, yaml_text
+from . import cards, common, files, gate, names, reasons, roles, settings, ui, yaml_text
 from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
@@ -346,6 +346,14 @@ def details(job: Job) -> str:
     return listed(points)
 
 
+# Under Fit in each new role's Index note. The words are the review prompt's, so that both say the same.
+WHAT_RATINGS_MEAN = (
+    "Skills are High when the core of the job is your proven strengths. They are Medium when it is your field, with one "
+    "or more small gaps, and Low when something it must have is missing. "
+    f"[What the ratings mean]({ui.PAGES}how-it-works.md#skills-fit-on-skills-alone)"
+)
+
+
 def index_body(job: Job) -> dict[str, str]:
     """Index.md's sections, in order (see roles.py). Each fact is said once; values are in the properties.
 
@@ -360,7 +368,7 @@ def index_body(job: Job) -> dict[str, str]:
     # Claude's words, steered by the advert: nothing in them may load, run or start a section (roles.inert)
     body = {
         roles.SUMMARY: "\n\n".join(filter(None, (roles.inert(v["what_they_do"]), facts))),
-        roles.FIT: roles.inert("\n".join(fit)),
+        roles.FIT: f"{roles.inert(chr(10).join(fit))}\n\n{WHAT_RATINGS_MEAN}",
         roles.BEFORE: roles.inert(before_you_apply(job)),
         roles.DETAILS: roles.inert(details(job)),
     }
@@ -991,7 +999,8 @@ def write_status(
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
         if added is None:  # this attempt stopped: keep what the last finished run said
             lines.setdefault("Last run", "none has finished yet")
-            lines["Last attempt"] = f"{when}, stopped: {problem}"
+            stopped = problem.startswith("Stopped ")  # a problem can open with the word: said once
+            lines["Last attempt"] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
         else:
             lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
                 f", {reviews_failed(failed)}" if failed else ""
@@ -1035,7 +1044,7 @@ def write_watcher_status(
             f". {what[0].upper()}{what[1:]}: {waiting}" if waiting else ""
         )
         if drafting:
-            lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."
+            lines["Drafting now"] = ", ".join(sorted(drafting)) + f". A draft usually takes {names.DRAFT_TAKES}."
         else:
             lines.pop("Drafting now", None)
         if cloud:

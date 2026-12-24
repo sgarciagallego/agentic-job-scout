@@ -2,7 +2,7 @@
 """Watch the board and act when you move a card.
 
 Usage:
-  ./rolecrawl watch           act on cards at To add, To draft and Not applying, or back at Shortlisted, until stopped
+  ./rolecrawl watch           act on cards at To add, To draft, Applied and Not applying, or back at Shortlisted, until stopped
   ./rolecrawl watch --runs    also start the daily run at run_times, for a machine with no systemd timer
   ./rolecrawl watch --once    look once, wait for the work that starts, and stop
 
@@ -22,6 +22,8 @@ you add, and acts on these:
   Archive/, beside Roles/. It leaves the board, and
   is still remembered, so it isn't found again and still counts in the calibration report.
   `./rolecrawl restore "<Company>"` brings one back.
+- Applied: after a minute too, an empty `applied` in the role's note gets the day you moved the card there
+  (decision 0043). A date you typed is never changed.
 - A role moved back, to Shortlisted or To add: after a minute too, what moving it forward made goes to the
   bin (undo.py, decision 0042). From Ready to apply or Draft failed that is its CV and cover letter. At To add
   its company is researched again, and it returns to Shortlisted. When it is not certain that you moved the
@@ -55,7 +57,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import add, binned, cards, draft, files, llm, names, notify, rename, restructure, roles, run, ui, undo
+from . import add, binned, cards, draft, files, llm, names, notify, rename, restructure, roles, run, ui, undo, yaml_text
 from .collect import Outcome
 from .common import (
     HUNG_AFTER,
@@ -69,12 +71,14 @@ from .common import (
     forget_closed_sites,
     forget_work,
     load_state,
+    note_lock,
     save_state,
     setup_logging,
     start_work,
     work_on,
+    write_note,
 )
-from .liveness import frontmatter
+from .liveness import frontmatter, set_field
 from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import slots
 
@@ -84,6 +88,7 @@ POLL = 2.0  # seconds between looks at the board
 MARK_AGAIN = 60.0  # seconds before it is tried again to mark the documents of a role you applied for
 UNDO_AGAIN = 60.0  # seconds before it is tried again to move what a card moved back takes away, such as a held file
 SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held file above all, before you are told
+DATE_AGAIN = 60.0  # seconds before it is tried again to write the day you applied in a note
 SETTLE = 3.0  # a note changed more recently than this may still be syncing
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
@@ -218,6 +223,10 @@ class Watcher:
         self.again_since: dict[str, float] = {}  # when new research was first kept waiting, or inf once you were told
         self.again: tuple[str, Future[undo.Ended]] | None = None  # the role whose company is researched again
         self.pruned: date | None = None  # the day roles that are gone were last forgotten
+        # Cards you moved to Applied: when, by self.clock, to write the day in each one's note, and those it could not be
+        # written in yet.
+        self.date_at: dict[str, float] = {}
+        self.date_refused: set[str] = set()
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -369,6 +378,7 @@ class Watcher:
             self.seen[name] = now
             return
         back = self.moved_back(index, name, status, text, st, now)
+        self.fill_in_applied(index, name, st, now)
         if cards.again(name)[1] is not None:  # Claude has answered, and the notes do not have it yet
             self.research_again(index, name, status)
             # A held file holds up no other move than a draft, which would use the research from before
@@ -428,20 +438,25 @@ class Watcher:
             return None
         kept = cards.known(name)
         before = kept and cards.clock_put_right(kept, now)
+        unasked = cards.unasked(name)
         if before and (before.status, before.saved) == (status, st.st_mtime):
             card = before
         else:
             saved = max(before.saved if before else 0.0, min(st.st_mtime, now))
             back = before.back if before else None
             card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text))
+        # One that is in Applied or later, as far as is known, has not left yet: whether it does so undated shows then
+        if (before.status if before else status) not in binned.SENT:
+            undated = cards.was_there_undated(name, text, lambda: binned.was_sent(self.cfg, name, text))
+            card = replace(card, undated=undated)
         if before is None or before.status != status:
             going = work_on(draft.work_name(index.parent)) == "going"  # ./rolecrawl draft is at it
             back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)
         else:
             back = card.back and cards.still_watched(card.back, seen, now)
-        card = replace(card, back=back)
+        card = cards.with_day_applied(before, replace(card, back=back), text, seen, now)
         moved_on = before is None or replace(before, saved=card.saved) != card or before.saved < card.saved < now
-        if moved_on or before is not kept:
+        if moved_on or before is not kept or unasked:
             cards.keep(name, card)
         waits = back is not None or status in (TO_ADD, ADDING)
         if not waits or before is None or before.status != status:
@@ -569,6 +584,43 @@ class Watcher:
             self.pruned = day
             there = [*roles.index_notes(self.cfg), *roles.index_notes(self.cfg, archived=True)]
             cards.forget_all_but({roles.name_of(index) for index in there})
+
+    # ---------- cards in Applied ----------
+
+    def fill_in_applied(self, index: Path, name: str, st: os.stat_result, now: float) -> None:
+        """Give a note the day you moved its card to Applied, once it has been still for a minute and has no date.
+
+        Only a move the watcher knows of has a day (cards.with_day_applied). It is written once: a date you clear
+        afterwards stays cleared. The minute is by the watcher's own clock too, as in undo().
+        """
+        card = cards.known(name)
+        if card is None or not card.applied:
+            self.date_at.pop(name, None)
+            self.date_refused.discard(name)
+            return
+        due = self.date_at.setdefault(name, self.clock() + cards.SLIP)
+        if self.clock() < due or self.still(index, st, now) < cards.SLIP:
+            return
+        try:
+            self.write_applied(index, name, date.fromisoformat(card.applied))
+        except OSError as e:
+            if name not in self.date_refused:  # said once
+                log.warning("cannot fill in the day you applied for %s yet; trying again: %s", name, e)
+            self.date_refused.add(name)
+            self.date_at[name] = self.clock() + DATE_AGAIN
+        else:
+            cards.dated(name)
+
+    def write_applied(self, index: Path, name: str, day: date) -> None:
+        """Write the day in `applied`, unless you have moved the card on or something is there already."""
+        with note_lock():  # from reading the note to writing it, so no other change to it is lost
+            text = index.read_text(encoding="utf-8")
+            if frontmatter(text, "status") != names.APPLIED or not yaml_text.is_empty(text, "applied"):
+                return
+            text = set_field(text, "applied", day)
+            write_note(index, text)  # first: on a full disk neither is written, and then the day is still known
+            cards.told(name, names.APPLIED, text)  # so a move you make next is not taken for a change of this text
+        log.info("%s was moved to %s on %s, so its note has that date now", name, names.APPLIED, day)
 
     # ---------- what is kept about a card ----------
 
@@ -745,7 +797,8 @@ class Watcher:
         """
         name = folder.name
         try:
-            log.info("archived %s", roles.archive(self.cfg, folder).name)
+            called = roles.archive(self.cfg, folder).name
+            log.info("archived %s", called)
         except roles.BusyError:
             # Not the alert for a note it cannot read: the note is fine, another program has a file open.
             if name not in self.held:
@@ -756,6 +809,8 @@ class Watcher:
                 log.error("cannot archive %s after %d hours; still trying", name, HELD_LIMIT // 3600)
                 notify.send(self.cfg, names.ALERT + names.CANNOT_ARCHIVE, held_for_good(name))
             return
+        if called != name:  # an older role has the name there, and what is kept is about this one
+            cards.carry(name, called)
         self.let_go(name)
 
     def let_go(self, name: str) -> None:

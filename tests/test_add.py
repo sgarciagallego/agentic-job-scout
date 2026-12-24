@@ -33,7 +33,7 @@ from rolecrawl import (
 from rolecrawl.collect import Advert, Outcome, Route
 from rolecrawl.common import StateBusyError, today
 
-from .support import CFG, Trace, nothing_slow_under_the_lock, own_state_folder
+from .support import CFG, Trace, nothing_slow_under_the_lock, one_day, own_state_folder
 from .test_tracker import as_obsidian_saves
 
 BOARD_URL = "https://jobs.ashbyhq.com/acme/1111-2222"
@@ -111,6 +111,7 @@ class Added(unittest.TestCase):
 
     def setUp(self) -> None:
         self.state = own_state_folder(self)
+        self.enterContext(one_day())
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)

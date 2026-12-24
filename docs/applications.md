@@ -1,7 +1,7 @@
 <!-- Diátaxis: how-to -->
 # Drafting and checking an application
 
-How to have a role's CV and cover letter drafted, read them, and change them. For what the drafts contain and what the checks test, see [The rules for CVs and cover letters](application-rules.md). For setup and daily use, see the [README](../README.md).
+How to have a role's CV and cover letter drafted, read them, change them, and keep track of what you sent. For what the drafts contain and what the checks test, see [The rules for CVs and cover letters](application-rules.md). For setup and daily use, see the [README](../README.md).
 
 <a id="before-you-begin"></a>
 
@@ -151,6 +151,39 @@ Every draft starts from scratch. An earlier draft for the role is never read, an
 
 You can keep your answers to an application form in `Form answers.md`, in the role's folder. It is listed under Documents too.
 
+<a id="after-you-apply"></a>
+
+## 📮 After you apply
+
+Once you have sent the application, move its card to Applied. You can drag the card, or change `status` in the role's `Index` note. Once the note has been unchanged for a minute, the watcher writes the day of the move in `applied`. The Applied view is sorted by that date. If you drag the card back within the minute, `applied` stays empty.
+
+A date that is already there is never changed. So type your own when you moved the card on another day than you applied, before or after the watcher fills it in.
+
+When you move the card back, the date stays, as the employer may have your documents. If you did not apply after all, clear it once the card is back, and [delete `.applied`](#what-is-deleted-and-what-never-is) too. The next time you move the card to Applied, it gets a new date.
+
+### Which day it writes
+
+It writes the day the note was saved with the card in Applied. While the watcher runs, that is the day you moved the card. The same is true when it was off, as long as nothing else in the note has changed.
+
+A move on another device counts from when it was made there, if your sync tool keeps a note's time, as Syncthing and LiveSync do. With a tool that sets a new time, it is the day the note arrived.
+
+The day is that of the computer the watcher runs on, in its time zone. A container is on UTC until you set `TZ` ([Quick start](deployment.md#quick-start), step 2). In another zone than yours, a move late in the evening or early in the morning can get the wrong day.
+
+### When the date stays empty
+
+The watcher leaves `applied` empty when it cannot know the day. You can type the date yourself when:
+
+- the card was already in Applied when the watcher first read it
+- the card went straight to Interviewing, Offer or Rejected, or came to Applied from one of those
+- the card was in one of these four columns before, for a minute or more, and left with no date
+- the watcher knows nothing of the card from before, and [`.applied`](#what-is-deleted-and-what-never-is) says that you may have applied, as it does for a role you restored
+- you moved the card on to another column before the minute was over
+- other changes in the note came with the move, and the watcher was off or a sync tool brought them minutes later
+- the watcher was off, or a sync tool brought the move late, and a property of your own holds a date or a time
+- a sync tool brought a copy of the note older than the one the watcher last read
+- rolecrawl could not save where the card was, as on a full disk, or when the computer's clock was hours ahead
+- you wrote a comment beside it, as in `applied: # ask Sam`
+
 <a id="moving-a-card-back"></a>
 
 ## 🔙 Moving a card back
@@ -270,7 +303,10 @@ The watcher writes `.applied` when it sees the card in one of those four columns
 
 `./rolecrawl restore` writes it for every role it brings back, as you may have applied for that one. A folder you move out of `Archive/` by hand has no such file.
 
-Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in. Fill it in too when you move the card to Applied on a device that is offline. If you then move it back, the watcher [may never see it there](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). Do that too before you move a role's documents by hand, as a hidden file is easy to leave behind.
+The date in `applied` is part of the note, so it goes wherever the note goes, also where a hidden file does not. The watcher [fills it in](#after-you-apply) when you move the card to Applied. Fill it in yourself when no watcher runs, as that date is then what tells rolecrawl. Do so too:
+
+- when you move the card to Applied on a device that is offline. If you then move it back, the watcher [may never see it there](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back)
+- before you move a role's documents by hand, when it is empty, as a hidden file is easy to leave behind
 
 If you did not apply, move the card back, clear `applied`, and then delete `.applied`.
 

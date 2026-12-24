@@ -15,7 +15,7 @@ from unittest import mock
 
 from rolecrawl import collect, draft, files, llm, research, roles
 
-from .support import CFG
+from .support import CFG, one_day
 
 
 def answer(headings: tuple[str, ...] | list[str], text: str = "Something about it.") -> str:
@@ -391,6 +391,7 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
         self.assertIn("Only my words.", top)
 
     def test_a_placeholder_is_not_kept_and_the_same_research_again_changes_nothing(self) -> None:
+        self.enterContext(one_day())
         self.company.write_text(roles.company_note(), encoding="utf-8")
         top, company, application = self.research()
         self.assertNotIn(roles.EARLIER, [*company, *application])

@@ -79,7 +79,7 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin, and at a terminal says what to paste and how to end it. It skips the network check a run starts with, and never looks for new companies |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
 | `./rolecrawl collect` | Download today's adverts from every job board and count them. Nothing is reviewed or saved. It does not read the job feeds: a feed allows only a few readings a day, and they are kept for the runs |
-| `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying, and undo for a card you [move back](applications.md#moving-a-card-back). `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged. It undoes nothing for a card you moved back either, as that waits a minute. It also passes over a card changed in the last three seconds |
+| `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying, and undo for a card you [move back](applications.md#moving-a-card-back). A card you move to Applied gets [its date](applications.md#after-you-apply). `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged. It undoes nothing for a card you moved back either, and fills in no date, as those wait a minute. It also passes over a card changed in the last three seconds |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now, whatever its status. If you move the card just as the draft starts, the command stops and asks you to run it again |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
@@ -178,7 +178,7 @@ A role added by hand is always written, even where a run would have left it out.
 
 ## 🚦 Statuses
 
-A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `names.py`. The watcher acts on To add, To draft and Not applying, and on a card you move back to Shortlisted ([What the watcher does](#what-the-watcher-does)). No other column asks for work ([For contributors](customising.md#for-contributors)). Obsidian offers every status when you type in `status` in a note's properties, as [`Status values.md`](#in-your-vault) holds them all. The pill's colour comes from the `job-tracker` CSS snippet.
+A role's `status` is its column on the board, in this order. The list lives in `STATUSES` in `names.py`. The watcher acts on To add, To draft and Not applying, and on a card you move back to Shortlisted. For one you move to Applied, it fills in the date ([What the watcher does](#what-the-watcher-does)). No other column asks for work ([For contributors](customising.md#for-contributors)). Obsidian offers every status when you type in `status` in a note's properties, as [`Status values.md`](#in-your-vault) holds them all. The pill's colour comes from the `job-tracker` CSS snippet.
 
 | Status | Set by | Means | Pill |
 |---|---|---|---|
@@ -190,7 +190,7 @@ A role's `status` is its column on the board, in this order. The list lives in `
 | Drafting | The watcher, or `./rolecrawl draft` | A draft is being written | Yellow |
 | Draft failed | The watcher, or `./rolecrawl draft` | The draft stopped; the reason is the last line of the Log in the role's `Application` note | Red |
 | Ready to apply | The watcher, or `./rolecrawl draft` | The drafts are written and checked | Blue |
-| Applied | You | You've applied | Purple |
+| Applied | You | You've applied. An empty `applied` gets [the day you moved the card](applications.md#after-you-apply) | Purple |
 | Interviewing | You | You're in the interview process | Yellow |
 | Offer | You | You've had an offer | Green |
 | Rejected | You | The employer said no | Red |
@@ -228,6 +228,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Any status, on a role whose notes could not take its new research | Keeps Claude's answer, and tries every minute to write it. After 10 minutes, sends the alert "New research is waiting", once. The Log says so too, unless it is in the note that is held. A card at To draft waits for it |
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you drag back a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted. It writes `.applied` first, as you may have applied for the role |
+| Applied, on a role you moved there with no date in `applied` | After a minute, writes the day you moved the card in `applied`, and changes nothing else in the note. A note that cannot be written is tried again every minute. [After you apply](applications.md#after-you-apply) says which day it is, and when the date stays empty |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there. A card that `./rolecrawl draft` is still drafting on this computer stays |
 | Drafting, when `./rolecrawl draft` was killed on this computer | Sets To draft again, so the role is drafted once more |
 | Drafting, when its draft was cut off twice in a row | Sets Draft failed, writes why in the Log, and sends an alert |
@@ -275,7 +276,7 @@ Every new `Index` note has the same properties in the same order, so the tracker
 | Yours to edit | `status` | The board's column |
 | | `motivation` | One rough sentence on why you want the job. Empty until you write it. It may wrap over several lines ([Say why you want the job](applications.md#say-why-you-want-the-job)) |
 | | `why_not` | Why you passed on it. `./rolecrawl calibrate` counts it |
-| | `applied` | The date you applied |
+| | `applied` | The date you applied, as `YYYY-MM-DD`. The watcher [fills it in](applications.md#after-you-apply) when you move the card to Applied, and never changes one that is there |
 | The role | `company`, `role` | The company's name and the advert's title. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host |
 | | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
 | | `advert` | The advert's link |
@@ -545,7 +546,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `bin.json` | The day [the bin](applications.md#the-bin) was last looked at |
-| `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). While a company is researched again, Claude's answer and the advert's text are here too, until the notes have them. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
+| `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, Claude's answer and the advert's text are here too, until the notes have them. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours |
 | `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given |

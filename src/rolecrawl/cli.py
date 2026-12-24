@@ -30,7 +30,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "watch": (
         "watch",
         "main",
-        "act on the board: add for To add, draft for To draft, undo for back to Shortlisted, archive for Not applying",
+        "act on the board: add for To add, draft for To draft, undo for back to Shortlisted, date for Applied, archive for Not applying",
     ),
     "restore": ("watch", "restore", 'bring an archived role back to the board: {program} restore "Acme"'),
     "check": ("check_docs", "main", 'check an application\'s CV and cover letter: {program} check "Acme"'),

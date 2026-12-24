@@ -32,7 +32,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
    mkdir -p config profile data documents
    ```
 
-2. **Edit `.env`:** your vault's folder, your time zone, and how to reach Claude. Each line has a comment. For the time zone, use a name such as `America/New_York`, from [the list of time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones).
+2. **Edit `.env`:** your vault's folder, your time zone, and how to reach Claude. Each line has a comment. For the time zone, use a name such as `America/New_York`, from [the list of time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). It decides when `run_times` are, and which day it is in [the dates rolecrawl writes](applications.md#which-day-it-writes).
 
 3. **Get the image and run the setup.** To pull a published image instead of building, set `ROLECRAWL_IMAGE` in `.env` and replace `docker compose build` with `docker compose pull`. The setup asks the same questions as on a desktop. Answer with paths as the container sees them ([Folders](#folders)): `/vault` for the notes, `/profile` for your evidence and master CV.
 

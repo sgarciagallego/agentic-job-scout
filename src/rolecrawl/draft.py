@@ -949,7 +949,7 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
         for name, value in (fields or {}).items():
             out = set_field(out, name, value)
         if index.stem == roles.INDEX:  # before the write, so a stop between the two never makes it look like yours
-            cards.told(index.parent.name, new, out)
+            cards.told(index.parent.name, new, out, was=only_from)
         write_note(index, out)
     return True
 

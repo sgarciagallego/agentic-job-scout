@@ -53,8 +53,8 @@ properties:
     displayName: "Values (edit)"
   note.confidence:
     displayName: "Confidence"
-  note.why_not:
-    displayName: "Why not"
+  note.dealbreaker:
+    displayName: "Dealbreaker"
   note.advert_changed:
     displayName: "Advert changed on"
   note.advert:
@@ -146,7 +146,7 @@ views:
       - formula.pay
       - note.pay_basis
       - note.confidence
-      - note.why_not
+      - note.dealbreaker
     sort:
       - property: note.status
         direction: ASC

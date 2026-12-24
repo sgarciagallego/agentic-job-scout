@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-21
+Accepted, 2026-12-21. [0044](0044-properties-with-clear-names.md) changes part of it: a property is renamed in a minor release while its earlier name is still read.
 
 ## 🧩 Context
 

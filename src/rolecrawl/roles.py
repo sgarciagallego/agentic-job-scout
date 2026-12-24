@@ -82,7 +82,19 @@ _NOTHING_HERE = re.compile(rf"(?m)^{re.escape(NOTHING_HERE)}[ \t]*(?:\n|\Z)|{re.
 _NO_RESEARCH = re.compile(
     rf"Not researched yet\. Moving the role to (?:{names.TO_DRAFT}|Generate) researches the company first\."
 )
-RESEARCHED = "Researched by Claude with web search. Check anything you'll rely on."
+# The sentence that opens a Company note once it is researched: by the daily run, or before an application
+RESEARCHED = {
+    "light": "Quick research by Claude with web search. Check anything you'll rely on.",
+    "deep": "Full research by Claude with web search. Check anything you'll rely on.",
+}
+# The same before decision 0044, when a property said which of the two it was
+EARLIER_RESEARCHED = "Researched by Claude with web search. Check anything you'll rely on."
+_OPENING = re.compile("|".join([_NO_RESEARCH.pattern, *map(re.escape, (EARLIER_RESEARCHED, *RESEARCHED.values()))]))
+# That property, when it says what rolecrawl wrote there and nothing else, in no line below it either
+DEPTH = re.compile(
+    r"""(?m)^depth:(?:[ \t]*(["']?)(light|deep)\1|[ \t]*(?:""|''))?[ \t]*(?:\r?\n|\Z)"""
+    r"(?!(?:[ \t]*(?:#.*)?\r?\n)*(?:[ \t]+\S|-\s))"
+)
 # What documents_section writes. Any other line under Documents is yours. The status was Generate before 5.0.0
 _NO_DOCUMENTS = re.compile(
     rf"^None yet\. Moving the role to (?:{names.TO_DRAFT}|Generate) drafts the CV and cover letter\.\s*"
@@ -205,7 +217,7 @@ def in_order(known: dict[str, str], every: dict[str, str]) -> dict[str, str]:
 
 def with_sections(top: str, body: dict[str, str]) -> str:
     """A note from its top and its sections, in the order given, one blank line around each heading."""
-    out = [top.rstrip(), ""]
+    out = [top.rstrip(), ""] if top.strip() else []
     for heading, text in body.items():
         out += [f"## {heading}", "", text.strip(), ""]
     return "\n".join(out)
@@ -456,8 +468,6 @@ def ad_note(job: Job) -> str:
         f"source: {json.dumps(job.get('text_from') or job['src'], ensure_ascii=False)}",
         *found_on,
         f"copied: {today()}",
-        "tags:",
-        "  - job-advert",
         "---",
         "",
     ]
@@ -475,10 +485,9 @@ def company_note(found: dict[str, str] | None = None, depth: str = "", researche
     found = found or {}
     above, old = sections(existing)
     when = (researched or today()) if found else ""
-    head = ["---", f"researched: {when}".rstrip(), f'depth: "{depth}"', "tags:", "  - job-company"]
-    top = "\n".join([*head, "---", ""])
+    top = "\n".join(["---", f"researched: {when}".rstrip(), "---", ""])
     if found:
-        top += f"\n{RESEARCHED}\n"
+        top += f"\n{RESEARCHED[depth]}\n"
     else:
         top += f"\nNot researched yet. Moving the role to {names.TO_DRAFT} researches the company first.\n"
     if above.strip():
@@ -492,15 +501,14 @@ def company_note(found: dict[str, str] | None = None, depth: str = "", researche
 
 
 def _researched_top(above: str, when: str, depth: str) -> str:
-    """What stands above a Company note's sections, with its two research properties set, or "" if it has none."""
+    """What stands above a Company note's sections, with its date and first sentence set, or "" if it has no properties."""
     m = re.match(r"---\n(.*?\n)---[ \t]*(?:\n|\Z)", above, re.S)
     if not m:
         return ""
-    head = m[1]
-    for line in (f"researched: {when}".rstrip(), f'depth: "{depth}"'):
-        key = line.partition(":")[0]
-        head = re.sub(rf"(?m)^{key}:.*$", line, head) if re.search(rf"(?m)^{key}:", head) else f"{head}{line}\n"
-    return f"---\n{head}---\n" + _NO_RESEARCH.sub(RESEARCHED, above[m.end() :])
+    head, line = DEPTH.sub("", m[1]), f"researched: {when}".rstrip()  # an older note's depth would be out of date
+    head = re.sub(r"(?m)^researched:.*$", line, head) if re.search(r"(?m)^researched:", head) else f"{head}{line}\n"
+    said = RESEARCHED.get(depth, "")
+    return f"---\n{head}---\n" + (_OPENING.sub(said, above[m.end() :], count=1) if said else above[m.end() :])
 
 
 def light_sections(research: dict[str, Any]) -> dict[str, str]:
@@ -625,8 +633,7 @@ def application_note(cfg: Config, name: str, prepared: dict[str, str] | None = N
     if prepared:
         new = {h: text for h, text in new.items() if h not in PREPARED or text != NOT_PREPARED}
     new[DOCUMENTS] = documents_section(cfg, name, new.get(DOCUMENTS, ""))
-    top = top if top.strip() else "\n".join(["---", "tags:", "  - job-application", "---", "", NOTHING_HERE])
-    return _application(top, new)
+    return _application(top if top.strip() else NOTHING_HERE, new)
 
 
 def _application(top: str, body: dict[str, str]) -> str:

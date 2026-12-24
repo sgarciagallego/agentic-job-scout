@@ -209,7 +209,7 @@ class OlderRoleFolders(unittest.TestCase):
         self.assertIn("- https://example.org/about\n- https://example.org/blog", company)
         self.assertIn("### The company\n\nA longer profile of Acme.", company.split("## Earlier research")[1])
         self.assertIn("researched: 2026-12-18", company)
-        self.assertIn('depth: "deep"', company)
+        self.assertIn("\nFull research by Claude with web search.", company)
         both = '## Who to address and tone\n\nNot named in the advert.\n\nInformal: "come and build with us".'
         self.assertIn(both, application)
         self.assertIn("## Questions to ask them\n\nHow big is the team?", application)

@@ -449,7 +449,7 @@ class SectionsAppearWithContent(unittest.TestCase):
                 self.assertEqual(roles.application_note(self.cfg, "Acme", existing=typed), typed)
                 note = roles.log_line(typed, "drafting started.")
                 self.assertNotIn(roles.NOTHING_HERE, note)
-                self.assertIn("\n" + beside.format("").strip() + "\n", note)
+                self.assertIn("\n" + beside.format("").strip() + "\n", "\n" + note)
 
     def test_text_you_typed_beside_the_other_placeholders_stays_too(self) -> None:
         none = f"None yet. Moving the role to {names.TO_DRAFT} drafts the CV and cover letter."

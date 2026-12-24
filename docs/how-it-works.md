@@ -305,7 +305,7 @@ Each fact has one home:
 
 The `Ad` note keeps the advert word for word, because adverts get edited or taken down. It's the copy you applied to.
 
-The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one. The text it replaces moves to "Earlier research", at the end of the note, in case you had typed in it ([Role notes](reference.md#role-notes)).
+The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one. The note's first sentence says which of the two it has. The text it replaces moves to "Earlier research", at the end of the note, in case you had typed in it ([Role notes](reference.md#role-notes)).
 
 No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](development/decisions/0018-tracker-file-names-and-no-title-headings.md)). Obsidian calls that the inline title. It ["acts as a heading within Obsidian but does not add a heading to your note"](https://obsidian.md/help/settings). It is an Obsidian setting, "Inline title", so turn it on if your notes show no title. `Evidence.md` is your own file, so its template does start with a title. `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
 
@@ -447,14 +447,15 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 - **It knew where the card was.** The first time it reads a card, it only takes notes. A role whose folder you rename is known again by its advert's link.
 - **rolecrawl did not move the card.** Each status it sets is written down there first.
 - **The note was saved after the last time known.** Sync tools keep the time of a note, so an old copy that arrives late is older.
-- **Nothing else changed with the status,** not even a tag or a property of your own. Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too. Only a date or a time in a property of your own does not count, as a plugin may write one there at each save.
+- **Nothing else changed with the status,** not even a tag or a property of your own. Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too. Three changes do not count. One is a date or a time in a property of your own, as a plugin may write one there at each save. The others are what [`init` changes in older notes](operations.md#give-older-notes-the-clearer-properties): `why_not` that becomes `dealbreaker`, and rolecrawl's own tag, there or gone.
 
 The CV and cover letter need one thing more: the watcher was looking. When it saw the move, it had read the note within the last two minutes, and the note was saved within them too. Otherwise the card could have been in Applied meanwhile, and an employer could have the documents. Research goes to nobody, so a move made while the watcher was off still counts there.
 
-Two things can still pass for your move. The bin has the work for 30 days then.
+Three things can still pass for your move. The bin has the work for 30 days then.
 
 - **A device that was offline took the card to Applied and back.** When it syncs within two minutes of the last move, the watcher sees that move alone. So the documents go to the bin, though an employer may have them. Fill in `applied`, or let the device sync while the card is in Applied, and they stay.
 - **A device saved an old copy again,** with the same words and a new time.
+- **You ran `init` on a device that was behind,** and it gave older notes the clearer properties. Its old copy of a card gets a new time, and what `init` changed there does not count. So the watcher takes the status in it for your move, and the CV and cover letter go to the bin. Let the vault sync first.
 
 The day that the watcher writes in `applied` rests on the same record ([After you apply](applications.md#after-you-apply)). Writing a date takes nothing away. So other changes in the note count against it only when the watcher did not see the move happen. They can have been made days after it. A date or a time in a property of your own counts against it then too, as nobody can tell when it was written.
 
@@ -540,7 +541,7 @@ The lock covers these:
 | A new role's notes, with the check that it is not already tracked | The role's folder in `Roles/` |
 | Each later change to a role's `Index`, `Application` or `Company` note | The same folder |
 | The run note | `Runs/` |
-| Taking the titles out of older notes, one note at a time | `Roles/`, `Archive/` and `Runs/` |
+| Giving older notes the clearer properties or taking their titles out, one note at a time | `Roles/`, `Archive/` and `Runs/` |
 
 The lock works between programs on one computer. Keep the state folder on a local disk: over a network file system, the lock may fail to keep them apart. On NFS, for example, Linux [turns this lock into a byte-range lock on the whole file](https://man7.org/linux/man-pages/man2/flock.2.html). A mount option can keep such locks local to one computer, and another computer then never sees them.
 
@@ -630,7 +631,7 @@ Two things tell you when no alert can:
 
 `./rolecrawl calibrate` prints a report that compares Claude's ratings with what you did. It writes nothing to the vault:
 
-- **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`why_not`).
+- **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`dealbreaker`).
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
 - **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.

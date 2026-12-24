@@ -5,7 +5,7 @@
 
 It writes nothing: what you change is Evidence.md and config.toml (decision 0018). It answers:
 1. Do you agree with the review? Of the roles it put in the tracker, how many did you move to
-   Ready to apply or Applied, and how many to Not applying (and why, from `why_not`)?
+   Ready to apply or Applied, and how many to Not applying (and why, from `dealbreaker`)?
 2. Is the cut-off right? If you pass on most of the Medium roles a run added, `tracker_min_fit`
    may be too low.
 3. Do higher ratings get more interviews? Applied roles that reached Interviewing or Offer,
@@ -52,7 +52,8 @@ def rate(part: int, whole: int) -> str:
 def report(cfg: Config) -> str:
     notes = []
     for r in tracked_roles(cfg):  # archived ones too: the roles you passed on are half of what this measures
-        notes.append({k: r.get(k) for k in ("status", "skills", "confidence", "source", "why_not")} | {"name": r.name})
+        read = {k: r.get(k) for k in ("status", "skills", "confidence", "source")}
+        notes.append(read | {"name": r.name, "dealbreaker": r.dealbreaker})
     piped = [n for n in notes if n["source"] and n["source"] != BY_HAND]  # added by the pipeline, not by hand
     lines = [
         f"How Claude's ratings compare with your decisions, on {today()}. Rates appear from 5 roles up.",
@@ -75,12 +76,12 @@ def report(cfg: Config) -> str:
                     f"  - Claude {conf.lower()} confidence: went ahead with {rate(sum(n in agreed for n in grp), len(grp))}."
                 ]
         reasons = collections.Counter(
-            n["why_not"].strip() for n in decided if n["status"] == names.NOT_APPLYING and n["why_not"].strip()
+            n["dealbreaker"].strip() for n in decided if n["status"] == names.NOT_APPLYING and n["dealbreaker"].strip()
         )
         if reasons:
-            lines += ["- Why you passed (`why_not`):"] + [f"  - {r} ({c})" for r, c in reasons.most_common(8)]
+            lines += ["- Why you passed (`dealbreaker`):"] + [f"  - {r} ({c})" for r, c in reasons.most_common(8)]
         elif any(n["status"] == names.NOT_APPLYING for n in decided):
-            lines += ["- Add a short `why_not` to roles you pass on, and this will show what the review misses."]
+            lines += ["- Add a short `dealbreaker` to roles you pass on, and this will show what the review misses."]
     else:
         lines += [f"- Nothing to compare yet: no pipeline-added role has moved on from {names.SHORTLISTED}."]
     lines += [""]

@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,7 @@ from . import (
     llm,
     names,
     places,
+    properties,
     publish,
     relocate,
     rename,
@@ -1135,7 +1137,7 @@ def main() -> None:
         offer_status_values(cfg, d)
     say_earlier_files(cfg)
     move_earlier_drafts(cfg, d, args.force)
-    offer_remove_headings(cfg, d or args.force)
+    offer_note_changes(cfg, d, args.force)
 
     ui.say()
     offer_schedule(cfg, d, carried_on)
@@ -1343,6 +1345,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
     )
     goes = tracker.has_follow_up(text)
     in_use = goes and say_what_goes(cfg)
+    properties.say_what_is_not_shown(cfg, "A later question")
     question = "Rewrite the tracker views, without the Follow up view?" if goes else "Rewrite the tracker views?"
     # Enter alone never takes a view you use or a change of yours: only a board nobody changed is rewritten by default
     if d or not yes(question, d, default=earlier and not in_use):
@@ -1542,16 +1545,131 @@ def log_taken(cfg: dict[str, Any], home: Path, taken: binned.Taken) -> None:
         ui.warn(f"The Log of {home.name} does not say where they are", str(e))
 
 
-def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:
-    """Offer to take out of existing notes the title headings rolecrawl wrote before 5.1.0 (decision 0018).
+def offer_note_changes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
+    """Offer what changes notes that exist and that nothing waits for: clearer properties, then no title headings.
 
-    Nothing needs it done, so --defaults and --force never do it. Notes in an older layout are left to their own step.
+    Both are asked first, so a note that has both is copied and written once. Notes in an older layout are left to
+    their own step.
     """
-    if d or restructure.pending(cfg) or rename.pending_step(cfg):
+    if restructure.pending(cfg) or rename.pending_step(cfg):
         return
+    wanted = [offer_clear_properties(cfg, d, force), offer_remove_headings(cfg, d or force)]
+    todo = list(dict.fromkeys(note for w in wanted for note in w.notes))
+    if not any(w.yes for w in wanted):
+        return
+    if cloud := list(dict.fromkeys(note for w in wanted for note in w.cloud)):
+        stop_for_cloud_notes(cfg, cloud)
+    if todo:
+        try:
+            done = headings.apply(cfg, todo, [w.change for w in wanted if w.yes])
+        except headings.DiskError as e:
+            sys.exit(disk_stop(e))
+        ui.ok(f"Changed {count(len(done.changed), 'note', 'notes')}", f"copies in {ui.short(done.backup)}")
+        if done.left:
+            ui.warn(
+                f"Left {count(len(done.left), 'note', 'notes')} as before",
+                "changed a moment ago, moved, being drafted, or rolecrawl's own files were busy or could not be saved: "
+                f"run {files.program()} init again later",
+            )
+    if wanted[0].yes:
+        rename_column(tracker.base_path(cfg))
+
+
+@dataclass
+class Wanted:
+    """A change to existing notes: how it is made, the notes it is for, those unread in the cloud, and your answer."""
+
+    change: headings.Change
+    notes: list[Path] = field(default_factory=list)
+    cloud: list[Path] = field(default_factory=list)
+    yes: bool = False
+
+
+def offer_clear_properties(cfg: dict[str, Any], d: bool, force: bool) -> Wanted:
+    """Ask about the properties that have a clearer name or are gone, in the notes and on the board (decision 0044)."""
+    found, base = properties.find(cfg, headings.notes(cfg)), tracker.base_path(cfg)
+    board, nothing = names_earlier(base), Wanted(properties.brought_up)
+    if not found.notes and not board:
+        return nothing
+    ui.heading("Properties")
+    ui.say("Some properties in your notes have a clearer name now, or are gone. These change:")
+    old, new = names.WHY_NOT, names.DEALBREAKER
+    if found.renamed:
+        ui.item(f"{old} becomes {new.key} in {count(len(found.renamed), 'note', 'notes')}, with all you wrote there")
+    if found.tags:
+        ui.item(
+            f"rolecrawl's own tag, such as job-role, goes from {count(len(found.tags), 'note', 'notes')}. Yours stay"
+        )
+    if found.depth:
+        ui.item(
+            f"depth goes from {count(len(found.depth), 'Company note', 'Company notes')}. The first sentence says "
+            "Quick research or Full research instead"
+        )
+    if board:
+        ui.item(
+            f"The column for {old} in {base.name} becomes {new.label}. A filter or formula there that names {old} "
+            "changes with it, and nothing else does"
+        )
+    if found.both:
+        ui.hint(
+            f"{count(len(found.both), 'note keeps', 'notes keep')} both {old} and {new.key}, as the two cannot be joined "
+            "for certain. rolecrawl reads both."
+        )
+    ui.hint(
+        f"It covers Roles, Archive and Runs. Each file is copied to {ui.short(common.BACKUPS)} first. Each change is a new "
+        f"revision for a sync tool. A search or another file of your own that names {old} or one of those tags needs changing too."
+    )
+    if not force and (d or not yes("Change them now?", d, default=True)):
+        ui.hint(
+            f"Nothing changed, and nothing waits for it: a reason under {old} still counts. The board shows only one of "
+            f"the two names. {files.program()} init asks again, or run {files.program()} init --force from a script."
+        )
+        return nothing
+    return Wanted(properties.brought_up, found.notes, found.cloud, yes=True)
+
+
+def names_earlier(base: Path) -> bool:
+    """Whether the board names a property by its earlier name."""
+    try:
+        text = files.note_text(base) if base.is_file() else ""
+    except (OSError, ValueError, SystemExit):
+        return False
+    return tracker.renamed(text) != text
+
+
+def rename_column(base: Path) -> None:
+    """Call the board's column by its new name, with a copy first. It is read again, so what was saved meanwhile stays.
+
+    A board that another program holds, or that is read-only, stays as it is for the next init: the notes have changed
+    by now, and the steps after this one do not need it.
+    """
+    if not names_earlier(base):
+        return
+    try:
+        kept = tracker_copy()
+        shutil.copy2(base, kept / base.name)
+        with common.note_lock():
+            common.write_note(base, tracker.renamed(base.read_bytes().decode("utf-8")))
+    except (OSError, ValueError) as e:
+        ui.warn(
+            f"{base.name} could not be changed, and still names {names.WHY_NOT}",
+            f"{e}. See that it can be written to and that no other program holds it, then run {files.program()} init again",
+        )
+        return
+    ui.ok(f"{base.name} has the column {names.DEALBREAKER.label}", f"a copy of it as it was is in {ui.short(kept)}")
+
+
+def offer_remove_headings(cfg: dict[str, Any], d: bool) -> Wanted:
+    """Ask about taking out of existing notes the title headings rolecrawl wrote before 5.1.0 (decision 0018).
+
+    Nothing needs it done, so --defaults and --force never do it.
+    """
+    nothing = Wanted(headings.title_out)
+    if d:
+        return nothing
     ours, others, cloud = headings.find(cfg)
     if not ours:
-        return
+        return nothing
     ui.heading("Title headings")
     ui.say(
         f"{count(len(ours), 'note starts', 'notes start')} with a title rolecrawl wrote, such as "
@@ -1565,25 +1683,16 @@ def offer_remove_headings(cfg: dict[str, Any], d: bool) -> None:
         ui.hint(f"{count(len(others), 'note starts', 'notes start')} with another heading, which stays.")
     if not yes("Take those titles out?", d, default=True):
         ui.hint(f"Nothing changed. {files.program()} init asks again.")
-        return
-    if cloud:
-        stop_for_cloud_notes(cfg, cloud)
-    try:
-        done = headings.apply(cfg, ours)
-    except headings.DiskError as e:
-        sys.exit(disk_stop(e))
-    ui.ok(f"Took the title out of {count(len(done.changed), 'note', 'notes')}", f"copies in {ui.short(done.backup)}")
-    if done.left:
-        ui.warn(
-            f"Left {count(len(done.left), 'note', 'notes')} as before",
-            f"changed a moment ago, moved, being drafted, or another rolecrawl program is busy: run {files.program()} init again later",
-        )
+        return nothing
+    return Wanted(headings.title_out, ours, cloud, yes=True)
 
 
 def disk_stop(e: headings.DiskError) -> str:
     """What to say when a note or its copy could not be written: which note, what state it is in, and what to do."""
     why = e.why.strerror or type(e.why).__name__
-    before = f"{count(e.changed, 'note', 'notes')} before it had the title taken out, and no other was changed."
+    before = (
+        f"{count(e.changed, 'note', 'notes')} before it {'was' if e.changed == 1 else 'were'} changed, and no other."
+    )
     again = f"Check the disk has space and can be written to, then run {files.program()} init again."
     if e.note is None:
         return f"A folder for the copies could not be made in {ui.short(common.BACKUPS)} ({why}), so no note was changed. {again}"

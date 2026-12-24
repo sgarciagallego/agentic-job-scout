@@ -26,7 +26,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from . import binned, files, roles, ui
+from . import binned, files, properties, roles, ui
 from .common import BACKUPS, Config, config, note_lock, write_note
 from .liveness import frontmatter
 
@@ -176,8 +176,6 @@ def new_ad(text: str, index: str) -> str:
         f'advert: "{frontmatter(index, "advert")}"',
         f'source: "{frontmatter(index, "source")}"',
         f"copied: {copied.group(1) if copied else ''}".rstrip(),
-        "tags:",
-        "  - job-advert",
         "---",
         "",
         *([title, ""] if title else []),
@@ -256,7 +254,7 @@ def convert(folder: Path, cfg: Config) -> None:
     if ad.exists() and not ad.read_text(encoding="utf-8").startswith("---\nadvert:"):
         write_note(ad, new_ad(ad.read_text(encoding="utf-8"), index))
     if OLD_PROPERTIES.search(index.split("\n---", 1)[0]) or "## In this folder" in index:
-        write_note(index_path, new_index(index, links))
+        write_note(index_path, properties.brought_up(cfg, index_path, new_index(index, links)))
     for old in (research, folder / f"{OLD_DOCUMENTS}.md"):
         old.unlink(missing_ok=True)
 

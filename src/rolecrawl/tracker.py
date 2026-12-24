@@ -22,7 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import common, files, names, places, roles, ui
+from . import common, files, names, places, properties, roles, ui
 from .common import Config, config, write_note
 
 # The board's columns, in order: names.py holds them, with who sets each.
@@ -51,7 +51,9 @@ SHIPPED_CSS = {
 # and keep the others: a test asks for it.
 SHIPPED_VIEWS = {
     "979f957e2c7e1ddb16e94f80a866c0268ee92c5823961e460155fae7dc78ce3d",  # 5.0.0 to 5.5.0
-    "c2a45d1bd9dd48cc8ef2da0a2ffd3231f1bfd9182ef61b3a5dd5392ac6b1a04a",  # after 5.5.0
+    "c2a45d1bd9dd48cc8ef2da0a2ffd3231f1bfd9182ef61b3a5dd5392ac6b1a04a",  # after 5.5.0, to 5.10.0
+    "83b1c7030eafc78966496c85380e3e685d7280a21f6612676c4324cf7d0f55d1",  # 5.0.0 to 5.5.0, its why_not since renamed
+    "fb8ecb5d4892258cbf4550083c2869b56100e5e8a465466a0a141c8031345972",  # after 5.10.0
 }
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 
@@ -140,7 +142,7 @@ COLUMN_NAMES = {
     "note.skills": "Skills (edit)",
     "note.values": "Values (edit)",
     "note.confidence": "Confidence",
-    "note.why_not": "Why not",
+    names.DEALBREAKER.column: names.DEALBREAKER.label,
     "note.advert_changed": "Advert changed on",
     names.ADVERT.column: names.ADVERT.label,
     names.DRAFT_WHEN_ADDED.column: names.DRAFT_WHEN_ADDED.label,
@@ -249,7 +251,7 @@ def base_yaml(roles_folder: str, symbol: str = "£") -> str:
             "formula.pay",
             "note.pay_basis",
             "note.confidence",
-            "note.why_not",
+            names.DEALBREAKER.column,
         ],
         filters=[INDEX_ONLY],
         sort=[("note.status", "ASC")],
@@ -340,6 +342,29 @@ def relabelled(text: str) -> str:
         else:
             lines.append(line)
     return "".join(lines)
+
+
+def renamed(text: str) -> str:
+    """A base file with `why_not` called `dealbreaker` wherever it names it, and its label too when it is the earlier one.
+
+    Every other line stays, and so does a name or a label you typed. A file that names both already has your own
+    column for the new one, so it stays whole: a second would break it.
+    """
+    earlier = rf"(?<![\w-]){names.WHY_NOT}(?![\w-])"
+    if re.search(rf"(?<![\w-]){names.DEALBREAKER.key}(?![\w-])", text):
+        return text
+    out, column = [], ""
+    for line in text.splitlines(keepends=True):
+        said = _plain(line.strip())
+        if re.match(r" {0,2}\S", line):  # as in relabelled(): the key a label below it belongs to
+            column = said.removesuffix(":").removeprefix("note.")
+        if column == names.WHY_NOT and said == "displayName: Why not":
+            out.append(re.sub("Why not", names.DEALBREAKER.label, line))
+        elif said.startswith(("name:", "displayName:")):
+            out.append(line)
+        else:
+            out.append(re.sub(earlier, names.DEALBREAKER.key, line))
+    return "".join(out)
 
 
 def has_follow_up(text: str) -> bool:
@@ -554,6 +579,7 @@ def main() -> None:
         )
     else:
         ui.ok(f"Wrote {ui.short(values)}", "so Obsidian offers every status")
+    properties.say_what_is_not_shown(cfg, f"{files.program()} init")
     say_unused(cfg)
 
 

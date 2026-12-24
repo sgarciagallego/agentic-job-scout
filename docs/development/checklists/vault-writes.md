@@ -54,6 +54,8 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, the docstring of `draft.set_status`.
 - [ ] **A write of an `Index` note's status that is not the user's is told to `cards.told`,** as `draft.set_status` and `publish.write_note` do. Otherwise the watcher takes it for a move of the user's.
   Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
+- [ ] **A step of `init` that changes `Index` notes on the board does it through `headings.apply`.** That keeps a move the watcher has not seen, with its time, and then the time of the step's own write.
+  Source: project rule, [decision 0044](../decisions/0044-properties-with-clear-names.md).
 - [ ] **In `draft.set_status`, nothing slow comes between reading the note and writing it,** and both stay inside `common.note_lock`. That lock holds off rolecrawl's own programs only. No lock exists that Obsidian or a sync tool would respect, so a move made in that instant can still be lost.
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md).
 - [ ] **A note changed in the last three seconds is left for the next look** (`SETTLE` in `watch.py`), so a sync tool has finished writing it.
@@ -84,7 +86,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, the docstring of `files.named`.
 - [ ] **rolecrawl never renames the board's file.** The user renames it in Obsidian, which updates their links to it.
   Source: project rule, [Rename the board](../../operations.md#rename-the-board).
-- [ ] **A change that moves many notes at once (a layout change) is a breaking change.** It is done by `./rolecrawl init` after a backup, with the user asked first (see the [settings checklist](settings.md#a-breaking-change)). A change that moves nothing, is optional and that no command waits for is not one, such as taking the titles out of older notes.
+- [ ] **A change that moves many notes at once (a layout change) is a breaking change.** It is done by `./rolecrawl init` after a backup, with the user asked first (see the [settings checklist](settings.md#a-breaking-change)). A change that moves nothing, is optional and that no command waits for is not one, such as taking the titles out of older notes. Nor is renaming a property while its earlier name is still read ([decision 0044](../decisions/0044-properties-with-clear-names.md)).
   Source: project rule, AGENTS.md's Ask first list.
 
 <a id="testing-it"></a>

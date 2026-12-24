@@ -25,10 +25,12 @@ import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import date
+from pathlib import Path
 from typing import Any
 
-from . import common, names, yaml_text
+from . import common, names, roles, yaml_text
 from .binned import SENT
+from .liveness import frontmatter
 
 log = logging.getLogger("cards")
 CARDS = "cards.json"  # in the state folder
@@ -144,7 +146,7 @@ def with_day_applied(before: Card | None, after: Card, text: str, seen: float, n
         return after
     if before.status in SENT:
         return replace(after, applied=before.applied)
-    only_moved = before.rest == after.rest and not _has_a_moment_of_yours(text)
+    only_moved = before.rest == after.rest and not _moments_of_yours(text)
     if after.undated or after.saved <= before.saved or not (only_moved or _was_looking(after, seen, now)):
         return after
     return replace(after, applied=date.fromtimestamp(after.saved).isoformat())
@@ -173,19 +175,30 @@ def rest_of(text: str) -> str:
 
     Letters and digits alone count. Obsidian writes every property again when you drag a card, with other quotes.
     A date or a time in a property that is not rolecrawl's is left out, as a plugin may date each save in one.
+
+    What init changes in an older note (decision 0044) changes nothing here. The reason counts under its earlier name
+    whichever the note has, and rolecrawl's own tag whether or not it is there still: so it was in every note when the
+    version before kept its fingerprints.
     """
+    from .properties import OWN_TAGS  # here: both import this module
+    from .publish import PROPERTIES, Role
+
+    apart = {"status", "tags", names.DEALBREAKER.key, names.WHY_NOT, *_moments_of_yours(text)}
+    values = {key: _value(text, key) for key in {*PROPERTIES, *yaml_text.keys(text)} - apart}
+    values[names.WHY_NOT] = Role(Path(), False, text).dealbreaker
+    own = OWN_TAGS[roles.INDEX]
+    yours = re.sub(rf"(?<![\w/-]){own}(?![\w/-])", " ", _value(text, "tags"))
+    values["tags"] = f"{own} {yours}"  # first, wherever it is among them
+    said = [f"{key} {value}" for key, value in sorted(values.items())]
+    return _hash(_words(" ".join([*said, text.partition("\n---")[2]])))
+
+
+def _moments_of_yours(text: str) -> set[str]:
+    """The properties that are not rolecrawl's and hold a date or a time. Their changes are not in rest_of()."""
     from .publish import PROPERTIES  # here: publish imports this module
 
-    keys = sorted({*PROPERTIES, *yaml_text.keys(text)} - {"status"})
-    values = [f"{key} {_value(text, key)}" for key in keys if key in PROPERTIES or not is_moment(_value(text, key))]
-    return _hash(_words(" ".join([*values, text.partition("\n---")[2]])))
-
-
-def _has_a_moment_of_yours(text: str) -> bool:
-    """Whether a property that is not rolecrawl's holds a date or a time. Its changes are not in rest_of()."""
-    from .publish import PROPERTIES  # here: publish imports this module
-
-    return any(is_moment(_value(text, key)) for key in {*yaml_text.keys(text)} - {*PROPERTIES})
+    yours = {*yaml_text.keys(text)} - {*PROPERTIES, "tags", names.WHY_NOT}
+    return {key for key in yours if is_moment(_value(text, key))}
 
 
 def _value(text: str, key: str) -> str:
@@ -306,6 +319,16 @@ def was_there_undated(role: str, text: str, sent: Callable[[], bool]) -> bool:
     return _has_no_date(text) and (_past(role, entry) or (_nobody_said(entry) and sent()))
 
 
+def asked(role: str, before: Card | None, after: Card, text: str, sent: Callable[[], bool]) -> Card:
+    """The card as it is now, with whether it has left Applied or a later column undated. `sent` is as above.
+
+    One that is there, as far as is known, has not left yet: whether it does so undated shows then.
+    """
+    if (before or after).status in SENT:
+        return after
+    return replace(after, undated=was_there_undated(role, text, sent))
+
+
 def unasked(role: str) -> bool:
     """Whether nobody has said yet if this card left Applied or a later column with no date."""
     return _nobody_said(_entry(role))
@@ -319,6 +342,34 @@ def restored(role: str, text: str) -> None:
     card = known(role)
     if card is None or card.link != link_in(text):
         _know(role, lambda kept: kept | {"undated": True})
+
+
+def before_a_rewrite(role: str, text: str, saved: float, seen: float, sent: Callable[[], bool]) -> bool:
+    """Keep what is known of a card whose note init is about to write again. False when the note has to wait.
+
+    `text` is the note as files.note_text reads it, `saved` when it was saved, and `seen` when the watcher last read it.
+    `sent` is as in was_there_undated(), and asked here too: what is kept says of every card whether it left undated.
+    A move that the watcher has not seen yet is judged by that time, and kept. By the time of init's own write, any move,
+    and any old copy a sync tool brought late, would look like one you made just now. So a note is not written while
+    that cannot be saved. A card of which nothing is known stays so.
+    """
+    kept, status, now = known(role), frontmatter(text, "status"), time.time()
+    if kept is not None and status in names.STATUSES:
+        before = clock_put_right(kept, now)
+        # As the watcher does at its next look (watch.moved_back)
+        card = Card(status, max(before.saved, min(saved, now)), rest_of(text), before.back, link_in(text))
+        card = asked(role, before, card, text, sent)
+        if status != before.status:
+            card = replace(card, back=moved_back(before, replace(card, saved=saved), seen, now))
+        keep(role, with_day_applied(before, card, text, seen, now))
+    return role not in _lost
+
+
+def after_a_rewrite(role: str, text: str, saved: float) -> None:
+    """Keep that init has written this text in a card's note, at this time: so the write is no move of yours."""
+    card = known(role)
+    if card is not None and card.status == frontmatter(text, "status"):
+        keep(role, replace(card, saved=saved, rest=rest_of(text)))
 
 
 def settled(role: str) -> None:

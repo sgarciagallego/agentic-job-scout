@@ -200,14 +200,15 @@ What a rename costs depends on where the name is stored:
 
 | Name | Stored in | Release |
 |---|---|---|
-| A status or a property key | Every role's note, in `Roles/` and `Archive/`, and any view the user made | Major. `init` rewrites the notes after a backup |
+| A status | Every role's note, in `Roles/` and `Archive/`, and any view the user made | Major. `init` rewrites the notes after a backup |
+| A property key | The same, and the CSV export | Minor while the earlier key is read too and keeps its column. `init` offers to rewrite the notes. A major release drops the earlier key ([decision 0044](decisions/0044-properties-with-clear-names.md)) |
 | A command or an option | The user's scripts, timers and habits | The new name comes with the old one [deprecated](terminal-output.md#deprecating-a-command-or-option). A major release removes the old one |
 | A label, a view's name, help text or a message | The tracker file and the code | Any minor release |
 
 - **A status is an interface,** because [Reference](../reference.md#statuses) documents it. A view the user made that filters on the old name stops matching, even once `init` has rewritten the notes.
 - **A renamed status goes in `names.RENAMED`,** with its new name and, in a comment, the release that renamed it.
 - **A new label reaches a user only when they rewrite the tracker's views.** They run `./rolecrawl tracker`, or accept the offer in `init`. So the summary of such a change says to.
-- **An earlier name that rolecrawl still finds is supported until a major release drops it.** `tracker.EARLIER_BASE`, the tracker file's, is one.
+- **An earlier name that rolecrawl still finds is supported until a major release drops it.** `tracker.EARLIER_BASE`, the tracker file's, is one, and `names.WHY_NOT`, a property's, is another.
 
 <a id="checks-on-the-code"></a>
 

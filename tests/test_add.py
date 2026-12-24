@@ -90,6 +90,11 @@ def board_advert(url: str = BOARD_URL, title: str = "Frontend Engineer", **over:
     return Advert(Outcome.FOUND, job, Route.BOARD, [], {"ats": "ashby", "slug": "acme"})
 
 
+def job_in(loc: str, text: str, pay: str = "") -> Any:
+    """The entry for one place, as a job board gives it that lists a job once for each."""
+    return collect.job("workable", "acme", "Frontend Engineer", loc, "", BOARD_URL, pay, text=text)
+
+
 def page_advert(url: str = PAGE_URL, **over: Any) -> Advert:
     """What collect.advert gives for a page with JobPosting markup, on no job board rolecrawl reads."""
     job = collect.job("careers", "Acme", "Frontend Engineer", "United Kingdom (Remote)", "", url, text=TEXT) | over
@@ -384,10 +389,7 @@ class OnceAPlace(Added):
 
     def listed(self, *entries: tuple[str, str], text: str = "We use React.", route: Route = Route.BOARD) -> add.Result:
         """The result for an advert with one entry for each place and pay, held against what a run keeps of them."""
-        listed = [
-            collect.job("workable", "acme", "Frontend Engineer", loc, "", BOARD_URL, pay, text=text)
-            for loc, pay in entries
-        ]
+        listed = [job_in(loc, text, pay) for loc, pay in entries]
         other = collect.job("workable", "acme", "Web Developer", "UK (Remote)", "", BOARD_URL + "9", text=text)
         job = collect.pick(BOARD_URL, [*listed, other])
         self.adverts[BOARD_URL] = Advert(Outcome.FOUND, job, route, [*listed, other])
@@ -416,6 +418,22 @@ class OnceAPlace(Added):
         r = self.listed(self.PARIS, ("London, United Kingdom", ""))
         self.assertEqual(r.would_drop, ["remote elsewhere"])
         self.assertIn("it is remote only from another country", self.before_you_apply(r)[0])
+
+    def test_a_rule_broken_by_an_entry_whose_place_passes_is_named_before_a_place_that_does_not(self) -> None:
+        text = "3 days a week in the office. You know Go, Rails and PHP. We pay into a 401(k)."
+        hybrid = {"work_setup": ["remote", "hybrid"], "commutable": ["Paris"], "office_days_max": 1}
+        for loc, over, breaks in (
+            ("Paris, France (Remote)", {}, "remote elsewhere"),
+            ("Paris, France", hybrid, "too many office days"),
+        ):
+            with self.subTest(breaks):
+                self.cfg |= over | {"roles_dir": self.root / breaks, "off_stack_must_haves": ["Go", "Rails", "PHP"]}
+                (self.reviews / f"{today()}_reviewed.json").unlink(missing_ok=True)
+                self.assertEqual(gate.drop_reason(job_in(loc, text), gate.Rules(self.cfg)), breaks)
+                r = self.listed((loc, ""), ("United Kingdom (Remote)", ""), text=text)
+                self.assertEqual(r.would_drop, ["off-stack must-haves"])
+                saved = json.loads((self.reviews / f"{today()}_reviewed.json").read_text(encoding="utf-8"))
+                self.assertEqual(saved[0]["where_doubt"], "")  # not the one about Paris
 
     def test_higher_pay_for_another_country_never_clears_your_salary_floor(self) -> None:
         r = self.listed(("United Kingdom (Remote)", "30000-40000 GBP"), (self.PARIS[0], "90000-100000 GBP"))

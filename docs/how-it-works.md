@@ -43,7 +43,7 @@ The employer's own careers page holds the original advert, and it is where an ap
 
 ### Coverage: what the pipeline cannot see
 
-No crawler sees every job, so the run note's **Coverage** section measures the gap instead of hiding it:
+No crawler sees every job, so the run note measures the gap instead of hiding it. The first three are at the end of its **Sources** section, and the last has a section of its own:
 
 - **Coverage share:** of the roles that passed the rules, how many were on an employer's job board the pipeline reads. They were either found there, or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline cannot look.
 - **Only seen on job boards (last 30 days):** each company seen only there, with its latest role and the days it's been seen (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
@@ -174,6 +174,14 @@ The program turns a No into an exclusion, but never turns an exclusion back. It 
 An advert that says nothing about countries is "Unclear", never "Worldwide".
 
 Claude also rates how well the employer matches your `personal_values`, as a tiebreaker only. It gives where the work is done and any closing date, and names the gaps. It also says how confident it is, and what would change its mind.
+
+### When a review fails
+
+A review fails when the AI gives no answer, or one with a part missing. It says nothing about the role, so the advert is not remembered as seen, and the next run reviews it again. The run note names them first, before the new roles, with the reason for each in a few fixed words. It names up to 25, then counts the rest. The error itself stays on your computer, in the day's file in `reviews/`, because it can quote your evidence or your settings.
+
+When every review failed, and there were three or more, the run ends as a stopped run does. It gives an error, sends the alert and says why in `Status.md`. An advert the AI declines, or cannot finish, is not one of the three, as its own text is the likely cause. When ten or more failed, those count too. The cause can then be your evidence or your settings, which go with every advert. A failed review among others is only counted there, as in "4 roles added, 1 review failed".
+
+"No new roles fit your skills today" appears only when every advert that passed the rules was judged.
 
 ### What Claude Code is given
 
@@ -638,7 +646,7 @@ On the `api` backend, every answer's token counts are also priced from `data/mod
 
 A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed, or stopped with Ctrl+C, while it reviews or researches keeps none of that run's reviews. The next run reviews those adverts again, so they are paid for again. After Ctrl+C, rolecrawl says how many finished reviews that is.
 
-A review that comes back with a part missing counts as failed. That advert is not remembered either. `Status.md` shows the month's total after each run.
+`Status.md` shows the month's total after each run. A run that stops at a terminal can leave the total as it was. Its cost then shows after the next run.
 
 The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. Change your own copy when a price moves ([Customising](customising.md)).
 

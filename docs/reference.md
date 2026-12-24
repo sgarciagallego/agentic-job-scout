@@ -476,7 +476,9 @@ The sections below name each folder by its Linux and macOS path. On Windows, rea
 
 If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders, and a new `config.toml`, are created readable only by you. A settings folder or `config.toml` that is already there keeps the permissions it has. To close them to others, run `chmod 700` on the folder and `chmod 600` on the file. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
-With Claude Code, each call also gets a folder of its own for as long as it runs. It is `rolecrawl-ai-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, but for an empty file named `in-use` on Windows. It removes the folder when the call ends, even when it ran out of time. One that a killed rolecrawl left is removed by the next command. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
+With Claude Code or Codex, each call also gets a folder of its own for as long as it runs. It is `rolecrawl-ai-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, but for an empty file named `in-use` on Windows. It removes the folder when the call ends, even when it ran out of time. One that a killed rolecrawl left is removed by the next command. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
+
+For Codex, it also holds the call's instructions and what Codex saves while it works, until the call ends.
 
 rolecrawl reads and writes every text file as UTF-8, with LF line endings, on every system. That covers your settings, your own copies, the notes in your vault and its own files. So save a file you edit, such as `config.toml`, as UTF-8. A file saved with CRLF line endings is read the same. Role notes and `Status.md` are rewritten only when their text changes, so CRLF there is left as it is.
 
@@ -568,6 +570,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
 | `init_answers.json` | Your answers so far in a setup that has not finished, your name and lowest salary included. Only you can read it. The next `./rolecrawl init` offers them as defaults, and removes the file once your settings are written |
 | `notices.json` | Which messages meant to be read once have been shown, so that they do not come back |
+| `ai/codex/` | The folder that Codex uses in place of `~/.codex` when rolecrawl starts it. It holds links to your own Codex's sign-in (`auth.json`, `auth.lock`), its list of models and an identifier it makes for itself. Anything else that Codex leaves there is deleted after each call. You can delete the folder while nothing runs, unless you signed in there for rolecrawl alone |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `working/` | A small file for each role drafted on this computer, one for the watcher and one for the run. Each is locked while that work goes on, so a draft that was cut off is known from one still going. The names are codes, and the files hold no text of yours. Never delete one while rolecrawl runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
@@ -715,6 +718,7 @@ rolecrawl/                 a clone of the repository
     migrate.py        one-file role notes into folders
     llm.py            each call to the AI: the day's count, the budget, what it cost and what an error says
     ai.py             the table of the AIs; ai_claude_code.py and ai_anthropic.py are the two ways to reach Claude
+    ai_codex.py       ChatGPT, through OpenAI's program Codex
     ai_program.py     finds an AI's program and starts it, for each AI reached that way
     ai_http.py        sends one request to an AI reached over a network; ai_responses.py speaks OpenAI's protocol, and ai_gemini.py Google's
     ui.py             what the commands print: headings, prompts and colour
@@ -739,6 +743,9 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 | `SSL_CERT_FILE` | Python's own: a file of certificates to trust, for a network that reads what passes through it |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, where nobody is signed in to it, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
 | `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)) |
+| `CODEX_HOME` | Where your own Codex keeps its sign-in, `~/.codex` when unset. rolecrawl links to the sign-in there, and gives Codex [a folder of its own](#where-your-files-live) |
+| `CODEX_CA_CERTIFICATE` | Codex's own setting for an organisation's certificates, passed on to it |
+| `CODEX_API_KEY` | Never passed to Codex, as it would bill each call to that key. Codex uses the way you signed in to it |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | Move the matching folder, on every system ([Where your files live](#where-your-files-live)). A relative path is ignored |
 | `ROLECRAWL_HOME` | A folder to use in place of your settings folder (`~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows): `config.toml`, the key file and your copies of shipped files. It wins over `XDG_CONFIG_HOME` |
 | `ROLECRAWL_CONFIG` | A settings file to use in place of `config.toml`. The tests use it to read `tests/config.toml` |

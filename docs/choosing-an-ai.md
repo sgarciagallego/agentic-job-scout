@@ -7,7 +7,7 @@ One AI reads the adverts, researches the companies and writes your letters. This
 
 ## 🧭 Choose in a minute
 
-- **You pay for a plan with an AI already?** Use its program. The work counts towards your plan, and there is no other bill.
+- **You pay for a plan with an AI already?** Use its program: [Claude Code](#claude-code) for Claude, [Codex](#codex) for ChatGPT. The work counts towards your plan.
 - **Your plan is ChatGPT Pro or Business, or Google AI Pro or Ultra?** It can also give you credit for a key each month ([OpenAI](#openai), [Gemini](#gemini)).
 - **You have no plan?** Use a key. You pay for what is used, and `monthly_budget` stops it at an amount you choose.
 - **You want the one that was checked?** Use Claude, by either way. Every other AI is marked in the last column.
@@ -16,6 +16,7 @@ One AI reads the adverts, researches the companies and writes your letters. This
 |---|---|---|---|---|---|---|
 | [Anthropic](#anthropic) | `anthropic` | A key | About $5 | Yes | No | Yes |
 | [Claude Code](#claude-code) | `claude-code` | A Claude plan | Nothing more | Yes | You choose | Yes |
+| [Codex](#codex) | `codex` | A ChatGPT plan: Plus or above | Nothing more, unless you hold credits | [No](#an-ai-that-researches-no-companies) | You choose | Not yet |
 | [Gemini](#gemini) | `gemini` | A key, with billing on | About $2, without research | [No](#an-ai-that-researches-no-companies) | No, with billing on | Not yet |
 | [OpenAI](#openai) | `openai` | A key | About $5, or $1 with a smaller model | Yes | No | Not yet |
 
@@ -24,6 +25,33 @@ One AI reads the adverts, researches the companies and writes your letters. This
 These are estimates in US dollars, from each maker's prices on 24 December 2026. How long the AI thinks is the biggest unknown, and could double any of them. [Spend](how-it-works.md#spend) says how rolecrawl counts it.
 
 **Not yet checked** means that nobody has yet run this AI on the adverts we test the review with. Read its first verdicts with care, and tell us how it did.
+
+<a id="use-an-ai-through-its-program"></a>
+
+## 💻 Use an AI through its program
+
+rolecrawl can start the program that an AI's maker gives with a plan, and ask it one thing at a time. The program is made to run commands and change files. rolecrawl turns all of that off, and throws away an answer that came with it.
+
+1. Install the program and sign in to it, as the AI's section below says. Do this on the computer where rolecrawl runs.
+2. In `config.toml`, name the AI. Take out `review_model`, `draft_model` and `research_model` if they name another AI's models:
+
+   ```toml
+   ai_provider = "codex"
+   ```
+
+3. Review a few adverts, and read what it says of them:
+
+   ```sh
+   ./rolecrawl run --limit 5 --no-discover
+   ```
+
+4. If your runs are scheduled, start them again:
+
+   ```sh
+   ./rolecrawl schedule
+   ```
+
+Your own setup of the program is left out: its settings, instruction files, skills, hooks and MCP servers. rolecrawl gives it a folder of its own, and uses your sign-in from where it is. Keep the program up to date. rolecrawl says so when yours is too old to turn its tools off.
 
 <a id="use-an-ai-with-a-key"></a>
 
@@ -102,6 +130,32 @@ Claude, on a plan you pay for: Pro, Max or Team. It is what rolecrawl uses unles
 - **Cost:** nothing beyond your plan. The work counts towards your plan's limits, and `max_calls_per_day` keeps some of it for you.
 - **Research:** yes, and it is kept off the sites that rolecrawl never reads.
 - **Your data:** your own privacy settings at claude.ai decide whether it can be used to improve Anthropic's models ([data usage](https://code.claude.com/docs/en/data-usage)). It is kept for 30 days when it cannot, and for five years when it can. On a Team plan it is not used, and is kept for 30 days. [What Claude sees](../README.md#data-sources-and-terms) says what is sent.
+
+### Codex
+
+The GPT models, on a ChatGPT plan, through OpenAI's own program. **Not yet checked against rolecrawl's own test adverts.** Nobody has yet run it on a real plan either: it was tried with Codex itself, against a stand-in for OpenAI.
+
+- **You need:** a ChatGPT plan of Plus or above, and [Codex](https://learn.chatgpt.com/docs/codex/cli) 0.180.0 or later. On Linux and macOS, install it and sign in:
+
+  ```sh
+  curl -fsSL https://chatgpt.com/codex/install.sh | sh
+  codex login
+  ```
+
+  On Windows, use PowerShell. An npm install gives only `codex.cmd` there, which rolecrawl never starts:
+
+  ```powershell
+  irm https://chatgpt.com/codex/install.ps1 | iex
+  codex login
+  ```
+
+- **Models:** rolecrawl picks `gpt-6.2-sol`. `gpt-6-luna` is smaller and uses far less of your plan, so read its verdicts with more care. On the Free and Go plans, OpenAI lists only `gpt-6-luna`, and only in its desktop app ([plans](https://learn.chatgpt.com/docs/pricing)).
+- **Cost:** it counts towards the limits of your plan, which ChatGPT and Codex can share. So a long run can leave you less of ChatGPT that day. On Plus, OpenAI estimates 17 to 180 messages in five hours for `gpt-6.2-sol`. A lower `max_reviews_per_run` keeps some for you.
+- **If you have bought ChatGPT credits:** Codex can spend them once the plan's limit is reached, and OpenAI gives no way to stop that ([credits](https://help.openai.com/en/articles/12642688-using-credits-for-flexible-usage-in-chatgpt-freegopluspro)). rolecrawl does not see it, so `monthly_budget` does not count it. `max_calls_per_day` still holds.
+- **If you signed in to Codex with an API key:** each call is billed to that key, and `monthly_budget` does not count it either. To pay by use with a budget, choose [OpenAI](#openai) instead.
+- **Research:** no. Codex cannot be told which sites to leave alone.
+- **Your data:** on Plus and Pro, what you send may be used to improve OpenAI's models. You can turn that off in ChatGPT, under Settings, Data controls. On Business, Enterprise and Edu it is not used, unless your organisation allows it ([your plan and Codex](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan)). Codex's own usage reports are turned off for these calls.
+- **OpenAI's terms:** they forbid taking output out "automatically or programmatically" ([terms](https://openai.com/policies/terms-of-use/)). Yet OpenAI documents `codex exec` for scripts, on a ChatGPT account too, and recommends a key for most of them ([Codex in scripts](https://learn.chatgpt.com/docs/auth/ci-cd-auth)). We found no answer from OpenAI on a daily run at home.
 
 ### Gemini
 

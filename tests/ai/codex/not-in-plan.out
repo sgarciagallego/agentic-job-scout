@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a2a9fc-c7c5-7df3-9bb4-f7c67d0d51ff"}
+{"type":"turn.started"}
+{"type":"error","message":"To use Codex with your ChatGPT plan, upgrade to Plus: https://chatgpt.com/explore/plus."}
+{"type":"turn.failed","error":{"message":"To use Codex with your ChatGPT plan, upgrade to Plus: https://chatgpt.com/explore/plus."}}

@@ -38,7 +38,7 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import ai, ai_http, cards, common, files, llm, render
+from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render
 from rolecrawl.common import config
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
@@ -692,6 +692,210 @@ class ServiceRules:
                 failed, replay = self.fails(reply)
                 self.assertIs(failed.fault, ai.Fault.DROPPED)
                 self.assertEqual(len(replay.asked), 1)
+
+
+# ---------- an AI reached through a program ----------
+
+
+# What stands in for an AI's program: it keeps how it was started, saves the question where the real one could, and
+# replays what the real one once printed.
+STAND_IN = """#!{python}
+import json, os, pathlib, sys, time
+told = json.loads(pathlib.Path({told!r}).read_text(encoding="utf-8"))
+if sys.argv[1:] == ["--version"]:
+    with open(told["asked"] + ".versions", "a") as f:
+        f.write("asked\\n")
+    print(told["version"])
+    raise SystemExit
+stdin = sys.stdin.buffer.read().decode()
+here = pathlib.Path.cwd()
+files = {{p.name: p.read_text(encoding="utf-8") for p in here.iterdir() if p.is_file()}}
+seen = {{"args": sys.argv[1:], "env": dict(os.environ), "stdin": stdin, "here": str(here), "files": files}}
+seen["links"] = {{p.name: os.readlink(p) for p in map(pathlib.Path, told["look"]) if p.is_symlink()}}
+pathlib.Path(told["asked"]).write_text(json.dumps(seen), encoding="utf-8")
+for name in told["saves"]:
+    path = pathlib.Path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(stdin, encoding="utf-8")
+(here / "saved").write_text(stdin, encoding="utf-8")
+sys.stdout.buffer.write(told["out"].encode())
+sys.stdout.flush()
+sys.stderr.write(told["err"])
+if told["hangs"]:
+    time.sleep(60)
+raise SystemExit(told["exit"])
+"""
+
+
+def recorded(name: str, case: str, ending: str = "out") -> str:
+    """What an AI's program printed in `case`, or "" when it printed nothing there."""
+    path = Path(__file__).parent / "ai" / name / f"{case}.{ending}"
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+class ProgramRules:
+    """What every AI reached through a program is held to, with a stand-in in its place.
+
+    A test case takes this beside `unittest.TestCase`, names the AI, and says what the real program does.
+    """
+
+    name: str
+    cases: ClassVar[dict[str, ai.Fault]]  # each recording of a failure, and the fault it is
+    saves: tuple[str, ...] = ()  # files in rolecrawl's folder for it where a real one could save a question
+    # Made up, and to be found in no argument, error or log: a name, an evidence line and a key
+    PERSONAL = ("Zebraquartz Smithers", "Shipped the Zebraquartz checkout", "sk-zebraquartz-1234")
+
+    def setUp(self: Any) -> None:
+        self.state = own_state_folder(self)
+        self.row = ai.PROVIDERS[self.name]
+        self.user = self.state / "user"  # a home folder of the test's own
+        self.home = self.state / "ai" / self.name  # rolecrawl's own folder for the program
+        self.bin = self.state / "bin"
+        for folder in (self.user, self.bin):
+            folder.mkdir()
+        self.told: dict[str, Any] = {
+            "asked": str(self.state / "asked.json"),
+            "version": self.row.lowest,
+            "saves": [str(self.home / name) for name in self.saves],
+            "look": [],
+            "hangs": False,
+        }
+        env = {"HOME": str(self.user), "USERPROFILE": str(self.user), "PATH": os.environ["PATH"]}
+        env |= dict.fromkeys(ai.all_keys(), self.PERSONAL[2]) | {"SOMETHING_OF_YOURS": self.PERSONAL[0]}
+        patches: tuple[Any, ...] = (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.dict(ai_program.ENV, {"PATH": os.pathsep.join((str(self.bin), env["PATH"]))}),
+            mock.patch.object(ai_program, "_new_enough", set()),
+            mock.patch.object(ai_program, "_ended", {}),
+        )
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.stand_in = self.bin / self.row.program
+        script = STAND_IN.format(python=sys.executable, told=str(self.state / "told.json"))
+        self.stand_in.write_text(script, encoding="utf-8")
+        self.stand_in.chmod(0o700)
+        self.sign_in()
+
+    def sign_in(self) -> None:
+        """Make the sign-in that the program needs, in the made-up home folder."""
+
+    def ask(self, case: str = "answer", **more: Any) -> ai.Answer:
+        """What the AI's module makes of the recording `case`, asked a question that holds everything personal."""
+        said = {"out": recorded(self.name, case), "err": recorded(self.name, case, "err")}
+        failed = case in self.cases and self.cases[case] not in (ai.Fault.USED_TOOLS, ai.Fault.UNREADABLE)
+        self.told |= {"exit": int(failed)} | said | {k: more.pop(k) for k in tuple(more) if k in ("out", "err", "exit")}
+        (self.state / "told.json").write_text(json.dumps(self.told), encoding="utf-8")
+        name, line, _ = self.PERSONAL
+        question = {
+            "rules": "RULES",
+            "prompt": f"ADVERT for {name}",
+            "context": f"EVIDENCE\n{line}",
+            "model": "a-model",
+        }
+        with ai_allowed():
+            return ai.ask(self.row, ai.Ask(**question | {"timeout": 20.0} | more))
+
+    def asked(self) -> dict[str, Any]:
+        """How the program was started: `args`, `env`, `stdin`, and the `files` of the folder `here` that it started in."""
+        seen: dict[str, Any] = json.loads(Path(self.told["asked"]).read_text(encoding="utf-8"))
+        return seen
+
+    def nothing_left(self: Any) -> None:
+        asked = self.asked()
+        self.assertFalse(Path(asked["here"]).exists())
+        for path in (p for p in self.home.rglob("*") if p.is_file()):
+            self.assertNotIn("ADVERT", path.read_text(encoding="utf-8"), path)
+
+    def test_nothing_of_yours_is_in_an_argument_an_error_or_the_log(self: Any) -> None:
+        for case in ("answer", *self.cases):
+            with self.subTest(case), self.assertNoLogs():
+                try:
+                    self.ask(case)
+                    said = ""
+                except ai.Failed as e:
+                    said = f"{e} {e.detail}"
+                for word in ("Zebraquartz", "zebraquartz", "ADVERT", "EVIDENCE", "RULES"):
+                    self.assertNotIn(word, " ".join(self.asked()["args"]))
+                    self.assertNotIn(word, said)
+
+    def test_the_program_is_given_an_environment_made_from_nothing(self: Any) -> None:
+        self.ask()
+        env = self.asked()["env"]
+        self.assertEqual(sorted(env.keys() & {*ai.all_keys(), "SOMETHING_OF_YOURS"}), [])
+        self.assertNotIn(self.PERSONAL[2], env.values())
+        self.assertEqual(env["ROLECRAWL_HEADLESS"], "1")
+
+    def test_it_is_started_by_its_full_path(self: Any) -> None:
+        with mock.patch.object(ai_program, "finished", wraps=ai_program.finished) as started:
+            self.ask()
+        for call in started.call_args_list:
+            self.assertEqual(call.args[0][0], str(self.stand_in))
+
+    def test_the_question_arrives_whole_on_stdin(self: Any) -> None:
+        self.ask()
+        stdin = self.asked()["stdin"]
+        self.assertIn("ADVERT for Zebraquartz Smithers", stdin)
+        self.assertLess(stdin.index("Shipped the Zebraquartz checkout"), stdin.index("ADVERT"))
+
+    def test_what_it_saved_of_a_question_is_gone_after_the_call(self: Any) -> None:
+        for case in ("answer", *self.cases):
+            with self.subTest(case):
+                with contextlib.suppress(ai.Failed):
+                    self.ask(case)
+                self.nothing_left()
+
+    def test_one_that_hangs_is_stopped_at_the_time_limit_and_leaves_nothing(self: Any) -> None:
+        self.told["hangs"] = True
+        with self.assertRaises(ai.Failed) as failed:
+            self.ask(timeout=1.0)
+        self.assertIs(failed.exception.fault, ai.Fault.SLOW)
+        self.nothing_left()
+
+    def test_each_failure_is_known_for_what_it_is(self: Any) -> None:
+        for case, fault in self.cases.items():
+            with self.subTest(case), self.assertRaises(ai.Failed) as failed:
+                self.ask(case)
+            self.assertIs(failed.exception.fault, fault)
+
+    def test_an_answer_cut_off_in_the_middle_of_a_line_is_no_answer(self: Any) -> None:
+        whole = recorded(self.name, "answer")
+        with self.assertRaises(ai.Failed) as failed:
+            self.ask(out=whole[: len(whole.rstrip()) - 20])
+        self.assertIn(failed.exception.fault, (ai.Fault.DROPPED, ai.Fault.UNREADABLE))
+
+    def test_an_older_version_is_asked_nothing_and_a_newer_one_is_used(self: Any) -> None:
+        parts = ai_program.numbers(self.row.lowest)
+        for version in ("0.0.1", "not a version"):
+            self.told["version"] = version
+            with self.subTest(version), self.assertRaises(ai.Failed) as failed:
+                self.ask()
+            self.assertIs(failed.exception.fault, ai.Fault.MISSING)
+            self.assertIn(self.row.lowest, failed.exception.detail)
+            self.assertFalse(Path(self.told["asked"]).exists())
+        self.told["version"] = f"{self.row.program} {parts[0]}.{parts[1] + 1}.0"
+        self.ask()
+
+    def test_its_version_is_asked_once_until_the_program_changes(self: Any) -> None:
+        for updated, times in ((False, 1), (False, 1), (True, 2)):
+            if updated:
+                os.utime(self.stand_in, (1, 1))
+            self.ask()
+            versions = Path(self.told["asked"] + ".versions").read_text(encoding="utf-8")
+            self.assertEqual(versions.count("asked"), times)
+
+    def test_it_is_asked_for_no_research(self: Any) -> None:
+        self.assertFalse(self.row.web)
+        with self.assertRaises(ai.Failed) as failed:
+            self.ask(searches=3)
+        self.assertIs(failed.exception.fault, ai.Fault.NO_SEARCH)
+        self.assertFalse(Path(self.told["asked"]).exists())
+
+    def test_its_row_says_what_to_do_when_it_is_missing_or_signed_out(self: Any) -> None:
+        for text in (self.row.install, self.row.sign_in, self.row.look, self.row.tested, self.row.lowest):
+            self.assertTrue(text)
+        self.assertFalse(self.row.billed)
+        self.assertLessEqual(ai_program.numbers(self.row.lowest), ai_program.numbers(self.row.tested))
 
 
 def claude_answers(test: unittest.TestCase) -> mock.Mock:

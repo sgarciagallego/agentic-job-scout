@@ -389,7 +389,7 @@ def make_dir(path: Path) -> Path:
     """
     for folder in [*reversed(path.parents), path]:
         if not folder.exists():
-            folder.mkdir(mode=0o700)
+            folder.mkdir(mode=0o700, exist_ok=True)  # another thread or process can make it in this moment
     cache = app_dir("cache")
     if (path == cache or cache in path.parents) and not (cache / "CACHEDIR.TAG").exists():
         write_text(cache / "CACHEDIR.TAG", CACHEDIR_TAG)

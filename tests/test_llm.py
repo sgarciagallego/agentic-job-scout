@@ -2637,6 +2637,11 @@ AI_ALLOWED = {
     ("init.py", "check_ai", "find"),  # only looks for it, never runs it
     ("init.py", "check_ai", "program"),
     ("run.py", "none_reviewed", "program"),  # names it, to say what to run
+    ("ai_program.py", "check_version", "find"),  # only looks for it
+    ("ai_program.py", "version", "find"),
+    ("ai_program.py", "version", "sender"),  # asks the program for its version, and no AI
+    ("ai_codex.py", "ask", "find"),
+    ("ai_codex.py", "ask", "sender"),
     ("ai_program.py", "run", "start"),  # the one place that starts an AI's program, by way of `finished`
     ("ai_program.py", "finished", "start"),
     ("ai_http.py", "send", "start"),  # the one place that sends a request over a network, and what it does it with
@@ -2671,7 +2676,7 @@ AI_IMPORTS = {
         "pathlib",
         "re",
     ),
-    *("shutil", "sys", "tempfile", "time", "typing"),
+    *("shutil", "sys", "tempfile", "threading", "time", "tomllib", "typing"),
     *("ai", "ai_anthropic", "ai_http", "ai_program", "files", "scratch"),
     *("common.NEVER_READ", "common.NEVER_READ_NAMES", "common.never_read"),
 }
@@ -2683,7 +2688,7 @@ AI_IMPORTS_OF = {  # and these, for the one module that needs it
         *("socket", "ssl", "threading"),  # a thread only to end a connection when the time is over
         *("urllib.parse", "urllib.request", "common.user_agent"),
     },
-    "ai_program.py": {"subprocess"},
+    "ai_program.py": {"common", "subprocess"},
 }
 PROGRAMS = "|".join(re.escape(row.program) for row in ai.PROVIDERS.values() if row.program)
 ADAPTERS = "|".join(sorted(path.stem for path in files.SHIPPED.glob("ai_*.py")))

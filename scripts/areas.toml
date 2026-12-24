@@ -36,6 +36,8 @@ paths = [
     ".claude/hooks/*.sh",
     "tests/*.py",
     "tests/ai/*/*.json",
+    "tests/ai/*/*.err",
+    "tests/ai/*/*.out",
 ]
 
 [[area]]

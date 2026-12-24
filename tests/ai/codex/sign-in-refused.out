@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a2a9fc-bebb-7520-92f7-3b103e541b35"}
+{"type":"turn.started"}
+{"type":"error","message":"unexpected status 401 Unauthorized: Incorrect API key, url: https://chatgpt.com/backend-api/codex/responses"}
+{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized: Incorrect API key, url: https://chatgpt.com/backend-api/codex/responses"}}

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2a925-bd46-7ca3-a5dc-96be899971ef"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"{\"fit\":7,\"why\":\"ok\"}"}}
+{"type":"error","message":"stream disconnected before completion: Incomplete response returned, reason: content_filter"}
+{"type":"turn.failed","error":{"message":"stream disconnected before completion: Incomplete response returned, reason: content_filter"}}

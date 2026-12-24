@@ -63,6 +63,8 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 7. **Check that it works.** `docker compose ps` says `healthy` once the watcher has looked at the board. Then move one card to To draft in Obsidian, and watch it go through Drafting to Ready to apply.
 
+`docker compose ps` says `unhealthy` when the watcher has not read every card for about five minutes, or could not write that it did. A note that cannot be read and a full disk both do that. The watcher keeps running, and Docker leaves it so, as it [restarts a container that stops](https://docs.docker.com/engine/containers/start-containers-automatically/). Mend the cause, and the container is `healthy` again within a minute or two.
+
 To see what the watcher does, run `docker compose logs -f`. It shows everything the container prints, results and messages alike, as `docker logs rolecrawl` does. The same lines are kept in `data/state/rolecrawl/logs/watch.log`, and each run's in `pipeline.log` beside it.
 
 <a id="folders"></a>

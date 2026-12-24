@@ -559,10 +559,22 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
 | `logs/watch.log` | What the watcher did with your cards, with timestamps. On Linux the journal has the same log lines, and warnings about the key file too. On macOS the LaunchAgent adds anything else the watcher prints |
 | `logs/discover.log` | What each discovery sweep did. When a run starts the sweep, everything it prints goes here, results and messages alike, whether or not the run has `-q` |
-| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so, and whether it starts the runs (`runs=yes` or `runs=no`). When it could read every card, `looked=` says when that was, for the next watcher. The container's health check reads it, and so does `./rolecrawl schedule --show` |
+| `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so, and whether it starts the runs (`runs=yes` or `runs=no`). When it could read every card, `looked=` says when that was, for the next watcher. [When the heartbeat is old](#when-the-heartbeat-is-old) says what reads it |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
 
 Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
+
+#### When the heartbeat is old
+
+`logs/watch.alive` is the watcher's heartbeat. It is old when the watcher has not read every card for two minutes, or could not write the file. That can mean that the watcher stopped. It can also be running, with a note or a vault it cannot read, or a full disk.
+
+| What reads it | With an old heartbeat |
+|---|---|
+| `./rolecrawl schedule --show` | Says that the watcher is not answering, while one is running. With none running, it says so. For a systemd service it asks systemd instead, and says that the board is being watched while the service is active |
+| The container's health check | The container is `unhealthy`, and keeps running ([Running on a server](deployment.md)) |
+| The next watcher that starts | It counts a card you moved since then as moved while nobody watched. So the card's documents stay ([Moving a card back](applications.md#moving-a-card-back)) |
+
+A second watcher never starts because of it. Whether one is running goes by the lock in `working/`, not by the heartbeat. The daily run has a lock of its own, so it never starts twice either.
 
 ### Safe to delete: `~/.cache/rolecrawl/`
 

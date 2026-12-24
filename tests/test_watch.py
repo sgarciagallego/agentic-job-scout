@@ -23,7 +23,22 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, export, files, liveness, notify, publish, research, roles, watch
+from rolecrawl import (
+    binned,
+    cards,
+    common,
+    draft,
+    export,
+    files,
+    liveness,
+    notify,
+    publish,
+    research,
+    roles,
+    schedule,
+    settings,
+    watch,
+)
 
 from .support import CFG, held_files, only_in_cloud, own_state_folder
 from .test_undo import MINUTE, ROLE, Board, ended
@@ -558,9 +573,13 @@ class DraftsCutOff(RoleBoard):
             watch.main()
         look.assert_called_once()
 
-    def test_a_second_watcher_stops_and_says_so(self) -> None:
+    def test_a_second_watcher_stops_and_says_so_however_old_the_heartbeat_of_the_first(self) -> None:
         self.another_program("watcher")
+        logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (logs / "watch.alive").write_text("then\nruns=yes\n", encoding="utf-8")
+        os.utime(logs / "watch.alive", (time.time() - 86400,) * 2)
         with (
+            mock.patch.object(watch, "LOGS", logs),
             mock.patch("sys.argv", ["watch", "--once"]),
             mock.patch.object(watch, "config", return_value=self.cfg),
             mock.patch.object(watch, "setup_logging"),
@@ -569,6 +588,141 @@ class DraftsCutOff(RoleBoard):
         ):
             watch.main()
         look.assert_not_called()
+
+
+class TheLoop(Board):
+    """The watcher itself, look after look, while a disk is full or the vault cannot be read."""
+
+    class Enough(BaseException):
+        """Ends the loop once a test has seen enough of it."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for module in (watch, schedule):
+            self.enterContext(mock.patch.object(module, "LOGS", self.logs))
+
+    def loop(self, *steps: Callable[[], object]) -> None:
+        """Run the watcher for a minute, then take each step with another minute after it."""
+        left, due = list(steps), self.now + 60
+
+        def sleep(seconds: float) -> None:
+            nonlocal due
+            self.now += seconds
+            if self.now >= due:
+                if not left:
+                    raise self.Enough
+                left.pop(0)()
+                due = self.now + 60
+
+        with mock.patch("rolecrawl.watch.time.sleep", side_effect=sleep), self.assertRaises(self.Enough):
+            watch.watch(self.cfg, runs=False, once=False)
+
+    @contextlib.contextmanager
+    def failing(self, where: Any, name: str, error: BaseException) -> Iterator[tuple[Callable[[], object], ...]]:
+        """Give two steps: one from which this function raises `error`, and one from which it works again."""
+        broken = threading.Event()
+        real = getattr(where, name)
+
+        def answer(*args: Any, **more: Any) -> Any:
+            if broken.is_set():
+                raise error
+            return real(*args, **more)
+
+        with mock.patch.object(where, name, side_effect=answer):
+            yield broken.set, broken.clear
+
+    def test_a_heartbeat_that_cannot_be_written_stops_nothing_and_is_written_again_once_it_can_be(self) -> None:
+        index = self.role("Not applying", documents=False)
+        later = self.role("Shortlisted", "Bolt, Engineer", documents=False)
+        read: list[float] = []
+
+        def look() -> None:
+            read.append(self.now - watch.last_look())
+
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with self.failing(files, "write_whole", full) as (fill, free), self.assertLogs("watch", "WARNING") as logs:
+            self.loop(look, fill, lambda: self.drag(later, "Not applying"), lambda: None, look, free, look)
+        before, during, after = read
+        self.assertLess(before, 40)
+        self.assertGreater(during, 170)
+        self.assertLess(after, 40)
+        self.assertFalse(index.exists())
+        self.assertFalse(later.exists())  # archived while the disk was full
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("cannot write watch.alive, so the watcher seems not to answer", logs.output[0])
+
+    def test_it_is_said_again_when_a_disk_fills_up_again(self) -> None:
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with self.failing(files, "write_whole", full) as (fill, free), self.assertLogs("watch", "WARNING") as logs:
+            self.loop(fill, free, fill)
+        self.assertEqual(len(logs.output), 2)
+
+    def test_a_watcher_that_starts_while_the_vault_cannot_be_read_waits_for_it(self) -> None:
+        index = self.role("Drafting", documents=False)  # left there by a watcher that stopped
+        away = OSError(errno.ENOTCONN, "Transport endpoint is not connected")
+        with (
+            self.failing(roles, "index_notes", away) as (goes, comes),
+            mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            goes()
+            self.loop(comes)
+        drafted.assert_called_once()
+        self.assertEqual(self.status(index), "Drafting")
+        self.assertEqual([line.splitlines()[0] for line in logs.output], [
+            "ERROR:watch:a look at the board failed; trying again",
+            f"WARNING:watch:{ROLE} was left in Drafting; queued again",
+        ])  # fmt: skip
+
+    def test_a_look_that_fails_is_logged_once_until_one_works_and_writes_no_heartbeat(self) -> None:
+        self.role("Shortlisted", documents=False)
+        away = OSError(errno.EIO, "Input/output error")
+        read: list[float] = []
+        with (
+            self.failing(roles, "index_notes", away) as (goes, comes),
+            self.assertLogs("watch", "ERROR") as logs,
+        ):
+            self.loop(goes, lambda: read.append(self.now - watch.last_look()), comes, goes)
+        self.assertGreater(read[0], 50)
+        self.assertEqual(len(logs.output), 2)
+
+    def test_a_single_look_that_fails_ends_as_a_failure(self) -> None:
+        away = OSError(errno.ENOTCONN, "Transport endpoint is not connected")
+        with (
+            mock.patch.object(roles, "index_notes", side_effect=away),
+            self.assertLogs("watch", "ERROR"),
+            self.assertRaisesRegex(SystemExit, "The look at the board failed"),
+        ):
+            watch.watch(self.cfg, runs=False, once=True)
+
+    def test_a_stop_meant_for_a_command_never_ends_the_watcher(self) -> None:
+        index = self.role("Not applying", documents=False)
+        with (
+            self.assertLogs("watch", "ERROR"),
+            mock.patch.object(watch, "init_first", side_effect=[SystemExit("no"), ""]),
+        ):
+            self.loop()
+        self.assertFalse(index.exists())
+
+    def test_a_mistake_in_the_settings_leaves_an_edited_draft_for_later_and_stops_nothing(self) -> None:
+        self.role("Ready to apply")
+        other = self.role("Not applying", "Bolt, Engineer", documents=False)
+        page = self.cfg["roles_dir"] / ROLE / f"{self.cfg['applicant_name']} - Acme.html"
+        self.dated(page, -20)
+        mistake = settings.ConfigError('salary_floor = "a lot" is no number', "salary_floor is no number")
+        with (
+            mock.patch.object(draft, "recheck", return_value=draft.Outcome()) as checked,
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            checked.side_effect = mistake
+            self.loop(lambda: checked.reset_mock(side_effect=True))  # you mend it
+        checked.assert_called_once()
+        self.assertFalse(other.exists())
+        self.assertEqual(
+            logs.output,
+            [f"ERROR:watch:cannot check the draft of {ROLE} that you edited; trying again: salary_floor is no number"],
+        )
 
 
 class NotesLeftCutShort(RoleBoard):

@@ -157,6 +157,8 @@ class Watcher:
         self.drafting: dict[str, Future[draft.Outcome]] = {}
         # Each edited draft tried, by its HTML's time, so one that can't be printed isn't retried forever.
         self.rechecked: dict[Path, float] = {}
+        # Roles whose edited draft waits until config.toml has no mistake, logged once each.
+        self.unchecked: set[str] = set()
         self.run: subprocess.Popen[bytes] | None = None
         self.run_began = 0.0  # when it was started, by self.clock
         self.other_run = False  # whether a run this watcher did not start was going on at the last look
@@ -201,7 +203,7 @@ class Watcher:
         self.owed_unsaved = False  # watch.json could not take it, so each look tries again
         self.saving = threading.RLock()
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
-        self.recover_owed = False  # recover() waits for init, when the watcher started while init had work
+        self.recover_owed = False  # the first look that can does recover(): not while init has work
         self.for_init = ""  # what init must do first, while the watcher waits for it (rename.py)
         self.init_checked = float("-inf")  # when, by self.clock, the watcher last looked whether init has run
         # Roles whose card came at an old status name, and the status their draft ended at ("" until it has), so a
@@ -234,11 +236,6 @@ class Watcher:
         A watcher started while today's limit of calls is reached starts paused until midnight, without
         an alert: the one that stopped already sent it, and no card is moved to be refused again.
         """
-        self.recover_owed = False
-        if resume := calls_resume_at():
-            self.paused_until, self.day_paused = resume, True
-            self.waiting = day_limit_reached()
-            log.info("drafting and adding wait until midnight: %s", self.waiting)
         for index in roles.index_notes(self.cfg):
             if files.in_cloud(index):  # never read here; card() puts it back in the queue once it is downloaded
                 self.only_in_cloud(index)
@@ -259,6 +256,11 @@ class Watcher:
                     self.left_in_adding(stub, text)
             except (OSError, ValueError):
                 continue
+        if resume := calls_resume_at():
+            self.paused_until, self.day_paused = resume, True
+            self.waiting = day_limit_reached()
+            log.info("drafting and adding wait until midnight: %s", self.waiting)
+        self.recover_owed = False  # not before: when the vault cannot be listed, the next look starts this again
 
     def look(self) -> bool:
         """One look at the board: act on each card, report drafts that ended, start a run that is due.
@@ -837,7 +839,16 @@ class Watcher:
             return
         for p in pages:
             self.rechecked[p] = p.stat().st_mtime
-        out = draft.recheck(self.cfg, folder)
+        try:
+            out = draft.recheck(self.cfg, folder)
+        except SystemExit as e:  # config.toml has a mistake: the edit is still to be printed, so each look tries again
+            for p in pages:
+                del self.rechecked[p]
+            if folder.name not in self.unchecked:
+                why = getattr(e, "summary", e)  # which quotes nothing of yours
+                log.error("cannot check the draft of %s that you edited; trying again: %s", folder.name, why)
+            self.unchecked.add(folder.name)
+            return
         # How many checks failed, never what they quote: a failure can hold a line of your letter.
         log.info("%s: edited draft %s", folder.name, "passes" if out.ok else f"fails: {failed(out)}")
 
@@ -1418,27 +1429,33 @@ def watch(cfg: Config, runs: bool, once: bool) -> None:
     """Look at the board every POLL seconds, for good, or with `once` until the work that starts has ended."""
     files.make_dir(LOGS)
     watcher = Watcher(cfg, runs=runs)
-    if watcher.waiting_for_init():  # what a stopped watcher left waits too, until init has run
-        watcher.recover_owed = True
-    else:
-        watcher.recover()
+    watcher.recover_owed = True
     log.info("watching %s", cfg["roles_dir"])
-    last_beat = 0.0
+    last_beat, beat_refused, failed_with = 0.0, False, ""
     while True:
         try:
             clean = watcher.look()
-        except Exception:
-            log.exception("a look at the board failed; trying again")
-            clean = False
+            failed_with = ""
+        except (Exception, SystemExit) as e:  # a stop is for a command you run, never for the watcher
+            if repr(e) != failed_with:  # said once, as every look fails while a vault or a disk is away
+                log.exception("a look at the board failed; trying again")
+            clean, failed_with = False, repr(e)
         if once and watcher.idle():
             if watcher.for_init:  # typed by hand, so a stop that says what to run, not a wait
                 sys.exit(watcher.for_init)
+            if failed_with:
+                sys.exit("The look at the board failed. The lines above say why.")
             return
         # Alive means the board is being read: a watcher that fails every look must show as unhealthy.
         if clean and time.time() - last_beat > 30:
             read_all = not watcher.for_init and not watcher.skipped
-            beat(runs, looked=time.time() if read_all else 0.0)
-            last_beat = time.time()
+            try:
+                beat(runs, looked=time.time() if read_all else 0.0)
+                last_beat, beat_refused = time.time(), False
+            except OSError as e:  # a full disk above all: the cards are still acted on, and the next look tries again
+                if not beat_refused:
+                    log.warning("cannot write watch.alive, so the watcher seems not to answer; trying again: %s", e)
+                beat_refused = True
         time.sleep(POLL)
 
 

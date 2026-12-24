@@ -42,6 +42,15 @@ Merging the release pull request bumps `pyproject.toml` and `.release-please-man
 
 The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for this repository only (Contents and Pull requests: read and write). A pull request opened with the default token starts no workflows, so without it CI would never run on the release pull request.
 
+### When it lists changes that are already released
+
+release-please looks for the commit of the last release on `main`. When that commit is not there, it takes every commit since the first, and proposes a version that is far too high. That happens after the history of `main` is rewritten, since each rewritten commit gets a new ID ([decision 0056](decisions/0056-tell-release-please-where-the-last-release-is.md)).
+
+1. Do not merge the release pull request.
+2. Run `git fetch origin`. Then find the commit on GitHub's `main` that made the last release: `git log origin/main --grep "^chore(main): release" --format="%H %s" -1`.
+3. Set [`last-release-sha`](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md#configfile) in `release-please-config.json` to that full ID, and merge the change. The release pull request then lists only what is new.
+4. Once that release is out, take the setting away, as release-please's documentation asks. From then on release-please finds the last release by itself.
+
 <a id="ci-in-detail"></a>
 
 ## 🔬 CI in detail

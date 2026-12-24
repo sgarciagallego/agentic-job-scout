@@ -2008,11 +2008,26 @@ class OutOfDateTrackerViews(unittest.TestCase):
             with (
                 self.subTest(was=was, answer=answer, defaults=defaults),
                 mock.patch.object(init, "yes", return_value=answer) as yes,
-                contextlib.redirect_stderr(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()) as shown,
             ):
                 init.offer_status_values(self.cfg, defaults)
                 self.assertEqual(yes.called, asked)
                 self.assertEqual(self.tracker.values_state(self.cfg), then)
+                self.assertEqual(" ".join(shown.getvalue().split()).count(self.tracker.ELSEWHERE), int(asked))
+
+    def test_what_to_do_on_a_device_without_the_hidden_folder_is_said_before_the_question(self) -> None:
+        from rolecrawl import init
+
+        self.base.write_text(self.tracker.base_for(self.cfg), encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as shown:
+
+            def answer(*_: Any, **__: Any) -> bool:
+                self.assertIn(self.tracker.ELSEWHERE, " ".join(shown.getvalue().split()))
+                return False
+
+            with mock.patch.object(init, "yes", side_effect=answer) as yes:
+                init.offer_status_values(self.cfg, False)
+        yes.assert_called_once()
 
     def test_a_damaged_types_file_leaves_the_status_note_out_and_does_not_stop_init(self) -> None:
         from rolecrawl import init

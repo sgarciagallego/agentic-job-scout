@@ -275,6 +275,13 @@ class InitStep(Vault):
         self.assertIn("Backed up the Roles folder and the tracker views to", said)
         self.assertIn("Renamed the status of 2 roles", said)
         self.assertIn("Run rolecrawl schedule next, so the watcher restarts on this version.", said)
+        self.assertEqual(said.count(tracker.ELSEWHERE), 1)  # the note with every status was written with the views
+
+    def test_a_note_of_your_own_by_the_name_of_the_status_note_needs_nothing_on_other_devices(self) -> None:
+        (self.cfg["tracker_dir"] / tracker.VALUES).write_text("Mine\n", encoding="utf-8")
+        _, said = self.step(d=False, answer=True)
+        self.assertIn("written again with the new column", said)
+        self.assertNotIn(tracker.ELSEWHERE, said)
 
     def test_defaults_and_no_input_change_nothing_without_force(self) -> None:
         hashes = self.vault()

@@ -1091,6 +1091,8 @@ def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
         ui.warn(f"Left {index.parent.name} as it is", "it moved while this ran, so it stays where you put it")
     if done.board:
         ui.ok("Tracker views", "written again with the new column")
+        if tracker.values_state(cfg) == "current":  # written with them, unless a note of yours has its name
+            ui.hint(tracker.ELSEWHERE)
     if rename.pending(cfg):  # a card moved to an old name while this ran, from a device that had not synced yet
         ui.warn("A card reached an old status while this ran", f"run {files.program()} init again to rename it")
     else:
@@ -1401,6 +1403,8 @@ def offer_status_values(cfg: dict[str, Any], d: bool) -> None:
             "It also makes status a text property in every note of the vault, in .obsidian/types.json, unless you gave "
             "it a type of your own."
         )
+        if not d:
+            ui.hint(tracker.ELSEWHERE)
         if d or not yes("Add that note?", d, default=True):
             ui.hint(f"Left out. {files.program()} init offers it again.")
             return

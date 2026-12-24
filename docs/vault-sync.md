@@ -128,9 +128,12 @@ After any restore, open a restored note on another device and check its text. If
 
 ### Hidden files and unchanged dates
 
-Two more things LiveSync does:
+Three more things to know with LiveSync:
 
 - **Hidden files are separate.** rolecrawl writes two files in the vault's `.obsidian` folder: `snippets/job-tracker.css`, for the board's colours, and `types.json`. The command-line client leaves hidden files out, so copy the snippet to one of your devices yourself. [The bin](applications.md#the-bin), `.bin`, is hidden too, so it stays on the computer rolecrawl runs on. So does `.applied`, the file that says you may have applied for a role. When you rename such a role's folder on another device, that file stays behind. The date in `applied` goes with the note, so its documents still [never go to the bin](applications.md#what-is-deleted-and-what-never-is). When that date is empty, fill it in before you rename the folder. The plugin's Hidden File Sync, which is optional, can take it to the others. Name what it should sync, as ["An empty target list includes every otherwise eligible hidden file."](https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/tips/hidden-file-sync.md) It can scan at an interval you set, so a change may arrive late.
+- **`status` needs its type set on each device that gets no hidden files.** [`Status values.md`](reference.md#in-your-vault) reaches the device, and `types.json` does not. Obsidian may then take `status` for a list, and save a card you move there as one. rolecrawl still reads it, but the table views show an error in place of the status. So do this once on each such device, before the note reaches it if you can:
+  1. Open any role's `Index`, and click [the icon beside `status`](https://obsidian.md/help/properties).
+  2. Choose **Property type**, then **Text**. **Automatic (Text)** sets nothing, so it is not enough.
 - **An edit with an unchanged date and size can be missed.** LiveSync's settings page says that such an edit, made outside Obsidian, ["can therefore go undetected by ordinary start-up"](https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/settings.md). Its setting "Strict content check on startup" closes that gap.
 
 ### What rolecrawl does to stay out of the way

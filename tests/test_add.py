@@ -530,6 +530,45 @@ class Duplicates(Added):
         self.assertEqual(self.seen(), [])
 
 
+class AddedBefore(Added):
+    """A link that a card was added with before gives its role again, with nothing read, asked or written."""
+
+    def role(self) -> Path:
+        index = self.add_advert().index
+        assert index is not None
+        self.reviewed.clear()
+        return index
+
+    def before(self, role: str) -> add.Result:
+        with mock.patch.object(collect, "advert", side_effect=AssertionError("read")):
+            return add.added_before(self.cfg, BOARD_URL, role)
+
+    def test_the_role_is_known_by_its_link_when_you_renamed_its_folder(self) -> None:
+        index = self.role()
+        renamed = index.parent.rename(index.parent.with_name("Acme, the one by the river"))
+        r = self.before(index.parent.name)
+        self.assertEqual((r.outcome, r.index, r.problem), (add.TRACKED, renamed / "Index.md", ""))
+        self.assertEqual(self.reviewed, [])
+
+    def test_the_role_is_known_by_its_name_when_you_corrected_its_link(self) -> None:
+        index = self.role()
+        text = index.read_text(encoding="utf-8")
+        index.write_text(text.replace(BOARD_URL, "https://acme.example/jobs/9"), encoding="utf-8")
+        self.assertEqual(self.before(index.parent.name).index, index)
+
+    def test_an_archived_role_counts(self) -> None:
+        index = self.role()
+        there = roles.archive(self.cfg, index.parent) / "Index.md"
+        r = self.before(index.parent.name)
+        self.assertEqual((r.outcome, r.index, r.archived), (add.TRACKED, there, True))
+
+    def test_with_no_role_left_it_fails_and_says_what_to_do(self) -> None:
+        r = self.before("Acme, Engineer - UK")
+        self.assertEqual((r.outcome, r.index, r.problem), (add.FAILED, None, add.ADDED_BEFORE))
+        for mark in '"\\\n':  # it goes into a property as it is
+            self.assertNotIn(mark, add.ADDED_BEFORE)
+
+
 class Companies(Added):
     """A company is added to your list only from a job board rolecrawl reads, and only once."""
 

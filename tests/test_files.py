@@ -484,7 +484,7 @@ class LongPaths(unittest.TestCase):
     def test_a_card_too_long_for_windows_fails_at_once_with_the_reason(self) -> None:
         from rolecrawl import watch
 
-        card = mock.Mock(advert="https://example.com/1", text="", company="", draft_when_added=False)
+        card = watch.Card("https://example.com/1", text="", company="", draft_when_added=False)
         path = r"C:\Users\Sam\Vault\Roles\Acme, Engineer\Application.md"
         stop = files.PathTooLong(f"{path} is 270 characters long")
         with tempfile.TemporaryDirectory() as tmp:

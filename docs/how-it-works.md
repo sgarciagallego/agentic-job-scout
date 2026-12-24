@@ -269,16 +269,35 @@ The plus on the To add column makes a card you add: a note in `Roles/`, beside t
 2. **It checks.** A card with no advert link goes to Add failed. The link is the role's way to its advert, and how a duplicate is found. While old-layout role notes or an unfilled `Evidence.md` would stop a run, the card stays in To add.
 3. **It adds.** The card moves to Adding, and the advert is read, reviewed, priced and researched. One card is added at a time, in a thread of its own, so drafting and the daily run never wait for it.
 4. **It records the result.** The card moves to Added, with a link to the role in `added`, or to Add failed, with the reason in `why_failed`.
+5. **It clears the card away.** Added is no column, so the card leaves the board at once. A minute later its note goes to [the bin](applications.md#the-bin) ([A card once its role is there](#a-card-once-its-role-is-there)).
 
 Each move is one write, through the same rule as every other status change: only if the card is still where the work expected. So a card you move meanwhile stays where you put it. The reason written into a card is always in fixed words, never words from the advert or from Claude. The body reaches Claude only as advert text, marked as data.
-
-The card is never deleted or moved, so what you typed stays where you typed it. Added is no column, so the card leaves the board. Delete it whenever you like.
 
 When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. The third busy try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If Claude's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
 
 A card's note may be impossible to write when the work ends, such as on a full disk. The watcher then keeps the result in `watch.json`, in your state folder, and writes it at a later look. If `watch.json` cannot be saved either, the result stays in memory, and each look tries again. So the finished work is not paid for again, but for the cases below.
 
 A write that fails leaves the card as it was ([A write that is cut off](#a-write-that-is-cut-off)).
+
+#### A card once its role is there
+
+The role has the advert, so the card has done its work. A minute after it reaches Added, its note goes to the bin, under the role's name. The Log in the role's `Application` note says where. So `Roles/` has one entry for the role, and not two ([decision 0048](development/decisions/0048-a-spent-card-goes-to-the-bin.md)). The same happens when the tracker had the role already.
+
+Only a card that is certain to be done with goes. The watcher writes each one down in `watch.json` before the card says Added. These stay in `Roles/`:
+
+- a card in Add failed, as you have to correct it
+- a card that you renamed, or moved to another column
+- a card that you typed in after the watcher took it for adding, as the role does not have that text
+- a card whose role is no longer in `Roles/` or `Archive/` under the name it was given
+- a card with no entry in `watch.json`. An earlier version left it at Added, or that file was lost or could not be saved
+
+When a card cannot be moved yet, it stays at Added, and the watcher tries again every minute. It does so after a restart too. The disk may be full, another program may hold the note, or `documents_dir`, where the bin is, may be away. The role's Log says which. A drive that is away can leave an empty folder in its place. So an empty `documents_dir` counts as away once a role on the board has been drafted.
+
+**A card that comes back is not paid for again.** A sync tool can bring back a note that has moved, under its own name or as a copy in conflict. So `watch.json` keeps the link of every card that was added, with its role:
+
+- **A card at To add with such a link** goes to Added at once, also when you made a second one yourself. Nothing is fetched, and Claude is not asked.
+- **When the role is gone,** the card goes to Add failed and says so. Move it to To add once more if you want the role again.
+- **A card that comes back at Added** stays there. So does one that comes back to To add within a day, once it is at Added again, when its text is the same. A sync tool and rolecrawl never pass a card back and forth.
 
 #### When a card can be paid for twice
 
@@ -288,6 +307,7 @@ The watcher can still repeat Claude's work on a card by itself when:
 - it stops after the review, before `watch.json` could be saved
 - the shared files stay busy, or a check stops the add. Each try can repeat the review and research, up to three tries in a row
 - the card's entry in `watch.json` is damaged. The entry is dropped, and the card goes back to To add
+- `watch.json` was lost, you deleted the role, and a sync tool then brings its card back to To add
 - it stops during a draft, or `./rolecrawl draft` is killed. The card goes back to To draft once, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
 - Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 

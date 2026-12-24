@@ -418,7 +418,7 @@ Each deep research is two calls to Claude. `max_research_per_run` and `research_
 
 `./rolecrawl watch` is what makes the board do things. Dragging a card to another column in Obsidian rewrites the `status` property of that role's `Index` note. The watcher reads every `Index` note's status every two seconds and acts on what it finds ([What the watcher does](reference.md#what-the-watcher-does)). It reads every card you add in `Roles/` too ([From the board](#from-the-board)).
 
-Eight rules keep it safe beside a sync tool and beside you:
+Nine rules keep it safe beside a sync tool and beside you:
 
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
 - A card you add is left alone until it has been unchanged for 30 seconds, so you have finished typing.
@@ -426,6 +426,7 @@ Eight rules keep it safe beside a sync tool and beside you:
 - A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
 - One watcher runs at a time on a computer. A second one stops with a message, so no card is acted on twice.
 - Each card is handled on its own. A role whose `Index` cannot be read or acted on is reported once and skipped. The container's health check fails until it can be. An unreadable card you add, or a note that is only in the cloud, is skipped too, and the watcher still counts as healthy.
+- It keeps running when the disk is full, when the vault cannot be read, and when `config.toml` gets a mistake. It logs each failure once and keeps trying, so work that waited goes on by itself once that is over. [Its heartbeat](reference.md#when-the-heartbeat-is-old) grows old meanwhile, if it cannot be written or the cards cannot be read.
 - Windows refuses to move a file that another program has open. So there, moving a folder or replacing a saved file waits up to two seconds for it. A role in Not applying whose folder is still held stays on the board. The folder moves whole or not at all, so nothing is ever half moved. The log says so once, and the next look tries again. After 2 hours, one alert names the folder, and the watcher keeps trying.
 - A role moved out of `Roles/` while it's being researched or drafted is left where you put it. Its notes and card are not written back, the watcher's log says so, and no alert is sent. Drafts already saved in `documents_dir` stay there.
 
@@ -445,7 +446,7 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 
 [Moving a card back](applications.md#moving-a-card-back) takes work away because one property changed. A sync tool, an old copy of a note and rolecrawl itself can change that property too. So the watcher keeps what it knows of each card in `cards.json`. It takes a move for yours only when all of this is true:
 
-- **It knew where the card was.** The first time it reads a card, it only takes notes. A role whose folder you rename is known again by its advert's link.
+- **It knew where the card was.** The first time it reads a card, it only takes notes. A role whose folder you rename is known again by its advert's link. With no link, the company and the job title stand in for it. So when a folder gets the name of a role you deleted, nothing that waited for that role is done to this one. Correcting a link looks the same, so a move or a date that waited is dropped then. New research that waited still goes in the notes, if the company, the job title and the `Ad` note are as they were.
 - **rolecrawl did not move the card.** Each status it sets is written down there first.
 - **The note was saved after the last time known.** Sync tools keep the time of a note, so an old copy that arrives late is older.
 - **Nothing else changed with the status,** not even a tag or a property of your own. Dragging a card changes nothing else. A note edited on a device that was behind brings other differences too. Three changes do not count. One is a date or a time in a property of your own, as a plugin may write one there at each save. The others are what [`init` changes in older notes](operations.md#give-older-notes-the-clearer-properties): `why_not` that becomes `dealbreaker`, and rolecrawl's own tag, there or gone.

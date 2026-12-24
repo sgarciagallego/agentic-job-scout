@@ -37,6 +37,14 @@ from .support import (
 )
 
 
+def gone_quiet(logs: Path, runs: str) -> None:
+    """Leave the heartbeat of a watcher that last read the board over two minutes ago."""
+    logs.mkdir(exist_ok=True)
+    alive = logs / "watch.alive"
+    alive.write_text(f"then\nruns={runs}\n", encoding="utf-8")
+    os.utime(alive, (time.time() - 121,) * 2)
+
+
 class WithoutSystemd(unittest.TestCase):
     """On a machine without systemd, schedule says what to do with cron instead of crashing."""
 
@@ -68,13 +76,18 @@ class WithoutSystemd(unittest.TestCase):
         self.assertIn("Not scheduled", self.run_schedule("--show"))
 
     def show(self, crontab: str, watching: bool = False, runs: bool | None = False) -> str:
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with (
+            mock.patch.object(schedule, "watcher_alive", return_value=watching),
+            mock.patch.object(schedule, "watcher_runs", return_value=runs),
+        ):
+            return self.really_show(crontab, Path(self.enterContext(tempfile.TemporaryDirectory())))
+
+    def really_show(self, crontab: str, root: Path) -> str:
+        """What --show says, with the watcher as its lock and root/logs/watch.alive have it."""
         out = io.StringIO()
         with (
             scheduling_on("linux", SystemTools(crontab=crontab), root),
             mock.patch.object(schedule, "config", return_value=CFG),
-            mock.patch.object(schedule, "watcher_alive", return_value=watching),
-            mock.patch.object(schedule, "watcher_runs", return_value=runs),
             mock.patch.object(sys, "argv", ["schedule", "--show"]),
             contextlib.redirect_stdout(out),
         ):
@@ -117,6 +130,28 @@ class WithoutSystemd(unittest.TestCase):
                 self.assertIn(said, shown)
                 self.assertNotIn(never, shown)
                 self.assertIn("The board is being watched", shown)
+
+    def test_a_watcher_at_work_that_has_gone_quiet_is_never_said_to_be_missing(self) -> None:
+        cron = "@daily rolecrawl run"
+        for crontab, runs, said, never in (
+            (cron, "no", cron, "Not scheduled"),
+            ("", "no", "Not scheduled", "Runs "),
+            ("", "yes", "", "Not scheduled"),  # it starts them itself
+        ):
+            for at_work in (True, False):
+                root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                gone_quiet(root / "logs", runs)
+                with (
+                    self.subTest(crontab=crontab, runs=runs, at_work=at_work),
+                    watcher_at_work() if at_work else contextlib.nullcontext(),
+                ):
+                    out = self.really_show(crontab, root)
+                    self.assertEqual("The watcher is not answering: see" in out, at_work)
+                    self.assertNotIn("The board is being watched", out)
+                    if at_work:
+                        self.assertIn(said, out)
+                        self.assertNotIn(never, out)
+                        self.assertNotIn("Nothing is watching the board", out)
 
     def test_a_commented_line_schedules_nothing(self) -> None:
         self.assertIn("Not scheduled", self.show("# 0 6 * * 1 rolecrawl run\n"))
@@ -191,11 +226,25 @@ class InTheImage(unittest.TestCase):
             with self.subTest(alive=alive):
                 self.assertEqual(self.schedule(["--show"], alive), (said, ""))
 
-    def schedule(self, args: list[str], alive: str | None) -> tuple[str, str]:
-        """What it writes to stdout and to stderr, with `alive` in watch.alive, or no such file."""
+    def test_show_says_that_a_watcher_at_work_which_has_gone_quiet_is_not_answering(self) -> None:
+        for at_work, said in ((True, "The watcher is not answering: see"), (False, "Not running.")):
+            with self.subTest(at_work=at_work):
+                out, _ = self.schedule(["--show"], "2026-12-23T10:00:00\nruns=yes\n", quiet=True, at_work=at_work)
+                self.assertIn(said, out)
+                self.assertEqual("Not running" in out, not at_work)
+
+    def schedule(
+        self, args: list[str], alive: str | None, quiet: bool = False, at_work: bool = True
+    ) -> tuple[str, str]:
+        """What it writes to stdout and to stderr, with `alive` in watch.alive, or no such file and no watcher.
+
+        With `quiet`, that was written over two minutes ago. A watcher is `at_work` while it holds its lock.
+        """
         logs = Path(self.enterContext(tempfile.TemporaryDirectory()))
         if alive is not None:
             (logs / "watch.alive").write_text(alive, encoding="utf-8")
+        if quiet:
+            gone_quiet(logs, "yes")
         out, err = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(schedule, "in_image", return_value=True),
@@ -205,7 +254,7 @@ class InTheImage(unittest.TestCase):
             mock.patch.object(sys, "argv", ["schedule", *args]),
             mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
             mock.patch("rolecrawl.ui.symbol", side_effect=lambda mark, *_: mark),
-            watcher_at_work(),
+            watcher_at_work() if at_work and alive is not None else contextlib.nullcontext(),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):

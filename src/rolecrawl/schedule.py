@@ -516,7 +516,7 @@ def show_linux(cfg: Config) -> None:
             if systemctl("is-active", WATCHER, quiet=True) or watcher_alive():
                 ui.ok("The board is being watched")
             else:
-                ui.warn("Nothing is watching the board", f"{files.program()} schedule starts the watcher")
+                not_watched(f"{files.program()} schedule starts the watcher")
             warn_of_two(cron)
             return
         if r.stdout.strip():  # a state, such as inactive: systemd answered
@@ -538,7 +538,7 @@ def show_linux(cfg: Config) -> None:
     if watcher_alive():
         ui.ok("The board is being watched")
     else:
-        ui.warn("Nothing is watching the board", f"keep {files.program()} watch running for the cards you move")
+        not_watched(f"keep {files.program()} watch running for the cards you move")
 
 
 def in_container(cfg: Config, show: bool) -> None:
@@ -548,7 +548,10 @@ def in_container(cfg: Config, show: bool) -> None:
         return
     with ui.result():  # what was asked for: stdout
         if not watcher_alive():
-            ui.say(f"Not running. {IN_IMAGE}")
+            if at_work():
+                not_answering()
+            else:
+                ui.say(f"Not running. {IN_IMAGE}")
         elif watcher_runs() is None:
             runs_not_known("docker compose restart rolecrawl")
         elif watcher_runs():
@@ -558,6 +561,18 @@ def in_container(cfg: Config, show: bool) -> None:
             line = "delete the command: line under rolecrawl in compose.yaml"
             runs_paused(cfg, line, "docker compose up -d")
             ui.hint(f"More: {ui.page('deployment.md#pause-the-daily-runs')}")
+
+
+def not_watched(way_on: str) -> None:
+    """What --show says where no watcher has read the board of late: one is at work all the same, or there is none."""
+    if at_work():
+        not_answering()
+    else:
+        ui.warn("Nothing is watching the board", way_on)
+
+
+def not_answering() -> None:
+    ui.warn(f"The watcher is not answering: see {ui.short(LOGS / 'watch.log')}")
 
 
 def runs_not_known(restart: str) -> None:
@@ -580,7 +595,10 @@ def runs_paused(cfg: Config, resume: str, command: str) -> None:
 def not_installed(cfg: Config) -> None:
     """What --show says with no schedule installed: a watcher you started yourself may watch the board all the same."""
     if not watcher_alive():
-        not_scheduled(cfg)
+        if not (quiet := at_work()) or not watcher_runs():
+            not_scheduled(cfg)
+        if quiet:
+            not_answering()
     elif watcher_runs():
         ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
         ui.ok("The board is being watched", "by a watcher you started yourself: the runs stop when it stops")
@@ -678,7 +696,7 @@ def watcher_schedule(cfg: Config, show: bool, turn_off: bool) -> None:
             if watcher_alive():
                 ui.ok("The board is being watched")
             else:
-                ui.warn(f"The watcher is not answering: see {ui.short(LOGS / 'watch.log')}")
+                not_answering()
         return
     stop_for(install_for_system(cfg))
     ui.say(f"Runs {ui.paint(describe(cfg), ui.BOLD)}.")
@@ -697,7 +715,18 @@ def watcher_alive() -> bool:
     """
     try:
         fresh = time.time() - (LOGS / "watch.alive").stat().st_mtime < ALIVE_WITHIN
-        return fresh and (watcher_runs() is None or common.work_on("watcher") == "going")
+    except OSError:
+        return False
+    return fresh and (watcher_runs() is None or at_work())
+
+
+def at_work() -> bool:
+    """Whether a watcher is running on this computer, by its lock.
+
+    It can go on for hours with an old watch.alive: when a card cannot be read, or the disk is full.
+    """
+    try:
+        return common.work_on("watcher") == "going"
     except OSError:
         return False
 

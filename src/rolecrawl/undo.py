@@ -166,7 +166,7 @@ DONE = "done"  # the notes have the new research
 KEPT = "kept"  # the old research stays, for the reason given
 PAUSED = "paused"  # Claude is out of reach, so the card waits at To add
 WAITS = "waits"  # the notes cannot take what came of it yet: the watcher tries again, with no second call
-MOVED = "moved"  # you moved the card or the role before Claude was asked, so there is nothing to do
+MOVED = "moved"  # you moved the card or the role before Claude was asked, or deleted it, so there is nothing to do
 
 
 @dataclass
@@ -188,8 +188,11 @@ def research_again(cfg: Config, folder: Path) -> Ended:
     """
     name, index = folder.name, folder / f"{roles.INDEX}.md"
     answer = cards.again(name)[1]
+    about = ["", ""]
     try:
-        answer = answer or _asked(cfg, folder, index)
+        if answer is None:
+            about = _about(folder, index)
+            answer = _asked(cfg, folder, index)
     except FileNotFoundError:  # the role or the vault went away before Claude was asked
         answer = None
     except llm.UnavailableError as e:
@@ -202,9 +205,16 @@ def research_again(cfg: Config, folder: Path) -> Ended:
         answer = _stays(UNEXPECTED)
     if answer is None:
         return Ended(MOVED)
+    if any(about):
+        answer = answer | {"for": about}
     cards.answered(name, answer)
     try:
-        ended = _filed(cfg, folder, index, answer)
+        said = answer.get("for")
+        if said is None or any(was and was == now for was, now in zip(said, _about(folder, index), strict=False)):
+            ended = _filed(cfg, folder, index, answer)
+        else:  # you deleted the role before the notes had it, and gave its name to this one
+            log.warning("the new research for %s is dropped: its folder has another advert now", name)
+            ended = Ended(MOVED)
     except (binned.BinError, files.PathTooLong, files.NotTextError, OSError) as e:
         return Ended(WAITS, _why(e))
     except (Exception, SystemExit):  # it would be the same at each try
@@ -215,6 +225,13 @@ def research_again(cfg: Config, folder: Path) -> Ended:
         return research_again(cfg, folder)
     cards.ended(name)
     return ended
+
+
+def _about(folder: Path, index: Path) -> list[str]:
+    """Which role this folder is, in two ways: by its advert's link, and by the rest, for when you correct the link."""
+    text, ad = files.note_text(index), folder / f"{roles.AD}.md"
+    advert = ad.read_text(encoding="utf-8", errors="replace") if ad.is_file() else ""  # _asked says when it is no text
+    return [cards.advert_in(text), cards.role_in(text, roles.ad_text(advert))]
 
 
 def cut_off(role: str) -> None:

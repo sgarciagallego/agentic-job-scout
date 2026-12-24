@@ -197,7 +197,7 @@ Outside the public-address rule, on purpose:
 
 ### Notes that start work
 
-Moving a card to To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Moving a card back puts its CV and cover letter in the bin, or has its company researched again. Anything that can write the vault can do all of these.
+Moving a card to To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Then the card itself goes to the bin. Moving a card back puts its CV and cover letter in the bin, or has its company researched again. Anything that can write the vault can do all of these.
 
 | Mitigation | Where |
 |---|---|
@@ -207,11 +207,13 @@ Moving a card to To draft starts a draft, and to Not applying moves a folder. A 
 | One card is added at a time, in its own thread, and adding pauses with drafting when Claude is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
 | A card that meets a busy lock or a stop three times in a row fails, so its review is never repeated without end | `watch.BUSY_LIMIT`, `watch.Watcher.busy` |
 | A card's advert link goes through the public-address rule and robots.txt like any fetch. Text pasted into it reaches Claude only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
+| Only a card that the watcher wrote down as added goes to the bin, unchanged since it was taken and with its role there. The role has to have all that was typed in it. So a note that something else sets to Added stays | `spent.take`, `watch.Watcher.spend` |
+| A card that a sync tool brings back is not added, and paid for, again. Its link is known, and when its role is gone the card asks you first | `add.added_before`, `added` in `watch.json` ([decision 0048](decisions/0048-a-spent-card-goes-to-the-bin.md)) |
 | An added advert puts a job board on the list that later runs read only if the board is on a supported ATS | `common.add_companies` |
 | Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `files.UNSAFE`, the check in `draft.set_status` |
 | A card you add is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
 | A card that a sync tool, an old copy or rolecrawl itself moved back loses nothing. Two cases pass for you, and then the bin has what was taken away. A device can write the status alone, with a new time. Or a device that was offline took the card to Applied and back, and syncs within two minutes of the last move. Then the documents an employer may have go to the bin too | `cards.moved_back`, `cards.told` in `draft.set_status`, the marks of `binned.was_sent` ([decision 0042](decisions/0042-a-card-moved-back-undoes-the-work.md)) |
-| Nothing in the vault is deleted, but for what waits in the bin once its days there are over | `roles.archive` moves; `roles.restore` brings back; `binned.put` moves an earlier draft to the bin, or copies research there |
+| Nothing in the vault is deleted, but for what waits in the bin once its days there are over | `roles.archive` moves; `roles.restore` brings back; `binned.put` moves an earlier draft or a card you added to the bin, or copies research there |
 | The bin deletes only the files that `About this.txt` lists, one by one, in a folder that still has the name it was given. It never follows a link. A file name in that list cannot lead out of its folder, as only names found in the folder count | `binned._delete`, `binned._listed`, `binned._real_folder`; `NeverDeleted` in `tests/test_binned.py` |
 | Drafting and adding stop at the day's limit of calls and, on the API, at the month's budget | `llm.count_call`, `llm.create` |
 

@@ -2276,11 +2276,13 @@ class StubBoard(unittest.TestCase):
         self.cfg = CFG | {
             "roles_dir": self.roles,
             "tracker_dir": self.tracker,
+            "apps_dir": None,
             "roles_folder": "Job Search/Roles",
             "evidence_file": str(EVIDENCE),
             "draft_workers": 1,
         }
         self.t = 1000.0  # the watcher's own clock, faked: no test waits for real time
+        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)  # it knows each link that was added
         self.send = self.enter(mock.patch.object(notify, "send"))
         self.set_status = self.enter(mock.patch.object(draft, "set_status", wraps=draft.set_status))
 
@@ -2872,7 +2874,6 @@ class UnwrittenCards(StubBoard):
     def setUp(self) -> None:
         self.real_set_status = draft.set_status  # before StubBoard wraps it
         super().setUp()
-        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)
 
     def refuse(self, *statuses: str, times: int = 1, error: Exception | None = None) -> None:
         """Make the next `times` writes of any of these statuses fail."""
@@ -3015,13 +3016,14 @@ class UnwrittenCards(StubBoard):
         self.refuse("Add failed", times=2)
         w = self.watcher()
         self.fail_to_add(w)
-        b = self.stub("Acme again")
+        self.stub("Acme again")
         with mock.patch.object(self.add, "add_advert") as adding:
             adding.return_value = self.add.Result(self.add.ADDED, self.role())
             with self.assertLogs("watch", "ERROR"):
                 self.looks(w, 6)
         self.assertEqual([c.args[3] for c in adding.call_args_list], ["Acme again"])
         self.assertIn('status: "Add failed"', a.read_text(encoding="utf-8"))
+        [b] = self.tracker.glob(".bin/*/*/Acme again.md")  # where a card goes from Added
         self.assertIn('status: "Added"', b.read_text(encoding="utf-8"))
 
     def test_a_watcher_stopped_after_the_review_fails_the_card_and_one_stopped_before_adds_it_again(self) -> None:

@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-21
+Accepted, 2026-12-21. Changed in part by [0048](0048-a-spent-card-goes-to-the-bin.md), which puts the spent card in the bin.
 
 ## 🧩 Context
 

@@ -121,6 +121,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | Self-hosted LiveSync, Hidden File Sync | <https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/tips/hidden-file-sync.md> | <https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/tips/hidden-file-sync.md> | 2026-12-21 |
 | Python, `os.replace` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/os.rst> | <https://docs.python.org/3/library/os.html#os.replace> | 2026-12-21 |
 | FreeDesktop.org, Trash specification 1.0 | None found: HTML only | <https://specifications.freedesktop.org/trash/1.0/> | 2026-12-23 |
+| Obsidian help, Note composer (a merged note is removed) | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Plugins/Note%20composer.md> | <https://obsidian.md/help/plugins/note-composer> | 2026-12-24 |
+| Paperless-ngx, usage (the consumption directory) | <https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/main/docs/usage.md> | <https://docs.paperless-ngx.com/usage/> | 2026-12-24 |
+| RFC 8621, JMAP for Mail (a sent draft leaves its folder, section 7.5.1) | <https://www.rfc-editor.org/rfc/rfc8621.txt> | <https://www.rfc-editor.org/rfc/rfc8621.html#section-7.5.1> | 2026-12-24 |
 | Google Drive, delete and restore files | None found: HTML only | <https://support.google.com/drive/answer/2375102> | 2026-12-23 |
 | Apple, delete files and folders on Mac | None found: HTML only | <https://support.apple.com/guide/mac-help/mchlp1093/mac> | 2026-12-23 |
 | ICO, storage limitation | None found: HTML only | <https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/storage-limitation/> | 2026-12-23 |

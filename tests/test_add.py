@@ -514,6 +514,47 @@ class Duplicates(Added):
                 self.assertEqual((again.outcome, again.problem), (add.TRACKED, ""))
                 self.assertIn("Bolt", again.index.parent.name)  # by its own link, not the first role with its title
 
+    def test_other_text_at_a_link_the_tracker_has_is_another_advert_and_is_refused(self) -> None:
+        other = "Product Designer\n\nYou draw our screens."
+        for link, again, title in (
+            (PAGE_URL, PAGE_URL, "Frontend Engineer"),
+            (BOARD_URL, f"{BOARD_URL}?utm=x", "Backend Engineer"),  # a link on a job board is normalised
+        ):
+            with self.subTest(link), mock.patch.object(collect, "advert", REAL_ADVERT):
+                first = self.add_advert(link, text=f"{title}\n\n{TEXT}", company="Acme")
+                self.assertEqual(first.outcome, add.ADDED)
+                before = self.files_now()
+                r = self.add_advert(again, text=other, company="Acme")
+                self.assertEqual((r.outcome, r.index, r.problem), (add.TRACKED, first.index, add.SAME_LINK))
+                same = self.add_advert(again, text=f"## **{title}**\n{TEXT}\n\n", company="Acme")
+                self.assertEqual((same.outcome, same.index, same.problem), (add.TRACKED, first.index, ""))
+                self.assertEqual(self.files_now(), before)
+
+    def test_the_same_advert_with_other_words_round_it_is_never_said_to_be_another(self) -> None:
+        with mock.patch.object(collect, "advert", REAL_ADVERT):
+            self.add_advert(PAGE_URL, text=f"Frontend Engineer\n{TEXT}", company="Acme")
+            given = self.root / "advert.txt"
+            given.write_text(f"Frontend Engineer\nShare this job\n{TEXT}\nApply now", encoding="utf-8")
+            code, out, err = self.command("--text", str(given), "--company", "Acme", PAGE_URL)
+        self.assertEqual((code, out.split("\t")[0]), (0, "already tracked"))
+        said = " ".join(err.split())
+        self.assertIn("the text you gave differs from its advert.", said)
+        self.assertIn("If it is another advert, give that advert's own link and add it again.", said)
+        self.assertIn("If it is the same one, the role is there already", said)
+
+    def test_an_advert_with_no_link_of_its_own_is_added_with_a_word_after_its_page_s_link(self) -> None:
+        page = "https://acme.example/careers"
+        with mock.patch.object(collect, "advert", REAL_ADVERT):
+            first = self.add_advert(page, text=f"Frontend Engineer\n{TEXT}", company="Acme")
+            other = f"Product Designer\n{TEXT}"
+            self.assertEqual(self.add_advert(page, text=other, company="Acme").problem, add.SAME_LINK)
+            second = self.add_advert(f"{page}#designer", text=other, company="Acme")
+            again = self.add_advert(f"{page}#designer", text=other, company="Acme")
+        self.assertEqual((first.outcome, second.outcome), (add.ADDED, add.ADDED))
+        self.assertNotEqual(first.index, second.index)
+        self.assertIn(f'advert: "{page}#designer"', self.index_text(second))
+        self.assertEqual((again.outcome, again.index, again.problem), (add.TRACKED, second.index, ""))
+
     def test_the_same_address_twice_is_added_then_tracked(self) -> None:
         code, out, _ = self.command(BOARD_URL, BOARD_URL)
         self.assertEqual(code, 0)
@@ -528,6 +569,56 @@ class Duplicates(Added):
             r = self.add_advert()
         self.assertEqual(r.outcome, add.TRACKED)
         self.assertEqual(self.seen(), [])
+
+
+class AddedBefore(Added):
+    """A link that a card was added with before gives its role again, with nothing read, asked or written."""
+
+    def role(self) -> Path:
+        index = self.add_advert().index
+        assert index is not None
+        self.reviewed.clear()
+        return index
+
+    def before(self, role: str) -> add.Result:
+        with mock.patch.object(collect, "advert", side_effect=AssertionError("read")):
+            return add.added_before(self.cfg, BOARD_URL, role)
+
+    def test_the_role_is_known_by_its_link_when_you_renamed_its_folder(self) -> None:
+        index = self.role()
+        renamed = index.parent.rename(index.parent.with_name("Acme, the one by the river"))
+        r = self.before(index.parent.name)
+        self.assertEqual((r.outcome, r.index, r.problem), (add.TRACKED, renamed / "Index.md", ""))
+        self.assertEqual(self.reviewed, [])
+
+    def test_the_role_is_known_by_its_name_when_you_corrected_its_link(self) -> None:
+        index = self.role()
+        text = index.read_text(encoding="utf-8")
+        index.write_text(text.replace(BOARD_URL, "https://acme.example/jobs/9"), encoding="utf-8")
+        self.assertEqual(self.before(index.parent.name).index, index)
+
+    def test_an_archived_role_counts(self) -> None:
+        index = self.role()
+        there = roles.archive(self.cfg, index.parent) / "Index.md"
+        r = self.before(index.parent.name)
+        self.assertEqual((r.outcome, r.index, r.archived), (add.TRACKED, there, True))
+
+    def test_with_no_role_left_it_fails_and_says_what_to_do(self) -> None:
+        r = self.before("Acme, Engineer - UK")
+        self.assertEqual((r.outcome, r.index, r.problem), (add.FAILED, None, add.ADDED_BEFORE))
+        for mark in '"\\\n':  # each goes into a property as it is
+            self.assertNotIn(mark, add.ADDED_BEFORE + add.SAME_LINK)
+
+    def test_other_text_than_the_role_s_advert_is_said_to_be_another_one(self) -> None:
+        code = "```python\nprint(1)\n```"
+        advert = f"Frontend Engineer\n<b>{TEXT}</b> R&amp;D\n{code}\n{'word ' * (common.MAX_ADVERT // 5)}the end"
+        with mock.patch.object(collect, "advert", REAL_ADVERT):
+            index = self.add_advert(PAGE_URL, text=advert, company="Acme").index
+            assert index is not None
+            for text, problem in (("", ""), (advert, ""), ("Designer\nDraw.", add.SAME_LINK)):
+                with self.subTest(text[:20]):
+                    r = add.added_before(self.cfg, PAGE_URL, index.parent.name, text)
+                    self.assertEqual((r.outcome, r.index, r.problem), (add.TRACKED, index, problem))
 
 
 class Companies(Added):

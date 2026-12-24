@@ -148,11 +148,13 @@ paths = [
     "src/rolecrawl/publish.py",
     "src/rolecrawl/restructure.py",
     "src/rolecrawl/roles.py",
+    "src/rolecrawl/spent.py",
     "src/rolecrawl/undo.py",
     "src/rolecrawl/watch.py",
 ]
 calls = [
     "binned.*",
+    "spent.*",
     "undo.*",
     "write_note",
     "common.write_note",

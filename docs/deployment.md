@@ -309,7 +309,7 @@ It worked when a new card is on the board. [Adverts you add by hand](how-it-work
 | `monthly_budget` in `config.toml` | rolecrawl adds up its own calls and stops at this figure |
 | `max_calls_per_day` in `config.toml` | rolecrawl counts its calls each day and stops at this number until midnight, on either backend |
 
-The first three are for the API. Use all of them, as each stops what the others miss. `Status.md` shows the month's total after each run. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
+The first three are for the API. Use all of them, as each stops what the others miss. `Status.md` shows the month's total after each run. A run that stops at a terminal can leave the total as it was, and its cost then shows after the next one. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
 
 What a month costs depends on the model, how many adverts pass the rules and how many roles you draft. [What the API costs](how-it-works.md#what-the-api-costs) has an estimate, and a first budget to set. To estimate it with your own settings:
 
@@ -320,7 +320,7 @@ What a month costs depends on the model, how many adverts pass the rules and how
    docker compose run --rm rolecrawl run --no-discover --limit 10
    ```
 
-3. Take the first total from the new one, and divide by the adverts reviewed. That is your cost for one advert, with the research for those that reached the board.
+3. Take the first total from the new one, and divide by the adverts reviewed. That is your cost for one advert, with the research for those that reached the board. If the run stopped, fix what it names and repeat it. Then divide by the adverts of both runs, as the new total covers both.
 4. Multiply it by the adverts that pass your rules in a day, which the run note gives, and by your runs in a month. The first runs cost more, as every open advert is new to them.
 5. Draft one role, and look at the total after the next run. The difference, less that run's reviews, is about what one draft costs.
 

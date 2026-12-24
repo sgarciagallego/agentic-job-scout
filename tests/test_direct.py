@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from .support import CFG, listing, one_day
+from .support import listing, one_day
 
 
 class DirectPostings(unittest.TestCase):
@@ -46,12 +46,12 @@ class DirectPostings(unittest.TestCase):
         self.assertEqual(jobs[0]["platform"], "Join: https://join.com/companies/acme")
         cov = direct.coverage(jobs)
         self.assertEqual(cov, {"employer": 1, "board_and_direct": 1, "board_only": 1})
-        text = "\n".join(coverage_lines(CFG, {"coverage": cov, "board_only_history": store["board_only.json"]}))
+        text = "\n".join(coverage_lines({"coverage": cov, "board_only_history": store["board_only.json"]}))
         self.assertIn("2 (66%) were on", text)
         self.assertIn("and 1 was only on job boards", text)
         self.assertIn("**Acme**, 1 day;", text)
         self.assertIn("Join 1", text)
-        self.assertIn("Not measured", "\n".join(coverage_lines(CFG, {"coverage": None})))
+        self.assertEqual(coverage_lines({"coverage": None}), [])  # a rerun from saved adverts measures nothing
 
     def test_board_only_history_keeps_30_days_and_rechecks_unknown_platforms(self) -> None:
         from datetime import date, timedelta

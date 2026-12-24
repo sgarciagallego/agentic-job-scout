@@ -165,11 +165,17 @@ To see every role in a spreadsheet, run `./rolecrawl export --output ~/Documents
 
 Each run writes a note of its own in the tracker folder, named by when it started, such as `Runs/2026-12-23-1830.md`:
 
-- **New roles** added to the tracker, and **Borderline** ones (eligible but below `tracker_min_fit`) left out.
-- **Tracked adverts that changed,** and adverts **reviewed again after an edit**.
-- **Tracked roles:** which roles you're yet to apply for have closed.
-- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is any job feed that gave no answer.
+- **Adverts that were not reviewed:** up to 25 whose review failed, each with why, and how many more there are. It also says how many a run that stopped partway left. The next run tries them all again. When this section is missing, every advert the run took was judged.
+- **Roles that could not be written:** the AI chose them, and their notes could not be saved. The next run tries them again.
+- **New roles** added to the tracker.
+- **Tracked adverts that changed,** and **tracked roles that closed** before you applied.
+- **Borderline** roles: eligible, but below `tracker_min_fit`, so not added.
 - **Check the rules:** roles with titles like yours that a rule dropped. If a real fit is there, change that rule in `config.toml`. Roles dropped for a place rolecrawl knows are left out, and up to ten places it does not know are shown.
+- **Reviewed but left out,** each with the reason.
+- **The numbers,** from adverts collected to roles added, and what each rule dropped.
+- **Sources:** how many job boards and feeds answered and how many adverts each gave. A source that had adverts last run and none today is named, and so is any job feed that gave no answer.
+
+A section with nothing to say is left out.
 
 <a id="learn-more"></a>
 

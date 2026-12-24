@@ -796,7 +796,9 @@ Search this page for a few words of the message you see. Where a message names a
 |---|---|
 | On Windows, `python` opens the Microsoft Store, or says Python was not found | Windows has a `python` of its own that leads to the Store. Install Python as in [Install on Windows](#install-on-windows), and type `py` where this page says `python` |
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each |
-| "There's no command …", "Did you mean …?" | A mistyped command or option. Type the one it suggests, or see `./rolecrawl --help` |
+| "There's no command …", "Did you mean …?" | A mistyped command or option, or a word that other tools use. Do what the message says, or see `./rolecrawl --help` |
+| "rolecrawl is not set up here yet", after "There's no command …" | The answer needs your settings, and there is no `config.toml` yet. Run `./rolecrawl init`, which makes one. If you have one, rolecrawl looks elsewhere: see [Where your files live](reference.md#where-your-files-live) |
+| "… needs fixing first", after "There's no command …" | The answer needs your settings, and the file it names has a mistake. Run `./rolecrawl init`, which says what is wrong |
 | "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
 | "has a mistake in its TOML", or "is saved in another encoding" | The file it names has a typing mistake on the line it gives: check the quotes, commas and brackets there. If it says the file is saved in another encoding, save it again as UTF-8 in your editor |
 | Setup keeps asking the same question | It could not read the answer, and the line above the question says why, with an example. A salary is one yearly figure, such as `60000`, `60k` or `3.5 LPA`. A path is a full one, or starts with `~` |

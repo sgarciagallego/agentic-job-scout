@@ -100,6 +100,20 @@ def program() -> str:
     return "python rolecrawl" if sys.platform == "win32" else "./rolecrawl"
 
 
+def installed_with() -> str:
+    """How this copy got here, as the steps to update it differ: git, download, pipx, uv or pip.
+
+    A clone is known by its launcher, and a release downloaded by hand is one without .git. pipx and uv each leave a
+    file of their own in the environment they make for a program.
+    """
+    if (ROOT / "rolecrawl").is_file():
+        return "git" if (ROOT / ".git").exists() else "download"
+    home = Path(sys.prefix)
+    if (home / "pipx_metadata.json").is_file():
+        return "pipx"
+    return "uv" if (home / "uv-receipt.toml").is_file() else "pip"
+
+
 APP = "rolecrawl"
 OLD_APP = "agentic-job-scout"  # the folders' name before version 3; ./rolecrawl init renames them
 # The XDG base folders this uses, each with its default: settings, data, state and cache. What looks for files that

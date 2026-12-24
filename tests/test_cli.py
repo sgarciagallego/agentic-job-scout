@@ -7,15 +7,16 @@ import errno
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, common, files
+from rolecrawl import cli, common, files, ui
 
 # A fake key: no test may hold a real one. It must never appear in any output, log or exception.
 FAKE_KEY = "fake-key-0000-never-shown"
@@ -338,3 +339,218 @@ class DeprecatedAlias(unittest.TestCase):
         _, out, _ = self.call("--help")
         self.assertIn("\n  check ", out)
         self.assertNotIn("oldname", out)
+
+
+class GuessedCommand(unittest.TestCase):
+    """A word other tools use for a command gets an answer for this computer, not the whole list of commands."""
+
+    # What someone typed, and what its answer must hold, on the tests' own settings and installed with pip.
+    ANSWERED: ClassVar[dict[tuple[str, ...], tuple[str, ...]]] = {
+        ("update", "upgrade"): ("-m pip install --upgrade rolecrawl", "rolecrawl init", "operations.md#upgrade"),
+        ("config", "settings", "edit"): (ui.short(common.config_path()), "rolecrawl init"),
+        ("status",): (f"{Path('Job Search', 'Status.md')}", "rolecrawl schedule --show"),
+        ("why",): (ui.short(common.LISTINGS), "_discards.jsonl", ui.short(common.REVIEWS), "_reviewed.json"),
+        ("log", "logs"): (ui.short(common.LOGS), "pipeline.log", "watch.log"),
+        ("start", "restart"): ("rolecrawl schedule sets up",),
+        ("stop", "pause"): ("rolecrawl schedule --off turns off", "rolecrawl schedule sets them up again"),
+        ("doctor", "setup", "install", "test"): ("rolecrawl init", "keeps the settings you have"),
+        ("open", "board", "list", "ls", "show", "roles", "queue"): (
+            f"{Path('Job Search', 'Tracker.base')}",
+            "rolecrawl export --output ~/Documents/roles.csv",
+        ),
+        ("search", "find", "fetch", "sync", "review"): ("rolecrawl run",),
+        ("retry", "resume"): ("rolecrawl run", 'rolecrawl draft "<Company>"'),
+        ("apply", "cv", "letter"): ('rolecrawl draft "<Company>"', "You send them yourself"),
+        ("undo", "archive", "bin", "remove", "delete", "rm"): (
+            "Shortlisted",
+            "Not applying",
+            'rolecrawl restore "<Company>"',
+            "applications.md#moving-a-card-back",
+        ),
+        ("cost", "usage", "spend"): (
+            "'. Only the api backend charges by use.",
+            f"{Path('Job Search', 'Status.md')}",
+            "usage.json",
+            "how-it-works.md#spend",
+        ),
+        ("model",): (
+            "review_model, research_model and draft_model",
+            ui.short(common.config_path()),
+            "configuration.md#how-claude-reviews",
+        ),
+        ("ai", "login"): ("claude_backend", "operations.md#switch-claude-backend"),
+        ("uninstall",): ("rolecrawl schedule --off", "operations.md#uninstall"),
+        ("https://jobs.example.com/acme/1?a=1&b=2",): ('rolecrawl add "<link>"',),
+    }
+
+    def typed(self, *argv: str, cfg: Path | None = None, **patches: Any) -> tuple[int, str, str]:
+        """The exit code, stdout and stderr, each with its spaces as one, for rolecrawl `argv`."""
+        out, err, code = io.StringIO(), io.StringIO(), 0
+        env = {"ROLECRAWL_PROGRAM": "rolecrawl", "NO_COLOR": "1"} | ({"ROLECRAWL_CONFIG": str(cfg)} if cfg else {})
+        where = {"installed_with": mock.Mock(return_value="pip")} | patches
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.multiple(files, **where),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            try:
+                cli.main(list(argv))
+            except SystemExit as e:
+                code = int(e.code or 0)
+        return code, out.getvalue(), " ".join(err.getvalue().split())
+
+    def test_each_gets_one_answer_with_the_paths_and_steps_of_this_computer(self) -> None:
+        for words, parts in self.ANSWERED.items():
+            for word in words:
+                with self.subTest(word=word):
+                    code, out, err = self.typed(word)
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertIn(f"There's no command {word!r}.", err)
+                    for part in parts:
+                        self.assertIn(part, err)
+                    self.assertNotIn("commands:", err)
+                    self.assertNotIn("{", err)
+
+    def test_every_word_in_the_table_is_tried_here(self) -> None:
+        tried = {word for words in self.ANSWERED for word in words if ":" not in word}
+        self.assertEqual({word for words in cli.GUESSES for word in words}, tried)
+
+    def test_a_word_that_is_a_command_has_no_answer_left(self) -> None:
+        both = {word for words in cli.GUESSES for word in words} & {*cli.COMMANDS, *cli.REMOVED, "help", "version"}
+        self.assertEqual(both, set(), "a word that became a command leaves GUESSES")
+
+    def test_every_command_an_answer_names_exists_and_has_the_options_it_gives(self) -> None:
+        said = [*cli.GUESSES.values(), *cli.GUESSES_IN_IMAGE.values(), *cli.UPDATES.values()]
+        named = {(m[1], *m[2].split()) for text in said for m in re.finditer(r"\{me\} (\w+)((?: --[\w-]+)*)", text)}
+        self.assertGreater(len(named), 5)
+        self.assertEqual("".join(said).count("{me} "), sum(len(re.findall(r"\{me\} \w+", text)) for text in said))
+        for command, *options in sorted(named):
+            with self.subTest(command=command, options=options):
+                self.assertIn(command, cli.COMMANDS)
+                shown = self.typed(command, "--help")[1]
+                for option in options:
+                    self.assertIn(option, shown)
+
+    def test_the_spreadsheet_an_answer_offers_is_written_from_the_clones_own_folder(self) -> None:
+        # A path in the clone is refused, and a bare file name typed there is one.
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / "Documents").mkdir()
+            as_home = {"HOME": folder, "USERPROFILE": folder}
+            with mock.patch.dict(os.environ, as_home), contextlib.chdir(files.ROOT):
+                common.config()["roles_dir"].mkdir(parents=True)
+                offered = re.search(r"rolecrawl (export --output \S+)", self.typed("list")[2])
+                assert offered
+                code, out, err = self.typed(*offered[1].split())
+            self.assertEqual((code, out), (0, f"{(home / 'Documents' / 'roles.csv').resolve()}\n"), err)
+
+    def test_in_the_container_the_spreadsheet_goes_in_a_folder_of_the_server(self) -> None:
+        with mock.patch("rolecrawl.schedule.in_image", return_value=True):
+            offered = re.search(r"export --output (/\w+)/roles\.csv", self.typed("list")[2])
+        assert offered
+        mounts = re.findall(
+            r"(?m)^ +- \S+:(/\w+)$", (files.ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8")
+        )
+        self.assertIn(offered[1], mounts)
+
+    def test_help_for_one_gets_the_same_answer(self) -> None:
+        self.assertEqual(self.typed("help", "logs"), self.typed("logs"))
+
+    def test_version_prints_the_version(self) -> None:
+        code, out, err = self.typed("version")
+        self.assertEqual((code, out, err), (0, f"rolecrawl {cli.version()}\n", ""))
+
+    def test_the_way_to_update_and_uninstall_is_the_one_rolecrawl_was_installed_with(self) -> None:
+        clone = ui.short(files.ROOT)
+        for route, update in {
+            "git": f"run git pull in {clone} and then",
+            "download": "https://github.com/sgarciagallego/rolecrawl/releases",
+            "pipx": "run pipx upgrade rolecrawl and then",  # no comma after it, which would be copied with it
+            "uv": "run uv tool upgrade rolecrawl and then",
+            "pip": "-m pip install --upgrade rolecrawl and then",
+        }.items():
+            with self.subTest(route=route):
+                err = self.typed("update", installed_with=mock.Mock(return_value=route))[2]
+                self.assertIn(update, err)
+                self.assertIn("rolecrawl init", err)
+
+    def test_the_pip_command_names_the_whole_path_of_python_in_quotes(self) -> None:
+        # Under the home folder, where every other path in a message starts with ~, and with a space in it.
+        python = str(Path.home() / "My tools" / "bin" / "python3")
+        for platform, call in (("linux", ""), ("win32", "& ")):  # PowerShell runs a path in quotes only after an &
+            with (
+                self.subTest(platform=platform),
+                mock.patch.object(files, "installed_with", return_value="pip"),
+                mock.patch.object(sys, "executable", python),
+                mock.patch.object(sys, "platform", platform),
+            ):
+                self.assertIn(f'run {call}"{python}" -m pip install --upgrade rolecrawl and then', cli.answer("update"))
+
+    def test_in_the_container_the_steps_are_dockers(self) -> None:
+        for word, parts in {
+            "update": ("deployment.md#updating",),
+            "start": ("docker compose up -d",),
+            "stop": ("docker compose stop", "deployment.md#pause-the-daily-runs"),
+            "uninstall": ("docker compose down", "deployment.md#folders"),
+        }.items():
+            with self.subTest(word=word), mock.patch("rolecrawl.schedule.in_image", return_value=True):
+                err = self.typed(word)[2]
+                for part in parts:
+                    self.assertIn(part, err)
+                self.assertNotIn("--off", err)
+
+    def test_before_setup_an_answer_that_needs_your_settings_says_to_set_up(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder) / "config.toml"
+            for word in ("config", "status", "board", "cost"):
+                with self.subTest(word=word):
+                    err = self.typed(word, cfg=missing)[2]
+                    self.assertIn("rolecrawl is not set up here yet. rolecrawl init does that.", err)
+            self.assertIn("pipeline.log", self.typed("logs", cfg=missing)[2])
+
+    def test_with_a_mistake_in_your_settings_the_file_is_named_and_the_board_is_not_guessed(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            broken = Path(folder) / "config.toml"
+            broken.write_text("vault = [", encoding="utf-8")
+            code, _, err = self.typed("board", cfg=broken)
+            self.assertEqual(code, 2)
+            self.assertIn(f"{ui.short(broken)} needs fixing first. rolecrawl init says what is wrong.", err)
+            self.assertIn(f"Your settings are in {ui.short(broken)}.", self.typed("config", cfg=broken)[2])
+
+    def test_every_page_an_answer_links_has_that_section(self) -> None:
+        said = [*cli.GUESSES.values(), *cli.GUESSES_IN_IMAGE.values()]
+        links = {link for text in said for link in re.findall(r"\{docs\}([\w-]+\.md)#([\w-]+)", text)}
+        self.assertGreater(len(links), 4)
+        for page, anchor in links:
+            with self.subTest(page=page, anchor=anchor):
+                text = (files.ROOT / "docs" / page).read_text(encoding="utf-8")
+                self.assertIn(f'<a id="{anchor}"></a>', text)
+
+    def test_an_answer_writes_no_file(self) -> None:
+        with mock.patch.object(files, "write_text") as wrote, mock.patch.object(files, "make_dir") as made:
+            for word in ("logs", "board", "status", "update"):
+                self.typed(word)
+        wrote.assert_not_called()
+        made.assert_not_called()
+
+
+class HowItWasInstalled(unittest.TestCase):
+    """files.installed_with, from the file each installer leaves beside the program."""
+
+    def test_each_installer_is_known_by_its_own_file(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            home, clone = Path(folder) / "venv", Path(folder) / "clone"
+            home.mkdir()
+            clone.mkdir()
+            with mock.patch.object(sys, "prefix", str(home)), mock.patch.object(files, "ROOT", clone):
+                self.assertEqual(files.installed_with(), "pip")
+                (home / "uv-receipt.toml").touch()
+                self.assertEqual(files.installed_with(), "uv")
+                (home / "uv-receipt.toml").unlink()
+                (home / "pipx_metadata.json").touch()
+                self.assertEqual(files.installed_with(), "pipx")
+                (clone / "rolecrawl").touch()  # the launcher: pipx install --editable runs the clone's own code
+                self.assertEqual(files.installed_with(), "download")
+                (clone / ".git").touch()  # a file in a worktree, a folder in a clone
+                self.assertEqual(files.installed_with(), "git")

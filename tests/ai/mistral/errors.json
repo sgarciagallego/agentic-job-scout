@@ -1,0 +1,212 @@
+{
+  "from": "The status, code, type and words of each are from https://docs.mistral.ai/resources/error-glossary, read on 24 December 2026. The model and the amount are ours",
+  "errors": {
+    "a wrong key": {
+      "means": "SIGNED_OUT",
+      "status": 401,
+      "headers": {},
+      "answer": {
+        "detail": "Invalid API Key"
+      }
+    },
+    "a model it does not have": {
+      "means": "NO_MODEL",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Invalid model: mistral-huge-9",
+        "type": "invalid_model",
+        "param": null,
+        "code": "1500",
+        "raw_status_code": 400
+      }
+    },
+    "no credit": {
+      "means": "NO_CREDIT",
+      "status": 402,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Out of credits. Top up your balance to restore access.",
+        "type": "billing_wallet_depleted",
+        "param": null,
+        "code": "2308",
+        "raw_status_code": 402
+      }
+    },
+    "a payment that failed": {
+      "means": "NO_CREDIT",
+      "status": 402,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Please resolve your last payment failure to restore access.",
+        "type": "billing_payment_failure",
+        "param": null,
+        "code": "2302",
+        "raw_status_code": 402
+      }
+    },
+    "a plan with no API use": {
+      "means": "NO_CREDIT",
+      "status": 402,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "You need a subscription to access this API.",
+        "type": "billing_no_api_budget_configured",
+        "param": null,
+        "code": "2314",
+        "raw_status_code": 402
+      }
+    },
+    "the month's limit on spending": {
+      "means": "SPENT",
+      "status": 402,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Customer monthly spending limit reached. Increase your limit to restore access.",
+        "type": "billing_customer_monthly_spending_limit_reached",
+        "param": null,
+        "code": "2300",
+        "raw_status_code": 402
+      }
+    },
+    "a limit on the key": {
+      "means": "SPENT",
+      "status": 402,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "API key spending limit of 10 EUR reached.",
+        "type": "billing_spend_limit_api_key",
+        "param": null,
+        "code": "2313",
+        "raw_status_code": 402
+      }
+    },
+    "an organisation that is not active": {
+      "means": "NOT_ALLOWED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Organization is inactive.",
+        "type": "billing_organization_inactive",
+        "param": null,
+        "code": "2305",
+        "raw_status_code": 403
+      }
+    },
+    "an account that waits for approval": {
+      "means": "NOT_ALLOWED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "API tier activation is pending.",
+        "type": "billing_api_tier_pending",
+        "param": null,
+        "code": "2306",
+        "raw_status_code": 403
+      }
+    },
+    "an account on hold": {
+      "means": "NOT_ALLOWED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Billing spend check denied.",
+        "type": "billing_spend_check_denied",
+        "param": null,
+        "code": "2307",
+        "raw_status_code": 403
+      }
+    },
+    "too many requests": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Rate limit exceeded",
+        "type": "rate_limited",
+        "param": null,
+        "code": "1300",
+        "raw_status_code": 429
+      }
+    },
+    "no room": {
+      "means": "BUSY",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Not enough capacity available for this request, please retry later.",
+        "type": "backend_out_of_capacity",
+        "param": null,
+        "code": "3505",
+        "raw_status_code": 429
+      }
+    },
+    "no room, as a fault": {
+      "means": "OVERLOADED",
+      "status": 503,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Service unavailable.",
+        "type": "internal_server_error",
+        "param": null,
+        "code": "3505",
+        "raw_status_code": 503
+      }
+    },
+    "a question that is too long": {
+      "means": "CUT_SHORT",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "Prompt 300000 > 262144 maximum context length",
+        "type": "invalid_request_prompt_too_long",
+        "param": null,
+        "code": "3059",
+        "raw_status_code": 400
+      }
+    },
+    "a wrong value": {
+      "means": "BROKEN",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "object": "error",
+        "message": "top_p must be 1 when using greedy sampling.",
+        "type": "invalid_request_greedy_sampling",
+        "param": null,
+        "code": "3054",
+        "raw_status_code": 400
+      }
+    },
+    "a field it does not take": {
+      "means": "BROKEN",
+      "status": 422,
+      "headers": {},
+      "answer": {
+        "detail": [
+          {
+            "type": "extra_forbidden",
+            "loc": [
+              "body",
+              "colour"
+            ],
+            "msg": "Extra inputs are not permitted"
+          }
+        ]
+      }
+    }
+  }
+}

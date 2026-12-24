@@ -29,7 +29,7 @@ It describes the current code. Each mitigation names the function or file that d
 | Your evidence and master CV | `evidence_file`, `master_cv` | Your work history, contact details and address |
 | Drafted CVs and cover letters | The role's folder, or `documents_dir`, with earlier ones in `.bin` and `Earlier documents` | The same, tailored to an employer |
 | Your settings | `config.toml` | Salary floor, places, values and the rules you set |
-| An AI's key or token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, the `env` file | Spend on your account |
+| An AI's key or token | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `OPENAI_API_KEY` and the other names in `ai.all_keys()`, the `env` file | Spend on your account |
 | The vault | `vault` | Your notes, including names an advert gave |
 | Your home network | Where rolecrawl runs | Routers, servers and devices that trust anything inside |
 | The tool's own state | `~/.local/state/rolecrawl/`, `~/.local/share/rolecrawl/` | Adverts reviewed twice, job boards forgotten, spend miscounted, a card moved back that takes nothing away |
@@ -66,8 +66,10 @@ Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 | An AI's key goes to one address. A redirect is never followed, the certificate has to be right, and the key is in a header alone | `ai_http.exchange`, `ai_http.connected`; a test sends each kind of redirect to a second server and looks for the key there |
 | What an AI says went wrong can quote the key or the question back. The key, every e-mail address and any 12 characters in a row that are in the question too are taken out before it is kept | `ai_http.clean`, which `ai_http.send` puts every failure through, and `ai_http.refusal` |
 | Nothing is left to be stored beyond what an AI's terms say | `store` in `ai_responses.request` and `ai_gemini.request` |
+| OpenRouter passes a question on to another company. It is asked for only those that do not train on it | `KINDS` in `ai_responses.py` (`data_collection`) |
+| A model on your own computer is never one that its program passes on to its maker's servers | `KINDS` in `ai_responses.py` (`away`), checked in `ai_responses.ask` before anything is sent |
 | Logs and alerts never quote your letter, CV, evidence or settings. A log can hold a file's path, which can hold your name | `common.Plain`, `read_back.Fault`, `run.log_without_reasons`, `watch.failed`, the summary of a `ConfigError` |
-| The key file is read as data, never by a shell. Only its three key names are taken, and its warnings name the file and line numbers, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
+| The key file is read as data, never by a shell. Only the names in `files.ENV_NAMES` are taken, and its warnings name the file and line numbers, never a value. A key file or `secrets_file` other users can read gives a warning on Linux and macOS | `files.load_env`, `files.shared_warning`, `render.secrets`; tests plant a fake key and look for it in every warning |
 | Without text from `pdftotext`, the checks read the draft's HTML. Each placeholder with a value in `secrets_file` is filled with its own name, never its value, so no text, message or file holds one | `check_docs.check`, `check_docs.html_text` |
 | Your folders are created readable only by you | `files.make_dir` (0700) |
 | An earlier draft is deleted after `keep_binned_days`, so copies of your CV do not pile up. The log line names the role and the date, never what was in it | `binned.empty` ([decision 0041](decisions/0041-a-bin-that-empties-after-30-days.md)) |
@@ -147,10 +149,10 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Each call gets only the tools its task needs. OWASP: "Limit the extensions that LLM agents are allowed to call to only the minimum necessary" ([LLM06](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM06_ExcessiveAgency.md)) | `llm.verdict`, `llm.writing`, `llm.research` |
 | The review, drafting and the step of deep research that reads your evidence have no tools | `llm.verdict` and `llm.writing` (`--tools ""`, or no tools on the API) |
 | Research has web search and fetch only, with no files, commands or MCP servers. The never-read sites are blocked | `llm.research`, `ai_claude_code.CC_WEB`, `ai_anthropic.web_tools`, `ai_responses.request`, `--strict-mcp-config` |
+| The word of OpenAI or OpenRouter is not taken for what it read. Every address it reports or writes is checked, and research that names a never-read site, or that came without a search, is thrown away | `ai_responses.check_research` |
 | Codex is made to run commands and change files, so each tool it has is turned off by name. It stops at a name it does not know, before it asks anything. A Codex older than the first one this was tried on is not started | `ai_codex.BAN`, `ai_program.check_version`, `ai_program.changed` |
 | Whatever its tools are called, Codex is given no place to run a command or change a file | `ai_codex.NOWHERE` |
 | An answer from Codex that came with the use of any tool is thrown away. rolecrawl asks it for no research, as it cannot be told which sites to leave alone | `ai_codex.read_answer`, `web` in `ai.PROVIDERS` |
-| OpenAI's own word is not taken for what it read. Every address it reports or writes is checked, and research that names a never-read site, or that came without a search, is thrown away | `ai_responses.check_research` |
 | Claude's answer never names a file, a command or an address the code then uses | The [prompts checklist](checklists/prompts.md) |
 
 ### Misinformation (LLM09)
@@ -167,7 +169,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 |---|---|
 | A limit on calls to the AI in a day, whichever it is: 400 unless you change it, and `0` turns it off. A call is counted before it is made. While the count cannot be saved, at most three calls go ahead uncounted | `max_calls_per_day`, checked in `llm.count_call` (`UNCOUNTED_LIMIT`) |
 | A monthly budget, on the API backend only | `monthly_budget`, checked in `llm.within_budget` |
-| A limit inside each research call: 50 turns on Claude Code. On the API, 12 requests, each with at most 10 searches and 10 fetches. On OpenAI, 10 searches and pages together | `ai_claude_code.MAX_TURNS`, `llm.MOST_REQUESTS`, `max_uses` in `ai_anthropic.web_tools`, `max_tool_calls` in `ai_responses.request` |
+| A limit inside each research call: 50 turns on Claude Code. On the API, 12 requests, each with at most 10 searches and 10 fetches. On OpenAI and OpenRouter, 10 searches and pages together | `ai_claude_code.MAX_TURNS`, `llm.MOST_REQUESTS`, `max_uses` in `ai_anthropic.web_tools`, `max_tool_calls` in `ai_responses.request` |
 | The whole time of a call is limited, with every try and wait in it, and so is the size of an answer | `ai_http.send`, `ai_http.hang_up`, `ai_http.whole` (`MOST`) |
 | What may have been billed without an answer is counted, at the least it can have cost. After a fault of the AI's server a question is sent once more at most, and research never | `ai_http.known`, `ai_http.send` |
 | Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |

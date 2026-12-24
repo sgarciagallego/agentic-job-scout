@@ -1,0 +1,110 @@
+{
+  "from": "The status of each is from https://docs.grok.com/developers/debugging, read on 24 December 2026. The shape is that of its answer to a request without a key. The words are ours, or as people have reported them",
+  "errors": {
+    "a wrong key": {
+      "means": "SIGNED_OUT",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "code": "Client specified an invalid argument",
+        "error": "Incorrect API key provided: KEY. You can obtain an API key from https://console.x.ai."
+      }
+    },
+    "no key": {
+      "means": "SIGNED_OUT",
+      "status": 401,
+      "headers": {},
+      "answer": {
+        "code": "unauthenticated:no-credentials",
+        "error": "No credentials presented."
+      }
+    },
+    "no credit": {
+      "means": "NO_CREDIT",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "code": "The caller does not have permission to execute the specified operation",
+        "error": "Your team has either used all available credits or reached its monthly spending limit."
+      }
+    },
+    "no credit, as a limit": {
+      "means": "NO_CREDIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "code": "Some resource has been exhausted",
+        "error": "Your team has either used all available credits or reached its monthly spending limit."
+      }
+    },
+    "a key that is blocked": {
+      "means": "NOT_ALLOWED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "code": "The caller does not have permission to execute the specified operation",
+        "error": "Your API key or team is blocked."
+      }
+    },
+    "a model it does not have": {
+      "means": "NO_MODEL",
+      "status": 404,
+      "headers": {},
+      "answer": {
+        "code": "Some requested entity was not found",
+        "error": "The model grok-9 does not exist or your team does not have access to it."
+      }
+    },
+    "too many requests": {
+      "means": "TOO_MANY",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "code": "Some resource has been exhausted",
+        "error": "Too many requests. Please slow down."
+      }
+    },
+    "a question against its rules": {
+      "means": "REFUSED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "code": "The caller does not have permission to execute the specified operation",
+        "error": "Content violates usage guidelines. Failed check: SAFETY_CHECK_TYPE_CYBER"
+      }
+    },
+    "a question that is too long": {
+      "means": "CUT_SHORT",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "code": "Client specified an invalid argument",
+        "error": "This model's maximum prompt length is 256000 but the request contains 300000 tokens."
+      }
+    },
+    "a field in the wrong form": {
+      "means": "BROKEN",
+      "status": 422,
+      "headers": {},
+      "answer": "Failed to deserialize the JSON body into the target type: input: invalid type"
+    },
+    "a fault of its servers": {
+      "means": "OVERLOADED",
+      "status": 500,
+      "headers": {},
+      "answer": {
+        "code": "Internal error",
+        "error": "Service temporarily unavailable."
+      }
+    },
+    "no room": {
+      "means": "OVERLOADED",
+      "status": 503,
+      "headers": {},
+      "answer": {
+        "code": "The service is currently unavailable",
+        "error": "The model is at capacity."
+      }
+    }
+  }
+}

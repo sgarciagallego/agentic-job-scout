@@ -1,0 +1,53 @@
+{
+  "from": "The shape is the example in https://docs.grok.com/developers/rest-api-reference/inference/responses, read on 24 December 2026, and its OpenAPI file's for a refusal, an answer cut short and the cost. The text and the counts are ours",
+  "answer": {
+    "created_at": 1754475266,
+    "id": "ad5663da-63e6-86c6-e0be-ff15effa8357",
+    "max_output_tokens": 25000,
+    "model": "grok-4.7",
+    "object": "response",
+    "output": [
+      {
+        "type": "message",
+        "id": "msg_1",
+        "status": "completed",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "output_text",
+            "text": "{\"decision\":\"incl",
+            "annotations": [],
+            "logprobs": []
+          }
+        ]
+      }
+    ],
+    "parallel_tool_calls": true,
+    "previous_response_id": null,
+    "reasoning": null,
+    "temperature": null,
+    "tool_choice": "auto",
+    "tools": [],
+    "top_p": null,
+    "usage": {
+      "input_tokens": 12000,
+      "input_tokens_details": {
+        "cached_tokens": 8000
+      },
+      "output_tokens": 90,
+      "output_tokens_details": {
+        "reasoning_tokens": 210
+      },
+      "total_tokens": 12300,
+      "num_sources_used": 0,
+      "num_server_side_tools_used": 0,
+      "cost_in_usd_ticks": 138000000
+    },
+    "user": null,
+    "incomplete_details": {
+      "reason": "max_output_tokens"
+    },
+    "status": "incomplete",
+    "store": false
+  }
+}

@@ -68,3 +68,50 @@ web_search = 0.01
 "gemini-3.1-flash-lite" = { input = 0.25, output = 1.5, cache_write = 0.25, cache_read = 0.025 }
 "gemini-3-flash-preview" = { input = 0.5, output = 3.0, cache_write = 0.5, cache_read = 0.05 }
 "gemini-2.5-flash-lite" = { input = 0.1, output = 0.4, cache_write = 0.1, cache_read = 0.01 }
+
+# From https://docs.grok.com/developers/pricing, read on 24 December 2026. xAI says what each answer cost, and that is what
+# counts. These are for one that never came. A question of over 200,000 tokens costs twice as much.
+[prices.xai]
+"grok-4.7" = { input = 2.0, output = 6.0, cache_write = 2.0, cache_read = 0.5 }
+"grok-4.6" = { input = 2.0, output = 6.0, cache_write = 2.0, cache_read = 0.5 }
+"grok-4.5" = { input = 2.0, output = 6.0, cache_write = 2.0, cache_read = 0.3 }
+"grok-4.3" = { input = 1.25, output = 2.5, cache_write = 1.25, cache_read = 0.2 }
+"grok-4.20-0309-reasoning" = { input = 1.25, output = 2.5, cache_write = 1.25, cache_read = 0.2 }
+"grok-4.20-0309-non-reasoning" = { input = 1.25, output = 2.5, cache_write = 1.25, cache_read = 0.2 }
+"grok-4.20-multi-agent-0309" = { input = 1.25, output = 2.5, cache_write = 1.25, cache_read = 0.2 }
+
+# From https://api-docs.deepseek.com/quick_start/pricing, read on 24 December 2026. These are the prices of its busy
+# hours, 01:00 to 04:00 and 06:00 to 10:00 UTC from Monday to Friday. At any other time it costs half.
+[prices.deepseek]
+"deepseek-flash" = { input = 0.3, output = 1.2, cache_write = 0.3, cache_read = 0.006 }
+"deepseek-v4-pro" = { input = 1.32, output = 3.96, cache_write = 1.32, cache_read = 0.044 }
+
+# From https://docs.mistral.ai/inference/pricing, read on 24 December 2026, under each name that a model answers to. The page
+# gives no price for reading again what a small model kept, so that is counted as new.
+[prices.mistral]
+"mistral-large-4" = { input = 0.7, output = 2.1, cache_write = 0.7, cache_read = 0.07 }
+"mistral-large-4-0" = { input = 0.7, output = 2.1, cache_write = 0.7, cache_read = 0.07 }
+"mistral-large-latest" = { input = 0.7, output = 2.1, cache_write = 0.7, cache_read = 0.07 }
+"mistral-5-flash" = { input = 0.21, output = 0.6, cache_write = 0.21, cache_read = 0.025 }
+"mistral-5-0-flash" = { input = 0.21, output = 0.6, cache_write = 0.21, cache_read = 0.025 }
+"mistral-5-nano" = { input = 0.105, output = 0.3, cache_write = 0.105, cache_read = 0.0125 }
+"mistral-5-0-nano" = { input = 0.105, output = 0.3, cache_write = 0.105, cache_read = 0.0125 }
+"mistral-small-2603" = { input = 0.15, output = 0.6, cache_write = 0.15, cache_read = 0.15 }
+"mistral-small-latest" = { input = 0.15, output = 0.6, cache_write = 0.15, cache_read = 0.15 }
+"ministral-14b-2512" = { input = 0.2, output = 0.2, cache_write = 0.2, cache_read = 0.2 }
+"ministral-14b-latest" = { input = 0.2, output = 0.2, cache_write = 0.2, cache_read = 0.2 }
+"ministral-8b-2512" = { input = 0.15, output = 0.15, cache_write = 0.15, cache_read = 0.15 }
+"ministral-8b-latest" = { input = 0.15, output = 0.15, cache_write = 0.15, cache_read = 0.15 }
+"ministral-3b-2512" = { input = 0.1, output = 0.1, cache_write = 0.1, cache_read = 0.1 }
+"ministral-3b-latest" = { input = 0.1, output = 0.1, cache_write = 0.1, cache_read = 0.1 }
+"zai-glm-5-4" = { input = 1.4, output = 4.4, cache_write = 1.4, cache_read = 0.18 }
+"zai-glm-5-3" = { input = 1.4, output = 4.4, cache_write = 1.4, cache_read = 0.14 }
+"zai-glm-5" = { input = 1.4, output = 4.4, cache_write = 1.4, cache_read = 0.14 }
+"zai-glm-latest" = { input = 1.4, output = 4.4, cache_write = 1.4, cache_read = 0.14 }
+"zai-glm-5-3-flash" = { input = 0.15, output = 0.5, cache_write = 0.15, cache_read = 0.03 }
+"deepseek-v4-1-flash-1017" = { input = 0.3, output = 1.2, cache_write = 0.3, cache_read = 0.007 }
+
+# From https://openrouter.ai/api/v1/models, read on 24 December 2026. OpenRouter has hundreds of models and says what each
+# answer cost, and that is what counts. This one is for an answer that never came, whichever model was asked.
+[prices.openrouter]
+"anthropic/claude-sonnet-5.6" = { input = 2.0, output = 10.0, cache_write = 2.5, cache_read = 0.1 }

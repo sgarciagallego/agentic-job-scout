@@ -2689,6 +2689,7 @@ AI_IMPORTS_OF = {  # and these, for the one module that needs it
         *("urllib.parse", "urllib.request", "common.user_agent"),
     },
     "ai_program.py": {"common", "subprocess"},
+    "ai_responses.py": {"hashlib"},
 }
 PROGRAMS = "|".join(re.escape(row.program) for row in ai.PROVIDERS.values() if row.program)
 ADAPTERS = "|".join(sorted(path.stem for path in files.SHIPPED.glob("ai_*.py")))

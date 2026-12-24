@@ -131,11 +131,11 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 | `strengths` | required | Your proven strengths. High fit means the core of the job is these. |
 | `adjacent_stack` | none | Tools close to your stack. Requiring one is a soft gap (Medium), not a hard one. |
 | `mission_rule` | mission only breaks ties | How much the company's mission and values count. |
-| `ai_provider` | `claude-code` | The AI that does the work. `claude-code` runs `claude -p` on your Claude plan, with no key. [The key file](reference.md#the-key-file) says when another account can still be billed. `anthropic` is Claude paid by use, with a key: [Switch to another AI](operations.md#switch-to-another-ai). |
+| `ai_provider` | `claude-code` | The AI that does the work. `claude-code` runs `claude -p` on your Claude plan, with no key. [The key file](reference.md#the-key-file) says when another account can still be billed. `anthropic` is Claude paid by use, with a key: [Switch to another AI](operations.md#switch-to-another-ai). [Choosing an AI](choosing-an-ai.md) has every other name it takes, models on your own computer included. |
 | `claude_backend` | none | The older name of `ai_provider`. A file that has only this one works as it always did: `api` here is `anthropic` there. When the two differ, `ai_provider` counts, and each command says so once. |
 | `ai_url` | the AI's own | Where the AI answers, for one that runs on your own computer or network. Neither AI above takes one, so a file that sets it stops with a message. It starts with `https://`. `http://` is only for an address on this computer or your own network, as your evidence would cross the internet unencrypted. |
 | `review_model` | rolecrawl's choice | The model, by the name its maker gives it, or for Claude also `sonnet`, `opus` or `haiku`. Empty means the one rolecrawl picked for your AI, which is `sonnet` for Claude. A name that belongs to another AI stops with a message, but only once `ai_provider` is set. |
-| `review_effort` | model default | With `anthropic` only: `low`, `medium`, `high`, `xhigh` or `max`. |
+| `review_effort` | model default | How much the AI thinks: `low`, `medium`, `high`, `xhigh` or `max`. More thinking costs more, and not every model takes every one. Claude Code ignores it. |
 | `max_reviews_per_run` | `100` | Reviews in one run, about 5 minutes. Adverts over the cap are reviewed first next time. |
 | `tracker_min_fit` | `Medium` | The lowest skills fit added to the tracker: `High` or `Medium`. |
 | `monthly_budget` | `0` (no limit) | For an AI paid by use, such as `anthropic`: US dollars a month at which every call to it stops. A run that reaches it ends with a message, and calls start again next month. A first figure to try is `20`: see [What the API costs](how-it-works.md#what-the-api-costs). |
@@ -150,7 +150,7 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 | `max_research_per_run` | `10` | New roles that get light company research in one run. |
 | `research_minutes` | `12` | Time allowed for that research. |
 | `research_provider` | `ai_provider` | The AI that researches companies on the web, by the names `ai_provider` takes. It is never sent your evidence: [the writing step of deep research](how-it-works.md#company-research) goes to the AI that drafts. |
-| `research_model`, `research_effort` | review's | The model for research, and with `anthropic` its effort. When `research_provider` is another AI than the review's, an empty `research_model` means rolecrawl's choice for that AI. |
+| `research_model`, `research_effort` | review's | The model for research, and how much it thinks, as in `review_effort`. When `research_provider` is another AI than the review's, an empty `research_model` means rolecrawl's choice for that AI. |
 
 <a id="drafting"></a>
 
@@ -159,7 +159,7 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 | Key | Default | What it does |
 |---|---|---|
 | `draft_provider` | `ai_provider` | The AI that writes your CVs, your cover letters and your notes on a role, by the names `ai_provider` takes. It is sent your evidence, and it also does the last reading of what it wrote. |
-| `draft_model`, `draft_effort` | review's | The model for drafting CVs and cover letters, and with `anthropic` its effort. When `draft_provider` is another AI than the review's, an empty `draft_model` means rolecrawl's choice for that AI. |
+| `draft_model`, `draft_effort` | review's | The model for drafting CVs and cover letters, and how much it thinks, as in `review_effort`. When `draft_provider` is another AI than the review's, an empty `draft_model` means rolecrawl's choice for that AI. |
 | `writing_guides` | none | Files that say how you write: a voice profile, samples of your own writing, your rules. Claude is given all of them with every draft, so they count for more than anything else in how a letter sounds. Paths can start with `~`. |
 | `draft_workers` | `3` | Roles drafted at the same time when you move several cards to To draft. The others wait there. |
 

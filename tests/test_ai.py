@@ -108,6 +108,7 @@ class EveryRowOfTheTable(unittest.TestCase):
                 needed = ["program_name", "install", "on_windows", "sign_in", "look"] if row.program else []
                 needed += ["key_page", "sign_in", "look"] if row.keys and not row.key_optional else []
                 needed += ["money_page"] if row.billed else []
+                needed += ["start", "room"] if row.own_server else []
                 self.assertEqual([field for field in needed if not getattr(row, field)], [])
                 for page in (row.key_page, row.status_page, row.url):
                     self.assertTrue(not page or page.startswith("https://") or row.own_server, page)

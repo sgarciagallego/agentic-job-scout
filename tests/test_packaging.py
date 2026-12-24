@@ -142,7 +142,8 @@ class DescriptionOnPyPI(unittest.TestCase):
 
 
 MARK = "docs/images/logo.svg"  # the drawing that every other image is compared with
-IMAGES = (MARK, "docs/images/social-preview.svg", "src/rolecrawl/images/icon.svg")
+CARD = "docs/images/social-preview.svg"
+IMAGES = (MARK, CARD, "src/rolecrawl/images/icon.svg")
 
 
 def drifted(images: dict[str, str]) -> list[str]:
@@ -181,6 +182,11 @@ class TheMark(unittest.TestCase):
             p.relative_to(files.ROOT).as_posix() for top in ("docs", "src") for p in (files.ROOT / top).rglob("*.svg")
         }
         self.assertEqual(found, set(IMAGES))
+
+    def test_the_card_says_its_words_in_its_title_and_asks_for_no_font(self) -> None:
+        card = self.images[CARD]
+        self.assertIn("<title>rolecrawl. Reads a thousand careers pages, then asks you.</title>", card)
+        self.assertNotRegex(card, r"<text|<style|font-")
 
     def test_the_readme_opens_with_the_mark_and_says_what_it_shows(self) -> None:
         readme = (files.ROOT / "README.md").read_text(encoding="utf-8")

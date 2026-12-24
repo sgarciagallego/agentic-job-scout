@@ -1,0 +1,37 @@
+/* Tracker: coloured badges for the Bases table and Kanban cards. Written by tracker.py. */
+.jt-pill {
+  display: inline-block;
+  padding: 0.05em 0.65em;
+  border-radius: 999px;
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  line-height: 1.7;
+  white-space: nowrap;
+  --jt: var(--color-base-50-rgb, 128, 128, 128);
+  color: color-mix(in srgb, rgb(var(--jt)) 40%, var(--text-normal));
+  background-color: rgba(var(--jt), 0.14);
+  border: 1px solid rgba(var(--jt), 0.45);
+}
+.jt-s-to-add { --jt: var(--color-yellow-rgb); }
+.jt-s-adding { --jt: var(--color-yellow-rgb); }
+.jt-s-add-failed { --jt: var(--color-red-rgb); }
+.jt-s-shortlisted { --jt: var(--color-cyan-rgb); }
+.jt-s-to-draft { --jt: var(--color-yellow-rgb); }
+.jt-s-drafting { --jt: var(--color-yellow-rgb); }
+.jt-s-draft-failed { --jt: var(--color-red-rgb); }
+.jt-s-ready-to-apply { --jt: var(--color-blue-rgb); }
+.jt-s-applied { --jt: var(--color-purple-rgb); }
+.jt-s-interviewing { --jt: var(--color-yellow-rgb); }
+.jt-s-offer { --jt: var(--color-green-rgb); }
+.jt-s-rejected { --jt: var(--color-red-rgb); }
+.jt-s-not-applying { --jt: var(--color-orange-rgb); }
+.jt-r-high { --jt: var(--color-green-rgb); }
+.jt-r-medium { --jt: var(--color-yellow-rgb); }
+.jt-r-low { --jt: var(--color-base-50-rgb, 128, 128, 128); }
+.jt-l-open { --jt: var(--color-green-rgb); }
+.jt-l-closed { --jt: var(--color-red-rgb); }
+.jt-due { --jt: var(--color-orange-rgb); }
+.jt-late { --jt: var(--color-red-rgb); }
+.jt-soon { --jt: var(--color-base-50-rgb, 128, 128, 128); }
+.jt-check { --jt: var(--color-yellow-rgb); }
+.jt-changed { --jt: var(--color-purple-rgb); }

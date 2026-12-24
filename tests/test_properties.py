@@ -322,7 +322,10 @@ class WhatInitChanges(OlderVault):
                 with self.subTest(folder=folder.parent.name, note=name):
                     self.assertEqual(self.text(folder, name), text)
         self.assertEqual(self.run_note.read_text(encoding="utf-8"), "---\ndate: 2026-12-20\n---\n\n- x\n")
-        self.assertEqual(self.board.read_text(encoding="utf-8"), tracker.base_for(self.cfg))
+        # init offers the newer views after this, on their own
+        self.assertEqual(
+            self.board.read_text(encoding="utf-8"), (PINNED / "base-5.14.0.base").read_text(encoding="utf-8")
+        )
         self.assertEqual(write.call_count, 9)
         self.assertEqual(len({c.args[0] for c in write.call_args_list}), 9)
         for line in (

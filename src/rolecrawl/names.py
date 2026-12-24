@@ -72,7 +72,7 @@ RESULT_FAILED = "failed"  # the card goes to Add failed
 RESULT_SKIPPED = "skipped"  # Claude was out of reach, so the rest of the links were left
 RESULTS = (RESULT_ADDED, RESULT_TRACKED, RESULT_WOULD_ADD, RESULT_FAILED, RESULT_SKIPPED)
 
-# ---------- Drafting: a card dragged to To draft, or rolecrawl draft ----------
+# ---------- Drafting: a card moved to To draft, or rolecrawl draft ----------
 
 TO_DRAFT = (
     "To draft"  # you, or add --draft: draft the CV and cover letter. Called Generate before 5.0.0 (decision 0009)
@@ -218,7 +218,7 @@ NAMES = (
         f"`{RESULT_FAILED}`",
         "add",
     ),
-    Name("Draft the CV and cover letter", f"Drag the card to {TO_DRAFT}", '`{program} draft "<Company>"`', "draft"),
+    Name("Draft the CV and cover letter", f"Move the card to {TO_DRAFT}", '`{program} draft "<Company>"`', "draft"),
     Name("Bring back an archived role", NOT_ON_BOARD, '`{program} restore "<Company>"`', "restore"),
     Name(
         "Check only an application's claims",

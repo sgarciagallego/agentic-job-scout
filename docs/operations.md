@@ -390,7 +390,7 @@ An update can change what the board and the tables show. Yours stay as they are 
 
 This version has no Follow up view, so the question becomes "Rewrite the tracker views, without the Follow up view?". No table shows Follow up on, Contact, Referral, To check, Employment, Years asked, Posted or Found any more. What your notes hold there stays in them. If you follow up from that view, say no and keep the views you have.
 
-It worked when a Shortlisted card shows "Add motivation". Either way, a copy of the old views is kept first in `backups/tracker-<date>-<time>/` in your data folder. `--defaults` never rewrites them.
+It worked when the Open roles view has a **Status (edit)** column. Either way, a copy of the old views is kept first in `backups/tracker-<date>-<time>/` in your data folder. `--defaults` never rewrites them.
 
 To keep the views you changed and only add the new field, choose `motivation` in the view's **Properties** menu in Obsidian. Use `init` rather than `./rolecrawl tracker` here: `tracker` writes over the views without asking or keeping a copy.
 
@@ -683,7 +683,7 @@ You need the board's To add column. If your board has none, run `./rolecrawl tra
 Then the card moves to **Adding**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are added one at a time. Then one of two things happens:
 
 - **The role is added.** It appears under Shortlisted, or under To draft if you ticked the box. The card you made is set to Added, with a link to the role in `added`, and leaves the board. A minute later it goes to [the bin](applications.md#the-bin), and the Log in the role's `Application` note says where. If the tracker had the role already, the link points at that one. An archived role stays in `Archive/`, off the board: `./rolecrawl restore "<Company>"` brings it back.
-- **It fails.** The card moves to **Add failed**, and `why_failed` says why. An alert says so too. Fix what it says, such as the link, or paste the advert's text into the body. Then drag the card back to To add to try again.
+- **It fails.** The card moves to **Add failed**, and `why_failed` says why. An alert says so too. Fix what it says, such as the link, or paste the advert's text into the body. Then move the card back to To add to try again, by dragging it or in [its properties](applications.md#move-a-card-without-dragging).
 
 Some cards stay at Added in the tracker's `Roles/` folder, beside the role folders. An earlier version left every card there, and those are never moved. Nor is one that [you changed, or that is not certain to be done with](how-it-works.md#a-card-once-its-role-is-there). Delete them whenever you like. To find them, search the vault for `status: Added`.
 
@@ -693,17 +693,17 @@ When Claude is out of reach, or a check before work stops, the card stays in To 
 
 ## 🔁 Review a role again
 
-The gate skips an advert Claude has already reviewed. To have one reviewed again, for example after changing your evidence:
+A run never reviews an advert twice, unless [the advert is edited](how-it-works.md#edited-adverts). To have one reviewed again, for example after changing your evidence, add it yourself:
 
-1. Find its link. Claude's reason for each advert is in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json`.
-2. Open `~/.local/state/rolecrawl/seen.json`. Remove two lines: the advert's link, and the line that starts with the company's name in lower case, followed by `|` and a shortened title. Keep the list valid JSON: the last line before `]` has no comma after it.
-3. Run again on the day's saved adverts, so nothing is downloaded:
+```sh
+./rolecrawl add <link>
+```
 
-   ```sh
-   ./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json
-   ```
+If rolecrawl cannot read the page, as with a closed advert or a post on Hacker News, [give it the advert's text](#add-an-advert-from-the-command-line) with `--text`. The advert is reviewed afresh and goes on the board, whatever the new review says. "Before you apply" in its `Index` note says why a run would leave it out, if it would. To drop it after all, move its card to Not applying.
 
-A role already in the tracker is never reviewed again, whatever `seen.json` says. A role in `Archive/` comes back with `./rolecrawl restore "<Company>"` instead.
+The run note links each advert under "Borderline". For any other, find the link in `~/.local/share/rolecrawl/reviews/<date>_reviewed.json`, beside the reason for each verdict. For several, put the links in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
+
+A role already in the tracker is not reviewed again. If its ratings are wrong, change `skills` or `values` in its `Index` note. A role in `Archive/` comes back with `./rolecrawl restore "<Company>"`.
 
 <a id="export-your-roles-to-a-spreadsheet"></a>
 
@@ -848,14 +848,14 @@ Search this page for a few words of the message you see. Where a message names a
 | `./rolecrawl add` says "Your board has no To add column yet" | Your tracker's views are from an older version. Run `./rolecrawl tracker` to rewrite them, or accept the offer in `./rolecrawl init` |
 | You added a card with the plus on To add and it never appears | The board needs this version's views. Run `./rolecrawl tracker`, then reopen the base |
 | A card stays in To add | The watcher waits until a card has been unchanged for 30 seconds. Check it is running, as for a card in To draft below. If drafting or adding is waiting, an alert said why, and the card is tried again after 30 minutes. For the day's limit of calls, it is tried again after midnight |
-| A card is in Add failed with "Paste the advert's link into Advert link" | Paste the advert's link into **Advert link**, then drag the card back to To add |
-| A card is in Add failed, and `why_failed` asks for the advert's text | rolecrawl could not read the page. Paste the advert's text into the card's body, title first, then drag the card back to To add |
+| A card is in Add failed with "Paste the advert's link into Advert link" | Paste the advert's link into **Advert link**, then [move the card back](applications.md#move-a-card-without-dragging) to To add |
+| A card is in Add failed, and `why_failed` asks for the advert's text | rolecrawl could not read the page. Paste the advert's text into the card's body, title first, then move the card back to To add |
 | `./rolecrawl add`, or a card in Add failed, says "The tracker has a role with this company and title already" | You pasted text without giving the employer's name, so the advert is known by its link's host. If it is the role the message links to, there is nothing to do. If not, give the employer's name with `--company`, or as the card's title, and add it again |
-| A card is in Add failed with "Something unexpected stopped it" | The watcher's log has the details: the end of `watch.log`, or on Linux `journalctl --user -u rolecrawl-watch.service -n 50`. Drag the card back to To add to try again. If it fails again, report it as a bug |
-| A card is in Add failed with "The watcher stopped after Claude's review" | The watcher was stopped, or the computer turned off, while the card was being added. If the role is on your board, delete the card. If not, drag it back to To add: Claude reviews it again |
-| A card is in Add failed with another reason | `why_failed` gives the same reason `./rolecrawl add` would. Find it in the rows above, fix it, then drag the card back to To add |
+| A card is in Add failed with "Something unexpected stopped it" | The watcher's log has the details: the end of `watch.log`, or on Linux `journalctl --user -u rolecrawl-watch.service -n 50`. Move the card back to To add to try again. If it fails again, report it as a bug |
+| A card is in Add failed with "The watcher stopped after Claude's review" | The watcher was stopped, or the computer turned off, while the card was being added. If the role is on your board, delete the card. If not, move it back to To add: Claude reviews it again |
+| A card is in Add failed with another reason | `why_failed` gives the same reason `./rolecrawl add` would. Find it in the rows above, fix it, then move the card back to To add |
 | "Adding is waiting" alert | A check before work stopped, such as role notes in an older layout or an unfilled `Evidence.md`. The alert gives its message. Fix that, and cards in To add are added within 30 minutes |
-| A card is in Add failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl` on Linux and macOS, or `Get-Process python*` in PowerShell on Windows, and stop it. Keep the state folder on a local disk, not a network drive. Then drag the card back to To add |
+| A card is in Add failed with "Another rolecrawl process held the shared files for too long" | The card met a busy lock three times in a row. Look for a run that has hung, with `pgrep -af rolecrawl` on Linux and macOS, or `Get-Process python*` in PowerShell on Windows, and stop it. Keep the state folder on a local disk, not a network drive. Then move the card back to To add |
 | `./rolecrawl add`, or a card in Add failed, says "The tracker has a role with this link already, and the text you gave differs from its advert" | One page can list several adverts. If you gave another one, give its own link, and add it again. If it has none, put `#` and a word after the page's link, such as `https://example.com/careers#designer`. The same advert can also read differently on a web page, with other words round it. Then the role is there already. Delete the card, if you used one |
 | A card is in Add failed with "An advert with this link was added before" | You deleted the role it became. If you want that role again, move the card to To add once more: Claude reviews the advert again. If a sync tool brought the card back, delete it |
 | Cards set to Added are in `Roles/` | A card goes to [the bin](applications.md#the-bin) a minute after its role is added, while the watcher runs. Those that an earlier version left there stay, and so does [a card you changed](how-it-works.md#a-card-once-its-role-is-there). Delete them whenever you like |
@@ -990,7 +990,7 @@ Search this page for a few words of the message you see. Where a message names a
 | "… already exists, so … cannot be restored over it" | A role of the same name is on the board already. Rename or remove one of the two folders, then restore again |
 | You moved a card back by mistake, and its CV and cover letter are gone | They are in the bin for 30 days. The end of its `Application` note's Log names the folder: [Putting something back](applications.md#putting-something-back). Then move the card to Ready to apply |
 | You moved a card back to Shortlisted, and its CV and cover letter are still there | It happens after a minute, with the watcher running. After that, the end of its `Application` note's Log says why they stay. It says nothing when rolecrawl did not know where the card was before, as at the first look after an update. [When a card moves back and nothing goes](applications.md#when-a-card-moves-back-and-nothing-goes) has the way to have them taken away |
-| The Log says "the card moved back to … during its draft, so this CV and cover letter stay" | You dragged the card out of Drafting. The draft was paid for, so it was finished and kept. The line has the way to put it in the bin, unless you applied for the role: then it stays |
+| The Log says "the card moved back to … during its draft, so this CV and cover letter stay" | You moved the card out of Drafting. The draft was paid for, so it was finished and kept. The line has the way to put it in the bin, unless you applied for the role: then it stays |
 | The Log says "….html changed after you moved the card back" | You saved a page of the draft after you moved its card, so the draft stays, as you are at work on it. To have it taken away, move the card to Ready to apply, wait ten seconds, and move it back |
 | The Log says "Its CV and cover letter are not in …, so none moved" | You moved the card back from Ready to apply, and the folder named has no draft. You may have moved the files, or `documents_dir` is out of reach, such as on a network drive. Nothing was taken away |
 | The Log says "its CV and cover letter could not be moved to the bin yet" | A file is open in another program, the disk is full, or the bin's folder cannot be written to. The line says which. rolecrawl tries again every minute |

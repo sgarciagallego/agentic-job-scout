@@ -87,6 +87,7 @@ class Role:
         """One property as the pipeline reads it (liveness.frontmatter): the text after `key: `.
 
         One optional double quote is dropped at each end. Single quotes and JSON escapes are kept as written.
+        A `status` that Obsidian saved as a list of one is read from the line below, as that status.
         """
         return frontmatter(self.text, key)
 

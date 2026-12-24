@@ -3,7 +3,7 @@
 
 For running rolecrawl on a server, see [Running on a server](deployment.md). Most of this page is for one case: your vault syncs with the Obsidian plugin Self-hosted LiveSync. That plugin keeps your notes in a CouchDB database. So on the server your vault is a set of database documents, not the Markdown files rolecrawl reads and writes.
 
-For iCloud Drive or OneDrive, see [the last section](#a-vault-in-icloud-drive-or-onedrive). Other sync tools keep plain files, and need nothing from this page. With [Syncthing](https://raw.githubusercontent.com/syncthing/docs/main/users/syncing.rst), a card you move reaches the server a little late: by default it collects changes for 10 seconds before it sends them. A change it did not notice waits for the full scan, once an hour. A note changed on two devices at once leaves a second copy with `.sync-conflict-` in its name, which then syncs everywhere. Compare the two, keep what you need and delete the copy.
+For iCloud Drive or OneDrive, see [the last section](#a-vault-in-icloud-drive-or-onedrive). Other sync tools keep plain files, and need nothing from this page unless yours leaves out the vault's `.obsidian` folder. Then [set the type of `status`](#a-device-that-gets-no-obsidian-folder) on each device. With [Syncthing](https://raw.githubusercontent.com/syncthing/docs/main/users/syncing.rst), a card you move reaches the server a little late: by default it collects changes for 10 seconds before it sends them. A change it did not notice waits for the full scan, once an hour. A note changed on two devices at once leaves a second copy with `.sync-conflict-` in its name, which then syncs everywhere. Compare the two, keep what you need and delete the copy.
 
 <a id="self-hosted-livesync"></a>
 
@@ -128,17 +128,27 @@ After any restore, open a restored note on another device and check its text. If
 
 ### Hidden files and unchanged dates
 
-Three more things to know with LiveSync:
+Two more things LiveSync does:
 
-- **Hidden files are separate.** rolecrawl writes two files in the vault's `.obsidian` folder: `snippets/job-tracker.css`, for the board's colours, and `types.json`. The command-line client leaves hidden files out, so copy the snippet to one of your devices yourself. [The bin](applications.md#the-bin), `.bin`, is hidden too, so it stays on the computer rolecrawl runs on. So does `.applied`, the file that says you may have applied for a role. When you rename such a role's folder on another device, that file stays behind. The date in `applied` goes with the note, so its documents still [never go to the bin](applications.md#what-is-deleted-and-what-never-is). When that date is empty, fill it in before you rename the folder. The plugin's Hidden File Sync, which is optional, can take it to the others. Name what it should sync, as ["An empty target list includes every otherwise eligible hidden file."](https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/tips/hidden-file-sync.md) It can scan at an interval you set, so a change may arrive late.
-- **`status` needs its type set on each device that gets no hidden files.** [`Status values.md`](reference.md#in-your-vault) reaches the device, and `types.json` does not. Obsidian may then take `status` for a list, and save a card you move there as one. rolecrawl still reads it, but the table views show an error in place of the status. So do this once on each such device, before the note reaches it if you can:
-  1. Open any role's `Index`, and click [the icon beside `status`](https://obsidian.md/help/properties).
-  2. Choose **Property type**, then **Text**. **Automatic (Text)** sets nothing, so it is not enough.
+- **Hidden files are separate.** rolecrawl writes two files in the vault's `.obsidian` folder: `snippets/job-tracker.css`, for the board's colours, and `types.json`. The command-line client leaves hidden files out, so copy the snippet to one of your devices yourself. In place of `types.json`, [set the type of `status`](#a-device-that-gets-no-obsidian-folder) on each device. [The bin](applications.md#the-bin), `.bin`, is hidden too, so it stays on the computer rolecrawl runs on. So does `.applied`, the file that says you may have applied for a role. When you rename such a role's folder on another device, that file stays behind. The date in `applied` goes with the note, so its documents still [never go to the bin](applications.md#what-is-deleted-and-what-never-is). When that date is empty, fill it in before you rename the folder. The plugin's Hidden File Sync, which is optional, can take it to the others. Name what it should sync, as ["An empty target list includes every otherwise eligible hidden file."](https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/tips/hidden-file-sync.md) It can scan at an interval you set, so a change may arrive late.
 - **An edit with an unchanged date and size can be missed.** LiveSync's settings page says that such an edit, made outside Obsidian, ["can therefore go undetected by ordinary start-up"](https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/settings.md). Its setting "Strict content check on startup" closes that gap.
 
 ### What rolecrawl does to stay out of the way
 
 rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never touches what you type in `motivation` or under "My notes" in a role's `Index`. Researching a role again does replace the text of its `Company` note and the prepared sections of `Application`. What was there moves to "Earlier research" in the same note, so keep your own remarks in My notes.
+
+<a id="a-device-that-gets-no-obsidian-folder"></a>
+
+## 🔤 A device that gets no .obsidian folder
+
+[`Status values.md`](reference.md#in-your-vault) holds every status as a list, and `.obsidian/types.json` tells Obsidian that `status` is text all the same. When your sync tool leaves out `.obsidian`, the note reaches a device and that file does not. Obsidian there may then take `status` for a list, and save a card you move as one. rolecrawl still reads it, and the card stays in its column. The table views show an error in place of its status.
+
+So do this once on each such device, before the note reaches it if you can:
+
+1. Open any role's `Index`, and click [the icon beside `status`](https://obsidian.md/help/properties).
+2. Choose **Property type**, then **Text**. **Automatic (Text)** sets nothing, so it is not enough.
+
+The board's colours do not reach the device either. Copy `.obsidian/snippets/job-tracker.css` there yourself.
 
 <a id="a-vault-in-icloud-drive-or-onedrive"></a>
 

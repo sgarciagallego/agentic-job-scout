@@ -1,8 +1,9 @@
 """Read one property of a note as text, in each form YAML allows a person to write it.
 
 Everything else in rolecrawl reads properties line by line (liveness.frontmatter), because rolecrawl wrote
-them on one line. What you type can wrap over several lines, by hand or because an editor wrapped it. This
-reads those forms with the standard library alone, and says None for a form it cannot read for certain.
+them on one line. The exception there is `status`, which Obsidian may save as a list of one. What you type can
+wrap over several lines, by hand or because an editor wrapped it. This reads those forms with the standard
+library alone, and says None for a form it cannot read for certain.
 """
 
 from __future__ import annotations

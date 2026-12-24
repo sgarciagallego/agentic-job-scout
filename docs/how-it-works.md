@@ -348,7 +348,7 @@ The board is a view of Obsidian Bases, and adding a card from it uses what Bases
 | Dragging a card writes the note once, with its status changed. Quotes in other properties may change, and no words do | The watcher can tell [that you moved a card back](#how-the-watcher-tells-that-you-moved-a-card-back) | No |
 | A property has no list of options. Obsidian offers the values that notes in the vault have | [`Status values.md`](reference.md#in-your-vault) holds every status, so all of them are offered in a note's properties | No |
 | A property with no type in `types.json` has the type of the note saved last, or of the first note read when Obsidian starts. So a list in one note can make it a list in every note. An open vault takes in a change to that file within a second | `types.json` says that `status` is text | No |
-| Where `status` counts as a list, a card you drag or add is saved with a list of one status. The board shows it in its column. A card with two statuses has no column | rolecrawl reads a list of one as that status, and leaves a card with two alone. [A device that does not sync `.obsidian`](vault-sync.md#hidden-files-and-unchanged-dates) needs the type set by hand | No |
+| Where `status` counts as a list, a card you drag or add is saved with a list of one status. The columns and the filters take it for that status, so it shows wherever it would as text. A role with two statuses has no column, and both Open roles and Applied show it. A card you add with two shows nowhere | rolecrawl reads a list of one as that status, and leaves a card with two alone. [A device that does not sync `.obsidian`](vault-sync.md#a-device-that-gets-no-obsidian-folder) needs the type set by hand | No |
 
 <a id="edited-adverts"></a>
 

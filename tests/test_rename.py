@@ -251,6 +251,7 @@ class InitStep(Vault):
         asked = mock.Mock(return_value=answer)
         with (
             mock.patch.object(init, "yes", asked),
+            mock.patch.object(init, "_said", set()),
             mock.patch.dict(os.environ, {"NO_COLOR": "1", "ROLECRAWL_PROGRAM": "rolecrawl"}),
             contextlib.redirect_stderr(err),
             contextlib.redirect_stdout(err),

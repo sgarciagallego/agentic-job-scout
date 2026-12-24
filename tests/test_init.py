@@ -1064,6 +1064,7 @@ class SetupHarness:
             for name, folder in folders.items():
                 stack.enter_context(mock.patch.object(common, name, folder))
             stack.enter_context(mock.patch("subprocess.run", side_effect=run_command))
+            stack.enter_context(mock.patch.object(init, "_said", set()))  # each run of init is a process of its own
             stack.enter_context(mock.patch("shutil.which", return_value="/bin/x" if self.systemctl else None))
             # Linux's steps, on every runner: on a real Mac, install_for_system would reach launchctl.
             stack.enter_context(mock.patch.object(sys, "platform", self.platform))
@@ -1126,6 +1127,7 @@ class SetupSteps(unittest.TestCase):
                 *CREATED,
                 "call subprocess.run rolecrawl tracker",
                 "print   ok Tracker views",
+                *ELSEWHERE,
                 "print ",
                 "call schedule.describe",
                 "call schedule.is_on",
@@ -1488,6 +1490,15 @@ class SetupSteps(unittest.TestCase):
         # The last line of its stderr: the error, after any line it wrote on the way (decision 0003)
         self.assertEqual(s.trace.events[at + 1], "print   x Tracker views  boom")
 
+    def test_a_first_setup_says_once_what_a_device_without_the_hidden_folder_needs(self) -> None:
+        from rolecrawl import tracker
+
+        for ended, said in ((0, 1), (1, 0)):  # not when the views, and the note with them, could not be written
+            with self.subTest(ended=ended):
+                s = self.setup("--defaults", tracker=mock.Mock(returncode=ended, stderr="boom"))
+                shown = " ".join(" ".join(e.removeprefix("print") for e in s.trace.events).split())
+                self.assertEqual(shown.count(tracker.ELSEWHERE), said)
+
     def test_what_tracker_says_about_a_snippet_you_changed_is_passed_on(self) -> None:
         said = "  ! Left ~/Notes/.obsidian/snippets/job-tracker.css as it is, because you changed it\n"
         s = self.setup("--defaults", tracker=mock.Mock(returncode=0, stderr=said))
@@ -1538,6 +1549,10 @@ WHEN = [
     "print ",
     "call schedule.describe",
     "print   Runs every day at 07:00. Change the days and times in config.toml.",
+]
+ELSEWHERE = [  # tracker.ELSEWHERE, as it is wrapped
+    "print   On a device that does not sync .obsidian, do this before you use the board there: open",
+    "print   any role's Index, click the icon beside status, and choose Property type, then Text.",
 ]
 NEXT = [
     "print ",
@@ -1919,6 +1934,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
         for patch in (
             mock.patch.object(common, "BACKUPS", self.backups),
             mock.patch("rolecrawl.init.write_tracker_views"),
+            mock.patch("rolecrawl.init._said", set[str]()),
             mock.patch("rolecrawl.init.ui.say"),
             mock.patch("rolecrawl.init.ui.ok"),
         ):
@@ -1948,7 +1964,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
         (self.root / ".obsidian" / "types.json").write_text('{"types": {}}', encoding="utf-8")
         yes = self.offer(True)
         yes.assert_called_once_with("Rewrite the tracker views?", False, default=False)  # you changed them
-        init.write_tracker_views.assert_called_once_with()  # type: ignore[attr-defined]
+        init.write_tracker_views.assert_called_once_with(self.cfg)  # type: ignore[attr-defined]
         kept = list(self.backups.glob(f"tracker-*/{self.tracker.BASE}"))
         self.assertEqual([p.read_text(encoding="utf-8") for p in kept], ["filters:\n  and: []\n# my own edit\n"])
         self.assertEqual(
@@ -2007,6 +2023,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
                 note.write_text(was, encoding="utf-8")
             with (
                 self.subTest(was=was, answer=answer, defaults=defaults),
+                mock.patch.object(init, "_said", set()),
                 mock.patch.object(init, "yes", return_value=answer) as yes,
                 contextlib.redirect_stderr(io.StringIO()) as shown,
             ):
@@ -2028,6 +2045,44 @@ class OutOfDateTrackerViews(unittest.TestCase):
             with mock.patch.object(init, "yes", side_effect=answer) as yes:
                 init.offer_status_values(self.cfg, False)
         yes.assert_called_once()
+
+    def test_rewriting_the_views_writes_the_note_too_so_it_is_said_before_that_question_and_once(self) -> None:
+        from rolecrawl import init
+        from tests.test_tracker import views_of_5_5_0
+
+        note = self.cfg["tracker_dir"] / self.tracker.VALUES
+        writes = mock.Mock(side_effect=self.tracker.write)
+        for was, answer, defaults, questions, said in (
+            ("", True, False, 1, 1),
+            ("", False, False, 2, 1),  # no to the views, so the note is offered by itself
+            (self.tracker.values_note(), True, False, 1, 1),  # version 5.10.0 wrote it, and said nothing of this
+            ("My own note\n", True, False, 1, 0),
+            ("", True, True, 0, 0),
+        ):
+            self.base.write_text(views_of_5_5_0(self.cfg), encoding="utf-8")
+            note.unlink(missing_ok=True)
+            if was:
+                note.write_text(was, encoding="utf-8")
+            with (
+                self.subTest(was=was, answer=answer, defaults=defaults),
+                mock.patch.object(init, "_said", set()),
+                mock.patch.object(init, "write_tracker_views", writes),
+                contextlib.redirect_stderr(io.StringIO()) as shown,
+            ):
+                heard: list[int] = []
+
+                def count(shown: io.StringIO = shown) -> int:
+                    return " ".join(shown.getvalue().split()).count(self.tracker.ELSEWHERE)
+
+                def yes(*_: Any, heard: list[int] = heard, answer: bool = answer, **__: Any) -> bool:
+                    heard.append(count())
+                    return answer
+
+                with mock.patch.object(init, "yes", side_effect=yes):
+                    init.offer_tracker_views(self.cfg, defaults)
+                    init.offer_status_values(self.cfg, defaults)
+                self.assertEqual(heard, [said] * questions)
+                self.assertEqual(count(), said)
 
     def test_a_damaged_types_file_leaves_the_status_note_out_and_does_not_stop_init(self) -> None:
         from rolecrawl import init
@@ -2134,7 +2189,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
                 mock.call(self.WITHOUT, False, default=False),  # you changed it, so Enter keeps it
             ],
         )
-        init.write_tracker_views.assert_called_once_with()  # type: ignore[attr-defined]
+        init.write_tracker_views.assert_called_once_with(self.cfg)  # type: ignore[attr-defined]
         kept = [p.read_text(encoding="utf-8") for p in self.backups.glob(f"tracker-*/{self.tracker.BASE}")]
         self.assertCountEqual(kept, [before, ours])  # two in a second, and neither over the other
 

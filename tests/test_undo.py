@@ -262,6 +262,23 @@ class WhatAMoveBackUndoes(Board):
         self.moved_back(index, "\n  - Shortlisted")
         self.assertEqual(self.in_bin(), {"CV and cover letter": DRAFTED})
 
+    def test_a_status_saved_again_as_a_list_of_one_is_no_move(self) -> None:
+        for status in ("Shortlisted", "Ready to apply", "Applied"):
+            with self.subTest(status):
+                index = self.role(status, f"{status}, Engineer")
+                self.wait(6)
+                self.drag(index, f"\n  - {status}")
+                saved = index.read_text(encoding="utf-8")
+                self.wait(MINUTE + 10)
+                card = cards.known(index.parent.name)
+                assert card is not None
+                self.assertEqual((card.status, card.back, card.applied), (status, None, ""))
+                self.assertEqual(self.documents(index), DRAFTED)
+                self.assertEqual(self.in_bin(index.parent.name), {})
+                self.assertEqual(index.read_text(encoding="utf-8"), saved)
+        self.claude.assert_not_called()
+        self.alert.assert_not_called()
+
     def test_the_application_note_says_where_the_draft_went_and_no_longer_has_its_links_or_reasons(self) -> None:
         index = self.role("Ready to apply")
         self.assertIn("They map hospitals", roles.sections(self.note(index))[1][roles.REASONS])

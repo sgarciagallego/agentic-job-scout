@@ -32,6 +32,13 @@ class Notes(unittest.TestCase):
             ('status: \n    - "To draft"', "To draft"),
             ("status:\n  - To draft\n  - Applied", ""),  # two: no telling which
             ("status:\n  - To draft\n  -", ""),
+            ("status:\n  - To draft\n\n  - Applied", ""),  # the same with a blank line or a comment between them
+            ("status:\n  - To draft\n  # or\n  - Applied", ""),
+            ("status:\n  - To draft\n# or\n \n  - Applied", ""),
+            ("status:\n  - To draft\n  # my own words", ""),  # set_field would take them away
+            ("status:\n  - To draft\n    or not", ""),
+            ("status:\n  - To draft\n- Applied", ""),
+            ("status:\n  - To draft\n\n# my own words", "To draft"),  # below the list, where set_field leaves them
             ("status:\n- To draft", ""),  # not as Obsidian writes it, and set_field would leave the item behind
             ("status:\ntags:\n  - To draft", ""),
             ("status:", ""),

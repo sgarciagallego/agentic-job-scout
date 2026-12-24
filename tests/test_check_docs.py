@@ -126,10 +126,14 @@ class ApplicationRules(unittest.TestCase):
             (full, "Settled status", False),  # another term
             (full, "", False),
             ("Settled status", "Leeds | EU Settled Status | sam@you.example", True),
+            ("EU settled status", "Settled status, granted in 2021", True),
             ("Settled status", "Full right to work in the UK", False),
             ("Authorised to work in the US", "Legally authorized to work in the United States", True),
             ("Entitled to work in the EU", "Eligible to work in Ireland", True),
+            ("Permitted to work in the UK", "I am permitted to work full time in the UK.", True),
             ("EU work permit until 2029", "Work permit for the EU, valid until May 2029", True),
+            ("Indefinite leave to remain", "Leave to remain in the UK, with no end date", True),
+            ("Skilled Worker visa until 2029", "Visa: Skilled Worker, valid until May 2029", True),
             ("EU work permit until 2029", "Advised 40 families on work permits.", False),
             ("Blue Card", "I hold a\nBlue Card.", True),  # no term, so only its own words count
             ("Blue Card", "Full right to work in the EU", False),

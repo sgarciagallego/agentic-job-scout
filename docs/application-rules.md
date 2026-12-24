@@ -122,7 +122,7 @@ To help it, write each limit in the same bullet as the work, in plain words. Whe
 - The PDF has the value, not its placeholder. This needs `pdftotext`.
 - No placeholder with a private value, such as `[password]`, is inside a link's address or another attribute. One your master CV has there is fine ([What a draft may hold](applications.md#what-a-draft-may-hold)).
 - The cover letter asks nothing about location, remote work, visas or the office. A question that surely asks about your own terms fails, such as "Is the role remote?". Any other question with one of those words is a warning: "may ask about location or logistics: read it again".
-- The CV states your right to work, if you set `right_to_work` (a warning). It has the setting's words, or a term from them, such as "right to work", "work permit" or "settled status". "Right to work checks" does not count, as that is work you did.
+- The CV states your right to work, if you set `right_to_work` (a warning). It has the setting's words, or a term that the setting has too. The terms are "right to work", "eligible, authorised, entitled or permitted to work", "work permit", "settled status", "leave to remain", "visa" and "sponsorship". "Right to work checks" does not count, as that is work you did.
 - The cover letter passes the prose check, when there is one. That is a script from technical-storyteller, an optional Claude Code plugin by rolecrawl's author. rolecrawl finds the plugin's copy, or uses the one `prose_check` names.
 
 A warning never fails a draft or starts a new one. The card still moves to Ready to apply, and the Log in the role's `Application` note lists what to reread.

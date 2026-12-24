@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import files, llm
+from rolecrawl import common, files, llm
 
-from .support import posix_only, windows_only
+from .support import CFG, ai_allowed, own_state_folder, posix_only, windows_only
 
 # Where every test here finds the faked Claude Code, so none depends on whether this machine has one.
 CLAUDE = str(Path(tempfile.gettempdir(), "bin", "claude"))
@@ -26,9 +26,8 @@ FIND_CLAUDE = llm.claude_program  # the real search, for the tests of it
 
 
 def setUpModule() -> None:
-    patch = mock.patch.object(llm, "claude_program", return_value=CLAUDE)
-    patch.start()
-    unittest.addModuleCleanup(patch.stop)
+    unittest.enterModuleContext(ai_allowed())  # every test here fakes what starts Claude Code, or the API's client
+    unittest.enterModuleContext(mock.patch.object(llm, "claude_program", return_value=CLAUDE))
 
 
 class ClaudeBackends(unittest.TestCase):
@@ -309,6 +308,114 @@ class Budget(unittest.TestCase):
             review.review_one(listing(), CFG, "evidence")
 
 
+# What Claude Code says when no call can work, by the stop each is and a part of what rolecrawl then says: the texts its
+# error reference gives (https://code.claude.com/docs/en/errors, read on 24 December 2026).
+STOPS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("LimitError", "will work again when it resets"): (
+        "You've hit your session limit · resets 3:45pm",
+        "You\u2019ve hit your weekly limit · resets Mon 12:00am",  # some of its texts have the curly apostrophe
+        "You've hit your Opus limit · resets 3:45pm",
+        "You've hit your Sonnet limit · resets 3:45pm",
+        "You've hit your limit",
+    ),
+    ("LimitError", "Someone has to raise that limit or add credits, unless the message says when it resets"): (
+        "You've hit your individual usage limit",
+        "You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage",
+        "You've hit your monthly spend limit · your session limit resets 3:45pm",
+        "You've hit your org's monthly spend limit · visit https://claude.ai/admin-settings/usage to raise it",
+        "You've hit your channel's monthly spend limit · an org owner or channel manager can raise it",
+        "You've hit your team's shared budget · ask your admin to raise it at https://claude.ai/admin-settings/usage",
+        "You're out of usage credits. Run /usage-credits to keep using Claude",
+        "Usage credits ran out before the response was finished.",
+        "This request exceeds your group's budget. Ask your organization's admins to raise it",
+        "spend limit reached · resets Dec 1",
+        "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+    ),
+    ("LimitError", "This is not your plan's limit"): (
+        "API Error: Server is temporarily limiting requests (not your usage limit)",
+    ),
+    ("LimitError", "Claude, or a gateway on the way to it, takes no more requests for now"): (
+        "API Error: Request rejected (429) · this may be a temporary capacity issue.",
+        "API Error: Request rejected (429) · Too Many Requests",
+        "spend limit unavailable",
+    ),
+    ("UnavailableError", "name another model in config.toml"): (
+        "API Error: Usage credits required for 1M context · run /usage-credits to turn them on, or /model to switch",
+        "Claude stopped here because Fable 5.1 now requires usage credits.",
+    ),
+    ("UnavailableError", "over in a minute"): (
+        "Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh.",
+        "Could not refresh your login because another Claude Code process is refreshing it (or exited mid-refresh)",
+    ),
+    ("BudgetError", "out of credit"): (
+        "Credit balance is too low",
+        "Credit balance too low · Add funds: https://platform.claude.com/settings/billing",
+    ),
+    ("SignInError", "Claude is signed out"): (
+        "Not logged in · Please run /login",
+        "Please run /login · API Error: 401 Invalid authentication credentials",
+        "Failed to authenticate. API Error: 401 Invalid authentication credentials",
+        "Failed to authenticate. API Error: 401 OAuth access token has expired",
+        "Failed to authenticate: OAuth session expired and could not be refreshed",
+        "Failed to authenticate: this login reached its time limit and cannot be renewed.",
+        "Your account does not have access to Claude. Please login again or contact your administrator.",
+        "Login expired · Sign in again to continue",
+        "Authentication required · Sign in again to continue",
+        "Claude login not accepted · Run /login, then try again",
+        "Invalid API key · Fix external API key",
+        "Invalid auth token · Fix external auth token",
+    ),
+    ("SignInError", "Do what those words say, where rolecrawl runs"): (
+        'AWS credentials expired or invalid · run /login and select "Claude Platform on AWS" · API Error: 401 ...',
+        "AWS authentication failed · run `aws sso login --profile myprofile` in another terminal · API Error: 403 ...",
+        "Google Cloud credentials expired or invalid · refresh your Google Cloud credentials and retry · API Error: 401 ...",
+        "Google Cloud authentication failed · refresh your Google Cloud credentials and retry · API Error: 403 ...",
+        "Microsoft Foundry authentication failed · refresh your Foundry credential and retry · API Error: 401 ...",
+        "API Error: Could not load AWS credentials · Could not load credentials from any providers.",
+        "API Error: Could not load AWS credentials · AWS default-chain credential resolve timed out.",
+        "API Error: AWS default-chain credential resolve timed out",
+        "API Error: Could not load Google Cloud credentials · invalid_grant.",
+        "Cloud gateway session expired — run /login to reconnect.",
+        "Cloud gateway https://gateway.example.com no longer accepts this session. Start `claude` and sign in again.",
+        "Not signed in to the Cloud gateway — run /login.",
+        "Administrator policy requires a Cloud gateway sign-in on this machine, but this session has an API key",
+        "Managed settings on this machine configure a Cloud gateway sign-in; run interactive /login to authenticate.",
+        "Gateway refused the request · signing in again won't change this · API Error: 403 ...",
+        "Your organization's settings need an update. Ask your administrator to fix the API key helper configuration.",
+        "Couldn\u2019t load your organization\u2019s settings. Check your connection, then restart Claude Code.",
+        "Restart Claude Code to finish signing in.",
+        "Claude Code can't use your Claude subscription",
+        "Your authentication token belongs to organization",
+        "This computer's managed settings require a sign-in to Anthropic",
+        "Programs started in a Claude app session can't use the app's sign-in",
+        "Not logged in · Run /status for details",
+        "no usable credential — see detail",
+        "Your apiKeyHelper script is failing · This usually means you need to re-authenticate with your provider",
+        "Invalid ANTHROPIC_CUSTOM_HEADERS · Fix the environment variable",
+        "Invalid request header from the environment · Fix the environment variable",
+        "Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile",
+    ),
+    ("UnavailableError", "Signing in again does not help"): (
+        "Could not refresh your login: the disk that holds the Claude Code config directory (~/.claude by default) is full",
+        "Failed to refresh OAuth token: the disk that holds the Claude Code config directory (~/.claude by default) is full",
+    ),
+    ("SignInError", "Claude does not accept your account for now"): (
+        "Your organization has disabled Claude subscription access for Claude Code · Use an Anthropic API key instead",
+        "API Error: 400 This organization has been disabled.",
+        "Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted",
+    ),
+}
+# What it says when only this call failed, so that the next one is worth making.
+ORDINARY = (
+    "The model returned no verdict",
+    "API Error: 500 Internal server error",
+    "API Error: Repeated 529 Overloaded errors",
+    "API Error: Output blocked by content filtering policy",
+    "Prompt is too long",
+    "Context limit reached · /compact or /clear to continue",
+)
+
+
 class CannotBeReached(unittest.TestCase):
     """Failures that would repeat for every advert are told apart from one advert's failure."""
 
@@ -341,9 +448,63 @@ class CannotBeReached(unittest.TestCase):
     def test_an_ordinary_error_is_not_mistaken_for_one(self) -> None:
         from rolecrawl import llm
 
+        for said in ORDINARY:
+            with self.subTest(said):
+                with self.assertRaises(llm.ClaudeError) as stop:
+                    self.claude_code(json.dumps({"is_error": True, "result": said}))
+                self.assertNotIsInstance(stop.exception, llm.UnavailableError)
+
+    def test_each_text_claude_code_documents_stops_the_run_with_its_own_reason(self) -> None:
+        for (kind, words), texts in STOPS.items():
+            for said in texts:
+                with self.subTest(said), mock.patch("rolecrawl.llm.time.sleep"):
+                    with self.assertRaises(llm.UnavailableError) as stop:
+                        self.claude_code(json.dumps({"is_error": True, "subtype": "success", "result": said}))
+                    self.assertIs(type(stop.exception), getattr(llm, kind))
+                    self.assertIn(words, str(stop.exception))
+
+    def test_the_status_of_an_answer_tells_the_reason_when_its_words_are_new(self) -> None:
+        from rolecrawl import llm
+
+        for status, kind in ((401, llm.SignInError), (402, llm.BudgetError), (429, llm.LimitError)):
+            answer = {
+                "is_error": True,
+                "subtype": "success",
+                "api_error_status": status,
+                "result": "Words not seen yet",
+            }
+            with self.subTest(status):
+                with self.assertRaises(kind) as told:
+                    self.claude_code(json.dumps(answer))
+                self.assertIn("(Words not seen yet)", str(told.exception))  # a proxy or a cloud may have said them
         with self.assertRaises(llm.ClaudeError) as stop:
-            self.claude_code(json.dumps({"is_error": True, "result": "The model returned no verdict"}))
+            self.claude_code(json.dumps({"is_error": True, "api_error_status": 500, "result": "Internal server error"}))
         self.assertNotIsInstance(stop.exception, llm.UnavailableError)
+
+    def test_a_sign_in_another_claude_code_renews_is_tried_once_more_in_the_same_call(self) -> None:
+        from types import SimpleNamespace
+
+        renewing = "Failed to refresh OAuth token: another Claude Code process is refreshing it or exited mid-refresh."
+        refused = SimpleNamespace(stdout=json.dumps({"is_error": True, "result": renewing}), stderr="")
+        answer = SimpleNamespace(stdout=json.dumps({"structured_output": {"a": "b"}}), stderr="")
+        for answers, counted in (([refused, answer], 1), ([refused, refused], 0)):
+            own_state_folder(self)
+            with (
+                self.subTest(counted=counted),
+                mock.patch.object(llm, "backend", return_value="claude-code"),
+                mock.patch("rolecrawl.llm.subprocess.run", side_effect=answers) as run,
+                mock.patch("rolecrawl.llm.time.sleep") as wait,
+            ):
+                if counted:
+                    found = llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+                    self.assertEqual(found, {"a": "b"})
+                else:
+                    with self.assertRaises(llm.UnavailableError) as stop:
+                        llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
+                    self.assertNotIn("signed out", str(stop.exception))
+                self.assertEqual(run.call_count, 2)
+                wait.assert_called_once_with(llm.RENEW_WAIT)
+                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), counted)
 
     def test_a_timeout_never_carries_the_prompt_into_a_note_or_an_alert(self) -> None:
         import subprocess
@@ -386,6 +547,79 @@ class CannotBeReached(unittest.TestCase):
         ):
             llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
         self.assertIn("is missing where rolecrawl runs", str(stop.exception))
+
+
+class SwitchedOff(unittest.TestCase):
+    """With ROLECRAWL_NO_AI set, as in every test but those with a stand-in, no AI is started, asked or counted."""
+
+    def test_the_tests_set_it(self) -> None:
+        source = (files.ROOT / "tests/__init__.py").read_text(encoding="utf-8")
+        self.assertIn('os.environ["ROLECRAWL_NO_AI"] = "1"', source)
+
+    def test_neither_way_to_claude_is_taken_and_nothing_is_counted(self) -> None:
+        anthropic = mock.Mock()
+        for backend in ("claude-code", "api"):
+            own_state_folder(self)
+            with (
+                self.subTest(backend),
+                mock.patch.dict(os.environ, {"ROLECRAWL_NO_AI": "1", "ANTHROPIC_API_KEY": FAKE_KEY}),
+                mock.patch.dict(sys.modules, {"anthropic": anthropic}),
+                mock.patch.object(llm, "backend", return_value=backend),
+                mock.patch.object(llm, "client", llm.client.__wrapped__),
+                mock.patch("rolecrawl.llm.subprocess.run") as run,
+            ):
+                for call, more in ((llm.verdict, [{"type": "object"}]), (llm.writing, []), (llm.research, [])):
+                    with self.assertRaisesRegex(llm.UnavailableError, "ROLECRAWL_NO_AI is set"):
+                        call("rules", "prompt", *more, model="sonnet")
+                run.assert_not_called()
+                anthropic.Anthropic.assert_not_called()
+                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 0)
+
+
+class WhetherClaudeAnswers(unittest.TestCase):
+    """The short question the watcher asks once a pause is over, before it moves a card."""
+
+    ALL = ("review_model", "draft_model", "research_model")
+
+    def ask(self, *answers: Any, **settings: str) -> tuple[llm.UnavailableError | None, mock.Mock]:
+        with mock.patch.object(llm, "writing", side_effect=answers) as asked:
+            return llm.out_of_reach(CFG | settings, self.ALL), asked
+
+    def test_each_model_the_settings_name_is_asked_once_and_the_first_refusal_is_the_answer(self) -> None:
+        stop, asked = self.ask("OK", "OK", review_model="sonnet", draft_model="opus", research_model="")
+        self.assertIsNone(stop)
+        self.assertEqual([call.kwargs["model"] for call in asked.call_args_list], ["sonnet", "opus"])
+        limit = llm.LimitError("You've hit your Opus limit")
+        stop, asked = self.ask("OK", limit, review_model="sonnet", draft_model="opus", research_model="haiku")
+        self.assertIs(stop, limit)
+        self.assertEqual(asked.call_count, 2)
+
+    def test_an_ordinary_failure_or_a_mistake_in_the_settings_lets_the_work_find_out(self) -> None:
+        for wrong in (llm.ClaudeError("API Error: 500"), SystemExit("config.toml has mistakes")):
+            with self.subTest(type(wrong).__name__):
+                self.assertIsNone(self.ask(wrong, draft_model="", research_model="")[0])
+
+    def test_the_question_holds_nothing_of_yours_is_given_no_tool_and_counts_once_answered(self) -> None:
+        from types import SimpleNamespace
+
+        out = SimpleNamespace(stdout=json.dumps({"result": "OK"}), stderr="")
+        own_state_folder(self)
+        with (
+            mock.patch.object(llm, "backend", return_value="claude-code"),
+            mock.patch("rolecrawl.llm.subprocess.run", return_value=out) as run,
+        ):
+            self.assertIsNone(llm.out_of_reach(CFG | {"draft_model": "", "research_model": ""}, self.ALL))
+            self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 1)
+            out.stdout = json.dumps({"is_error": True, "result": "You've hit your weekly limit"})
+            self.assertIsInstance(
+                llm.out_of_reach(CFG | {"draft_model": "", "research_model": ""}, self.ALL), llm.LimitError
+            )
+            self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 1)  # a refusal is not one
+        self.assertEqual(run.call_count, 2)
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "")
+        sent = f"{cmd[cmd.index('--system-prompt') + 1]} {run.call_args.kwargs['input']}"
+        self.assertEqual(sent, "Answer with the word OK, and nothing else. Do you answer?")
 
 
 class BlockedSites(unittest.TestCase):

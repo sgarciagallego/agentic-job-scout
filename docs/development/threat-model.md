@@ -156,7 +156,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A limit inside each research call: 50 turns on Claude Code. On the API, 12 requests, each with at most 10 searches and 10 fetches | `llm.MAX_TURNS`, `max_uses` in `llm.research` |
 | Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
-| Drafting and adding pause when Claude is out of reach, and until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
+| Drafting, adding and new research each pause when Claude is out of reach for them, and all until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
 | A body is read at most 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
 | A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it, and the lines around the parts of a body sent in chunks, have only the limit on each read. The 150 minutes that a run started by the watcher may take cover them | `common.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
@@ -204,7 +204,7 @@ Moving a card to To draft starts a draft, and to Not applying moves a folder. A 
 | A status changes only if it is still what the work expected | `draft.set_status` with `only_from` |
 | A note still syncing is left alone | `SETTLE` in `watch.py` |
 | A card you add is acted on only once it has been unchanged for 30 seconds, by the watcher's own clock | `STUB_SETTLE`, `watch.Watcher.stub_card` (in the code, `stub`) |
-| One card is added at a time, in its own thread, and adding pauses with drafting when Claude is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
+| One card is added at a time, in its own thread, and adding pauses when Claude is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
 | A card that meets a busy lock or a stop three times in a row fails, so its review is never repeated without end | `watch.BUSY_LIMIT`, `watch.Watcher.busy` |
 | A card's advert link goes through the public-address rule and robots.txt like any fetch. Text pasted into it reaches Claude only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
 | Only a card that the watcher wrote down as added goes to the bin, unchanged since it was taken and with its role there. The role has to have all that was typed in it. So a note that something else sets to Added stays | `spent.take`, `watch.Watcher.spend` |

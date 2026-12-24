@@ -31,6 +31,7 @@ from rolecrawl import (
     export,
     files,
     liveness,
+    llm,
     names,
     notify,
     publish,
@@ -42,8 +43,10 @@ from rolecrawl import (
     watch,
 )
 
-from .support import CFG, held_files, only_in_cloud, own_state_folder
+from .support import CFG, claude_answers, held_files, only_in_cloud, own_state_folder
 from .test_undo import MINUTE, ROLE, Board, ended
+
+WHETHER_CLAUDE_ANSWERS = llm.out_of_reach  # the real one, before a board puts a stand-in there
 
 
 class RoleBoard(unittest.TestCase):
@@ -55,6 +58,7 @@ class RoleBoard(unittest.TestCase):
         self.roles = Path(self.tmp.name) / "Roles"
         self.roles.mkdir()
         self.cfg = CFG | {"roles_dir": self.roles, "draft_workers": 2, "run_times": ["10:00"], "run_days": "daily"}
+        claude_answers(self)
 
     def role(self, name: str, status: str, settled: bool = True) -> Path:
         index = self.roles / name / "Index.md"
@@ -194,7 +198,7 @@ class MovedCards(RoleBoard):
             w.look()  # still paused: nothing new starts
         self.assertEqual(generate.call_count, started)
         send.assert_called_once()
-        self.assertEqual(send.call_args.args[1], "rolecrawl: drafting and adding are waiting")
+        self.assertEqual(send.call_args.args[1], "rolecrawl: drafting is waiting")
 
     def test_one_unreadable_note_is_reported_once_and_the_other_cards_still_move(self) -> None:
         bad = self.role("Acme", "To draft")
@@ -304,6 +308,172 @@ class MovedCards(RoleBoard):
         self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
         self.assertEqual(Path(popen.call_args.kwargs["stdout"].name), Path(logs) / "pipeline.log")
         self.assertFalse("ROLECRAWL_QUIET" in popen.call_args.kwargs["env"])  # -q never thins pipeline.log
+
+
+class AtOnce:
+    """A pool that does its work when it is given it, so no thread decides the order."""
+
+    def submit(self, fn: Any, *args: Any) -> Future[Any]:
+        future: Future[Any] = Future()
+        try:
+            future.set_result(fn(*args))
+        except BaseException as e:  # noqa: BLE001 - a real pool keeps any exception, for the watcher to find
+            future.set_exception(e)
+        return future
+
+
+class ClaudeOutOfReach(RoleBoard):
+    """A reason that lasts for days is told once, and leaves the cards and their notes alone meanwhile."""
+
+    WEEKLY = "Claude's usage limit is reached for now (You've hit your weekly limit · resets Mon 12:00am). Try later."
+    LATER = "Claude's usage limit is reached for now (You've hit your session limit · resets 3:45pm). Try later."
+
+    def setUp(self) -> None:
+        super().setUp()
+        own_state_folder(self)
+        self.now = time.time()
+        self.ends = float("inf")  # when Claude answers again
+        self.stop: llm.UnavailableError = llm.LimitError(self.WEEKLY)
+        self.send = self.enter(mock.patch.object(notify, "send"))
+        self.asked = self.enter(mock.patch.object(llm, "out_of_reach", side_effect=self.question))
+        self.drafted = self.enter(mock.patch.object(draft, "draft", side_effect=self.draft))
+        clock = mock.Mock(wraps=time, time=lambda: self.now, monotonic=lambda: self.now)
+        self.enter(mock.patch.object(watch, "time", clock))
+        self.writes: list[str] = []
+        for module in (draft, research):
+            self.enter(mock.patch.object(module, "write_note", side_effect=self.write))
+        self.index = self.role("Acme", "To draft")
+
+    def enter(self, patcher: Any) -> mock.Mock:
+        started: mock.Mock = patcher.start()
+        self.addCleanup(patcher.stop)
+        return started
+
+    def write(self, path: Path, text: str) -> None:
+        self.writes.append(path.name)
+        common.write_note(path, text)
+        os.utime(path, (self.now, self.now))
+
+    def question(self, _cfg: Any, _settings: Any) -> llm.UnavailableError | None:
+        return self.stop if self.now < self.ends else None
+
+    def draft(self, _cfg: Any, _folder: Path) -> draft.Outcome:
+        if self.now < self.ends:
+            raise self.stop
+        return draft.Outcome(files=[Path("CV.pdf")])
+
+    def watcher(self) -> watch.Watcher:
+        w = super().watcher()
+        w.pool = AtOnce()  # type: ignore[assignment]
+        return w
+
+    def pass_time(self, w: watch.Watcher, hours: float) -> None:
+        """Look every five minutes for so many hours."""
+        for _ in range(int(hours * 12)):
+            w.look()
+            self.now += 5 * 60
+
+    def alerts(self) -> list[str]:
+        return [str(call.args[2]) for call in self.send.call_args_list]
+
+    def test_a_limit_of_three_days_is_told_once_and_moves_the_card_once(self) -> None:
+        self.ends = self.now + 72 * 3600
+        w = self.watcher()
+        self.pass_time(w, 72)
+        self.assertEqual(len(self.alerts()), 1)
+        self.assertEqual(self.drafted.call_count, 1)
+        # Drafting, the Log's two lines, and To draft again: all at the first try
+        self.assertEqual(self.writes, ["Index.md", "Application.md", "Application.md", "Index.md"])
+        self.assertIn('status: "To draft"', self.index.read_text(encoding="utf-8"))
+        self.assertEqual(w.shown and w.shown[1], self.WEEKLY)  # the status note says it all along
+        self.pass_time(w, 1)
+        self.assertEqual(self.drafted.call_count, 2)
+        self.assertIn('status: "Ready to apply"', self.index.read_text(encoding="utf-8"))
+        self.assertEqual(len(self.alerts()), 1)
+        self.assertEqual((w.waits[watch.DRAFTS].why, w.waits[watch.DRAFTS].told), ("", ""))
+
+    def test_another_reason_is_told_and_another_time_in_the_same_one_is_not(self) -> None:
+        w = self.watcher()
+        self.pass_time(w, 2)
+        self.stop = llm.LimitError(self.LATER)
+        self.pass_time(w, 2)
+        self.assertEqual(len(self.alerts()), 1)
+        self.stop = llm.SignInError("Claude is signed out.")
+        self.pass_time(w, 2)
+        self.assertEqual(len(self.alerts()), 2)
+        self.assertIn("signed out", self.alerts()[1])
+
+    def test_the_same_reason_is_told_again_after_a_draft_has_worked(self) -> None:
+        self.ends = self.now + 3600
+        w = self.watcher()
+        self.pass_time(w, 3)
+        self.assertIn('status: "Ready to apply"', self.index.read_text(encoding="utf-8"))
+        self.ends = float("inf")
+        self.role("Bolt", "To draft")
+        self.pass_time(w, 2)
+        self.assertEqual(len(self.alerts()), 2)
+
+    def test_the_same_reason_is_told_again_when_nothing_waited_for_claude_in_between(self) -> None:
+        w = self.watcher()
+        w.look()
+        draft.set_status(self.index, "Shortlisted", only_from="To draft")
+        self.pass_time(w, 24)
+        self.asked.assert_not_called()
+        self.assertEqual(w.shown and w.shown[1], "")
+        self.role("Bolt", "To draft")
+        self.pass_time(w, 1)
+        self.assertEqual(len(self.alerts()), 2)
+
+    def test_the_same_reason_is_told_again_when_the_card_moved_away_while_claude_was_asked(self) -> None:
+        for answer in (None, self.stop):  # what the question comes back with, once no card waits for it
+            with self.subTest(answer=answer):
+                self.send.reset_mock()
+                index = self.role(f"Moved, {answer is None}", "To draft")
+                w = self.watcher()
+                w.look()
+                self.assertEqual(len(self.alerts()), 1)
+                self.now += watch.PAUSE
+                out: Future[Any] = Future()
+                with mock.patch.object(w.pool, "submit", return_value=out):
+                    w.look()  # the question goes out
+                for card in (index, self.index):
+                    draft.set_status(card, "Shortlisted", only_from="To draft")
+                w.look()
+                out.set_result(answer)
+                self.pass_time(w, 72)
+                later = self.role(f"Later, {answer is None}", "To draft")
+                self.pass_time(w, 1)
+                self.assertEqual(len(self.alerts()), 2)
+                draft.set_status(later, "Shortlisted", only_from="To draft")
+
+    def test_a_draft_that_began_before_the_pause_and_ends_well_does_not_bring_the_alert_back(self) -> None:
+        w = self.watcher()
+        w.look()
+        done: Future[draft.Outcome] = Future()
+        done.set_result(draft.Outcome(files=[Path("CV.pdf")]))
+        w.drafting["Bolt"] = done
+        self.pass_time(w, 2)
+        self.assertEqual(len(self.alerts()), 1)
+
+    def test_a_reason_with_another_request_number_in_its_quote_is_the_same_reason(self) -> None:
+        w = self.watcher()
+        for number in range(6):
+            self.stop = llm.BudgetError(f"The account is out of credit (Error code: 400 (request req_{number})).")
+            self.pass_time(w, 1)
+        self.assertEqual(len(self.alerts()), 1)
+
+    def test_a_watcher_that_is_asking_claude_is_not_at_rest(self) -> None:
+        w = self.watcher()
+        self.assertTrue(w.idle())
+        w.waits[watch.ADDS].asked = Future()
+        self.assertFalse(w.idle())
+
+    def test_claude_is_asked_once_for_each_pause_and_never_during_one(self) -> None:
+        for name in ("Bolt", "Core"):
+            self.role(name, "To draft")
+        self.pass_time(self.watcher(), 10)
+        self.assertLessEqual(self.asked.call_count, 20)
+        self.assertGreaterEqual(self.asked.call_count, 17)  # five minutes a look, so a pause is 35
 
 
 class RunsThatNeverEnded(RoleBoard):
@@ -2259,7 +2429,7 @@ class Visibility(MovedCards):
             w.look()
             w.pool.shutdown(wait=True)
             w.look()
-        self.assertIn("Drafting and adding are waiting: Claude is signed out.", self.status())
+        self.assertIn("Drafting is waiting: Claude is signed out.", self.status())
 
     def test_a_run_and_the_watcher_keep_each_others_lines(self) -> None:
         from rolecrawl import publish
@@ -2416,6 +2586,7 @@ class StubBoard(unittest.TestCase):
         self.t = 1000.0  # the watcher's own clock, faked: no test waits for real time
         self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)  # it knows each link that was added
         self.send = self.enter(mock.patch.object(notify, "send"))
+        claude_answers(self)
         self.set_status = self.enter(mock.patch.object(draft, "set_status", wraps=draft.set_status))
 
     def enter(self, patcher: Any) -> mock.Mock:
@@ -2452,6 +2623,11 @@ class StubBoard(unittest.TestCase):
         self.addCleanup(w.pool.shutdown)
         return w
 
+    def watcher_line(self) -> str:
+        """What Status.md says of the watcher."""
+        text = (self.tracker / "Status.md").read_text(encoding="utf-8")
+        return next(line for line in text.splitlines() if "**Watcher:**" in line)
+
     def settled(self, w: watch.Watcher) -> None:
         """Two looks, STUB_SETTLE apart on the watcher's clock, as when you have finished typing."""
         w.look()
@@ -2476,6 +2652,121 @@ class StubBoard(unittest.TestCase):
             for c in self.set_status.call_args_list
             if c.args[0] == stub
         ]
+
+
+class OneKindOfWorkWaits(StubBoard):
+    """Each kind of work asks its own models, so a limit on one model holds only the work that needs it."""
+
+    OPUS = "Claude's usage limit is reached for now (You've hit your Opus limit). Try later."
+    SONNET = "Claude's usage limit is reached for now (You've hit your Sonnet limit). Try later."
+
+    def setUp(self) -> None:
+        super().setUp()
+        own_state_folder(self)
+        self.cfg |= {"review_model": "sonnet", "research_model": "haiku", "draft_model": "opus"}
+        self.now = time.time()
+        self.enter(mock.patch.object(watch, "time", mock.Mock(wraps=time, time=lambda: self.now)))
+        self.limits = {"opus": self.OPUS}
+        self.asked: list[str] = []
+        claude_answers(self).side_effect = WHETHER_CLAUDE_ANSWERS
+        self.enter(mock.patch.object(llm, "writing", side_effect=self.call))
+        self.drafted = self.enter(mock.patch.object(draft, "draft", side_effect=self.draft))
+        self.added = self.enter(mock.patch.object(self.add, "add_advert", side_effect=self.review))
+
+    def call(self, *_: Any, model: str, **__: Any) -> str:
+        self.asked.append(model)
+        if model in self.limits:
+            raise llm.LimitError(self.limits[model])
+        return "OK"
+
+    def draft(self, _cfg: Any, _folder: Path) -> draft.Outcome:
+        if "opus" in self.limits:
+            raise llm.LimitError(self.limits["opus"])
+        return draft.Outcome(files=[Path("CV.pdf")])
+
+    def review(self, *_: Any, **__: Any) -> Any:
+        if "sonnet" in self.limits:
+            raise llm.LimitError(self.limits["sonnet"])
+        return self.add.Result(self.add.ADDED, self.role(f"Added {self.now}"))
+
+    def to_draft(self, name: str = "Bolt, Engineer") -> Path:
+        index = self.role(name)
+        text = index.read_text(encoding="utf-8").replace("Shortlisted", watch.TO_DRAFT)
+        index.write_text(text, encoding="utf-8")
+        long_ago = self.now - 60
+        os.utime(index, (long_ago, long_ago))
+        return index
+
+    def watcher(self) -> watch.Watcher:
+        w = super().watcher()
+        w.pool, w.add_pool = AtOnce(), AtOnce()  # type: ignore[assignment]
+        return w
+
+    def pass_time(self, w: watch.Watcher, hours: float) -> None:
+        """Look every five minutes for so many hours."""
+        for _ in range(int(hours * 12)):
+            w.look()
+            self.now += 5 * 60
+            self.t += 5 * 60
+
+    def titles(self) -> list[str]:
+        return [str(call.args[1]).removeprefix("rolecrawl: ") for call in self.send.call_args_list]
+
+    def test_opus_at_its_limit_holds_drafting_and_leaves_adding_to_sonnet(self) -> None:
+        self.to_draft()
+        w = self.watcher()
+        w.look()
+        self.assertEqual(self.titles(), ["drafting is waiting"])
+        self.assertEqual(
+            self.send.call_args.args[2], f"{self.OPUS} Cards in To draft stay there and are handled once that's fixed."
+        )
+        self.stub()
+        self.pass_time(w, 24)
+        self.added.assert_called_once()
+        self.assertEqual(len([*self.roles.glob("Added*")]), 1)
+        self.assertIn(f"Drafting is waiting: {self.OPUS}", self.watcher_line())
+        self.assertEqual(set(self.asked), {"opus"})  # it refuses first, so no other model is asked, or counted
+        self.assertEqual(len(self.titles()), 1)
+
+    def test_sonnet_at_its_limit_holds_adding_and_nothing_is_asked_for_work_that_does_not_wait(self) -> None:
+        self.limits = {"sonnet": self.SONNET}
+        stub = self.stub()
+        w = self.watcher()
+        self.pass_time(w, 24)
+        self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
+        self.assertEqual(self.titles(), ["adding is waiting"])
+        self.assertIn(f"Adding is waiting: {self.SONNET}", self.watcher_line())
+        self.assertEqual(set(self.asked), {"sonnet"})
+        self.assertEqual(self.added.call_count, 1)
+
+    def test_two_kinds_of_work_that_wait_for_two_reasons_are_told_apart(self) -> None:
+        self.limits["sonnet"] = self.SONNET
+        self.to_draft()
+        self.stub()
+        w = self.watcher()
+        self.pass_time(w, 5)
+        self.assertEqual(sorted(self.titles()), ["adding is waiting", "drafting is waiting"])
+        self.assertIn(f"Drafting and adding are waiting: {self.OPUS} {self.SONNET}", self.watcher_line())
+
+    def test_two_kinds_of_work_that_wait_for_the_same_reason_give_one_alert(self) -> None:
+        self.limits = dict.fromkeys(("opus", "sonnet"), "Claude is signed out.")
+        self.to_draft()
+        self.stub()
+        w = self.watcher()
+        self.pass_time(w, 24)
+        self.assertEqual(self.titles(), ["drafting is waiting"])
+        self.assertIn("Drafting and adding are waiting: Claude is signed out.", self.watcher_line())
+
+    def test_each_kind_of_work_waits_for_its_own_models(self) -> None:
+        for model, held in (
+            ("opus", {watch.DRAFTS}),
+            ("sonnet", {watch.DRAFTS, watch.ADDS}),  # a draft ends with the review model reading the letter
+            ("haiku", {watch.DRAFTS, watch.AGAIN}),
+        ):
+            with self.subTest(model=model):
+                self.limits = {model: f"{model} is at its limit."}
+                found = {kind for kind, models in watch.MODELS.items() if WHETHER_CLAUDE_ANSWERS(self.cfg, models)}
+                self.assertEqual(found, held)
 
 
 class StubCards(StubBoard):
@@ -2771,7 +3062,7 @@ class StubCards(StubBoard):
 
     # Adding -> To add
 
-    def test_claude_out_of_reach_puts_the_stub_back_and_pauses_adding_and_drafting(self) -> None:
+    def test_claude_out_of_reach_puts_the_stub_back_and_pauses_adding_alone(self) -> None:
         from rolecrawl import llm
 
         stub = self.stub()
@@ -2783,8 +3074,9 @@ class StubCards(StubBoard):
         self.done(w)
         self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertEqual(self.status_calls(stub)[-1], ("To add", "Adding", None))
-        self.assertGreater(w.paused_until, time.time())
-        self.assertEqual(self.send.call_args.args[1], "rolecrawl: drafting and adding are waiting")
+        self.assertGreater(w.waits[watch.ADDS].until, time.time())
+        self.assertEqual(w.waits[watch.DRAFTS], watch.Wait())
+        self.assertEqual(self.send.call_args.args[1], "rolecrawl: adding is waiting")
         self.t += 10 * watch.STUB_SETTLE
         w.look()
         w.look()
@@ -2807,7 +3099,7 @@ class StubCards(StubBoard):
         self.assertEqual(adding.call_count, 2)
         self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
         self.assertEqual(w.add_paused_until, 0.0)
-        self.assertLess(w.paused_until, time.time())
+        self.assertEqual(w.waits[watch.ADDS], watch.Wait())
         self.send.assert_not_called()
 
     def test_a_stub_left_in_adding_by_a_stopped_watcher_is_queued_again_on_start(self) -> None:
@@ -2901,7 +3193,7 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         self.done(w)
-        self.assertGreater(w.paused_until, time.time())
+        self.assertGreater(w.waits[watch.ADDS].until, time.time())
 
     def test_the_day_limit_of_calls_pauses_adding_and_drafting_until_midnight_with_one_alert(self) -> None:
         from rolecrawl import llm
@@ -2915,9 +3207,11 @@ class StubCards(StubBoard):
         self.settled(w)
         self.done(w)
         self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
-        self.assertEqual(w.paused_until, midnight)
+        self.assertEqual({wait.until for wait in w.waits.values()}, {midnight})
         self.assertIn("today's limit of 400 calls", self.send.call_args.args[2])
-        w.wait_for_claude(str(llm.CallLimitError(400)), for_the_day=True)  # a draft that met it too: no second alert
+        w.wait_for_claude(
+            watch.DRAFTS, str(llm.CallLimitError(400)), for_the_day=True
+        )  # a draft that met it too: no second alert
         self.t += 10 * watch.STUB_SETTLE
         w.look()
         self.assertEqual(adding.call_count, 1)
@@ -2935,8 +3229,8 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         self.done(w)
-        self.assertEqual(w.paused_until, midnight)
-        self.assertTrue(w.day_paused)
+        self.assertEqual({wait.until for wait in w.waits.values()}, {midnight})
+        self.assertTrue(all(wait.for_the_day for wait in w.waits.values()))
 
     def test_raising_the_day_limit_of_calls_ends_the_pause_at_the_next_look(self) -> None:
         from rolecrawl import llm
@@ -2945,12 +3239,12 @@ class StubCards(StubBoard):
         self.enter(mock.patch.object(llm, "next_midnight", return_value=midnight))
         resume = self.enter(mock.patch.object(llm, "calls_resume_at", return_value=midnight))
         w = self.watcher()
-        w.wait_for_claude(str(llm.CallLimitError(400)), for_the_day=True)
+        w.wait_for_claude(watch.DRAFTS, str(llm.CallLimitError(400)), for_the_day=True)
         w.look()
-        self.assertEqual(w.paused_until, midnight)  # still at the limit
+        self.assertEqual({wait.until for wait in w.waits.values()}, {midnight})  # still at the limit
         resume.return_value = 0.0  # max_calls_per_day raised in config.toml
         w.look()
-        self.assertEqual(w.paused_until, 0.0)
+        self.assertEqual([*w.waits.values()], [watch.Wait()] * 3)
 
     def test_a_config_that_cannot_be_read_keeps_the_pause_for_the_day(self) -> None:
         from rolecrawl import llm
@@ -2961,18 +3255,18 @@ class StubCards(StubBoard):
         self.enter(mock.patch.object(llm, "config", side_effect=SystemExit("config.toml has mistakes")))
         self.assertIsNone(watch.calls_resume_at())
         w = self.watcher()
-        w.wait_for_claude(str(llm.CallLimitError(400)), for_the_day=True)
+        w.wait_for_claude(watch.DRAFTS, str(llm.CallLimitError(400)), for_the_day=True)
         w.look()
-        self.assertEqual(w.paused_until, midnight)
+        self.assertEqual({wait.until for wait in w.waits.values()}, {midnight})
 
     def test_a_pause_for_another_reason_is_not_ended_by_the_day_limit_check(self) -> None:
         from rolecrawl import llm
 
         self.enter(mock.patch.object(llm, "calls_resume_at", return_value=0.0))
         w = self.watcher()
-        w.wait_for_claude("Claude is signed out.")
+        w.wait_for_claude(watch.DRAFTS, "Claude is signed out.")
         w.look()
-        self.assertGreater(w.paused_until, time.time())
+        self.assertGreater(w.waits[watch.DRAFTS].until, time.time())
 
     def test_a_watcher_started_at_the_day_limit_waits_without_moving_a_card_or_alerting(self) -> None:
         from rolecrawl import llm
@@ -2992,8 +3286,8 @@ class StubCards(StubBoard):
         self.settled(w)
         self.t += 10 * watch.STUB_SETTLE
         w.look()
-        self.assertEqual(w.paused_until, midnight)
-        self.assertIn("today's limit of", w.waiting)
+        self.assertEqual({wait.until for wait in w.waits.values()}, {midnight})
+        self.assertIn("today's limit of", self.watcher_line())
         self.set_status.assert_not_called()
         adding.assert_not_called()
         self.send.assert_not_called()

@@ -287,7 +287,7 @@ The plus on the To add column makes a card you add: a note in `Roles/`, beside t
 
 Each move is one write, through the same rule as every other status change: only if the card is still where the work expected. So a card you move meanwhile stays where you put it. The reason written into a card is always in fixed words, never words from the advert or from Claude. The body reaches Claude only as advert text, marked as data.
 
-When Claude is out of reach, the card goes back to To add, and drafting and adding both pause for 30 minutes. For the day's limit of calls, they pause until midnight. When the shared files stay busy, it goes back to To add and is tried again at the next look. So does a card whose vault went away before the role was written, once the vault is back. The third such try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If Claude's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
+When Claude is out of reach, the card goes back to To add, and adding pauses for 30 minutes. For the day's limit of calls, adding and drafting pause until midnight. No card you add moves again until [Claude answers](#when-claude-is-out-of-reach). When the shared files stay busy, a card goes back to To add and is tried again at the next look. So does a card whose vault went away before the role was written, once the vault is back. The third such try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If Claude's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
 
 A card's note may be impossible to write when the work ends, such as on a full disk. The watcher then keeps the result in `watch.json`, in your state folder, and writes it at a later look. If `watch.json` cannot be saved either, the result stays in memory, and each look tries again. So the finished work is not paid for again, but for the cases below.
 
@@ -482,6 +482,20 @@ With `--runs`, the watcher also starts the daily run at each of `run_times` on `
 
 macOS and Windows can also start a program at a set time, and rolecrawl does not use that. The LaunchAgent and the Task Scheduler task only start the watcher when you log in, and the watcher starts each run. So each system has one thing to install, and both share one rule for a missed run. Both are set to run only while you are logged in, so no run starts while you are logged out.
 
+### When Claude is out of reach
+
+A usage limit can last for days, and an account that is signed out stays so until you sign in. The first card that meets such a stop goes back to its column, and one alert says why. That kind of work then pauses for 30 minutes. For the day's limit of calls, all of it pauses until midnight.
+
+Drafting, adding and researching a company again pause apart, as each asks its own models. Claude's plans have limits for one family of models. So with Opus at its limit, a card you add is still reviewed by Sonnet.
+
+| Work | The settings that name its models |
+|---|---|
+| Drafting | `draft_model`, `research_model` and, to check the letter, `review_model` |
+| Adding a card | `review_model` |
+| Researching a company again | `research_model` |
+
+If a card needs Claude after the pause, the watcher first asks each of those models one short question, which holds nothing of yours. The card moves once they have all answered. If one refuses, there is another pause. No note changes meanwhile, but for `Status.md`, which gives the reason. You get another alert only if the reason changes, if Claude has worked in between, or if the watcher was started again.
+
 ### How the watcher tells that you moved a card back
 
 [Moving a card back](applications.md#moving-a-card-back) takes work away because one property changed. A sync tool, an old copy of a note and rolecrawl itself can change that property too. So the watcher keeps what it knows of each card in `cards.json`. It takes a move for yours only when all of this is true:
@@ -615,7 +629,7 @@ Notes are written with LF line endings on every system, Windows included. Obsidi
 
 ## 💰 Spend
 
-On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
+On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-claude-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
 A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
 
@@ -649,7 +663,7 @@ On the `api` backend, every answer's token counts are also priced from `data/mod
 
 - The day's count of calls reaches `max_calls_per_day`, on either backend. Every further call is refused until midnight.
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
-- Anthropic answers that the account is out of credit or over its own spend limit.
+- Anthropic answers that the account is out of credit, or at a spend limit set on it.
 
 A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed, or stopped with Ctrl+C, while it reviews or researches keeps none of that run's reviews. The next run reviews those adverts again, so they are paid for again. After Ctrl+C, rolecrawl says how many finished reviews that is.
 
@@ -665,7 +679,7 @@ You hear once about each thing that needs you, such as a run that stopped or a d
 
 Two things tell you when no alert can:
 
-- `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted or why drafting and adding are waiting. It is rewritten only when one of those changes.
+- `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted, or which work is waiting and why. It is rewritten only when one of those changes.
 - `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. A stop is reported there and by an alert before `Status.md` is written, and one that fails never stops the others. So a full disk is still reported. Nothing running here can report that.
 
 <a id="calibration"></a>

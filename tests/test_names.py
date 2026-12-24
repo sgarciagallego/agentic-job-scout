@@ -82,7 +82,9 @@ def alerts(roles: Path) -> list[list[str]]:
     with mock.patch.object(notify, "send", lambda _cfg, title, message: sent.append([title, message])):
         w = watch.Watcher(cfg)
         try:
-            w.wait_for_claude("Claude cannot be reached.")
+            for kind in (watch.DRAFTS, watch.ADDS):
+                w.wait_for_claude(kind, f"Claude cannot be reached for {kind}.")
+            w.wait_for_claude(watch.DRAFTS, "Claude cannot be reached.", for_the_day=True)
             w.wait_to_add("Fill in Evidence.md first.")
             w.tell_failed(roles / "Acme.md", watch.NO_LINK)
             ended: Future[draft.Outcome] = Future()

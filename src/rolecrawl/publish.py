@@ -1021,15 +1021,18 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
     return bool(why)
 
 
-def write_watcher_status(cfg: Config, when: str, drafting: list[str], waiting: str = "", cloud: int = 0) -> Path:
-    """Record in Status.md that the board is being watched, and what is being drafted or why drafting and adding are waiting.
+def write_watcher_status(
+    cfg: Config, when: str, drafting: list[str], waiting: str = "", cloud: int = 0, what: str = names.WAITING
+) -> Path:
+    """Record in Status.md that the board is being watched, and what is being drafted or why work is waiting.
 
-    `cloud` is how many notes the watcher left unread because they are only in the cloud (decision 0012).
+    `what` says which work waits, in the words of its alert. `cloud` is how many notes the watcher left unread because
+    they are only in the cloud (decision 0012).
     """
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
         lines["Watcher"] = f"last checked the board at {when}" + (
-            f". {names.WAITING[0].upper()}{names.WAITING[1:]}: {waiting}" if waiting else ""
+            f". {what[0].upper()}{what[1:]}: {waiting}" if waiting else ""
         )
         if drafting:
             lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."

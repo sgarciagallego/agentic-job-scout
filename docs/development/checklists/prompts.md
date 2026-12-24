@@ -64,7 +64,7 @@ These come from Anthropic's [prompting guide](https://platform.claude.com/docs/e
 
 ## 🧪 Testing it
 
-- [ ] **Nothing in the default test run reaches Claude.** Tests mock `rolecrawl.llm`; `GoldenReview` in `tests/test_review.py` stays skipped unless `ROLECRAWL_REVIEW` is set, and keeps its decorator when moved.
+- [ ] **Nothing in the default test run reaches Claude.** Tests mock `rolecrawl.llm`, and `ROLECRAWL_NO_AI` refuses a call that one forgets. `GoldenReview` in `tests/test_review.py` stays skipped unless `ROLECRAWL_REVIEW` is set, and keeps its decorator when moved.
   Source: project rule. A test run that reaches Claude can start more runs, until the machine is out of memory.
 - [ ] **A change to the review prompt, `review.py`, `llm.py`, a `*_model` setting, `tests/evidence.md` or `tests/golden.json` needs a golden run on its pushed branch before it merges.** `tests/evidence.md` is the test user's evidence, and `tests/golden.json` the golden adverts. The golden cases test the review only; a change to another prompt is checked by its own tests and a draft read by the maintainer. Push the branch, run `ROLECRAWL_REVIEW=1 python3 -m unittest` on that commit, and paste the result into the pull request under a line `Golden run on <commit>:`. The change rules check in CI fails without that line. It also fails when the commit is missing from the pull request, or comes before its last change to those files.
   Source: project rule. The golden cases are the evidence that verdicts still hold. They run once the code is committed and pushed, so the result belongs to a commit anyone can check out. The paths it covers are `GOLDEN_PATHS` in `scripts/check_change.py`.

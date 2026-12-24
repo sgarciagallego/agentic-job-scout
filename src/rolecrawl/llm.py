@@ -45,7 +45,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from functools import cache
@@ -53,7 +54,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files
-from .common import NEVER_READ, NEVER_READ_NAMES, StateBusyError, config, load_state, update_state
+from .common import NEVER_READ, NEVER_READ_NAMES, Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
 # The short names that `review_model` and the other model settings take, as the API's own model IDs.
@@ -94,35 +95,187 @@ class SignInError(UnavailableError):
 
 
 class LimitError(UnavailableError):
-    """Your plan's usage limit is reached for now."""
+    """A limit is reached for now: your plan's, one on spending, or one on how many requests Claude's servers take."""
 
 
-SIGNED_OUT = ("not logged in", "please run /login", "invalid api key", "authentication_error", "oauth token")
-AT_LIMIT = ("usage limit", "limit reached", "rate_limit_error", "rate limit")
+class RenewingError(UnavailableError):
+    """Another Claude Code was renewing the sign-in at that moment, which is over in a few seconds."""
 
 
-def unavailable(message: str) -> UnavailableError | None:
-    """The reason no call will work, read from an error's text, or None when it's an ordinary failure."""
-    low = message.lower()
-    if any(sign in low for sign in OUT_OF_CREDIT):
-        return BudgetError(f"Anthropic stopped the request because the account is out of credit: {message[:200]}")
-    if any(sign in low for sign in SIGNED_OUT):
-        how = (
-            "set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN where rolecrawl runs"
-            if backend() == "api"
-            else "run `claude` where rolecrawl runs and sign in, or renew CLAUDE_CODE_OAUTH_TOKEN with `claude setup-token`"
-        )
-        unused = f" {KEY_UNUSED}" if backend() == "claude-code" and key_unused() else ""
-        return SignInError(f"Claude is signed out. To fix it, {how}.{unused}")
-    if any(sign in low for sign in AT_LIMIT):
-        return LimitError(
-            f"Claude's usage limit is reached for now ({message[:120]}). Calls will work again when it resets."
-        )
-    return None
+# What Claude says when it fails: the reason, the HTTP status that means it, and words that do, in lower case. The first
+# that fits counts. Anthropic lists Claude Code's texts at https://code.claude.com/docs/en/errors and the API's at
+# https://platform.claude.com/docs/en/api/errors. They change often, so each entry is the part that has stayed the
+# same, and none holds an apostrophe, which can be curly.
+SIGNS: tuple[tuple[str, int | None, tuple[str, ...]], ...] = (
+    ("", None, ("context limit reached",)),  # one long prompt, and no limit on the account
+    ("disk full", None, ("disk that holds the claude code config",)),
+    ("renewing", None, ("another claude code process",)),
+    ("needs credits", None, ("usage credits required", "requires usage credits", "uses usage credits")),
+    ("no credit", 402, ("credit balance is too low", "credit balance too low", "billing_error")),
+    (
+        "refused",
+        None,
+        (
+            "account is on hold",
+            "disabled organization",
+            "organization has been disabled",
+            "organization has disabled",
+            "usage is paused for your organization",
+        ),
+    ),
+    (
+        "set up",  # what signs Claude Code in is a cloud provider, a gateway, an organisation or a script
+        None,
+        (
+            "aws credentials expired or invalid",
+            "aws authentication failed",
+            "could not load aws credentials",
+            "aws default-chain credential resolve timed out",
+            "google cloud credentials expired or invalid",
+            "google cloud authentication failed",
+            "could not load google cloud credentials",
+            "microsoft foundry authentication failed",
+            "cloud gateway",
+            "gateway refused the request",
+            "settings need an update",
+            "load your organization",
+            "restart claude code to finish signing in",
+            "use your claude subscription",
+            "authentication token belongs to organization",
+            "sign-in to anthropic",
+            "programs started in a claude app session",
+            "run /status for details",
+            "no usable credential",
+            "apikeyhelper script is failing",
+            "invalid anthropic_custom_headers",
+            "invalid request header from the environment",
+            "could not resolve authentication method",
+        ),
+    ),
+    (
+        "signed out",
+        None,
+        (
+            "not logged in",
+            "please run /login",
+            "failed to authenticate",
+            "login expired",
+            "login not accepted",
+            "sign in again to continue",
+            "invalid authentication credentials",
+            "invalid api key",
+            "invalid auth token",
+            "authentication_error",
+            "oauth token",
+            "does not have access to claude",
+        ),
+    ),
+    ("set up", 401, ()),  # in words that are new here: they may not come from Claude at all
+    ("busy", None, ("temporarily limiting requests",)),
+    ("on the way", None, ("request rejected (429)", "spend limit unavailable")),  # a provider, a gateway or a proxy
+    (
+        "spent",
+        None,
+        (
+            "spend limit",
+            "enforced_spend_limit",
+            "reached your specified api usage limits",
+            "individual usage limit",  # what an organisation billed by use calls its spend limit
+            "shared budget",
+            "exceeds your group",
+            "usage credits",
+        ),
+    ),
+    ("limit", None, ("hit your", "usage limit", "limit reached", "rate_limit_error", "rate limit")),
+    ("on the way", 429, ()),
+)
 
 
-# What Anthropic's API says when the account, not the request, is the problem.
-OUT_OF_CREDIT = ("credit balance is too low", "reached your specified api usage limits", "enforced_spend_limit")
+def unavailable(message: str, status: int | None = None) -> UnavailableError | None:
+    """The reason no call will work, or None when it's an ordinary failure.
+
+    It is read from the error's text, and from the HTTP `status` of the answer where that has one. So a text
+    reworded since still gives a reason.
+    """
+    low, said = message.lower(), message[:200]
+    why = next((r for r, code, signs in SIGNS if (code and code == status) or any(sign in low for sign in signs)), "")
+    if not why:
+        return None
+    api = backend() == "api"
+    sign_in = (
+        "set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN where rolecrawl runs"
+        if api
+        else "run `claude` where rolecrawl runs and sign in, or renew CLAUDE_CODE_OAUTH_TOKEN with `claude setup-token`"
+    )
+    look = (
+        "Look at your organisation in the Claude Console."
+        if api
+        else "Run `claude` where rolecrawl runs to see why, or sign in there with another account."
+    )
+    unused = f" {KEY_UNUSED}" if not api and key_unused() else ""
+    error, words = {
+        "disk full": (
+            UnavailableError,
+            (
+                "Claude Code could not renew its sign-in, as the disk with its settings folder is full, or your quota there is "
+                "used up. Delete files you no longer need on that disk. Signing in again does not help."
+            ),
+        ),
+        "renewing": (
+            RenewingError,
+            (
+                "Claude Code could not renew its sign-in, as another Claude Code was renewing it. That is over in a minute. "
+                "If it goes on, close the other Claude Code windows, or run `claude` where rolecrawl runs and sign in again."
+            ),
+        ),
+        "needs credits": (
+            UnavailableError,
+            (
+                f"Your Claude plan does not include this model without usage credits ({said}). Turn them on in Claude Code "
+                "with /usage-credits, or name another model in config.toml."
+            ),
+        ),
+        "no credit": (
+            BudgetError,
+            f"Anthropic stopped the request because the account is out of credit ({said}).",
+        ),
+        "refused": (SignInError, f"Claude does not accept your account for now ({said}). {look}"),
+        "set up": (
+            SignInError,
+            (
+                f"Claude could not be used with the sign-in or key that is set up ({said}). Do what those words say, where "
+                "rolecrawl runs. If a cloud provider, a gateway or your organisation is in between, the person who looks "
+                f"after that can help.{unused}"
+            ),
+        ),
+        "signed out": (SignInError, f"Claude is signed out. To fix it, {sign_in}.{unused}"),
+        "busy": (
+            LimitError,
+            (
+                "Claude's servers are taking fewer requests for now. This is not your plan's limit. "
+                "Calls will work again when it passes."
+            ),
+        ),
+        "on the way": (
+            LimitError,
+            (
+                f"Claude, or a gateway on the way to it, takes no more requests for now ({said}). "
+                "Calls will work again when it does."
+            ),
+        ),
+        "spent": (
+            LimitError,
+            (
+                f"Claude stopped at a limit on spending ({said}). Someone has to raise that limit or add credits, "
+                "unless the message says when it resets."
+            ),
+        ),
+        "limit": (
+            LimitError,
+            f"Claude's usage limit is reached for now ({said}). Calls will work again when it resets.",
+        ),
+    }[why]
+    return error(words)
 
 
 def month() -> str:
@@ -366,7 +519,7 @@ def create(**request: Any) -> Any:
         try:
             resp = api.beta.messages.create(**request)
         except Exception as e:
-            if stop := unavailable(str(e)):
+            if stop := unavailable(str(e), getattr(e, "status_code", None)):
                 raise stop from e
             raise
     record(str(request.get("model", "")), getattr(resp, "usage", None))
@@ -385,7 +538,14 @@ def client() -> Any:
         ) from e
     if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
         raise ClaudeError('claude_backend is "api" but neither ANTHROPIC_API_KEY nor ANTHROPIC_AUTH_TOKEN is set')
+    stop_if_off()
     return anthropic.Anthropic(max_retries=3, timeout=600)
+
+
+def stop_if_off() -> None:
+    """Refuse to go on to Claude while ROLECRAWL_NO_AI is set. The tests set it, so one that forgets a fake stops here."""
+    if os.environ.get("ROLECRAWL_NO_AI"):
+        raise UnavailableError("No AI is asked while ROLECRAWL_NO_AI is set. Unset it, then try again.")
 
 
 def model_id(name: str) -> str:
@@ -527,7 +687,7 @@ def _read_answer(r: subprocess.CompletedProcess[str]) -> dict[str, Any]:
         raise ClaudeError(f"Claude used all {MAX_TURNS} of its turns before it finished, so this call stopped.")
     if out.get("is_error"):
         said = str(out.get("result") or "Claude Code reported an error")[:300]
-        raise unavailable(said) or ClaudeError(said)
+        raise unavailable(said, out.get("api_error_status")) or ClaudeError(said)
     return out
 
 
@@ -554,6 +714,9 @@ def claude_program() -> str:
     raise SignInError(MISSING)
 
 
+RENEW_WAIT = 5.0  # seconds before the one more try, once another Claude Code was renewing the sign-in
+
+
 def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, timeout: float) -> dict[str, Any] | str:
     # The answer is read inside the count too: a refusal found there gives the count back (counted_request).
     with counted_request():
@@ -561,32 +724,40 @@ def _claude_code(args: list[str], prompt: str, schema: dict[str, Any] | None, ti
         cmd = [claude_program(), "-p", "--output-format", "json", *args, *CC_COMMON]
         if schema:
             cmd += ["--json-schema", json.dumps(schema)]
-        # A new, empty folder readable by you alone, in the system's temporary folder: no CLAUDE.md, AGENTS.md,
-        # hooks or memory of the folder rolecrawl started in, or of any folder above it, reaches Claude. Made
-        # only once the call is counted, so a call the day's limit stops leaves no folder behind.
-        cwd = tempfile.mkdtemp(prefix="rolecrawl-claude-")
-        # check=False: a failure is read from the JSON on stdout, which has the useful message.
-        try:
-            r = subprocess.run(
-                cmd,
-                input=prompt,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",  # Claude Code speaks UTF-8; Windows' own code page would garble the answer
-                errors="replace",
-                timeout=timeout,
-                env=CC_ENV,
-                cwd=cwd,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
-            raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
-        except FileNotFoundError:  # removed between finding it and starting it
-            raise SignInError(MISSING) from None
-        finally:  # after a timeout too: subprocess.run has ended the call by then
-            shutil.rmtree(cwd, ignore_errors=True)
-        out = _read_answer(r)
+        for wait in (RENEW_WAIT, 0.0):
+            # A new, empty folder readable by you alone, in the system's temporary folder: no CLAUDE.md, AGENTS.md,
+            # hooks or memory of the folder rolecrawl started in, or of any folder above it, reaches Claude. Made
+            # only once the call is counted, so a call the day's limit stops leaves no folder behind.
+            stop_if_off()
+            cwd = tempfile.mkdtemp(prefix="rolecrawl-claude-")
+            # check=False: a failure is read from the JSON on stdout, which has the useful message.
+            try:
+                r = subprocess.run(
+                    cmd,
+                    input=prompt,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",  # Claude Code speaks UTF-8; Windows' own code page would garble the answer
+                    errors="replace",
+                    timeout=timeout,
+                    env=CC_ENV,
+                    cwd=cwd,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                # Its own message holds the whole command, prompt included, which must never reach a note or an alert.
+                raise ClaudeError(f"Claude took longer than {timeout / 60:.0f} minutes to answer.") from None
+            except FileNotFoundError:  # removed between finding it and starting it
+                raise SignInError(MISSING) from None
+            finally:  # after a timeout too: subprocess.run has ended the call by then
+                shutil.rmtree(cwd, ignore_errors=True)
+            try:
+                out = _read_answer(r)
+                break
+            except RenewingError as e:  # rolecrawl starts three calls at once, so the other one can be its own
+                if not wait:
+                    raise UnavailableError(str(e)) from None
+                time.sleep(wait)
     if schema:
         found: dict[str, Any] = out.get("structured_output") or json.loads(out.get("result") or "{}")
         return found
@@ -758,3 +929,23 @@ def research(
             {"role": "user", "content": "Call the submit tool now with what you found."},
         ]
     raise ClaudeError("research stopped before it finished")
+
+
+def out_of_reach(cfg: Config, settings: Iterable[str]) -> UnavailableError | None:
+    """Why a piece of work cannot start yet, or None once Claude answers: one short question to each model it needs.
+
+    `settings` are the settings that name those models. The watcher asks when a pause is over, before it moves a card,
+    so a reason that lasts for days writes nothing in the vault. The question holds nothing of yours, and a refused
+    one is not counted, as for any call.
+    """
+    models = [str(cfg.get(key) or cfg["review_model"]) for key in settings]
+    for model in dict.fromkeys(models):
+        try:
+            writing(
+                "Answer with the word OK, and nothing else.", "Do you answer?", model=model, max_tokens=64, timeout=120
+            )
+        except UnavailableError as e:
+            return e
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - an ordinary failure: the work itself meets and reports it
+            logging.getLogger(__name__).info("a question to see whether Claude answers failed: %s", type(e).__name__)
+    return None

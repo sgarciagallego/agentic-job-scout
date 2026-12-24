@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, files
+from rolecrawl import cards, common, files, llm
 from rolecrawl.common import config
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
@@ -322,6 +322,22 @@ class Trace:
         finally:
             log.removeHandler(handler)
             log.setLevel(level)
+
+
+@contextlib.contextmanager
+def ai_allowed() -> Iterator[None]:
+    """ROLECRAWL_NO_AI taken off, for a test with a stand-in where the program or the API is reached, and the golden cases."""
+    with mock.patch.dict(os.environ):
+        os.environ.pop("ROLECRAWL_NO_AI", None)
+        yield
+
+
+def claude_answers(test: unittest.TestCase) -> mock.Mock:
+    """Claude answers the question a watcher asks once a pause is over. For every board, so that no test starts it."""
+    patch = mock.patch.object(llm, "out_of_reach", return_value=None)
+    asked: mock.Mock = patch.start()
+    test.addCleanup(patch.stop)
+    return asked
 
 
 def own_state_folder(test: unittest.TestCase) -> Path:

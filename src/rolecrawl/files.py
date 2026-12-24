@@ -36,8 +36,8 @@ from datetime import date
 from pathlib import Path
 from typing import IO, Any
 
-# The files that ship with the code: prompts/, data/, templates/, systemd/ and the settings template
-# and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
+# The files that ship with the code: prompts/, data/, templates/, systemd/, images/ and the settings
+# template and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
 SHIPPED = Path(str(importlib.resources.files(__package__ or "rolecrawl")))
 # A clone's top folder, src/rolecrawl/ being two levels down. Only a clone has one that
 # matters: it's where older versions kept config.json, state/ and runs/.

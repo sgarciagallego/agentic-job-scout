@@ -187,8 +187,8 @@ DIFFERENCES = (
     Difference(
         "desktop_alerts",
         "Desktop alerts",
-        "Through `notify-send`, where it is installed",
-        "Through `osascript`",
+        "Through `notify-send`, where it is installed, with rolecrawl's mark",
+        "Through `osascript`, without the mark",
         "None: alerts go to `notify_url`",
     ),
 )

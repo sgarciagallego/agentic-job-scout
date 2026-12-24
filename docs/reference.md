@@ -500,7 +500,7 @@ rolecrawl runs on Linux, macOS and Windows. Linux is tested in CI and by hand. m
 | Colour and bold text | At a terminal | At a terminal | At a console that takes escape codes |
 | A role's folder still refused a move to Archive after 2 hours | Never: a refused move is reported as an error at once | Never: a refused move is reported as an error at once | One alert naming the folder, and it is still tried at every look |
 | A note only in the cloud, such as an iCloud Drive or OneDrive placeholder | Read as any note | Left unread by the watcher until it is downloaded | Left unread by the watcher until it is downloaded |
-| Desktop alerts | Through `notify-send`, where it is installed | Through `osascript` | None: alerts go to `notify_url` |
+| Desktop alerts | Through `notify-send`, where it is installed, with rolecrawl's mark | Through `osascript`, without the mark | None: alerts go to `notify_url` |
 
 <a id="files"></a>
 

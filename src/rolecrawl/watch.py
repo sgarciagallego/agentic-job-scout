@@ -447,10 +447,7 @@ class Watcher:
             saved = max(before.saved if before else 0.0, min(st.st_mtime, now))
             back = before.back if before else None
             card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text))
-        # One that is in Applied or later, as far as is known, has not left yet: whether it does so undated shows then
-        if (before.status if before else status) not in binned.SENT:
-            undated = cards.was_there_undated(name, text, lambda: binned.was_sent(self.cfg, name, text))
-            card = replace(card, undated=undated)
+        card = cards.asked(name, before, card, text, lambda: binned.was_sent(self.cfg, name, text))
         if before is None or before.status != status:
             going = work_on(draft.work_name(index.parent)) == "going"  # ./rolecrawl draft is at it
             back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)

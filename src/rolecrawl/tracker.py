@@ -51,9 +51,9 @@ SHIPPED_CSS = {
 # and keep the others: a test asks for it.
 SHIPPED_VIEWS = {
     "979f957e2c7e1ddb16e94f80a866c0268ee92c5823961e460155fae7dc78ce3d",  # 5.0.0 to 5.5.0
-    "c2a45d1bd9dd48cc8ef2da0a2ffd3231f1bfd9182ef61b3a5dd5392ac6b1a04a",  # after 5.5.0, to 5.9.0
+    "c2a45d1bd9dd48cc8ef2da0a2ffd3231f1bfd9182ef61b3a5dd5392ac6b1a04a",  # after 5.5.0, to 5.10.0
     "83b1c7030eafc78966496c85380e3e685d7280a21f6612676c4324cf7d0f55d1",  # 5.0.0 to 5.5.0, its why_not since renamed
-    "fb8ecb5d4892258cbf4550083c2869b56100e5e8a465466a0a141c8031345972",  # after 5.9.0
+    "fb8ecb5d4892258cbf4550083c2869b56100e5e8a465466a0a141c8031345972",  # after 5.10.0
 }
 INDEX_ONLY = f"file.basename == {json.dumps(roles.INDEX)}"
 

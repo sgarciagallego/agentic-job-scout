@@ -362,12 +362,14 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
         self.assertEqual(application["People I know"], "Sam, in sales.")
 
     def test_text_and_properties_above_the_first_section_stay_and_the_research_ones_change(self) -> None:
+        self.enterContext(one_day())
         quick, full = roles.RESEARCHED["light"], roles.RESEARCHED["deep"]
         self.edit(self.company, ("---\n\n", "rating: 4\n---\n\n"), (quick, f"{quick}\n\nAsk Sam."))
         top, _, _ = self.research()
         self.assertEqual(top, f"---\nresearched: {common.today()}\nrating: 4\n---\n\n{full}\n\nAsk Sam.\n\n")
 
     def test_a_note_from_before_says_full_research_and_loses_a_depth_that_is_no_longer_true(self) -> None:
+        self.enterContext(one_day())
         quick = roles.RESEARCHED["light"]
         self.edit(
             self.company, ("---\n\n", 'depth: "light"\ntags:\n  - mine\n---\n\n'), (quick, roles.EARLIER_RESEARCHED)

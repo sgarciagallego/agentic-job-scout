@@ -16,7 +16,7 @@ import unittest
 from collections.abc import Callable
 from concurrent.futures import wait
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -39,6 +39,7 @@ from rolecrawl import (
     run,
     undo,
     watch,
+    yaml_text,
 )
 
 from .support import CFG, own_state_folder
@@ -1912,6 +1913,85 @@ class AfterNotesGetTheirNewNames(Board):
                         kept.append({k: v for k, v in cards._entry(ROLE).items() if k != "saved"})
                     self.assertEqual(kept[1], kept[0])
 
+    def test_init_asks_of_a_card_from_before_whether_it_ever_left_applied_as_that_look_would(self) -> None:
+        index = self.older("Shortlisted")
+        note, day = files.note_text(index), 24 * 3600.0
+        columns = ("To add", "Shortlisted", "Ready to apply", "Applied", "Interviewing")
+        for was, to, marked in itertools.product(columns, columns, (False, True)):
+            with self.subTest(was=was, to=to, marked=marked):
+                before = re.sub(r"(?m)^status:.*$", f"status: {was}", note)
+                files.write_text(index, before.replace(f"status: {was}", f"status: {to}"))
+                (index.parent / binned.MARK).unlink(missing_ok=True)
+                if marked:
+                    binned.mark(self.cfg, ROLE)
+                kept = []
+                for init_first in (False, True):
+                    self.dated(index, -2 * day)
+                    # all that 5.10.0 kept
+                    entry = {"status": was, "saved": self.now - 5 * day, "rest": cards.rest_of(before), "link": LINK}
+                    common.save_state(cards.CARDS, {ROLE: entry})
+                    if init_first:
+                        self.init()
+                        self.assertIn("dealbreaker:", files.note_text(index))
+                    self.start().moved_back(index, ROLE, to, files.note_text(index), index.stat(), self.now)
+                    kept.append({k: v for k, v in cards._entry(ROLE).items() if k != "saved"})
+                self.assertEqual(kept[1], kept[0])
+
+    def test_a_card_from_before_that_you_applied_for_is_not_dated_after_init(self) -> None:
+        for name, watching in (("Acme, watched", True), ("Acme, not watched", False)):
+            with self.subTest(name):
+                index = self.older("Ready to apply", name)  # it was in Applied before the watcher kept any of this
+                binned.mark(self.cfg, name)
+                entry = {"status": "Ready to apply", "saved": index.stat().st_mtime, "link": LINK}
+                common.save_state(cards.CARDS, {name: entry | {"rest": cards.rest_of(files.note_text(index))}})
+                if not watching:
+                    self.drag(index, "Applied")
+                    self.now += 60
+                self.init()
+                self.watcher = self.start()
+                if watching:
+                    self.wait(6)
+                    self.drag(index, "Applied")
+                self.wait(2 * MINUTE)
+                self.assertRegex(files.note_text(index), r"(?m)^applied:\s*$")
+
+    def test_a_date_in_a_property_of_yours_alone_leaves_the_day_of_a_move_unsure(self) -> None:
+        for what, line, sure in (
+            ("a reason", "why_not: 2026-12-01", True),
+            ("a tag", "tags:\n  - 2026-12-01", True),
+            ("yours", "seen: 2026-12-01", False),
+        ):
+            for runs in (False, True):
+                with self.subTest(what, init=runs):
+                    index = self.older("Ready to apply", f"Acme, {what}, {runs}")
+                    text = files.note_text(index)
+                    key = line.partition(":")[0]
+                    there = {"why_not": 'why_not: "Too far"', "tags": "tags:\n  - job-role"}.get(key, "status:")
+                    self.assertIn(there, text)
+                    files.write_text(index, text.replace(there, line if key != "seen" else f"{line}\nstatus:", 1))
+                    self.dated(index, -600)
+                    self.wait(6)
+                    self.drag(index, "Applied")  # with the watcher off for the update
+                    day = date.fromtimestamp(self.now).isoformat()
+                    self.now += 3 * 24 * 3600
+                    if runs:
+                        self.init()
+                    self.watcher = self.start()
+                    self.wait(MINUTE + 10)
+                    applied = yaml_text.read(files.note_text(index), "applied")
+                    self.assertEqual(applied, day if sure else "")
+
+    def test_a_date_that_waits_for_its_minute_is_still_written_after_init(self) -> None:
+        index = self.older("Ready to apply")
+        self.wait(6)
+        self.drag(index, "Applied")
+        day = date.fromtimestamp(self.now).isoformat()
+        self.wait(20)
+        self.assertRegex(files.note_text(index), r"(?m)^applied:\s*$")
+        self.init()
+        self.wait(MINUTE + 10)
+        self.assertIn(f"\napplied: {day}\n", files.note_text(index))
+
     def test_a_card_that_left_applied_with_no_date_before_init_is_never_dated(self) -> None:
         index = self.older("Applied")
         self.wait(6)
@@ -1929,7 +2009,7 @@ class AfterNotesGetTheirNewNames(Board):
         index = self.older("Ready to apply")
         self.wait(6)
         self.drag(index, "Applied")
-        day, before = common.today(), index.read_bytes()
+        day, before = date.fromtimestamp(self.now).isoformat(), index.read_bytes()
         self.now += 3 * 24 * 3600
         with mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device")):
             self.init(index)
@@ -1963,7 +2043,7 @@ class AfterNotesGetTheirNewNames(Board):
         self.wait(6)
         renamed = index.parent.rename(index.parent.with_name("Acme maps, Engineer")) / "Index.md"
         self.drag(renamed, "Applied")  # with the watcher off for the update
-        day = common.today()
+        day = date.fromtimestamp(self.now).isoformat()
         self.now += 3 * 24 * 3600
         work = common.start_work(draft.work_name(index.parent))
         assert work is not None
@@ -2009,7 +2089,7 @@ class AfterNotesGetTheirNewNames(Board):
         index = self.older("Ready to apply")
         self.wait(6)
         self.drag(index, "Applied")  # with the watcher off for the update
-        day = common.today()
+        day = date.fromtimestamp(self.now).isoformat()
         self.now += 3 * 24 * 3600
         self.init()
         self.watcher = self.start()
@@ -2198,9 +2278,9 @@ class WhatIsKnownOfACard(unittest.TestCase):
             "2026-12-23", "2026-12-23T10:00", '"2026-12-23 10:00:05"', "2026-12-23T10:00:05.123+01:00", "23/12/2026",
             "10:42", "Wednesday, December 23rd 2026, 10:00:05 am", "23 Dec 2026", "2026-12-23T10:00:05Z",
         )  # fmt: skip
-        for date in dates:
-            with self.subTest(date):
-                self.assertEqual(cards.rest_of(note.format(date)), cards.rest_of(note.format("2027-01-01")))
+        for moment in dates:
+            with self.subTest(moment):
+                self.assertEqual(cards.rest_of(note.format(moment)), cards.rest_of(note.format("2027-01-01")))
         for other in ("3", "2026", "Sam", "Call on 2026-12-23", "", "May", "10", "[2026-12-23, 3]"):
             with self.subTest(other):
                 self.assertNotEqual(cards.rest_of(note.format(other)), cards.rest_of(note.format("2027-01-01")))

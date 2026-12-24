@@ -319,6 +319,16 @@ def was_there_undated(role: str, text: str, sent: Callable[[], bool]) -> bool:
     return _has_no_date(text) and (_past(role, entry) or (_nobody_said(entry) and sent()))
 
 
+def asked(role: str, before: Card | None, after: Card, text: str, sent: Callable[[], bool]) -> Card:
+    """The card as it is now, with whether it has left Applied or a later column undated. `sent` is as above.
+
+    One that is there, as far as is known, has not left yet: whether it does so undated shows then.
+    """
+    if (before or after).status in SENT:
+        return after
+    return replace(after, undated=was_there_undated(role, text, sent))
+
+
 def unasked(role: str) -> bool:
     """Whether nobody has said yet if this card left Applied or a later column with no date."""
     return _nobody_said(_entry(role))
@@ -334,10 +344,11 @@ def restored(role: str, text: str) -> None:
         _know(role, lambda kept: kept | {"undated": True})
 
 
-def before_a_rewrite(role: str, text: str, saved: float, seen: float) -> bool:
+def before_a_rewrite(role: str, text: str, saved: float, seen: float, sent: Callable[[], bool]) -> bool:
     """Keep what is known of a card whose note init is about to write again. False when the note has to wait.
 
     `text` is the note as files.note_text reads it, `saved` when it was saved, and `seen` when the watcher last read it.
+    `sent` is as in was_there_undated(), and asked here too: what is kept says of every card whether it left undated.
     A move that the watcher has not seen yet is judged by that time, and kept. By the time of init's own write, any move,
     and any old copy a sync tool brought late, would look like one you made just now. So a note is not written while
     that cannot be saved. A card of which nothing is known stays so.
@@ -347,6 +358,7 @@ def before_a_rewrite(role: str, text: str, saved: float, seen: float) -> bool:
         before = clock_put_right(kept, now)
         # As the watcher does at its next look (watch.moved_back)
         card = Card(status, max(before.saved, min(saved, now)), rest_of(text), before.back, link_in(text))
+        card = asked(role, before, card, text, sent)
         if status != before.status:
             card = replace(card, back=moved_back(before, replace(card, saved=saved), seen, now))
         keep(role, with_day_applied(before, card, text, seen, now))

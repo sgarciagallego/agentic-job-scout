@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from . import cards, files, names, roles
+from . import binned, cards, files, names, roles
 from .common import BACKUPS, Config, StateBusyError, locked, work_on, write_note
 from .draft import work_name
 from .publish import Role
@@ -168,7 +168,7 @@ def is_kept(cfg: Config, note: Path, text: str, saved: float) -> bool:
             return False
         if was:
             cards.carry(was, name)
-    return cards.before_a_rewrite(name, text, saved, last_look())
+    return cards.before_a_rewrite(name, text, saved, last_look(), lambda: binned.was_sent(cfg, name, text))
 
 
 def rewrite(cfg: Config, note: Path, backup: Path, changes: Sequence[Change]) -> bool:

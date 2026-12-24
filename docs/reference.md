@@ -210,7 +210,7 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 |---|---|
 | To add, on a card you add unchanged for 30 seconds, with an advert link | Sets Adding and adds the advert, one card at a time, as `./rolecrawl add` does. Then sets Added, with `added` linking to the role, or Add failed, with the reason in `why_failed` |
 | To add, on a card you add unchanged for 30 seconds, with no advert link | Sets Add failed, with "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." |
-| To add, on a card you add with a link that was added before | Sets Added, with `added` linking to the role it became, and asks Claude nothing. When that role is gone, sets Add failed, and says how to add it again |
+| To add, on a card you add with a link that was added before | Sets Added, with `added` linking to the role it became, and asks Claude nothing. When that role is gone, or the card's text is another advert, sets Add failed, and says what to do |
 | Added, on a card you add whose role the watcher added or found | After a minute, puts the card's note in [the bin](applications.md#the-bin), under the role's name, and says so in the role's Log. When it cannot, tries again every minute. A card that is [not certain to be done with](how-it-works.md#a-card-once-its-role-is-there) stays |
 | To add, while a check before work stops (role notes in an older layout, an unfilled `Evidence.md`) | Leaves the card in To add, and holds adding for 30 minutes, with one alert giving the reason |
 | Adding, when Claude is out of reach | Sets To add again, and holds adding and drafting for 30 minutes, or until midnight for the day's limit of calls |
@@ -261,7 +261,7 @@ Each action has one name on the board and on the command line, so the words you 
 | The advert's text, when the page cannot be read | The card's body, below the properties | `--text` |
 | Apply the rules only, writing nothing | Not on the board | `--dry-run` |
 | The role was written | The card goes to Added, with a link in `added` | `added` |
-| The tracker has the role already | The card goes to Added, with a link to that role. It goes to Add failed instead when you pasted text without giving the employer's name, as it may be another employer's role | `already tracked` |
+| The tracker has the role already | The card goes to Added, with a link to that role. It goes to Add failed instead when you pasted text without giving the employer's name, as it may be another employer's role. So it does when the text is another advert than the role with that link has | `already tracked` |
 | It could not be added | The card goes to Add failed, with the reason in `why_failed` | `failed` |
 | Draft the CV and cover letter | Drag the card to To draft | `./rolecrawl draft "<Company>"` |
 | Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |

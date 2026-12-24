@@ -12,12 +12,13 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, files, names, research, roles, spent, watch
+from rolecrawl import binned, cards, collect, common, draft, files, names, research, roles, spent, watch
 
 from .test_watch import StubBoard
 
 ROLE = "Acme, Engineer - UK"
 LINK = "https://jobs.example.com/a/1"
+ADVERT = "Engineer\n\nWe build things."
 
 
 class SpentBoard(StubBoard):
@@ -28,7 +29,14 @@ class SpentBoard(StubBoard):
         super().setUp()
         self.addCleanup(common.saved(cards.CARDS).unlink, missing_ok=True)
         self.index = self.role(ROLE)
+        self.write_ad(self.index)
         self.adding = self.add_advert(index=self.index)
+
+    def write_ad(self, index: Path, text: str = ADVERT) -> None:
+        """The role's Ad note, as an add writes it from this pasted text."""
+        job = collect.advert(LINK, text).job
+        assert job is not None
+        index.with_name("Ad.md").write_text(roles.ad_note(job), encoding="utf-8")
 
     def at_added(self, w: watch.Watcher, name: str = "Acme", **more: str) -> Path:
         """A card that has just been added."""
@@ -65,7 +73,7 @@ class SpentBoard(StubBoard):
 class GoesToTheBin(SpentBoard):
     def test_a_card_goes_a_minute_after_its_role_is_added_and_the_log_says_where(self) -> None:
         w = self.watcher()
-        stub = self.at_added(w, body="Engineer\n\nWe build things.")
+        stub = self.at_added(w, body=ADVERT)
         text = stub.read_text(encoding="utf-8")
         self.later(w, spent.AFTER - 1)
         self.assertTrue(stub.exists())
@@ -156,6 +164,10 @@ class Stays(SpentBoard):
             stub.write_text(stub.read_text(encoding="utf-8") + "\nAsk Sam about the team.\n", encoding="utf-8")
             return stub
 
+        def marked(stub: Path) -> Path:
+            stub.write_text(stub.read_text(encoding="utf-8") + "\n(!)\n", encoding="utf-8")
+            return stub
+
         def moved(stub: Path) -> Path:
             stub.write_text(stub.read_text(encoding="utf-8").replace('"Added"', "Shortlisted"), encoding="utf-8")
             return stub
@@ -164,18 +176,66 @@ class Stays(SpentBoard):
             shutil.rmtree(self.index.parent)
             return stub
 
-        for change in (renamed, typed_in, moved, role_deleted):
+        for change in (renamed, typed_in, marked, moved, role_deleted):
             with self.subTest(change.__name__):
                 w = self.watcher()
-                stub = change(self.at_added(w))
+                stub = change(self.at_added(w, body=ADVERT))
                 text = stub.read_text(encoding="utf-8")
                 self.looks(w)
                 self.assertEqual((stub.read_text(encoding="utf-8"), self.in_bin()), (text, []))
                 self.assertEqual((w.spent, self.kept()["spent"]), ({}, {}))
                 stub.unlink()
 
+    def test_a_date_or_a_time_you_type_in_a_property_keeps_the_card(self) -> None:
+        for typed in ("call: 2026-12-29", "call: 10:30", "closes: 29 December 2026", "call:"):
+            with self.subTest(typed):
+                w = self.watcher()
+                stub = self.at_added(w)
+                text = stub.read_text(encoding="utf-8").replace("\nlocation:", f"\n{typed}\nlocation:")
+                stub.write_text(text, encoding="utf-8")
+                self.later(w)
+                self.assertEqual((stub.exists(), w.spent, self.in_bin()), (True, {}, []))
+                stub.unlink()
+
+    def test_a_card_whose_text_is_not_the_advert_in_the_role_stays(self) -> None:
+        stub = self.stub(body="Designer\n\nWe draw things.")
+        self.looks(self.watcher())
+        self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
+        self.assertEqual((self.in_bin(), self.log_of()), ([], ""))
+
+    def test_a_link_in_single_quotes_does_not_keep_a_card_with_text(self) -> None:
+        w = self.watcher()
+        stub = self.at_added(w, advert=f"'{LINK}'", body=ADVERT)
+        self.later(w)
+        self.assertFalse(stub.exists())
+
+    def test_a_card_whose_role_lost_its_ad_note_keeps_the_text(self) -> None:
+        w = self.watcher()
+        stub = self.at_added(w, body=ADVERT)
+        self.index.with_name("Ad.md").unlink()
+        self.later(w)
+        self.assertEqual((stub.exists(), self.in_bin()), (True, []))
+
+    def test_marks_blank_lines_and_the_length_limit_make_no_difference_to_the_advert(self) -> None:
+        long = "word " * (common.MAX_ADVERT // 5) + "the end is cut"
+        for n, (pasted, ad) in enumerate(
+            (
+                ("## Engineer\n\n\n**We** build `things`.\n", "Engineer\nWe build things."),
+                (
+                    "Engineer\n\n```python\nprint(1)\n```\n<b>We</b> build &amp; ship.",
+                    "Engineer\n```python\nprint(1)\n```\nWe build & ship.",
+                ),
+                (long, long),
+            )
+        ):
+            with self.subTest(n):
+                self.write_ad(self.index, ad)
+                stub = self.at_added(w := self.watcher(), f"Acme {n}", body=pasted)
+                self.later(w)
+                self.assertFalse(stub.exists())
+
     def test_what_you_type_in_a_card_while_it_is_added_keeps_it(self) -> None:
-        stub = self.stub(body="Engineer")
+        stub = self.stub(body=ADVERT)
 
         def typed(*_: object, **__: object) -> Any:
             stub.write_text(stub.read_text(encoding="utf-8") + "\nSam knows them.\n", encoding="utf-8")
@@ -264,7 +324,12 @@ class TriedAgain(SpentBoard):
                         raise KeyboardInterrupt
                     return True
 
+                def paid(*_: object, reviewed: Any, **__: object) -> Any:
+                    reviewed()
+                    return self.add.Result(self.add.ADDED, self.index)
+
                 self.adding.reset_mock()
+                self.adding.side_effect = paid
                 stub = self.stub(advert=f"https://jobs.example.com/{written}")
                 self.set_status.side_effect = killed
                 w = self.watcher()
@@ -274,6 +339,8 @@ class TriedAgain(SpentBoard):
                 self.looks(self.watcher())  # started again, with the end of that add never seen
                 self.adding.assert_called_once()
                 self.assertFalse(stub.exists())
+                self.assertEqual((self.kept()["owed"], self.kept()["spent"]), ({}, {}))
+        self.send.assert_not_called()
 
     def test_it_is_said_once_in_the_log_of_the_role_however_often_the_watcher_starts(self) -> None:
         self.at_added(self.watcher())
@@ -425,7 +492,7 @@ class ComesBack(SpentBoard):
 
     def spent_one(self, w: watch.Watcher) -> str:
         """A card that has gone to the bin. Returns its text from before it was added."""
-        stub = self.stub(body="Engineer\n\nWe build things.")
+        stub = self.stub(body=ADVERT)
         text = stub.read_text(encoding="utf-8")
         self.settled(w)
         self.done(w)
@@ -484,6 +551,19 @@ class ComesBack(SpentBoard):
         self.looks(w)
         self.assertTrue(back.exists())
         self.assertEqual(len(self.in_bin()), 1)
+
+    def test_another_advert_at_the_same_link_goes_to_add_failed_with_its_text(self) -> None:
+        w = self.watcher()
+        self.spent_one(w)
+        stub = self.stub("Acme 2", body="Designer\n\nWe draw things.")
+        self.looks(w)
+        text = stub.read_text(encoding="utf-8")
+        self.assertIn('status: "Add failed"', text)
+        self.assertIn(f'why_failed: "{self.add.SAME_LINK} The link in added opens the role it has."', text)
+        self.assertIn(f"/{ROLE}/Index|", text)
+        self.assertTrue(text.endswith("Designer\n\nWe draw things."))
+        self.assertEqual((self.adding.call_count, len(self.in_bin())), (1, 1))
+        self.send.assert_called_once()
 
     def test_when_the_role_is_gone_you_are_asked_before_it_is_paid_for_again(self) -> None:
         w = self.watcher()

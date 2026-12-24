@@ -10,13 +10,14 @@ again. So a stop after the note has moved and before the Log says so goes on fro
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import binned, cards, files, names, research, roles, ui
+from . import add, binned, cards, files, names, research, roles, ui, yaml_text
 from .common import Config, note_lock
 from .liveness import frontmatter, set_field
 
@@ -26,6 +27,7 @@ WHY = "You added an advert with this card, and its role is in the tracker."
 # Seconds a card stays at Added, so that a sync tool has carried that change before the note goes. Two changes within
 # seconds can leave it with a conflict.
 AFTER = 60.0
+OURS = ("status", names.WHY_FAILED.key, names.ADDED_LINK.key)  # the properties the watcher writes in a card
 DAY = 24 * 3600.0
 
 
@@ -55,23 +57,29 @@ def from_saved(entries: dict[str, Any]) -> dict[str, Spent]:
 
 
 def said(text: str) -> str:
-    """A fingerprint of what a card says, without what the watcher writes in it: its status and two properties."""
-    for field in (names.WHY_FAILED.key, names.ADDED_LINK.key):
-        text = set_field(text, field, "")
-    return cards.rest_of(text)
+    """A fingerprint of a card's whole text without what the watcher writes in it: its status and two properties."""
+    for field in OURS:
+        text = set_field(text, field, "")  # on one line, however it was written
+    head, sep, body = text.partition("\n---")
+    yours = [line for line in head.split("\n") if line not in {f'{field}: ""' for field in OURS}]
+    return hashlib.sha256("\n".join([*yours, sep + body]).encode()).hexdigest()[:16]
 
 
 def take(cfg: Config, stub: Path, due: Spent) -> None:
     """Put the note of a card at Added in the bin, and say so in the Log of its role.
 
-    It stays when it is not certain to be spent: it left Added, you typed in it since it was taken for adding, or its
-    role is not there. So does one that has come back since yesterday, the same to the byte, or a sync tool and
-    rolecrawl could pass it back and forth without end. Raises binned.BinError or files.PathTooLong when it cannot be
-    moved, with nothing changed.
+    It stays when it is not certain to be spent: it left Added, you typed in it since it was taken for adding, its role
+    is not there, or the text in it is not the advert in the role's Ad note. So does one that has come back since
+    yesterday, the same to the byte, or a sync tool and rolecrawl could pass it back and forth without end. Raises
+    binned.BinError or files.PathTooLong when it cannot be moved, with nothing changed.
     """
     text, home = files.note_text(stub), _home(cfg, due.role)
     if home is None or frontmatter(text, "status") != names.ADDED or said(text) != due.says:
         log.info("%s stays in Roles/: you changed it since it was added, or its role is not there", stub.name)
+        return
+    link = yaml_text.read(text, names.ADVERT.key) or ""
+    if not add.has_pasted(home / f"{roles.INDEX}.md", link, roles.stub_body(text)):
+        log.info("%s stays in Roles/: the text in it is not the advert in its role", stub.name)
         return
     _stop_if_away(cfg)
     if _came_back(cfg, stub, due):
@@ -122,7 +130,8 @@ def _stop_if_away(cfg: Config) -> None:
     """Raise binned.BinError when documents_dir, where the bin is, is out of reach. init makes it, so it was there.
 
     binned.put would make it again, and the drive would hide the note once it is back. A folder that is itself the place
-    of a drive is there and empty then. That tells nothing until a role is drafted.
+    of a drive is there and empty then. That counts as away only while a card on the board is in a column that a draft
+    leads to. Otherwise the note goes there, and nothing is lost: the advert is in the role's Ad note.
     """
     docs = Path(cfg["apps_dir"]) if cfg.get("apps_dir") else None
     if docs and not (docs.is_dir() and (any(docs.iterdir()) or not _any_drafted(cfg))):

@@ -1014,7 +1014,10 @@ class Watcher:
         try:
             if stub in seen:
                 (_, _, text), since = seen[stub]
-                if frontmatter(text, "status") != ADDED or self.clock() - since < spent.AFTER:
+                if frontmatter(text, "status") != ADDED:
+                    return
+                self.owe(name, None)  # it is written: a stop just after that left it owed
+                if self.clock() - since < spent.AFTER:
                     return
                 spent.take(self.cfg, stub, due)
             elif not stub.exists():
@@ -1038,8 +1041,13 @@ class Watcher:
         return frontmatter(stub.read_text(encoding="utf-8"), "status") not in ("", *roles.STUB_STATUSES)
 
     def spend(self, stub: Path, says: str, advert: str, index: Path) -> None:
-        """Write down that a card is spent, and which role its link became. Called before the card says Added."""
+        """Write down that a card is spent, and which role its link became. Called before the card says Added.
+
+        It is owed that status in the same save, in place of INTERRUPTED: from here on a stop leaves nothing in doubt.
+        """
+        fields = {names.ADDED_LINK.key: roles.index_link(self.cfg, index)}
         with self.saving:
+            self.owed[stub.name] = {"advert": advert, "status": ADDED, "fields": fields, "told": False}
             self.added[advert] = roles.name_of(index)
             self.spent[stub.name] = spent.Spent(roles.name_of(index), says, time.time())
             self.save_owed()
@@ -1416,7 +1424,7 @@ def add_card(
     forget_closed_sites()  # the watcher runs for weeks, and each add is a new try
     try:
         if card.added_as:
-            r = add.added_before(cfg, card.advert, card.added_as)
+            r = add.added_before(cfg, card.advert, card.added_as, card.text)
         else:
             r = add.add_advert(cfg, card.advert, card.text, card.company, card.draft_when_added, reviewed=reviewed)
     except llm.UnavailableError as e:
@@ -1440,7 +1448,7 @@ def add_card(
         return end(stub, ADD_FAILED, UNEXPECTED)
     if r.outcome in (add.ADDED, add.TRACKED) and r.index is not None:
         link = roles.index_link(cfg, r.index)
-        if r.problem:  # it may be another employer's, so the card stays on the board and says what to do
+        if r.problem:  # it may be another advert, so the card stays on the board and says what to do
             why = f"{r.problem} The link in {names.ADDED_LINK.key} opens the role it has."
             return end(stub, ADD_FAILED, why, {names.ADDED_LINK.key: link})
         spend(r.index)

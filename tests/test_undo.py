@@ -195,7 +195,10 @@ class Board(unittest.TestCase):
             self.look()
 
     def look(self) -> None:
-        self.assertTrue(self.watcher.look())
+        if self.cfg["roles_dir"].is_dir() or not cards.any_known():
+            self.assertTrue(self.watcher.look())
+        else:  # its roles are away, as a disk that is taken out has them
+            self.assertRaises(FileNotFoundError, self.watcher.look)
         self.watcher.add_pool.submit(int).result()  # what a look gave to the pools has ended
         wait(self.watcher.drafting.values())
 
@@ -1578,20 +1581,36 @@ class ResearchedAgain(Board):
                     common.saved(cards.CARDS).unlink()
 
     def test_nor_to_one_you_give_the_name_while_claude_is_asked(self) -> None:
-        index = self.role("Shortlisted", documents=False)
-        before: list[dict[str, str]] = []
+        for company, ads in (("Bolt", True), ("Acme", True), ("Acme", False)):  # another job of one title there too
+            with self.subTest(company, ads=ads):
+                index = self.role("Shortlisted", documents=False)
+                if not ads:
+                    (index.parent / "Ad.md").unlink()
+                before: list[dict[str, str]] = []
 
-        def answer(*_: Any) -> dict[str, str]:
-            shutil.rmtree(index.parent)
-            self.role("Shortlisted", documents=False, advert=BOLT, company='"Bolt"')
-            before.append(self.notes_of(index))
-            return dict(NEW)
+                def answer(
+                    *_: Any,
+                    index: Path = index,
+                    company: str = company,
+                    ads: bool = ads,
+                    before: list[dict[str, str]] = before,
+                ) -> dict[str, str]:
+                    shutil.rmtree(index.parent)
+                    self.role("Shortlisted", documents=False, advert=BOLT, company=f'"{company}"')
+                    ad = index.parent / "Ad.md"
+                    files.write_text(ad, self.note(index, "Ad").replace("hospitals", "schools"))
+                    if not ads:
+                        ad.unlink()
+                    before.append(self.notes_of(index))
+                    return dict(NEW)
 
-        self.claude.side_effect = answer
-        self.moved_back(index, "To add")
-        self.wait(MINUTE * 5)
-        self.assertEqual(self.notes_of(index), before[0])
-        self.assertEqual(cards.again(ROLE), (False, None))
+                self.claude.side_effect = answer
+                self.moved_back(index, "To add")
+                self.wait(MINUTE * 5)
+                self.assertEqual(self.notes_of(index), before[0])
+                self.assertEqual(cards.again(ROLE), (False, None))
+                shutil.rmtree(index.parent)
+                common.saved(cards.CARDS).unlink()
 
     def test_nor_is_a_date_or_a_move_that_waits_done_to_it(self) -> None:
         for was, to in (("Ready to apply", "Shortlisted"), ("Ready to apply", "Applied")):
@@ -1648,20 +1667,80 @@ class ResearchedAgain(Board):
                 common.saved(cards.CARDS).unlink()
 
     def test_nor_does_its_draft_go_to_the_bin_for_a_move_of_the_older_role(self) -> None:
-        for how in ("a note you are typing in", "init"):
-            with self.subTest(how):
+        for how, known in (("a note you are typing in", True), ("a note you are typing in", False), ("init", True)):
+            with self.subTest(how, known=known):
                 index = self.role("Ready to apply")
                 other = self.role("Shortlisted", "Bolt, Designer", advert=BOLT, company='"Bolt"')
                 self.wait(6)
                 self.drag(index, "Shortlisted")
                 self.wait(6)
+                if not known:
+                    cards.forget_all_but({ROLE})
                 shutil.rmtree(index.parent)
                 other.parent.rename(index.parent)
                 self.before_the_look(how, index)
+                before = self.notes_of(index)
                 self.wait(MINUTE * 3)
                 self.assertEqual(self.documents(index), DRAFTED)
+                self.assertEqual(self.notes_of(index), before)
                 shutil.rmtree(index.parent)
                 common.saved(cards.CARDS).unlink()
+
+    def correct_the_link(self, index: Path, to: str = f"{LINK}?from=you") -> None:
+        text = re.sub(r"(?m)^advert:.*$", f"advert: {to}", self.note(index, "Index"))
+        files.write_text(index, text)
+        self.dated(index, 0)
+
+    def test_a_link_you_correct_while_claude_is_asked_or_its_answer_waits_loses_no_answer(self) -> None:
+        for when in ("asked", "waits"):
+            with self.subTest(when):
+                self.claude.reset_mock()
+                index = self.role("Shortlisted", documents=False)
+
+                def answer(*_: Any, when: str = when, index: Path = index) -> dict[str, str]:
+                    if when == "asked":
+                        self.correct_the_link(index)
+                        for _look in range(3):
+                            self.now += 2
+                            self.assertTrue(self.watcher.look())
+                    return dict(NEW)
+
+                self.claude.side_effect = answer
+                with self.held_notes() if when == "waits" else contextlib.nullcontext():
+                    self.moved_back(index, "To add")
+                    if when == "waits":
+                        self.correct_the_link(index)
+                        self.wait(10)
+                self.wait(MINUTE * 3)
+                self.assert_new_research_came(index)
+                self.assertNotIn("not certain", self.log_of(index))
+                shutil.rmtree(index.parent)
+                shutil.rmtree(self.root / ".bin")
+                common.saved(cards.CARDS).unlink()
+
+    def test_a_card_dragged_a_moment_after_you_paste_or_correct_its_link_is_still_your_move(self) -> None:
+        for was in ('""', LINK):
+            with self.subTest(was):
+                self.claude.reset_mock()
+                index = self.role("Shortlisted", documents=False, advert=was)
+                self.wait(6)
+                self.correct_the_link(index)
+                self.now += 2
+                self.look()
+                self.drag(index, "To add")
+                self.wait(MINUTE + 10)
+                self.assert_new_research_came(index)
+                shutil.rmtree(index.parent)
+                shutil.rmtree(self.root / ".bin")
+                common.saved(cards.CARDS).unlink()
+
+    def test_a_role_that_gets_a_deleted_ones_name_brings_what_is_known_of_it_however_new_its_note_is(self) -> None:
+        index = self.role("Shortlisted", documents=False)  # with nothing that waits
+        self.wait(6)
+        self.deleted_and_its_name_given_to_another(index, BOLT)
+        self.dated(index, 0)  # Obsidian has just put the links in it right
+        self.wait(6)
+        self.assertIsNone(cards.known("Bolt, Designer"))
 
     def test_a_link_you_correct_loses_no_more_than_what_waited(self) -> None:
         index = self.role("Applied", documents=False)

@@ -52,6 +52,7 @@ class RoleBoard(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.roles = Path(self.tmp.name) / "Roles"
+        self.roles.mkdir()
         self.cfg = CFG | {"roles_dir": self.roles, "draft_workers": 2, "run_times": ["10:00"], "run_days": "daily"}
 
     def role(self, name: str, status: str, settled: bool = True) -> Path:
@@ -794,8 +795,24 @@ class TheLoop(Board):
         self.assertLess(max(beats), 40)
         drafted.assert_not_called()  # it was not there when the watcher started, so another computer may be at it
 
+    def test_a_vault_without_the_roles_that_were_there_is_a_drive_that_is_not_mounted(self) -> None:
+        self.role("Shortlisted", documents=False)
+        out = Path(self.cfg["vault"]) / "out"
+        read: list[float] = []
+
+        def look() -> None:
+            read.append(self.now - watch.last_look())
+            self.assertEqual(self.root.exists(), len(read) == 2)  # nothing is written in the mount point
+
+        with self.assertLogs("watch", "ERROR") as logs:
+            self.loop(lambda: self.root.rename(out), *([lambda: None] * 11), look, lambda: out.rename(self.root), look)
+        self.assertGreater(read[0], 600)
+        self.assertLess(read[1], 40)
+        self.assertEqual(len(logs.output), 1)
+
     def test_a_card_left_in_drafting_waits_for_a_roles_folder_that_comes_later(self) -> None:
         self.role("Drafting", documents=False)  # on a drive that is connected only after the watcher starts
+        common.saved(cards.CARDS).unlink()  # and a version before the watcher kept what it knows of each card left it
         out = self.root / "out"
         self.cfg["roles_dir"].rename(out)
         with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted:
@@ -869,7 +886,11 @@ class TheLoop(Board):
             self.loop(lambda: None)
         checked.assert_called_once()
         self.alert.assert_called_once()
-        self.assertIn(names.SKIPPING, self.alert.call_args.args[1])
+        _, title, message = self.alert.call_args.args
+        self.assertIn(names.SKIPPING, title)
+        self.assertIn(f"{ROLE}/Application.md is not UTF-8 text", message)
+        self.assertNotIn("Index.md", message)
+        self.assertNotIn(str(self.root), message)
         self.assertIn(f"cannot act on {ROLE}", logs.output[0])
         self.assertNotIn("trying again", " ".join(logs.output))
 
@@ -949,7 +970,6 @@ class TheBin(RoleBoard):
         super().setUp()
         self.cfg |= {"vault": self.tmp.name, "tracker_dir": Path(self.tmp.name), "keep_binned_days": 30}
         own_state_folder(self)
-        self.roles.mkdir()
 
     def on(self, day: str) -> Any:
         return mock.patch.object(binned, "now", return_value=datetime.fromisoformat(f"{day} 09:00:00"))

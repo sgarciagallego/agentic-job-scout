@@ -440,7 +440,7 @@ The other views are tables, of seven columns at most:
 | A role you moved back to To add keeps the research it had. Its advert has closed or cannot be read, Claude's research failed, or it was not certain that you moved the card | "A company was not researched again", naming the role and the reason in fixed words | The card goes back to Shortlisted, or to where it was when the move was not certain. The Log in the role's `Application` note says the same |
 | For 10 minutes, a role's notes could not take what came of researching its company again. Another program has one open, or the disk is full | "New research is waiting", once, naming the role | The watcher keeps Claude's answer and tries again every minute, with no second call. The card waits in Adding or To draft meanwhile. A restarted watcher waits 10 minutes afresh |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting", once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
-| A role's `Index` is unreadable | "A card is being skipped", once for that card | Every other card carries on |
+| A role's `Index` is unreadable, or another of its notes is not UTF-8 text | "A card is being skipped", once for that card | Every other card carries on |
 | On Windows, a role's folder in Not applying has been refused a move to `Archive/` for 2 hours | "A card cannot be archived", once for that folder, naming it | The watcher tries again at every look. Once the folder moves, or its card leaves Not applying, a later refusal waits 2 hours afresh. So does a restarted watcher |
 | A note was being written when rolecrawl stopped, and has been changed since, or is not there | "A note could not be finished", naming the note and the file with its full text | The note stays as it is. Copy what is missing from the file in `backups/unfinished-notes/` |
 
@@ -566,7 +566,7 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 
 #### When the heartbeat is old
 
-`logs/watch.alive` is the watcher's heartbeat. It is old when the watcher has not read every card for two minutes, or could not write the file. That can mean that the watcher stopped. It can also be running, with a note or a vault it cannot read, or a full disk. A vault that is not there makes it old too. A `Roles/` folder that is empty, or not made yet, does not.
+`logs/watch.alive` is the watcher's heartbeat. It is old when the watcher has not read every card for two minutes, or could not write the file. That can mean that the watcher stopped. It can also be running, with a note or a vault it cannot read, or a full disk. A vault that is not there makes it old too. So does a `Roles/` folder that has gone. One that is empty, or not made yet, does not.
 
 | What reads it | With an old heartbeat |
 |---|---|

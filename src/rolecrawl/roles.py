@@ -271,11 +271,17 @@ def board_is_there(cfg: Config) -> bool:
     """Whether the vault has a Roles/ folder yet. Raises its OSError when that folder or the vault cannot be listed.
 
     Path.glob, which lists the roles, hides such an error. So a drive that does not answer looks like an empty board.
+    A vault that had roles and has no Roles/ is one too: the mount point of a drive that is not there. init makes a new
+    Roles/ when you took it away yourself.
     """
+    from . import cards  # here: it imports this module
+
     try:
         _list(cfg["roles_dir"])
     except FileNotFoundError:
         _list(Path(cfg["vault"]))
+        if cards.any_known():
+            raise
         return False
     return True
 

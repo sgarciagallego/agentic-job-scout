@@ -294,18 +294,20 @@ class Watcher:
                 self.unreadable.discard(roles.name_of(index))
             except FileNotFoundError:
                 continue  # moved or archived since the folder was listed
-            except Exception:
+            except Exception as e:
                 clean = False
                 name = roles.name_of(index)
                 if name not in self.unreadable:
                     self.unreadable.add(name)
                     log.exception("cannot act on %s", name)
-                    notify.send(
-                        self.cfg,
-                        names.ALERT + names.SKIPPING,
-                        f"rolecrawl cannot read the properties of {name}/Index.md. Open the note and check the lines "
-                        "between the --- at the top, the status line above all. Every other card is still being handled.",
+                    why = (
+                        e.summary
+                        if isinstance(e, files.NotTextError)  # it names the note, which can be another than Index
+                        else f"rolecrawl cannot read the properties of {name}/Index.md. Open the note and check the lines "
+                        "between the --- at the top, the status line above all."
                     )
+                    more = "Every other card is still being handled."
+                    notify.send(self.cfg, names.ALERT + names.SKIPPING, f"{why} {more}")
         on_board = {roles.name_of(index) for index in roles.index_notes(self.cfg)}
         for name in set(self.held) - on_board:  # gone from Roles/ some other way: a new role of its name waits afresh
             self.let_go(name)
@@ -448,7 +450,9 @@ class Watcher:
         with suppress(OSError, ValueError):  # it may be half written: read again once it is still
             text = index.read_text(encoding="utf-8")
             before = cards.known(name)
-            if before and (before.status, before.link) == (frontmatter(text, "status"), cards.advert_in(text)):
+            # With another link it may be another role that got the name: its own past is then taken over once it is still
+            same = before and (before.link == cards.advert_in(text) or not (cards.waits(name) or self.old_name(text)))
+            if before and same and before.status == frontmatter(text, "status"):
                 self.moved_back(index, name, before.status, text, st, now)
 
     def moved_back(
@@ -489,13 +493,17 @@ class Watcher:
 
     def renamed(self, name: str, text: str) -> bool:
         """Carry what is known of a role over to the new name of its folder. True while work under the old one goes on."""
-        places = (self.cfg["roles_dir"], roles.archive_dir(self.cfg))
-        was = cards.once_called(cards.advert_in(text), lambda name: any((place / name).exists() for place in places))
+        was = self.old_name(text)
         if was and (was in self.drafting or (self.again is not None and self.again[0] == was)):
             return True
         if was:
             cards.carry(was, name)
         return False
+
+    def old_name(self, text: str) -> str:
+        """The name that the role of this Index note had before you renamed its folder, or ""."""
+        places = (self.cfg["roles_dir"], roles.archive_dir(self.cfg))
+        return cards.once_called(cards.advert_in(text), lambda name: any((place / name).exists() for place in places))
 
     def undo(self, index: Path, name: str, status: str, back: cards.Back | None) -> None:
         """Undo what a card was moved back from, once it has been there for a minute by the watcher's own clock too.

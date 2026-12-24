@@ -291,20 +291,23 @@ def met(role: str, text: str) -> None:
     """Drop what is kept under this name if it is about another advert than this Index note.
 
     You can give a folder the name of a role you deleted, and nothing that waits for that one may be done to this one.
-    A role whose link you change looks the same, and loses what waits for it too. That a card of this name may have left
-    Applied with no date stays, and so do the fingerprints of research: neither ever takes anything away.
+    A role whose link you change looks the same, and loses what waits for it too. An answer that says what it is `for`
+    stays, as undo.research_again compares that itself. That a card of this name may have left Applied with no date
+    stays, and so do the fingerprints of research: neither ever takes anything away.
     """
     entry = _entry(role)
     card = _card(entry)
     if card is None or card.link == advert_in(text):
         return
-    past = _past(role, entry)
+    past, answer = _past(role, entry), again(role)[1]
+    answer = answer if answer and "for" in answer else None
     stays = ({"wrote": entry["wrote"]} if "wrote" in entry else {}) | ({"undated": True} if past else {})
+    stays |= _answer(answer)
     if _save(lambda table: table | {role: stays}):
         _held.pop(role, None)
         _lost.pop(role, None)
     else:
-        _held[role], _lost[role] = None, past
+        _held[role], _lost[role] = answer, past
 
 
 def told(role: str, status: str, text: str, was: str = "") -> None:
@@ -333,6 +336,15 @@ def advert_in(text: str) -> str:
     """Which advert an Index note is about: its link, or the company and the job title where the note has none."""
     link, company, title = (yaml_text.read(text, key) or "" for key in (names.ADVERT.key, "company", "role"))
     return link or ", ".join(filter(None, (company, title)))
+
+
+def role_in(text: str, ad: str) -> str:
+    """Which role an Index note is about whatever its link says: a fingerprint of the company, the job title and the Ad.
+
+    "" when any of them is missing. An employer can have two adverts for one title, so the title alone tells nothing.
+    """
+    said = [yaml_text.read(text, "company") or "", yaml_text.read(text, "role") or "", _words(ad)]
+    return _hash("\n".join(said)) if all(said) else ""
 
 
 def was_there_undated(role: str, text: str, sent: Callable[[], bool]) -> bool:
@@ -436,9 +448,18 @@ def forget_all_but(there: Collection[str], at_work: Collection[str] = ()) -> Non
 def _waits(role: str) -> bool:
     """Whether an answer of Claude's or a move still has to reach this role's notes, from less than GONE_FOR ago."""
     card = _card(_entry(role))
-    if card is None or time.time() - card.saved >= GONE_FOR:
-        return False
-    return any(again(role)) or card.back is not None or card.applied != ""
+    return card is not None and time.time() - card.saved < GONE_FOR and waits(role)
+
+
+def waits(role: str) -> bool:
+    """Whether an answer of Claude's, a move or a date is still to be dealt with for this role."""
+    card = _card(_entry(role))
+    return any(again(role)) or (card is not None and (card.back is not None or card.applied != ""))
+
+
+def any_known() -> bool:
+    """Whether a role was ever on the board, as far as cards.json knows."""
+    return bool(_table())
 
 
 def once_called(advert: str, is_there: Callable[[str], bool]) -> str:

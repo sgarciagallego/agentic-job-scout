@@ -151,13 +151,62 @@ Every draft starts from scratch. An earlier draft for the role is never read, an
 
 You can keep your answers to an application form in `Form answers.md`, in the role's folder. It is listed under Documents too.
 
+<a id="moving-a-card-back"></a>
+
+## 🔙 Moving a card back
+
+Move a role's card back on the board, and what moving it forward made is taken away. The watcher does it (`./rolecrawl schedule` starts it), once the card has been there for a minute. So you can drag back a slip:
+
+| You move a card | What happens |
+|---|---|
+| From Ready to apply or Draft failed to Shortlisted | Its CV and cover letter go to [the bin](#the-bin) |
+| From Shortlisted to To add | The advert is read again, and the company is researched again. The research from before goes to the bin. The card is in Adding meanwhile, then back in Shortlisted |
+| From Ready to apply or Draft failed to To add | Both |
+
+A card you move to To add from any other column has its company researched again too, and goes to Shortlisted.
+
+You can drag the card, or change `status` in the properties of the role's `Index` note. The Log in its `Application` note says what was done.
+
+New research is one call to Claude. The role's next draft researches it in depth again too, as its first draft did.
+
+For another draft in place of one you do not like, there is no need to move the card back first. Move it to To draft, as in [Changing a draft](#changing-a-draft).
+
+### What stays when you move a card back
+
+- **What you typed:** "My notes", `motivation`, and any section or file of your own.
+- **The rest of `Index`,** as you may have corrected it: the ratings, the pay and the summary. When the new research rates the company's values differently, the Log says so.
+- **The documents of a role you applied for,** or may have ([What is deleted, and what never is](#what-is-deleted-and-what-never-is)).
+- **A draft you changed after you moved the card.** One you changed before that goes to the bin, with your changes in it.
+- **A draft that was still being written when you moved its card.** A card dragged out of Drafting stays where you put it. The draft is finished, as it is paid for, and the Log says that it stays.
+- **Research that you changed, or that an earlier version of rolecrawl wrote.** It moves to "Earlier research", at the end of the same note, and no draft reads it.
+- **The advert you applied to.** The `Ad` note keeps its text when you may have applied, even when the page reads differently now. So does one you wrote in. Any other gets the new text, and the old goes to the bin.
+- **The old research, when the new cannot be had.** The advert may have closed, or its page may not be readable. An alert and the Log say why.
+
+Until the notes have the new research, a card you move to To draft waits there, so that no draft uses the old.
+
+### When a card moves back and nothing goes
+
+A sync tool or an old copy of a note can move a card too. So nothing is taken away unless it is certain that you moved it ([How it tells](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back)). The Log then says that it was not. That is so for the documents of every card you move while the watcher is off, as the card could have been in Applied meanwhile.
+
+In one case the Log says nothing: rolecrawl did not know where the card was before you moved it to Shortlisted. That happens the first time it reads a card, such as after an update from a version without this. It happens too when [`cards.json`](reference.md#where-your-files-live) was lost, or could not be saved.
+
+To have the documents taken away after all, with the watcher running:
+
+1. Move the card to Ready to apply.
+2. Wait ten seconds.
+3. Move it back to Shortlisted.
+
+For research, move the card to To add once more.
+
 <a id="the-bin"></a>
 
 ## 🚮 The bin
 
-When you have a role drafted again, its earlier draft waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes.
+What rolecrawl takes away waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes. Three things put something there:
 
-It goes there once Claude has written both the new CV and the new letter. If the draft stops before that, the earlier one is still in its place, and the Log says so.
+- **You have a role drafted again.** Its earlier draft goes to the bin once Claude has written both the new CV and the new letter. If the draft stops before that, the earlier one is still in its place, and the Log says so.
+- **You [move a card back](#moving-a-card-back).** Its CV and cover letter go, or its research once the new research is there.
+- **You say yes when `./rolecrawl init` offers it.** It does after an update from a version without the bin, for the drafts that version had set aside.
 
 The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's folder when you have not set that. It has a folder for each role, and one in that for each time something was taken away:
 
@@ -170,7 +219,13 @@ The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's
       Alex Example - Acme.pdf
       Alex Example - Cover letter (Acme).html
       Alex Example - Cover letter (Acme).pdf
+    2026-12-23-201500 Research/
+      About this.txt
+      Application.md
+      Company.md
 ```
+
+A `Research` folder holds copies of the notes that new research took text from, whole, as they were before it. That can be `Company`, `Application` and `Ad`. It is never `Index`, which keeps its text.
 
 `About this.txt` says what the files are, why they are there, when they go and how to put them back. A name that starts with a dot is hidden in Obsidian, and in most file managers on Linux and macOS. To show hidden files there, press Ctrl+H on Linux, or Command+Shift+. on macOS.
 
@@ -178,7 +233,7 @@ The bin is a folder called `.bin`. It is in `documents_dir`, or in the tracker's
 
 1. In the bin, open the folder that the Log names.
 2. If the role's folder has newer files with the same names, move those somewhere else.
-3. Move the files you want to the role's folder, in `Roles/` or in `documents_dir`.
+3. Move the files you want to the role's folder. Notes go in the one in `Roles/`. A CV and a letter go in the one in `documents_dir`, when you have set that.
 
 ### Keeping something longer, or deleting it sooner
 
@@ -204,7 +259,7 @@ A file that you edit in the bin goes with the others, so move it out first.
 
 Something goes only when its last day had passed at the look before as well. So a clock that is wrong for a moment deletes nothing. If rolecrawl runs once a week, that can take a week longer.
 
-**The documents of a role you applied for never go to the bin,** as the employer may have them. When you have such a role drafted again, they move to `Earlier documents`, a folder beside the new ones that nothing deletes. rolecrawl takes a role as one you applied for when any of these is true:
+**The documents of a role you applied for never go to the bin,** as the employer may have them. When you move its card back, they stay where they are. When you have such a role drafted again, they move to `Earlier documents`, a folder beside the new ones that nothing deletes. rolecrawl takes a role as one you applied for when any of these is true:
 
 - its `Index` has a date in `applied`
 - its card is in Applied, Interviewing, Offer or Rejected
@@ -215,7 +270,7 @@ The watcher writes `.applied` when it sees the card in one of those four columns
 
 `./rolecrawl restore` writes it for every role it brings back, as you may have applied for that one. A folder you move out of `Archive/` by hand has no such file.
 
-Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in. Do that too before you move a role's documents by hand, as a hidden file is easy to leave behind.
+Without the watcher, the date in `applied` is what tells rolecrawl, so fill it in. Fill it in too when you move the card to Applied on a device that is offline. If you then move it back, the watcher [may never see it there](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). Do that too before you move a role's documents by hand, as a hidden file is easy to leave behind.
 
 If you did not apply, move the card back, clear `applied`, and then delete `.applied`.
 

@@ -7,6 +7,9 @@ Usage:
 It overwrites `Tracker.base` (in the tracker folder, next to Roles/), or `Job search tracker.base`
 while your board still has that earlier name, the vault's `job-tracker.css` snippet and the tracker's entries in `.obsidian/types.json`. It leaves
 a snippet you changed in the vault as it is, and never touches the role notes.
+
+It also writes `Status values.md` beside the board. Obsidian has no list of options for a property, and offers the
+values that notes in the vault already have. That note has every status, so all of them are offered (decision 0042).
 """
 
 from __future__ import annotations
@@ -149,6 +152,11 @@ EARLIER_LABELS = {
     "formula.due": ("Due", "Closes"),
     "formula.advert_link": ("Advert", names.ADVERT.label),
 }
+
+# Without this, the list in VALUES makes Obsidian take `status` for a list in every note. Yours stays if you set one.
+STATUS_TYPE = {"status": "text"}
+VALUES = "Status values.md"  # in the tracker folder, outside Roles/, so no view, count or search takes it for a role
+VALUES_SAYS = "Obsidian offers a value for `status` once a note in the vault has it. This note has every one."
 
 PROPERTY_TYPES = {
     "found": "date",
@@ -388,6 +396,57 @@ def property_types(types_file: Path) -> dict[str, Any]:
     return types
 
 
+def write_types(types_file: Path, types: dict[str, Any]) -> None:
+    """Add rolecrawl's property types to what the vault's types.json holds."""
+    types["types"] = STATUS_TYPE | types.get("types", {}) | PROPERTY_TYPES
+    types_file.parent.mkdir(parents=True, exist_ok=True)
+    write_note(types_file, json.dumps(types, indent=2))
+
+
+def values_note() -> str:
+    """Status values.md: a note with every status, and what it is for."""
+    return "\n".join(
+        [
+            "---",
+            "status:",
+            *(f"  - {status}" for status in STATUSES),
+            "---",
+            "",
+            f"{VALUES_SAYS} It is not a role, and no view shows it.",
+            "",
+            "Obsidian warns here that the property has another type. That is expected, as this note holds a list.",
+            "",
+            f"`{files.program()} tracker` writes this note again.",
+            "",
+        ]
+    )
+
+
+def values_state(cfg: Config) -> str:
+    """Whether Status values.md is "missing", "current", "earlier" (it lacks a status), or "yours": a note of your own."""
+    try:
+        text = files.note_text(cfg["tracker_dir"] / VALUES)
+    except FileNotFoundError:
+        return "missing"
+    except (OSError, ValueError, SystemExit):
+        return "yours"
+    if VALUES_SAYS not in text:
+        return "yours"
+    return "current" if all(re.search(rf'(?m)^\s*- "?{re.escape(s)}"?\s*$', text) for s in STATUSES) else "earlier"
+
+
+def write_values(cfg: Config) -> bool:
+    """Write Status values.md, unless a note of your own has its name. Its type goes into types.json first."""
+    if values_state(cfg) == "yours":
+        return False
+    types_file = paths(cfg)[2]
+    types = property_types(types_file)
+    if "status" not in types.get("types", {}):
+        write_types(types_file, types)
+    write_note(cfg["tracker_dir"] / VALUES, values_note())
+    return True
+
+
 def css_digest(path: Path) -> str:
     """What SHIPPED_CSS holds for a snippet, whatever its line endings."""
     return hashlib.sha256(path.read_text(encoding="utf-8", errors="replace").encode()).hexdigest()
@@ -447,14 +506,14 @@ def write(cfg: Config, keep_css: bool = False) -> tuple[Path, Path, Path]:
     write_note(base, base_for(cfg))
     if not keep_css:
         write_css(css)
-    types.setdefault("types", {}).update(PROPERTY_TYPES)
-    write_note(types_file, json.dumps(types, indent=2))
+    write_types(types_file, types)
+    write_values(cfg)
     return base, css, types_file
 
 
 def main() -> None:
     ap = ui.parser(
-        "Write the tracker's views, its colours and its property types into your vault, replacing earlier ones. A colour snippet you changed stays.",
+        "Write the tracker's views, its colours, its property types and the note that makes Obsidian offer every status into your vault, replacing earlier ones. A colour snippet you changed stays.",
         [f"{files.program()} tracker --dry-run", f"{files.program()} tracker"],
     )
     ap.add_argument("--dry-run", action="store_true", help="list the files it would write, change nothing")
@@ -468,11 +527,13 @@ def main() -> None:
     css_fate = f"kept, as {stays}" if stays else "replaced"
     if not stays and css_is_yours(css):
         css_fate += ", after a copy of it goes to the backups, as you changed it"
+    values, yours = cfg["tracker_dir"] / VALUES, values_state(cfg) == "yours"
     if args.dry_run:  # the files it would write are the preview's result: stdout
         with ui.result():
             ui.item(f"{ui.short(base)}  replaced")
             ui.item(f"{ui.short(css)}  {css_fate}")
             ui.item(f"{ui.short(types_file)}  rolecrawl's property types added, yours kept")
+            ui.item(f"{ui.short(values)}  {'kept, as it is a note of your own' if yours else 'replaced'}")
         say_unused(cfg)
         ui.hint("Nothing changed. Run it without --dry-run to write them.")
         return
@@ -486,6 +547,13 @@ def main() -> None:
     else:
         ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
     ui.ok(f"Updated {ui.short(types_file)}", "the role properties' types")
+    if yours:
+        ui.warn(
+            f"Left {ui.short(values)} as it is, because it is a note of your own",
+            f"rename it and run {files.program()} tracker again, and Obsidian offers every status",
+        )
+    else:
+        ui.ok(f"Wrote {ui.short(values)}", "so Obsidian offers every status")
     say_unused(cfg)
 
 

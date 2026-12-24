@@ -58,6 +58,19 @@ class AddedByHand(unittest.TestCase):
         self.assertIn("  - pay under floor: 1", section)
 
 
+class NotDecidedYet(unittest.TestCase):
+    def test_a_role_that_is_researched_again_is_no_decision_yet(self) -> None:
+        from rolecrawl.publish import Role
+
+        def role(name: str, status: str) -> Role:
+            text = f'---\nstatus: "{status}"\nskills: "High"\nsource: "ashby"\n---\n'
+            return Role(Path(name) / "Index.md", False, text)
+
+        waits = [role("a", "Shortlisted"), role("b", "To add"), role("c", "Adding")]
+        with mock.patch.object(calibrate, "tracked_roles", return_value=[*waits, role("d", "Applied")]):
+            self.assertIn("Of 1 roles the pipeline added that you've decided on", calibrate.report(CFG))
+
+
 class Blockers(unittest.TestCase):
     """The gaps counted suit any field, and the ones that are yours alone come from your settings."""
 

@@ -653,7 +653,7 @@ class LaunchAgent(unittest.TestCase):
         for alive, said in ((None, "The watcher is not answering: see"), (0, "The board is being watched")):
             self.out, self.err = io.StringIO(), io.StringIO()
             if alive is not None:
-                (self.root / "logs" / "watch.alive").write_text("now\nruns=yes\n", encoding="utf-8")
+                (self.root / "logs" / "watch.alive").write_text("now\nruns=yes\nlooked=then\n", encoding="utf-8")
             with self.subTest(said), watcher_at_work():
                 self.schedule("--show")
                 self.assertIn("Runs ", self.out.getvalue())

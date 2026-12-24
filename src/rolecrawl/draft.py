@@ -40,7 +40,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from . import binned, files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
+from . import binned, cards, files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
@@ -129,6 +129,10 @@ NEXT_STEP = f"Edit the HTML and save it to have it checked again, or move the ca
 
 class DraftError(RuntimeError):
     """A draft that can't be started or finished; the message is what to fix."""
+
+
+# What to do about a CV and cover letter that stayed when their card was moved back (decision 0042)
+TO_BIN_THEM = f"To put them in the bin, move the card to {names.READY_TO_APPLY}, wait ten seconds, and move it back."
 
 
 @dataclass
@@ -944,6 +948,8 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
         out = set_field(text, "status", new)
         for name, value in (fields or {}).items():
             out = set_field(out, name, value)
+        if index.stem == roles.INDEX:  # before the write, so a stop between the two never makes it look like yours
+            cards.told(index.parent.name, new, out)
         write_note(index, out)
     return True
 
@@ -996,7 +1002,13 @@ def generate(cfg: Config, folder: Path) -> Outcome:
         if not index.exists():
             return moved
         record(cfg, folder, out)
-    set_status(index, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED, only_from=names.DRAFTING)
+    if not set_status(index, names.READY_TO_APPLY if out.ok else names.DRAFT_FAILED, only_from=names.DRAFTING):
+        text = files.note_text(index)
+        now_at = frontmatter(text, "status")
+        if out.files and now_at in (names.SHORTLISTED, names.TO_ADD):  # from any other column these would go to the bin
+            line = f"the card moved back to {now_at} during its draft, so this CV and cover letter stay."
+            sent = binned.was_sent(cfg, folder.name, text)  # then they stay wherever the card goes
+            log(cfg, folder, line if sent else f"{line} {TO_BIN_THEM}")
     return out
 
 
@@ -1018,7 +1030,10 @@ def main() -> None:
             binned.mark(cfg, folder.name)
     except OSError as e:
         sys.exit(binned.not_marked(cfg, folder, e, "nothing was drafted"))
+    research.stop_if_researched_again(folder)
     if (work := start_work(work_name(folder))) is None:
+        if was == names.ADDING:
+            sys.exit(f"{folder.name} is being researched again. Its card leaves {names.ADDING} when that ends.")
         sys.exit(
             f"{folder.name} is already being drafted, by the watcher or another command. Its card leaves "
             f"{names.DRAFTING} when that draft ends."

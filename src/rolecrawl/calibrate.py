@@ -60,7 +60,8 @@ def report(cfg: Config) -> str:
     ]
 
     # 1. agreement
-    decided = [n for n in piped if n["status"] != names.SHORTLISTED]
+    # To add and Adding: a role you moved back to have it researched again, so it is Shortlisted again soon
+    decided = [n for n in piped if n["status"] not in (names.SHORTLISTED, names.TO_ADD, names.ADDING)]
     agreed = [n for n in decided if n["status"] in CHOSE]
     lines += ["## Do you agree with the review?", ""]
     if decided:

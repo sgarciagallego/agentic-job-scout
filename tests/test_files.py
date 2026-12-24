@@ -1080,7 +1080,7 @@ class Encoding(unittest.TestCase):
             "common._undone": "a note write_note could not write",
             "common._finish": "a note write_note left cut short",
             "common._keep": "the backups folder",
-            "binned._fill": "the bin: what is said there about the files, which is no note",
+            "binned._fill": "the bin: copies of notes, and what is said there about the files, which are no notes of the vault",
             "binned._move": "the bin, for a file from another disk",
             "binned.mark": "a hidden text file beside a role's documents, which counts even when it is empty",
             "check_docs.prose_check": "a temporary folder",

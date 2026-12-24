@@ -44,6 +44,7 @@ KEPT = "Earlier documents"  # in a role's documents folder: what a new draft too
 MARK = ".applied"  # in a role's documents folder, or beside its notes: the employer may have its documents
 OLD = ".earlier-drafts"  # where versions before the bin put an earlier draft, for good
 DRAFT = "CV and cover letter"  # what a draft is called there
+RESEARCH = "Research"  # what the research of a company is called there: copies of the notes it was in
 LOOKS = "bin.json"  # in the state folder: the day of the last look
 STAMP = "%Y-%m-%d-%H%M%S"
 _DATED = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6})(?: .+)?")
@@ -97,12 +98,13 @@ def where(cfg: Config, path: Path) -> str:
 # ---------- putting something in ----------
 
 
-def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> Item:
+def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path], copies: bool = False) -> Item:
     """Move files of a role to the bin together, and say there what they are and why they went.
 
     `home` is the folder of the role they belong in, and are put back to. `what` names them in a few words, such as
-    "CV and cover letter", and `why` is a sentence. All of them move or none does. Raises BinError when they
-    cannot be moved, and files.PathTooLong before anything is.
+    "CV and cover letter", and `why` is a sentence. All of them move or none does. With `copies` they stay where they
+    are and copies go: for a note that loses some of its text, and keeps what you wrote in it. Raises BinError when
+    they cannot be moved, and files.PathTooLong before anything is.
     """
     role, when, called = home.name, now(), _names(old)
     until, reason, sure = _until(cfg, when, _clock_is_behind(old, when))
@@ -111,7 +113,7 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> It
     about = [
         what,
         "",
-        f"rolecrawl put these files in the bin on {_said(when.date())} at {when:%H:%M}. {why}",
+        f"rolecrawl put these {'copies' if copies else 'files'} in the bin on {_said(when.date())} at {when:%H:%M}. {why}",
         "",
         f"{until.replace(' there ', ' here ')}{reason}.",
         "",
@@ -131,8 +133,33 @@ def put(cfg: Config, home: Path, what: str, why: str, old: Sequence[Path]) -> It
             "rolecrawl deletes only the files listed here, and only while this folder keeps its name.",
             f"{_FOLDER}{role}/{item.name}",
         ]
-    _fill(item, called, "\n".join(about) + "\n")
+    _fill(item, called, "\n".join(about) + "\n", copies)
     return Item(item, until)
+
+
+def put_since(cfg: Config, role: str, what: str, when: float, copied: Sequence[Path] = ()) -> Item | None:
+    """What put() moved there for a role since `when`, the last of it: for work that was stopped before it said so.
+
+    A stop, or a drive that drops out, can leave a folder with its text and not its files. So one counts only with every
+    file it lists, and with a copy of each of the notes `copied` that is the same to the byte.
+    """
+    since = datetime.fromtimestamp(when).replace(microsecond=0)  # a folder's name has whole seconds
+    for item in reversed(_folders(folder(cfg) / role)):
+        then = _binned_at(item.name)
+        if then and then >= since and item.name.partition(" ")[2].startswith(what) and _whole(item, copied):
+            return Item(item, _until(cfg, then, clock_is_behind=_listed(item) is None)[0])
+    return None
+
+
+def _whole(item: Path, copied: Sequence[Path]) -> bool:
+    """Whether a folder of the bin has all the files it lists, and the notes `copied` as they are now."""
+    listed = _names_in(_list_in(item))
+    if not listed or not all(_real_file(item / name) for name in listed):
+        return False
+    try:
+        return all((item / name).read_bytes() == p.read_bytes() for p, name in _names(copied).items())
+    except OSError:  # no copy of one, or it cannot be read: then it is not known to be there
+        return False
 
 
 def keep(cfg: Config, home: Path, old: Sequence[Path], dated: str = "") -> Item:
@@ -175,7 +202,7 @@ def stop_if_held(old: Sequence[Path]) -> None:
 
 
 def stop_if_refused(cfg: Config, home: Path, to_bin: bool, to_keep: bool) -> None:
-    """Raise BinError when a new draft could not be saved in `home`, or the files before it not moved: before any work.
+    """Raise BinError when new files could not be saved in `home`, or those before them not moved: before any work.
 
     `to_bin` and `to_keep` say whether put() and keep() will be called. A folder that neither needs stops nothing.
     """
@@ -201,8 +228,8 @@ def _try(place: Path) -> None:
         raise BinError(
             DISK_FULL
             if common.disk_full(e)
-            else f"rolecrawl cannot write to {ui.short(nearest)}: {e.strerror or e}. A draft needs that folder, so none "
-            "was written. Check its permissions and its disk first."
+            else f"rolecrawl cannot write to {ui.short(nearest)}: {e.strerror or e}. It needs that folder, so it stopped "
+            "before any work. Check its permissions and its disk first."
         ) from e
     with suppress(OSError):
         trial.rmdir()
@@ -313,19 +340,26 @@ def _stop_unless_real(parent: Path) -> None:
         )
 
 
-def _fill(item: Path, called: dict[Path, str], about: str = "") -> None:
-    """Move files into their new folder, after the text that says what they are. A failure leaves all as it was."""
+def _fill(item: Path, called: dict[Path, str], about: str = "", copies: bool = False) -> None:
+    """Move or copy files into their new folder, after the text that says what they are. A failure leaves all as it was."""
     try:
         if about:
             # First, as the Trash specification has it: a stop after this leaves nothing unexplained
             files.write_text(item / ABOUT, about, flush=True)
         for p, name in called.items():
             try:
-                _move(p, item / name)
+                if copies:
+                    shutil.copyfile(p, item / name)  # with the time now: what is in the bin is dated by its folder
+                else:
+                    _move(p, item / name)
             except OSError as e:
                 raise BinError(_why(e, p.name)) from e
     except BaseException as e:  # Ctrl+C too
-        if stuck := _put_back(item, called):
+        if copies:
+            for name in called.values():
+                with suppress(OSError):
+                    (item / name).unlink(missing_ok=True)
+        elif stuck := _put_back(item, called):
             if isinstance(e, Exception):
                 raise BinError(
                     f"{stuck} is in {ui.short(item)} now, and could not be moved back. Move it first."
@@ -439,9 +473,15 @@ def _looked(kept: Any) -> date | None:
 
 def _binned_on(name: str) -> date | None:
     """The day a folder's name says it was put in the bin, or None when it begins with no real date and time."""
+    then = _binned_at(name)
+    return then and then.date()
+
+
+def _binned_at(name: str) -> datetime | None:
+    """The time a folder's name begins with, or None when that is no real date and time."""
     m = _DATED.fullmatch(name)
     try:
-        return datetime.strptime(m[1], STAMP).date() if m else None
+        return datetime.strptime(m[1], STAMP) if m else None
     except ValueError:
         return None
 
@@ -487,17 +527,24 @@ def _listed(item: Path) -> set[str] | None:
 
     It must name the folder it is in, so one that someone renamed, moved or copied is theirs.
     """
+    lines = _list_in(item)
+    return _names_in(lines) if _plain(f"{_FOLDER}{item.parent.name}/{item.name}") in lines else None
+
+
+def _list_in(item: Path) -> list[str]:
+    """The lines of About this.txt from its list of files on. None of them when there is no list, or it is not read."""
     about = item / ABOUT
     try:
         if not _real_file(about) or files.in_cloud(about):  # never downloaded to find out
-            return None
+            return []
         lines = _plain(about.read_text(encoding="utf-8")).split("\n")
-        start = lines.index(_LIST)
+        return lines[lines.index(_LIST) :]
     except (OSError, ValueError):
-        return None
-    if _plain(f"{_FOLDER}{item.parent.name}/{item.name}") not in lines[start:]:
-        return None
-    return {x[2:] for x in lines[start:] if x.startswith("- ")} - {ABOUT}
+        return []
+
+
+def _names_in(lines: list[str]) -> set[str]:
+    return {x[2:] for x in lines if x.startswith("- ")} - {ABOUT}
 
 
 def _folders(parent: Path) -> list[Path]:

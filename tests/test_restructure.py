@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import restructure, roles, ui
+from rolecrawl import files, restructure, roles, ui
 
 from .support import CFG
 
@@ -223,6 +223,17 @@ class OlderRoleFolders(unittest.TestCase):
             "[[J/Roles/Acme, Frontend Engineer/Company|Acme research]]",
         )
         self.assertEqual(self.relinked, 2)  # that note, and the role's own Index, which links to both older notes
+
+    def test_a_copy_in_the_bin_stays_as_it_went_there(self) -> None:
+        from rolecrawl import migrate
+
+        old = self.vault / "J" / ".bin" / "Acme" / "2026-12-23-193500 Research" / "Company.md"
+        text = "[[J/Roles/Acme, Frontend Engineer/Research|Acme research]] [[Old]]\n"
+        old.parent.mkdir(parents=True)
+        files.write_text(old, text)
+        self.convert()
+        migrate.relink(self.vault, self.cfg, {"Old": "New"}, apply=True)
+        self.assertEqual(old.read_text(encoding="utf-8"), text)
 
     def test_a_stop_before_any_role_is_converted_leaves_the_next_init_work_and_no_old_link(self) -> None:
         with (

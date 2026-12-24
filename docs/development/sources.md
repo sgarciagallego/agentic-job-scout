@@ -115,6 +115,8 @@ For a source not listed here, look for a readable form before falling back to HT
 |---|---|---|---|
 | Obsidian help, how Obsidian stores data | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Files%20and%20folders/How%20Obsidian%20stores%20data.md> | <https://obsidian.md/help/Files+and+folders/How+Obsidian+stores+data> | 2026-12-21 |
 | Syncthing, understanding synchronisation | <https://raw.githubusercontent.com/syncthing/docs/main/users/syncing.rst> | <https://docs.syncthing.net/users/syncing.html> | 2026-12-21 |
+| Syncthing, what things are synced | <https://raw.githubusercontent.com/syncthing/docs/main/users/faq-parts/general.rst> | <https://docs.syncthing.net/users/faq.html#what-things-are-synced> | 2026-12-23 |
+| LiveSync Bridge, `PeerStorage.ts` (a written file gets the time it had where it was saved) | <https://raw.githubusercontent.com/vrtmrz/livesync-bridge/main/PeerStorage.ts> | <https://github.com/vrtmrz/livesync-bridge/blob/main/PeerStorage.ts> | 2026-12-23 |
 | Self-hosted LiveSync, settings | <https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/settings.md> | <https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/settings.md> | 2026-12-21 |
 | Self-hosted LiveSync, Hidden File Sync | <https://raw.githubusercontent.com/vrtmrz/obsidian-livesync/main/docs/tips/hidden-file-sync.md> | <https://github.com/vrtmrz/obsidian-livesync/blob/main/docs/tips/hidden-file-sync.md> | 2026-12-21 |
 | Python, `os.replace` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/os.rst> | <https://docs.python.org/3/library/os.html#os.replace> | 2026-12-21 |

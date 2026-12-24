@@ -26,10 +26,12 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from . import files, roles, ui
+from . import binned, files, roles, ui
 from .common import BACKUPS, Config, config, note_lock, write_note
 from .liveness import frontmatter
 
+# Folders in the vault whose Markdown files are not notes of it: a copy in the bin stays as it went there.
+NOT_NOTES = {".obsidian", ".trash", binned.NAME}
 OLD_RESEARCH, OLD_DOCUMENTS = "Research", "Application Documents"
 DEEP_START = "<!-- deep research -->"
 OLD_PROPERTIES = re.compile(r"^(skills_fit|remote|mission):", re.M)
@@ -281,7 +283,7 @@ def relink(cfg: Config) -> int:
     )
     changed = 0
     for note in Path(cfg["vault"]).rglob("*.md"):
-        if ".obsidian" in note.parts or ".trash" in note.parts:
+        if NOT_NOTES & set(note.parts):
             continue
         with note_lock():
             if (text := text_to_relink(note)) is None:

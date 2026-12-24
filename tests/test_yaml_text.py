@@ -34,6 +34,7 @@ class ReadingWhatYouTyped(unittest.TestCase):
             "\n  >-\n    My sister reads braille.",
             "\n  - My sister\n    reads braille.",
             "\n- My sister reads braille.",
+            "\n- My sister reads braille.\n\n# why, at the margin\n# and more",
         ):
             with self.subTest(value):
                 said = read(value)
@@ -126,6 +127,9 @@ body: text
             ' "past the last \\UFFFFFFFF character"',
             " My sister # reads\n  braille.",
             " My sister\nreads braille.",
+            "\n  - My sister\n# why, at the margin\n  - reads braille",
+            "\n- My sister\n\n# why, at the margin\n# and more\n- reads braille",
+            "\n# why, at the margin\n  My sister reads braille",
             " once\nmotivation: twice",
             " |x\n  braille",
         ):

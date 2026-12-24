@@ -353,7 +353,7 @@ Two kinds of update need one more step:
 
 In 5.0.0, `init` renames the Generate column to To draft. Until it has run, the watcher waits and says why in `Status.md`.
 
-You can also rename the board of a tracker made before 5.1.0, or take the titles out of older notes. Neither is needed: see [Rename the board](operations.md#rename-the-board).
+You can also rename the board of a tracker made before 5.1.0, give older notes the clearer properties, or take their titles out. None is needed: see [Rename the board](operations.md#rename-the-board) and the sections below it.
 
 ### Update from a script
 

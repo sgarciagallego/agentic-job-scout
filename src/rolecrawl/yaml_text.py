@@ -44,9 +44,10 @@ def read(text: str, key: str) -> str | None:
     first, below = lines[at[0]][len(key) + 1 :].strip(), lines[at[0] + 1 :]
     flat_list = not first and next(filter(None, below), "").startswith("-")  # its items may start at the margin
     under = list(takewhile(lambda x: not x or x[0] in " \t" or (flat_list and _ITEM.match(x)), below))
-    after = next(filter(None, below[len(under) :]), "")
-    if after and after[0] != "#" and not _KEY.match(after):
-        return None  # the end of a sentence wrapped without an indent: YAML refuses it, and it is yours
+    after = next((x for x in below[len(under) :] if x and x[0] != "#"), "")
+    if after and not _KEY.match(after):
+        # The end of a sentence wrapped without an indent, which YAML refuses, or more of a list below a comment: yours
+        return None
     return _node(first, under)
 
 

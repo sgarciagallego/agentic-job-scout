@@ -433,6 +433,7 @@ class Watcher:
         self, index: Path, name: str, status: str, text: str, st: os.stat_result, now: float
     ) -> cards.Back | None:
         """What this card waits to have undone, or None. Keeps what is known of the card for the next look."""
+        first = name not in self.seen
         seen, self.seen[name] = self.seen.get(name, self.seen_before), now
         if status not in names.STATUSES:  # half typed, or an old name: no column, so the card has not left the last one
             return None
@@ -440,15 +441,13 @@ class Watcher:
         before = kept and cards.clock_put_right(kept, now)
         unasked = cards.unasked(name)
         if before and (before.status, before.saved) == (status, st.st_mtime):
-            card = before
+            # The version before this one may have made another fingerprint of the same text
+            card = replace(before, rest=cards.rest_of(text)) if first else before
         else:
             saved = max(before.saved if before else 0.0, min(st.st_mtime, now))
             back = before.back if before else None
             card = cards.Card(status, saved, cards.rest_of(text), back, cards.link_in(text))
-        # One that is in Applied or later, as far as is known, has not left yet: whether it does so undated shows then
-        if (before.status if before else status) not in binned.SENT:
-            undated = cards.was_there_undated(name, text, lambda: binned.was_sent(self.cfg, name, text))
-            card = replace(card, undated=undated)
+        card = cards.asked(name, before, card, text, lambda: binned.was_sent(self.cfg, name, text))
         if before is None or before.status != status:
             going = work_on(draft.work_name(index.parent)) == "going"  # ./rolecrawl draft is at it
             back = cards.moved_back(before, replace(card, saved=st.st_mtime), seen, now, drafting=going)

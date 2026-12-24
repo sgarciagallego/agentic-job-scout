@@ -24,20 +24,22 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from . import files, ui
+from . import files, names, ui
 from .common import Config, config
 from .publish import Role, tracked_roles
 
 # The columns read from each role's properties: every one in publish.PROPERTIES, and those only older notes have, which
 # may hold what you typed (decision 0039). A new one goes last, so a script that reads by position keeps its columns.
+# why_not is the earlier name of dealbreaker, and its column holds the same text, for a script that reads it.
 COLUMNS = (
     "company", "role", "advert", "source", "location", "employment",
     "pay_min", "pay_max", "pay_basis", "pay_advertised",
     "skills", "values", "confidence", "years_asked", "needs_check", "research",
     "status", "listing", "found", "posted", "closes", "applied", "advert_changed",
     "follow_up", "contact", "referral", "why_not", "tags",
-    "motivation",
+    "motivation", "dealbreaker",
 )  # fmt: skip
+WHY_AGAINST = (names.DEALBREAKER.key, names.WHY_NOT)
 # The columns after the role properties: whether the role is in Archive/, and its folder's name.
 EXTRA = ("archived", "folder")
 # What a cell must not start with, by OWASP's list: a spreadsheet reads these as a formula, or after a tab or line break.
@@ -78,7 +80,8 @@ class Csv:
         writer = csv.writer(out)
         writer.writerow([*COLUMNS, *EXTRA])
         for r in roles:
-            cells = [r.value(k) for k in COLUMNS] + ["true" if r.archived else "false", r.name]
+            cells = [r.dealbreaker if k in WHY_AGAINST else r.value(k) for k in COLUMNS]
+            cells += ["true" if r.archived else "false", r.name]
             writer.writerow([safe_cell(c) for c in cells])
         # A lone surrogate (a "\ud800" escape typed in a note, a folder name that is not UTF-8) becomes "?".
         data = out.getvalue().encode("utf-8", errors="replace")

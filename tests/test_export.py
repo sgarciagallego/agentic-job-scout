@@ -24,10 +24,10 @@ from .support import fixture_vault, held_files, index_note, posix_only, vault_ha
 
 # One export of the fixture vault (support.fixture_vault) to stdout, byte for byte. A file has the BOM first.
 FIXTURE_CSV = (
-    b"company,role,advert,source,location,employment,pay_min,pay_max,pay_basis,pay_advertised,skills,values,confidence,years_asked,needs_check,research,status,listing,found,posted,closes,applied,advert_changed,follow_up,contact,referral,why_not,tags,motivation,archived,folder\r\n"
-    b'Acme,Frontend Engineer,https://jobs.ashbyhq.com/acme/1111aaaa-2222-3333-4444-555566667777,ashby,"Remote, UK",Full time,60000,75000,Advertised,"\xc2\xa360,000 to \xc2\xa375,000",High,Medium,High,3,false,false,Shortlisted,Open,2026-12-01,2026-11-28,,,,,,false,,job-role,,false,"Acme, Frontend Engineer - UK"\r\n'
-    b'"Quote ""Q"" \\ Co","Engineer, Platform",https://boards.greenhouse.io/quoteco/jobs/7654321,greenhouse,"Remote, worldwide",Contract,,,Not stated,,Medium,High,Medium,,true,true,Applied,Open,2026-12-02,,,2026-12-10,,,"Jo O\'Neil, hiring manager",true,,job-role; priority,,false,"Quote Q Co, Engineer, Platform - Remote"\r\n'
-    b'\'@Home Ltd,Designer,https://jobs.lever.co/athome/abcdef12-3456-7890-abcd-ef1234567890,by hand,\'-Remote,Full time,40000,,Estimated,,Low,Low,Low,,false,false,Not applying,Closed,2026-11-20,2026-11-15,,,,,,false,"\'=HYPERLINK(""https://evil.example"",""Too junior"")",job-role,,true,"\'@Home Ltd, Designer - UK"\r\n'
+    b"company,role,advert,source,location,employment,pay_min,pay_max,pay_basis,pay_advertised,skills,values,confidence,years_asked,needs_check,research,status,listing,found,posted,closes,applied,advert_changed,follow_up,contact,referral,why_not,tags,motivation,dealbreaker,archived,folder\r\n"
+    b'Acme,Frontend Engineer,https://jobs.ashbyhq.com/acme/1111aaaa-2222-3333-4444-555566667777,ashby,"Remote, UK",Full time,60000,75000,Advertised,"\xc2\xa360,000 to \xc2\xa375,000",High,Medium,High,3,false,false,Shortlisted,Open,2026-12-01,2026-11-28,,,,,,false,,job-role,,,false,"Acme, Frontend Engineer - UK"\r\n'
+    b'"Quote ""Q"" \\ Co","Engineer, Platform",https://boards.greenhouse.io/quoteco/jobs/7654321,greenhouse,"Remote, worldwide",Contract,,,Not stated,,Medium,High,Medium,,true,true,Applied,Open,2026-12-02,,,2026-12-10,,,"Jo O\'Neil, hiring manager",true,,job-role; priority,,,false,"Quote Q Co, Engineer, Platform - Remote"\r\n'
+    b'\'@Home Ltd,Designer,https://jobs.lever.co/athome/abcdef12-3456-7890-abcd-ef1234567890,by hand,\'-Remote,Full time,40000,,Estimated,,Low,Low,Low,,false,false,Not applying,Closed,2026-11-20,2026-11-15,,,,,,false,"\'=HYPERLINK(""https://evil.example"",""Too junior"")",job-role,,"\'=HYPERLINK(""https://evil.example"",""Too junior"")",true,"\'@Home Ltd, Designer - UK"\r\n'
 )
 
 # OWASP's two examples of CSV injection (CSV_Injection.md): a link that leaks other cells, and a DDE command.
@@ -120,7 +120,9 @@ class Exporting(ExportCase):
 
     def test_every_property_has_a_column_and_the_columns_scripts_read_by_position_stay(self) -> None:
         self.assertEqual(set(PROPERTIES) - set(export.COLUMNS), set())
-        self.assertEqual((export.COLUMNS[0], export.COLUMNS[27], export.COLUMNS[28]), ("company", "tags", "motivation"))
+        self.assertEqual(
+            (export.COLUMNS[0], *export.COLUMNS[26:]), ("company", "why_not", "tags", "motivation", "dealbreaker")
+        )
 
     def test_the_reference_gives_the_columns_in_their_order(self) -> None:
         page = (files.ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
@@ -156,7 +158,8 @@ class Exporting(ExportCase):
         archived = dict(zip(export.COLUMNS, parsed[2], strict=False))
         self.assertEqual(archived["company"], "'@Home Ltd")
         self.assertEqual(archived["location"], "'-Remote")
-        self.assertEqual(archived["why_not"], '\'=HYPERLINK("https://evil.example","Too junior")')
+        for column in ("why_not", "dealbreaker"):  # one reason, under the property's earlier name and its own
+            self.assertEqual(archived[column], '\'=HYPERLINK("https://evil.example","Too junior")')
         self.assertEqual(archived["pay_min"], "40000")
 
     def test_the_file_is_named_by_its_short_path(self) -> None:

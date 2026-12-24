@@ -16,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import common, draft, files, headings, init, liveness, names, research, restructure, roles, ui
 
-from .support import CFG, vault_hashes
+from .support import CFG, own_state_folder, vault_hashes
 
 FOLDER = "🧭 Projects (new)/Role Hunt"
 MINE = "\n## My notes\n\n# A heading of mine\n\n- Ask about the 4-day week 🚀  \n\n\n- Second\n"
@@ -27,6 +27,7 @@ class OldNotes(unittest.TestCase):
     """A vault whose notes were written before 5.1.0, in a tracker folder with emoji and parentheses."""
 
     def setUp(self) -> None:
+        own_state_folder(self)
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.tracker = self.root / FOLDER
         self.cfg = CFG | {
@@ -67,7 +68,7 @@ class OldNotes(unittest.TestCase):
         self.write(folder / "Index.md", f"{head}{index}\n\nlinks\n\n## Summary\n\nx\n{MINE}")
         self.write(folder / "Ad.md", f"---\nsource: x\n---\n\n{index}\n\n# About us\n\nWidgets.\n")
         self.write(folder / "Company.md", f"---\ndepth: x\n---\n\n{top}\n\nResearched.\n\n## Mission\n\nx\n")
-        self.write(folder / "Application.md", f"---\ntags:\n---\n\n# {folder.name}: application\n{LOG}")
+        self.write(folder / "Application.md", f"---\nrating: 4\n---\n\n# {folder.name}: application\n{LOG}")
         return folder
 
     def hashes(self) -> dict[str, str]:
@@ -76,7 +77,7 @@ class OldNotes(unittest.TestCase):
     def offer(self, answer: bool = True, d: bool = False) -> tuple[mock.Mock, str]:
         err = io.StringIO()
         with mock.patch.object(init, "yes", return_value=answer) as yes, contextlib.redirect_stderr(err):
-            init.offer_remove_headings(self.cfg, d)
+            init.offer_note_changes(self.cfg, d)
         return yes, " ".join(err.getvalue().split())
 
 
@@ -98,7 +99,7 @@ class TakingThemOut(OldNotes):
     def test_what_is_left_is_what_a_new_note_has_so_a_run_writes_no_application_note(self) -> None:
         path = self.acme / "Application.md"
         self.write(path, roles.application_note(self.cfg, self.acme.name, existing=path.read_text(encoding="utf-8")))
-        self.assertTrue(path.read_text(encoding="utf-8").startswith("---\ntags:\n---\n\n# Acme"))
+        self.assertTrue(path.read_text(encoding="utf-8").startswith("---\nrating: 4\n---\n\n# Acme"))
         before = self.hashes()
         self.assertEqual(roles.refresh_documents(self.cfg), 0)  # the first run after the update
         self.assertEqual(self.hashes(), before)
@@ -251,9 +252,9 @@ class WhileOthersWrite(OldNotes):
         try:
             with mock.patch.object(common, "LOCK_WAIT", 0.05), mock.patch.object(common, "NOTE_LOCK_WAIT", 0.05):
                 todo = [index, self.acme / "Ad.md"]
-                with mock.patch.object(headings, "take_out") as take_out:
+                with mock.patch.object(headings, "rewrite") as rewrite:
                     self.assertEqual(headings.apply(self.cfg, todo).left, todo)
-                take_out.assert_not_called()
+                rewrite.assert_not_called()
                 self.assertTrue(draft.set_status(index, names.TO_DRAFT, only_from=names.SHORTLISTED))
                 draft.log(self.cfg, self.acme, "drafting started.")
         finally:
@@ -270,7 +271,7 @@ class TheOffer(OldNotes):
         self.assertIn("9 notes start with a title rolecrawl wrote", said)
         self.assertIn("removes that line and the blank line after it, and changes nothing else", " ".join(said.split()))
         self.assertIn("new revision for a sync tool", said)
-        self.assertIn("Took the title out of 9 notes", said)
+        self.assertIn("Changed 9 notes", said)
         after = self.hashes()
         yes, said = self.offer()
         yes.assert_not_called()
@@ -347,7 +348,7 @@ class AFailingDisk(OldNotes):
         self.assertIn(
             "could not be copied to the backups folder (No space left on device), so it was not changed", said
         )
-        self.assertIn("1 note before it had the title taken out, and no other was changed", said)
+        self.assertIn("1 note before it was changed, and no other", said)
         self.assertEqual((self.changed(before, after), note.read_bytes()), (1, text))
 
     def test_a_write_that_fails_has_the_text_put_back_and_stops(self) -> None:

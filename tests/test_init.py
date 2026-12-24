@@ -1963,6 +1963,8 @@ NEXT = [
     "print   6. Move a card to To draft to have its CV and cover letter drafted. That needs the",
     "print      board watched: rolecrawl schedule starts the daily run and the watcher, or run",
     "print      rolecrawl watch yourself.",
+    "print ",
+    "print See how your CV will look: rolecrawl preview --all",
 ]
 MADE = [
     "Career",

@@ -224,6 +224,9 @@ def lacked(application: str) -> dict[str, str]:
     return {r[1]: where for r in want_rows(application) if r[-1].strip("*_ ").lower() == "gap"}
 
 
+UNFILLED = "[Your name]"  # in the template of a master CV, until you replace it
+
+
 def master_parts(cfg: Config) -> tuple[str, str]:
     """The master CV split at its first section: (everything up to it, with the name and contact details; the rest)."""
     path = cfg.get("master_cv_path")
@@ -235,7 +238,7 @@ def master_parts(cfg: Config) -> tuple[str, str]:
         raise DraftError(
             f"{ui.short(path)} has no <h2> section headings, so there's nowhere to split the header from the CV."
         )
-    if "[Your name]" in text:
+    if UNFILLED in text:
         raise DraftError(f"{ui.short(path)} is still the template. Fill in your master CV there, then try again.")
     return text[: m.start()], text[m.start() :]
 

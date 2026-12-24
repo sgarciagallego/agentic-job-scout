@@ -718,7 +718,8 @@ class LongAndShortOptions(unittest.TestCase):
             needed = [["x"] if a.nargs in (None, "+") else [] for a in parser._actions if not a.option_strings]
             rest = [word for words in needed for word in words]
             for option in command_options()[command] & set(names.SHORT):
-                value = ["5"] if option in names.WITH_VALUE else []
+                choices = next((a.choices for a in parser._actions if option in a.option_strings), None)
+                value = [next(iter(choices or ["5"]))] if option in names.WITH_VALUE else []
                 with self.subTest(command=command, option=option):
                     long = self.parse(parser, option, *value, *rest)
                     self.assertNotIn("exit", long)

@@ -109,7 +109,7 @@ How to set rolecrawl up with your own details and draft your first application. 
 
 3. **Fill in `Evidence.md`** (by default `~/Career/Evidence.md`): your roles, projects, skills and results, with a "Known gaps" section at the end. Claude rates every advert against it, and every draft is written from it. The template says what to write in each part. A run stops while the template's placeholders are still in it.
 
-4. **Fill in `Master CV.html`**: everything you'd ever put on a CV. Each tailored CV is chosen from it. The template's comment explains its shape.
+4. **Fill in `Master CV.html`**: everything you'd ever put on a CV. Each tailored CV is chosen from it. The template's comment explains its shape. `./rolecrawl preview` shows how it will look, and [your theme, colour and fonts](docs/your-cv.md) are yours to choose.
 
 5. **Try a run.**
 

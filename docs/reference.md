@@ -84,6 +84,11 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl collect` | Download today's adverts from every job board and count them. Nothing is reviewed or saved. It does not read the job feeds: a feed allows only a few readings a day, and they are kept for the runs. With no advert because job boards gave no answer, or more than 80% of them silent, it stops with exit code 1 |
 | `./rolecrawl watch` | Act on the board: add for To add, draft for To draft, archive for Not applying, and undo for a card you [move back](applications.md#moving-a-card-back). A card you move to Applied gets [its date](applications.md#after-you-apply). `--runs` also starts the daily run at `run_times`, for a machine with no systemd timer. `--once` looks once, waits for the work it starts, says which cards it left, then stops. It never adds a card you add on the board, as it never waits the 30 seconds a card must be unchanged. It undoes nothing for a card you moved back, fills in no date and puts no card in the bin. Those wait a minute, as does a card just moved to Not applying. It also passes over a card changed in the last three seconds |
 | `./rolecrawl draft "Acme"` | Draft and check one role's CV and cover letter now, whatever its status. It stops and leaves the card where it is when nothing could be drafted. That is so with no advert, no way to reach the AI, or a master CV that is still the template. If you move the card just as the draft starts, the command stops and asks you to run it again |
+| `./rolecrawl preview` | Print your whole master CV and a sample letter in the look that is set, and open both PDFs. No AI, no network, and nothing of yours is changed. Until your master CV is filled in, an invented person's CV is printed. A value from `secrets_file` is never filled in: the PDF shows its name, such as `[password]`. It exits with code 1 when no draft could be made from this master CV ([See how it looks](your-cv.md#see-how-it-looks)) |
+| `./rolecrawl preview --theme banner` | The same in one theme, whatever `config.toml` says. Styles of your own are left out, as they would win over it |
+| `./rolecrawl preview --all` | Your CV in every theme, without the letter |
+| `./rolecrawl preview --watch` | Print again each time you save a change to `config.toml`, your master CV, `fonts/`, the logo or the photo. Ctrl+C ends it |
+| `./rolecrawl preview --no-open` | Only print the paths. That is what happens without this option too when nobody is at a terminal, or there is no screen |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
@@ -126,6 +131,9 @@ Every option can also be typed as one letter, except those that start with `--no
 | `--runs` | `-r` | `watch` |
 | `--once` | `-1` | `watch` |
 | `--apply` | `-a` | `migrate` |
+| `--theme` | `-T` | `preview` |
+| `--all` | `-A` | `preview` |
+| `--watch` | `-w` | `preview` |
 
 **Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. Keep the equals sign for the full name: `--limit=5`. A full name with one hyphen, such as `-limit`, is refused, even when cut short.
 
@@ -137,6 +145,7 @@ These have no letter:
 | `--no-input` | Every command | The same |
 | `--no-review` | `run` | The same. The obvious letter, `-n`, is `--dry-run`, which does review |
 | `--no-discover` | `run` | The same |
+| `--no-open` | `preview` | The same |
 
 ### Deprecated commands
 
@@ -475,7 +484,7 @@ The project folder holds only the code and the files that ship with it. Everythi
 | `~/.config/rolecrawl/` | `%APPDATA%\rolecrawl\` | `config.toml`, the API key file, and your copies of shipped files | Yes |
 | `~/.local/share/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\data\` | The job boards your runs found (`companies.json`), Claude's verdicts (`reviews/`), pay data and backups | Yes |
 | `~/.local/state/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\state\` | History between runs: the adverts already seen, their fingerprints, source health, and the logs (`logs/`) | Worth it: without it, every advert is reviewed again |
-| `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` | Each run's raw adverts and the downloaded company registry | No: a run fetches them again |
+| `~/.cache/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\cache\` | Each run's raw adverts, the downloaded company registry and the PDFs of a preview | No: they are made again |
 
 The sections below name each folder by its Linux and macOS path. On Windows, read each one as the folder beside it in this table. [Linux, macOS and Windows](#linux-macos-and-windows) lists everything else that differs. If your Windows profile roams, `config.toml` follows you to another machine. Check there that the folder `vault` names exists.
 
@@ -607,6 +616,7 @@ A second watcher never starts because of it. Whether one is running goes by the 
 | `CACHEDIR.TAG` | Tells backup tools to skip this folder |
 | `listings/<date>_listings.json` | Every advert a run collected. Deleted after `keep_run_files_days` |
 | `listings/<date>_discards.jsonl` | Every advert your rules dropped. `rule` is the first one it broke, and `matched` has the settings behind that one, with what matched. A run reads no further. Deleted after `keep_run_files_days` |
+| `preview/` | The PDFs of your last `./rolecrawl preview`. They have your contact details, and no value from `secrets_file`. Each preview writes over them |
 | `registry.json` | The company registry discovery sweeps, downloaded again weekly |
 
 ### In your vault
@@ -718,6 +728,7 @@ rolecrawl/                 a clone of the repository
     theme.py          the look that your settings give a CV and letter; typefaces.py finds the fonts they name
     pictures.py       leaves out what a camera wrote into a photo, such as its place
     look.py           a page in rolecrawl's own styles, set tighter when it runs over
+    preview.py        your CV and a sample letter as they will look, before any draft
     check_look.py     what did not load in a printed page; fonts.py reads which fonts it asks for and got
     read_back.py      whether a program could read a printed page back
     notify.py         alerts

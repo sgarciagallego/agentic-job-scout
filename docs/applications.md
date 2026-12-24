@@ -19,7 +19,7 @@ You need the tracker set up, with at least one role on the board. The [README](.
 
 ### Its fonts, images and layout
 
-A master CV without styles takes its look from your settings, and you need nothing from this section ([Your CV in your own look](your-cv.md)). One with a `<style>` block keeps its own. A PDF is printed without the internet, from your master CV's own folder. So this is what your master CV can use:
+A master CV without styles takes its look from your settings, and you need nothing from this section ([Your CV in your own look](your-cv.md)). `./rolecrawl preview` shows either, and names what did not load. One with a `<style>` block keeps its own. A PDF is printed without the internet, from your master CV's own folder. So this is what your master CV can use:
 
 | For | Do this | Not used |
 |---|---|---|

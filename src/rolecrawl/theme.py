@@ -111,6 +111,12 @@ def is_set(cfg: Config) -> tuple[str, ...]:
     return tuple(cfg.get("look_set") or ())
 
 
+def has_own_styles(cfg: Config) -> bool:
+    """Whether your master CV has styles that win over a theme: any but those the template came with."""
+    master = render.master_html(cfg)
+    return bool(_style_blocks(master)) and not only_shipped(master)
+
+
 def applies(cfg: Config, master: str) -> bool:
     """Whether a master CV is given a theme: it has no styles, or one of the ten is set and it has no more than the
     template's, or styles written on single elements, which win over a theme's anyway.
@@ -192,7 +198,7 @@ class Look:
         self.cfg = cfg
         self.name = str(cfg.get("theme") or "clear")
         self.theme = THEMES[self.name]
-        self.root = Path(cfg["master_cv_path"]).parent
+        self.root = render.cv_folder(cfg)
         self.spacing = str(cfg.get("spacing") or "normal")
         self.accent = str(cfg.get("accent") or self.theme.accent)
         self.accent_text = readable(self.accent)
@@ -278,7 +284,7 @@ def image(cfg: Config, setting: str) -> str:
     typed = str(cfg.get(setting) or "").strip()
     if not typed:
         return ""
-    root = Path(cfg["master_cv_path"]).parent.resolve()
+    root = render.cv_folder(cfg).resolve()
     try:
         path = (root / Path(typed).expanduser()).resolve()
     except RuntimeError:  # "~name", and this computer has nobody of that name
@@ -350,11 +356,17 @@ def _end_of_head(head: str) -> int:
     return ends[0] if ends else len(head)
 
 
+def without_styles(page: str) -> str:
+    """A page without its style blocks."""
+    for block in reversed(_style_blocks(page)):
+        page = page[: block.start()] + page[block.end() :].lstrip("\n")
+    return page
+
+
 def _themed(top: str, cfg: Config, letter: bool) -> str:
     """`top` in the theme that is set: its style sheet, and one box around the name, the contact details and images."""
     head, inner = render.parts(top)
-    for block in reversed(_style_blocks(head)):
-        head = head[: block.start()] + head[block.end() :].lstrip("\n")
+    head = without_styles(head)
     if letter:  # which may be in another language than the CV
         lang = r"""(?i)(<html\b[^>]*\slang\s*=\s*)(["']).*?\2"""
         head = re.sub(lang, lambda m: f"{m[1]}{m[2]}{language(cfg)}{m[2]}", head, count=1)
@@ -409,7 +421,7 @@ def faults(cfg: Config, master: str) -> list[str]:
     """What the settings name for your CV and is not there, to be put right before the AI is paid for a draft."""
     if not is_set(cfg) or not master:
         return []
-    root = Path(cfg["master_cv_path"]).parent
+    root = render.cv_folder(cfg)
     out = []
     for setting in ("logo", "photo"):
         if not (typed := str(cfg.get(setting) or "").strip()):

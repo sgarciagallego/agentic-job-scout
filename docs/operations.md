@@ -677,7 +677,7 @@ You need the board's To add column. If your board has none, run `./rolecrawl tra
 2. Type the company's name as the title, such as `Acme`. A title is a file name, so never type the link there.
 3. Paste the advert's link into **Advert link** (`advert`). It is required, even when you paste the text.
 4. To have the CV and cover letter drafted once the advert is added, tick **Draft when added** (`draft_when_added`). It does what `--draft` does on the command line.
-5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line. Leave out anything about yourself, such as a message that greets you by name. Deep research sends the text to a step that can read the web.
+5. If rolecrawl cannot read the page, for example on LinkedIn, paste the advert's text into the card's body, below the properties. Put its title on the first line, where one copied as a heading loses its `#` marks. Leave out anything about yourself, such as a message that greets you by name. Deep research sends the text to a step that can read the web.
 6. Close the card and leave it. The watcher waits until the card has been unchanged for 30 seconds, so you can finish typing.
 
 Then the card moves to **Adding**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are added one at a time. Then one of two things happens:
@@ -836,7 +836,7 @@ Search this page for a few words of the message you see. Where a message names a
 | `./rolecrawl add` says "The link leads to a private or local network address, so it was not read" | rolecrawl reads only public addresses, never one on your computer or home network. The link, or a page it redirects to, is on one. Check the link. If it is right, save the advert's text to a file and add it with `--text` |
 | `./rolecrawl add` says "The page gave no answer, or an error" | Check the link in a browser. If it opens there, save its text and add it with `--text` |
 | `./rolecrawl add` says "no advert on it matched the link" | The page has no job advert rolecrawl can read. Give the advert's own page, or add it with `--text` |
-| `./rolecrawl add` says "The text given holds no words" | The file for `--text` is empty, or holds only spaces. Put the advert's title on the first line and its text below |
+| `./rolecrawl add` says "The text given holds no words" | The text you gave is empty, or holds only spaces or marks such as `##` and `***`. Put the advert's title on the first line and its text below |
 | `./rolecrawl add` says "Claude's review of the advert failed" | The review gave no answer this time. Run the same command again later. Nothing was remembered for that advert |
 | `./rolecrawl add` says "Stopped: …" and lists links as `skipped` | Claude was out of reach: not signed in, a usage limit, out of credit, `monthly_budget` or the day's `max_calls_per_day` reached. Fix what the message names, then add the `failed` and `skipped` links again |
 | `./rolecrawl add` says "… adverts could not be added" | Some links failed, and the lines above say why for each. The rest were added. Running the command again marks those as `already tracked` |

@@ -186,6 +186,7 @@ class Watcher:
         self.waiting = ""  # why drafting is paused, for the status note
         self.shown: tuple[tuple[str, ...], str, int] | None = None  # what Status.md last said
         self.shown_at = 0.0
+        self.status_refused = False  # whether the log has said that Status.md cannot be written
         # Cards you add are added one at a time, in a pool of their own, so drafting and the run never wait on them.
         self.add_pool = ThreadPoolExecutor(1, thread_name_prefix="add")
         self.adding: tuple[Path, Future[AddEnded]] | None = None
@@ -342,7 +343,13 @@ class Watcher:
         if now != self.shown or time.time() - self.shown_at >= STATUS_EVERY:
             self.shown, self.shown_at = now, time.time()
             when = datetime.now().strftime("%Y-%m-%d %H:%M")
-            write_watcher_status(self.cfg, when, list(now[0]), waiting, cloud=len(self.skipped))
+            try:
+                write_watcher_status(self.cfg, when, list(now[0]), waiting, cloud=len(self.skipped))
+                self.status_refused = False
+            except OSError as e:
+                if not self.status_refused:
+                    log.warning("cannot write Status.md; trying again within ten minutes: %s", e)
+                self.status_refused = True
 
     def waiting_for_init(self) -> bool:
         """Whether init must convert notes or rename statuses first. Looked at once every INIT_EVERY, said once each way.

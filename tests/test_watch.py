@@ -652,6 +652,29 @@ class TheLoop(Board):
         self.assertEqual(len(logs.output), 1)
         self.assertIn("cannot write watch.alive, so the watcher seems not to answer", logs.output[0])
 
+    def test_a_status_note_that_cannot_be_written_is_said_once_and_is_no_failed_look(self) -> None:
+        beats: list[float] = []
+
+        def quarter_of_an_hour(*last: Callable[[], object]) -> list[Callable[[], object]]:
+            return [*([lambda: None] * 14), *last]
+
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with (
+            self.failing(watch, "write_watcher_status", full) as (fill, free),
+            self.assertLogs("watch", "WARNING") as logs,
+        ):
+            self.loop(
+                fill,
+                *quarter_of_an_hour(),
+                *quarter_of_an_hour(lambda: beats.append(self.now - watch.last_look()), free),
+                *quarter_of_an_hour(fill),
+                *quarter_of_an_hour(),
+            )
+        self.assertLess(beats[0], 40)
+        self.assertEqual(len(logs.output), 2)  # once each time the disk filled up
+        for line in logs.output:
+            self.assertIn("cannot write Status.md; trying again within ten minutes: [Errno 28]", line)
+
     def test_it_is_said_again_when_a_disk_fills_up_again(self) -> None:
         full = OSError(errno.ENOSPC, "No space left on device")
         with self.failing(files, "write_whole", full) as (fill, free), self.assertLogs("watch", "WARNING") as logs:

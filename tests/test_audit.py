@@ -418,6 +418,45 @@ class RepositoryAudit(unittest.TestCase):
         limit = re.search(r"(?ms)^  test-systems:.*?^    timeout-minutes: (\d+)", ci)
         self.assertEqual(limit and int(limit[1]), audit.OPTIONAL_MINUTES)
 
+    def system_limits(self) -> tuple[int, int]:
+        """The seconds the tests on macOS and Windows have to end by themselves, and the minutes their step has."""
+        ci = (files.ROOT / ".github" / "workflows" / audit.CI).read_text(encoding="utf-8")
+        ci = re.sub(r"(?m)^ *#.*\n", "", ci)
+        job = re.search(r"(?ms)^  test-systems:\n.*?(?=^  [\w-]+:\n|\Z)", ci)
+        assert job, "ci.yml has no job test-systems, whose limits this test reads: give it the job's new name"
+        runs = [step for step in re.split(r"(?m)^      - ", job[0]) if "-m unittest" in step]
+        self.assertEqual(len(runs), 1, "ci.yml: one step of test-systems, and no more, has to run the tests")
+
+        def limit(name: str, where: str) -> int:
+            found = re.search(rf"(?m)^ *{name}: *[\"']?(\d+)\b", where)
+            assert found, f"ci.yml: set {name} to a number for the step of test-systems that runs the tests"
+            return int(found[1])
+
+        return limit("ROLECRAWL_TEST_WATCHDOG", job[0]), limit("timeout-minutes", runs[0])
+
+    def test_the_tests_on_a_slow_runner_have_time_to_end(self) -> None:
+        # The same code can take half as long again on one runner as on another, and slow ones passed 300 seconds.
+        self.assertGreaterEqual(
+            self.system_limits()[0],
+            600,
+            "ci.yml: set ROLECRAWL_TEST_WATCHDOG to 600 or more, or a slow runner is stopped though no test hangs",
+        )
+
+    def test_a_test_that_hangs_is_named_well_before_ci_stops_the_step_or_the_job(self) -> None:
+        watchdog, step = self.system_limits()
+        self.assertGreaterEqual(
+            step * 60,
+            watchdog + 180,
+            "ci.yml: the step of test-systems that runs the tests needs a timeout-minutes 3 minutes or more above "
+            "ROLECRAWL_TEST_WATCHDOG, which names a test that hangs",
+        )
+        self.assertGreaterEqual(
+            audit.OPTIONAL_MINUTES,
+            step + 3,
+            "ci.yml: the timeout-minutes of test-systems needs to be 3 minutes or more above that of its step that "
+            "runs the tests. OPTIONAL_MINUTES in scripts/audit.py is the same number",
+        )
+
     def test_a_macos_failure_shows_while_the_rest_of_its_run_is_still_queued(self) -> None:
         going = (run(24, None, 0, status="queued"), macs("failure", None))
         found = self.ci_runs(going, (run(11, "success", 8), macs()))

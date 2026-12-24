@@ -1011,6 +1011,8 @@ class Watcher:
         `seen` has each card that this look read. What cannot be done yet is tried again every UNDO_AGAIN.
         """
         stub, due = self.cfg["roles_dir"] / name, self.spent[name]
+        if self.adding and self.adding[0] == stub:  # how its add ended is read first
+            return
         try:
             if stub in seen:
                 (_, _, text), since = seen[stub]
@@ -1022,6 +1024,8 @@ class Watcher:
                 spent.take(self.cfg, stub, due)
             elif not stub.exists():
                 spent.gone(self.cfg, name, due)
+                if not any(self.is_owed(name, card, text) for card, ((_, _, text), _) in seen.items()):
+                    self.owe(name, None)
             elif files.in_cloud(stub) or not self.left_adding(stub):
                 return
         except (binned.BinError, OSError, ValueError, SystemExit) as e:
@@ -1035,6 +1039,10 @@ class Watcher:
         with self.saving:
             self.spent.pop(name, None)
             self.save_owed()
+
+    def is_owed(self, name: str, card: Path, text: str) -> bool:
+        """Whether a card in Adding is the one that was called `name`, and is still to be given what is owed to it."""
+        return frontmatter(text, "status") == ADDING and self.debt_of(card, advert_of(text)) == name
 
     def left_adding(self, stub: Path) -> bool:
         """Whether you moved a card to a column that is not for adding. A note that is half written says nothing."""
@@ -1448,7 +1456,7 @@ def add_card(
         return end(stub, ADD_FAILED, UNEXPECTED)
     if r.outcome in (add.ADDED, add.TRACKED) and r.index is not None:
         link = roles.index_link(cfg, r.index)
-        if r.problem:  # it may be another advert, so the card stays on the board and says what to do
+        if r.problem:  # it may be about another job, so the card stays on the board and says what to do
             why = f"{r.problem} The link in {names.ADDED_LINK.key} opens the role it has."
             return end(stub, ADD_FAILED, why, {names.ADDED_LINK.key: link})
         spend(r.index)

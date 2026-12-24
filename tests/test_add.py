@@ -530,6 +530,31 @@ class Duplicates(Added):
                 self.assertEqual((same.outcome, same.index, same.problem), (add.TRACKED, first.index, ""))
                 self.assertEqual(self.files_now(), before)
 
+    def test_the_same_advert_with_other_words_round_it_is_never_said_to_be_another(self) -> None:
+        with mock.patch.object(collect, "advert", REAL_ADVERT):
+            self.add_advert(PAGE_URL, text=f"Frontend Engineer\n{TEXT}", company="Acme")
+            given = self.root / "advert.txt"
+            given.write_text(f"Frontend Engineer\nShare this job\n{TEXT}\nApply now", encoding="utf-8")
+            code, out, err = self.command("--text", str(given), "--company", "Acme", PAGE_URL)
+        self.assertEqual((code, out.split("\t")[0]), (0, "already tracked"))
+        said = " ".join(err.split())
+        self.assertIn("the text you gave differs from its advert.", said)
+        self.assertIn("If it is another advert, give that advert's own link and add it again.", said)
+        self.assertIn("If it is the same one, the role is there already", said)
+
+    def test_an_advert_with_no_link_of_its_own_is_added_with_a_word_after_its_page_s_link(self) -> None:
+        page = "https://acme.example/careers"
+        with mock.patch.object(collect, "advert", REAL_ADVERT):
+            first = self.add_advert(page, text=f"Frontend Engineer\n{TEXT}", company="Acme")
+            other = f"Product Designer\n{TEXT}"
+            self.assertEqual(self.add_advert(page, text=other, company="Acme").problem, add.SAME_LINK)
+            second = self.add_advert(f"{page}#designer", text=other, company="Acme")
+            again = self.add_advert(f"{page}#designer", text=other, company="Acme")
+        self.assertEqual((first.outcome, second.outcome), (add.ADDED, add.ADDED))
+        self.assertNotEqual(first.index, second.index)
+        self.assertIn(f'advert: "{page}#designer"', self.index_text(second))
+        self.assertEqual((again.outcome, again.index, again.problem), (add.TRACKED, second.index, ""))
+
     def test_the_same_address_twice_is_added_then_tracked(self) -> None:
         code, out, _ = self.command(BOARD_URL, BOARD_URL)
         self.assertEqual(code, 0)
@@ -585,11 +610,13 @@ class AddedBefore(Added):
             self.assertNotIn(mark, add.ADDED_BEFORE + add.SAME_LINK)
 
     def test_other_text_than_the_role_s_advert_is_said_to_be_another_one(self) -> None:
+        code = "```python\nprint(1)\n```"
+        advert = f"Frontend Engineer\n<b>{TEXT}</b> R&amp;D\n{code}\n{'word ' * (common.MAX_ADVERT // 5)}the end"
         with mock.patch.object(collect, "advert", REAL_ADVERT):
-            index = self.add_advert(PAGE_URL, text=f"Frontend Engineer\n{TEXT}", company="Acme").index
+            index = self.add_advert(PAGE_URL, text=advert, company="Acme").index
             assert index is not None
-            for text, problem in (("", ""), (f"Frontend Engineer\n\n{TEXT}", ""), ("Designer\nDraw.", add.SAME_LINK)):
-                with self.subTest(text):
+            for text, problem in (("", ""), (advert, ""), ("Designer\nDraw.", add.SAME_LINK)):
+                with self.subTest(text[:20]):
                     r = add.added_before(self.cfg, PAGE_URL, index.parent.name, text)
                     self.assertEqual((r.outcome, r.index, r.problem), (add.TRACKED, index, problem))
 

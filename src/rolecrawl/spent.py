@@ -11,13 +11,15 @@ again. So a stop after the note has moved and before the Log says so goes on fro
 from __future__ import annotations
 
 import hashlib
+import html
 import logging
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import add, binned, cards, files, names, research, roles, ui, yaml_text
+from . import binned, cards, files, names, research, roles, ui, yaml_text
 from .common import Config, note_lock
 from .liveness import frontmatter, set_field
 
@@ -69,17 +71,16 @@ def take(cfg: Config, stub: Path, due: Spent) -> None:
     """Put the note of a card at Added in the bin, and say so in the Log of its role.
 
     It stays when it is not certain to be spent: it left Added, you typed in it since it was taken for adding, its role
-    is not there, or the text in it is not the advert in the role's Ad note. So does one that has come back since
-    yesterday, the same to the byte, or a sync tool and rolecrawl could pass it back and forth without end. Raises
-    binned.BinError or files.PathTooLong when it cannot be moved, with nothing changed.
+    is not there, or that role lacks something of yours in it. So does one that has come back since yesterday, the same
+    to the byte, or a sync tool and rolecrawl could pass it back and forth without end. Raises binned.BinError or
+    files.PathTooLong when it cannot be moved, with nothing changed.
     """
     text, home = files.note_text(stub), _home(cfg, due.role)
     if home is None or frontmatter(text, "status") != names.ADDED or said(text) != due.says:
         log.info("%s stays in Roles/: you changed it since it was added, or its role is not there", stub.name)
         return
-    link = yaml_text.read(text, names.ADVERT.key) or ""
-    if not add.has_pasted(home / f"{roles.INDEX}.md", link, roles.stub_body(text)):
-        log.info("%s stays in Roles/: the text in it is not the advert in its role", stub.name)
+    if not _role_has_all(home, text):
+        log.info("%s stays in Roles/: it holds something that its role does not have", stub.name)
         return
     _stop_if_away(cfg)
     if _came_back(cfg, stub, due):
@@ -107,6 +108,29 @@ def cannot_take(cfg: Config, name: str, due: Spent, why: str) -> None:
             _log(cfg, home, line)
     except (OSError, ValueError, SystemExit) as e:
         log.warning("the Log of %s could not be written: %s", due.role, e)
+
+
+def _role_has_all(home: Path, text: str) -> bool:
+    """Whether a role has all that you put in its card. `home` is the folder with its notes, and `text` the card's.
+
+    The text below the properties must be the advert in the Ad note, to the letter: cleaning an advert takes out what
+    looks like a tag, such as an address in <...>, and all past its limit. A property of your own with a value, or a
+    comment beside one, is nowhere else.
+    """
+    head = text.partition("\n---")[0]
+    own = {"status", *roles.STUB_PROPERTIES}
+    if re.search(r"(?m)(?:^|\s)#", head) or any(
+        key not in own and not yaml_text.is_empty(text, key) for key in yaml_text.keys(text)
+    ):
+        return False
+    ad = home / f"{roles.AD}.md"
+    pasted = _letters(html.unescape(html.unescape(roles.stub_body(text))))  # twice, as common.clean does
+    return not pasted or pasted == _letters(roles.ad_text(files.note_text(ad) if ad.is_file() else ""))
+
+
+def _letters(text: str) -> str:
+    """The letters and digits of a text, in any script, with nothing between them."""
+    return "".join(filter(str.isalnum, text))
 
 
 def _came_back(cfg: Config, stub: Path, due: Spent) -> bool:

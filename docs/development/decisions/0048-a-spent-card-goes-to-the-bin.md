@@ -21,13 +21,13 @@ Established tools take the first item away once the second is safe:
 
 **We will move the card to the bin, under its role's name, a minute after it reaches Added.** It goes through `binned.put`, and the role's Log says where it is. This holds for a role the tracker had already too. The minute lets a sync tool carry the card's last change before the note goes.
 
-**Only a card that is certain to be spent goes.** The watcher writes each one down in `watch.json` before the card says Added. It goes only while the note is at Added under the same name, and says to the letter what it said when it was taken. Its role has to be there too. Any text in the card has to be the advert in the role's `Ad` note, going by its words. Anything else stays: a card in Add failed, and one you moved, renamed or typed in. So do the cards that earlier versions left at Added, as nothing wrote those down.
+**Only a card that is certain to be spent goes.** The watcher writes each one down in `watch.json` before the card says Added. It goes only while the note is at Added under the same name, and says to the letter what it said when it was taken. Its role has to be there too. The role has to have all that the person put in the card. So the text is the advert in the `Ad` note to the letter, and no property of their own has a value. Anything else stays: a card in Add failed, and one you moved, renamed or typed in. So do the cards that earlier versions left at Added, as nothing wrote those down.
 
 **What cannot be moved yet stays at Added,** and is tried again every minute, after a restart too. That is so when `documents_dir` is not there, the disk is full or another program holds the note. The entry in `watch.json` goes last, once the Log has its line. So a stop at any point goes on from where it was.
 
 **A card that comes back is never paid for twice.** A sync tool can bring back a note that was deleted, under its own name or as a copy in conflict. So `watch.json` also keeps the link of each card that was added, with its role. A card at To add with such a link goes to Added at once, and Claude is not asked. When that role is gone, only the person can know what they want. The card goes to Add failed and says so, and moving it to To add once more adds it.
 
-**Another advert at the same link is not that role.** One careers page can list several. So a card with other text, for a link the tracker has, goes to Add failed and asks for that advert's own link.
+**Another advert at the same link is not that role.** One careers page can list several. So a card with other text, for a link the tracker has, goes to Add failed. rolecrawl cannot tell another advert from the same one with other words round it. The reason says what to do for each.
 
 The rules are in [How it works](../../how-it-works.md#a-card-once-its-role-is-there).
 
@@ -43,7 +43,8 @@ This was checked against the [code](../checklists/code.md), [vault writes](../ch
 ## 📈 Consequences
 
 - `Roles/` has one entry for each role that was added by hand. Nobody has to do anything, so it is not a breaking change.
-- The only text a card takes with it is the advert, and the role's `Ad` note has that. The card itself is deleted after `keep_binned_days`.
+- A card takes with it only what its role has: the link and the advert. The card is deleted after `keep_binned_days`.
+- Some cards stay that a person would call spent. A template or a plugin can fill a property in each new note. An address in `<…>` keeps the card too, as cleaning an advert takes it for a tag.
 - Text pasted for a role that a run found can differ from the job board's by a few words. That card goes to Add failed too, and the person deletes it.
 - `./rolecrawl watch --once` never waits the minute. The next watcher moves the card.
 - A card stays when the disk is full and the watcher then stops, before `watch.json` had it. So it does when that file is lost.

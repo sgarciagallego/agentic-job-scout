@@ -249,7 +249,7 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
    - The link is the surest match. A job board often gives only a short ID for the company, while the note has the name Claude read in the advert. So the two names can differ for one role.
    - A role can still appear twice when its advert is at two links and the names differ too. One case is a job board and an advert that never give the employer's name, when another site does.
    - When you pasted text without giving the employer's name, the advert is known by its link's host. So a different employer's advert from that site, with the same title, is refused as already tracked. rolecrawl says so. Give the employer's name, with `--company` or as the card's title, and add it again.
-   - One link can hold several adverts, as a careers page does. So when you pasted text, it is compared with the `Ad` note of the role that has your link. When its words are another advert's, rolecrawl says so and adds nothing. Give that advert's own link.
+   - One link can hold several adverts, as a careers page does. So when you pasted text, it is compared with the `Ad` note of the role that has your link. When the words differ, rolecrawl says so and adds nothing. It cannot tell whether yours is another advert, or the same one with other words round it. For another advert, give its own link.
 3. **The gate's rules,** without dropping anything. The first rule it breaks is kept. When a job is listed once for each place, each entry is judged alone, as in a run. The role breaks a rule only when every entry does. The reason then comes from the first entry whose place passes, or from the first of all when none does. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, as it reads the text.
 4. **Claude's review, the pay and light research,** as for any role. The pay is looked for even when a run would leave the role out. The company's other adverts help only when rolecrawl read its whole job board in step 1. If the research fails, or Claude goes out of reach during it, the role is added without it.
 5. **Publish.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
@@ -289,7 +289,8 @@ Only a card that is certain to be done with goes. The watcher writes each one do
 - a card in Add failed, as you have to correct it
 - a card that you renamed, or moved to another column
 - a card that you typed in after the watcher took it for adding, if only a date
-- a card with text that is not the advert in the role's `Ad` note, going by its words. The tracker may know the role from another site's advert, by its company and title
+- a card with a property of your own that has a value, such as `referral: Sam`, or with a comment among its properties
+- a card whose text is not in the role's `Ad` note, to the last letter. The tracker may know the role from another site's advert, by its company and title. Or cleaning the text took something out as a tag, such as an address in `<…>`. It also leaves out what follows the first 200,000 characters
 - a card whose role is no longer in `Roles/` or `Archive/` under the name it was given
 - a card with no entry in `watch.json`. An earlier version left it at Added, or that file was lost or could not be saved
 
@@ -297,7 +298,7 @@ When a card cannot be moved yet, it stays at Added, and the watcher tries again 
 
 **A card that comes back is not paid for again.** A sync tool can bring back a note that has moved, under its own name or as a copy in conflict. So `watch.json` keeps the link of every card that was added, with its role:
 
-- **A card at To add with such a link** goes to Added at once, also when you made a second one yourself. Nothing is fetched, and Claude is not asked. When the text in it is another advert, it goes to Add failed, and says to give that advert's own link.
+- **A card at To add with such a link** goes to Added at once, also when you made a second one yourself. Nothing is fetched, and Claude is not asked. When the text in it differs from the role's advert, it goes to Add failed, and says what to do.
 - **When the role is gone,** the card goes to Add failed and says so. Move it to To add once more if you want the role again.
 - **A card that comes back at Added** stays there. So does one that comes back to To add within a day, once it is at Added again, when its text is the same. A sync tool and rolecrawl never pass a card back and forth.
 

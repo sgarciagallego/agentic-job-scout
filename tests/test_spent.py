@@ -19,6 +19,30 @@ from .test_watch import StubBoard
 ROLE = "Acme, Engineer - UK"
 LINK = "https://jobs.example.com/a/1"
 ADVERT = "Engineer\n\nWe build things."
+# As Obsidian makes one of a careers page that is copied whole
+PAGE = """## **Frontend Engineer**
+
+![Acme's logo](https://acme.example/logo.png)
+
+[Home](https://acme.example/) \\> [Careers](https://acme.example/careers?a=1&b=2#open)
+
+---
+
+### What you will do
+
+- Build **accessible** pages in _TypeScript_
+    - with `React` & CSS \\[our own design system\\]
+1. Ship every week
+- [ ] Mentor 2 people
+
+> We hire for care, not speed. R&amp;D is 20% of our time.
+
+| Office | Days |
+| --- | --- |
+| Leeds | 0–1 |
+
+Pay: £50,000 to £60,000 🎉 [Apply now](https://acme.example/apply)
+"""
 
 
 class SpentBoard(StubBoard):
@@ -216,23 +240,48 @@ class Stays(SpentBoard):
         self.later(w)
         self.assertEqual((stub.exists(), self.in_bin()), (True, []))
 
-    def test_marks_blank_lines_and_the_length_limit_make_no_difference_to_the_advert(self) -> None:
-        long = "word " * (common.MAX_ADVERT // 5) + "the end is cut"
-        for n, (pasted, ad) in enumerate(
+    def test_a_whole_page_pasted_as_markdown_goes(self) -> None:
+        self.write_ad(self.index, PAGE)
+        w = self.watcher()
+        stub = self.at_added(w, body=PAGE)
+        self.later(w)
+        self.assertEqual((stub.exists(), len(self.in_bin())), (False, 1))
+
+    def test_text_that_cleaning_the_advert_took_out_keeps_the_card(self) -> None:
+        for n, more in enumerate(
             (
-                ("## Engineer\n\n\n**We** build `things`.\n", "Engineer\nWe build things."),
-                (
-                    "Engineer\n\n```python\nprint(1)\n```\n<b>We</b> build &amp; ship.",
-                    "Engineer\n```python\nprint(1)\n```\nWe build & ship.",
-                ),
-                (long, long),
+                "Ask Sam <sam@acme.example>",
+                "See <https://acme.example/team>",
+                "<span style='display:none'>Sam knows them</span>",
+                "Pay < 50 and > 40",
+                "```Sam knows them\nx = 1\n```",
+                "word " * (common.MAX_ADVERT // 5) + "Sam knows them",
             )
         ):
-            with self.subTest(n):
-                self.write_ad(self.index, ad)
-                stub = self.at_added(w := self.watcher(), f"Acme {n}", body=pasted)
+            with self.subTest(more[:40]):
+                self.write_ad(self.index, f"{ADVERT}\n\n{more}")
+                w = self.watcher()
+                stub = self.at_added(w, f"Acme {n}", body=f"{ADVERT}\n\n{more}")
                 self.later(w)
-                self.assertFalse(stub.exists())
+                self.assertEqual((stub.exists(), self.in_bin()), (True, []))
+
+    def test_a_property_of_yours_with_a_value_keeps_the_card_also_when_typed_before_it_was_taken(self) -> None:
+        for n, (key, value, stays) in enumerate(
+            (
+                ("referral", "Sam", True),
+                ("seen", "2026-12-20", True),
+                ("tags", "\n  - friends", True),
+                ("location", "Leeds", True),
+                ("draft_when_added", "false # ask Sam first", True),
+                ("referral", "", False),
+                ("draft_when_added", "true", False),
+            )
+        ):
+            with self.subTest(key, value=value):
+                w = self.watcher()
+                stub = self.at_added(w, f"Acme {n}", **{key: value})
+                self.later(w)
+                self.assertEqual((stub.exists(), len(self.in_bin())), (stays, 0 if stays else n - 4))
 
     def test_what_you_type_in_a_card_while_it_is_added_keeps_it(self) -> None:
         stub = self.stub(body=ADVERT)
@@ -341,6 +390,43 @@ class TriedAgain(SpentBoard):
                 self.assertFalse(stub.exists())
                 self.assertEqual((self.kept()["owed"], self.kept()["spent"]), ({}, {}))
         self.send.assert_not_called()
+
+    def test_what_is_owed_to_a_card_goes_with_it(self) -> None:
+        for during_the_add in (False, True):  # you delete the card then, or the watcher stops just after Added
+            with self.subTest(during_the_add=during_the_add):
+                link = f"https://jobs.example.com/{during_the_add}"
+                stub = self.stub(advert=link)
+
+                def deleted(*_: object, gone: Path = stub, **__: object) -> Any:
+                    gone.unlink()
+                    return self.add.Result(self.add.ADDED, self.index)
+
+                def killed(index: Path, new: str, only_from: str, fields: Any = None) -> bool:
+                    done = self.real_set_status(index, new, only_from, fields)
+                    if new == names.ADDED:
+                        raise KeyboardInterrupt
+                    return done
+
+                w = self.watcher()
+                if during_the_add:
+                    self.adding.side_effect = deleted
+                    self.settled(w)
+                    w.add_pool.run_next()  # type: ignore[attr-defined]
+                    self.later(w)  # the first look finds the card gone before it reads how the add ended
+                    self.assertFalse(stub.exists() or self.in_bin())
+                else:
+                    self.set_status.side_effect = killed
+                    self.settled(w)
+                    w.add_pool.run_next()  # type: ignore[attr-defined]
+                    self.set_status.side_effect = self.real_set_status
+                    self.assertEqual(self.kept()["owed"]["Acme.md"]["status"], names.ADDED)
+                    stub.unlink()
+                    another = self.stub("Bolt", advert=link)
+                    w = self.watcher()
+                    w.look()
+                    another.unlink()
+                self.assertEqual((w.owed, w.spent, self.kept()["owed"]), ({}, {}, {}))
+                self.adding.side_effect = None
 
     def test_it_is_said_once_in_the_log_of_the_role_however_often_the_watcher_starts(self) -> None:
         self.at_added(self.watcher())

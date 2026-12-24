@@ -89,10 +89,12 @@ SAME_TITLE = (
     "The tracker has a role with this company and title already. If this one is another employer's, give that "
     f"employer's name ({names.COMPANY_OPTION}, or the card's title) and add it again."
 )
-# Text you gave for a link that the tracker has with another advert, as one careers page can list several
+# Text you gave for a link that the tracker has, with other words than its role's advert. One careers page can list
+# several adverts. The same one can also read differently, as a page has other words round it than a job board gives.
 SAME_LINK = (
-    "The tracker has a role with this link already, and the text you gave is another advert. Give that advert's own "
-    "link and add it again."
+    "The tracker has a role with this link already, and the text you gave differs from its advert. If it is another "
+    "advert, give that advert's own link and add it again. If it is the same one, the role is there already, and you "
+    "can delete the card if you used one."
 )
 # A card with the link of one that was added before, whose role is gone since
 ADDED_BEFORE = (
@@ -107,7 +109,7 @@ class Result:
 
     `outcome` is ADDED, TRACKED, WOULD_ADD or FAILED. `index` is the role's Index note when it was added
     or was already tracked. `problem` says why it failed, in fixed words that quote nothing. For a tracked role it is
-    SAME_LINK, as what you gave is another advert, or SAME_TITLE, as it may be another employer's. `read` is how
+    SAME_LINK, as what you gave differs from its advert, or SAME_TITLE, as it may be another employer's. `read` is how
     reading the advert ended, so a caller can ask for its text. `would_drop` names the rules and thresholds
     a run would have left it out by.
     """
@@ -211,7 +213,7 @@ def added_before(cfg: Config, link: str, role: str, text: str = "") -> Result:
     """The result for a card with a link that was added before, as `role`: that role, with nothing read or asked.
 
     A sync tool can bring back a card that is done with, and it must not be paid for again. When the role is gone,
-    only you can say whether you want it again. With `text` that is another advert, the result says so.
+    only you can say whether you want it again. With `text` that differs from the role's advert, the result says so.
     """
     archive = roles.archive_dir(cfg)
     by_name = (home / role / f"{roles.INDEX}.md" for home in (Path(cfg["roles_dir"]), archive))

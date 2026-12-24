@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a2a9ef-268b-7111-912c-d898ae41d9a4"}
+{"type":"turn.started"}
+{"type":"error","message":"workspace routing discovery failed"}
+{"type":"turn.failed","error":{"message":"workspace routing discovery failed"}}

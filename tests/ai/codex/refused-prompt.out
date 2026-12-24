@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a2a9fc-bbba-79f3-948c-faae92f5d89b"}
+{"type":"turn.started"}
+{"type":"error","message":"Invalid prompt: your prompt was flagged as potentially violating our usage policy. Please try again with a different prompt."}
+{"type":"turn.failed","error":{"message":"Invalid prompt: your prompt was flagged as potentially violating our usage policy. Please try again with a different prompt."}}

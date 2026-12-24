@@ -267,7 +267,8 @@
         "claude-code",
         "anthropic",
         "openai",
-        "gemini"
+        "gemini",
+        "codex"
       ],
       "description": "The AI that does the work: \"claude-code\" uses your Claude plan, and \"anthropic\" is Claude paid by use, with a key; empty means \"claude-code\".",
       "default": ""
@@ -347,7 +348,8 @@
         "claude-code",
         "anthropic",
         "openai",
-        "gemini"
+        "gemini",
+        "codex"
       ],
       "description": "The AI that researches companies on the web, which is never sent your evidence; empty means ai_provider.",
       "default": ""
@@ -375,7 +377,8 @@
         "claude-code",
         "anthropic",
         "openai",
-        "gemini"
+        "gemini",
+        "codex"
       ],
       "description": "The AI that writes your CVs, your letters and your notes on a role; empty means ai_provider.",
       "default": ""

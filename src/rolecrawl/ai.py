@@ -138,6 +138,8 @@ class Provider:
     adapter: str  # the module that speaks to it
     program: str = ""  # its command, when it is reached through a program
     program_name: str = ""  # what its maker calls that program
+    lowest: str = ""  # the oldest version of the program that rolecrawl starts: its ban on tools was tried there
+    tested: str = ""  # the newest one it was tried on. A newer one is started too
     install: str = ""  # what to do when the program is not here
     on_windows: str = ""  # what to do when Windows has it only as a .cmd file, which rolecrawl never starts
     url: str = ""  # where it answers, when it is reached over HTTP. ai_url takes its place for a server of your own
@@ -150,6 +152,7 @@ class Provider:
     look: str = ""  # where to see why an account or a way in is not accepted
     money_page: str = ""  # where to add credit or raise a limit, to follow "at"
     status_page: str = ""  # where its maker says whether it has a fault
+    first_know: str = ""  # what someone could regret not knowing before they choose it, in a sentence or two
     pick: str = ""  # rolecrawl's choice of model for it, used while no setting names one. "" means one has to
     models_start: tuple[str, ...] = ()  # how the names of its models start, to notice one left behind by another AI
     web: bool = False  # it can search the web, and be kept off every site that rolecrawl never reads
@@ -227,8 +230,30 @@ PROVIDERS = {
             "https://aistudio.google.com/apikey",
             look="Look at your project's status and its billing at https://aistudio.google.com/projects",
             status_page="https://aistudio.google.com/status",
+            first_know="Turn billing on first. On the free tier, Google uses what you send to improve its products, and "
+            "people may read it.",
             pick="gemini-helium",
             models_start=("gemini-",),
+        ),
+        Provider(
+            name="codex",
+            label="ChatGPT",
+            adapter="ai_codex",
+            program="codex",
+            program_name="Codex",
+            lowest="0.180.0",
+            tested="0.180.0",
+            install="Install it as https://learn.chatgpt.com/docs/codex/cli says, then run `codex login`.",
+            on_windows="Install Codex with its Windows installer, which gives codex.exe: "
+            "irm https://chatgpt.com/codex/install.ps1 | iex",
+            sign_in="run `codex login` where rolecrawl runs",
+            look="Look at your plan at https://chatgpt.com/#settings, or ask the person who looks after your "
+            "organisation's. It may not include Codex, or not in the country you are in.",
+            money_page="https://chatgpt.com/settings/usage",
+            first_know="Codex can spend ChatGPT credits you have bought once your plan's limit is reached, and "
+            "monthly_budget does not see that.",
+            pick="gpt-6.2-sol",
+            models_start=("gpt-",),
         ),
     )
 }

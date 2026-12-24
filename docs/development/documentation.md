@@ -160,12 +160,12 @@ rolecrawl's mark is a pointer: the gun dog that finds the bird, then stops and l
 |---|---|---|
 | `docs/images/logo.svg` | The orange dog, with nothing behind it | The top of the README, so also PyPI and the container registry |
 | `src/rolecrawl/images/icon.svg` | A white dog on an orange square | Desktop alerts on Linux |
-| `docs/images/social-preview.svg` | The white dog above the name, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
+| `docs/images/social-preview.svg` | The white dog above the name and the slogan, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
 
 - **`logo.svg` holds the drawing,** and the other two repeat it. To change it, change its `d` and its orange in all three. A test names a file that differs. Then upload the card again.
 - **The orange dog needs a contrast of 3 to 1 with what is behind it.** Where that is unknown, as in an alert, use the square. The number is WCAG's for graphics, 1.4.11 Non-text Contrast. WCAG leaves logos out of that rule ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)), so holding the mark to it is a project rule.
 - **Use Markdown for an image in the README,** never HTML: `setup.py` gives only a Markdown image the address that PyPI needs. A Markdown image takes its size from the file, so `logo.svg` is 96 pixels wide.
-- **The name in the card is Adwaita Sans Bold,** which is Inter under the SIL Open Font License 1.1. Its letters are saved as outlines, so nobody needs the font.
+- **The words in the card are saved as outlines,** so nobody needs the fonts. The name is Bricolage Grotesque ExtraBold. The [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) lets anyone use that font and pass it on. The slogan is Wotfard Medium. [Its licence](https://www.atipofoundry.com/license) allows design work but not passing the font on, so its file never goes in the repository.
 - **It never goes in a CV, a letter or the vault.** Those belong to the user.
 
 <a id="command-help"></a>
@@ -185,7 +185,7 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. A quotation with an ellipsis is checked in parts, one for each side of it | The monthly links audit |
 | British spelling, no em dashes, no negative contractions, and no sentence over 25 words, outside code and quotations | `tests/test_documentation.py`, `Writing` |
 | No negative contractions in the package's messages and templates, and no message that types out `./rolecrawl` | `tests/test_documentation.py`, `Messages` |
-| The three images of the mark have the same drawing and the same orange, and the README opens with it | `tests/test_packaging.py`, `TheMark` |
+| The three images of the mark have the same drawing and the same orange, and the README opens with it. The card's title holds its words, and the card asks for no font | `tests/test_packaging.py`, `TheMark` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |

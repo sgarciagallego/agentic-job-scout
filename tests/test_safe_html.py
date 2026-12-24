@@ -354,7 +354,6 @@ class WhatACvHolds(unittest.TestCase):
         body = text[text.index("<h2>") : text.index("</body>")]
         self.assertEqual(safe_html.cleaned(body), body)
         printed = render.safe_page(text, {}, text)
-        self.assertIn(text[text.index("<style>") : text.index("</head>")], printed)
         header = text[text.index("<h1>") : text.index("</body>")]
         self.assertIn(header, printed)
 

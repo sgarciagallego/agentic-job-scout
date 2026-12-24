@@ -847,6 +847,18 @@ class TextFromTheHtml(unittest.TestCase):
                 self.assertEqual(any("the last page is only" in w for w in warn), warns, warn)
                 self.assertFalse([b for b in bad if "page" in b])
 
+    def test_a_word_you_ban_may_stand_in_the_job_title_that_no_draft_could_change(self) -> None:
+        ban = [{"pattern": "Vitest", "message": "names Vitest", "in": "Cover letter"}]
+        opening = '<div class="opening">\n<p class="company">Vitest &amp; Co</p>\n<p class="subject">Remote Vitest engineer</p>\n</div>\n'
+        for said, fails in (("I build calm software. Do you?", []), ("I know Vitest.", ["Cover letter: names Vitest"])):
+            text = f"Alex\n4 December 2026\nVitest & Co\nRemote Vitest\nengineer\nDear Sam,\n{said}"
+            page = f'{opening}<div class="letter"><p>Dear Sam,</p><p>{said}</p></div>'
+            for pdf in ((1, text), (1, None)):
+                with self.subTest(said, pdf=pdf):
+                    bad, warn = self.check(page, "<p>CV</p>", pdf=pdf, bans=ban)
+                    self.assertEqual([b.removesuffix(" (in the HTML)") for b in bad], fails)
+                    self.assertNotIn("logistics:", " ".join(warn))
+
     def test_a_ban_for_the_cv_leaves_the_letter_alone(self) -> None:
         ban = {"pattern": "Vitest", "message": "names Vitest"}
         for where, failed in (

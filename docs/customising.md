@@ -26,6 +26,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 | `data/hosts.toml` | How long to wait between requests to one site, and how often the job feeds are read. The sites rolecrawl never reads are in the code, so no copy changes them | TOML |
 | `templates/Evidence.md` | The `Evidence.md` that `./rolecrawl init` gives you to fill in | Markdown |
 | `templates/master-cv.html` | The master CV that `./rolecrawl init` gives you to fill in, when you have none | HTML |
+| `templates/themes/*.css` | How each theme looks: `base.css` for what they share, and one file for each. Most people need only [the settings](your-cv.md) | CSS |
 | `templates/job-tracker.css` | The colours of the tracker's pills in Obsidian. A status's class is `jt-s-` and the status in lower case with hyphens, such as `jt-s-to-add` for To add | CSS |
 
 Your settings live in `config.toml`, in your settings folder: `~/.config/rolecrawl/` on Linux and macOS, `%APPDATA%\rolecrawl\` on Windows. The files the pipeline writes for you are listed in [Where your files live](reference.md#where-your-files-live). They're JSON because the pipeline writes them, so they're not meant for editing by hand.

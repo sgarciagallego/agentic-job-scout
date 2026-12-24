@@ -6,20 +6,21 @@ page: what was left out of it, which fonts it was printed in, and whether a prog
 (read_back.py). The letter is also checked for your contact details, which it takes from the top of your master CV.
 
 These come with every draft, so nothing is said where the page may well look as you meant it to. All of it comes
-from your master CV, so another draft cannot mend it. So these are warnings that say what to
-change there, and never a reason to ask the AI again. `before_drafting` gives them before it is asked at all, and
-stops for a layout that no draft could fit.
+from your master CV or your settings, so another draft cannot mend it. So these are warnings that say what to
+change there, and never a reason to ask the AI again. `before_drafting` gives them before it is asked at all. It stops
+the draft in two cases only: an image that is set and not there, and a box that takes the master CV over cv_pages.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
-from . import files, fonts, read_back, render, safe_html, scratch, ui
+from . import files, fonts, places, read_back, render, safe_html, scratch, theme, typefaces, ui
 from .common import Config
 
 FONT_TYPES = tuple(kind for kind, media in render.MEDIA.items() if media.startswith("font/"))
@@ -30,8 +31,10 @@ IMPORT = re.compile(
     r"""(?i)@import\s*(?:url\(\s*(?:"([^"\n]+)"|'([^'\n]+)'|([^"'()\s]+))\s*\)|"([^"\n]+)"|'([^'\n]+)')([^;{}]*)"""
 )
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-# Nine digits or more that start as a number people dial does, so two years side by side are not one.
-PHONE = re.compile(r"(?:(?<=tel:)|(?<![\w/.-])(?=[+(0]))\+?\(?\d(?:[\s().-]{0,3}\d){8,14}(?![\w/-])")
+# Nine digits or more that start as a number people dial does, so two years side by side are not one. On one line, as
+# a letter's date can stand below it.
+PHONE = re.compile(r"(?:(?<=tel:)|(?<![\w/.-])(?=[+(0]))\+?\(?\d(?:(?:[^\S\n]|[().-]){0,3}\d){8,14}(?![\w/-])")
+OLD = 3  # days after which a letter's date is worth changing
 NEVER_OPEN = safe_html.VOID | {"html", "body", "p", "li", "dt", "dd"}  # a browser closes these last ones by itself
 
 
@@ -62,20 +65,33 @@ class LeftOut:
         self.said: dict[str, None] = {}  # in the order they were found, each once
         self.loaded: set[str] = set()  # fonts the page loads itself: their names on the page and in the folder
         self.explained: set[str] = set()  # fonts that a sentence here says are not there
+        self.set = {quote(at): name for name in ("logo", "photo") if (at := theme.image(cfg, name))}
+        self.own = {render.name_in(m) for m in render.NAMED.finditer(render.master_html(cfg))}
         self.printed = printed
         found = fonts.styles(page.sheets)
         paper = [element for element in page.elements if found.printed(element)]
-        lacking = [face for face in found.faces if not self.loads(face)]
         self.used = {name for element in paper for name in element.classes}  # as an icon font's own styles name it
+        self.faces(page, found.faces)
+        self.sheets(page)
+        self.pictures(page, paper, found)
+
+    def faces(self, page: fonts.Page, every: Sequence[fonts.Face]) -> None:
+        """The @font-face rules that some printed text is set in, and whose files are not there or not to be used."""
+        lacking = [face for face in every if not self.loads(face)]
         for text in fonts.texts(page):
             tried = self.tried(text.fonts)
             self.used.update(tried)
             for font in tried:
-                faces = [face for face in found.faces if fonts.among(font, [face.family])]
+                faces = [face for face in every if fonts.among(font, [face.family])]
                 taken = fonts.taken(faces, text.italic, text.weight)
                 if taken and all(face in lacking for face in taken):
                     self.explained.add(font)
                     self.say(self.problem(self.files(taken[-1])[-1], FONT_TYPES) or "")
+                for face in taken:
+                    self.permission(face)
+
+    def sheets(self, page: fonts.Page) -> None:
+        """The style sheets that the page links to or imports."""
         for element in page.elements:
             rel = element.attributes.get("rel", "").lower().split()
             if element.tag == "link" and "stylesheet" in rel and "alternate" not in rel:
@@ -83,6 +99,9 @@ class LeftOut:
         for sheet in page.sheets:
             for *address, media in IMPORT.findall(sheet):
                 self.sheet("".join(address).strip(), media)
+
+    def pictures(self, page: fonts.Page, paper: Sequence[fonts.Element], found: fonts.Styles) -> None:
+        """The images of the elements that are printed, and of the styles that may be theirs."""
         for element in paper:
             if element.tag == "img":
                 self.picture(element.attributes.get("src", "").strip())
@@ -98,8 +117,8 @@ class LeftOut:
         """What a piece of CSS loads by address."""
         return [render.name_in(m) for m in render.NAMED.finditer(css) if m[0].lower().startswith("url(")]
 
-    def say(self, what: str) -> None:
-        self.said[f"{self.who} {what}"] = None
+    def say(self, what: str, who: str = "") -> None:
+        self.said[f"{who or self.who} {what}"] = None
 
     def sheet(self, name: str, media: str) -> None:
         """A style sheet kept anywhere but in the page, and what it is for."""
@@ -146,10 +165,21 @@ class LeftOut:
         self.loaded |= {face.family, *files}
         return True
 
+    def permission(self, face: fonts.Face) -> None:
+        """Say so when the file of a font forbids a document to carry it."""
+        for found in filter(None, (render.beside(self.root, name) for name in self.files(face))):
+            if (known := typefaces.face(found)) and known.restricted:
+                self.say(
+                    f"uses the font {face.family}. Its file says that a document may not carry it without its maker's "
+                    "permission, and a PDF carries its fonts. Ask for that, or use another font."
+                )
+
     def picture(self, name: str) -> None:
         """An image in the page or its styles."""
         if name and not name.startswith(("data:", "#")) and (problem := self.problem(name, IMAGE_TYPES)):
-            self.say(problem)
+            # One that was your logo or photo when this page was made, and is not now, is named by the page alone.
+            other = "" if name in self.own else "the page"
+            self.say(problem, f"{self.set[name]} in config.toml" if name in self.set else other)
 
     @staticmethod
     def site(name: str) -> str:
@@ -177,7 +207,7 @@ class LeftOut:
         if away:
             return f"names {name}, {away}. Copy the file to {where}, and name it {example}."
         if path.suffix.lower() not in kinds:
-            return f"names {name}, a kind of file that is not used. For {kind}, use {listing(kinds, 'or')}."
+            return f"names {name}, a kind of file that is not used. For {kind}, use {ui.joined(kinds, 'or')}."
         return f"names {name}, and there is no such file. {self.instead(path, kinds)}"
 
     def instead(self, path: Path, kinds: tuple[str, ...]) -> str:
@@ -197,11 +227,6 @@ class LeftOut:
         return f"{ui.short(folder)} has {listed}. Name one of those, put the file there, or take the line out."
 
 
-def listing(words: list[str] | tuple[str, ...], last: str = "and") -> str:
-    """Words as a sentence lists them: "a, b and c"."""
-    return f" {last} ".join(filter(None, (", ".join(words[:-1]), *words[-1:])))
-
-
 def other_capitals(root: Path, path: Path) -> str:
     """The same relative path as it is on the disk when only its capitals differ, or nothing."""
     at = root
@@ -218,16 +243,25 @@ def other_capitals(root: Path, path: Path) -> str:
 
 def looks(text: str, pdf: Path, cfg: Config) -> list[str]:
     """What did not load in one printed page: files, style sheets and fonts, each as a sentence."""
-    master = render.master_html(cfg)
+    master = render.yours(cfg, text)
     if not master:
         return []
     page, printed = fonts.Page(as_printed(text, master)), fonts.printed(pdf)
     left = LeftOut(cfg, page, master, printed)
     out = list(left.said)
-    for font, instead in fonts.missing(fonts.asked(page), printed, frozenset(left.loaded)):
-        if not fonts.among(font, left.explained):
+    asked = fonts.asked(page)
+    given = {font.name: font for font in theme.Look(cfg).fonts if cfg.get(font.setting)} if theme.is_set(cfg) else {}
+    for name, set_as in given.items():
+        wanted = set_as.missing and any(listed[0] == name for listed in asked)
+        if wanted and printed and not any(fonts.same(name, other) for other in printed):
             out.append(
-                f"{left.who} asks for the font {font}, and it was printed in {listing(instead) or 'another'}, as "
+                f"{set_as.setting} is {name}, and it was printed in {set_as.own}, as {name} was not found. Put its "
+                f"files in {left.folder}. {theme.guide('use-your-font')}"
+            )
+    for font, instead in fonts.missing(asked, printed, frozenset(left.loaded)):
+        if font not in given and not fonts.among(font, left.explained):
+            out.append(
+                f"{left.who} asks for the font {font}, and it was printed in {ui.joined(instead) or 'another'}, as "
                 f"{font} was not found. Put its files in {left.folder}, and load them with @font-face. {guide()}"
             )
     return out
@@ -252,6 +286,19 @@ def no_way_to_reply(letter: str, cfg: Config) -> list[str]:
     return [said]
 
 
+def old_date(letter: str, cfg: Config, today: date | None = None) -> list[str]:
+    """A warning for a letter whose date is some days old and is still the one it was written with."""
+    m = re.search(r'<p class="date"><time datetime="(\d{4}-\d\d-\d\d)">([^<]*)</time>', letter)
+    try:
+        written = date.fromisoformat(m[1]) if m else None
+    except ValueError:
+        return []
+    if not m or not written or m[2] != places.long_date(written, theme.language(cfg)):
+        return []
+    days = ((today or date.today()) - written).days
+    return [f"Cover letter: dated {m[2]}, {days} days ago. Change it if you send it today."] if days >= OLD else []
+
+
 def check(pages: dict[str, Path], cfg: Config) -> list[str]:
     """Warnings for a CV and its letter, by label, from each page and the PDF beside it. One for both is said once."""
     found: dict[str, list[str]] = {}
@@ -265,7 +312,8 @@ def check(pages: dict[str, Path], cfg: Config) -> list[str]:
     out = [f"{both if len(labels) > 1 else labels[0]}: {warning}" for warning, labels in found.items()]
     letter = pages.get("Cover letter")
     if letter and letter.is_file():
-        out += no_way_to_reply(letter.read_text(encoding="utf-8", errors="replace"), cfg)
+        text = letter.read_text(encoding="utf-8", errors="replace")
+        out += no_way_to_reply(text, cfg) + old_date(text, cfg)
     return out
 
 
@@ -309,13 +357,17 @@ def before_drafting(cfg: Config, head: str, body: str) -> tuple[str, list[str]]:
     """Why no draft from this master CV could keep to its pages, or "", and what in it does not print well.
 
     `head` and `body` are the master CV split at its first section, as each draft takes the head and replaces the
-    body. It is printed here as a draft would be. A box around the body is only reported when that takes more
-    pages than the master CV does by itself, as many boxes change nothing. It stops the draft only when the box is
-    what takes the master CV over cv_pages. In any other case a tailored CV, which is shorter, may still fit.
+    body. It is printed here as a draft would be, with the look that is set. A box around the body is only reported
+    when that takes more pages than the master CV does by itself, as many boxes change nothing. It stops the draft
+    only when the box is what takes the master CV over cv_pages. In any other case a tailored CV, which is shorter,
+    may still fit. A theme has no such box.
     """
     from .check_docs import page_count  # here, as check_docs imports this module
 
     master = render.master_html(cfg)
+    if faults := theme.faults(cfg, master):
+        return " ".join(faults), []
+    head = theme.dressed(head, cfg, master)
     with scratch.folder(scratch.PRINT) as work:
         name = Path(cfg["master_cv_path"]).name  # so that a stop while it prints names the file you know
         as_drafted, alone = work / name, work / f"alone {name}"
@@ -323,9 +375,9 @@ def before_drafting(cfg: Config, head: str, body: str) -> tuple[str, list[str]]:
         render.to_pdf(as_drafted, cfg)
         page, pdf = as_drafted.read_text(encoding="utf-8"), as_drafted.with_suffix(".pdf")
         who = Path(cfg["master_cv_path"]).name
-        warnings = looks(head + body, pdf, cfg)
+        warnings = theme.unwise(cfg) + theme.idle(cfg, master) + looks(head + body, pdf, cfg)
         warnings += [read_back.Fault(f"{who}: {f}", f"{who}: {f.plain}") for f in read_back.faults(page, pdf)]
-        if not (box := box_around(master)):
+        if theme.applies(cfg, master) or not (box := box_around(master)):
             return "", warnings
         files.write_text(alone, master)
         render.to_pdf(alone, cfg)

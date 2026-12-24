@@ -36,7 +36,7 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import files, safe_html, scratch, ui
+from . import files, pictures, safe_html, scratch, ui
 from .common import Config
 
 # Looked for by name on PATH, on Linux and macOS.
@@ -176,6 +176,7 @@ IMPORT = re.compile(
     rf"""(?is)({_COMMENT})|@import(?:{_COMMENT}|{_QUOTED}|\(\s*(?:{_QUOTED}|[^)\r\n<]*+)|[^;"'(<{{}}])*+;?"""
 )
 TITLE = re.compile(r"(?is)<title\b[^>]*>.*?</title\s*>")
+FONTS = "rolecrawl-fonts/"  # how a page names a font that ships with rolecrawl, which stays the same on every computer
 # What a page names in an attribute or its styles: to the closing quote when there is one, so a name may have spaces.
 NAMED = re.compile(
     r"""(?i)\b(?:src|href)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))"""
@@ -197,6 +198,11 @@ TO_CONTENT = re.compile(
     r"(?is)\A(?:\s+|<!doctype(?:\s+[\w./:-]+|\s+\"[^\"<>]*\")*+\s*>|<!--(?!-?>)(?:(?!--).)*+-->|</(?:html|head)\s*>"
     rf"|<(?:html|head){_PLAIN}|<meta(?![^>]*http-equiv){_PLAIN}|<title>[^<]*+</title>|<style{_PLAIN}[^<]*+</style>)*+"
 )
+
+
+# What a saved draft has between <body> and the first thing written for one role, which starts at a section, at the
+# lines above a letter's greeting or at the letter.
+TO_WRITTEN = re.compile(r"""(?is)\A(?:(?!<h2\b|<div class="(?:opening|letter)").)*+""")
 
 
 def filled(text: str, values: dict[str, str]) -> str:
@@ -260,6 +266,21 @@ def master_html(cfg: Config) -> str:
         return Path(path).read_text(encoding="utf-8", errors="replace") if path else ""
     except OSError:
         return ""
+
+
+def yours(cfg: Config, page: str = "") -> str:
+    """What a draft may have that no list allows: your master CV's HTML, and the logo and photo that you set.
+
+    With `page`, a saved draft, also the images it has above its first section or its letter. They were your logo and
+    photo when it was made, so it keeps them when the settings have named others since.
+    """
+    from .theme import images  # here, as theme imports this module
+
+    if not (own := master_html(cfg)):
+        return ""
+    top = TO_WRITTEN.match(parts(page)[1])
+    kept = [name_in(m) for m in NAMED.finditer(top[0] if top else "") if m[0].lower().startswith("src")]
+    return own + images(cfg) + "".join(f'<img src="{html.escape(n)}">' for n in kept if not ELSEWHERE.match(n))
 
 
 # The settings that hold your own words, and the prompts a draft is written from.
@@ -335,6 +356,9 @@ def beside(root: Path, name: str) -> Path | None:
     """
     if ELSEWHERE.match(name):
         return None
+    if name.startswith(FONTS):
+        root, name = files.SHIPPED / "templates" / "fonts", name.removeprefix(FONTS)
+    root = root.resolve()  # rolecrawl's own folder too: a Python in /usr/lib64 reaches it through a link
     path = name.split("?")[0].split("#")[0]
     for spelling in dict.fromkeys((path, unquote(path))):
         found = (root / spelling).resolve()
@@ -377,9 +401,10 @@ def to_pdf(source: Path, cfg: Config) -> Path:
         # In a folder only you can read, for one print. It must be a file: a page passed on the
         # command line would be readable by every user on the machine, through the process list.
         text = source.read_text(encoding="utf-8")
-        own = master_html(cfg)
+        own = yours(cfg, text)
         # The head is your master CV's as it was when the draft was made, so what it names is yours too.
-        files.write_text(page, embed(safe_page(text, fillable(cfg), own), assets, own + parts(text)[0]))
+        shown = embed(safe_page(text, fillable(cfg), own), assets, own + parts(text)[0])
+        files.write_text(page, pictures.without_metadata(shown))
         out = work / "page.pdf"
         cmd = [
             browser(),

@@ -698,6 +698,8 @@ rolecrawl/                 a clone of the repository
     safe_html.py      what a draft's HTML may hold
     scratch.py        temporary folders, and removing those a stopped print left
     check_docs.py     stage 8; verify_claims.py is its claim check
+    theme.py          the look that your settings give a CV and letter; typefaces.py finds the fonts they name
+    pictures.py       leaves out what a camera wrote into a photo, such as its place
     look.py           a page in rolecrawl's own styles, set tighter when it runs over
     check_look.py     what did not load in a printed page; fonts.py reads which fonts it asks for and got
     read_back.py      whether a program could read a printed page back

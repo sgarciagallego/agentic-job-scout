@@ -27,6 +27,7 @@ CI works out which this change touches, and names the lines it needs (docs/devel
 - [ ] Vault writes and sync safety
 - [ ] The board, notes and alerts
 - [ ] CVs and cover letters
+- [ ] Fonts
 - [ ] Dependencies, workflows and releases
 - [ ] Terminal output and commands
 - [ ] Documentation

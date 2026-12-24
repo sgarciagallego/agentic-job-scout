@@ -31,6 +31,7 @@ Each part of the project follows an established standard. This page lists them, 
 | Files the program writes | JSON | `common.save_state` |
 | Text encoding | UTF-8 and LF line endings for every text file read or written, on every system. [PEP 686](https://peps.python.org/pep-0686/) makes UTF-8 the default from Python 3.15 only ([decision 0012](decisions/0012-linux-macos-and-windows.md)) | The checks under [Text files](#text-files) |
 | Drawings (`*.svg`) | [SVG 1.1](https://www.w3.org/TR/SVG11/), the latest version of SVG that is a full W3C Recommendation. [SVG 2](https://www.w3.org/TR/SVG2/) is a Candidate Recommendation (October 2026) | `TheMark` in `tests/test_packaging.py` for the drawing and its colours; the reviewer subagent and the maintainer for the version |
+| Fonts (`*.woff2`) | [WOFF 2.0](https://www.w3.org/TR/WOFF2/), a W3C Recommendation, with one weight in a file. A font file of the user's own is read by [OpenType](https://learn.microsoft.com/en-us/typography/opentype/spec/), Microsoft's and Adobe's specification. Each font that ships is under the [SIL Open Font License](https://openfontlicense.org/), with its licence beside it | `TheFontsThatShip` in `tests/test_typefaces.py`, and the [fonts checklist](checklists/fonts.md) |
 | Your own copies | A file in `~/.config/rolecrawl/` wins over the shipped one, as Git and systemd overrides do | `files.find()` |
 
 ### Text files

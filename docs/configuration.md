@@ -198,7 +198,7 @@ After changing `run_days` or `run_times` on Linux, run `./rolecrawl schedule`, w
 | `locale` | `en-GB` | Your language and spelling, such as `en-GB` or `en-US`. The review, the company research and the cover letter are written in the language it names, such as British English. A tailored CV keeps the master CV's language. The cover letter prose check uses it too, and the claim check reads a letter's numbers by it. The names are under `[languages]` in `data/places.toml`. A code missing there is sent as its language and the code, such as "English (en-ZA)". |
 | `prose_check` | none | Optional: the path to `prose-check.mjs`, a script that looks for signs of AI writing and wrong spelling in the cover letter. It comes with [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller), a plugin by rolecrawl's author. Its page says how to install it, and it needs Node.js. Left empty, the copy Claude Code has installed is used. With no copy, the check is skipped. |
 | `signature_phrases` | none | Phrases you use on purpose, so the prose check leaves them alone. |
-| `doc_bans` | none | Things a CV or letter must never contain. The file `./rolecrawl init` writes for you starts with one: a `[TODO` left in. |
+| `doc_bans` | none | Things a CV or letter must never contain. The company and job title above a letter's greeting are not read, as the advert chose those words. The file `./rolecrawl init` writes for you starts with one: a `[TODO` left in. |
 | `claim_rules` | none | Claims a CV or letter must never make. |
 
 Each `doc_bans` or `claim_rules` entry has a `message` and either `words` (a word list) or `pattern` (a regular expression):
@@ -216,6 +216,30 @@ Optional fields:
 - `skip_if_gap = true` allows it in a sentence that admits a gap ("I haven't used Kubernetes").
 - `in = "CV"` or `in = "Cover letter"` checks one document only (`doc_bans`).
 - `unless` is a regular expression that excuses the sentence.
+
+<a id="how-your-cv-and-letter-look"></a>
+
+## 🎨 How your CV and letter look
+
+These shape your CV and your letters together. Each has a default that works, so you can leave them all out. [Your CV in your own look](your-cv.md) shows how to use them.
+
+| Key | Default | What it does |
+|---|---|---|
+| `theme` | `clear` | `clear`, `classic` or `banner`. |
+| `accent` | the theme's | Your colour, for headings and lines, such as `"#1F5673"`. One too pale to read as text is made darker for text alone. |
+| `heading_font`, `body_font` | the theme's | The font of your name and the headings, and that of everything else. It is looked for in `fonts/` beside your master CV, then among the two that ship, Public Sans and Newsreader. Then it is looked for on the computer. |
+| `text_size` | `10.5` | The size of the text in points: `10`, `10.5`, `11`, `11.5` or `12`. A letter's text starts at 11. Either can become half a point smaller [to fit its pages](application-rules.md#when-a-document-runs-over). |
+| `spacing` | `normal` | How close lines and sections stand: `compact`, `normal` or `roomy`. |
+| `paper` | `auto` | `A4` or `letter`. `auto` is US Letter when your `country` is the United States or Canada, and A4 anywhere else. |
+| `logo`, `photo` | none | An image for the top of both documents: an SVG, PNG, JPEG or WebP file in your master CV's folder. |
+| `letter_parts` | `["date", "company"]` | What stands above a letter's greeting: any of `date`, `company` and `subject`, which is the job's title. |
+
+A master CV with styles of its own keeps them:
+
+- While none of these is in `config.toml`, nothing about it changes.
+- `theme`, `text_size`, `spacing` and `paper` do nothing for it. A draft names any that you have set.
+- `accent` and the fonts reach it as CSS variables, for its styles to use ([Write your own CSS](your-cv.md#write-your-own-css)).
+- `logo`, `photo` and `letter_parts` work, each once you set it.
 
 <a id="extra-sources"></a>
 

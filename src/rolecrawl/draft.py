@@ -57,6 +57,7 @@ from . import (
     research,
     roles,
     safe_html,
+    theme,
     ui,
     yaml_text,
 )
@@ -383,17 +384,19 @@ def linked(text: str) -> str:
     return "".join([*out, words(text[at:])])
 
 
-def letter_html(cfg: Config, company: str, letter: dict[str, Any]) -> str:
-    """The cover letter's page: your master CV's header and styles, then the letter."""
+def letter_html(cfg: Config, company: str, letter: dict[str, Any], role: str = "") -> str:
+    """The cover letter's page: your master CV's header and the look that is set, then the letter."""
     name = cfg["applicant_name"]
     title = f"{name}, Cover letter ({company})"
+    master = render.master_html(cfg)
     try:
         head, _ = master_parts(cfg)
         head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
         head = head.replace("</style>", f"\n{LETTER_STYLE}\n</style>", 1) if ".letter" not in head else head
+        head = theme.dressed(head, cfg, master, letter=True) + theme.opening(cfg, master, company, role)
     except DraftError:
         head = PLAIN_HEAD.format(lang=cfg.get("locale", "en-GB"), title=html.escape(title), name=html.escape(name))
-    first = cfg.get("first_name") or name.split()[0]
+    first = name if theme.applies(cfg, master) else cfg.get("first_name") or name.split()[0]
     lines = [f"<p>{linked(letter['greeting'].strip())}</p>"]
     lines += [f"<p>{linked(p.strip())}</p>" for p in letter["paragraphs"] if p.strip()]
     lines.append(f'<p class="sig">{linked(letter["sign_off"].strip())}<br>{html.escape(first)}</p>')
@@ -401,7 +404,7 @@ def letter_html(cfg: Config, company: str, letter: dict[str, Any]) -> str:
 
 
 def cv_html(cfg: Config, company: str, body: str) -> str:
-    """The tailored CV's page: your master CV's header and styles, then the tailored sections."""
+    """The tailored CV's page: your master CV's header and the look that is set, then the tailored sections."""
     body = body.replace("\x00", "")  # a browser and the cleaner drop it, so it could split a name looked for here
     if re.search(r"(?i)<\s*(script|style|html|head|body|iframe|link)\b", body):
         raise DraftError("the CV came back with a script or other page parts it must not have, so it was not kept.")
@@ -409,7 +412,8 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
     title = f"{cfg['applicant_name']}, CV ({company})"
     head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
     # Cleaned as it's saved, not only as it's printed: you open this file, and a server may show it.
-    return head + safe_html.cleaned(body.strip(), render.master_html(cfg)) + "\n</body>\n</html>\n"
+    master = render.master_html(cfg)
+    return theme.dressed(head, cfg, master) + safe_html.cleaned(body.strip(), master) + "\n</body>\n</html>\n"
 
 
 # ---------- the checks only a drafted letter needs ----------
@@ -755,7 +759,7 @@ def earlier(cfg: Config, folder: Path, company: str) -> tuple[list[Path], list[P
 
 
 def look_first(cfg: Config) -> None:
-    """Print the master CV as a draft would be: stop when no draft could fit, and warn of what does not load."""
+    """Print the master CV as a draft would be: stop when none could be made, and warn of what does not load."""
     try:
         stop, warnings = check_look.before_drafting(cfg, *master_parts(cfg))
     except render.RenderError as e:
@@ -917,7 +921,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
                 effort=cfg.get("draft_effort"),
                 timeout=600,
             )
-            new[letter_path] = letter_html(cfg, company, letter)
+            new[letter_path] = letter_html(cfg, company, letter, frontmatter(index, "role"))
             out.reasons = [str(r) for r in letter.get("reasons_used") or []]
         if first or not cv_path.exists() or failed_cv:
             cv = llm.verdict(

@@ -188,6 +188,7 @@ A section with nothing to say is left out.
 | Change a setting | [Configuration](docs/configuration.md): every setting in `config.toml`, in plain words |
 | Keep it running, upgrade, back up, uninstall, or fix something that went wrong | [Running and fixing it](docs/operations.md) |
 | Use a command's output in a script: the result on stdout, messages on stderr | [Use rolecrawl in a script](docs/operations.md#use-rolecrawl-in-a-script) |
+| Give your CV and letters your own colour, font, logo or paper | [Your CV in your own look](docs/your-cv.md) |
 | Draft and check an application | [Drafting and checking an application](docs/applications.md), and [The rules for CVs and cover letters](docs/application-rules.md) |
 | Run it on a server that's always on | [Running on a server](docs/deployment.md), with [Syncing your vault](docs/vault-sync.md) and [Alerts](docs/alerts.md) |
 | Understand why it works the way it does | [How the pipeline works](docs/how-it-works.md) |
@@ -273,4 +274,4 @@ Your application PDFs may hold something private, such as your home address or a
 
 ## 📄 Licence
 
-rolecrawl's code is under the [MIT licence](LICENCE). The lists in `data/` that come from others keep their own licences, given in [Data sources and terms](#data-sources-and-terms). The container images also hold other software under its own licences. The one whose tag ends in `-claude-code` holds Claude Code, which is Anthropic's, under [its own terms](https://code.claude.com/docs/en/legal-and-compliance) ([Licences in the image](docs/deployment.md#licences-in-the-image)).
+rolecrawl's code is under the [MIT licence](LICENCE). The lists in `data/` that come from others keep their own licences, given in [Data sources and terms](#data-sources-and-terms). The two fonts it comes with, Public Sans and Newsreader, are under the [SIL Open Font License](https://openfontlicense.org/open-font-license-official-text/). The container images also hold other software under its own licences. The one whose tag ends in `-claude-code` holds Claude Code, which is Anthropic's, under [its own terms](https://code.claude.com/docs/en/legal-and-compliance) ([Licences in the image](docs/deployment.md#licences-in-the-image)).

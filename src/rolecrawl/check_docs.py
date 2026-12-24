@@ -31,7 +31,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from . import ai_program, binned, check_look, files, names, render, roles, scratch, ui
+from . import ai_program, binned, check_look, files, names, render, roles, scratch, theme, ui
 from .common import Config, config, plain
 from .liveness import frontmatter
 from .settings import rule_regex
@@ -267,6 +267,18 @@ def html_text(page: Path, names: Iterable[str] = ()) -> str:
     h = re.sub(r"(?is)<(head|style|script|template|noscript)\b.*?</\1\s*>", " ", h)
     h = re.sub(rf"(?i)</?(?:{INLINE})\b[^>]*>", "", h)
     return html.unescape(re.sub(r"<[^>]*>", "\n", h))
+
+
+def without_opening(text: str, page: Path) -> str:
+    """A letter's text without the date, the company and the job's title that rolecrawl put above its greeting.
+
+    The advert chose the last two, so a word you ban may be in them, and no other draft could leave it out.
+    """
+    opening = theme.OPENING.search(page.read_text(encoding="utf-8", errors="replace"))
+    for line in re.findall(r"(?s)<p\b[^>]*>(.*?)</p>", opening[0]) if opening else []:
+        words = html.unescape(re.sub(r"<[^>]*>", "", line)).split()
+        text = re.sub(r"\s+".join(map(re.escape, words)), " ", text, count=1) if words else text
+    return text
 
 
 def from_html_warning() -> str:
@@ -536,6 +548,8 @@ def check(folder: Path, only: Sequence[Path] | None = None) -> tuple[list[str], 
             from_html = True
             filled = list(render.fillable(_cfg))  # the names only: their values are dropped here, never used
             text, where = html_text(source_html, filled), " (in the HTML)"  # each PDF here was found by its HTML
+        if label == "Cover letter" and source_html.exists():
+            text = without_opening(text, source_html)
         fails = [
             ban["message"]
             for ban in _cfg.get("doc_bans", [])

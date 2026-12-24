@@ -88,7 +88,7 @@ The master CV is the limit. Tailoring chooses and orders what is in it, and adds
 
 The contact details are copied from your master CV as they are. So the last two are for you to put there.
 
-The template prints on A4. For the United States and Canada, change `size: A4` to `size: letter` in your master CV. A letter borrows the same styles, so it follows.
+It prints on US Letter when your `country` is the United States or Canada, and on A4 anywhere else. To choose the paper yourself, see [Change the paper](your-cv.md#change-the-paper). Styles of your own say it themselves, as in `@page { size: letter; }`. A letter gets the same paper.
 
 <a id="the-limits-your-evidence-gives"></a>
 
@@ -118,6 +118,7 @@ To help it, write each limit in the same bullet as the work, in plain words. Whe
 - Everything the page asks for was there when it was printed (a warning). It names each font, image and style sheet that was left out, and says why. It is on another site, or outside your master CV's folder, or there is no such file. A font that is not installed is named with the one printed in its place. Three things pass. One is a font of the same widths, such as Liberation Sans for Arial. Another is the next font that your styles name, when the first is one that Windows, macOS or Linux comes with. An example is `Georgia, "Times New Roman", serif`. The last is another font for letters that yours does not have, such as Japanese ones. What no printed text uses is not named, such as an `@font-face` for italics when you have none. See [Its fonts, images and layout](applications.md#its-fonts-images-and-layout).
 - A program can read each PDF back as it is written (a warning). See [What a program reads](#what-a-program-reads).
 - The cover letter has an email address or a phone number, when your master CV has one (a warning). The letter takes them from above the first `<h2>`, so a subtitle written as an `<h2>` cuts them off.
+- The date above a cover letter is less than three days old (a warning), so that you can change it before you send the letter. Only a date that rolecrawl wrote and nobody changed is checked.
 - No `[name]` placeholder is left without a value in `secrets_file`. It is one as drafting writes it, `<span class="todo">[name]</span>`; other square brackets pass.
 - None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a client's name or a punctuation mark you avoid.
 - The PDF is at least as new as its HTML.
@@ -134,7 +135,7 @@ A warning never fails a draft or starts a new one. The card still moves to Ready
 
 Many employers have a program put your CV into a form. So `pdftotext` reads each PDF in two ways, and the words and their order are compared with the page. A fault is a warning that quotes it. A log names the fault without your words.
 
-| It says | What to change in your master CV |
+| It says | What to change in the styles of your master CV |
 |---|---|
 | It may read "S U M M A RY" for "Summary" | Lower `letter-spacing` to `0.1em` or less |
 | It may read "AlexExample" for "Alex Example" | Put more space between the two, or take out a negative `letter-spacing` |
@@ -148,14 +149,16 @@ Many employers have a program put your CV into a form. So `pdftotext` reads each
 
 A CV or letter that takes more than `cv_pages` or `letter_pages` is first set tighter. That holds about 15% more words, and none of yours is changed. If that is not enough, the page goes back to how it was, and the document is written again:
 
-1. Line spacing, gaps and margins become smaller.
-2. A letter's text goes from 10.5 to 10 points. A CV's text is 10 points already, and nothing goes below that.
+1. Line spacing, gaps and margins become smaller. In a theme, that is the next closer `spacing`, down to `compact`. The margins at the top and the sides stay as they are there. So your CV and your letter still begin in the same place.
+2. The text becomes half a point smaller, and is never under 10 points.
 
 The role's Log says when this happened: "CV: fitted to 2 pages with compact spacing". The tighter styles are in the document's HTML, so it stays that way when you edit it.
 
 A letter with more than 330 words for each page is never set tighter. It is written again, and shorter.
 
-All this is only for the styles that rolecrawl's own `Master CV.html` template came with. Styles you have changed or written are never touched, and one `style=` on a single element counts. Changing the paper from A4 to `letter` does not count as a change.
+In a theme, a last page with next to nothing on it is taken back in the same way. This needs `pdftotext`.
+
+All this is for a [theme](your-cv.md#pick-a-theme), and for the styles that rolecrawl's own `Master CV.html` template had up to version 5.14.0. Styles you have changed or written are never touched, and one `style=` on a single element counts. Changing the paper from A4 to `letter` does not count as a change.
 
 ### Where the text comes from
 

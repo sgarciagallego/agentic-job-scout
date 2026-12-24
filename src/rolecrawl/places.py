@@ -15,6 +15,7 @@ import os
 import re
 import zoneinfo
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +56,10 @@ SHARED: dict[str, list[str]] = names("shared_names")
 STATES: dict[str, list[str]] = names("states")
 STATE_CODES: dict[str, list[str]] = names("state_codes")
 SAME_TOWN: list[list[str]] = names("same_town")
+# Where paper is US Letter, where an official source speaks against a photo on a CV, and how each language writes a date.
+LETTER_PAPER: list[str] = names("letter_paper")
+NO_PHOTO: list[str] = names("no_photo")
+DATES: dict[str, dict[str, Any]] = names("dates")
 
 
 # Currencies written with a "$" besides the US dollar, so a plain "$" may mean one of them.
@@ -155,6 +160,24 @@ def language(cfg: dict[str, Any]) -> str:
     if name := names.get(code.split("-")[0].lower()):
         return f"{name} ({code})"
     return code
+
+
+def paper(cfg: dict[str, Any]) -> str:
+    """The paper a CV is printed on, as CSS names it: `paper` if set, otherwise the country's own."""
+    chosen = str(cfg.get("paper") or "auto")
+    if chosen == "auto":
+        return "letter" if (cfg.get("country") or "United Kingdom") in LETTER_PAPER else "A4"
+    return chosen
+
+
+def long_date(day: date, locale: str) -> str:
+    """A date as a letter gives it in the language of `locale`, such as "24 December 2026" for en-GB."""
+    forms = {code.lower(): form for code, form in DATES.items()}
+    code = (locale or "en-GB").replace("_", "-").lower()
+    known = forms.get(code.split("-")[0], {}) | forms.get(code, {})
+    if not known:
+        return day.isoformat()
+    return str(known["form"]).format(day=day.day, month=known["months"][day.month - 1], year=day.year)
 
 
 def currency(cfg: dict[str, Any]) -> str:

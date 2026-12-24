@@ -11,11 +11,12 @@ LABEL org.opencontainers.image.title="rolecrawl" \
       org.opencontainers.image.source="https://github.com/sgarciagallego/rolecrawl" \
       org.opencontainers.image.licenses="MIT AND LicenseRef-bundled-software"
 
-# chromium prints CVs and letters to PDF, poppler-utils counts their pages, nodejs runs the optional
+# chromium prints CVs and letters to PDF, with fonts-liberation for one that asks for Arial or Times, as a desktop
+# has. poppler-utils counts their pages, nodejs runs the optional
 # prose check, and git downloads the employer registry that `discover` reads. Versions follow
 # Debian's security updates: rebuild to pick them up.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium poppler-utils nodejs git \
+    && apt-get install -y --no-install-recommends chromium fonts-liberation poppler-utils nodejs git \
     && rm -rf /var/lib/apt/lists/*
 
 # The same user and group IDs as the person who owns the mounted folders, so files written to

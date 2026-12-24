@@ -50,7 +50,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, NoReturn
 
-from . import files, roles, ui
+from . import files, roles, theme, ui
 from .common import config, read_evidence
 from .publish import Role
 from .settings import rule_regex
@@ -163,6 +163,8 @@ def text_of(path: Path) -> list[str]:
     h = path.read_text(encoding="utf-8")
     h = re.sub(r"(?is)<(style|script|head)\b.*?</\1>", " ", h)
     h = re.sub(r'(?is)<span class="todo">.*?</span>', " ", h)
+    if "Cover letter" in path.name:
+        h = theme.OPENING.sub(" ", h, count=1)
     h = re.sub(r"(?i)</(p|li|h\d|dd|dt|div|tr)>|<br[^>]*>", "\n", h)
     t = html.unescape(re.sub(r"<[^>]+>", " ", h))
     out = []

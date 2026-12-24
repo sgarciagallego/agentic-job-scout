@@ -11,7 +11,7 @@ You need the tracker set up, with at least one role on the board. The [README](.
 
 | What | Setting | Why |
 |---|---|---|
-| A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header and styles. Its first `<h2>` marks where the header ends, so your contact details go above it. See [Its fonts, images and layout](#its-fonts-images-and-layout) |
+| A master CV as HTML | `master_cv` | The tailored CV is chosen and ordered from it, and the letter borrows its header. Its first `<h2>` marks where the header ends, so your contact details go above it. See [Your CV in your own look](your-cv.md) |
 | Chrome, Chromium or Edge | none | Prints the HTML to PDF. `./rolecrawl init` says if it's missing. To use one it cannot find, set `CHROME_PATH` ([Finding the browser](#finding-the-browser)) |
 | poppler | none | Optional. Its `pdftotext` gives the checks the PDFs' own text. Without it they read the HTML, and none can tell [what a program would read](application-rules.md#what-a-program-reads) ([Where the text comes from](application-rules.md#where-the-text-comes-from)). Fedora: `sudo dnf install poppler-utils`. Debian: `sudo apt install poppler-utils`. macOS: `brew install poppler`. Windows: `conda install -c conda-forge poppler`, or `scoop install poppler`. poppler itself publishes no Windows program: those two are builds by others |
 | Your writing guides | `writing_guides` | A voice profile and samples of your own writing. Without them a letter is correct and sounds like nobody |
@@ -19,7 +19,7 @@ You need the tracker set up, with at least one role on the board. The [README](.
 
 ### Its fonts, images and layout
 
-A PDF is printed without the internet, from your master CV's own folder. So this is what your master CV can use:
+A master CV without styles takes its look from your settings, and you need nothing from this section ([Your CV in your own look](your-cv.md)). One with a `<style>` block keeps its own. A PDF is printed without the internet, from your master CV's own folder. So this is what your master CV can use:
 
 | For | Do this | Not used |
 |---|---|---|
@@ -38,7 +38,7 @@ This loads a font, with its files in the `fonts` folder:
 </style>
 ```
 
-Every draft prints your master CV first, before the AI is asked for anything. What did not load is then named in the log, or in the terminal when you typed `draft`. It is named again under "to reread" when the documents are checked. The draft goes on, as only the look is affected. One layout stops it: a side column that takes your master CV over `cv_pages`, when it would keep to them without that column. Where the column adds pages in any other way, a tailored CV may still fit, so that is a warning.
+Every draft prints your master CV first, before the AI is asked for anything. What did not load is then named in the log, or in the terminal when you typed `draft`. It is named again under "to reread" when the documents are checked. The draft goes on, as only the look is affected. Two things stop it. One is a `logo` or a `photo` in your settings that is not there. The other is a side column that takes your master CV over `cv_pages`, when it would keep to them without that column. Where the column adds pages in any other way, a tailored CV may still fit, so that is a warning.
 
 ### Finding the browser
 
@@ -169,7 +169,7 @@ An advert is written by a stranger, and could try to get something harmful into 
 | Kept | Taken out |
 |---|---|
 | Headings, text, lists, tables, sections and simple drawn icons | Scripts, frames, forms, video, sound and `<meta>` tags |
-| Classes, inline styles, and the images your master CV names | Any style or image that loads from another site, and any `<style>` block your master CV does not have |
+| Classes, inline styles, and the images that your master CV or your settings name | Any style or image that loads from another site, and any `<style>` block your master CV does not have |
 | Links to web pages, email addresses and phone numbers | Links of any other kind, a relative one included |
 | Anything that stands in your own master CV, as you wrote it | Scripts, forms and page changes, even from your master CV |
 

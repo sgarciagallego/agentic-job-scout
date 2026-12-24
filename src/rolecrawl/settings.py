@@ -39,12 +39,14 @@ from . import files, names, places, ui
 
 REQUIRED = object()  # marks a setting with no default
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+SIZES = (10, 10.5, 11, 11.5, 12)  # points: text under 10 is hard to read on paper, and over 12 looks large
+COLOUR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 PLACEHOLDER = re.compile(r"^\s*\[.*\]\s*$")  # "[Your strongest skill]" left in from the example
 
 
 @dataclass(frozen=True)
 class Setting:
-    kind: str  # text, number, yes/no, words, list, choice, path, times, days, rules, places, money
+    kind: str  # text, number, yes/no, words, list, choice, path, times, days, rules, places, money, colour, size
     default: Any
     help: str
     choices: tuple[str, ...] = ()
@@ -209,6 +211,38 @@ SETTINGS: dict[str, Setting] = {
     "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check leaves them alone"),
     "doc_bans": S("rules", [], "things a CV or letter must never contain"),
     "claim_rules": S("rules", [], "claims a CV or letter must never make"),
+    # How your CV and letter look: LOOK has these names
+    "theme": S(
+        "choice", "clear", "the look of your CV and letters: clear, classic or banner", ("clear", "classic", "banner")
+    ),
+    "accent": S("colour", "", "your colour, for headings and lines, such as '#1F5673'; empty means the theme's own"),
+    "heading_font": S(
+        "text", "", "the font of your name and the headings, such as 'Lora'; empty means the theme's own"
+    ),
+    "body_font": S("text", "", "the font of everything else; empty means the theme's own"),
+    "text_size": S("size", 10.5, "the size of the text in points, from 10 to 12 in halves; a letter's starts at 11"),
+    "spacing": S(
+        "choice",
+        "normal",
+        "how close lines and sections stand: compact, normal or roomy",
+        ("compact", "normal", "roomy"),
+    ),
+    "paper": S(
+        "choice",
+        "auto",
+        "auto, A4 or letter; auto means letter in the United States and Canada, and A4 elsewhere",
+        ("auto", "A4", "letter"),
+    ),
+    "logo": S(
+        "path", "", "an image for the top of both, in your master CV's folder, such as 'logo.svg'; empty for none"
+    ),
+    "photo": S("path", "", "a photo of you for the top of both, in your master CV's folder; empty for none"),
+    "letter_parts": S(
+        "list",
+        ["date", "company"],
+        "what a letter has above its greeting: any of date, company and subject, which is the job's title",
+        ("date", "company", "subject"),
+    ),
     # Extra sources
     "watchlist": S("places", [], "companies checked every run: name and careers_url"),
     "manual_check": S("places", [], "careers pages the run note reminds you to check by hand: name and url"),
@@ -229,6 +263,20 @@ SETTINGS: dict[str, Setting] = {
     ),
     "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }"),
 }
+
+# The settings that shape a CV and letter (theme.py). None is asked for by init, as each default works.
+LOOK = (
+    "theme",
+    "accent",
+    "heading_font",
+    "body_font",
+    "text_size",
+    "spacing",
+    "paper",
+    "logo",
+    "photo",
+    "letter_parts",
+)
 
 # Where each group of settings starts in config.toml: its heading, and a note on the group.
 SECTIONS: dict[str, tuple[str, str]] = {
@@ -269,6 +317,10 @@ SECTIONS: dict[str, tuple[str, str]] = {
             "What the check command tests before you send an application. Each rule is { words = [...] } or "
             "{ pattern = '...' }, with a message; see docs/configuration.md for the optional fields."
         ),
+    ),
+    "theme": (
+        "How your CV and letter look",
+        "These shape both, unless your master CV has styles of its own, which win. See docs/your-cv.md.",
     ),
     "watchlist": (
         "Extra sources",
@@ -399,6 +451,20 @@ def _check_number(key: str, value: Any, s: Setting) -> list[str]:
     if value < 0:
         return _bad(key, s, "must be 0 or more")
     return []
+
+
+def _check_size(key: str, value: Any, s: Setting) -> list[str]:
+    """A size of text that is not 10, 10.5, 11, 11.5 or 12."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or value not in SIZES:
+        return _bad(key, s, f"{value!r} should be one of {', '.join(f'{n:g}' for n in SIZES)}, without quotes")
+    return []
+
+
+def _check_colour(key: str, value: Any, s: Setting) -> list[str]:
+    """A colour that is not written as the web writes it, or empty."""
+    if isinstance(value, str) and (not value or COLOUR.fullmatch(value)):
+        return []
+    return _bad(key, s, f"{value!r} should be a # and six digits or letters from A to F, in quotes, such as '#1F5673'")
 
 
 def _check_choice(key: str, value: Any, s: Setting) -> list[str]:
@@ -533,6 +599,8 @@ _CHECKS: dict[str, Callable[[str, Any, Setting], list[str]]] = {
     "path": _check_text,
     "number": _check_number,
     "choice": _check_choice,
+    "size": _check_size,
+    "colour": _check_colour,
     "list": _check_list,
     "words": _check_list,
     "times": _check_times,
@@ -844,6 +912,8 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
     c = resolve(with_defaults(keep_old_tracker(raw)))
     # Until the file has employment_types, its own words on employment go to Claude alone (review.employment_terms).
     c["employment_unset"] = "employment_types" not in raw
+    # Which of LOOK the file has: with none, a master CV with styles of its own prints as it always did.
+    c["look_set"] = tuple(k for k in LOOK if k in raw)
     return c
 
 
@@ -984,6 +1054,8 @@ def _schema_of(key: str, s: Setting) -> dict[str, Any]:
         "path": text,
         "number": {"type": "integer", "minimum": 0},
         "choice": {"enum": list(s.choices)},
+        "size": {"enum": list(SIZES)},
+        "colour": {"type": "string", "pattern": f"^({COLOUR.pattern})?$"},
         "list": {"type": "array", "items": {"enum": list(s.choices)} if s.choices else text},
         "words": {"type": "array", "items": text},
         "times": {"type": "array", "items": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}},

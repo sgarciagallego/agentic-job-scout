@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -102,6 +103,53 @@ REMOTE_FROM: dict[str, tuple[str, str, str, str]] = {
     "India": ("Mumbai", "Kerala", "Pakistan", "Dublin, Ireland"),
     "Singapore": ("Jurong", "Tampines", "Malaysia", "Bengaluru"),
 }
+
+
+class PaperAndDates(unittest.TestCase):
+    def test_paper_follows_the_country_until_you_choose_it(self) -> None:
+        for given, paper in (
+            ({"country": "United States"}, "letter"),
+            ({"country": "Canada", "paper": "auto"}, "letter"),
+            ({"country": "Germany"}, "A4"),
+            ({}, "A4"),
+            ({"country": "United States", "paper": "A4"}, "A4"),
+            ({"country": "Germany", "paper": "letter"}, "letter"),
+        ):
+            with self.subTest(given):
+                self.assertEqual(places.paper(given), paper)
+
+    def test_a_date_is_written_as_the_language_of_the_letter_does(self) -> None:
+        for locale, said in (
+            ("en-GB", "5 March 2027"),
+            ("en-AU", "5 March 2027"),
+            ("en-US", "March 5, 2027"),
+            ("en_CA", "March 5, 2027"),
+            ("de-CH", "5. März 2027"),
+            ("fr", "5 mars 2027"),
+            ("es-ES", "5 de marzo de 2027"),
+            ("pt-PT", "5 de março de 2027"),
+            ("nl-NL", "5 maart 2027"),
+            ("pl-PL", "5 marca 2027"),
+            ("da-DK", "5. marts 2027"),
+            ("sv-SE", "5 mars 2027"),
+            ("nb-NO", "5. mars 2027"),
+            ("it-IT", "5 marzo 2027"),
+            ("", "5 March 2027"),
+            ("ja-JP", "2027-03-05"),  # a language that is not listed: the form every country reads (ISO 8601)
+        ):
+            with self.subTest(locale):
+                self.assertEqual(places.long_date(date(2027, 3, 5), locale), said)
+
+    def test_every_country_with_letter_paper_or_no_photo_is_a_country_here_and_each_date_has_twelve_months(
+        self,
+    ) -> None:
+        self.assertLessEqual({*places.LETTER_PAPER, *places.NO_PHOTO}, {*places.COUNTRIES})
+        for code, form in places.DATES.items():
+            with self.subTest(code):
+                self.assertEqual(len(places.DATES[code.split("-")[0]]["months"]), 12)
+                self.assertRegex(form["form"], r"\{day\}.*\{month\}|\{month\}.*\{day\}")
+        for locale in {c["locale"] for c in places.COUNTRIES.values()}:
+            self.assertNotEqual(places.long_date(date(2027, 3, 5), locale), "2027-03-05", locale)
 
 
 class RemotePlaces(unittest.TestCase):
@@ -224,7 +272,6 @@ class Languages(unittest.TestCase):
     def test_your_copy_of_places_without_languages_keeps_the_shipped_names(self) -> None:
         import os
         import tempfile
-        from pathlib import Path
         from unittest import mock
 
         from rolecrawl import files

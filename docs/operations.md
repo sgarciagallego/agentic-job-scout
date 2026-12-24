@@ -10,95 +10,9 @@ Paths are written as they are on Linux and macOS. On Windows, each folder is the
 You will see some terms here again and again. The watcher is the part of rolecrawl that acts when you move a card on the board. A run is one pass that collects adverts, has Claude review them and adds the good ones. `config.toml` is your settings file.
 
 <a id="install-on-macos"></a>
-
-## 🍎 Install on macOS
-
-1. Install [Homebrew](https://brew.sh), then Python and Git. The `python3` that comes with macOS may be older than 3.12, which rolecrawl needs:
-
-   ```sh
-   brew install python git
-   ```
-
-2. Install Claude Code with its installer, then run `claude` once and sign in ([Claude Code's setup](https://code.claude.com/docs/en/setup)):
-
-   ```sh
-   curl -fsSL https://claude.ai/install.sh | bash
-   ```
-
-3. Install a browser to print CVs and cover letters, and poppler if you want the checks to read the PDFs' text. Chrome is tried first; Chromium and Edge in `/Applications` work too:
-
-   ```sh
-   brew install --cask google-chrome
-   brew install poppler
-   ```
-
-4. Get rolecrawl. Clone it, as in the README's [quick start](../README.md#quick-start), or install it with pipx:
-
-   ```sh
-   brew install pipx
-   pipx ensurepath
-   pipx install rolecrawl
-   ```
-
-   After `pipx ensurepath`, open a new terminal, so `rolecrawl` is found.
-5. Run the setup, then carry on from step 3 of the quick start: `./rolecrawl init` in a clone, or `rolecrawl init` with pipx.
-
-`./rolecrawl schedule` writes a LaunchAgent, which macOS lists under Login Items ([Schedule it on macOS](#schedule-it-on-macos)). Desktop alerts need nothing more.
-
 <a id="install-on-windows"></a>
 
-## 🪟 Install on Windows
-
-rolecrawl runs on Windows, but developing it there is not supported. Install it with pipx, which gives you a `rolecrawl` command. Run these in PowerShell.
-
-1. Install Python and Git. Then close PowerShell and open it again, so both are found:
-
-   ```powershell
-   winget install Python.Python.3.15 Git.Git
-   ```
-
-2. Install pipx ([pipx's own steps](https://pipx.pypa.io/stable/how-to/install-pipx.html)). Then close PowerShell and open it again:
-
-   ```powershell
-   py -m pip install --user pipx
-   py -m pipx ensurepath
-   ```
-
-3. Install rolecrawl:
-
-   ```powershell
-   pipx install rolecrawl
-   ```
-
-4. Install Claude Code with its Windows installer, which gives `claude.exe`. Then run `claude` once and sign in ([Claude Code's setup](https://code.claude.com/docs/en/setup)):
-
-   ```powershell
-   irm https://claude.ai/install.ps1 | iex
-   ```
-
-   rolecrawl refuses an npm install's `claude.cmd`, because Windows would read its arguments by shell rules.
-5. Install a browser to print CVs and cover letters. Chrome is tried first, then Chromium, then the Edge that comes with Windows:
-
-   ```powershell
-   winget install Google.Chrome
-   ```
-
-   poppler is optional: `scoop install poppler`, or `conda install -c conda-forge poppler`. Without it, the checks read the HTML, and whether a program could read your CV is not checked ([Where the text comes from](application-rules.md#where-the-text-comes-from)).
-6. Run the setup, then carry on from step 3 of the README's [quick start](../README.md#quick-start), typing `rolecrawl` for `./rolecrawl`:
-
-   ```powershell
-   rolecrawl init
-   ```
-
-What to know:
-
-| | On Windows |
-|---|---|
-| Your files | Settings in `%APPDATA%\rolecrawl\`, everything else in `%LOCALAPPDATA%\rolecrawl\` ([Where your files live](reference.md#where-your-files-live)) |
-| Daily runs | `rolecrawl schedule` registers a Task Scheduler task ([Schedule it on Windows](#schedule-it-on-windows)) |
-| Alerts | No desktop alerts: set `notify_url` ([Alerts](alerts.md)) |
-| The key file | Keep it in your own `%APPDATA%\rolecrawl\` folder, never a shared or synced one. Windows has no `chmod 600` ([The key file](reference.md#the-key-file)) |
-| From a clone instead | `git clone https://github.com/sgarciagallego/rolecrawl.git`, then `python rolecrawl <command>` in its folder. Its messages name commands the same way. If `python` is not found, or opens the Microsoft Store, type `py rolecrawl` instead. pipx is the recommended install |
+To install it on Linux, macOS or Windows, see [Installing rolecrawl](install.md).
 
 <a id="tested-on"></a>
 
@@ -521,7 +435,7 @@ To back up:
 
 To restore, on the same computer or a new one:
 
-1. Get the code, as in the README's [quick start](../README.md#quick-start), but skip running the setup.
+1. [Install rolecrawl](install.md), but skip running the setup.
 2. Stop any schedule: `./rolecrawl schedule --off`.
 3. Copy the three folders back to the same places, and the files your settings name.
 4. Check the setup, and fix anything it lists:
@@ -820,7 +734,7 @@ Then search this page for a few words of the message you see. Where a message na
 
 | Problem | What to check |
 |---|---|
-| On Windows, `python` opens the Microsoft Store, or says Python was not found | Windows has a `python` of its own that leads to the Store. Install Python as in [Install on Windows](#install-on-windows), and type `py` where this page says `python` |
+| On Windows, `python` opens the Microsoft Store, or says Python was not found | Windows has a `python` of its own that leads to the Store. [Install rolecrawl with uv](install.md#install-on-windows), which needs no Python of yours. In a clone, install Python from python.org, and type `py` where this page says `python` |
 | A run stops with "config.toml needs fixing" | Fix each setting it lists; [Configuration](configuration.md) says what each one takes. `./rolecrawl init` checks it again without running. A command's `--help` still works while the file has mistakes. Off a terminal, as in a log or the journal, it names only the settings, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each. A watcher that is running keeps the settings from before until then |
 | "There's no command …", "Did you mean …?" | A mistyped command or option, or a word that other tools use. Do what the message says, or see `./rolecrawl --help` |
 | "rolecrawl is not set up here yet", after "There's no command …" | The answer needs your settings, and there is no `config.toml` yet. Run `./rolecrawl init`, which makes one. If you have one, rolecrawl looks elsewhere: see [Where your files live](reference.md#where-your-files-live) |

@@ -9,7 +9,7 @@ How to choose what your CV and cover letters look like: a theme, your colour, yo
 
 ## 📦 Before you begin
 
-You need a master CV: the file that `master_cv` names. `./rolecrawl init` makes one from a template, for you to fill in. The PDFs are printed by a browser ([Prerequisites](../README.md#prerequisites)).
+You need a master CV: the file that `master_cv` names. `./rolecrawl init` makes one from a template, for you to fill in. The PDFs are printed by a browser ([Installing rolecrawl](install.md)).
 
 Whether these settings reach your CV depends on the styles in that file:
 

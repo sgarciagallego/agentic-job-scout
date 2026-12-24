@@ -1,9 +1,28 @@
 <!-- Diátaxis: explanation -->
 # How the pipeline works
 
-Each stage in detail, and why it works the way it does. For setup and daily use, see the [README](../README.md). The commands, notes and files are listed in [Reference](reference.md).
+Each stage in detail, and why it works the way it does. For the setup, see the [README](../README.md#quick-start), and for what to do each day, [Daily use](daily-use.md). The commands, notes and files are listed in [Reference](reference.md).
 
-You need not read it from top to bottom. The stages come first, in the order a run takes them. The parts after them each explain one piece, such as the board, the watcher or drafting.
+You need not read it from top to bottom. The table shows the whole of it. The stages come next, in the order a run takes them. The parts after them each explain one piece, such as the board, the watcher or drafting.
+
+<a id="the-stages-at-a-glance"></a>
+
+## 🧭 The stages at a glance
+
+| # | Stage | Who | What happens |
+|---|---|---|---|
+| 0 | [Discover](#0-discover) | `discover.py`, when due | Sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list |
+| 1 | [Collect](#1-collect) | `collect.py`, straight after | Downloads every advert from the company job boards on your list, over 1,300 to start, and from eight job feeds |
+| 2 | [Filter](#2-filter) | `gate.py` | Drops adverts that break one of your rules, such as the title, the place or the pay, and those already reviewed |
+| 3 | [Review](#3-review) | The AI (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md` |
+| 4 | [Pay](#4-pay) | `pay.py` | Finds the advertised pay, or an estimate from the company's other adverts. In the UK, the market rate comes next. Otherwise it is Unknown |
+| 5 | Add | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker, with [company research](#company-research). Writes the run note |
+| 6 | Choose | You | Move each card to To draft or Not applying |
+| 7 | [Draft](#drafting) | The AI (`watch.py`, `draft.py`) | Researches the company in depth, then writes the CV and the cover letter |
+| 8 | Check | `check_docs.py`, `draft.py` | Checks page counts, the application rules, every claim against your evidence, and whether the letter answers what the employer wants most |
+| 9 | Submit | You | Apply on the company's site, and move the card to Applied |
+
+Stages 0 to 5 run on their own, on the days and at the times you choose.
 
 <a id="0-discover"></a>
 
@@ -49,7 +68,7 @@ No crawler sees every job, so the run note measures the gap instead of hiding it
 
 - **On the employer's own job board:** of the roles that passed the rules, how many were on an employer's job board the pipeline reads. They were either found there, or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline cannot look.
 - **Only seen on job boards (last 30 days):** each company seen only there, with its latest role and the days it's been seen (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
-- **Platforms the pipeline cannot read yet:** each new company seen only on job boards is checked against Join and Jobvite. Both can be asked whether a company has an account. A platform that keeps coming up is the next reader to write. These checks follow robots.txt, are spaced out and wait out a "too many requests" answer, like every other request ([Data sources and terms](../README.md#data-sources-and-terms)). Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they cannot be detected this way.
+- **Platforms the pipeline cannot read yet:** each new company seen only on job boards is checked against Join and Jobvite. Both can be asked whether a company has an account. A platform that keeps coming up is the next reader to write. These checks follow robots.txt, are spaced out and wait out a "too many requests" answer, like every other request ([How it reads a site](data-sources.md#how-it-reads-a-site)). Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they cannot be detected this way.
 - **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle. One kind is a page that shows its jobs only after a script has run.
 
 A part a source leaves out, such as a city, a work setup or a currency, is left out of the advert's location and pay. So a remote role with no city reads "(Remote)".

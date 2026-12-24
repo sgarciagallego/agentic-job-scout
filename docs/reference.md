@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Reference
 
-This page lists the commands, the board, the notes each role gets, every file rolecrawl reads or writes, and the environment variables it reads. For what to do day to day, see the [README](../README.md). For why it works the way it does, see [How it works](how-it-works.md).
+This page lists the commands, the board, the notes each role gets, every file rolecrawl reads or writes, and the environment variables it reads. For what to do day to day, see [Daily use](daily-use.md). For why it works the way it does, see [How it works](how-it-works.md).
 
 <a id="commands"></a>
 

@@ -9,7 +9,7 @@ This page lists the commands, the board, the notes each role gets, every file ro
 
 In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way. On Windows, a clone's commands are `python rolecrawl <command>`, since Windows runs no shebang line, and every message names them that way.
 
-`./rolecrawl` on its own lists the commands, and `./rolecrawl version` or `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion. A word that other tools use, such as `update`, `logs` or `stop`, gets the way to do it here.
+`./rolecrawl` on its own lists the commands, grouped by when you need them, and `./rolecrawl version` or `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion. A word that other tools use, such as `update`, `logs` or `stop`, gets the way to do it here.
 
 In a terminal, output is in colour, with ✓ for what's fine, ✗ for what needs fixing and ! for what's worth a look. Piped or redirected output is plain text, judged for stdout and stderr separately.
 
@@ -85,7 +85,7 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
 | `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It also reads the years given to one skill, and how a letter's opening gives your years. It skips the page counts, `doc_bans` and the prose check |
-| `./rolecrawl calibrate` | Print how Claude's ratings compare with your decisions, and where to change what it rates by. It writes nothing ([Calibration](how-it-works.md#calibration)) |
+| `./rolecrawl calibrate` | Print how the AI's ratings compare with your decisions, and where to change what it rates by. It writes nothing ([Calibration](how-it-works.md#calibration)) |
 | `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
 | `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `--output -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet, property types and `Status values.md`. `--dry-run` lists the files without writing them |

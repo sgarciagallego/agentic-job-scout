@@ -652,7 +652,7 @@ class Help(unittest.TestCase):
     def test_help_and_the_version_go_to_stdout(self) -> None:
         code, out, err = self.run_cli("--help")
         self.assertEqual((code, err), (0, ""))
-        self.assertIn("commands:", out)
+        self.assertIn("commands to start with:", out)
         self.assertIn("--no-input", out)
         self.assertIn("report a problem: https://github.com/", out)
 
@@ -678,7 +678,7 @@ class Help(unittest.TestCase):
     def test_an_unknown_command_lists_the_commands_before_the_error(self) -> None:
         code, _, err = self.run_cli("zzzz")
         self.assertEqual(code, 2)
-        self.assertLess(err.index("commands:"), err.index("There's no command 'zzzz'"))
+        self.assertLess(err.index("commands to start with:"), err.index("There's no command 'zzzz'"))
 
     def test_a_mistyped_option_is_answered_with_the_one_meant(self) -> None:
         from rolecrawl import ui

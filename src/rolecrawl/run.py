@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the job pipeline: discover, collect, gate, review, pay, publish, then the follow-up checks.
+"""Find adverts, review those your rules keep, and add the good ones to your board.
 
 Discovery (looking for new companies to read) runs first when it's due, every
 `discover_every_days`, and collecting starts as soon as it finishes.
@@ -9,7 +9,7 @@ Usage:
   ./rolecrawl run --no-discover   skip discovery this time
   ./rolecrawl run --discover      run discovery first even if it isn't due
   ./rolecrawl run --dry-run       everything except discovery, writing notes and remembering listings
-  ./rolecrawl run --no-review     stop after the gate and show what would be reviewed, without discovery
+  ./rolecrawl run --no-review     stop after the rules and show what would be reviewed, without discovery
   ./rolecrawl run --from FILE     reuse listings saved by an earlier run instead of collecting
   ./rolecrawl run --limit N       review at most N listings
 """
@@ -681,7 +681,7 @@ def options() -> argparse.Namespace:
     ap.add_argument(
         "--dry-run", action="store_true", help="look for no new companies, write no notes and remember no adverts"
     )
-    ap.add_argument("--no-review", action="store_true", help="stop after the gate, without looking for new companies")
+    ap.add_argument("--no-review", action="store_true", help="stop after your rules, without looking for new companies")
     ap.add_argument("--from", dest="source", metavar="FILE", help="adverts saved by an earlier run; - reads stdin")
     ap.add_argument("--limit", type=at_least_one, help="review at most this many adverts, 1 or more")
     ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")

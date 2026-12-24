@@ -128,6 +128,7 @@ class BoardAddresses(unittest.TestCase):
             "https://www.smartrecruiters.com/smartrecruiters/74944235-experienced-seo-consultant-",
             "https://careers.acme.example/jobs/1234567-frontend",
             "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/0b6e3a2c-1111-4c3d-9e8f-123456789abc",
+            "https://apply.workable.com/j/3F4A5B6C7D",  # Workable's short link, never read as a company called "j"
         ):
             with self.subTest(url):
                 self.assertIsNone(board_of(url))
@@ -138,6 +139,8 @@ class BoardAddresses(unittest.TestCase):
             "https://job-boards.greenhouse.io/acme/jobs/4012345": {"ats": "greenhouse", "slug": "acme"},
             "https://jobs.lever.co/acme/x": {"ats": "lever", "slug": "acme"},
             "https://acme.recruitee.com/o/x": {"ats": "recruitee", "slug": "acme"},
+            "https://apply.workable.com/acme/j/3F4A5B6C7D/": {"ats": "workable", "slug": "acme"},
+            "https://apply.workable.com/jj/j/3F4A5B6C7D/": {"ats": "workable", "slug": "jj"},
             "https://astrazeneca.wd3.myworkdayjobs.com/en-US/Careers/job/UK/Frontend_R-1": {
                 "ats": "workday",
                 "slug": "astrazeneca/wd3/Careers",
@@ -231,6 +234,23 @@ class NewBoardsInLiveness(unittest.TestCase):
             ):
                 liveness.check(self.cfg, live, {"recruitee:acme": {"ok": True}})
                 self.assertIn(f'listing: "{state}"', note.read_text(encoding="utf-8"))
+
+    def test_a_role_at_workables_short_link_is_neither_closed_nor_opened_as_no_board_is_known_for_it(self) -> None:
+        advert = "https://apply.workable.com/j/3F4A5B6C7D"
+        for listing in ("Open", "Closed"):
+            with self.subTest(listing):
+                note = index(self.cfg["roles_dir"] / listing, advert, listing=listing)
+                cfg = self.cfg | {"roles_dir": self.cfg["roles_dir"] / listing}
+                self.assertEqual(liveness.tracked_boards(cfg), [])  # nothing is asked of a board called "j"
+                misses: dict[str, int] = {}
+                health = {"workable:j": {"ok": True}, "workable:acme": {"ok": True}}
+                with (
+                    mock.patch.object(liveness, "load_state", side_effect=lambda *_, m=misses: m),
+                    mock.patch.object(liveness, "save_state"),
+                ):
+                    for _ in range(3):
+                        self.assertEqual(liveness.check(cfg, [], health), (0, []))
+                self.assertIn(f'listing: "{listing}"', note.read_text(encoding="utf-8"))
 
     def test_a_role_still_on_its_board_stays_open(self) -> None:
         live = [{"url": "https://acme.teamtailor.com/jobs/3681317-frontend-engineer"}]

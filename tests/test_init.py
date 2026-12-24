@@ -697,6 +697,89 @@ class PathsInAnOlderFile(unittest.TestCase):
         self.assertIn("correct master_cv in config.toml", " ".join(said.getvalue().split()))
 
 
+class FromYourCv(unittest.TestCase):
+    """init --from: Evidence.md starts as your CV, word for word (decision 0050)."""
+
+    CV = (
+        "Lena Hartmann\nHauptstra\u00dfe 12, 10115 Berlin, lena@example.org\n" + "Led 4 people at Acme in Berlin.\n" * 6
+    )
+
+    def setUp(self) -> None:
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.cv = self.folder / "Lena CV.txt"
+        self.cv.write_text(self.CV, encoding="utf-8")
+        self.evidence = self.folder / "Evidence.md"
+        self.settings = self.folder / "config.toml"
+        self.settings.write_text("", encoding="utf-8")
+
+    def run_init(self, *options: str) -> tuple[str, object]:
+        """What init printed with these options, on a setup that has its settings, and how it ended."""
+        said, code = io.StringIO(), None
+        with (
+            mock.patch("sys.argv", ["rolecrawl init", *options]),
+            mock.patch("rolecrawl.ui.interactive", return_value=False),
+            mock.patch.object(common, "config_path", return_value=self.settings),
+            mock.patch.object(common, "config", return_value=CFG | {"evidence_file": str(self.evidence)}),
+            mock.patch.object(init, "settings_file", side_effect=AssertionError("asked for settings")),
+            contextlib.redirect_stderr(said),
+        ):
+            try:
+                init.main()
+            except SystemExit as e:
+                code = e.code
+        return " ".join(said.getvalue().split()), code
+
+    def test_it_starts_the_evidence_file_from_the_cv_and_asks_nothing(self) -> None:
+        for before in (None, "", (files.SHIPPED / "templates/Evidence.md").read_text(encoding="utf-8")):
+            with self.subTest(before=before and before[:20]):
+                self.evidence.unlink(missing_ok=True)
+                if before is not None:
+                    self.evidence.write_text(before, encoding="utf-8")
+                said, code = self.run_init("--from", str(self.cv))
+                self.assertIsNone(code)
+                text = self.evidence.read_text(encoding="utf-8")
+                self.assertIn("Lena Hartmann\nBerlin\nLed 4 people at Acme in Berlin.\n", text)
+                self.assertNotIn("lena@example.org", text)
+                self.assertIn("Left out what looks like your email and street. Read the file before you go on", said)
+                self.assertFalse(init.untouched(self.evidence))
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["Evidence.md", "Lena CV.txt", "config.toml"])
+
+    def test_one_you_have_filled_in_stays_and_the_cv_goes_beside_it(self) -> None:
+        self.evidence.write_text("# Evidence\n\nMine.\n", encoding="utf-8")
+        for _ in range(2):
+            said, code = self.run_init("--from", str(self.cv))
+            self.assertIsNone(code)
+            self.assertIn("is filled in, so it stays as it is", said)
+        self.assertEqual(self.evidence.read_text(encoding="utf-8"), "# Evidence\n\nMine.\n")
+        beside = sorted(p.name for p in self.folder.glob("Evidence from*"))
+        self.assertEqual(beside, ["Evidence from your CV 2.md", "Evidence from your CV.md"])
+
+    def test_a_file_that_cannot_be_read_changes_nothing_and_says_what_to_give(self) -> None:
+        self.evidence.write_text("Mine.", encoding="utf-8")
+        said, code = self.run_init("--from", str(self.folder / "gone.docx"))
+        self.assertIn("There is no file at", str(code))
+        (self.folder / "CV.pdf").write_bytes(b"%PDF-1.4")
+        with mock.patch("rolecrawl.files.program_path", return_value=None):
+            said, code = self.run_init("--from", str(self.folder / "CV.pdf"))
+        self.assertIn(f"Reading a PDF needs poppler: {init.hint('poppler')}. Or give the Word file.", str(code))
+        self.assertEqual(said, "rolecrawl setup")
+        self.assertEqual(self.evidence.read_text(encoding="utf-8"), "Mine.")
+
+    def test_a_place_that_cannot_hold_the_file_is_named(self) -> None:
+        self.evidence.mkdir()
+        said, code = self.run_init("--from", str(self.cv))
+        self.assertIn("Evidence.md is a folder, not Evidence.md itself. Correct evidence_file in", str(code))
+        self.evidence = self.folder / "gone/Evidence.md"
+        said, code = self.run_init("--from", str(self.cv))
+        self.assertRegex(str(code), r"^There is no folder at .*gone\. Correct evidence_file in")
+        self.assertEqual(said, "rolecrawl setup")
+
+    def test_a_first_setup_reads_the_cv_before_it_asks_anything(self) -> None:
+        self.settings.unlink()
+        _, code = self.run_init("--defaults", "--from", str(self.folder / "gone.docx"))
+        self.assertIn("There is no file at", str(code))
+
+
 class EntriesToCorrect(SettingsStep):
     """What to correct that stops nothing is named, and the file is left as it is."""
 
@@ -1492,6 +1575,17 @@ class SetupSteps(unittest.TestCase):
         assert s.stop is not None, "the setup went on"
         self.assertFalse((s.home / "Notes").exists())
 
+    def test_setup_given_your_cv_starts_evidence_from_it_in_place_of_the_template(self) -> None:
+        source = Path(self.enterContext(tempfile.TemporaryDirectory()), "CV.txt")
+        source.write_text("Led 4 people at Acme in Berlin.\n" * 6, encoding="utf-8")
+        with mock.patch.object(common, "write_note", files.write_text):  # its state folder is not made here
+            s = self.setup("--defaults", "--from", str(source))
+        self.assertIsNone(s.stop)
+        self.assertIn("Led 4 people at Acme", (s.home / "Notes/Evidence.md").read_text(encoding="utf-8"))
+        self.assertIn(CREATED[1], s.trace.events)
+        self.assertNotIn(CREATED[0], s.trace.events)
+        self.assertIn("print   1. Read ~/Notes/Evidence.md once: every advert is rated against it.", s.trace.events)
+
     def test_setup_with_every_default_takes_each_step_in_the_same_order(self) -> None:
         s = self.setup("--defaults")
         self.assertIsNone(s.stop)
@@ -1952,7 +2046,8 @@ ELSEWHERE = [  # tracker.ELSEWHERE, as it is wrapped
 NEXT = [
     "print ",
     "print Next",
-    "print   1. Fill in ~/Notes/Evidence.md: Claude judges every advert against it.",
+    "print   1. Fill in ~/Notes/Evidence.md, or start it from your CV:",
+    "print      rolecrawl init --from <your CV>",
     "print   2. Fill in ~/Career/Master CV.html: each tailored CV is chosen from it.",
     "print   3. Read ~/.config/rolecrawl/config.toml once: each setting has a comment, and",
     "print      docs/configuration.md says more.",

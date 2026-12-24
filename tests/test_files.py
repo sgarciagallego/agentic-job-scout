@@ -1125,8 +1125,8 @@ def _kind(call: ast.Call) -> str | None:
         return name if owner is not None and not _is_files(owner) else None
     if name == "open" and owner is None:
         return "open" if _text_mode(call, 1) else None
-    if name == "open":  # Path.open; os.open and a urllib opener (OPENER, NO_REDIRECT_OPENER) open no text
-        opener = isinstance(owner, ast.Name) and (owner.id == "os" or owner.id.endswith("OPENER"))
+    if name == "open":  # Path.open; os.open, an archive and a urllib opener (OPENER, NO_REDIRECT_OPENER) open no text
+        opener = isinstance(owner, ast.Name) and (owner.id in ("os", "archive") or owner.id.endswith("OPENER"))
         return ".open" if not opener and _text_mode(call, 0) else None
     if name in RUNS and (owner is None or (isinstance(owner, ast.Name) and owner.id in ("subprocess", "sp"))):
         text = _keyword(call, "text") or _keyword(call, "universal_newlines") or _keyword(call, "encoding")
@@ -1352,6 +1352,7 @@ class Encoding(unittest.TestCase):
             "p.open('ab')\n"
             "OPENER.open(request, timeout=10)\n"
             "os.open(p, os.O_RDWR)\n"
+            "archive.open(name)\n"  # a part of a zip file, as bytes
             "subprocess.run(cmd, capture_output=True)\n"
             "subprocess.run(cmd, text=True, encoding='utf-8', errors='replace')\n"
             "logging.FileHandler(log, encoding='utf-8')\n"

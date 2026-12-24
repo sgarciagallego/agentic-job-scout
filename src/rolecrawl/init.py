@@ -5,7 +5,7 @@ Asks a few plain questions (press Enter to take the default in brackets), then:
 
 1. checks what's installed (Python, Claude Code or the API key, and the optional tools);
 2. writes ~/.config/rolecrawl/config.toml with your answers, a comment on every setting;
-3. creates your folders and an Evidence.md to fill in, if you don't have one;
+3. creates your folders and an Evidence.md to fill in, if you don't have one, or starts it from your CV (--from);
 4. optionally schedules the runs (see schedule.py).
 
 Run it again at any time to check the setup. On an existing config.toml it checks every
@@ -40,6 +40,7 @@ from . import (
     binned,
     calibrate,
     common,
+    cv,
     draft,
     files,
     headings,
@@ -1222,6 +1223,12 @@ def main() -> None:
     args = options()
     d = args.defaults
     ui.say(ui.paint("rolecrawl setup", ui.BOLD))
+    given = (
+        read_cv(args.source) if args.source is not None else None
+    )  # first, so nobody answers questions before a stop
+    if given and common.config_path().exists():
+        start_evidence(common.config(), *given)
+        return
     if not d:
         ui.hint("Press Enter to take the default in brackets, and Ctrl+C to stop at any time.")
     move_renamed_folders(d or args.force)  # first: your config.toml may be in one of them
@@ -1241,6 +1248,9 @@ def main() -> None:
     if not anew:
         stop_for_vault_away(cfg, True)  # again, as you may have taken long to answer
     problems += make_folders(cfg)
+    evidence = Path(cfg["evidence_file"])
+    if given and evidence.parent.is_dir() and not evidence.is_dir():  # copy_templates names either fault
+        start_evidence(cfg, *given)
     problems += copy_templates(cfg)
     if not existed and not rename.pending_step(cfg):  # the tracker views; on an existing setup, only when you say yes
         write_tracker_views(cfg)
@@ -1268,6 +1278,7 @@ def options() -> argparse.Namespace:
         __doc__.splitlines()[0],
         [
             f"{files.program()} init",
+            f"{files.program()} init --from 'My CV.docx'    # start Evidence.md from your CV",
             f"{files.program()} init --defaults    # take every default without asking",
             f"{files.program()} init --defaults --force    # and move or convert older notes, from a script",
         ],
@@ -1276,9 +1287,16 @@ def options() -> argparse.Namespace:
     ap.add_argument(
         "--force", action="store_true", help="move and convert older data and notes without asking, for scripts"
     )
+    ap.add_argument(
+        "--from",
+        dest="source",
+        metavar="CV",
+        help="start Evidence.md from your CV, word for word: a Word, OpenDocument, PDF, HTML or text file",
+    )
     args = ap.parse_args()
     args.defaults = args.defaults or bool(os.environ.get("ROLECRAWL_NO_INPUT"))  # --no-input: never ask
-    if not args.defaults and not ui.interactive():
+    asks = not (args.source is not None and common.config_path().exists())
+    if asks and not args.defaults and not ui.interactive():
         sys.exit(
             f"There's no terminal to answer questions on. Run {files.program()} init --defaults to take every default."
         )
@@ -1369,6 +1387,63 @@ def make_folders(cfg: dict[str, Any]) -> list[str]:
             ui.fail(ui.short(folder), f"cannot be created ({e.strerror}): check the path in config.toml")
             problems.append(f"the folder {ui.short(folder)}")
     return problems
+
+
+def read_cv(source: str) -> tuple[str, list[str]]:
+    """The name and the lines of the CV in this file, or a stop that says what to give instead."""
+    path = Path(source).expanduser()
+    try:
+        return " ".join(path.name.split()), cv.read(path)
+    except cv.NoPopplerError:
+        sys.exit(f"Reading a PDF needs poppler: {hint('poppler')}. Or give the Word file. Nothing was changed.")
+    except cv.UnreadableError as e:
+        sys.exit(f"{e} Nothing was changed.")
+    except OSError as e:
+        sys.exit(f"{ui.short(path)} cannot be read: {e.strerror}. Nothing was changed.")
+
+
+def start_evidence(cfg: dict[str, Any], name: str, lines: list[str]) -> None:
+    """Start Evidence.md from the CV's lines, without how to reach you. One you have filled in stays: this goes beside it."""
+    kept, left_out = cv.without_contact(lines)
+    target = Path(cfg["evidence_file"])
+    where = f"Correct evidence_file in {ui.short(common.config_path())}, then run this again. Nothing was changed."
+    if target.is_dir():
+        sys.exit(f"{ui.short(target)} is a folder, not Evidence.md itself. {where}")
+    if not target.parent.is_dir():
+        sys.exit(f"There is no folder at {ui.short(target.parent)}. {where}")
+    ui.ok(f"Read {name}", f"{cv.words(lines):,} words")
+    if yours := not untouched(target):
+        ui.warn(f"{ui.short(target)} is filled in, so it stays as it is")
+        beside, n = "Evidence from your CV", 2
+        target = target.with_name(f"{beside}.md")
+        while target.exists():
+            target, n = target.with_name(f"{beside} {n}.md"), n + 1
+    try:
+        common.write_note(target, cv.evidence(kept, name))
+    except OSError as e:
+        sys.exit(
+            f"{ui.short(target)} could not be written: {e.strerror}. Make its folder writable, then run this again."
+        )
+    ui.ok(f"Wrote {ui.short(target)}", "in your CV's own words")
+    *more, last = left_out or [""]
+    left = (
+        f"Left out what looks like your {' and '.join([', '.join(more), last] if more else [last])}. " if last else ""
+    )
+    ui.say(
+        f"{left}Read the file before you go on. "
+        + (
+            f"Copy what you want to keep into {Path(cfg['evidence_file']).name}: no other file is read."
+            if yours
+            else "Every rating and every draft rests on it. List what you have not used at work under Known gaps."
+        ),
+        indent="  ",
+    )
+
+
+def untouched(evidence: Path) -> bool:
+    """Whether an Evidence.md is still the template, or empty."""
+    template = files.read_text(files.find("templates/Evidence.md"))
+    return not evidence.exists() or files.read_text(evidence, errors="replace").split() in ([], template.split())
 
 
 def copy_templates(cfg: dict[str, Any]) -> list[str]:
@@ -1928,7 +2003,9 @@ def next_steps(cfg: dict[str, Any]) -> None:
     steps = []
     if not schedule.in_image() and schedule.temporary_copy():
         steps.append(f"Keep rolecrawl, as this copy is temporary. {schedule.make_it_last()}. Your settings stay.")
-    steps += [f"Fill in {ui.short(Path(cfg['evidence_file']))}: Claude judges every advert against it."]
+    evidence = Path(cfg["evidence_file"])
+    fill = f"Fill in {ui.short(evidence)}, or start it from your CV: {files.program()} init --from <your CV>"
+    steps += [fill if untouched(evidence) else f"Read {ui.short(evidence)} once: every advert is rated against it."]
     if master:
         steps.append(f"Fill in {ui.short(Path(master))}: each tailored CV is chosen from it.")
     steps += [

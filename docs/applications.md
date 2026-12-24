@@ -1,13 +1,13 @@
 <!-- Diátaxis: how-to -->
 # Drafting and checking an application
 
-How to have a role's CV and cover letter drafted, read them, change them, and keep track of what you sent. For what the drafts contain and what the checks test, see [The rules for CVs and cover letters](application-rules.md). For setup and daily use, see the [README](../README.md).
+How to have a role's CV and cover letter drafted, read them, change them, and keep track of what you sent. For what the drafts contain and what the checks test, see [The rules for CVs and cover letters](application-rules.md). For the days before that, see [Daily use](daily-use.md).
 
 <a id="before-you-begin"></a>
 
 ## 📦 Before you begin
 
-You need the tracker set up, with at least one role on the board. The [README](../README.md) shows how. Then:
+You need the tracker set up, with at least one role on the board. The [quick start](../README.md#quick-start) shows how. Then:
 
 | What | Setting | Why |
 |---|---|---|
@@ -52,7 +52,7 @@ rolecrawl prints with the first browser it finds, in this order. Edge comes last
 
 Playwright's Chromium is the copy `npx playwright install chromium` downloads. It is found in Playwright's own cache, or in `PLAYWRIGHT_BROWSERS_PATH` when that is set. On Linux that cache is the `ms-playwright` folder in `XDG_CACHE_HOME`, when that is set, or in `~/.cache`.
 
-On Ubuntu, `chromium` is a snap, which should not be able to read the page rolecrawl prints. Install Google Chrome there ([Prerequisites](../README.md#prerequisites)).
+On Ubuntu, `chromium` is a snap, which should not be able to read the page rolecrawl prints. Install Google Chrome there ([A browser on Ubuntu](install.md#a-browser-on-ubuntu)).
 
 Edge prints with the options Chromium uses. Microsoft does not document them for Edge, so Chrome is tried before it.
 

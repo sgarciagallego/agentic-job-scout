@@ -17,13 +17,13 @@ from tests.support import CFG
 
 
 class ShippedJobBoards(unittest.TestCase):
-    def test_every_job_board_names_a_source_the_readme_credits_or_says_none_is_recorded(self) -> None:
-        readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    def test_every_job_board_names_a_source_the_docs_credit_or_says_none_is_recorded(self) -> None:
+        credits = (Path(__file__).parents[1] / "docs" / "data-sources.md").read_text(encoding="utf-8")
         boards = json.loads((files.SHIPPED / "data/companies.json").read_text(encoding="utf-8"))
         self.assertEqual([b for b in boards if not b.get("from")], [])
         for source in {b["from"] for b in boards}:
             with self.subTest(source):
-                self.assertIn(source.split(" (")[0], readme)
+                self.assertIn(source.split(" (")[0], credits)
 
 
 class Registry(unittest.TestCase):

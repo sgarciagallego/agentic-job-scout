@@ -7,7 +7,7 @@ Every setting lives in `config.toml`, in `~/.config/rolecrawl/` on Linux and mac
 
 To change any other setting, edit the file. The watcher uses the change a few seconds after you save, once the drafts it is making end, so there is nothing to restart. A run or a draft that has started ends with the settings it started with. Only `monthly_budget` and `max_calls_per_day` count at once, for the work in progress too. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you've left alone are there too, commented out at their default: remove the `#` in front of one to change it. To write the file by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets].
 
-For setup and daily use, see the [README](../README.md). To change prompts and reference lists, see [Customising](customising.md).
+For the setup, see the [README](../README.md#quick-start), and for what to do each day, [Daily use](daily-use.md). To change prompts and reference lists, see [Customising](customising.md).
 
 <a id="the-file-format"></a>
 
@@ -187,7 +187,7 @@ Paths can start with `~` for your home folder.
 | Key | Default | What it does |
 |---|---|---|
 | `run_days` | `daily` | `daily`, `weekdays`, or a list such as `["Mon", "Thu"]`. With one day in it, rolecrawl says so once, because setup used to read "Monday to Friday" as Monday alone. |
-| `run_times` | `["07:00"]` | Times of day, 24-hour. Several mean several runs a day, each with [its own run note](../README.md#the-run-note). |
+| `run_times` | `["07:00"]` | Times of day, 24-hour. Several mean several runs a day, each with [its own run note](daily-use.md#the-run-note). |
 | `discover_every_days` | `1` | Look for new companies at the start of a run every this many days. `0` turns discovery off. |
 
 After changing `run_days` or `run_times` on Linux, run `./rolecrawl schedule`, which gives the timer the new times. On macOS, on Windows and in a container the watcher starts the runs, and uses the new times itself. A new time that has already passed today counts from its next day, so a change never starts a run. A run that was due before the change is still made.

@@ -76,7 +76,7 @@ from . import (
     undo,
     yaml_text,
 )
-from .collect import Outcome
+from .collect import Outcome, text_helps
 from .common import (
     HUNG_AFTER,
     LOGS,
@@ -139,6 +139,7 @@ INTERRUPTED = (
     f"move the card back to {TO_ADD} to have it reviewed again."
 )
 PASTE = f" Paste the advert's text below the properties, then move the card back to {TO_ADD}."
+ONCE_REACHED = f" Then move the card back to {TO_ADD}."
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
 # meets the lock. So a card that meets it this many times in a row fails.
 BUSY_LIMIT = 3
@@ -1508,8 +1509,10 @@ def add_card(
         spend(r.index)
         return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {names.ADDED_LINK.key: link})
     problem = r.problem or UNEXPECTED
-    if r.read not in (None, Outcome.FOUND, Outcome.BAD_ADDRESS) and not card.text:
+    if text_helps(r.read) and not card.text:
         problem += PASTE  # the page could not be read: the text pasted into the card is the way round
+    elif r.read == Outcome.UNREACHED:
+        problem += ONCE_REACHED
     return end(stub, ADD_FAILED, problem)
 
 

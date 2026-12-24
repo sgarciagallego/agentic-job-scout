@@ -34,7 +34,7 @@ from typing import Any
 
 from . import binned, changes, direct, export, files, llm, names, places, research, roles, ui
 from . import notify as alerts
-from .collect import JOB_FEEDS, collect
+from .collect import JOB_FEEDS, collect, network_fault
 from .common import (
     DISK_FULL,
     LISTINGS,
@@ -92,7 +92,6 @@ ATS_TYPES = (
 )
 NETWORK_WAIT_SECONDS = 600
 NETWORK_PROBE = ("boards-api.greenhouse.io", 443)
-MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards
 ALL_FAILED_FROM = 3  # this many failed reviews, and none that worked, is a fault to report rather than bad luck
 OF_THEIR_OWN_FROM = 10  # so is this many when the adverts may be the cause: they share what is sent with each
 FIT_RANK = {"High": 3, "Medium": 2, "Low": 1}
@@ -258,20 +257,6 @@ def discover() -> None:
             log.warning("discovery ran past %d minutes and was stopped; collecting anyway", DISCOVER_TIMEOUT // 60)
 
 
-def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
-    """How many sources gave no answer at all, and how many there are.
-
-    A job feed is one source however many searches it was asked: with a short company list, one feed's
-    searches outnumber the rest, and that feed being down would look like a lost network.
-    """
-    answered: dict[str, bool] = {}
-    for name, h in health.items():
-        kind = name.split(":")[0]
-        source = kind if kind in JOB_FEEDS else name
-        answered[source] = answered.get(source, False) or bool(h.get("ok"))
-    return sum(not ok for ok in answered.values()), len(answered)
-
-
 ADVERT_FIELDS = ("src", "co", "title", "loc", "date", "url", "pay", "employment", "text")  # what the gate reads
 
 
@@ -305,12 +290,10 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
         return saved_adverts(source), {}
     log.info("reading today's job boards and feeds")  # before the slow part, so the run never looks stuck
     jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
-    down, asked = sources_down(health)
-    if not jobs or down > MAX_SOURCES_DOWN * max(asked, 1):
-        sys.exit(
-            f"only {len(jobs)} adverts, {down} of {asked} sources down: "
-            "looks like a network problem, so nothing was changed"
-        )
+    if why := network_fault(jobs, health):
+        sys.exit(f"{why} Nothing was changed.")
+    if not jobs:
+        sys.exit("No advert came in, though every job board and feed answered. Nothing was changed. Try again later.")
     files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))
     return jobs, health
 

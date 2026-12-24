@@ -1379,6 +1379,7 @@ def connection_failure(error: Exception, attempt: int) -> Fetched | None:
     A name that does not resolve, a certificate that fails and a refused connection are findings. Anything
     else, such as a timeout, a reset or a name server that is busy (EAI_AGAIN), is tried again, then listed."""
     reason = getattr(error, "reason", error)
+    reason = getattr(reason, "__cause__", None) or reason  # an UnreachedError, from common.connect_public, wraps it
     if isinstance(reason, socket.gaierror) and reason.errno != socket.EAI_AGAIN:
         return Fetched(broken="has a name that does not resolve")
     if isinstance(reason, ssl.SSLCertVerificationError):

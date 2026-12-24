@@ -767,7 +767,8 @@ class TheCommand(Added):
                 self.assertEqual((code, out), (1, f"failed\t{BOARD_URL}\n"))
                 self.assertIn(problem, err)
                 self.assertIn("1 of 1 adverts could not be added", err)
-                self.assertEqual("--text FILE" in err, outcome != Outcome.BAD_ADDRESS)
+                self.assertEqual("--text FILE" in err, outcome not in (Outcome.BAD_ADDRESS, Outcome.UNREACHED))
+                self.assertEqual("Then run this again." in err, outcome == Outcome.UNREACHED)
         self.assertEqual(set(add.READ_PROBLEMS), set(Outcome) - {Outcome.FOUND})
 
     def test_a_private_address_says_so_and_that_it_was_not_read(self) -> None:

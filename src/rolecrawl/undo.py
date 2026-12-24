@@ -41,9 +41,10 @@ NOT_CERTAIN = "rolecrawl was not certain that you moved it"
 # Why a company was not researched again, in fixed words, as they go in an alert too.
 MAY_HAVE_CLOSED = "The advert may have closed. "
 NO_ADVERT = "The role has no advert to read: its Index note has no link."
-FAILED = f"Claude's research failed. Move the card to {names.TO_ADD} to try again."
+ONCE_MORE = f"Move the card to {names.TO_ADD} to try again."
+FAILED = f"Claude's research failed. {ONCE_MORE}"
 UNEXPECTED = "Something unexpected stopped it. The watcher's log has the details."
-CUT_OFF = f"rolecrawl stopped while Claude was at work on it. Move the card to {names.TO_ADD} to try again."
+CUT_OFF = f"rolecrawl stopped while Claude was at work on it. {ONCE_MORE}"
 NOT_SAVED = "rolecrawl could not save that it asks Claude, so it did not. Check that the disk is not full."
 NO_BIN = "The bin cannot be used. The Log in the role's Application note says why."
 # What an alert says of new research that has waited long for its notes. The reason can name files, so it is in the logs.
@@ -335,7 +336,8 @@ def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
     found = collect.advert(page, company=job["co"])
     if found.outcome != Outcome.FOUND or found.job is None:
         gone = found.outcome in (Outcome.NO_POSTING, Outcome.NO_ANSWER)
-        return None, (MAY_HAVE_CLOSED if gone else "") + READ_PROBLEMS[found.outcome]
+        again = f" {ONCE_MORE}" if found.outcome == Outcome.UNREACHED else ""
+        return None, (MAY_HAVE_CLOSED if gone else "") + READ_PROBLEMS[found.outcome] + again
     return job | {"src": found.job["src"], "text": found.job.get("text") or ""}, ""
 
 

@@ -47,6 +47,7 @@ from rolecrawl import (
     verify_claims,
     watch,
 )
+from rolecrawl.status import status_lines, waits
 
 from .support import CFG, claude_answers, held_files, made_up_ai, only_in_cloud, own_state_folder
 from .test_undo import MINUTE, ROLE, Board, ended
@@ -595,7 +596,9 @@ class RunsThatNeverEnded(RoleBoard):
 
     def test_a_run_that_was_due_by_the_old_times_is_still_made_once_after_a_change(self) -> None:
         w = self.watcher()
-        common.save_state("watch.json", {"plan": {"run_days": "daily", "run_times": ["00:00"]}})
+        common.save_state(
+            "watch.json", {"plan": {"run_days": "daily", "run_times": ["00:00"], "since": "2026-12-01 09:00"}}
+        )
         w.plan = watch.saved_plan()
         w.cfg = self.cfg | {"run_times": ["18:00"]}
         w.daily_run()
@@ -608,9 +611,10 @@ class RunsThatNeverEnded(RoleBoard):
     def test_times_that_watch_json_cannot_have_are_taken_for_none(self) -> None:
         for plan in (
             "daily",
-            {"run_days": "daily"},
-            {"run_days": 3, "run_times": 4},
-            {"run_days": [], "run_times": [""]},
+            {"run_days": "daily", "run_times": ["10:00"]},
+            {"run_days": "daily", "since": "2026-12-01 09:00"},
+            {"run_days": 3, "run_times": 4, "since": "2026-12-01 09:00"},
+            {"run_days": [], "run_times": [""], "since": "2026-12-01 09:00"},
         ):
             with self.subTest(plan):
                 common.save_state("watch.json", {"plan": plan})
@@ -1003,7 +1007,7 @@ class DraftsCutOff(RoleBoard):
             mock.patch.object(watch, "config", return_value=self.cfg),
             mock.patch.object(watch, "setup_logging"),
             mock.patch("time.sleep"),
-            mock.patch.object(watch, "start_work", side_effect=[None, 7]),
+            mock.patch.object(common, "start_work", side_effect=[None, 7]),
             mock.patch.object(watch, "end_work"),
             mock.patch.object(watch, "watch") as look,
         ):
@@ -1775,7 +1779,8 @@ class CardsOnNoColumn(Board):
         self.assertEqual(len(self.told()), 1)
         self.assertEqual(self.told()[0], f"{why} If it is a status of your own, leave it: this is said once.")
         self.assertIn(
-            '- **On no column:** Brightwell: its status is "Aplied". Did you mean Applied?', self.status_note()
+            '- **On no column:** Brightwell is on no column: its status is "Aplied". Did you mean Applied?',
+            self.status_note(),
         )
         self.assertIn("status: Aplied", self.index.read_text(encoding="utf-8"))  # never corrected
         self.looks(120, self.start())  # nor said again after a restart
@@ -1819,7 +1824,7 @@ class CardsOnNoColumn(Board):
                 self.looks(90)
                 self.assertIn(f'Kelp.md is on no column: its status is "{status}"', self.told()[-1])
                 self.assertIn(meant, self.told()[-1])
-                self.assertIn("Kelp.md", self.status_note())
+                self.assertEqual("Kelp.md" in self.status_note(), bool(meant))  # another word may be your own
         self.assertEqual(len(self.told()), 2)
         card.unlink()
         self.looks(10)
@@ -3062,7 +3067,7 @@ class Visibility(MovedCards):
             w.look()
             w.pool.shutdown(wait=True)
             w.look()
-        self.assertIn("Drafting is waiting: Claude is signed out.", self.status())
+        self.assertRegex(self.status(), r"- \*\*Drafting is waiting:\*\* since .*, Claude is signed out\.")
 
     def test_a_run_and_the_watcher_keep_each_others_lines(self) -> None:
         from rolecrawl import publish
@@ -3210,6 +3215,7 @@ class StubBoard(unittest.TestCase):
         self.roles.mkdir(parents=True)
         self.cfg = CFG | {
             "roles_dir": self.roles,
+            "vault": self.tmp.name,
             "tracker_dir": self.tracker,
             "apps_dir": None,
             "roles_folder": "Job Search/Roles",
@@ -3256,10 +3262,9 @@ class StubBoard(unittest.TestCase):
         self.addCleanup(w.pool.shutdown)
         return w
 
-    def watcher_line(self) -> str:
-        """What Status.md says of the watcher."""
-        text = (self.tracker / "Status.md").read_text(encoding="utf-8")
-        return next(line for line in text.splitlines() if "**Watcher:**" in line)
+    def waiting_line(self) -> str:
+        """Which work waits for the AI, and why, as Status.md says it."""
+        return ": ".join(waits(status_lines(self.tracker / "Status.md")))
 
     def settled(self, w: watch.Watcher) -> None:
         """Two looks, STUB_SETTLE apart on the watcher's clock, as when you have finished typing."""
@@ -3363,7 +3368,7 @@ class OneKindOfWorkWaits(StubBoard):
         self.pass_time(w, 24)
         self.added.assert_called_once()
         self.assertEqual(len([*self.roles.glob("Added*")]), 1)
-        self.assertIn(f"Drafting is waiting: {self.OPUS}", self.watcher_line())
+        self.assertIn(f"Drafting is waiting: {self.OPUS}", self.waiting_line())
         self.assertEqual(set(self.asked), {"opus"})  # it refuses first, so no other model is asked, or counted
         self.assertEqual(len(self.titles()), 1)
 
@@ -3392,7 +3397,7 @@ class OneKindOfWorkWaits(StubBoard):
         self.pass_time(w, 24)
         self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertEqual(self.titles(), ["adding is waiting"])
-        self.assertIn(f"Adding is waiting: {self.SONNET}", self.watcher_line())
+        self.assertIn(f"Adding is waiting: {self.SONNET}", self.waiting_line())
         self.assertEqual(set(self.asked), {"sonnet"})
         self.assertEqual(self.added.call_count, 1)
 
@@ -3415,7 +3420,7 @@ class OneKindOfWorkWaits(StubBoard):
         w = self.watcher()
         self.pass_time(w, 5)
         self.assertEqual(sorted(self.titles()), ["adding is waiting", "drafting is waiting"])
-        self.assertIn(f"Drafting and adding are waiting: {self.OPUS} {self.SONNET}", self.watcher_line())
+        self.assertIn(f"Drafting and adding are waiting: {self.OPUS} {self.SONNET}", self.waiting_line())
 
     def test_two_kinds_of_work_that_wait_for_the_same_reason_give_one_alert(self) -> None:
         self.limits = dict.fromkeys(("opus", "sonnet"), "Claude is signed out.")
@@ -3424,7 +3429,7 @@ class OneKindOfWorkWaits(StubBoard):
         w = self.watcher()
         self.pass_time(w, 24)
         self.assertEqual(self.titles(), ["drafting is waiting"])
-        self.assertIn("Drafting and adding are waiting: Claude is signed out.", self.watcher_line())
+        self.assertIn("Drafting and adding are waiting: Claude is signed out.", self.waiting_line())
 
     def test_each_kind_of_work_waits_for_its_own_models(self) -> None:
         for model, held in (
@@ -4007,7 +4012,7 @@ class StubCards(StubBoard):
         self.t += 10 * watch.STUB_SETTLE
         w.look()
         self.assertEqual({wait.until for wait in w.waits.values()}, {midnight})
-        self.assertIn("today's limit of", self.watcher_line())
+        self.assertIn("today's limit of", self.waiting_line())
         self.set_status.assert_not_called()
         adding.assert_not_called()
         self.send.assert_not_called()

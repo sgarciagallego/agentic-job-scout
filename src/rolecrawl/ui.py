@@ -373,6 +373,11 @@ def listing(rows: Sequence[tuple[str, str]], *codes: str) -> str:
     return "\n".join(beside(f"  {paint(name.ljust(pad), *codes)}  ", about) for name, about in rows)
 
 
+def say_listing(rows: Sequence[tuple[str, str]]) -> None:
+    """Names, dimmed, and what is beside each, wrapped under its own start."""
+    _emit(listing(rows, DIM))
+
+
 def step(number: int, text: str) -> None:
     """A numbered step, wrapped so later lines line up under the text."""
     lead = f"  {number}. "

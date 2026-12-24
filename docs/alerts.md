@@ -91,4 +91,4 @@ rolecrawl can only send an alert while it is running. The runs themselves can st
 
 rolecrawl fetches the address after each run that finishes, and the same address with `/fail` added after a scheduled run that stops. When neither comes, the service tells you. After the next run, the service's page shows the message it received.
 
-`Status.md`, beside the tracker, says when the last run was, if you look.
+If you look yourself, `./rolecrawl status` and `Status.md`, beside the tracker, say when the last run was and whether one was missed.

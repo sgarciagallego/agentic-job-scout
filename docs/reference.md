@@ -41,6 +41,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `run --no-review` | The table of adverts Claude would review. It cuts a company's name at 24 characters and a title at 52, and no option shows them in full |
 | `schedule --show` | When it runs, or that the runs are paused, and whether the board is watched. On Linux, also a timer that is installed but not started, and any line in your crontab that starts the runs |
 | `schedule`, `init`, on Linux with no systemd | The cron lines to add |
+| `status`, `status --json` | How things stand, as text or as JSON |
 | `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
 | `migrate`, `tracker --dry-run` | What would change |
 | `research` | The path of the note written |
@@ -50,7 +51,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 
 | Exit code | Means |
 |---|---|
-| 0 | Done. For `check`, every document passed |
+| 0 | Done. For `check`, every document passed. For `status`, it could answer, even when something needs you: a script reads `ok` in its JSON |
 | 1 | Stopped with a message saying why. For `check`, a document needs fixing. For `add`, a link could not be added. For `export`, the program reading its result closed it early, as `head` does, and no message is shown |
 | 2 | The command line was wrong, such as an unknown command or option |
 | 130 | Stopped with Ctrl+C |
@@ -81,6 +82,8 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl add --dry-run <link>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache and its lock file, `state.lock` |
 | `./rolecrawl add -` | Read the links from stdin, one a line. Blank lines and lines starting with `#` are skipped |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`, and keep the watcher running; `--show` to see when, `--off` to stop. From a copy that will not last, such as one `uvx` started, it schedules nothing and says how to keep rolecrawl first. On Linux it writes a systemd timer and services. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them. On macOS it writes a LaunchAgent that keeps the watcher going while you are logged in, and the watcher starts the runs. `--off` unloads it and deletes its file ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows it registers a Task Scheduler task that does the same at logon. `--off` ends it and deletes the task ([Schedule it on Windows](operations.md#schedule-it-on-windows)) |
+| `./rolecrawl status` | How things stand, in one screen. First what needs you, each with how to put it right, or that nothing does. Then the last and next run, the watcher, the cards on the board, the AI with its cost and calls, and where your files are. It changes nothing and makes no call to an AI. It asks the AI's own program whether you are signed in, or looks for its key. It says what went wrong last, which may work again by now. What it cannot read is "not known". A vault or a system program that takes over five seconds is left out, and the rest is still said. On Linux it goes by the timer's files, so it does not see a timer that is enabled but stopped |
+| `./rolecrawl status --json` | The same as JSON, for a script or a monitor ([Fields of the status as JSON](#fields-of-the-status-as-json)) |
 | `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies. `--limit` takes a whole number of 1 or more |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin, and at a terminal says what to paste and how to end it. It skips the network check a run starts with, and never looks for new companies |
@@ -139,6 +142,7 @@ Every option can also be typed as one letter, except those that start with `--no
 | `--theme` | `-T` | `preview` |
 | `--all` | `-A` | `preview` |
 | `--watch` | `-w` | `preview` |
+| `--json` | `-j` | `status` |
 
 **Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. Keep the equals sign for the full name: `--limit=5`. A full name with one hyphen, such as `-limit`, is refused, even when cut short.
 
@@ -151,6 +155,22 @@ These have no letter:
 | `--no-review` | `run` | The same. The obvious letter, `-n`, is `--dry-run`, which does review |
 | `--no-discover` | `run` | The same |
 | `--no-open` | `preview` | The same |
+
+### Fields of the status as JSON
+
+`./rolecrawl status --json` prints one object. Its fields stay from one minor version to the next. New ones may be added, so let a script skip what it does not know. A time has its offset from UTC, such as `2026-12-24T18:00:00+01:00`.
+
+| Field | What it holds |
+|---|---|
+| `ok` | `true` when nothing needs you |
+| `problems` | What needs you, as a list: `what` happened and the `fix` for it, each a string. A problem can name a role or a file |
+| `last_run` | When the last run finished, to the minute, or `null` when none has or `Status.md` cannot be read |
+| `next_run` | When the next run starts, or `null` when none is planned or it cannot be told |
+| `watcher` | `"running"`, `"stopped"`, `"not set up"`, or `null` when it cannot be told. A watcher on another computer that shares the vault counts too |
+| `board` | How many cards each status has, such as `{"Shortlisted": 4}`. A status with no card is left out. It is `null` when the vault cannot be read |
+| `ai` | `review`, `research` and `drafts`, each with the `provider` and the `model` that does it. `research` is `null` when its AI does none on the web. `calls_today` and `calls_limit` are today's calls and the most a day may have. `cost_this_month` and `monthly_budget` are in US dollars, and `null` for an AI that is not paid by use |
+
+Without settings, or with a mistake in them, `problems` says so, and every field after it is `null`.
 
 ### Deprecated commands
 
@@ -585,7 +605,8 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, Claude's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours. A run that could reach none of them does not count |
 | `usage.json` | Spend and tokens by month, for an AI paid by use. For every AI, the count of calls for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given. For each card whose note still goes to the bin, its role, a fingerprint of its text and since when. For each link added from the board, the role it became, so that [a card that comes back](how-it-works.md#a-card-once-its-role-is-there) is not paid for again |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. The run days and times it goes by are here too, and since when. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given. For each card whose note still goes to the bin, its role, a fingerprint of its text and since when. For each link added from the board, the role it became, so that [a card that comes back](how-it-works.md#a-card-once-its-role-is-there) is not paid for again |
+| `status.json` | When the watcher of this computer last wrote in `Status.md`, to tell it from one on another computer that shares the vault |
 | `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
 | `init_answers.json` | Your answers so far in a setup that has not finished, your name and your CV's path included. It never holds a key. Only you can read it. The next `./rolecrawl init` goes on from them, and removes the file once your settings are written |
 | `cv.json` | Where the CV you gave last is, so `./rolecrawl init` can name it. It holds the path alone. Only you can read it |
@@ -631,7 +652,7 @@ A second watcher never starts because of it. Whether one is running goes by the 
 |---|---|
 | `<tracker_folder>/Tracker.base` | The tracker: Pipeline, Open roles, Applied and All roles. A tracker made before 5.1.0 has `Job search tracker.base`, which is used until you [rename it](operations.md#rename-the-board). With both, `Tracker.base` is used. Only `./rolecrawl tracker` and `./rolecrawl init` write this file: a run and the watcher never do |
 | `<tracker_folder>/Status values.md` | A note whose `status` lists every one, so that Obsidian offers them all when you type a status. It is not a role, and no view or count has it. Obsidian warns there that the property has another type, which is expected. `./rolecrawl init` offers to write it when it is missing or lacks a status. `./rolecrawl tracker` writes it too, with everything else of the board, over any view you changed. A note of your own with that name stays |
-| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting and the month's API spend. A mistake in your settings, cards on no column and notes only in the cloud are there too. A run that stops at a terminal does not write it, and nothing does while the vault is away |
+| `<tracker_folder>/Status.md` | What needs you, as `./rolecrawl status` says it, or that nothing does. Then the last and next run, the watcher, any drafting, and the AI with its cost and calls. A run that stops at a terminal does not write it, and nothing does while the vault is away |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). It goes to `.bin/` a minute after it is Added |
 | `<tracker_folder>/.bin/<role's folder>/<date>-<time> <what>/` | [The bin](applications.md#the-bin): earlier drafts, cards you added, and what you moved a card back from, for `keep_binned_days`. `About this.txt` in each folder says what is there and when it goes |

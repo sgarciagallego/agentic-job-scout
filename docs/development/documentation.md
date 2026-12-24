@@ -127,7 +127,7 @@ The tests cover the names in `names.py`. Check other text against this section y
 ### Choosing a name
 
 - **Use one verb for one action.** clig.dev: "Be consistent with the verbs you use across different types of objects" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)). The option, command, label and statuses for an action share it.
-- **Name a command with a verb.** Heroku: "Generally topics are plural nouns and commands are verbs" ([Heroku](https://devcenter.heroku.com/articles/cli-style-guide)). `tracker` is the one exception.
+- **Name a command with a verb.** Heroku: "Generally topics are plural nouns and commands are verbs" ([Heroku](https://devcenter.heroku.com/articles/cli-style-guide)). `tracker` is an exception. So are the names that other tools have taught, such as `status`: `git status` and `systemctl status` say how things stand.
 - **Take the verb that other tools use.** `add` is the verb for an advert you bring, because it goes into something that exists. PowerShell: "Use the `Add` to add something to an existing container" ([approved verbs](https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/docs-conceptual/developer/cmdlet/approved-verbs-for-windows-powershell-commands.md)).
 - **A status says where a card is.** It never reads as an instruction. "Using a verb might make a user think that clicking on them will do something" ([GOV.UK, tag](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md)).
 - **A column that asks for work is "To" and the verb:** To add, To draft.

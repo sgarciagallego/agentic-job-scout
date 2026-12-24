@@ -35,6 +35,7 @@ from rolecrawl import (
     review,
     roles,
     run,
+    status,
     tracker,
 )
 from rolecrawl.pay import pay
@@ -42,6 +43,7 @@ from rolecrawl.publish import PROPERTIES, Role, frontmatter_block, write_note
 
 from .support import (
     CFG,
+    NOTHING_SET_UP,
     ai_allowed,
     fixture_vault,
     listing,
@@ -542,11 +544,11 @@ class StatusNoteWriters(unittest.TestCase):
         self.assertIn("**Drafting now:** Acme.", text)
 
     def test_the_status_note_is_not_written_again_when_nothing_in_it_changed(self) -> None:
-        publish.save_status(self.cfg, {"Last run": "today"})
+        status.save_status(self.cfg, {"Last run": "today"}, NOTHING_SET_UP)
         with mock.patch("rolecrawl.files.write_text") as write:
-            publish.save_status(self.cfg, {"Last run": "today"})
+            status.save_status(self.cfg, {"Last run": "today"}, NOTHING_SET_UP)
             write.assert_not_called()
-            publish.save_status(self.cfg, {"Last run": "tomorrow"})
+            status.save_status(self.cfg, {"Last run": "tomorrow"}, NOTHING_SET_UP)
             write.assert_called_once()
 
     def test_a_run_write_between_the_watchers_read_and_write_is_kept(self) -> None:

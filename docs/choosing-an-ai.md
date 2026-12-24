@@ -101,6 +101,8 @@ Your own setup of the program is left out: its settings, instruction files, skil
    ./rolecrawl schedule
    ```
 
+`./rolecrawl status` then names the AI you chose, and shows what it has cost this month.
+
 A key never chooses the AI: only `ai_provider` does. Each AI is given its own key and no other's.
 
 <a id="use-a-model-on-your-own-computer"></a>

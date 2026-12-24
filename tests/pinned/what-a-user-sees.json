@@ -149,7 +149,7 @@
       "Read each one before you send it."
     ]
   ],
-  "watcher line": "- **Watcher:** last checked the board at 2026-12-21 10:00. Drafting and adding are waiting: Claude cannot be reached.",
+  "waiting line": "- **Drafting and adding are waiting:** since 2026-12-21 10:00, Claude cannot be reached.",
   "fixed words": {
     "NO_LINK": "Paste the advert's link into Advert link. Paste its text below if the page cannot be read.",
     "PASTE": " Paste the advert's text below the properties, then move the card back to To add.",

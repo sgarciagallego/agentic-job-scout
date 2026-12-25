@@ -175,9 +175,14 @@ class TheScreen(Fixture):
         self.assertTrue(said.endswith("\n\nEverything you have set up works.\n"), said)
 
     def test_it_changes_no_file_with_any_ai(self) -> None:
+        def read(p: Path) -> bytes:
+            with contextlib.suppress(PermissionError):  # Windows lets nobody read a lock file that is held
+                return p.read_bytes() if p.is_file() else b""
+            return b"held"
+
         def everything() -> dict[str, tuple[int, bytes]]:
             here = [p for folder in (self.root, self.state) for p in folder.rglob("*")]
-            return {str(p): (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else b"") for p in here}
+            return {str(p): (p.stat().st_mtime_ns, read(p)) for p in here}
 
         for name in ai.PROVIDERS:
             self.cfg["ai_provider"] = name

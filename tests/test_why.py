@@ -653,7 +653,8 @@ class WhatIsAskedFor(Fixture):
                 self.run_of(*(self.advert(n=i, co=f"Jura{bad}", title=f"Junior{bad} Dev {i}") for i in range(n)))
                 self.judged(self.advert(n=99, co=f"Jura{bad}", title=bad), reason=bad, company_name=f"Jura{bad}")
                 self.assertNotRegex(self.why("Jura"), r"[\x00-\x1f\x7f-\x9f]")
-        self.role(f"Kelp{bad}, Engineer", folder="Archive", dealbreaker=f"Too far{bad}")
+        in_name = "" if os.name == "nt" else bad  # Windows takes none in the name of a folder
+        self.role(f"Kelp{in_name}, Engineer", folder="Archive", dealbreaker=f"Too far{bad}")
         self.assertNotRegex(self.why("Kelp"), r"[\x00-\x1f\x7f-\x9f]")
         self.assertNotRegex(self.nothing(f"Nobody{bad}"), r"[\x00-\x09\x0b-\x1f\x7f-\x9f]")
 

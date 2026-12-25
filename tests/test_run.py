@@ -18,7 +18,22 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, changes, common, direct, export, files, llm, notify, publish, research, roles, run, ui
+from rolecrawl import (
+    binned,
+    changes,
+    common,
+    direct,
+    export,
+    files,
+    llm,
+    notify,
+    publish,
+    research,
+    review,
+    roles,
+    run,
+    ui,
+)
 
 from .support import CFG, Trace, fixture_vault, listing, own_state_folder, second_writer_after, vault_hashes
 
@@ -142,6 +157,8 @@ class Pipeline:
         self.refused: dict[str, OSError] = {}  # by company: what the system says when its note is written
         self.fakes: dict[str, mock.Mock] = {}
         self.write_run_note: mock.Mock | None = None
+        self.keeps = False  # whether they are written there too
+        self.kept: list[Path | None] = []  # where each run keeps its reviews until it ends
         self.reviews: int | None = None  # how many adverts are reviewed before Claude is out of reach
         self.signed_out: llm.UnavailableError | None = None
         self.reviews_end: BaseException = llm.LimitError("your plan's usage limit is reached.")
@@ -151,6 +168,18 @@ class Pipeline:
     def collect(self, *_: Any) -> Any:
         self.while_collecting()
         return self.listings, self.health
+
+    def review(self, batch: list[Any], _cfg: Any, kept: Any) -> None:
+        self.kept.append(kept.path)
+        if self.review_error:
+            raise self.review_error
+        for j in batch[: self.reviews]:
+            j["verdict"] = dict(self.verdicts[j["co"]])
+            if self.keeps:
+                kept.add(j["co"], j["verdict"])
+        self.while_reviewing()
+        if self.reviews is not None:
+            raise self.reviews_end
 
     def run(self, *options: str) -> dict[str, mock.Mock]:
         """Run with `options`; the stand-ins by name, to check what each was given."""
@@ -162,15 +191,6 @@ class Pipeline:
             discards: list[Any] = args[4]
             discards.append({"url": "https://example.com/dropped", "why": "title"})
             return self.passed, {"title": 1}
-
-        def review(batch: list[Any], _cfg: Any) -> None:
-            if self.review_error:
-                raise self.review_error
-            for j in batch[: self.reviews]:
-                j["verdict"] = dict(self.verdicts[j["co"]])
-            self.while_reviewing()
-            if self.reviews is not None:
-                raise self.reviews_end
 
         def write(j: dict[str, Any], _cfg: Any) -> str | None:
             if error := self.refused.get(j["co"]):
@@ -194,7 +214,7 @@ class Pipeline:
             "load_state": t.fake("load_state", effect=load_state),
             "gate": t.fake("gate", effect=gate),
             "known_roles": t.fake("known_roles", set()),
-            "review": t.fake("review", effect=review),
+            "review": t.fake("review", effect=self.review),
             "pay": t.fake("pay", {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"}),
             "save_verdicts": t.fake("save_verdicts"),
             "note_name": t.fake("note_name", effect=lambda j: j["co"]),
@@ -377,6 +397,7 @@ class PipelineSteps(unittest.TestCase):
                 "changed": ["Zeta"],
                 "board_only": [acme],
                 "coverage": {"own": 1},
+                "none_reviewed": "",
                 "board_only_history": {"Acme": 1},
             },
         )
@@ -492,6 +513,25 @@ class PipelineSteps(unittest.TestCase):
         self.assertEqual(fakes["review"].call_args.args[0], p.passed[:2])
         p, fakes = self.run_pipeline("--no-discover", max_reviews_per_run=3)
         self.assertEqual(fakes["review"].call_args.args[0], p.passed[:3])
+
+    def test_a_run_lets_go_of_the_reviews_it_kept_but_for_those_it_may_still_need(self) -> None:
+        def run_after_a_stop(*options: str, refused: str = "") -> set[str]:
+            """The adverts whose reviews are still kept once a run has ended, when a stopped one had left Zinc's."""
+
+            def setup(p: Pipeline) -> None:
+                p.keeps, p.refused = True, {refused: PermissionError(errno.EACCES, "no")}
+
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / review.KEPT
+                review.Kept(path).add("Zinc", {"decision": "include"})
+                with mock.patch.object(run, "saved", return_value=path):
+                    self.run_pipeline("--no-discover", *options, setup=setup)
+                return {json.loads(line)["question"] for line in path.read_text(encoding="utf-8").splitlines() if line}
+
+        self.assertEqual(run_after_a_stop(), {"Zinc"})  # which this run never asked about
+        self.assertEqual(run_after_a_stop("--limit", "2"), {"Zinc"})
+        self.assertEqual(run_after_a_stop("--dry-run"), {"Zinc"})
+        self.assertEqual(run_after_a_stop(refused="Echo"), {"Zinc", *VERDICTS})
 
     def test_discovery_runs_first_only_when_due_or_asked_for(self) -> None:
         cases = [
@@ -841,19 +881,28 @@ class PipelineSteps(unittest.TestCase):
         self.assertTrue(why.startswith("Stopped partway: 1 of 5 adverts was reviewed, and 0 roles added."), why)
         self.assertEqual(p.trace.events[-1], "info dry run: nothing written")
 
-    def test_ctrl_c_says_how_many_finished_reviews_are_lost(self) -> None:
+    def test_ctrl_c_says_how_many_finished_reviews_are_kept(self) -> None:
         for reviews, text in (
-            (5, "4 finished reviews are not kept. The next run reviews those adverts again."),
-            (1, "1 finished review is not kept. The next run reviews that advert again."),
+            (5, "4 finished reviews are kept, so the next run does not ask the AI about those adverts again."),
+            (1, "1 finished review is kept, so the next run does not ask the AI about that advert again."),
             (0, ""),
         ):
             with self.subTest(reviews), tempfile.TemporaryDirectory() as tmp:
                 p = Pipeline(tmp)
                 p.reviews, p.reviews_end = reviews, KeyboardInterrupt()
-                with mock.patch.object(ui, "warn") as warn, self.assertRaises(KeyboardInterrupt):
+                with mock.patch.object(ui, "say") as say, self.assertRaises(KeyboardInterrupt):
                     p.run("--no-discover")
-                self.assertEqual([c.args for c in warn.call_args_list], [(text,)] if text else [])
+                self.assertEqual([c.args for c in say.call_args_list], [(text,)] if text else [])
                 self.assertNotIn("call update_state", p.trace.events)
+
+    def test_a_dry_run_keeps_no_review_and_says_so_when_it_is_stopped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Pipeline(tmp)
+            p.reviews, p.reviews_end = 1, KeyboardInterrupt()
+            with mock.patch.object(ui, "warn") as warn, self.assertRaises(KeyboardInterrupt):
+                p.run("--dry-run")
+        self.assertEqual(p.kept, [None])
+        warn.assert_called_once_with("1 finished review is not kept, as a preview keeps nothing.")
 
     def test_a_run_past_the_day_limit_of_calls_stops_and_names_the_setting(self) -> None:
         def setup(p: Pipeline) -> None:

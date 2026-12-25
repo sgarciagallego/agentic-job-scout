@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import binned, cards, files, names, roles
-from .common import BACKUPS, Config, StateBusyError, locked, work_on, write_note
+from .common import BACKUPS, Config, NoteChangedError, StateBusyError, locked, work_on, write_note
 from .draft import work_name
 from .publish import Role
 from .watch import SETTLE, last_look
@@ -195,7 +195,9 @@ def rewrite(cfg: Config, note: Path, backup: Path, changes: Sequence[Change]) ->
     if is_card and not is_kept(cfg, note, as_read(text), saved):
         return False
     try:
-        write_note(note, after)
+        write_note(note, after, before)
+    except NoteChangedError:  # you saved it in the meantime: yours wins
+        return False
     except FileNotFoundError:  # its folder moved at that moment, so nothing was written
         raise
     except OSError as e:  # write_note has put the text back, unless the disk refused that too

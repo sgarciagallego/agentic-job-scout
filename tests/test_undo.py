@@ -1877,10 +1877,10 @@ class ResearchedAgain(Board):
         """Another program has the Company note open, as only Windows minds."""
         write = research.write_if_changed
 
-        def refuse(path: Path, text: str) -> None:
+        def refuse(path: Path, text: str, *was: Any) -> None:
             if path.name == "Company.md":
                 raise PermissionError(13, "used by another process")
-            write(path, text)
+            write(path, text, *was)
 
         return mock.patch.object(research, "write_if_changed", side_effect=refuse)
 
@@ -1914,10 +1914,10 @@ class ResearchedAgain(Board):
                 self.alert.reset_mock()
                 index = self.role("Shortlisted", f"Acme, {held}", documents=False)
 
-                def refuse(path: Path, text: str, name: str = held) -> None:
+                def refuse(path: Path, text: str, *was: Any, name: str = held) -> None:
                     if path.name == name:
                         raise PermissionError(13, "used by another process", str(path))
-                    write(path, text)
+                    write(path, text, *was)
 
                 refused = mock.patch.object(research, "write_if_changed", side_effect=refuse)
                 with refused, self.assertLogs("watch", "WARNING"):

@@ -248,11 +248,12 @@ def main(argv: list[str] | None = None) -> None:
     except Exception as e:  # a bug: a short message for the person, the whole traceback for whoever fixes it
         from .common import (  # here: loaded by then, as the command that raised it read the state
             DISK_FULL,
+            DamagedError,
             StateBusyError,
             disk_full,
         )
 
-        if isinstance(e, StateBusyError):  # another process held the state lock: not a bug, and it says what to do
+        if isinstance(e, (StateBusyError, DamagedError)):  # not a bug, and it says what to do
             ui.error(str(e))
             raise SystemExit(1) from None
         if disk_full(e):  # not a bug either
@@ -260,11 +261,8 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(1) from None
         if os.environ.get("ROLECRAWL_DEBUG"):
             raise
-        if folder := refused_folder(e):
-            ui.error(
-                f"{folder} cannot be written to, so rolecrawl cannot save there. Give it back to the user rolecrawl "
-                f"runs as, or make it writable, then try again. In a container, see {ui.page('deployment.md#folders')}"
-            )
+        if said := outside_fault(e):
+            ui.error(said)
             raise SystemExit(1) from None
         report = crash_report(name)
         ui.error(
@@ -272,6 +270,43 @@ def main(argv: list[str] | None = None) -> None:
             f"The details are in {ui.short(report)}: please report it, with that file, at {bug_report(name)}"
         )
         raise SystemExit(1) from None
+
+
+def outside_fault(e: Exception) -> str:
+    """What to say of an error that the disk gave, or that a note gave by moving or refusing a write. "" for any other."""
+    from . import common, files
+
+    if not isinstance(e, OSError) or not e.filename:
+        return ""
+    if folder := refused_folder(e):
+        return (
+            f"{folder} cannot be written to, so rolecrawl cannot save there. Give it back to the user rolecrawl "
+            f"runs as, or make it writable, then try again. In a container, see {ui.page('deployment.md#folders')}"
+        )
+    path = Path(os.fsdecode(e.filename))
+    if e.errno == errno.EIO:
+        return (
+            f"The disk gave an error at {ui.short(path)}, so this stopped. Check that disk or drive, then run it again."
+        )
+    try:
+        vault = Path(str(files.read_toml(common.config_path()).get("vault") or "")).expanduser()
+    except (OSError, SystemExit, RuntimeError):
+        return ""
+    if not vault.is_absolute() or vault not in path.parents:
+        return ""
+    if isinstance(e, FileNotFoundError):
+        return f"{ui.short(path)} was moved, renamed or deleted while rolecrawl was using it, so this stopped. Run it again."
+    if e.errno == errno.EBUSY:  # common.NoteChangedError, or a write that was cut off and is not finished yet
+        return (
+            f"{ui.short(path)} was being changed by another program, so it was left as it is and this stopped. "
+            "Wait a moment, then run it again."
+        )
+    if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+        return (
+            f"{ui.short(path)} cannot be written to, so this stopped. Another program may have it open, or it belongs to "
+            "another user. Close it there or make it writable, then run this again."
+        )
+    return ""
 
 
 def refused_folder(e: Exception) -> Path | None:

@@ -2458,7 +2458,7 @@ class DailyCallLimit(unittest.TestCase):
         run = self.claude_code()
         with self.assertRaises(llm.UnavailableError) as stop:
             llm.verdict("rules", "advert", {"type": "object"}, by=ON_YOUR_PLAN)
-        self.assertIn("usage.json in the state folder cannot be read", str(stop.exception))
+        self.assertIn("usage.json in the state folder is damaged and cannot be read", str(stop.exception))
         self.assertNotIn(str(self.state), str(stop.exception))  # it can reach an alert: no folder of yours
         run.assert_not_called()
 

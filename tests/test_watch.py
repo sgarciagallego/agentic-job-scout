@@ -346,8 +346,8 @@ class ClaudeOutOfReach(RoleBoard):
         clock = mock.Mock(wraps=time, time=lambda: self.now, monotonic=lambda: self.now)
         self.enter(mock.patch.object(watch, "time", clock))
         self.writes: list[str] = []
-        for module in (draft, research):
-            self.enter(mock.patch.object(module, "write_note", side_effect=self.write))
+        self.note_written = common.write_note
+        self.enter(mock.patch.object(common, "write_note", side_effect=self.write))
         self.index = self.role("Acme", "To draft")
 
     def enter(self, patcher: Any) -> mock.Mock:
@@ -355,9 +355,9 @@ class ClaudeOutOfReach(RoleBoard):
         self.addCleanup(patcher.stop)
         return started
 
-    def write(self, path: Path, text: str) -> None:
+    def write(self, path: Path, text: str, *was: Any) -> None:
         self.writes.append(path.name)
-        common.write_note(path, text)
+        self.note_written(path, text, *was)
         os.utime(path, (self.now, self.now))
 
     def question(self, _cfg: Any, _settings: Any) -> llm.UnavailableError | None:
@@ -747,6 +747,7 @@ class DraftsReady(RoleBoard):
         w = self.watcher()
         w.look()
         self.end(w, "Acme")
+        self.ends["Acme"].clear()  # else its second draft can end before self.end looks for it
         draft.set_status(a, "To draft", only_from="Ready to apply")
         w.look()
         self.end(w, "Acme", "Bolt")

@@ -414,7 +414,14 @@ class StoppedSetup(Session):
         self.assertIn("Your answers could not be kept (No space left on device), and nothing was changed", said)
 
     def test_settings_that_cannot_be_written_keep_the_answers(self) -> None:
-        with mock.patch.object(files, "to_disk", side_effect=OSError(errno.ENOSPC, "full")), self.assertRaises(OSError):
+        write = files.write_private
+
+        def full(path: Path, text: str) -> None:
+            if path == self.path:  # the disk has room for the answers, and none for the settings after them
+                raise OSError(errno.ENOSPC, "full")
+            write(path, text)
+
+        with mock.patch.object(files, "write_private", side_effect=full), self.assertRaises(OSError):
             self.answer({TITLES: ["data engineer"]})
         self.assertFalse(self.path.exists())
         self.answer({})

@@ -260,7 +260,14 @@ def read_evidence(path: Path) -> str:
     return files.own_text(path)
 
 
-class TerminalFormatter(logging.Formatter):
+class LogFormatter(logging.Formatter):
+    """Says in a line that the disk is full. A traceback would hide the one thing to do, and is no sign of a bug."""
+
+    def formatException(self, ei: Any) -> str:  # noqa: N802 - the name logging calls it by
+        return "The disk is full." if disk_full(ei[1]) else super().formatException(ei)
+
+
+class TerminalFormatter(LogFormatter):
     """Log lines for a person at a terminal: no time or level label, as clig.dev asks ("Don't treat
     stderr like a log file"), and warnings and errors marked as ui.py marks them, ! and ✗."""
 
@@ -282,7 +289,15 @@ class TerminalFormatter(logging.Formatter):
 
 
 # Each line in full, with the date, level and module: in a log file, and on stderr off a terminal.
-LOG_FORMAT = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+LOG_FORMAT = LogFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+
+
+class LogFile(logging.FileHandler):
+    """A log that says nothing of a full disk: Python's own would print a traceback for each line, over the message."""
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - the name logging calls it by
+        if not disk_full(sys.exc_info()[1]):
+            super().handleError(record)
 
 
 def setup_logging(log: Path | None = None) -> None:
@@ -303,7 +318,7 @@ def setup_logging(log: Path | None = None) -> None:
     handlers: list[logging.Handler] = [handler]
     if log is not None and not to_log:
         files.make_dir(log.parent)
-        to_file = logging.FileHandler(log, encoding="utf-8")
+        to_file = LogFile(log, encoding="utf-8")
         to_file.setFormatter(LOG_FORMAT)
         handlers.append(to_file)
     logging.basicConfig(level=logging.INFO, handlers=handlers)
@@ -977,7 +992,7 @@ DISK_FULL = names.Reason(
 )
 
 
-def disk_full(e: BaseException) -> bool:
+def disk_full(e: BaseException | None) -> bool:
     """Whether an error is the system refusing a write for want of room: a full disk, or your quota on it."""
     return isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
 
@@ -1092,10 +1107,40 @@ def saved(name: str) -> Path:
     return SAVED_IN.get(name, STATE) / name
 
 
+class DamagedError(ValueError):
+    """A saved file that cannot be read: which it is, and what to do. `summary` names no folder of yours, for an alert."""
+
+    def __init__(self, path: Path) -> None:
+        lost = LOST_WITHOUT.get(path.name, "rolecrawl makes a new one")
+        super().__init__(
+            f"{ui.short(path)} is damaged and cannot be read, so this stopped. Put back a copy of it if you have one. "
+            f"If not, delete it: {lost}."
+        )
+        self.summary = f"{path.name} is damaged and cannot be read. Status.md says what to do."
+
+
+# What a saved file's loss means, for the ones where that costs something.
+LOST_WITHOUT = {
+    "seen.json": "the next run then has the AI rate adverts again that it has rated before",
+    "fingerprints.json": "adverts that were edited since they were rated are then noticed from the next run on",
+    "usage.json": "today's calls and this month's cost are then counted from 0",
+    "companies.json": "the job boards that your runs found are then looked for again",
+}
+
+
 def load_state(name: str, default: Any) -> Any:
-    """Read a saved file, or return `default` if it doesn't exist yet."""
+    """Read a saved file, or return `default` if it doesn't exist yet. One that is damaged stops it (DamagedError)."""
     p = saved(name)
-    return json.loads(files.read_text(p)) if p.exists() else default  # companies.json can be edited by hand
+    if not p.exists():
+        return default
+    try:
+        found = json.loads(files.read_text(p))  # companies.json can be edited by hand
+    except (ValueError, RecursionError) as e:
+        raise DamagedError(p) from e
+    emptied = default is not None and not isinstance(found, type(default))  # such as null, from another tool
+    if emptied and name in LOST_WITHOUT:
+        raise DamagedError(p)
+    return found
 
 
 def save_state(name: str, value: Any, private: bool = False) -> None:
@@ -1422,11 +1467,17 @@ def _saved_text(note: Path) -> Path:
     return STATE / WRITING / f"{hashlib.sha256(os.fsencode(note.absolute())).hexdigest()[:32]}.json"
 
 
-def write_note(path: Path, text: str) -> None:
+ANY: Any = object()  # for `was`: whatever the note holds
+
+
+def write_note(path: Path, text: str, was: bytes | None = ANY) -> None:
     """Write a note, or any other file in the vault, so that a write that fails or is cut off loses nothing (decision 0023).
 
     Writing in place empties the note first. So its text is saved in the state folder before the note is touched. A
     write that fails puts the old text back. One cut off by a stopped program is finished by finish_writes.
+
+    `was` is what the note held when `text` was worked out from it. When it holds something else by now, nothing is
+    written, and NoteChangedError says so.
     """
     new = text.encode("utf-8")  # text that UTF-8 cannot hold stops here, with nothing touched
     with note_lock():
@@ -1443,6 +1494,10 @@ def write_note(path: Path, text: str) -> None:
             "new": new.decode("utf-8"),
         }
         files.write_private(copy, json.dumps(saved))
+        # As late as can be: saving the copy takes milliseconds, and a save by you or a sync tool fits in them.
+        if was is not ANY and (path.read_bytes() if path.exists() else None) != was:
+            _forget(copy)
+            raise NoteChangedError(path)
         try:
             files.write_text(path, text, flush=True)
         except BaseException as e:  # Ctrl+C too
@@ -1453,6 +1508,39 @@ def write_note(path: Path, text: str) -> None:
                 _log.error("%s may be cut short: the disk refused its text back. rolecrawl will write it again", path)
             raise
         _forget(copy)
+
+
+class NoteChangedError(OSError):
+    """Somebody saved the note between rolecrawl reading it and writing it, so it was left as it is."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(errno.EBUSY, "another program keeps changing this note", str(path))
+
+
+CHANGE_TRIES = 5  # each takes milliseconds, so more than one save in that time is no person typing
+
+
+def change_note(path: Path, change: Callable[[str], str], make: bool = False) -> bool:
+    """Read a note, apply `change` to its text, and write what comes back unless it is the same. Whether it was written.
+
+    You or a sync tool can save the note while its new text is worked out. Then it is read and changed again, so what
+    was typed is never written over. So `change` can be called more than once, and only computes. A note that is not
+    there raises FileNotFoundError, or with `make` starts from "".
+    """
+    with note_lock():  # from reading the note to writing it, so no other change rolecrawl makes to it is lost
+        for left in reversed(range(CHANGE_TRIES)):
+            was = None if make and not path.exists() else path.read_bytes()
+            old = "" if was is None else files.note_text(path)
+            new = change(old)
+            if was is not None and new == old:  # every write is a new revision for a sync tool
+                return False
+            try:
+                write_note(path, new, was)
+                return True
+            except NoteChangedError:
+                if not left:
+                    raise
+    return False
 
 
 def _undone(path: Path, old: bytes | None) -> bool:

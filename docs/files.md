@@ -132,6 +132,7 @@ None of these needs you. Never delete `state.lock` or `working/`, and the others
 |---|---|
 | `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](add-an-advert.md#review-a-role-again) |
 | `fingerprints.json` | What each reviewed advert said, to notice an edit |
+| `rated.jsonl` | The finished reviews of a run that was stopped. The next run goes on from them |
 | `cards.json` | The column that each role was last in, and what its notes held |
 | `watch.json` | The last run that the watcher started, and the work it has yet to finish |
 | `usage.json` | What your AI cost each month, and this month's calls by day |

@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import binned, cards, files, names, research, roles, ui, yaml_text
-from .common import Config, note_lock
+from . import binned, cards, common, files, names, roles, ui, yaml_text
+from .common import Config
 from .liveness import frontmatter, set_field
 
 log = logging.getLogger("watch")
@@ -181,7 +181,9 @@ def _log(cfg: Config, home: Path, line: str) -> None:
     The rest of the note stays as it is. An archived role's list of documents would be emptied by making it again.
     """
     path = home / f"{roles.APPLICATION}.md"
-    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        old = files.note_text(path) if path.is_file() else roles.application_note(cfg, home.name)
-        if roles.inline(line) not in roles.sections(old)[1].get(roles.LOG, ""):
-            research.write_if_changed(path, roles.log_line(old, line))
+
+    def logged(now: str) -> str:
+        old = now or roles.application_note(cfg, home.name)
+        return now if roles.inline(line) in roles.sections(old)[1].get(roles.LOG, "") else roles.log_line(old, line)
+
+    common.change_note(path, logged, make=True)

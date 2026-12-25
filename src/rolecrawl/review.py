@@ -7,13 +7,21 @@ listings that passed the gate are sent, up to `max_reviews_per_run`.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from . import ai, files, llm, places, settings
-from .common import Config, Job
+from .common import Config, Job, today
 from .settings import OLD_EMPLOYMENT
+
+log = logging.getLogger(__name__)
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -133,8 +141,87 @@ def settle_location(v: dict[str, Any], country: str) -> dict[str, Any]:
     return v
 
 
-def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
-    """Claude's verdict on one advert, or {"decision": "error", ...} if the call fails.
+KEPT = "rated.jsonl"  # in STATE
+KEPT_DAYS = 14  # an advert that no run asked about for this long is closed or was edited
+
+
+class Kept:
+    """The ratings of a run that has not ended, each saved as it comes in.
+
+    A run remembers an advert only once its role is on the board. So a run that was stopped, by you or by a computer
+    that went off, had paid for ratings that nothing remembered. The next run finds them here, and asks for none twice.
+
+    Each is saved under a code made from the whole question: the rules, your evidence, the advert, and which AI and
+    model. So a rating is used again only where the AI would be asked the very same thing. `end` lets go of those used.
+    """
+
+    def __init__(self, path: Path | None) -> None:
+        """With no `path`, as for a preview, nothing is saved or found."""
+        self.path = path
+        self.again = 0  # how many ratings of an earlier run this one used
+        self.unsaved = 0  # how many of this run could not be saved
+        self._found: dict[str, dict[str, Any]] = {}
+        self._given: dict[str, str] = {}  # the day of each of those
+        self._used: dict[str, dict[str, Any]] = {}
+        self._turn = threading.Lock()  # a few adverts are rated at a time
+        if path is None or not path.exists():
+            return
+        oldest = (date.today() - timedelta(days=KEPT_DAYS)).isoformat()
+        with suppress(OSError):
+            for line in path.read_bytes().splitlines():
+                with suppress(ValueError, TypeError, KeyError, RecursionError):  # a line that was cut off
+                    saved = json.loads(line)
+                    if isinstance(saved["verdict"], dict) and saved["given"] >= oldest:
+                        self._found[str(saved["question"])] = saved["verdict"]
+                        self._given[str(saved["question"])] = saved["given"]
+
+    def get(self, code: str) -> dict[str, Any] | None:
+        """The rating given to this very question, or None."""
+        with self._turn:
+            if (verdict := self._found.get(code)) is None:
+                return None
+            self.again += 1
+            self._used[code] = verdict
+            return dict(verdict)
+
+    def add(self, code: str, verdict: dict[str, Any]) -> None:
+        """Save one rating. When it cannot be, as on a full disk, the run goes on: it has the rating itself."""
+        with self._turn:
+            self._used[code] = dict(verdict)
+            if self.path is None:
+                return
+            try:
+                files.add_private(self.path, self._line(code, verdict))
+            except OSError as e:
+                self.unsaved += 1
+                log.warning("a rating could not be kept in case this run is stopped: %s", e.strerror)
+
+    def end(self, unwritten: bool) -> None:
+        """The run remembers its adverts itself now, so their ratings can go.
+
+        They stay when some of its roles are `unwritten`, as those adverts are not remembered. So do an earlier run's
+        that this one had no use for, until they are KEPT_DAYS old. It may not have reached those adverts, as with a
+        limit, or not have seen them, as when their job board was down.
+        """
+        if self.path is None:
+            return
+        stay = {code: v for code, v in self._found.items() if code not in self._used} | (
+            self._used if unwritten else {}
+        )
+        with suppress(OSError):  # then the next run finds ratings of adverts it does not ask about
+            if stay:
+                files.write_whole(self.path, "".join(self._line(c, v) for c, v in stay.items()), private=True)
+            else:
+                self.path.unlink(missing_ok=True)
+
+    def _line(self, code: str, verdict: dict[str, Any]) -> str:
+        """One rating, on a new line: what a stop cut off before it then spoils no other."""
+        given = self._given.get(code) or today()
+        return "\n" + json.dumps({"question": code, "given": given, "verdict": verdict})
+
+
+def review_one(job: Job, cfg: Config, evidence: str, kept: Kept | None = None) -> dict[str, Any]:
+    """Claude's verdict on one advert, or {"decision": "error", ...} if the call fails. One in `kept` is not asked again.
 
     That one has the `fault`, which publish.review_failure explains, and in `reason` what the AI said of it, which only
     the day's file may show.
@@ -163,25 +250,34 @@ def review_one(job: Job, cfg: Config, evidence: str) -> dict[str, Any]:
     )
     context = f"<evidence>\n{evidence}\n</evidence>"
     prompt = f"{advert_block(job)}\n\n{files.DATA.format('advert')} Return the JSON verdict."
+    by, effort, form = llm.chosen(cfg, "review"), cfg.get("review_effort"), schema(home)
+    whole = json.dumps([by.provider.name, by.model, effort, system, context, prompt, form])
+    code = hashlib.sha256(whole.encode("utf-8", "surrogatepass")).hexdigest()
+    if kept and (rated := kept.get(code)):
+        return rated
     try:
-        v = llm.verdict(
-            system, prompt, schema(home), by=llm.chosen(cfg, "review"), context=context, effort=cfg.get("review_effort")
+        v = settle_location(
+            llm.verdict(system, prompt, form, by=by, context=context, effort=effort),
+            home["name"],
         )
-        return settle_location(v, home["name"])
     except llm.UnavailableError:
         raise  # no point asking again for the next advert: the run stops and says why
     except llm.ClaudeError as e:  # recorded as an error verdict and retried next run
         return {"decision": "error", "fault": e.fault.name, "reason": f"review failed: {e.said or e}"}
     except Exception as e:  # noqa: BLE001 - anything else, such as a prompt that cannot be filled in, is too
         return {"decision": "error", "fault": ai.Fault.BROKEN.name, "reason": f"review failed: {e}"}
+    if kept:
+        kept.add(code, v)
+    return v
 
 
-def review(jobs: list[Job], cfg: Config, workers: int = 3) -> list[Job]:
+def review(jobs: list[Job], cfg: Config, workers: int = 3, kept: Kept | None = None) -> list[Job]:
     """Add a `verdict` to each listing, reviewing a few at a time.
 
     Once Claude is out of reach no other call is started, and that error is raised when those under way have ended.
     Each listing reviewed by then has its verdict, as it is paid for, and the others have none. Beside it is `by`, the
-    AI and the model that gave it: a listing saved without one is from before that was kept.
+    AI and the model that gave it: a listing saved without one is from before that was kept. `kept` has the ratings of
+    a run that was stopped, and gets those of this one.
     """
     evidence = Path(cfg["evidence_file"]).read_text(encoding="utf-8")
     for j in jobs:
@@ -194,7 +290,7 @@ def review(jobs: list[Job], cfg: Config, workers: int = 3) -> list[Job]:
         if stopped:
             return
         try:
-            j["verdict"] = review_one(j, cfg, evidence)
+            j["verdict"] = review_one(j, cfg, evidence, kept)
             j["by"] = {"ai": row.name, "model": model}
         except llm.UnavailableError as e:
             stopped.append(e)

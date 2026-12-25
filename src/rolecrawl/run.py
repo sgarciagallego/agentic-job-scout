@@ -43,6 +43,7 @@ from .common import (
     LOGS,
     REVIEWS,
     Config,
+    DamagedError,
     Job,
     StateBusyError,
     config,
@@ -55,6 +56,7 @@ from .common import (
     never_read,
     read_reviews,
     save_state,
+    saved,
     setup_logging,
     slug_ok,
     start_work_soon,
@@ -77,7 +79,7 @@ from .publish import (
     write_run_note,
     write_status,
 )
-from .review import review
+from .review import KEPT, Kept, review
 from .settings import ConfigError
 
 log = logging.getLogger(__name__)
@@ -481,6 +483,10 @@ def main() -> None:
         if isinstance(e.code, str) and not preview:
             report_stop(getattr(e, "summary", e.code))  # a settings error's summary leaves out your values
         raise
+    except DamagedError as e:
+        if not preview:
+            report_stop(names.Reason(str(e), e.summary))
+        raise
     except StateBusyError as e:
         if not preview:
             told = "Another part of rolecrawl was busy for too long. The next run tries again."
@@ -604,8 +610,9 @@ def whole_run(args: argparse.Namespace) -> None:
         return
 
     asked = len(batch)
-    with reviews_counted_if_stopped(batch):
-        batch, stopped = review_and_pay(batch, jobs, cfg)
+    kept = Kept(None if args.dry_run else saved(KEPT))  # a preview remembers nothing
+    with reviews_counted_if_stopped(batch, kept):
+        batch, stopped = review_and_pay(batch, jobs, cfg, kept)
     to_add, borderline, left_out, failed = sort_verdicts(batch, cfg)
     none = none_reviewed(failed, cfg) if len(failed) == len(batch) else ""
     # With none reviewed, what goes with every advert can be the cause, and not these. A preview remembers nothing.
@@ -618,7 +625,7 @@ def whole_run(args: argparse.Namespace) -> None:
             sys.exit(none or stopped_partway(batch, asked, 0, stopped))
         return
 
-    with reviews_counted_if_stopped(batch):
+    with reviews_counted_if_stopped(batch, kept):
         to_add, unresearched = research_new_roles(to_add, left_out, cfg)
     unwritten: list[Job] = []
     try:
@@ -633,6 +640,7 @@ def whole_run(args: argparse.Namespace) -> None:
             raise roles.VaultAwayStop(e, roles_kept_back(len(unwritten)), then) from e
         raise
     remember_reviewed(batch, fingerprints)
+    kept.end(unwritten=bool(unwritten))
     changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
     changes.save(fingerprints, loaded)
     stats = {
@@ -652,12 +660,11 @@ def whole_run(args: argparse.Namespace) -> None:
         "board_only": [j for j in board_only if j in to_add],
         # Only measured when direct.resolve ran (not on --from or --dry-run runs).
         "coverage": direct.coverage(batch) if not args.source else None,
+        "none_reviewed": none,
         "board_only_history": load_state("board_only.json", {}) if not args.source else {},
     }
     if stopped:
         stats["left_for_next"] = asked - len(batch)
-    if none:
-        stats["none_reviewed"] = none
     finish(cfg, stats, added, left_out, borderline, t0, stopped and stopped_partway(batch, asked, len(added), stopped))
 
 
@@ -785,18 +792,23 @@ def show_would_review(batch: list[Job]) -> None:
 
 
 @contextmanager
-def reviews_counted_if_stopped(batch: list[Job]) -> Iterator[None]:
-    """On Ctrl+C, say how many finished reviews are lost: they are remembered only once the roles are added."""
+def reviews_counted_if_stopped(batch: list[Job], kept: Kept) -> Iterator[None]:
+    """On Ctrl+C, say how many reviews are finished, and whether they are `kept` for the next run."""
     try:
         yield
     except KeyboardInterrupt:
         if done := sum(bool(j.get("verdict")) and decision(j) != "error" for j in batch):
             were, them = ("review is", "that advert") if done == 1 else ("reviews are", "those adverts")
-            ui.warn(f"{done} finished {were} not kept. The next run reviews {them} again.")
+            if kept.unsaved:
+                ui.warn("Not every finished review could be saved. The next run asks the AI about those adverts again.")
+            elif kept.path:
+                ui.say(f"{done} finished {were} kept, so the next run does not ask the AI about {them} again.")
+            else:
+                ui.warn(f"{done} finished {were} not kept, as a preview keeps nothing.")
         raise
 
 
-def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> tuple[list[Job], str]:
+def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config, kept: Kept) -> tuple[list[Job], str]:
     """Have Claude review the batch, then find the pay for each listing it includes.
 
     Returns the listings reviewed, and why Claude went out of reach partway, or "". Those left are not remembered as
@@ -804,13 +816,15 @@ def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> tuple[list
     """
     stopped = ""
     try:
-        review(batch, cfg)
+        review(batch, cfg, kept=kept)
     except llm.UnavailableError as e:
         batch = [j for j in batch if j.get("verdict")]
         if not any(decision(j) != "error" for j in batch):
             told = f"{names.short(e.why)} {e.next_run()}".strip()
             sys.exit(names.Reason(f"Stopped before any role was added: {e}", told))
         stopped = names.Reason(str(e), f"{names.short(e.why)} {e.next_run(partway=True)}".strip())
+    if kept.again:
+        log.info("%s of them rated already, by a run that was stopped, so the AI was not asked again", kept.again)
     for j in batch:
         if decision(j) == "include":
             j["pay_info"] = pay(j, jobs, cfg)

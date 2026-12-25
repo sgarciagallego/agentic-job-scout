@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22
+Accepted, 2026-12-22. [0064](0064-a-stop-or-a-save-at-the-wrong-moment.md) narrows the last consequence below.
 
 ## 🧩 Context
 

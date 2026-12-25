@@ -156,7 +156,7 @@ rolecrawl is free, but the AI may cost something:
 
 Two settings stop it from running away. `max_calls_per_day` ends the day's work at 400 questions to the AI, whichever one you use. `monthly_budget` stops an AI you pay by use at an amount you choose.
 
-When a limit is reached, rolecrawl keeps what was done, tells you, and goes on when it can. A run that you stop with Ctrl+C keeps none of its reviews, so the next run pays for them again. `./rolecrawl status` shows this month's cost.
+When a limit is reached, rolecrawl keeps what was done, tells you, and goes on when it can. The next run also goes on from the finished reviews of one that was stopped. `./rolecrawl status` shows this month's cost.
 
 ---
 

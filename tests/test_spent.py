@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, collect, common, draft, files, names, research, roles, spent, watch
+from rolecrawl import binned, cards, collect, common, draft, files, names, roles, spent, watch
 
 from .test_watch import StubBoard
 
@@ -493,7 +493,7 @@ class TriedAgain(SpentBoard):
         self.at_added(w)
         full_disk = OSError(errno.ENOSPC, "No space left on device")
         with (
-            mock.patch.object(research, "write_if_changed", side_effect=full_disk),
+            mock.patch.object(common, "change_note", side_effect=full_disk),
             self.assertLogs("watch", "WARNING"),
         ):
             self.later(w)
@@ -506,7 +506,7 @@ class TriedAgain(SpentBoard):
         self.at_added(w)
         held = [PermissionError("held"), mock.DEFAULT]
         with (
-            mock.patch.object(research, "write_if_changed", wraps=research.write_if_changed, side_effect=held),
+            mock.patch.object(common, "change_note", wraps=common.change_note, side_effect=held),
             self.assertLogs("watch", "WARNING"),
         ):
             self.later(w)

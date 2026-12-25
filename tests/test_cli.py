@@ -18,6 +18,7 @@ from unittest import mock
 
 from rolecrawl import cli, common, files, notify, run, ui
 
+from . import support
 from .support import TEST_CONFIG, own_state_folder
 
 # A fake key: no test may hold a real one. It must never appear in any output, log or exception.
@@ -102,7 +103,7 @@ class AVaultThatCannotBeRead(unittest.TestCase):
 class AFolderItCannotWriteTo(unittest.TestCase):
     """A folder with another owner stops a command with what to do, and is not called a bug."""
 
-    def stop(self, e: OSError) -> str:
+    def stop(self, e: Exception) -> str:
         err = io.StringIO()
         with (
             mock.patch.object(cli, "run", side_effect=e),
@@ -125,10 +126,38 @@ class AFolderItCannotWriteTo(unittest.TestCase):
     def test_any_other_file_or_fault_is_still_a_crash(self) -> None:
         for e in (
             PermissionError(errno.EACCES, "no", "/elsewhere/x"),
-            OSError(errno.EIO, "broken", str(common.STATE)),
+            FileNotFoundError(errno.ENOENT, "gone", str(common.STATE / "x.json")),
+            OSError(errno.EIO, "broken"),  # with no file to name
         ):
             with self.subTest(e):
                 self.assertIn("a bug", self.stop(e))
+
+    def test_a_disk_that_gives_an_error_is_named_and_never_called_a_bug(self) -> None:
+        said = self.stop(OSError(errno.EIO, "broken", str(common.STATE / "seen.json")))
+        self.assertIn("The disk gave an error at", said)
+        self.assertIn("seen.json, so this stopped. Check that disk or drive, then run it again.", said)
+        self.assertNotIn("a bug", said)
+
+    def test_a_note_that_moved_or_that_another_program_holds_is_named_and_never_called_a_bug(self) -> None:
+        note = str(Path(support.CFG["vault"]).expanduser() / "Job search" / "Roles" / "Acme" / "Index.md")
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = Path(tmp) / "config.toml"
+            settings.write_text(f"vault = {json.dumps(support.CFG['vault'])}\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(settings)}):
+                gone = self.stop(FileNotFoundError(errno.ENOENT, "gone", note))
+                held = self.stop(PermissionError(errno.EACCES, "held", note))
+                changing = self.stop(common.NoteChangedError(Path(note)))
+        self.assertIn(
+            "was moved, renamed or deleted while rolecrawl was using it, so this stopped. Run it again.", gone
+        )
+        self.assertIn("cannot be written to, so this stopped. Another program may have it open", held)
+        self.assertIn("was being changed by another program, so it was left as it is and this stopped.", changing)
+        self.assertNotIn("a bug", gone + held + changing)
+
+    def test_a_damaged_file_says_what_to_do_and_is_never_called_a_bug(self) -> None:
+        said = self.stop(common.DamagedError(common.STATE / "seen.json"))
+        self.assertIn("seen.json is damaged and cannot be read, so this stopped. Put back a copy of it", said)
+        self.assertNotIn("a bug", said)
 
 
 class KeyFileBeforeAnyCommand(unittest.TestCase):

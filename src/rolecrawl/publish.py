@@ -132,14 +132,7 @@ def tracked_roles(
     cycle, and changes.mark_tracked, which reads a note and writes it in one step.
     """
     archive = roles.archive_dir(cfg)
-    for p in roles.index_notes(cfg, archived):
-        try:
-            text = files.read_note(p)
-        except (OSError, files.NotTextError, files.InCloud) as e:
-            if on_error is None:
-                raise
-            on_error(p, e)
-            continue
+    for p, text in roles.read_notes(cfg, archived, on_error):
         yield Role(p, archive in p.parents, text)
 
 

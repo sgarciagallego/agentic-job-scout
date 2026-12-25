@@ -370,6 +370,7 @@ PROVIDERS = {
             url="http://localhost:11434/v1",
             own_server=True,
             key_optional=True,  # it takes none
+            sign_in="have its server answer without a key, as rolecrawl sends it none",
             start="Open its app, or run `ollama serve`. If it is on another computer, put its address in ai_url in "
             "config.toml.",
             room="Set its context length to 32,768 tokens or more, in the settings of its app or by starting it with "

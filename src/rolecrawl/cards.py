@@ -332,6 +332,22 @@ def told(role: str, status: str, text: str, was: str = "") -> None:
     _know(role, change)
 
 
+def as_known(role: str) -> Callable[[], None]:
+    """Keep what is known of a role's card now. Call what comes back when a write that was `told` came to nothing.
+
+    Without that, a card you moved at that very moment would look like one you moved back, and its draft would go.
+    """
+    entry, lost = _entry(role), _lost.get(role)
+
+    def put_back() -> None:
+        if lost is None:
+            _know(role, lambda _: entry)
+        else:  # nothing was known of it, as the file could not be saved
+            _lost[role] = lost
+
+    return put_back
+
+
 def advert_in(text: str) -> str:
     """Which advert an Index note is about: its link, or the company and the job title where the note has none."""
     link, company, title = (yaml_text.read(text, key) or "" for key in (names.ADVERT.key, "company", "role"))

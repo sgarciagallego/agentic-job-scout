@@ -160,15 +160,17 @@ def _log(cfg: Config, folder: Path, line: str, letter_gone: bool = False) -> boo
     written stops nothing: what it says has happened. Returns whether it was.
     """
     path = folder / f"{roles.APPLICATION}.md"
+
+    def logged(old: str) -> str:
+        reasons = roles.sections(old)[1].get(roles.REASONS, "")
+        stays = draft.USED.split(reasons)[0].strip()
+        gone = {roles.REASONS: stays} if letter_gone and stays != reasons else None
+        text = roles.application_note(cfg, folder.name, gone, old)
+        there = letter_gone and roles.inline(line) in roles.sections(old)[1].get(roles.LOG, "")
+        return text if there else roles.log_line(text, line)
+
     try:
-        with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-            old = files.note_text(path) if path.is_file() else ""
-            reasons = roles.sections(old)[1].get(roles.REASONS, "")
-            stays = draft.USED.split(reasons)[0].strip()
-            gone = {roles.REASONS: stays} if letter_gone and stays != reasons else None
-            text = roles.application_note(cfg, folder.name, gone, old)
-            there = letter_gone and roles.inline(line) in roles.sections(old)[1].get(roles.LOG, "")
-            research.write_if_changed(path, text if there else roles.log_line(text, line))
+        common.change_note(path, logged, make=True)
     except (OSError, ValueError, SystemExit) as e:
         log.warning("the Log of %s could not be written: %s", folder.name, e)
         return False
@@ -381,6 +383,7 @@ def _write(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
     from it, with no second copies and no second line.
     """
     with note_lock():  # from reading the notes to writing them, so nothing rolecrawl writes in between is lost
+        was = {note: note.read_bytes() for note in folder.glob("*.md") if note.is_file()}
         text = files.note_text(index)
         notes = _notes(cfg, folder, text, answer)
         line = str(answer.get("line") or "") or _binned(cfg, folder, text, answer, notes)
@@ -388,8 +391,11 @@ def _write(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
         application = folder / f"{roles.APPLICATION}.md"
         if roles.inline(line) not in roles.sections(notes.new[application])[1].get(roles.LOG, ""):
             notes.new[application] = roles.log_line(notes.new[application], line)
-        for path, new in notes.new.items():
-            research.write_if_changed(path, new)
+        for (
+            path,
+            new,
+        ) in notes.new.items():  # one that you saved meanwhile stops this, and the next look goes on from it
+            research.write_if_changed(path, new, was.get(path))
         light, company = roles.light_sections(answer["research"]), notes.new[folder / f"{roles.COMPANY}.md"]
         written = {h: t for h, t in roles.sections(company)[1].items() if h in light}
         if (ad := folder / f"{roles.AD}.md") in notes.new:

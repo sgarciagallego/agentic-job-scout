@@ -23,11 +23,14 @@ from __future__ import annotations
 
 import re
 import shutil
+from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from . import binned, files, properties, roles, ui
-from .common import BACKUPS, Config, config, note_lock, write_note
+from .common import BACKUPS, CHANGE_TRIES, Config, NoteChangedError, config, note_lock, write_note
 from .liveness import frontmatter
 
 # Folders in the vault whose Markdown files are not notes of it: a copy in the bin stays as it went there.
@@ -261,6 +264,21 @@ def convert(folder: Path, cfg: Config) -> None:
         old.unlink(missing_ok=True)
 
 
+def relinked(note: Path, change: Callable[[str], str], write: bool = True) -> bool:
+    """Change the links in any note of yours, and say whether it has any to change. One you save meanwhile is read again."""
+    with note_lock():
+        for _ in range(CHANGE_TRIES):
+            if (text := text_to_relink(note)) is None or (new := change(text)) == text:
+                return False
+            if not write:
+                return True
+            with suppress(NoteChangedError):
+                write_note(note, new, text.encode("utf-8"))
+                return True
+    ui.warn(f"{ui.short(note)} kept changing, so links in it were left as they are")
+    return False
+
+
 def text_to_relink(note: Path) -> str | None:
     """The text of any note of yours, with its own line endings, or None with a warning when it is not UTF-8."""
     try:
@@ -281,19 +299,15 @@ def relink(cfg: Config) -> int:
         + OLD_DOCUMENTS
         + r")(?=[|#\]])"
     )
+
+    def new_name(m: re.Match[str]) -> str:
+        return str(m.group(1)) + (roles.COMPANY if m.group(2) == OLD_RESEARCH else roles.APPLICATION)
+
     changed = 0
     for note in Path(cfg["vault"]).rglob("*.md"):
         if NOT_NOTES & set(note.parts):
             continue
-        with note_lock():
-            if (text := text_to_relink(note)) is None:
-                continue
-            new = pattern.sub(
-                lambda m: m.group(1) + (roles.COMPANY if m.group(2) == OLD_RESEARCH else roles.APPLICATION), text
-            )
-            if new != text:
-                write_note(note, new)
-                changed += 1
+        changed += relinked(note, partial(pattern.sub, new_name))
     return changed
 
 

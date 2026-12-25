@@ -1,6 +1,6 @@
 <h1 align="center"><a id="rolecrawl"></a><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg"><img src="docs/images/wordmark-light.svg" alt="rolecrawl" width="320"></picture></h1>
 
-<p align="center"><strong>Reads a thousand careers pages, then&nbsp;asks&nbsp;you.</strong></p>
+<p align="center"><strong>Job hunting made simple</strong></p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·

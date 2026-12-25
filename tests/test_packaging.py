@@ -267,7 +267,7 @@ class TheMark(unittest.TestCase):
 
     def test_the_card_says_its_words_in_its_title_and_asks_for_no_font(self) -> None:
         card = self.images[CARD]
-        self.assertIn("<title>rolecrawl. Reads a thousand careers pages, then asks you.</title>", card)
+        self.assertIn("<title>rolecrawl. Job hunting made simple</title>", card)
         self.assertNotRegex(card, r"<text|<style|font-")
 
     def test_the_readme_gives_a_dark_page_the_dark_picture_and_every_other_page_the_light_one(self) -> None:

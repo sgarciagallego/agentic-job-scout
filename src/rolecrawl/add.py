@@ -443,7 +443,9 @@ def tell(url: str, r: Result) -> None:
         log.error("%s: %s%s", url, r.problem, fix)
     elif r.outcome == TRACKED and r.index:
         restore = (
-            f' It is archived: {files.program()} restore "{r.index.parent.name}" brings it back.' if r.archived else ""
+            f" It is archived: {files.program()} restore {files.argument(r.index.parent.name)} brings it back."
+            if r.archived
+            else ""
         )
         log.info("%s is already tracked, in %s.%s Nothing was written.", url, ui.short(r.index.parent), restore)
         if r.problem:

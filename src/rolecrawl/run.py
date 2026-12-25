@@ -137,7 +137,7 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
 def prune(days: int) -> list[str]:
     """Delete daily listings and discards files older than `days`.
 
-    Nothing reads them after their run. The AI's verdicts (*_reviewed.json) and the logs are
+    After their run, only `why` and `migrate` read them. The AI's verdicts (*_reviewed.json) and the logs are
     kept, because calibration reads every verdict.
     """
     cutoff = (date.today() - timedelta(days=days)).isoformat()

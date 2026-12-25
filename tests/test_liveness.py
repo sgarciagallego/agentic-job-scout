@@ -221,6 +221,9 @@ class NewBoardsInLiveness(unittest.TestCase):
                 liveness.employer_page(note.read_text(encoding="utf-8")), "https://acme.recruitee.com/o/1234567-dev"
             )
         self.assertEqual(liveness.employer_page(before), "")  # neither section
+        feed = "- **Found on:** [himalayas](https://himalayas.app/companies/acme/jobs/dev). The advert link leads on."
+        self.assertEqual(liveness.found_on(f"{before}\n## Details\n\n{feed}\n"), feed.split("(")[1].split(")")[0])
+        self.assertEqual(liveness.found_on(before), "")
         self.assertIn({"ats": "recruitee", "slug": "acme"}, liveness.tracked_boards(self.cfg))
         misses: dict[str, int] = {}
         with (

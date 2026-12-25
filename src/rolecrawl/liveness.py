@@ -40,6 +40,7 @@ BOARD = [
     (r"(?:^|//)(?!(?:www|app|api|help|developer|resources)\.)([a-z0-9-]+)\.breezy\.hr(?=[/:?#]|$)", "breezy"),
 ]
 EMPLOYER_PAGE = "Employer's own page"  # the label of that link in Index, where the advert's link is a feed's own
+FOUND_ON = "Found on"  # the label of the job feed's link there
 # Boards whose reader lists only some roles, so a role missing from them proves nothing: Workday is only
 # searched, and SmartRecruiters' reader skips titles outside your job_titles.
 PARTIAL = ("workday:", "smartrecruiters:")
@@ -112,9 +113,19 @@ def employer_page(text: str) -> str:
 
     A note from before decision 0039 has it under "Before you apply".
     """
+    return _shown_link(text, EMPLOYER_PAGE)
+
+
+def found_on(text: str) -> str:
+    """The job feed's link that an Index note shows for an advert found there, or "" (publish.details)."""
+    return _shown_link(text, FOUND_ON)
+
+
+def _shown_link(text: str, label: str) -> str:
+    """The link after a label in what an Index note says of the advert, or ""."""
     found = roles.sections(text)[1]
     shown = "\n".join(found.get(h, "") for h in (roles.DETAILS, roles.BEFORE))
-    m = re.search(rf"^- \*\*{EMPLOYER_PAGE}:\*\* \[[^\]]*\]\(<?([^>)\s]+)", shown, re.M)
+    m = re.search(rf"^- \*\*{label}:\*\* \[[^\]]*\]\(<?([^>)\s]+)", shown, re.M)
     return m.group(1) if m else ""
 
 

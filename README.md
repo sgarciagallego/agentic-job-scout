@@ -133,7 +133,7 @@ In about half an hour, your first matches are on the board.
 
 6. **Read `Evidence.md`,** in `Career` in your home folder. Setup wrote it from your CV, and every rating and letter rests on it. Add what is missing, and list what you have never used under "Known gaps".
 
-`rolecrawl status` says what needs you. [Fixing problems](docs/troubleshooting.md) has more.
+`rolecrawl status` says what needs you, and `rolecrawl why "Acme"` says why a job is not on your board. [Fixing problems](docs/troubleshooting.md) has more.
 
 <a id="draft-your-first-application"></a>
 

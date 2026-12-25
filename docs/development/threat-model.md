@@ -141,6 +141,8 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
 | A company, a title, a place and the pay are cut at a length that no rule is slow on | `collect.job` (`MAX_NAME`, `MAX_FACT`) |
 | Control characters are removed from an advert before anything reads it, so none reaches a note's properties, a log or the terminal | `collect.printable`, in `collect.job` |
+| `why` shows adverts from saved files, notes and the AI's reasons. It takes the control characters out of every line again, as an older version or another program may have written the file | `why.say`, `why.point` |
+| A role's name or an advert's link, in a command that rolecrawl gives you to type, can run nothing in a shell | `files.argument`, `why.typed` |
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
 | Every answer is held to the schema it was asked for. One that does not fit is asked for once more, then given up | `llm.usable`, `llm.fitted`, in `llm._ask` |
 | The AI's own words about a failure can quote what it was sent. So they never reach a note, an alert, a log or the terminal. Each fault has fixed words. What the AI said goes to a file in the logs folder, and to the day's reviews file | `llm.WORDS`, `llm.explained`, `llm.keep`, `publish.REVIEW_FAILURES` |

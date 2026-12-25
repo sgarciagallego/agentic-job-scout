@@ -85,6 +85,8 @@ Only a full run looks for new companies: one with `--no-review`, `--dry-run` or 
 |---|---|
 | `./rolecrawl status` | Says what needs you and how to put it right. Then the runs, the watcher, the board and the AI |
 | `./rolecrawl status --json` | [The same as JSON](#the-status-as-json), for a script or a monitor |
+| `./rolecrawl why "Acme"` | Says what became of an advert, and which rule or reason left it out |
+| `./rolecrawl why "<link>"` | The same, for the advert with that link |
 | `./rolecrawl add <link>` | Adds an advert that you found, as a role in Shortlisted. It takes several links |
 | `./rolecrawl add --draft <link>` | The same, but in To draft, so that the watcher drafts it |
 | `./rolecrawl add --text <file> --company <name> <link>` | Takes the advert's text from a file, or from stdin with `--text -`. One link only |
@@ -99,6 +101,14 @@ Only a full run looks for new companies: one with `--no-review`, `--dry-run` or 
 It changes nothing and asks the AI nothing. A problem that it names is the last one there was, which may be over by now. What it cannot find out is "not known", and it does not wait for a vault that takes over five seconds to answer.
 
 On Linux it reads the timer's files, so it does not see a timer that is enabled but stopped. `./rolecrawl schedule --show` does.
+
+### More on why
+
+Words of the job's title after the company pick out one advert: `./rolecrawl why "Acme frontend"`. It looks in your tracker and its archive, the bin, the AI's verdicts, and the adverts of the last `keep_run_files_days`.
+
+A dropped advert is held to your settings as they are now, so ask again after a change. It says whether the advert gets through, or what else would drop it.
+
+It changes nothing and asks the AI nothing. In a terminal a list ends after 25 adverts, and a pipe gets them all. When it knows nothing of an advert, it says where it looked, and the exit code is 1.
 
 ### More on draft
 
@@ -286,6 +296,7 @@ A command's result goes to standard output (stdout). Everything else goes to sta
 | `schedule`, `init` | On Linux without systemd, the lines for cron |
 | `schedule --show` | When it runs or that it is paused, whether the board is watched, and any cron line that starts runs |
 | `status` | How things stand, as text or JSON |
+| `why` | What became of each advert that fits, the newest first |
 | `run`, `watch`, `restore`, `tracker` | Nothing: what they did is on stderr |
 
 ### Colour, width and symbols

@@ -415,7 +415,6 @@ class GuessedCommand(unittest.TestCase):
     ANSWERED: ClassVar[dict[tuple[str, ...], tuple[str, ...]]] = {
         ("update", "upgrade"): ("-m pip install --upgrade rolecrawl", "rolecrawl init", "upgrading.md#upgrade"),
         ("config", "settings", "edit"): (ui.short(common.config_path()), "rolecrawl init"),
-        ("why",): (ui.short(common.LISTINGS), "_discards.jsonl", ui.short(common.REVIEWS), "_reviewed.json"),
         ("log", "logs"): (ui.short(common.LOGS), "pipeline.log", "watch.log"),
         ("start", "restart"): ("rolecrawl schedule sets up",),
         ("stop", "pause"): ("rolecrawl schedule --off turns off", "rolecrawl schedule sets them up again"),

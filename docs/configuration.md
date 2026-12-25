@@ -71,7 +71,7 @@ config.toml needs fixing before the pipeline can run:
 Every setting is described in docs/configuration.md.
 ```
 
-`./rolecrawl init` makes the same check without a run. After you change what to search for, read "Check the rules" in the next [run note](daily-use.md#the-run-note), which says what your rules dropped.
+`./rolecrawl init` makes the same check without a run. After you change what to search for, `./rolecrawl why "<company>"` says whether a dropped advert gets through now. "Check the rules" in the next [run note](daily-use.md#the-run-note) lists what your rules dropped.
 
 <a id="word-lists"></a>
 

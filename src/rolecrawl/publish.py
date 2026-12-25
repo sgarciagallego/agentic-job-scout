@@ -25,7 +25,7 @@ from . import ai, cards, common, files, gate, names, reasons, roles, settings, s
 from . import notify as alerts
 from .changes import set_aside
 from .common import Config, Job, key, locked, note_lock, today
-from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
+from .liveness import EMPLOYER_PAGE, FOUND_ON, employer_page, frontmatter
 from .notify import desktop
 from .settings import matcher, title_matcher
 from .status import save_status, status_lines
@@ -330,12 +330,12 @@ def details(job: Job) -> str:
     if job.get("via"):
         found = f"[{job['via']}]({md_url(job['via_url'])})" if job.get("via_url") else job["via"]
         if page := job.get("employer_page"):
-            points.append(f"**Found on:** {found}")
+            points.append(f"**{FOUND_ON}:** {found}")
             points.append(
                 f"**{EMPLOYER_PAGE}:** [{job['text_from']}]({md_url(page)}). The advert's text is from there."
             )
         else:
-            points.append(f"**Found on:** {found}. The advert link leads to the employer's own page.")
+            points.append(f"**{FOUND_ON}:** {found}. The advert link leads to the employer's own page.")
     if job.get("edited"):
         points.append(
             f"**Advert edited:** reviewed again on {today()} because the advert changed after an earlier review."

@@ -68,7 +68,7 @@ _CONSOLES: dict[int, bool] = {}
 # The paths short() has given that hold a space: fill() cannot tell where one ends from the text around it.
 _SPACED: set[str] = set()
 _OPTION = r"--?[A-Za-z][\w-]*(?:[= ]\d+)?"
-_ARGUMENTS = rf"""(?: (?:{_OPTION}|"[^"]*"|<[^>]*>))*"""
+_ARGUMENTS = rf"""(?: (?:{_OPTION}|"[^"]*"|'[^']*'|<[^>]*>|https?://\S+))*"""
 # What to type, as messages write it: a command of rolecrawl's, Docker's or pip's, or any word with the options after it.
 _COMMAND = re.compile(
     rf"(?:python |docker compose run --rm )?\S*\brolecrawl (?:[a-z]+|--help){_ARGUMENTS}|docker compose [a-z]+{_ARGUMENTS}"

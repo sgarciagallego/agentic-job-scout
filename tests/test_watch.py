@@ -1582,7 +1582,7 @@ class SettingsThatChange(Board):
         self.assertEqual(
             said,
             "Your last change to config.toml has a mistake, in: draft_workers. No run starts until it is right. "
-            "./rolecrawl init says what is wrong.",
+            f"{files.program()} init says what is wrong.",
         )
         self.assertIn("- **Settings:** Your last change is not in use", self.status_note())
         self.assertIn("The runs stop until it is put right.", self.status_note())
@@ -3745,7 +3745,7 @@ class StubCards(StubBoard):
         adding.assert_not_called()
         self.assertEqual(
             self.send.call_args.args[2],
-            "1 role note uses the older layout. Run ./rolecrawl migrate to see the move, then add --apply. "
+            f"1 role note uses the older layout. Run {files.program()} migrate to see the move, then add --apply. "
             "Your cards wait in To add.",
         )
         self.assertIn("status: To add\n", stub.read_text(encoding="utf-8"))

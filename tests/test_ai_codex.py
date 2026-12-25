@@ -127,11 +127,12 @@ class Codex(ProgramRules, unittest.TestCase):
     def test_the_rules_and_the_form_of_the_answer_are_files_of_the_call(self) -> None:
         self.ask(schema=review.SCHEMA, effort="low")
         asked, given = self.asked(), self.options()
-        here = Path(asked["here"])
-        rules = [tomllib.loads(setting) for setting in given["-c"] if setting.startswith("model_instructions_file")]
-        self.assertEqual(rules, [{"model_instructions_file": str(here / "rules.md")}])
+        here = Path(asked["here"])  # its real name, as macOS keeps temporary files behind a link
+        (rules,) = [tomllib.loads(setting) for setting in given["-c"] if setting.startswith("model_instructions_file")]
+        self.assertEqual(Path(rules["model_instructions_file"]).resolve(), here / "rules.md")
         self.assertEqual(asked["files"]["rules.md"], "RULES")
-        self.assertEqual(given["--output-schema"], [str(here / "schema.json")])
+        (schema,) = given["--output-schema"]
+        self.assertEqual(Path(schema).resolve(), here / "schema.json")
         form = json.loads(asked["files"]["schema.json"])
         self.assertIs(form["additionalProperties"], False)
         self.assertEqual(form["required"], review.SCHEMA["required"])
@@ -237,7 +238,7 @@ class Codex(ProgramRules, unittest.TestCase):
         asked = self.asked()
         self.assertEqual(asked["links"], {name: str(self.yours / name) for name in ("auth.json", "auth.lock")})
         self.assertEqual(asked["env"]["CODEX_HOME"], str(self.home))
-        self.assertEqual(asked["env"]["CODEX_SQLITE_HOME"], asked["here"])
+        self.assertEqual(Path(asked["env"]["CODEX_SQLITE_HOME"]).resolve(), Path(asked["here"]))
         self.assertEqual((self.yours / "auth.json").read_text(encoding="utf-8"), '{"made": "up"}')
         self.assertTrue((self.home / "auth.json").is_symlink())  # it stays for the next call
 

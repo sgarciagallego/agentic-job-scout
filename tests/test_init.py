@@ -983,6 +983,7 @@ class Setup(unittest.TestCase):
         cron = schedule.cron_line({"run_days": "daily", "run_times": ["07:00"]}, "/Apps/My Python/python3")
         self.assertIn("'/Apps/My Python/python3' -m rolecrawl run", cron[0])
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_shipped_unit_runs_the_package_from_this_copy(self) -> None:
         from rolecrawl import schedule
 

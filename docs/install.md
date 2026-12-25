@@ -18,7 +18,7 @@ Every step for Linux, macOS and Windows, from nothing to the first question of t
 
 The steps below use uv. With uv or pipx, the command is `rolecrawl`. Many pages here are written for a clone, as `./rolecrawl`: type `rolecrawl` for that.
 
-These steps set up Claude Code as the AI. For another one, do its part in [Choosing an AI](choosing-an-ai.md#the-ais-one-by-one) in place of that step. An Anthropic API key also needs [one more package](operations.md#switch-to-another-ai).
+rolecrawl needs an AI, and [Choosing an AI](choosing-an-ai.md) compares them. Step 3 has the two that work on a plan: Claude Code for Claude, and Codex for ChatGPT. For one with a key, or on your own computer, leave step 3 out. Setup asks which AI you use, and for its key. Claude with a key also needs [one more package](operations.md#use-claude-with-a-key).
 
 <a id="install-on-linux"></a>
 
@@ -38,7 +38,9 @@ These steps set up Claude Code as the AI. For another one, do its part in [Choos
    ```
 
    If your terminal cannot find `rolecrawl` afterwards, run `uv tool update-shell` and open a new one.
-3. Install Claude Code as [its setup page](https://code.claude.com/docs/en/setup) says. Then run `claude` once, and sign in on the page it opens in your browser.
+3. Install the program of your AI, and sign in:
+   - **Claude:** install Claude Code as [its setup page](https://code.claude.com/docs/en/setup) says. Then run `claude` once, and sign in on the page it opens in your browser.
+   - **ChatGPT:** install Codex and run `codex login` ([Codex](choosing-an-ai.md#codex)).
 4. Install Git, which finds more companies to read, and a browser, which prints your applications as PDFs. On Fedora:
 
    ```sh
@@ -78,7 +80,7 @@ Install Google Chrome there, not `chromium`. Ubuntu's `chromium` package [instal
    ```
 
    If your terminal cannot find `rolecrawl` afterwards, run `uv tool update-shell` and open a new one.
-3. Install Claude Code with its installer, then run `claude` once and sign in ([Claude Code's setup](https://code.claude.com/docs/en/setup)):
+3. Install the program of your AI, and sign in. For ChatGPT, that is [Codex](choosing-an-ai.md#codex). For Claude, install Claude Code, then run `claude` once ([its setup page](https://code.claude.com/docs/en/setup)):
 
    ```sh
    curl -fsSL https://claude.ai/install.sh | bash
@@ -119,13 +121,13 @@ Run these in PowerShell.
    ```
 
    If PowerShell cannot find `rolecrawl` afterwards, run `uv tool update-shell` and open it again.
-3. Install Claude Code with its Windows installer, which gives `claude.exe`. Then run `claude` once and sign in ([Claude Code's setup](https://code.claude.com/docs/en/setup)):
+3. Install the program of your AI, and sign in. For ChatGPT, that is [Codex](choosing-an-ai.md#codex). For Claude, install Claude Code with its Windows installer, which gives `claude.exe`. Then run `claude` once ([its setup page](https://code.claude.com/docs/en/setup)):
 
    ```powershell
    irm https://claude.ai/install.ps1 | iex
    ```
 
-   rolecrawl refuses an npm install's `claude.cmd`, because Windows would read its arguments by shell rules.
+   rolecrawl refuses the `claude.cmd` or `codex.cmd` of an npm install, because Windows would read its arguments by shell rules.
 4. Install a browser to print CVs and cover letters. Chrome is tried first, then Chromium, then the Edge that comes with Windows:
 
    ```powershell

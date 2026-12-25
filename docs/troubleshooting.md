@@ -73,7 +73,7 @@ You can stop with `Ctrl+C`: your answers are kept, and `./rolecrawl init` goes o
 
 ### The AI is signed out, or cannot be reached
 
-The message names the AI and says how to sign in, or where to look. With Claude Code, run `claude` once in a terminal, on the computer where rolecrawl runs, and sign in.
+The message names the AI and says how to sign in, or where to look. On a plan, sign in again in a terminal, on the computer where rolecrawl runs. For Claude Code that is `claude`, and for Codex `codex login`.
 
 - **It works in your terminal, and not in a scheduled run?** A scheduled run sees only the keys in [the key file](reference.md#the-key-file), never those your shell sets. It also has a shorter `PATH`: `./rolecrawl init` says whether it finds the AI's program.
 - **A usage limit?** Wait. Nothing needs starting again.
@@ -153,7 +153,7 @@ A run that added no role sends nothing to `notify_url`, so silence can be good n
 | "config.toml needs fixing", in a log | A log names the settings only, never your values. Run `./rolecrawl init` at a terminal to see what is wrong with each. A watcher that is running keeps the settings from before until then |
 | "…: not a setting", for one you never misspelt | A newer version wrote your `config.toml`. [Upgrade rolecrawl](operations.md#upgrade), or see [Go back to an older version](operations.md#go-back-to-an-older-version) |
 | "… cannot be written to, so rolecrawl cannot save there" | An earlier command run with `sudo` can cause it. `ls -ld` on the folder shows who owns it |
-| "…/env: rolecrawl skipped line …" | That line of [the key file](reference.md#the-key-file) is not in the form `ANTHROPIC_API_KEY=<your key>`, or names something rolecrawl does not take. Leave out `export`. The message gives the line's number, never its text |
+| "…/env: rolecrawl skipped line …" | That line of [the key file](reference.md#the-key-file) is not in the form `OPENAI_API_KEY=<your key>`, or names something rolecrawl does not take. Leave out `export`. The message gives the line's number, never its text |
 | "…/env could not be read as UTF-8 text" | Save the key file again as UTF-8, readable by you alone |
 | "… uses …, which are missing from [placeholders]", or "lists …, which the code never fills in" | Your own copy of a prompt has a mistake. See [Prompts](customising.md#prompts) |
 | "Left out …: its Index note could not be read", or "left … out of the CSV copy" | That role's note is not UTF-8 text, or could not be opened. The other roles were exported. Open the note in Obsidian and save it again |

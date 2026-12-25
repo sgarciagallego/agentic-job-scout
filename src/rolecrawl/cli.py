@@ -122,7 +122,7 @@ GUESSES: dict[tuple[str, ...], str] = {
     ("cost", "usage", "spend"): "Only an AI that you reach with a key charges by use. {me} status shows this "
     "month's cost, and today's calls to any AI. {docs}how-it-works.md#spend has the rest.",
     ("model",): "The AI model for each job is set by review_model, research_model and draft_model in {settings}. "
-    "The last two, left empty, follow the first. {docs}configuration.md#how-claude-reviews lists the values.",
+    "The last two, left empty, follow the first. {docs}configuration.md#how-the-ai-reviews lists the values.",
     ("ai", "login"): "Which AI rolecrawl uses, and how it signs in, is set by ai_provider in {settings}. "
     "{docs}operations.md#switch-to-another-ai has the steps.",
     (

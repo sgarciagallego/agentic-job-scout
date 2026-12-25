@@ -443,7 +443,7 @@ class GuessedCommand(unittest.TestCase):
         ("model",): (
             "review_model, research_model and draft_model",
             ui.short(common.config_path()),
-            "configuration.md#how-claude-reviews",
+            "configuration.md#how-the-ai-reviews",
         ),
         ("ai", "login"): ("ai_provider", "operations.md#switch-to-another-ai"),
         ("uninstall",): ("rolecrawl schedule --off", "operations.md#uninstall"),

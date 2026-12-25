@@ -11,7 +11,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 | To | Go to |
 |---|---|
-| Set it up | [What you need](#what-you-need) · [Quick start](#quick-start) · [Folders](#folders) · [Settings on a server](#settings-on-a-server) · [Claude on a server](#claude-on-a-server) · [Moving from your own computer](#moving-from-your-own-computer) |
+| Set it up | [What you need](#what-you-need) · [Quick start](#quick-start) · [Folders](#folders) · [Settings on a server](#settings-on-a-server) · [The AI on a server](#the-ai-on-a-server) · [Moving from your own computer](#moving-from-your-own-computer) |
 | Reach your notes and documents | [The vault](#the-vault) · [Documents](#documents) · [Adding an advert by hand](#adding-an-advert-by-hand) |
 | Look after it | [Pause the daily runs](#pause-the-daily-runs) · [Spend](#spend) · [Alerts](#alerts) · [Updating](#updating) |
 
@@ -23,7 +23,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 |---|---|
 | Docker with Compose, or Podman with a Compose program | The image carries Python, Chromium (for PDFs), poppler, Node and git (to find new companies). With Podman, make the file under [Podman](#podman) before the quick start's step 3 |
 | Room on the disk | The image takes about 1.1 GB, or about 1.4 GB with Claude Code in it, on `amd64` |
-| Claude | An Anthropic API key, or a token for your Claude subscription. See [Claude on a server](#claude-on-a-server) |
+| An AI | A key for any of [the AIs](choosing-an-ai.md), a token for your Claude plan, or a model on a computer of yours. See [The AI on a server](#the-ai-on-a-server) |
 | Your vault as real files on the server | rolecrawl reads and writes Markdown files. See [The vault](#the-vault) |
 
 <a id="quick-start"></a>
@@ -40,9 +40,9 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
    mkdir -p config profile data documents
    ```
 
-2. **Edit `.env`:** your vault's folder, your time zone, and how to reach Claude. Each line has a comment. For the time zone, use a name such as `America/New_York`, from [the list of time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). It decides when `run_times` are, and which day it is in [the dates rolecrawl writes](applications.md#which-day-it-writes).
+2. **Edit `.env`:** your vault's folder, your time zone, and the key of your AI. Each line has a comment. For the time zone, use a name such as `America/New_York`, from [the list of time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). It decides when `run_times` are, and which day it is in [the dates rolecrawl writes](applications.md#which-day-it-writes).
 
-3. **Get the image and run the setup.** To pull a published image instead of building, set `ROLECRAWL_IMAGE` in `.env` and replace `docker compose build` with `docker compose pull`. The setup asks the same questions as on a desktop. Answer with paths as the container sees them ([Folders](#folders)): `/vault` for the notes, `/profile` for your evidence and master CV.
+3. **Get the image and run the setup.** To pull a published image instead of building, set `ROLECRAWL_IMAGE` in `.env` and replace `docker compose build` with `docker compose pull`. The setup asks the same questions as on a desktop, your AI among them. Answer with paths as the container sees them ([Folders](#folders)): `/vault` for the notes, `/profile` for your evidence and master CV.
 
    ```sh
    docker compose build
@@ -61,7 +61,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 6. **Choose when the first full run starts, then start the container.** If a time in `run_times` has already passed today, and today is one of your `run_days`, a full run starts at once. The run you tried by hand does not count as that day's.
 
-   The first full run is the largest. It looks for more companies for up to 40 minutes, then has the AI review up to 100 adverts (`max_reviews_per_run`). That is about 110 calls: on a subscription they come out of your plan's limits, and on the API [they cost money](how-it-works.md#what-the-api-costs).
+   The first full run is the largest. It looks for more companies for up to 40 minutes, then has the AI review up to 100 adverts (`max_reviews_per_run`). That is about 110 calls: with a Claude plan they come out of its limits, and with a key [they cost money](choosing-an-ai.md#choose-in-a-minute).
 
    To wait for the next day, start the container before the first of today's `run_times`, or after midnight. You can also set `run_times` to a time still to come. For a smaller first run, set `max_reviews_per_run` lower.
 
@@ -154,7 +154,7 @@ With this file your own folders keep your user as their owner, whatever your ID 
 
 Never put `:z` or `:Z` on your home folder or a system folder: [other programs may stop working](https://docs.podman.io/en/latest/markdown/podman-run.1.html). `VAULT_DIR` must be a folder of its own.
 
-This was tried with Podman 6.2.1 and podman-compose 1.6.0: setup, the watcher, its health, a PDF and the documents server. The image was built with `podman build`. A run with Claude was not, nor was `docker-compose` as the Compose program.
+This was tried with Podman 6.2.1 and podman-compose 1.6.0: setup, the watcher, its health, a PDF and the documents server. The image was built with `podman build`. A run with an AI was not, nor was `docker-compose` as the Compose program.
 
 ### What the container may do
 
@@ -168,7 +168,7 @@ This was tried with Podman 6.2.1 and podman-compose 1.6.0: setup, the watcher, i
 | At the same time | Processes and threads |
 |---|---|
 | Three PDFs, one for each of the three `draft_workers` | 500, measured on 16 processor cores |
-| Four Claude Code processes: three for the daily run's reviews or research, one for an advert you add | 180, allowing 45 each |
+| With a Claude plan, four Claude Code processes: three for the daily run's reviews or research, one for an advert you add. An AI with a key has none | 180, allowing 45 each |
 | The watcher and the daily run, with the job boards read in parallel | About 30 |
 | A draft you start by hand | 170 |
 
@@ -182,8 +182,8 @@ That is about 900. A browser starts about one more thread for each extra core, w
 
 | Setting | Value |
 |---|---|
-| `ai_provider` | `"anthropic"` or `"claude-code"`, to match `.env`. A file that has `claude_backend` instead can keep it |
-| `monthly_budget` | On the API, a number of dollars, such as `20` to start with. Set one: 0 means no limit |
+| `ai_provider` | The name of your AI, to match the key in `.env`. A file that has `claude_backend` instead can keep it |
+| `monthly_budget` | With a key, a number of dollars, such as `20` to start with. Set one: 0 means no limit |
 | `vault` | `"/vault"` |
 | `evidence_file`, `master_cv` | Paths under `/profile/`, or under `/vault/` |
 | `writing_guides`, `prose_check` | Paths under `/profile/` or `/vault/` |
@@ -226,28 +226,41 @@ While they are paused, `docker compose exec rolecrawl rolecrawl run` does one ru
 To stop everything, cards included, run `docker compose stop`.
 
 <a id="claude-on-a-server"></a>
+<a id="the-ai-on-a-server"></a>
 
-## 🤖 Claude on a server
+## 🤖 The AI on a server
 
-| | Anthropic API | Claude subscription |
+Any AI that takes a key works in either image, and so does a model on a computer of yours. One image also holds Claude Code, for a Claude plan.
+
+| You have | In `config.toml` | In `.env` |
 |---|---|---|
-| In `config.toml` | `ai_provider = "anthropic"` | `ai_provider = "claude-code"` |
-| In `.env` | `ANTHROPIC_API_KEY=...` | `CLAUDE_CODE_OAUTH_TOKEN=...` and `CLAUDE_CODE=1` |
-| Where it comes from | The Claude Console | `claude setup-token`, run on a computer where you're signed in to Claude Code |
-| Billing | Per token. See [Spend](#spend) | Your plan's usage limits, shared with everything else you use Claude for |
-| Lasts | Until you revoke the key | A year ([Claude Code authentication](https://code.claude.com/docs/en/authentication)): renew it with `claude setup-token` |
+| A key | `ai_provider`, with the name of [your AI](choosing-an-ai.md#the-ais-one-by-one), such as `"openai"` | The key, under the name that AI uses, such as `OPENAI_API_KEY=...` |
+| A Claude plan | `ai_provider = "claude-code"` | `CLAUDE_CODE_OAUTH_TOKEN=...` and `CLAUDE_CODE=1` |
+| A model on a computer of yours | `ai_provider`, `review_model` and `ai_url` ([the steps](choosing-an-ai.md#use-a-model-on-your-own-computer)) | Its key, if you gave it one |
 
-`CLAUDE_CODE=1` adds the Claude Code CLI to the image, so rebuild after changing it, with `docker compose build`. The published image whose tag ends in `-claude-code` already has it. After any change to `.env`, a new token included, run `docker compose up -d`.
+- **With a ChatGPT plan,** use a key from [OpenAI](choosing-an-ai.md#openai) here. Codex, the program that uses the plan, is in neither image.
+- **`localhost` in `ai_url` is the container itself.** Give the address of the computer that runs the model.
+- **After any change to `.env`,** a new key included, run `docker compose up -d`.
 
-Claude can be out of reach: a token that has expired, a usage limit, a spent budget. Then the run stops with the reason, cards wait in To draft, and you get one alert.
+The AI can be out of reach: a key or token that no longer works, a usage limit, a spent budget. Then the run stops with the reason, cards wait in To draft, and you get one alert.
 
-On a subscription, rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use the API.
+<a id="with-a-claude-plan"></a>
+
+### With a Claude plan
+
+1. On a computer where you are signed in to Claude Code, run `claude setup-token`. It makes a token that lasts a year ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Run it again to renew it.
+2. In `.env`, put the token in `CLAUDE_CODE_OAUTH_TOKEN` and set `CLAUDE_CODE=1`. That adds Claude Code to the image you build.
+3. Build it again with `docker compose build`. The published image whose tag ends in `-claude-code` has it already.
+
+The work counts towards your plan's limits, shared with everything else you use Claude for. rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use a key.
+
+Keep the token in `.env`. rolecrawl never passes an `ANTHROPIC_API_KEY` left there to Claude Code. If `.env` also sets `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, rolecrawl leaves those out too. Claude Code then stops going through that gateway, so remove the key if it should use it. If Claude is signed out, that stop also says a key is set. So does `./rolecrawl init`, if you run it in the container. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
 
 <a id="licences-in-the-image"></a>
 
-**Licences in the image.** rolecrawl's own code is under the [MIT licence](../LICENCE), and its data lists keep the licences given in [Data sources and terms](data-sources.md#credits). The two fonts it comes with, Public Sans and Newsreader, are under the [SIL Open Font License](https://openfontlicense.org/open-font-license-official-text/). Python, the Python packages, Chromium, Node.js, git, Poppler and the other Debian packages each keep their own. The image whose tag ends in `-claude-code` also holds Claude Code, unmodified. Claude Code is Anthropic's, not part of rolecrawl and not under the MIT licence: "© Anthropic PBC. All rights reserved." Your use of it is under [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance). rolecrawl is not made or endorsed by Anthropic.
+### Licences in the image
 
-Keep the token in `.env`, as the table says. On the subscription, rolecrawl never passes an `ANTHROPIC_API_KEY` left in `.env` to Claude Code. If `.env` also sets `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, rolecrawl leaves those out too. Claude Code then stops going through that gateway, so remove the key if it should use it. If Claude is signed out, that stop also says a key is set. So does `./rolecrawl init`, if you run it in the container. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
+rolecrawl's own code is under the [MIT licence](../LICENCE), and its data lists keep the licences given in [Data sources and terms](data-sources.md#credits). The two fonts it comes with, Public Sans and Newsreader, are under the [SIL Open Font License](https://openfontlicense.org/open-font-license-official-text/). Python, the Python packages, Chromium, Node.js, git, Poppler and the other Debian packages each keep their own. The image whose tag ends in `-claude-code` also holds Claude Code, unmodified. Claude Code is Anthropic's, not part of rolecrawl and not under the MIT licence: "© Anthropic PBC. All rights reserved." Your use of it is under [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance). rolecrawl is not made or endorsed by Anthropic.
 
 <a id="moving-from-your-own-computer"></a>
 
@@ -324,14 +337,13 @@ It worked when a new card is on the board. [Adverts you add by hand](how-it-work
 
 | Layer | What it does |
 |---|---|
-| No payment method on the Console account | When the credit runs out, requests stop. Nothing is charged |
-| A monthly spend limit on the key's workspace, in the Console | Stops everything using that key |
+| A limit on the site of your AI's maker, where it has one | Stops everything using that key |
 | `monthly_budget` in `config.toml` | rolecrawl adds up its own calls and stops at this figure |
 | `max_calls_per_day` in `config.toml` | rolecrawl counts its calls each day and stops at this number until midnight, whichever AI does the work |
 
-The first three are for the API. Use all of them, as each stops what the others miss. `docker compose run --rm rolecrawl status` shows what this month has cost so far, and so does `Status.md`. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
+The first two are for an AI with a key. Use both, as each stops what the others miss. `docker compose run --rm rolecrawl status` shows what this month has cost so far, and so does `Status.md`. The caps in `config.toml` (`max_reviews_per_run`, `max_research_per_run`) limit a single run.
 
-What a month costs depends on the model, how many adverts pass the rules and how many roles you draft. [What the API costs](how-it-works.md#what-the-api-costs) has an estimate, and a first budget to set. To estimate it with your own settings:
+What a month costs depends on the model, how many adverts pass the rules and how many roles you draft. [Choosing an AI](choosing-an-ai.md#choose-in-a-minute) has an estimate for each AI. A first budget to try is `20`. To estimate it with your own settings:
 
 1. Set `monthly_budget`, so that a wrong guess has a limit.
 2. Note this month's cost, then review ten adverts:
@@ -345,9 +357,12 @@ What a month costs depends on the model, how many adverts pass the rules and how
 4. Multiply it by the adverts that pass your rules in a day, which the run note gives, and by your runs in a month. The first runs cost more, as every open advert is new to them.
 5. Draft one role, and look at the total again. The difference is about what one draft costs.
 
-Anthropic's prices are on [its pricing page](https://platform.claude.com/docs/en/about-claude/pricing). rolecrawl counts with its own copy of them, in `data/models.toml`, which says when it was read.
+rolecrawl counts with its own copy of each maker's prices, in `data/models.toml`, which says when it was read. [The AI's section](choosing-an-ai.md#the-ais-one-by-one) links the prices themselves.
 
-If your Claude plan includes [monthly API credit](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers), claim it in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
+For Claude with a key, two things in the Claude Console help:
+
+- **Add no payment method.** When the credit runs out, requests stop, and nothing is charged.
+- **Claim the credit of your plan,** if yours includes [monthly API credit](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers). That is in your Claude account's billing settings. Then make the key in the Console organisation it's linked to.
 
 <a id="alerts"></a>
 

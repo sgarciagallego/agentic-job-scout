@@ -160,12 +160,12 @@ The images:
 
 | Image | For |
 |---|---|
-| `ghcr.io/sgarciagallego/rolecrawl:<version>` | The Anthropic API |
-| `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude subscription: the same image with the Claude Code CLI (`CLAUDE_CODE=1`), installed from its pinned npm package and checked against a pinned SHA-512 |
+| `ghcr.io/sgarciagallego/rolecrawl:<version>` | Any AI with a key, or a server of your own |
+| `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude plan as well. It is the same image with the Claude Code CLI (`CLAUDE_CODE=1`), installed from its pinned npm package and checked against a pinned SHA-512 |
 
 The Claude Code CLI's version and both hashes are `ARG` lines in the `Dockerfile`, which Dependabot cannot see. So the weekly dependencies audit compares the pin with npm's `time` field. It reports a pin published over 30 days before the newest version that is at least 7 days old, on both architectures. The 7 days match [Dependabot's cooldown](#workflow-security). To move it, follow the `Dockerfile`'s comment.
 
-Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It runs as the image's own user, with no network and no Claude, and fails unless:
+Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It runs as the image's own user, with no network and no AI, and fails unless:
 
 - each digest pinned in the `Dockerfile` and `deploy/compose.yaml` is an index, which lists every architecture
 - `python3`, `git`, `node` and Claude Code are built for the image's own architecture
@@ -240,7 +240,7 @@ What a rename costs depends on where the name is stored:
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
 | `audit.yml` | Weekly, monthly or quarterly, depending on the audit, and by hand | The [scheduled audits](#scheduled-audits): what drifts from these rules with no commit |
 
-The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The monthly ratchets audit measures it on Python 3.15, the one version that both `requirements/lint.txt` and `requirements/test.txt` are locked for. When the total is 2 points or more over the floor, it asks for the floor at the total less 1. The 1-point margin covers small differences between Pythons. It is this project's choice, not a published standard. The modules with least coverage are the ones that talk to the network or to Claude (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
+The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The monthly ratchets audit measures it on Python 3.15, the one version that both `requirements/lint.txt` and `requirements/test.txt` are locked for. When the total is 2 points or more over the floor, it asks for the floor at the total less 1. The 1-point margin covers small differences between Pythons. It is this project's choice, not a published standard. The modules with least coverage talk to the network or to the AI (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
 
 <a id="scheduled-audits"></a>
 
@@ -267,7 +267,7 @@ Each audit is a subcommand, a job and a line of the schedule. The rules, such as
 | Forks | Every job has `if: github.repository == 'sgarciagallego/rolecrawl'`, so none runs in a fork |
 | Permissions | None at the top of the workflow. Each job has `contents: read` and `issues: write`, and any other read it needs, with the reason beside it |
 | Secrets | None but the job's own `GITHUB_TOKEN` |
-| Claude | Never called, and no agent runs from CI. The maintainer runs the golden cases, and may give the quarterly review's reading to an agent session of their own ([Workflow](workflow.md#keeping-the-standard)) |
+| An AI | Never called, and no agent runs from CI. The maintainer runs the golden cases, and may give the quarterly review's reading to an agent session of their own ([Workflow](workflow.md#keeping-the-standard)) |
 | Text from outside | A fetched page is only compared, never run |
 | Two runs at once | One concurrency group for each audit, with `cancel-in-progress: false`. A run that has started finishes |
 | Time | 30 minutes for each job |

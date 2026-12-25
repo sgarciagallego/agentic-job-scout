@@ -108,7 +108,7 @@ SETTINGS: dict[str, Setting] = {
     "max_off_stack_terms": S("number", 1, "how many of those an advert may require before it's dropped"),
     "max_age_days": S("number", 180, "adverts open longer than this go to the back of the queue"),
     "never": S("list", [], "kinds of role the AI must always leave out, in words"),
-    # How Claude reviews
+    # How the AI reviews
     "strengths": S(
         "list", [], "your proven strengths: High fit means the job's core is these; empty means your job_titles"
     ),
@@ -121,8 +121,9 @@ SETTINGS: dict[str, Setting] = {
     "ai_provider": S(
         "choice",
         "",
-        'the AI that does the work: "claude-code" uses your Claude plan, and "anthropic" is Claude paid by use, with a '
-        'key; empty means "claude-code"',
+        'the AI that does the work: "claude-code" uses your Claude plan and "codex" your ChatGPT plan; "anthropic", '
+        '"openai", "gemini" and others take a key; "ollama" and others run on your own computer; empty means '
+        '"claude-code"; every name is at https://github.com/sgarciagallego/rolecrawl/blob/main/docs/choosing-an-ai.md',
         ("", *ai.PROVIDERS),
     ),
     "claude_backend": S(

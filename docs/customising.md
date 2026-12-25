@@ -193,7 +193,7 @@ python3 -m unittest
 
 They check that every TOML file parses, and that each country points at a real currency and region. They also check that each currency pattern is a valid regular expression, and that every prompt fills in completely. The tests ignore your copies in `~/.config` and check the shipped files.
 
-A prompt that parses can still change what the AI decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They're judged against the test user's evidence in `tests/evidence.md`, never your own. They cover web jobs only, so they cannot show how a change treats another field. They call Claude, take about a minute and use your Claude plan or API key:
+A prompt that parses can still change what the AI decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They're judged against the test user's evidence in `tests/evidence.md`, never your own. They cover web jobs only, so they cannot show how a change treats another field. They call Claude, the AI they were judged with, and use your Claude plan. They take about a minute:
 
 ```sh
 ROLECRAWL_REVIEW=1 python3 -m unittest

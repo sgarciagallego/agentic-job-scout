@@ -36,6 +36,12 @@ If something syncs your vault, such as iCloud Drive, OneDrive or Obsidian Sync, 
 
 To turn the metrics and the error reports off, set `DISABLE_TELEMETRY=1` and `DISABLE_ERROR_REPORTING=1` in the environment rolecrawl starts in. For scheduled runs on Linux that is a file in `~/.config/environment.d/`, and on a server `.env`. rolecrawl's calls never read your own Claude Code settings file, so setting them there does nothing.
 
+<a id="with-codex"></a>
+
+## 💬 With Codex
+
+Codex gets a folder of its own too, and none of your own Codex settings, instruction files, skills, hooks or MCP servers. Its reports on its own use are turned off for rolecrawl's calls. [Its section](choosing-an-ai.md#codex) says what OpenAI does with what you send.
+
 <a id="what-stays-on-your-computer"></a>
 
 ## 🏠 What stays on your computer

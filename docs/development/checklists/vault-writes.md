@@ -11,7 +11,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, AGENTS.md's Gotchas: the user may be editing the same note on another device.
 - [ ] **A new note is written once, with everything it needs.** It is never written and then updated seconds later. Research runs before a role's notes are saved for this reason.
   Source: project rule, [How it works](../../how-it-works.md#company-research). Two writes to one note within seconds can leave a sync tool with a conflict.
-- [ ] **A note read before a long wait (Claude, the network) is read again just before it is written.** Only the fields the work owns are changed in that fresh text. A change to many notes at once does the same for each one.
+- [ ] **A note read before a long wait (the AI, the network) is read again just before it is written.** Only the fields the work owns are changed in that fresh text. A change to many notes at once does the same for each one.
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md). Research can take 25 minutes. Writing back a note read before it would undo a card moved meanwhile.
 - [ ] **A note is written only when its text has changed** (`research.write_if_changed`).
   Source: project rule, the docstring of `write_if_changed`: every write is a new revision for a sync tool.
@@ -76,7 +76,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
 - [ ] **A search through every note of the tracker folder leaves out what is in the bin** (`binned.NAME`). The bin has copies of notes, and nothing may take one for a live note.
   Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
-- [ ] **What replaces a file is ready before that file moves.** A draft holds both documents that Claude wrote, and only then calls `binned.put`. So work that stops leaves the user what they had. Whether the files can be moved is tried before Claude is paid (`draft.stop_if_stuck`).
+- [ ] **What replaces a file is ready before that file moves.** A draft holds both documents that the AI wrote, and only then calls `binned.put`. So work that stops leaves the user what they had. Whether the files can be moved is tried before the AI is paid (`draft.stop_if_stuck`).
   Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md).
 - [ ] **When a change to `binned.empty` cannot tell whose a file is, the file stays.** It deletes each file by a name rolecrawl wrote down, never a folder with all it holds, and never through a link. A new case gets its own test in `tests/test_binned.py`.
   Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md). The Trash specification warns that people "sometimes store important documents in the Trash can, and lose them when it gets cleaned!" ([FreeDesktop.org](https://specifications.freedesktop.org/trash/1.0/)).

@@ -579,7 +579,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 |---|---|
 | `config.toml` | Your settings ([Configuration](configuration.md)) |
 | `config.toml.<date>-<time>.bak` | A copy of `config.toml` that `./rolecrawl init` kept before changing it |
-| `env` | Optional: your API key or Claude token, such as `ANTHROPIC_API_KEY=...`, readable by you alone (`chmod 600`). Every command reads it, and so do the systemd services; see [The key file](#the-key-file) |
+| `env` | Optional: the key or token of your AI, such as `OPENAI_API_KEY=...`, readable by you alone (`chmod 600`). Every command reads it, and so do the systemd services; see [The key file](#the-key-file) |
 | `prompts/`, `data/`, `templates/` | Your own copies of shipped files, which win over the shipped ones ([Customising](customising.md)) |
 | The file `secrets_file` names | Optional, anywhere you choose: private values for PDFs, such as `password = "..."`. Keep it readable by you alone: on Linux and macOS, a file others can read gives a warning |
 | The file `tracker_csv_file` names | Optional, anywhere outside rolecrawl's own folder: a [CSV export](#csv-export) of every role, rewritten after each run. On Linux and macOS it is readable only by you |
@@ -778,7 +778,7 @@ rolecrawl/                 a clone of the repository
     notify.py         alerts
     migrate.py        one-file role notes into folders
     llm.py            each call to the AI: the day's count, the budget, what it cost and what an error says
-    ai.py             the table of the AIs; ai_claude_code.py and ai_anthropic.py are the two ways to reach Claude
+    ai.py             the table of the AIs, and the module that reaches each one
     ai_codex.py       ChatGPT, through OpenAI's program Codex
     ai_program.py     finds an AI's program and starts it, for each AI reached that way
     ai_http.py        sends one request to an AI reached over a network; ai_responses.py speaks OpenAI's protocol, for every AI that takes it, and ai_gemini.py Google's
@@ -809,7 +809,7 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 | `ROLECRAWL_AI_KEY` | The key for `openai-compatible`, only when your server asks for one ([Choosing an AI](choosing-an-ai.md#any-other-server)) |
 | `XAI_API_KEY` | The key for Grok. Needed when `ai_provider`, or the AI of one step, is `xai` ([Choosing an AI](choosing-an-ai.md#grok)) |
 | `SSL_CERT_FILE` | Python's own: a file of certificates to trust, for a network that reads what passes through it |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, where nobody is signed in to it, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, where nobody is signed in to it, such as a container. Made with `claude setup-token` ([With a Claude plan](deployment.md#with-a-claude-plan)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
 | `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)) |
 | `CODEX_HOME` | Where your own Codex keeps its sign-in, `~/.codex` when unset. rolecrawl links to the sign-in there, and gives Codex [a folder of its own](#where-your-files-live) |
 | `CODEX_CA_CERTIFICATE` | Codex's own setting for an organisation's certificates, passed on to it |
@@ -838,15 +838,15 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 Every command reads the `env` file in your settings folder before it starts. That is `~/.config/rolecrawl/`, moved by `XDG_CONFIG_HOME` or `ROLECRAWL_HOME` ([Where your files live](#where-your-files-live)). The systemd services load the same file. So a command you type at a terminal sees the key too, with nothing to load first.
 
 ```sh
-# For ai_provider = "anthropic"
-ANTHROPIC_API_KEY=<your key>
+# For ai_provider = "openai"
+OPENAI_API_KEY=<your key>
 ```
 
 | Rule | What it means |
 |---|---|
 | One `NAME=value` a line | Blank lines and lines starting with `#` are skipped. One pair of matching quotes around a value is removed. When a name is there twice, the later line wins. Save it as UTF-8 |
 | Keep values plain | The format is part of systemd's `EnvironmentFile`, and the systemd services read the file by systemd's own rules. systemd also joins quotes inside a value, reads a backslash as an escape and continues a line that ends in one. rolecrawl does none of these, so a value with a quote or a backslash inside can differ between the two |
-| These names only | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`. rolecrawl skips any other name, with a warning that gives the line's number. So the file cannot change `PATH` or a proxy for a command. The systemd services read the file themselves, and still load every name in it |
+| These names only | The keys of the AIs in [Choosing an AI](choosing-an-ai.md#the-ais-one-by-one), `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`. rolecrawl skips any other name, with a warning that gives the line's number. So the file cannot change `PATH` or a proxy for a command. The systemd services read the file themselves, and still load every name in it |
 | Your environment wins | A variable you exported is never replaced by the file. One that systemd loaded from the file is, in the watcher, once you change the file |
 | Read at the start | A command that is running keeps the key it started with. The watcher reads the file again a few seconds after you save it, once the drafts in progress end |
 | The services name one file | `./rolecrawl schedule` writes the key file's path into the systemd services. After moving your settings folder, run it again |
@@ -855,7 +855,11 @@ ANTHROPIC_API_KEY=<your key>
 
 Only `ai_provider`, `research_provider` and `draft_provider` choose the AI, with `claude_backend` as the older name of the first. A key never does.
 
-rolecrawl never passes the key of any AI in the table of [`ai.py`](../src/rolecrawl/ai.py) to a program that is an AI. So it never passes `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` to Claude Code, whatever set them. Claude Code would use either ahead of your plan, and bill that account: "In non-interactive mode (`-p`), the key is always used when present" ([Claude Code](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). While either is set, rolecrawl also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`. Without the token, Claude Code would send your own sign-in to that gateway ([Claude Code](https://code.claude.com/docs/en/llm-gateway.md)). The Anthropic API gets all of them. So do the browser, `git` and the other programs rolecrawl starts that are no AI, except the prose check, which is given no key.
+rolecrawl never passes the key of any AI in the table of [`ai.py`](../src/rolecrawl/ai.py) to a program that is an AI. So Claude Code and Codex use the way you signed in to them, and bill no key.
+
+### Which account Claude Code uses
+
+rolecrawl never passes `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` to Claude Code, whatever set them. Claude Code would use either ahead of your plan, and bill that account: "In non-interactive mode (`-p`), the key is always used when present" ([Claude Code](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). While either is set, rolecrawl also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`. Without the token, Claude Code would send your own sign-in to that gateway ([Claude Code](https://code.claude.com/docs/en/llm-gateway.md)). The Anthropic API gets all of them. So do the browser, `git` and the other programs rolecrawl starts that are no AI, except the prose check, which is given no key.
 
 | What is set | What Claude Code gets |
 |---|---|

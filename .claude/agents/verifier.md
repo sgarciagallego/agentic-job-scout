@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: Runs a changed rolecrawl command in a throwaway home, with no network and no Claude. Reports what it printed, its exit code and the files it wrote. Use after changing a command or what it prints, naming the command and what it should do.
+description: Runs a changed rolecrawl command in a throwaway home, with no network and no AI. Reports what it printed, its exit code and the files it wrote. Use after changing a command or what it prints, naming the command and what it should do.
 tools: Bash, Read, Grep, Glob
 hooks:
   PreToolUse:
@@ -30,7 +30,7 @@ Do:
 Never:
 
 - Run anything outside `scripts/sandboxed.sh`, apart from reading files.
-- Set `ROLECRAWL_REVIEW`, run the tests, or try to reach the network or Claude.
+- Set `ROLECRAWL_REVIEW`, run the tests, or try to reach the network or an AI.
 - Change any file in the repository.
 
-Report each command you ran, its exit code, what it printed (trimmed to what matters) and the files it wrote. Report every difference from what was expected or documented. Say plainly where the sandbox stopped a step that needs the network or Claude, rather than calling it a failure of the change.
+Report each command you ran, its exit code, what it printed (trimmed to what matters) and the files it wrote. Report every difference from what was expected or documented. Say plainly where the sandbox stopped a step that needs the network or an AI, rather than calling it a failure of the change.

@@ -90,7 +90,7 @@ ASK_PATHS = (
 # A feat touching one of these is Ask tier: it fetches from the network, or asks the user something.
 FETCHING = ("common.py", "collect.py", "direct.py", "discover.py", "liveness.py")
 ASKS_THE_USER = ("init.py",)
-# The schemas Claude answers in: a change to one is Ask tier, as a prompt is.
+# The schemas the AI answers in: a change to one is Ask tier, as a prompt is.
 SCHEMAS = (
     ("src/rolecrawl/review.py", "SCHEMA"),
     ("src/rolecrawl/research.py", "LIGHT_SCHEMA"),
@@ -308,7 +308,7 @@ def tier(change: Change) -> tuple[str, list[str]]:
         f"{p} changes a prompt, a workflow, the checks or a convention" for p in change.paths if matches(p, ASK_PATHS)
     ]
     reasons += [f"deletes {p}, which takes a check away" for p in change.deleted if p.startswith("tests/")]
-    reasons += [f"changes {name}, a schema Claude answers in" for name, (a, b) in change.schemas.items() if a != b]
+    reasons += [f"changes {name}, a schema the AI answers in" for name, (a, b) in change.schemas.items() if a != b]
     for name, (before, after) in change.tables.items():
         added, gone = sorted(after.keys() - before.keys()), sorted(before.keys() - after.keys())
         changed = sorted(k for k in after.keys() & before.keys() if after[k] != before[k])

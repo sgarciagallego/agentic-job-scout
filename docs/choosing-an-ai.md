@@ -168,7 +168,7 @@ What each maker does with your data comes from its own pages, read on 24 Decembe
 
 ### Anthropic
 
-Claude, paid by use. This is the way to use Claude without a plan, or on a server.
+Claude, paid by use. This is the way to use Claude without a plan.
 
 - **Key:** `ANTHROPIC_API_KEY`, from the [Claude Console](https://platform.claude.com/keys/api-keys). [Switch Claude backend](operations.md#switch-claude-backend) has the steps, as it also needs a package.
 - **Cost:** about $5 for a full day with Sonnet, the model rolecrawl picks. With `review_model = "haiku"`, and `sonnet` for the other two model settings, it is under $4 ([prices](https://platform.claude.com/docs/en/about-claude/pricing)).

@@ -279,7 +279,7 @@
         "llama-cpp",
         "openai-compatible"
       ],
-      "description": "The AI that does the work: \"claude-code\" uses your Claude plan, and \"anthropic\" is Claude paid by use, with a key; empty means \"claude-code\".",
+      "description": "The AI that does the work: \"claude-code\" uses your Claude plan and \"codex\" your ChatGPT plan; \"anthropic\", \"openai\", \"gemini\" and others take a key; \"ollama\" and others run on your own computer; empty means \"claude-code\"; every name is at https://github.com/sgarciagallego/rolecrawl/blob/main/docs/choosing-an-ai.md.",
       "default": ""
     },
     "claude_backend": {

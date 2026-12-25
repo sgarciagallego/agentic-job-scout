@@ -146,9 +146,9 @@ It also skips anything already reviewed (unless the advert has changed since) or
 
 ## 🤖 3. Review
 
-The AI reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` in a run. The AI is the one in `ai_provider`, and the model is `review_model`, Claude Sonnet by default. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. The AI is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
+The AI reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` in a run. The AI is the one in `ai_provider`, and the model is `review_model`, or rolecrawl's choice for that AI. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. The AI is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
 
-By default it goes through your Claude Code login (`claude -p`). With `ai_provider` set to `anthropic`, it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `ai_anthropic.py`). It answers two separate questions.
+By default it goes through your Claude Code login (`claude -p`). Another AI is reached through its own program, or over the network with your key ([Choosing an AI](choosing-an-ai.md)). With `anthropic`, your evidence and the rules are cached between adverts (see `ai_anthropic.py`). It answers two separate questions.
 
 ### Skills fit, on skills alone
 
@@ -518,7 +518,7 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 
 The AI is out of reach when no call would work, whatever it asked. You are signed out, a limit is reached, the account has no credit, the model does not exist or the computer is offline. A usage limit can last for days, and an account that is signed out stays so until you sign in. The first card that meets such a stop goes back to its column, and one alert says why. That kind of work then pauses for 30 minutes. For the day's limit of calls, all of it pauses until midnight.
 
-Drafting, adding and researching a company again pause apart, as each asks its own models. Claude's plans have limits for one family of models. So with Opus at its limit, a card you add is still reviewed by Sonnet.
+Drafting, adding and researching a company again pause apart, as each asks its own models. A plan can have a limit for one family of models, as Claude's do. So with Opus at its limit, a card you add is still reviewed by Sonnet.
 
 | Work | The settings that name its models |
 |---|---|
@@ -664,7 +664,7 @@ Notes are written with LF line endings on every system, Windows included. Obsidi
 
 Each call to an AI counts towards the day's limit, `max_calls_per_day`, whichever AI it is. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-the-ai-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. Only [a second try](#when-a-review-fails), after an answer without the form that was asked for, counts as one more. A call is counted just before it is sent, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a question that is too long for the AI. The same goes for a call the AI refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
-A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
+A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On a plan, such as Claude's or ChatGPT's, nothing else stops calls but the plan's own limits. You share those with everything else you use that AI for.
 
 There is one count for everything. So a flood of cards can use up the day, and then your own drafts and the next run stop until midnight too.
 
@@ -681,7 +681,7 @@ On Claude Code, each research call also stops after 50 turns. That is a brake on
 
 <a id="what-the-api-costs"></a>
 
-**What the API costs.** These are estimates, not bills. They use the default model, Sonnet 5.5, and [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing) of 22 December 2026. The amounts of text come from the prompts rolecrawl ships. An advert was taken as 5,000 to 14,000 characters, and the evidence as about 8,000. The biggest unknown is how much Claude thinks before it answers.
+**What Claude costs with a key.** These are estimates, not bills. They use Sonnet 5.5, the model rolecrawl picks, and [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing) of 22 December 2026. The amounts of text come from the prompts rolecrawl ships. An advert was taken as 5,000 to 14,000 characters, and the evidence as about 8,000. The biggest unknown is how much Claude thinks before it answers.
 
 | Work | About, in US dollars |
 |---|---|
@@ -704,9 +704,9 @@ A run stopped this way while reviewing starts no other review, and waits for tho
 
 `./rolecrawl status` shows what this month has cost so far. `Status.md` shows it too, as it was when the note was last written.
 
-The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. A model with no price there is counted at the price of the dearest one, so a budget stops early and never late. The log says so once. Put a price that moved in your own copy ([Customising](customising.md#your-own-prices)).
+The total is this program's own count. Set a spend limit on the site of your AI's maker as well, such as the Claude Console. That also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. A model with no price there is counted at the price of the dearest one, so a budget stops early and never late. The log says so once. Put a price that moved in your own copy ([Customising](customising.md#your-own-prices)).
 
-When Claude declines a question on the API, another Claude model can answer it in the same call. Both are paid for, and each is counted at its own price.
+When Claude declines a question asked with a key, another Claude model can answer it in the same call. Both are paid for, and each is counted at its own price.
 
 <a id="alerts"></a>
 

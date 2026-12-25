@@ -1,8 +1,8 @@
 # AGENTS.md
 
-rolecrawl is a job search pipeline you run for yourself. It collects adverts, filters them by rule, has Claude review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md). This file holds only what an agent needs and the README leaves out.
+rolecrawl is a job search pipeline you run for yourself. It collects adverts, filters them by rule, has an AI review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md). This file holds only what an agent needs and the README leaves out.
 
-**Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system's packages, or from pipx where one is missing or differs, so there's no virtual environment ([CONTRIBUTING.md](CONTRIBUTING.md)). Claude is reached through the Claude Code CLI, or the optional `anthropic` package for the Anthropic API. The tracker is Obsidian Bases over Markdown notes.
+**Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system's packages, or from pipx where one is missing or differs, so there's no virtual environment ([CONTRIBUTING.md](CONTRIBUTING.md)). The AI is reached over HTTP, through its own program (Claude Code or Codex), or through the optional `anthropic` package. `ai.py` has the table of them. The tracker is Obsidian Bases over Markdown notes.
 
 ## 💻 Commands
 
@@ -17,10 +17,10 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
 | Rebuild the settings template, the schema, reference's Names, Short options and systems sections and the workflow's Checklists table | `python3 scripts/build_reference.py` |
-| Golden review cases (real Claude calls, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
+| Golden review cases (real calls to the AI in `tests/config.toml`, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
 | Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
 | The tier of this branch, and what it still owes | `PR_TITLE="fix(gate): …" PR_BODY="Tier: Show" python3 scripts/check_change.py --base origin/main --head HEAD` |
-| Try a command in a throwaway home, offline, without Claude (Linux only: it needs `unshare`) | `scripts/sandboxed.sh <command>` |
+| Try a command in a throwaway home, offline, without an AI (Linux only: it needs `unshare`) | `scripts/sandboxed.sh <command>` |
 
 ## 🚦 Every change has a tier
 
@@ -30,7 +30,7 @@ Find it before you start; CI works it out too and fails a pull request that owes
 |---|---|---|
 | Ship | `docs`, `chore` or `style` that changes no Python in `src/rolecrawl/`, and no Ask rule applies | Checks pass |
 | Show | A `fix`, a `refactor`, a small `feat` in one module | An issue with acceptance criteria, tests, docs, the checklists, an independent review |
-| Ask | A new command or setting, a prompt or a schema Claude answers in, a status or role property, or a feat that fetches. Also a dependency, a workflow or check, a breaking change or a convention: what `scripts/check_change.py` makes Ask. Raise a change to Ask yourself when it handles personal data in a new way | All of Show, and a design note in `docs/development/decisions/` the maintainer accepts before any code |
+| Ask | A new command or setting, a prompt or a schema the AI answers in, a status or role property, or a feat that fetches. Also a dependency, a workflow or check, a breaking change or a convention: what `scripts/check_change.py` makes Ask. Raise a change to Ask yourself when it handles personal data in a new way | All of Show, and a design note in `docs/development/decisions/` the maintainer accepts before any code |
 
 For each area a change touches, go through its checklist in [docs/development/checklists/](docs/development/workflow.md#checklists). Tick it in the pull request, or say there why it does not apply. CI fails one left empty. In Codex, Copilot and Claude Code each is also a skill in `.agents/skills/`. For Show and Ask, have the `reviewer` subagent read the diff against the acceptance criteria, and the `verifier` run any changed command (`.claude/agents/`).
 
@@ -80,7 +80,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 - Write into the project folder at runtime.
 - Hard-code anything specific to one person.
 - Edit `config.example.toml` or `config.schema.json` by hand: they're generated from `SETTINGS`.
-- Let a test read the user's folders, use the network or call Claude. Mock `rolecrawl.llm`.
+- Let a test read the user's folders, use the network or call an AI. Mock `rolecrawl.llm`.
 - Commit personal data. `tests/config.toml`, `tests/evidence.md` and `tests/golden.json` hold a fictional user and public adverts only.
 - Silence Ruff or mypy without a comment saying why.
 
@@ -117,10 +117,10 @@ floor = 60000
 
 - `config()` returns the settings plus derived paths (`tracker_dir`, `roles_dir`, `runs_dir`, `apps_dir`). Check raw settings with `settings.problems()` on the file's contents, not on `config()`'s result, or the derived paths are reported as unknown settings.
 - Every command except `./rolecrawl init` and `./rolecrawl status` stops while the project still has an old `state/` or `runs/` folder, until init moves it. That's deliberate: a run from empty folders would review every advert again.
-- In `prompts/review.md`, the field names Claude is asked for are fixed by `SCHEMA` in `review.py`. For research it's `LIGHT_SCHEMA` in `research.py`, and for drafting the schemas in `draft.py`. Rename one in both places, or the answer fails to parse; tests compare each schema with its prompt. The `##` headings in `prompts/research-web.md` and `prompts/research-writing.md` are fixed the same way, by `WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`. Those split `COMPANY_SECTIONS` and `PREPARED` from `roles.py`, and a test compares them.
+- In `prompts/review.md`, the field names the AI is asked for are fixed by `SCHEMA` in `review.py`. For research it's `LIGHT_SCHEMA` in `research.py`, and for drafting the schemas in `draft.py`. Rename one in both places, or the answer fails to parse; tests compare each schema with its prompt. The `##` headings in `prompts/research-web.md` and `prompts/research-writing.md` are fixed the same way, by `WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`. Those split `COMPANY_SECTIONS` and `PREPARED` from `roles.py`, and a test compares them.
 - A role's notes are rewritten whole only when they're created. After that, change `Index` with `set_field` and `Application` through `roles.application_note(existing=...)`, and write with `research.write_if_changed`. Any other file in the vault goes through `common.write_note`, so a full disk or a stop loses nothing (a test checks). What rolecrawl takes away is never deleted there: `binned.put` moves it to the bin. Every write is a sync revision, and the user may be editing the same note on another device.
 - Change a role's `status` with `draft.set_status(..., only_from=...)`, which reads the note again first, so a card the user moved meanwhile stays where they put it.
-- Nothing in the default test run may reach Claude. `tests/__init__.py` sets `ROLECRAWL_NO_AI`, so no AI's module makes a call. The golden cases, and a test that puts a stand-in in Claude's place, take it off with `ai_allowed()`. `GoldenReview` (`tests/test_review.py`) is skipped unless `ROLECRAWL_REVIEW` is set. `ai_program.py` sets `ROLECRAWL_HEADLESS=1` on every program it starts, which makes the Stop hook exit at once. rolecrawl's own calls turn hooks off as well, so the variable is a second guard. Without either, a headless run fires the hook, and the hook runs the tests. If a test reached Claude, each run would start more, until the machine is out of memory. Keep a class's decorators with it when moving tests.
+- Nothing in the default test run may reach an AI. `tests/__init__.py` sets `ROLECRAWL_NO_AI`, so no AI's module makes a call. The golden cases, and a test that puts a stand-in in an AI's place, take it off with `ai_allowed()`. `GoldenReview` (`tests/test_review.py`) is skipped unless `ROLECRAWL_REVIEW` is set. `ai_program.py` sets `ROLECRAWL_HEADLESS=1` on every program it starts, which makes the Stop hook exit at once. rolecrawl's own calls turn hooks off as well, so the variable is a second guard. Without either, a headless run fires the hook, and the hook runs the tests. If a test reached an AI, each run would start more, until the machine is out of memory. Keep a class's decorators with it when moving tests.
 - `tests/__init__.py` sets `ROLECRAWL_CONFIG`, `ROLECRAWL_HOME` (standing in for the XDG config folder) and the XDG data, state and cache variables. So run tests through `python3 -m unittest`, never by running a test file with `python3` directly. It also sets `ROLECRAWL_NO_ALERTS`, which mutes `notify.py`: a test about alerts unsets it and fakes the sending. `tests/support.py` moves every home path in `CFG` into the tests' temporary folder, so use `CFG`, never `config()`, for anything a test writes.
 - TOML format-on-save is off in `.vscode/settings.json`: the formatter's layout differs from `build_reference.py`'s, and a test compares them.
 

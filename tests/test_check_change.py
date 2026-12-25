@@ -898,7 +898,7 @@ EXAMPLES: dict[str, list[Any]] = {
         change("feat(cli): x", tables={"COMMANDS": ({}, {"add": "x"})}),
         change("fix: x", tables={"SETTINGS": ({}, {"b": "x"})}),
     ],
-    "a prompt or a schema claude answers in": [
+    "a prompt or a schema the ai answers in": [
         change("fix: x", "src/rolecrawl/prompts/review.md"),
         change("fix: x", schemas={"SCHEMA": ("a", "b")}),
     ],

@@ -176,7 +176,7 @@ What to know:
 | | On Windows |
 |---|---|
 | When it runs | While you are logged on. The task starts at your logon, in your own session |
-| What it runs | `pythonw.exe -m rolecrawl watch --runs`, from the same Python folder as `rolecrawl`. The watcher opens no window. A program a run starts, such as Claude Code, may still show one briefly |
+| What it runs | `pythonw.exe -m rolecrawl watch --runs`, from the same Python folder as `rolecrawl`. The watcher opens no window. A program a run starts, such as Claude Code or Codex, may still show one briefly |
 | How long it runs | Until you log off. The task has no time limit: Task Scheduler's default would stop it after 72 hours |
 | If the watcher stops | Task Scheduler starts it again every minute, up to 255 times, when it counts the task as failed. Microsoft does not say whether an error exit counts, so check `rolecrawl schedule --show` |
 | If it is started twice | Task Scheduler ignores the second start while the watcher runs, so there is never a second watcher from the task |
@@ -417,8 +417,8 @@ An older version stops on a setting it has never heard of, so it needs the older
    |---|---|
    | In a clone | `git checkout v4.3.3` |
    | With pipx | `pipx install --force rolecrawl==4.3.3`. PyPI has 4.3.1 and later |
-   | With uv | `uv tool install rolecrawl==4.3.3`. After that, `uv tool upgrade` stays at that version, so `uv tool install rolecrawl@latest` gets the newest again. If you use the API, end each of these with `--with 'anthropic>=2'` |
-   | On a server, from a published image | Set `ROLECRAWL_IMAGE=ghcr.io/sgarciagallego/rolecrawl:4.3.3` in `.env`, with `-claude-code` on the end for a Claude subscription. Then `docker compose pull`. There are images for 4.3.0, and from 4.3.2 on |
+   | With uv | `uv tool install rolecrawl==4.3.3`. After that, `uv tool upgrade` stays at that version, so `uv tool install rolecrawl@latest` gets the newest again. If your AI is `anthropic`, end each of these with `--with 'anthropic>=2'` |
+   | On a server, from a published image | Set `ROLECRAWL_IMAGE=ghcr.io/sgarciagallego/rolecrawl:4.3.3` in `.env`, with `-claude-code` on the end for a Claude plan. Then `docker compose pull`. There are images for 4.3.0, and from 4.3.2 on |
    | On a server that builds its own image, as it must when `PUID` is not 1000 | `git -C src checkout v4.3.3`, then `docker compose build` |
 
    Going from 5.1.0 or later to an earlier version, first rename `Tracker.base` to `Job search tracker.base` in Obsidian. An earlier version knows only that name, so it would write the board again beside yours. Its runs also write `Calibration.md` again.
@@ -479,7 +479,26 @@ The paths in `config.toml`, such as `vault` and `evidence_file`, must exist on t
 
 ## 🤖 Switch to another AI
 
-`ai_provider` in `config.toml` says which AI does the work. `claude-code` is the default: Claude through Claude Code, on your Claude plan. `anthropic` is Claude through the Anthropic API, paid by use. To move to `anthropic`:
+`ai_provider` in `config.toml` says which AI does the work. [Choosing an AI](choosing-an-ai.md) compares them. To move to another:
+
+1. Get it ready, as [its section](choosing-an-ai.md#the-ais-one-by-one) says. That is a program to sign in to, a key, or a model on your own computer.
+2. Name it. This asks which AI to use, and for its key, and tries the key at once:
+
+   ```sh
+   ./rolecrawl init --only ai
+   ```
+
+3. If your runs are scheduled, start them again with `./rolecrawl schedule`.
+
+To use another AI for one step only, leave `ai_provider` as it is. Set `research_provider` for company research, or `draft_provider` for CVs and letters.
+
+If you named a model in `review_model`, `draft_model` or `research_model`, check that the AI you move to has it. Left empty, each follows the AI by itself.
+
+To go back, do the same with the AI you had. A key can stay where it is: only `ai_provider` chooses the AI. [How the AI reviews](configuration.md#how-the-ai-reviews) has the settings, and [Spend](how-it-works.md#spend) how the budget works.
+
+### Use Claude with a key
+
+`anthropic` is Claude paid by use, and `claude-code` is Claude on a plan. The first needs one more package than any other AI:
 
 1. Add the `anthropic` package. In a clone:
 
@@ -525,13 +544,11 @@ The paths in `config.toml`, such as `vault` and `evidence_file`, must exist on t
 
 5. Update the services, so the scheduled runs use the API too: `./rolecrawl schedule` (in a clone, `.venv/bin/python rolecrawl schedule`).
 
-To use it for one step only, leave `ai_provider` as it is in step 3. Set `research_provider` for company research, or `draft_provider` for CVs and letters.
-
-If you named a model, check that the AI you move to has it. Both of these are Claude, so any model you set stays as it is. An empty `review_model` follows the AI by itself.
+Between these two, any model you named stays as it is, as both are Claude.
 
 An older file says `claude_backend = "api"` in place of `ai_provider = "anthropic"`. It means the same, and you never have to change it.
 
-To go back, set `ai_provider = "claude-code"`. Run `claude` once and sign in, then run `./rolecrawl schedule`. The key can stay where it is, as rolecrawl never passes it to Claude Code. If `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` is set too, rolecrawl leaves those out as well. So remove the key if Claude Code should use that gateway. [The key file](reference.md#the-key-file) says what Claude Code then uses, and what this does not cover. `./rolecrawl init` reminds you that the key is set. [How the AI reviews](configuration.md#how-claude-reviews) has the settings, and [Spend](how-it-works.md#spend) how the budget works.
+To go back to your plan, set `ai_provider = "claude-code"`. Run `claude` once and sign in, then run `./rolecrawl schedule`. The key can stay where it is, as rolecrawl never passes it to Claude Code. If `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` is set too, rolecrawl leaves those out as well. So remove the key if Claude Code should use that gateway. [The key file](reference.md#the-key-file) says what Claude Code then uses, and what this does not cover. `./rolecrawl init` reminds you that the key is set.
 
 <a id="look-for-contract-part-time-or-internship-work"></a>
 
@@ -734,7 +751,7 @@ The file holds every role's company, title, link, pay, ratings, status, dates, a
    | `documents_dir` | Your drafted CVs and cover letters, with earlier ones in its hidden folder `.bin`. When it is empty, they are in the tracker folder |
    | `tracker_csv_file` | The spreadsheet copy of your roles |
 
-   Keep or delete each one yourself. If you made an API key for rolecrawl, delete it in the Claude Console too.
+   Keep or delete each one yourself. If you made a key for rolecrawl, delete it on the site of your AI's maker too.
 5. If you're done with your data too, delete `~/.config/rolecrawl/`, `~/.local/share/rolecrawl/`, `~/.local/state/rolecrawl/` and `~/.cache/rolecrawl/`. On Windows, delete `%APPDATA%\rolecrawl\` and `%LOCALAPPDATA%\rolecrawl\`. Back them up first if you might come back.
 6. In your vault, the tracker folder, its notes and `.obsidian/snippets/job-tracker.css` stay until you delete them. The role properties stay listed in Obsidian's property types, which does no harm.
 

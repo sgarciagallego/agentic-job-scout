@@ -32,7 +32,7 @@ Use this for any change to Python or shell code, and to its tests. Ruff, mypy an
   Source: Google, "Will the tests actually fail when the code is broken?" ([Google](https://raw.githubusercontent.com/google/eng-practices/master/review/reviewer/looking-for.md)).
 - [ ] **Each test stands alone,** in any order, and leaves nothing behind.
   Source: Python, `unittest`: a test "should be entirely self contained, such that it can be run either in isolation or in arbitrary combination with any number of other test cases" ([Python](https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.rst)).
-- [ ] **A fake replaces only the edge: the network, Claude, the clock or another program.** It is patched where the code looks it up.
+- [ ] **A fake replaces only the edge: the network, the AI, the clock or another program.** It is patched where the code looks it up.
   Source: Python, `unittest.mock`: "The basic principle is that you patch where an object is *looked up*, which is not necessarily the same place as where it is defined" ([Python](https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.mock.rst)).
 - [ ] **A refactor starts with tests that pin what the code does,** and they pass unchanged after it.
   Source: project rule, [Standards](../standards.md#code).

@@ -46,7 +46,7 @@ These follow the [Command Line Interface Guidelines](https://clig.dev/#output):
 - **Say what changed.** When a command writes a file, it says which one, by its short path.
 - **Brief on success.** One line per thing done; detail only when something needs fixing.
 - **Say what to do next.** Setup and errors name the command to run. `schedule --show` and `Status.md` show how things stand.
-- **Say something at once.** Before anything slow (the network, Claude, a long wait), say what's happening. A wait of minutes shows progress, a line at a time and never an animation. clig.dev: "Responsive is more important than fast" ([clig.dev](https://clig.dev/#robustness-guidelines)).
+- **Say something at once.** Before anything slow (the network, the AI, a long wait), say what's happening. A wait of minutes shows progress, a line at a time and never an animation. clig.dev: "Responsive is more important than fast" ([clig.dev](https://clig.dev/#robustness-guidelines)).
 
 <a id="errors-and-exit-codes"></a>
 
@@ -229,7 +229,7 @@ The exceptions, with the reason for each:
 | Standard names for options | `migrate --apply` and `init --defaults` keep their own | A new name would break the scripts that use them |
 | No shortened names | An option may be cut short while it is clear, such as `--no-rev`. A command may not | clig.dev's rule is about commands. Python accepts the short options, and refusing them would break whoever types them |
 | `DEBUG` | `ROLECRAWL_DEBUG` | Other tools read `DEBUG` in their own ways. clig.dev also says "Avoid commandeering widely used names" ([clig.dev](https://clig.dev/#environment-variables)) |
-| No secrets in environment variables | `ANTHROPIC_API_KEY` and the two tokens are read from there, or from [the key file](../reference.md#the-key-file) | Anthropic's own library and Claude Code read them there, and a container is set up that way |
+| No secrets in environment variables | The key or token of your AI, such as `OPENAI_API_KEY`, is read from there, or from [the key file](../reference.md#the-key-file) | Anthropic's own library and Claude Code read them there, and a container is set up that way |
 | A single binary | A Python package and a container image | It needs Python anyway |
 
 Two of its other points have no test. No command depends on a server this project runs, so an old version keeps working. Output for people may change in any release, as long as it stays on its stream.

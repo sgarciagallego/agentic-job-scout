@@ -460,6 +460,14 @@ def write_private(path: Path, text: str) -> None:
         raise
 
 
+def add_private(path: Path, text: str) -> None:
+    """Add `text` to the end of a file only you can read (0600), and have it on the disk."""
+    make_dir(path.parent)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "ab") as f:
+        f.write(text.encode("utf-8", "surrogatepass"))
+        to_disk(f)
+
+
 def put_back(path: Path, before: bytes) -> bool:
     """Write a note's own bytes back after a failed write, unless they are still there. Whether it is whole again."""
     try:
@@ -517,6 +525,9 @@ def replace(src: Path, dst: Path) -> None:
 def write_whole(path: Path, text: str, private: bool = False) -> None:
     """Write a file of rolecrawl's own through a temporary file and a rename, so it is never left half written.
 
+    The text is on the disk before the rename. Else a file system can keep the rename and not the text when the power
+    goes, which leaves an empty file (auto_da_alloc in https://docs.kernel.org/admin-guide/ext4.html).
+
     Never a file in the vault: decision 0002 says why. `private`: only you can read it (0600).
     """
     make_dir(path.parent)
@@ -524,7 +535,7 @@ def write_whole(path: Path, text: str, private: bool = False) -> None:
     if private:
         tmp.unlink(missing_ok=True)  # one that a crash left keeps the rights it was made with
         tmp.touch(mode=0o600)
-    write_text(tmp, text)
+    write_text(tmp, text, flush=True)
     replace(tmp, path)  # waits a moment if another program has the file open, as Windows refuses then
 
 

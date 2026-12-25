@@ -386,10 +386,10 @@ def calls_resume_at() -> float:
     return next_midnight()
 
 
-def unreadable(e: ValueError) -> UnavailableError:
+def unreadable() -> UnavailableError:
     """The stop for a usage.json that cannot be read, so no call can be counted. Names no folder of yours."""
     return UnavailableError(
-        f"usage.json in the state folder cannot be read ({e}), so calls to the AI cannot be counted. "
+        "usage.json in the state folder is damaged and cannot be read, so calls to the AI cannot be counted. "
         "Move the file aside, and a new one is started."
     )
 
@@ -424,7 +424,7 @@ def count_call() -> bool:
         busy_call(limit, day, e)
         return False
     except ValueError as e:  # usage.json is not JSON
-        raise unreadable(e) from e
+        raise unreadable() from e
     except BaseException as e:  # nothing was saved: the calls taken are still owed
         with _uncounted_lock:
             _uncounted["calls"] += taken[0]
@@ -469,7 +469,7 @@ def busy_call(limit: int, day: date, e: StateBusyError) -> None:
     try:
         done = calls_on(load_state("usage.json", {}), day)  # read without the lock: saves are whole files
     except ValueError as bad:
-        raise unreadable(bad) from bad
+        raise unreadable() from bad
     with _uncounted_lock:
         if limit and done + _uncounted["calls"] >= limit:
             raise CallLimitError(limit) from e

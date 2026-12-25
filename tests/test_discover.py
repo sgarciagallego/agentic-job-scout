@@ -110,7 +110,11 @@ class OddBoards(unittest.TestCase):
                 self.assertEqual([(j["title"], j["loc"]) for j in found if j["title"]], [("Engineer", "Leeds")])
         sweep = discover.Sweep(CFG, {}, 0)
         for answer in ([1, 2], "x", 7, {"jobs": 7}, {"error": "x"}, None):
-            with self.subTest(answer=answer), mock.patch.object(collect, "get_json", return_value=answer):
+            with (
+                self.subTest(answer=answer),
+                mock.patch.object(collect, "get_json", return_value=answer),
+                mock.patch.object(common, "_last_fetch", threading.local()),  # the site answered
+            ):
                 # Never "gone": else a bad day at Greenhouse would write its job boards off for a week
                 self.assertEqual(sweep.ask({"ats": "greenhouse", "slug": "acme"}), (Refusal.ODD, []))
 

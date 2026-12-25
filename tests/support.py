@@ -932,7 +932,7 @@ def own_home(folder: Path) -> contextlib.AbstractContextManager[Any]:
 
 
 def forget_sites() -> None:
-    """Empty what common remembers of every site it asked: its rules, its turns, its refusals and its pace."""
+    """Empty what common remembers of the sites it asked: their rules, turns, refusals and pace."""
     for kept in (
         common._robots,
         common._robots_until,
@@ -949,6 +949,7 @@ def forget_sites() -> None:
     common._robots_saved_at = -math.inf
     common._least_gap = 0.0  # what a search for new companies sets for its whole process
     common._robots_file = (None, {})
+    common._last_fetch = threading.local()  # why the last page asked for gave none
 
 
 def own_state_folder(test: unittest.TestCase) -> Path:

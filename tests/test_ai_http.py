@@ -95,14 +95,24 @@ class OneRequest(unittest.TestCase):
         with replaying(Reply(b'\n\n\n{"ok": true}')) as replay:
             self.assertEqual(send(replay).text, '{"ok": true}')
 
+    # An answer without a length, one that never gets past its headers, and one that is far from its length.
+    DRIPS = (Reply(drip=0.05), Reply(headers_drip=0.05), Reply(drip=0.05, headers={"Content-Length": "99999"}))
+
     def test_the_time_is_over_when_it_is_over_whatever_still_arrives(self) -> None:
-        for drip in (Reply(drip=0.05), Reply(headers_drip=0.05), Reply(drip=0.05, headers={"Content-Length": "99999"})):
+        for drip in self.DRIPS:
             with self.subTest(drip), self.assertLogs(level="WARNING"):
                 began = time.monotonic()
                 failed, replay = self.failed(drip, question=dataclasses.replace(QUESTION, timeout=0.4))
                 self.assertIs(failed.fault, ai.Fault.SLOW)
                 self.assertLess(time.monotonic() - began, 1.5)
                 self.assertEqual(len(replay.asked), 1)
+
+    def test_an_answer_cut_off_for_time_is_slow_even_when_the_clock_is_behind(self) -> None:
+        for drip in self.DRIPS:
+            stopped = mock.patch("time.monotonic", return_value=100.0)
+            with self.subTest(drip), stopped, self.assertLogs(level="WARNING"):
+                failed, _ = self.failed(drip, question=dataclasses.replace(QUESTION, timeout=0.4))
+                self.assertIs(failed.fault, ai.Fault.SLOW)
 
     def test_an_answer_given_before_the_question_was_read_is_read_all_the_same(self) -> None:
         send_part = http.client.HTTPConnection.send

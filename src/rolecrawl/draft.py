@@ -1135,7 +1135,7 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
         )
         researching = needs_research(folder)  # it writes nothing until all of it is there
         set_status(index, names.TO_DRAFT, only_from=names.DRAFTING)
-        return Outcome(paused=str(e), paused_for_day=isinstance(e, llm.CallLimitError), researching=researching)
+        return Outcome(paused=e.why, paused_for_day=isinstance(e, llm.CallLimitError), researching=researching)
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
         if gone := no_note_left(cfg, folder):
             return gone

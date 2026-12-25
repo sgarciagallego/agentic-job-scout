@@ -336,13 +336,13 @@ class AProgramThatTakesTooLong(unittest.TestCase):
 import pathlib, signal, subprocess, sys
 real = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
 signal.signal(signal.SIGTERM, lambda *_: real.terminate())
-pathlib.Path("started").write_text(str(real.pid))
+pathlib.Path("started").write_text(str(real.pid), encoding="utf-8")
 real.wait()
 """
     DEAF = """\
 import pathlib, signal, time
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
-pathlib.Path("started").write_text("yes")
+pathlib.Path("started").write_text("yes", encoding="utf-8")
 time.sleep(60)
 """
 
@@ -358,6 +358,8 @@ time.sleep(60)
             programs.append(process)
             self.addCleanup(process.kill)
             while not (here / "started").exists() or not (here / "started").read_text(encoding="utf-8"):
+                if process.poll() is not None:  # or a mistake in its code would keep this waiting for ever
+                    self.fail(f"the program ended with {process.returncode} before it was at work")
                 time.sleep(0.01)
             raise by("x", 1) if by is subprocess.TimeoutExpired else by
 

@@ -36,7 +36,7 @@ from datetime import date
 from pathlib import Path
 from typing import IO, Any
 
-from . import ai, ui
+from . import ai, names, ui
 
 # The files that ship with the code: prompts/, data/, templates/, systemd/, images/ and the settings
 # template and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
@@ -499,7 +499,7 @@ class InCloud(SystemExit):
 class NotTextError(SystemExit, ValueError):
     """A stop for a note that is not UTF-8 text, naming it. The watcher catches it as a ValueError, and goes on.
 
-    `summary` is the same without the path to the vault, for an alert or a log.
+    `summary` is the same without the path to the vault, for an alert or a log, and `note` the note's own name.
     """
 
     def __init__(self, path: Path) -> None:
@@ -508,7 +508,10 @@ class NotTextError(SystemExit, ValueError):
             "your sync tool's history or a backup."
         )
         super().__init__(says.format(path))
-        self.summary = says.format(f"{path.parent.name}/{path.name}")
+        self.note, called = path.name, f"{path.parent.name}/{path.name}"
+        self.summary = names.Reason(
+            says.format(called), f"{called} is not UTF-8 text. Save it again as UTF-8, or restore an earlier copy."
+        )
 
 
 def own_text(path: Path) -> str:

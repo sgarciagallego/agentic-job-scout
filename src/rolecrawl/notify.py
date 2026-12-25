@@ -47,8 +47,15 @@ def wanted(cfg: Config, about: str) -> bool:
     return about in cfg.get("notify_about", names.NOTIFY_ABOUT)
 
 
+TITLE_LIMIT, MESSAGE_LIMIT = 48, 200  # characters, for a name of ordinary length in it (decision 0059)
+
+
 def send(cfg: Config, title: str, message: str, urgent: bool = True, about: str = names.PROBLEMS) -> bool:
-    """Send one notification every way that's set up, when you want its kind. Whether the desktop showed it."""
+    """Send one notification every way that's set up, when you want its kind. Whether the desktop showed it.
+
+    Give it the short form of a reason (names.short): what happened, and one next step. Its long form goes where you
+    look next, such as the log, Status.md or a note.
+    """
     if not wanted(cfg, about):
         return False
     post(cfg, title, message)
@@ -73,16 +80,24 @@ def post(cfg: Config, title: str, message: str) -> None:
 def new_roles(cfg: Config, n: int, high: int) -> None:
     """Tell notify_url that a run added `n` roles, `high` of them rated High.
 
-    It names no company: a daily list of where you may want to work is not for a server someone else runs. The desktop
-    has the summary of the run instead (publish.notify).
+    The desktop has the summary of the run instead (publish.notify).
     """
-    if not wanted(cfg, names.NEW_ROLES):
-        return
-    rated = (
-        "" if not high else "It is rated High. " if n == 1 else f"{high} {'is' if high == 1 else 'are'} rated High. "
-    )
-    title = f"{names.ALERT}{n} new role{'' if n == 1 else 's'}"
-    post(cfg, title, f"{rated}Open your board to decide.")
+    if wanted(cfg, names.NEW_ROLES):
+        post(cfg, *about_new_roles(n, high))
+
+
+def about_new_roles(n: int, high: int) -> tuple[str, str]:
+    """The title and the message about the roles a run added: how many, how many are rated High, and where they are.
+
+    They name no company: a daily list of where you may want to work is not for a server someone else runs.
+    """
+    if not n:
+        return f"{names.ALERT}No new roles today", "The run finished."
+    title = f"{names.ALERT}{n:,} new role{'' if n == 1 else 's'}"
+    where = f"{'It is' if n == 1 else 'They are'} in {names.SHORTLISTED} on your board."
+    if high:
+        return f"{title}, {'' if n == 1 else f'{high:,} '}rated High", where
+    return title, f"{'It is not' if n == 1 else 'None is'} rated High. {where}"
 
 
 def not_added(cfg: Config, why: dict[str, str]) -> None:
@@ -92,8 +107,8 @@ def not_added(cfg: Config, why: dict[str, str]) -> None:
         send(cfg, names.ALERT + names.COULD_NOT_ADD, f"{name}: {reason}")
         return
     shared = set(why.values())
-    message = f"{shared.pop()} That goes for each of them." if len(shared) == 1 else SAYS_WHY
-    send(cfg, f"{names.ALERT}{len(why)} adverts could not be added", message)
+    message = f"For each: {shared.pop()}" if len(shared) == 1 else SAYS_WHY
+    send(cfg, f"{names.ALERT}{len(why):,} adverts could not be added", message)
 
 
 def drafts_ready(cfg: Config, ready: list[str]) -> None:
@@ -101,7 +116,8 @@ def drafts_ready(cfg: Config, ready: list[str]) -> None:
     if len(ready) == 1:
         title, message = names.DRAFT_READY, f"{ready[0]}: read it before you send it."
     else:
-        title, message = f"{len(ready)} drafts ready", "Read each one before you send it."
+        title = f"{len(ready):,} drafts ready"
+        message = f"They are in {names.READY_TO_APPLY}. Read each one before you send it."
     send(cfg, names.ALERT + title, message, urgent=False, about=names.DRAFTS)
 
 

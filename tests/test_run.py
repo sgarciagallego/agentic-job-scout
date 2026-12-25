@@ -954,7 +954,12 @@ class OneRunAtATime(unittest.TestCase):
             run.main()
         self.assertIn(str(away), str(stop.exception.code))  # your own screen names the folder
         self.assertEqual(alert.call_args.args[1], "rolecrawl: the run stopped")
-        self.assertIn("Your vault is not where config.toml says, so nothing was done.", alert.call_args.args[2])
+        self.assertEqual(
+            alert.call_args.args[2],
+            "Your vault is not where config.toml says. Connect its drive or let it sync. If you moved it, correct vault "
+            "there. Once that is fixed, the next run catches up.",
+        )
+        self.assertIn("Your vault is not where config.toml says, so nothing was done.", beat.call_args.kwargs["detail"])
         for told in (alert.call_args.args[2], beat.call_args.kwargs["detail"], *logs.output):
             self.assertNotIn(str(self.state), told)
         self.assertEqual(len(logs.output), 1)  # Status.md was left as it was, with no traceback
@@ -1377,4 +1382,6 @@ class SourceHealth(unittest.TestCase):
         self.assertIn("**These job feeds gave no answer today** (they are tried again in a later run):", lines)
         with mock.patch.object(publish, "desktop") as told:
             publish.notify(CFG, [], {"health": found})
-        self.assertEqual(told.call_args.args[1], "No new roles today. Some sources gave no adverts: see the run note")
+        self.assertEqual(
+            told.call_args.args[1], "The run finished. Some sources gave no adverts: the run note says more."
+        )

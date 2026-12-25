@@ -10,6 +10,7 @@ A value from secrets_file is never filled in here, as the cache is no place for 
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -131,12 +132,13 @@ def notes(cfg: Config, pdf: Path) -> list[str]:
                 f"{font.name} is a variable font, which prints less cleanly. If its download has a static folder, "
                 "put the files from there in your fonts folder too."
             )
-    country, on = str(cfg.get("country") or ""), paper(pdf)
-    usual = places.paper(cfg)
-    if country and on and not themed and on != usual:
+    country, on, wanted = str(cfg.get("country") or ""), paper(pdf), places.paper(cfg)
+    chosen = str(cfg.get("paper") or "auto") != "auto"
+    if country and on and not themed and on != wanted:
+        said = "your paper setting" if chosen else f"paper in {country}"
         out.append(
-            f"Your CV is on {PAPERS[on][0]}, and paper in {country} is {PAPERS[usual][0]}. To change it, write "
-            f"@page {{ size: {usual}; }} in the styles of {Path(cfg['master_cv_path']).name}."
+            f"Your CV is on {PAPERS[on][0]}, and {said} is {PAPERS[wanted][0]}. To change it, write "
+            f"@page {{ size: {wanted}; }} in the styles of {Path(cfg['master_cv_path']).name}."
         )
     return out
 
@@ -241,14 +243,17 @@ def after(cfg: Config, why: str, name: str, every: bool, own: bool) -> list[str]
 
 def open_in_viewer(pdfs: Iterable[Path]) -> None:
     """Open the PDFs as a double click would, when there is a screen. Their paths are printed whatever happens."""
-    screen = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
-    for pdf in pdfs:
-        if sys.platform == "win32":
-            os.startfile(pdf)  # noqa: S606 - a PDF that this command has just made
-        elif sys.platform == "darwin":
-            _start(["open", str(pdf)])
-        elif screen and shutil.which("xdg-open"):
-            _start(["xdg-open", str(pdf)])
+    here = not os.environ.get("SSH_CONNECTION")  # Windows and macOS name no screen, so this is all there is to go by
+    if sys.platform not in ("win32", "darwin"):  # over SSH, only DISPLAY can be a screen that SSH itself passes on
+        here = bool(os.environ.get("DISPLAY") or (here and os.environ.get("WAYLAND_DISPLAY")))
+    for pdf in pdfs if here else ():
+        with contextlib.suppress(OSError):  # no program for PDFs: Windows says so with an error
+            if sys.platform == "win32":
+                os.startfile(pdf)  # noqa: S606 - a PDF that this command has just made
+            elif sys.platform == "darwin":
+                _start(["open", str(pdf)])
+            elif shutil.which("xdg-open"):
+                _start(["xdg-open", str(pdf)])
 
 
 def _start(command: Sequence[str]) -> None:

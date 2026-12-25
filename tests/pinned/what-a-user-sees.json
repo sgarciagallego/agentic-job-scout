@@ -98,47 +98,51 @@
   "alerts": [
     [
       "rolecrawl: drafting is waiting",
-      "Claude cannot be reached for drafting. Cards in To draft stay there and are handled once that's fixed."
+      "Claude's usage limit is reached (resets 3:45pm). Your cards wait in To draft."
     ],
     [
       "rolecrawl: adding is waiting",
-      "Claude cannot be reached for adding. Cards in To add stay there and are handled once that's fixed."
+      "Claude is signed out. Run claude on the computer with rolecrawl, and sign in. Your cards wait in To add."
     ],
     [
       "rolecrawl: drafting and adding are waiting",
-      "Claude cannot be reached. Cards in To draft and To add stay there and are handled once that's fixed."
+      "Today's limit of 200 calls to the AI is reached. Your cards wait until midnight."
     ],
     [
       "rolecrawl: adding is waiting",
-      "Fill in Evidence.md first. Cards in To add stay there and are added once that is fixed."
+      "A check stopped it. The end of the watcher's log says which. Your cards wait in To add."
     ],
     [
       "rolecrawl: an advert could not be added",
-      "Acme: Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
+      "Acme: it has no link. Paste the advert's address into Advert link, then move the card back to To add."
     ],
     [
       "rolecrawl: an advert could not be added",
-      "Bolt: Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
+      "Acme: the AI's review failed. Move the card back to To add to try again."
     ],
     [
       "rolecrawl: 2 adverts could not be added",
-      "Paste the advert's link into Advert link. Paste its text below if the page cannot be read. That goes for each of them."
+      "For each: it has no link. Paste the advert's address into Advert link, then move the card back to To add."
     ],
     [
-      "rolecrawl: a draft needs you",
-      "Acme, Engineer: the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what to fix."
+      "rolecrawl: a draft failed",
+      "Acme, Engineer: the cover letter has 2 pages, and may have 1. Its Application note says what to fix."
     ],
     [
       "rolecrawl: a card is being skipped",
-      "rolecrawl cannot read the properties of Bolt, Engineer/Index.md. Open the note and check the lines between the --- at the top, the status line above all. Every other card is still being handled."
+      "rolecrawl cannot read Bolt, Engineer/Index.md. Check the lines between the --- at its top."
     ],
     [
       "rolecrawl: the run stopped",
-      "the network is down."
+      "Something has to be put right first. Status.md says what."
     ],
     [
-      "rolecrawl: 4 new roles",
-      "2 are rated High. Open your board to decide."
+      "rolecrawl: the run stopped",
+      "No internet connection. The next run catches up once it is back."
+    ],
+    [
+      "rolecrawl: 4 new roles, 2 rated High",
+      "They are in Shortlisted on your board."
     ],
     [
       "rolecrawl: draft ready",
@@ -146,7 +150,7 @@
     ],
     [
       "rolecrawl: 2 drafts ready",
-      "Read each one before you send it."
+      "They are in Ready to apply. Read each one before you send it."
     ]
   ],
   "waiting line": "- **Drafting and adding are waiting:** since 2026-12-21 10:00, Claude cannot be reached.",

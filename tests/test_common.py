@@ -149,6 +149,10 @@ class PlainFailures(unittest.TestCase):
     def test_a_plain_failure_takes_only_whole_numbers(self) -> None:
         self.assertEqual(common.plain("CV", "{} pages, expected at most {}", 3, 2), "CV: 3 pages, expected at most 2")
         self.assertIsInstance(common.plain("Cover letter", "no PDF next to the HTML"), common.Plain)
+        few = common.plain("Cover letter", "{} pages", 2, 1, short="{what} has {} pages, and may have {}")
+        self.assertEqual(
+            few.short, "the cover letter has 2 pages, and may have 1. Its Application note says what to fix."
+        )
         with self.assertRaises(TypeError):
             common.plain("CV", "{}", "a line of your letter")  # type: ignore[arg-type]  # the point of the test
 
@@ -1131,15 +1135,19 @@ class CutNotesAreFinished(VaultWrites):
         self.assertEqual(len(self.saved()), 1)
 
     def told(self, *words: str, note: str = "Application") -> None:
-        """That one text was kept in the backups folder, and that the warning and the alert name it and the note."""
+        """That one text was kept in the backups folder, and that the warning names it, and the alert its folder."""
         (kept,) = self.kept()
         self.assertEqual(kept.read_bytes(), NEW.encode())
         self.assertEqual(self.saved(), [])
         self.alert.assert_called_once()
         title, message = self.alert.call_args.args[1:]
         self.assertEqual(title, names.ALERT + names.NOTE_KEPT)
-        for said in (message, "\n".join(self.log.output)):
-            for word in (*words, ui.short(kept), f"Acme, Engineer - UK/{note}.md was being written"):
+        called = f"Acme, Engineer - UK/{note}.md"
+        for said, how in (
+            (message, (f"{ui.short(kept.parent)}/", f"{called} was cut short, and ")),
+            ("\n".join(self.log.output), (ui.short(kept), f"{called} was being written")),
+        ):
+            for word in (*words, *how):
                 self.assertIn(word, said)
 
     def test_a_note_somebody_typed_in_since_is_left_as_it_is(self) -> None:

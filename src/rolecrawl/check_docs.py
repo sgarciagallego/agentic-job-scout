@@ -515,13 +515,16 @@ def check_pdf(
     bad: list[str] = []
     warn: list[str] = []
     if source_html.exists() and source_html.stat().st_mtime > p.stat().st_mtime:
-        bad.append(plain(label, "the HTML is newer than the PDF, so re-render it"))
+        bad.append(
+            plain(label, "the HTML is newer than the PDF, so re-render it", short="the PDF of {what} is out of date")
+        )
     pages, text = pdf(str(p))
     bad += placeholder_fails(label, source_html, text)
     if not pages:  # None, or a PDF that says it has none
-        bad.append(plain(label, UNCOUNTED))
+        bad.append(plain(label, UNCOUNTED, short="the pages of {what} could not be counted"))
     elif pages > most:
-        bad.append(plain(label, "{} pages, expected at most {}", pages, most))
+        few = "{what} has {} pages, and may have {}"
+        bad.append(plain(label, "{} pages, expected at most {}", pages, most, short=few))
     elif pages > 1 and (used := last_page_used(str(p))) is not None and used < LAST_PAGE_LEAST:
         warn.append(plain(label, "the last page is only {}% full: shorten it to end on the page before", used))
     return text, bad, warn
@@ -554,7 +557,7 @@ def check(folder: Path, only: Sequence[Path] | None = None, printed: bool = True
             bad += placeholder_fails(label, source_html, None)
         elif not p.exists():
             # These are plain: fixed text and numbers only, so a draft alert can show them (common.plain).
-            bad.append(plain(label, "no PDF next to the HTML (export or print it to PDF)"))
+            bad.append(plain(label, "no PDF next to the HTML (export or print it to PDF)", short="{what} has no PDF"))
             continue
         else:
             text, fails, warns = check_pdf(p, source_html, most, label)

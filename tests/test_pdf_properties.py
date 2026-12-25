@@ -96,6 +96,7 @@ class Properties(unittest.TestCase):
             (b"(https://alex.example/)", "alex.example"),
             (b"(https://alex.example/my%20work\\(1\\))", "alex.example/my work(1)"),
             (b"(tel:+441134960142)", "+441134960142"),
+            (b"(https://alex.example/Contents/1)", "alex.example/Contents/1"),
         ):
             with self.subTest(said):
                 data = pdf_properties.finished(small(b"/Title (CV)", address), "Alex")
@@ -115,16 +116,23 @@ class Properties(unittest.TestCase):
                 self.assertIn(info, data)
 
     def test_the_mark_of_an_accessible_pdf_is_only_for_a_page_like_those_that_a_checker_passed(self) -> None:
-        plain = f"<style>{theme.MARK.format('clear')}</style><h1>Alex</h1><h2>Work</h2><h3>Engineer</h3><h2>More</h2>"
+        top = f'<html lang="en"><head><title>CV</title><style>{theme.MARK.format("clear")}</style></head>'
+        plain = f"{top}<h1>Alex</h1><h2>Work</h2><h3>Engineer</h3><h2>More</h2>"
         for page, follows in (
             (plain, True),
-            (f'<img class="logo" src="a.svg" alt="Alex">{plain}', True),
-            (f'<img class="logo" src="a.svg" alt="">{plain}', False),
+            (f'{plain}<img class="logo" src="a.svg" alt="Alex">', True),
+            (f'{plain}<img class="logo" src="a.svg" alt="">', False),
+            (plain.replace(' lang="en"', ""), False),
+            (plain.replace('"en"', '" "'), False),
+            (plain.replace("<title>CV</title>", ""), False),
+            (plain.replace("<title>CV</title>", "<title> </title>"), False),
             (f'{plain}<img src="chart.png" alt="A chart">', False),
             (f"{plain}<h4>Skipped</h4>", False),
             (plain.replace("h1", "h2"), False),
             (f"{plain}<table><tr><td>1</td></tr></table>", False),
-            ("<style>h1 { color: teal }</style><h1>Alex</h1>", False),
+            (f"{plain}<figure><p>1</p></figure>", False),
+            (f"{plain}<pre>1</pre>", False),
+            (plain.replace(theme.MARK.format("clear"), "h1 { color: teal }"), False),
             ("", False),
         ):
             with self.subTest(page[-60:]):

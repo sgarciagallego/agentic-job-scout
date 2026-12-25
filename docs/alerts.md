@@ -9,7 +9,9 @@ rolecrawl tells you once about each thing to do or to decide. That is a run that
 
 Set `notify_url` in `config.toml` to a web address that accepts messages. It is sent one JSON message for each alert: `{"title": "...", "message": "...", "text": "title: message"}`. A run you start yourself, with its messages on a terminal, shows how it ends on screen and sends nothing there.
 
-When a run adds roles, the message says how many, and how many are rated High. When you move several cards to To draft together, you hear once, after the last draft is written.
+Each alert fits a lock screen. Its title says what happened. Its message gives the reason in a few words, then one thing to do. When there is nothing to do, it says that rolecrawl goes on by itself. The whole reason is in the place that the message names, or in `Status.md`.
+
+When a run adds roles, the title says how many, and how many are rated High. When you move several cards to To draft together, you hear once, after the last draft is written.
 
 Work that stays stuck ends in an alert too, never only in a line of a log. You get one alert naming the role, and rolecrawl keeps trying. Two examples:
 
@@ -68,11 +70,11 @@ An alert about one draft, card or note names the role on a lock screen, and one 
 
 ## 💻 Desktop alerts
 
-On a computer, each alert is also shown as a desktop notification. For new roles, that is the summary at the end of each run, which comes when there are none too.
+On a computer, each alert is also shown as a desktop notification. The one about new roles comes at the end of each run there, also when there are none. It says too how many roles you track have closed, and what went wrong.
 
 | System | How it is shown | What you need |
 |---|---|---|
-| Linux | `notify-send`, with rolecrawl's mark: a white dog on an orange square | `libnotify`, which most desktops have. Without it, nothing is shown. The mark is checked on KDE Plasma only: not yet on GNOME or another desktop |
+| Linux | `notify-send`, with rolecrawl's mark: a white heron on an orange square | `libnotify`, which most desktops have. Without it, nothing is shown. The mark is checked on KDE Plasma only: not yet on GNOME or another desktop |
 | macOS | `osascript`, which every Mac has | Nothing. Not yet checked on a real Mac: which app's name the banner shows, and whether macOS asks first |
 | Windows | Not shown | Set `notify_url` to be told: the ntfy recipe above works on a phone or a desktop |
 

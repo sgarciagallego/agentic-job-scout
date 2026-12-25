@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-24
+Accepted, 2026-12-24. The drawing is now a heron: [0061](0061-the-mark-is-a-heron.md). Where it shows is unchanged.
 
 ## 🧩 Context
 

@@ -58,6 +58,7 @@ from .common import (
     setup_logging,
     update_state,
 )
+from .names import Reason
 from .pay import pay
 from .review import review
 
@@ -66,40 +67,76 @@ log = logging.getLogger(__name__)
 # What each link's result line starts with. names.py holds them, beside the card's statuses for the same.
 ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = names.RESULTS
 
-# Why reading the advert failed, in fixed words that quote nothing, so the watcher can write them in a note too.
+# Why an advert could not be added, in fixed words that quote nothing, so the watcher can write them in a note too. The
+# short form of each is what an alert says after the name of its card.
+BACK = f"move the card back to {names.TO_ADD}"
+PASTE_IT = f"Paste the advert's text into the card, then move it back to {names.TO_ADD}."
 READ_PROBLEMS = {
-    Outcome.BAD_ADDRESS: "The link is not a web link. Give one that starts with https:// or http://.",
-    Outcome.NEVER_READ: "The link is to a site rolecrawl never reads, as its terms ban automated reading.",
-    Outcome.ROBOTS: "The site's robots.txt turns rolecrawl away, or could not be read, so the page was not read.",
-    Outcome.TOO_LONG: "The link is too long, so the page was not read. "
-    "Remove its tracking part (what follows the ?), if the page opens without it.",
-    Outcome.NOT_PUBLIC: "The link leads to a private or local network address, so it was not read: rolecrawl reads only public ones.",
-    Outcome.UNREACHED: "The site could not be reached. Check your internet connection and the link.",
-    Outcome.NO_ANSWER: "The page gave no answer, or an error. Check the link.",
-    Outcome.NO_POSTING: "The page was read, and no advert on it matched the link.",
-    Outcome.EMPTY_TEXT: "The text given holds no words. Give the advert's text, with its title on the first line.",
+    Outcome.BAD_ADDRESS: Reason(
+        "The link is not a web link. Give one that starts with https:// or http://.",
+        f"its link has to start with https:// or http://. Correct it, then {BACK}.",
+    ),
+    Outcome.NEVER_READ: Reason(
+        "The link is to a site rolecrawl never reads, as its terms ban automated reading.",
+        f"rolecrawl never reads this site. {PASTE_IT}",
+    ),
+    Outcome.ROBOTS: Reason(
+        "The site's robots.txt turns rolecrawl away, or could not be read, so the page was not read.",
+        f"rolecrawl may not read this page. {PASTE_IT}",
+    ),
+    Outcome.TOO_LONG: Reason(
+        "The link is too long, so the page was not read. "
+        "Remove its tracking part (what follows the ?), if the page opens without it.",
+        f"its link is too long. Take out what follows the ?, if the page still opens, then {BACK}.",
+    ),
+    Outcome.NOT_PUBLIC: Reason(
+        "The link leads to a private or local network address, so it was not read: rolecrawl reads only public ones.",
+        f"its link leads to a private network. {PASTE_IT}",
+    ),
+    Outcome.UNREACHED: Reason(
+        "The site could not be reached. Check your internet connection and the link.",
+        f"the site could not be reached. Check the link, then {BACK}.",
+    ),
+    Outcome.NO_ANSWER: Reason(
+        "The page gave no answer, or an error. Check the link.",
+        f"the page gave no answer, or an error. Check the link, or paste the advert's text, then {BACK}.",
+    ),
+    Outcome.NO_POSTING: Reason(
+        "The page was read, and no advert on it matched the link.",
+        f"no advert on the page matched the link. {PASTE_IT}",
+    ),
+    Outcome.EMPTY_TEXT: Reason(
+        "The text given holds no words. Give the advert's text, with its title on the first line.",
+        f"the text you gave has no words. Paste the advert's text, with its title first, then {BACK}.",
+    ),
 }
-REVIEW_FAILED = "The AI's review of the advert failed. Try again later."
+REVIEW_FAILED = Reason(
+    "The AI's review of the advert failed. Try again later.",
+    f"the AI's review failed. {BACK[0].upper()}{BACK[1:]} to try again.",
+)
 
 EXCLUDED, BELOW_FIT, CLOSED = "excluded by the review", "skills fit under tracker_min_fit", "closed to where you live"
 
 
 # Text pasted without giving the employer's name is known by its link's host, which adverts from other employers there share.
-SAME_TITLE = (
+SAME_TITLE = Reason(
     "The tracker has a role with this company and title already. If this one is another employer's, give that "
-    f"employer's name ({names.COMPANY_OPTION}, or the card's title) and add it again."
+    f"employer's name ({names.COMPANY_OPTION}, or the card's title) and add it again.",
+    "a role has this company and title already. The card says what to do.",
 )
 # Text you gave for a link that the tracker has, with other words than its role's advert. One careers page can list
 # several adverts. The same one can also read differently, as a page has other words round it than a job board gives.
-SAME_LINK = (
+SAME_LINK = Reason(
     "The tracker has a role with this link already, and the text you gave differs from its advert. If it is another "
     "advert, give that advert's own link and add it again. If it is the same one, the role is there already, and you "
-    "can delete the card if you used one."
+    "can delete the card if you used one.",
+    "a role has this link already, with other text. The card says what to do.",
 )
 # A card with the link of one that was added before, whose role is gone since
-ADDED_BEFORE = (
+ADDED_BEFORE = Reason(
     "An advert with this link was added before, and its role is no longer in the tracker. If a sync tool brought this "
-    f"card back, delete it. To add the advert again, move the card back to {names.TO_ADD}."
+    f"card back, delete it. To add the advert again, {BACK}.",
+    f"it was added before. Delete the card, or move it back to {names.TO_ADD} to add it again.",
 )
 
 

@@ -1044,7 +1044,7 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
     """Say in Status.md, and once in an alert, that a run has gone on for too long. Whether one has."""
     why, first = common.hung_run()
     if first:
-        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, why)
+        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, names.short(why))
         alerts.heartbeat(cfg, ok=False, detail=why)
         try:
             write_status(cfg, when, problem=why)
@@ -1099,13 +1099,13 @@ def notify(cfg: Config, added: list[Path], stats: dict[str, Any] | None = None, 
     """
     if not alerts.wanted(cfg, names.NEW_ROLES):
         return
-    if added and not watched:
-        alerts.new_roles(cfg, len(added), sum(rated_high(index) for index in added))
-    msg = f"{len(added)} new role{'s' if len(added) != 1 else ''} in your tracker" if added else "No new roles today"
+    n, high = len(added), sum(rated_high(index) for index in added)
+    if n and not watched:
+        alerts.new_roles(cfg, n, high)
+    title, message = alerts.about_new_roles(n, high)
     stats = stats or {}
-    closed = stats.get("live", (0, []))[1]
-    if closed:
-        msg += f". {len(closed)} tracked role{'s' if len(closed) != 1 else ''} closed"
+    if closed := len(stats.get("live", (0, []))[1]):
+        message += f" {closed:,} role{'s' if closed != 1 else ''} you track {'have' if closed != 1 else 'has'} closed."
     health = stats.get("health") or {}
     wrong = [
         reviews_failed(len(stats["failed"])) if stats.get("failed") else "",
@@ -1113,5 +1113,5 @@ def notify(cfg: Config, added: list[Path], stats: dict[str, Any] | None = None, 
         "Some sources gave no adverts" if health.get("went_empty") or health.get("feeds_down") else "",
     ]
     if any(wrong):
-        msg += f". {'. '.join(filter(None, wrong))}: see the run note"
-    desktop("rolecrawl", msg, urgent=False)
+        message += f" {'. '.join(filter(None, wrong))}: the run note says more."
+    desktop(title, message, urgent=False)

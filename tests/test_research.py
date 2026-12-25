@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, collect, common, draft, files, llm, research, roles
+from rolecrawl import cards, collect, common, draft, files, layout, llm, research, roles
 
 from .support import CFG, imported, made_up_ai, one_day, origin, own_state_folder
 
@@ -339,7 +339,7 @@ class CallsWithWebTools(unittest.TestCase):
                 "title": "Engineer",
                 "url": "https://example.com/1",
                 "text": advert,
-                "verdict": {"company_name": claimed, "what_they_do": f"Widgets. {EVIDENCE}"},
+                "verdict": {"company_name": claimed, "hiring_for": f"Widgets. {EVIDENCE}"},
             }
             with (
                 self.subTest(claimed),
@@ -550,12 +550,21 @@ class DeepResearchInTwoSteps(RoleFolder):
         self.assertNotIn("Planted by a page.", application)
         self.assertEqual(draft.top_wants(application), ['"improve conversion in onboarding flows"'])
 
-    def test_the_notes_keep_every_section_in_the_same_place(self) -> None:
-        with self.claude():
+    def test_a_role_from_before_keeps_its_notes_with_every_section_in_the_same_place(self) -> None:
+        tables = {
+            h: "\n".join(f"- **{row}:** Yes ([a page](https://acme.example))" for row in layout.ROWS[roles.COMPANY, h])
+            for h in (layout.GLANCE, layout.BENEFITS)
+        } | {layout.NEWS: "- **Launch:** Widgets 2, in May.\n- **Certified:** B Corp, since 2025."}
+        with self.claude(
+            web=lambda *_, **__: "\n\n".join(
+                f"## {h}\n\n{tables.get(h, 'Something about it.')}" for h in research.WEB_SECTIONS
+            )
+        ):
             research.deep("Acme")
         _, company = roles.sections((self.folder / "Company.md").read_text(encoding="utf-8"))
         _, application = roles.sections((self.folder / "Application.md").read_text(encoding="utf-8"))
         self.assertEqual(list(company), list(roles.COMPANY_SECTIONS))
+        self.assertEqual(company["Certifications"], "- **Certified:** B Corp, since 2025.")
         self.assertEqual(list(application)[: len(roles.PREPARED)], list(roles.PREPARED))
         for heading in roles.PREPARED:
             with self.subTest(heading):
@@ -603,7 +612,7 @@ class DeepResearchInTwoSteps(RoleFolder):
             research.deep("Acme")
         writing_step.assert_not_called()
         self.assertIn(
-            'the AI\'s web step came back without most of its sections, such as "Mission"', str(stop.exception)
+            'the AI\'s web step came back without most of its sections, such as "At a glance"', str(stop.exception)
         )
         self.assertEqual(self.notes(), before)
 

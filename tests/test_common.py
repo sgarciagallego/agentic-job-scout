@@ -28,12 +28,12 @@ from rolecrawl import (
     common,
     draft,
     files,
+    layout,
     liveness,
     names,
     notify,
     publish,
     research,
-    roles,
     run,
     status,
     ui,
@@ -846,7 +846,7 @@ class NotesInAnotherEncoding(unittest.TestCase):
             "a new status": (index, lambda: draft.set_status(index, "Drafting", only_from="To draft")),
             "a property": (index, lambda: liveness.change_field(index, "research", True)),
             "a line in the Log": (application, lambda: draft.log(self.cfg, self.folder, "a line")),
-            "the list of documents": (application, lambda: roles.refresh_documents(self.cfg)),
+            "the list of documents": (application, lambda: layout.refresh_documents(self.cfg)),
         }
         for what, (note, read) in readers.items():
             with self.subTest(what):
@@ -982,7 +982,7 @@ class NotesAreWrittenWhole(VaultWrites):
         self.assertEqual(self.saved()[0].parent.stat().st_mode & 0o777, 0o700)
 
     def test_every_writer_of_a_note_leaves_it_as_it_was_on_a_full_disk(self) -> None:
-        from rolecrawl import draft, liveness, migrate, research, restructure, roles, tracker
+        from rolecrawl import draft, liveness, migrate, research, restructure, tracker
 
         cfg = CFG | {"vault": str(self.vault), "tracker_dir": self.vault, "roles_dir": self.vault / "Roles"}
         cfg |= {"roles_folder": "Roles", "apps_dir": None}
@@ -997,7 +997,7 @@ class NotesAreWrittenWhole(VaultWrites):
         before = {p: p.read_bytes() for p in self.vault.rglob("*") if p.is_file()}
         writers: dict[str, Callable[[], object]] = {
             "research": lambda: research.write_if_changed(self.note, NEW),
-            "roles": lambda: roles.refresh_documents(cfg),
+            "roles": lambda: layout.refresh_documents(cfg),
             "liveness": lambda: liveness.change_field(index, "listing", "Closed"),
             "draft": lambda: draft.set_status(index, "Drafting", only_from="To draft"),
             "publish": lambda: status.save_status(cfg, {"Last run": "today"}, NOTHING_SET_UP),

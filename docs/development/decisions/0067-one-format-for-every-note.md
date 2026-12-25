@@ -1,0 +1,78 @@
+<!-- Diátaxis: explanation -->
+# 0067. One format for every note
+
+## 🚦 Status
+
+Accepted, 2026-12-25
+
+## 🧩 Context
+
+A person reads dozens of role notes, and opens each with a question. Do I want this job? Is it ready to send? What will they ask me? Today the answer is hard to find:
+
+- **It comes late.** We asked 29 such questions of the notes of two real roles and two runs. Half of the answers came after 492 words or more, and the last after 2,420.
+- **It moves.** `Index` leaves out a section with nothing to say. Only 23 of the 29 answers were under the same heading in both.
+- **One note does three jobs.** `Application` holds the match with the advert, the material for the letter, the documents and the log. The links to the CV come after about 2,000 words.
+- **It speaks about its reader.** The AI writes the person's name where the note should say "you".
+
+What the research says:
+
+| Finding | Source |
+|---|---|
+| Set headings make a summary easier to read and to search. The author warns that many of the studies had weak methods | [Hartley, 2014](https://doi.org/10.3163/1536-5050.102.3.002) |
+| A table of facts is understood better than the same facts in text, in a trial with 2,305 adults | [Royal Society Open Science, 2020](https://doi.org/10.1098/rsos.190876) |
+| Words such as "because" and "but" help a reader of a difficult text | [Discourse Processes, 2019](https://doi.org/10.1080/0163853x.2019.1605257) |
+| The same thing in the same place is easier to learn | [Nielsen Norman Group](https://www.nngroup.com/articles/consistency-and-standards/) |
+| What people like and what works best agree about 70% of the time, so a format needs a measure and not only a vote | [Nielsen Norman Group](https://www.nngroup.com/articles/satisfaction-vs-performance-metrics/) |
+
+None of these studies tested notes about jobs. Obsidian shows tables, tick boxes and folded callouts without a plugin ([Obsidian](https://help.obsidian.md/callouts)).
+
+## 🎯 Decision
+
+**We will give every note fixed headings, in a fixed order.** The code writes the headings and the rows of each table. The AI fills them in and never adds one. A heading with nothing under it stays, and says "Not found", "Not given" or "None".
+
+| Note | The question it answers | Headings, in order |
+|---|---|---|
+| `Index` | Do I want this job? | At a glance, Why it fits, Where you fall short, Check before you apply, What to do next, My notes |
+| `Company` | Who are they, and is anything wrong? | At a glance, Red flags, The team, How they interview, Working there, Benefits, What employees say, News and awards, Not found |
+| `Application` | Is it ready to send? | Reread before you send, Documents, The reason your letter gives, Log |
+| `Preparation`, new | What will they ask me? | What they want most, If they ask about a gap, Your best examples, Questions to ask them, What the letter was written from |
+| A run | What did the run find? | Result, Worth knowing, New roles, Turned down by the AI, Kept out by your rules, Numbers and sources |
+
+`Ad` keeps the employer's words, with the headings and lists that the job board gives.
+
+**We will give each kind of content one shape:**
+
+- Facts go in a table of two columns, with the same rows every time.
+- Reasons and judgements go in two or three connected sentences.
+- What the reader lacks is split into what the advert asks for and what is only nice to have.
+- What an employer wants comes in its order of importance, in the advert's words, with the strength beside it.
+- Steps are a numbered list, and things to do are tick boxes.
+- What most readers never need is folded, at the end.
+- A coloured box appears only when a draft fails its checks.
+
+**We will keep what the notes promise today.** A fact from the web keeps its link. A doubt keeps its words, such as "one estimate" or "not confirmed". What you typed is never written over: it stays in its note, under "Earlier research" if its section is written again.
+
+**We will keep what the letter is written from.** `Preparation` holds it word for word in its folded part, and drafting reads it there. The short text above it comes from the same words.
+
+**We will show four properties in `Index`:** `status`, `motivation`, `dealbreaker` and `applied`. The stylesheet hides the others there, and they stay on the board. Without the stylesheet they all show, as now.
+
+**A test will hold every note to this:** the headings, their order, the rows, and a limit of words for each section.
+
+We rejected:
+
+- **Headings written for each job,** such as "Your lessons fit, and the filming is the stretch". One note reads well, but nobody can learn where to look in the next.
+- **Short bullets for everything.** They are quick to scan, but lose why one fact matters to another.
+- **Coloured boxes for each kind of entry.** Three of the colours we tried had less contrast than the 4.5:1 that WCAG asks for.
+- **New names for `Index` and `Ad`.** Many files and older notes use them, and the fixed headings do the work.
+
+This is an Ask change: it changes prompts and the schemas an AI answers in. It was checked against the checklists for [the board](../checklists/board.md), [vault writes](../checklists/vault-writes.md), [prompts](../checklists/prompts.md), [applications](../checklists/applications.md), [code](../checklists/code.md), [personal data](../checklists/personal-data.md) and [documentation](../checklists/documentation.md).
+
+## 📈 Consequences
+
+- With the new format all 29 questions have an answer in both roles. Half of the answers come within 110 words, and the last after 415. These count words, and not the time a person takes.
+- The review, research and drafting prompts and their schemas change, so each owes a golden run. Drafting reads what the research prepared, so letters are compared before and after.
+- Shorter text can sound too sure. In our first samples, a second reader found several doubts that had been lost. The prompts must ask for the doubt, and the golden cases must check that it is there.
+- Small facts go, such as older news and most awards. The research before a draft writes a little more, as the letter still gets the longer text about the employer.
+- Research that a newer one replaces goes to the bin for 30 days. It no longer stays in `Company`.
+- New roles get the format at once. For older ones `./rolecrawl init` offers to move them, asks first, and keeps the originals in the bin. Until then rolecrawl reads both.
+- The board reference, the file reference, the guide to applications and the drafting page for contributors change with it.

@@ -54,8 +54,6 @@ High when what the company does or how it says it works plainly matches two or m
 for a company whose work is for the public good (education, health, climate, charities, open source) when none is
 named; Low when the advert shows no match or says nothing about the company. When none are given, rate the public
 good alone. This never changes skills_fit or the decision.
-values_why: one short sentence naming which of their values the advert matches and the advert's words for it, or
-"The advert says nothing that matches" for Low.
 company_name: the employer's name as it writes it in the advert ("Acme Health", "Example Bank"), not a web address
 or job board ID. If the advert is posted by a recruiter or job board, the hiring company's name if given.
 remote: where someone may work from, as one value: {{short}} when the advert names {{country}} or a place in it,
@@ -83,10 +81,32 @@ end date, or temporary cover. "Contract" for contract or freelance work, or pay 
 hours are part-time, whatever the contract. "Internship" for an internship or a placement. When the advert offers a
 choice, give the one they accept. Otherwise "Not stated".
 eligibility_note: one short sentence on anything about location, travel, office days or employment terms they
-should know (for example "Remote, but expects a visit to the office each month"). Empty if nothing.
-Write what_they_do in one short sentence. In gaps, name each must-have or major duty they can't evidence, in plain
-{{language}}, no dashes. In reason, give the deciding point in one sentence: if excluded, say whether it was skills
-or eligibility. Never invent experience they don't have.
+should know and location does not say (for example "Expects a visit to the office each month"). Empty if nothing.
+In gaps, name each must-have or major duty they can't evidence, in plain {{language}}, no dashes. In reason, give the
+deciding point in one sentence that never names {{name}}: if excluded, say whether it was skills or eligibility.
+Never invent experience they don't have.
 confidence: how sure you are of the verdict given what the advert actually says (Low when it's vague or short).
-would_change: the one or two facts that would flip the verdict, phrased as things to check (for example "whether
-the role is permanent", "whether applicants in {{country}} are accepted"). Empty if nothing would.
+
+The fields below go into a note that {{name}} reads to decide whether to apply. Write them to {{name}}, as "you" and
+never by name, in plain {{language}}, with no dashes as punctuation. Keep any doubt, in words such as "the advert does
+not say" or "your evidence is thin here": a note that sounds surer than the advert misleads. A role you exclude gets
+no note, so leave the texts empty and the lists with nothing in them, unless you are asked to fill every field.
+hiring_for: one sentence of at most 25 words. Say what the employer does, then who it is hiring and for what, such as
+"A bank for small firms, hiring a payroll officer to run its monthly pay."
+why_it_fits: one or two connected sentences, at most 40 words together, on why {{name}}'s skills fit the core of
+the job. Join the facts with words such as "because", "and" or "although", so that each says why the one before it
+matters.
+values_why: one sentence of at most 30 words that can follow why_it_fits. Say which of the things that matter to
+{{name}} the advert matches, and what in the advert shows it. For Low, "The advert says nothing about what matters to
+you in work."
+falls_short: one sentence of at most 25 words on the main thing that is missing, and how much it matters for this job.
+When nothing is, "Nothing it asks for is missing from your evidence."
+The three lists name what is missing. Give each thing two to twelve words, in the advert's terms, and put it in one
+list only. An empty list means there is none.
+lacks: what the advert asks for as a must, and the evidence does not show at all.
+has_in_part: what the advert asks for as a must, and the evidence shows only in part. Say which part, such as "budget
+work, as you have kept one but never set it".
+nice_to_have: what the advert calls a plus, a bonus or nice to have, and the evidence does not show.
+to_check: up to three questions to answer before applying, each a full question. Ask first what would change your
+verdict, such as "Is the role permanent?", then what the advert leaves unclear. No question about pay, as the note has
+it already.

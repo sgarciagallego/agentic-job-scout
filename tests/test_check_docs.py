@@ -471,7 +471,7 @@ class Command(unittest.TestCase):
                 self.subTest(bad=bad),
                 mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
                 mock.patch.object(check_docs, "check", return_value=(bad, [])),
-                mock.patch("rolecrawl.roles.refresh_documents"),
+                mock.patch("rolecrawl.layout.refresh_documents"),
                 mock.patch.object(check_docs, "_cfg", {}, create=True),  # what find() loads, and it is a stand-in here
                 mock.patch("sys.argv", ["check", "Acme"]),
                 mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
@@ -502,7 +502,7 @@ class Command(unittest.TestCase):
                 self.subTest(bad=bad, warn=warn),
                 mock.patch.object(check_docs, "find", return_value=Path("Acme, Engineer, Remote")),
                 mock.patch.object(check_docs, "check", return_value=(bad, warn)),
-                mock.patch("rolecrawl.roles.refresh_documents"),
+                mock.patch("rolecrawl.layout.refresh_documents"),
                 mock.patch.object(check_docs, "_cfg", {}, create=True),  # what find() loads, and it is a stand-in here
                 mock.patch("sys.argv", ["check", "Acme"]),
                 contextlib.redirect_stdout(io.StringIO()) as out,

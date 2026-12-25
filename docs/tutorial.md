@@ -67,15 +67,17 @@ Three cards are in **Shortlisted**, and one is in **Ready to apply**. The first 
 
 ### 3. Read why a job was kept
 
-In **Ready to apply**, click the title of the card: Fennelbridge, Learning Designer. Scroll down past the properties to **Fit**.
+In **Ready to apply**, click the title of the card: Fennelbridge, Learning Designer. The note speaks to Robin, so "you" in it is Robin.
 
-You see a rating for Robin's skills and one for Robin's values, each with its reason. **Gap** says what Robin lacks: work in health or social care.
+- **At a glance** has the facts, with a rating for skills and one for values.
+- **Why it fits** gives the reasons for both.
+- **Where you fall short** says what Robin lacks: work in health or social care, which would only help.
 
 ### 4. Read the letter
 
-1. At the top of the same note, click **Application**. The first table sets what the employer wants most beside what Robin has done.
-2. Scroll down to **Documents**, and open the cover letter.
-3. Look for one of its numbers, such as 64%, in the note `Evidence` in the folder `About Robin`.
+1. At the top of the same note, click **Application**. Under **Documents**, open the cover letter.
+2. Go back to the first note, and click **Preparation**. It sets what the employer wants most beside how strong Robin is there.
+3. Look for one of the letter's numbers, such as 64%, in the note `Evidence` in the folder `About Robin`.
 
 rolecrawl checked each number in this way before the card got to **Ready to apply**.
 
@@ -83,8 +85,8 @@ rolecrawl checked each number in this way before the card got to **Ready to appl
 
 Open the note in the folder `Runs`.
 
-- **Check the rules** names two jobs that a rule left out, and the setting behind it, such as `salary_floor`, the least pay Robin accepts.
-- **Reviewed but left out** has the job that the AI rated Low.
+- **Kept out by your rules** names two jobs that a rule left out, each with its setting. One is `salary_floor`, the least pay Robin accepts.
+- **Turned down by the AI** has the job that the AI rated Low, and why.
 
 ### 6. Move a card
 

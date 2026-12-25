@@ -29,6 +29,7 @@ from rolecrawl import (
     draft,
     files,
     headings,
+    layout,
     llm,
     names,
     notify,
@@ -42,7 +43,7 @@ from rolecrawl import (
     yaml_text,
 )
 
-from .support import CFG, claude_answers, in_the_container, made_up_ai, one_day, own_state_folder
+from .support import CFG, claude_answers, earlier_layout, in_the_container, made_up_ai, one_day, own_state_folder
 
 ROLE = "Acme, Engineer - UK"
 CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
@@ -51,8 +52,18 @@ ADVERT = "We build maps for hospitals. You will write TypeScript with two design
 LINK = "https://jobs.example.com/acme/1"
 BOLT = '"https://jobs.example.com/bolt/9"'  # another role's, as its note has it
 WANTED = "| 1 | TypeScript | Three years of it | Strong |"
-OLD = {"stands_for": "Old mission.", "news": "Old news.", "values_fit": "Medium", "open_to_home": "Yes"}
-NEW = {"stands_for": "New mission.", "news": "New news.", "values_fit": "Medium", "open_to_home": "Yes"}
+OLD: dict[str, Any] = {
+    "what_it_does": "Old mission.",
+    "news": ["Old news."],
+    "values_fit": "Medium",
+    "open_to_home": "Yes",
+}
+NEW: dict[str, Any] = {
+    "what_it_does": "New mission",
+    "news": ["New news."],
+    "values_fit": "Medium",
+    "open_to_home": "Yes",
+}
 MINUTE = undo.UNDO_AFTER
 
 
@@ -70,7 +81,13 @@ def ended(ends: threading.Event) -> Callable[..., draft.Outcome]:
 class Board(unittest.TestCase):
     """A board with a clock to set, one role with research and a draft, and Claude and the web played by stand-ins."""
 
+    EARLIER = False  # whether its roles have the layout from before decision 0067, as one nobody has moved does
+
     def setUp(self) -> None:
+        self.prepared = roles.APPLICATION if self.EARLIER else roles.PREPARATION  # the note with what they want most
+        self.reason = roles.REASONS if self.EARLIER else layout.REASON
+        self.researched = sorted(f"{note}.md" for note in (roles.COMPANY, self.prepared))  # the notes research fills
+        self.culture = "Culture" if self.EARLIER else layout.mark(roles.COMPANY, layout.WORKING)  # as cards.json has it
         tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-undo-"))
         self.addCleanup(shutil.rmtree, tmp, True)
         own_state_folder(self)
@@ -136,15 +153,18 @@ class Board(unittest.TestCase):
             "src": "ashby", "co": "Acme", "title": "Engineer", "url": LINK, "text": ADVERT, "research": dict(OLD),
             "verdict": {
                 "decision": "include", "remote": "UK", "skills_fit": "High", "values": "Medium", "reason": "Good.",
-                "what_they_do": "Maps.", "gaps": "", "open_to_home": "Yes",
+                "hiring_for": "Maps.", "gaps": "", "open_to_home": "Yes",
             },
             "pay_info": {"pay_min": 60000, "pay_max": 70000, "pay_basis": "Advertised", "pay_advertised": "£60k", "detail": "d"},
         }  # fmt: skip
         with mock.patch.object(publish, "note_name", return_value=name):
             index = publish.write_note(job, self.cfg, status)
         assert index is not None
+        if self.EARLIER:
+            earlier_layout(self.cfg, index, layout.light_in_earlier_sections(OLD))
         if deep:
-            found = {h: f"Deep {h}." for h in roles.COMPANY_SECTIONS} | {h: f"Prepared {h}." for h in roles.PREPARED}
+            found = {h: f"Deep {h}." for h in research.WEB_SECTIONS} | {h: f"Prepared {h}." for h in roles.PREPARED}
+            found |= {layout.GLANCE: "- **What it does:** Deep Mission.", layout.WORKING: "Deep Culture."}
             found[roles.WANT] = f"| # | Want | Evidence | Strength |\n|---|---|---|---|\n{WANTED}"
             with (
                 mock.patch.object(research, "config", return_value=self.cfg),
@@ -154,6 +174,10 @@ class Board(unittest.TestCase):
                 mock.patch.object(research, "write_up", return_value={}),
             ):
                 research.deep(name)
+            for home in {self.root, self.cfg["apps_dir"]} - {None}:  # the light research that this replaced
+                shutil.rmtree(home / ".bin" / name, ignore_errors=True)
+                with contextlib.suppress(OSError):
+                    (home / ".bin").rmdir()
         if documents:
             for document in DRAFTED:
                 files.write_text(index.parent / document, f"the {document}")
@@ -219,8 +243,16 @@ class Board(unittest.TestCase):
         return publish.Role(index, False, index.read_text(encoding="utf-8")).value("status")
 
     def log_of(self, index: Path) -> str:
-        """The Log of its Application note, without the dates."""
-        return re.sub(r"(?m)^- \d{4}-\d\d-\d\d: ", "- ", roles.sections(self.note(index))[1].get(roles.LOG, ""))
+        """The Log of its Application note, without the dates, in the words of the earlier layout."""
+        log = roles.sections(self.note(index))[1].get(roles.LOG, "")
+        if self.EARLIER:
+            return re.sub(r"(?m)^- \d{4}-\d\d-\d\d: ", "- ", log)
+        lines = re.findall(r"(?m)^- \*\*\d\d:\d\d\*\* (.+)$", log)
+        return "\n".join(f"- {line[0].lower()}{line[1:]}" for line in reversed(lines))
+
+    def wants(self, index: Path) -> list[str]:
+        """What a draft would aim at."""
+        return draft.top_wants(layout.working_notes(index.parent))
 
     def documents(self, index: Path) -> list[str]:
         return [name for name in DRAFTED if (index.parent / name).exists()]
@@ -243,7 +275,7 @@ class Board(unittest.TestCase):
     def assert_nothing_went(self, index: Path) -> None:
         self.assertEqual(self.documents(index), DRAFTED)
         self.assertEqual(self.in_bin(), {})
-        self.assertIn(WANTED, self.note(index))
+        self.assertIn(WANTED, self.note(index, self.prepared))
         self.claude.assert_not_called()
 
 
@@ -260,7 +292,7 @@ class WhatAMoveBackUndoes(Board):
                 self.assertTrue(own.exists())
                 self.assertEqual(self.status(index), "Shortlisted")
                 self.assert_yours_is_there(index)
-                self.assertIn(WANTED, self.note(index))  # the research stays
+                self.assertIn(WANTED, self.note(index, self.prepared))  # the research stays
         self.claude.assert_not_called()
 
     def test_a_card_moved_back_on_a_device_where_status_is_a_list_is_undone_too(self) -> None:
@@ -287,7 +319,7 @@ class WhatAMoveBackUndoes(Board):
 
     def test_the_application_note_says_where_the_draft_went_and_no_longer_has_its_links_or_reasons(self) -> None:
         index = self.role("Ready to apply")
-        self.assertIn("They map hospitals", roles.sections(self.note(index))[1][roles.REASONS])
+        self.assertIn("They map hospitals", roles.sections(self.note(index))[1][self.reason])
         self.moved_back(index, "Shortlisted")
         self.assertRegex(
             self.log_of(index),
@@ -295,26 +327,31 @@ class WhatAMoveBackUndoes(Board):
             r"`Job search/\.bin/Acme, Engineer - UK/\S+ CV and cover letter`\. They go for good after \d+ \w+ \d{4}\.$",
         )
         sections = roles.sections(self.note(index))[1]
-        self.assertNotIn(roles.DOCUMENTS, sections)
-        self.assertEqual(sections[roles.REASONS], f"Prepared {roles.REASONS}.")
-        self.assertIn("They map hospitals", sections[roles.EARLIER])  # you may have changed the list, so it is kept
+        if self.EARLIER:
+            self.assertNotIn(roles.DOCUMENTS, sections)
+            self.assertEqual(sections[roles.REASONS], f"Prepared {roles.REASONS}.")
+            self.assertIn("They map hospitals", sections[roles.EARLIER])  # you may have changed the list, so it is kept
+        else:
+            self.assertNotIn(CV, sections[roles.DOCUMENTS])
+            self.assertEqual((sections[layout.REREAD], sections[layout.REASON]), (layout.NOT_DRAFTED, layout.NO_REASON))
+            self.assertNotIn("They map hospitals", self.note(index))  # it is known as rolecrawl's own
         [item] = (self.root / ".bin" / ROLE).iterdir()
         about = (item / binned.ABOUT).read_text(encoding="utf-8")
         self.assertIn("You moved the card back into Shortlisted.", about)
 
     def test_from_shortlisted_to_to_add_the_research_goes_to_the_bin_and_is_done_again(self) -> None:
         index = self.role("Shortlisted", documents=False)
-        company, application = self.note(index, roles.COMPANY), self.note(index)
+        company, prepared = self.note(index, roles.COMPANY), self.note(index, self.prepared)
         self.moved_back(index, "To add")
         self.assertEqual(self.status(index), "Shortlisted")
         self.claude.assert_called_once()
         self.assertEqual(self.claude.call_args.args[:3], ("Acme", "Engineer", LINK))
-        self.assertIn("New mission.", self.note(index, roles.COMPANY))
-        self.assertNotIn("Deep Mission.", self.note(index, roles.COMPANY))
-        self.assertNotIn(WANTED, self.note(index))
-        self.assertEqual(self.in_bin(), {"Research": ["Application.md", "Company.md"]})
+        self.assertIn("New mission", self.note(index, roles.COMPANY))
+        self.assertNotIn("Deep Mission", self.note(index, roles.COMPANY))
+        self.assertNotIn(WANTED, self.note(index, self.prepared))
+        self.assertEqual(self.in_bin(), {"Research": self.researched})
         self.assertEqual(self.binned_text("Research", "Company.md"), company)  # the whole notes, as they were
-        self.assertEqual(self.binned_text("Research", "Application.md"), application)
+        self.assertEqual(self.binned_text("Research", f"{self.prepared}.md"), prepared)
         self.assertRegex(
             self.log_of(index), r"researched again.* Copies of its notes from before are in the bin, `[^`]+ Research`\."
         )
@@ -331,7 +368,7 @@ class WhatAMoveBackUndoes(Board):
                 self.assertEqual(self.documents(index), [])
                 self.assertEqual(
                     self.in_bin(index.parent.name),
-                    {"CV and cover letter": DRAFTED, "Research": ["Application.md", "Company.md"]},
+                    {"CV and cover letter": DRAFTED, "Research": self.researched},
                 )
                 self.assertEqual(self.status(index), "Shortlisted")
                 self.claude.assert_called_once()
@@ -365,8 +402,8 @@ class WhatAMoveBackUndoes(Board):
         self.assertEqual(found, ["CV and cover letter", "Research"])
 
     def test_with_its_documents_folder_away_the_log_says_that_none_moved(self) -> None:
-        self.cfg["apps_dir"] = self.root.parent / "A disk that is not in"
         index = self.role("Ready to apply", documents=False)
+        self.cfg["apps_dir"] = self.root.parent / "A disk that is not in"
         self.moved_back(index, "Shortlisted")
         self.assertIn("Its CV and cover letter are not in", self.log_of(index))
         self.assertFalse(self.cfg["apps_dir"].exists())
@@ -523,7 +560,7 @@ class WhenItIsNotCertain(Board):
         self.assert_no_documents_went(shortlisted, to_add)
         self.assertIn("could have been in Applied", self.log_of(shortlisted))
         self.assertEqual(self.status(to_add), "Shortlisted")
-        self.assertEqual(self.in_bin("Bolt, Engineer"), {"Research": ["Application.md", "Company.md"]})
+        self.assertEqual(self.in_bin("Bolt, Engineer"), {"Research": self.researched})
         self.claude.assert_called_once()
 
     def assert_no_documents_went(self, *indexes: Path) -> None:
@@ -594,7 +631,7 @@ class WhenItIsNotCertain(Board):
                 os.utime(index, (when, when))  # a sync tool keeps the time it was saved
                 self.wait(MINUTE + 10)
                 self.assert_no_documents_went(index)
-                self.assertIn(WANTED, self.note(index))
+                self.assertIn(WANTED, self.note(index, self.prepared))
                 self.assertEqual(self.status(index), "Shortlisted" if old == "Shortlisted" else "Ready to apply")
         self.claude.assert_not_called()
 
@@ -891,8 +928,8 @@ class WhatAnEmployerMayHave(Board):
         index = self.role("Applied")
         self.moved_back(index, "To add")
         sections = roles.sections(self.note(index))[1]
-        self.assertIn("They map hospitals", sections[roles.REASONS])
-        self.assertNotIn(f"Prepared {roles.REASONS}.", self.note(index))
+        self.assertIn("They map hospitals", sections[self.reason])
+        self.assertNotIn(f"Prepared {roles.REASONS}.", self.note(index, self.prepared))
         self.assertIn(CV, sections[roles.DOCUMENTS])
 
 
@@ -903,7 +940,8 @@ class AStopHalfway(Board):
                 index = self.role("Ready to apply", f"Acme, {step}")
                 self.wait(6)
                 self.drag(index, "Shortlisted")
-                stopped = mock.patch.object(roles if step == "log_line" else cards, step, side_effect=KeyboardInterrupt)
+                where = cards if step == "taken" else roles if self.EARLIER else layout
+                stopped = mock.patch.object(where, step, side_effect=KeyboardInterrupt)
                 with stopped, self.assertRaises(KeyboardInterrupt):
                     self.wait(MINUTE + 10)
                 self.assertEqual(self.documents(index), [])
@@ -913,7 +951,11 @@ class AStopHalfway(Board):
                 self.assertEqual(self.in_bin(index.parent.name), {"CV and cover letter": DRAFTED})
                 self.assertNotIn("are not in", self.log_of(index))
                 self.assertEqual(self.log_of(index).count("its CV and cover letter are in the bin, `"), 1)
-                self.assertIn("They map hospitals", roles.sections(self.note(index))[1][roles.EARLIER])
+                sections = roles.sections(self.note(index))[1]
+                if self.EARLIER:
+                    self.assertIn("They map hospitals", sections[roles.EARLIER])
+                else:
+                    self.assertEqual(sections[layout.REASON], layout.NO_REASON)
 
     def test_one_before_the_copies_were_in_the_bin_takes_no_research_without_them(self) -> None:
         def none(item: Path, called: dict[Path, str]) -> None:
@@ -939,10 +981,12 @@ class AStopHalfway(Board):
                     self.assertEqual(self.note(index, roles.COMPANY), before)
                     self.watcher = self.start()
                     self.wait(MINUTE * 2)
-                    self.assertIn("New mission.", self.note(index, roles.COMPANY))
+                    self.assertIn("New mission", self.note(index, roles.COMPANY))
                     self.claude.assert_called_once()
-                    self.assertEqual(self.in_bin(index.parent.name)["Research"], ["Application.md", "Company.md"])
-                    [said] = re.findall(r"`[^`]*/(\.bin/[^`]*)`", self.log_of(index))
+                    self.assertEqual(self.in_bin(index.parent.name)["Research"], self.researched)
+                    said = re.findall(r"`[^`]*/(\.bin/[^`]*)`", self.log_of(index))[
+                        -1
+                    ]  # of the new research, not the first
                     self.assertEqual((self.root / said / "Company.md").read_text(encoding="utf-8"), before)
 
     def stopped(
@@ -975,7 +1019,7 @@ class AStopHalfway(Board):
                 self.watcher = self.start()
                 self.wait(MINUTE + 10)
                 self.assertEqual(self.in_bin(index.parent.name), {"CV and cover letter": []})
-                self.assertNotIn("are in the bin", self.log_of(index))
+                self.assertNotIn("cover letter are in the bin", self.log_of(index))
                 self.assertIn("Its CV and cover letter are not in", self.log_of(index))
 
     def test_documents_you_took_away_yourself_are_not_said_to_be_in_an_older_item_of_the_bin(self) -> None:
@@ -1064,8 +1108,8 @@ class ACardThatMovesMeanwhile(Board):
                 self.moved_back(index, "To add")
                 if to != "Not applying":
                     self.assertEqual(self.status(index), to)
-                    self.assertIn("New mission.", self.note(index, roles.COMPANY))
-                self.assertEqual(self.in_bin(index.parent.name), {"Research": ["Application.md", "Company.md"]})
+                    self.assertIn("New mission", self.note(index, roles.COMPANY))
+                self.assertEqual(self.in_bin(index.parent.name), {"Research": self.researched})
 
     def test_one_dragged_to_to_add_again_during_it_is_not_researched_twice(self) -> None:
         index = self.role("Shortlisted", documents=False)
@@ -1084,7 +1128,7 @@ class ACardThatMovesMeanwhile(Board):
 
         self.web.side_effect = read
         self.moved_back(index, "To add")
-        self.assertIn(WANTED, self.note(index))
+        self.assertIn(WANTED, self.note(index, self.prepared))
         self.claude.assert_not_called()
         self.assertEqual(self.in_bin(), {})
 
@@ -1112,7 +1156,7 @@ class ACardThatMovesMeanwhile(Board):
         self.claude.side_effect = researched
 
         def generate(*_: Any) -> draft.Outcome:
-            seen.append(f"drafted with {'the new' if 'New mission.' in self.note(index, roles.COMPANY) else 'the old'}")
+            seen.append(f"drafted with {'the new' if 'New mission' in self.note(index, roles.COMPANY) else 'the old'}")
             return draft.Outcome()
 
         with mock.patch.object(draft, "generate", side_effect=generate):
@@ -1189,7 +1233,7 @@ class ResearchedAgain(Board):
                 self.moved_back(index, "To add")
                 self.assertEqual(self.status(index), "Shortlisted")
                 self.assertEqual(self.note(index, roles.COMPANY), before)
-                self.assertIn(WANTED, self.note(index))
+                self.assertIn(WANTED, self.note(index, self.prepared))
                 self.assertEqual(self.in_bin(index.parent.name), {})
                 self.assertIn("the research from before stays", self.log_of(index))
                 self.assertIn(said, self.log_of(index))
@@ -1202,10 +1246,14 @@ class ResearchedAgain(Board):
     def test_the_employer_s_own_page_is_read_where_the_note_has_one(self) -> None:
         index = self.role("Shortlisted", documents=False)
         page = "https://acme.example/jobs/1"
-        text = index.read_text(encoding="utf-8").replace(
-            "## My notes", f"- **Employer's own page:** [acme]({page}).\n\n## My notes"
+        text = index.read_text(encoding="utf-8")
+        now = (
+            text.replace("## My notes", f"- **Employer's own page:** [acme]({page}).\n\n## My notes")
+            if self.EARLIER
+            else text.replace("|Advert]]", f"|Advert]] · [Employer's own page](<{page}>)")
         )
-        files.write_text(index, text)
+        self.assertIn(page, now)
+        files.write_text(index, now)
         self.dated(index, -600)
         self.moved_back(index, "To add")
         self.assertEqual(self.web.call_args.args[0], page)
@@ -1220,7 +1268,7 @@ class ResearchedAgain(Board):
         self.web.assert_not_called()
         self.assertEqual(self.claude.call_args.args[3], "")  # it can hold a message that names you
         self.assertEqual(ad.read_text(encoding="utf-8"), before)
-        self.assertIn("New mission.", self.note(index, roles.COMPANY))
+        self.assertIn("New mission", self.note(index, roles.COMPANY))
 
     def test_an_advert_whose_words_changed_replaces_the_ad_note_and_the_old_text_goes_with_the_research(self) -> None:
         self.web.return_value = posting("We build maps for schools now.")
@@ -1249,7 +1297,7 @@ class ResearchedAgain(Board):
         before = self.note(index, roles.AD)
         self.moved_back(index, "To add")
         self.assertEqual(self.note(index, roles.AD), before)
-        self.assertIn("New mission.", self.note(index, roles.COMPANY))
+        self.assertIn("New mission", self.note(index, roles.COMPANY))
         self.assertNotIn("Ad.md", self.in_bin()["Research"])
         self.assertIn("from before, as it is the one you may have applied to.", self.log_of(index))
 
@@ -1257,7 +1305,7 @@ class ResearchedAgain(Board):
         index = self.role("Shortlisted", documents=False)
         for name, was, now in (
             (roles.COMPANY, "Deep Culture.", "Deep Culture.\n\nMy cousin works there."),
-            (roles.APPLICATION, WANTED, WANTED.replace("Three years", "Five years, I counted")),
+            (self.prepared, WANTED, WANTED.replace("Three years", "Five years, I counted")),
         ):
             path = index.parent / f"{name}.md"
             files.write_text(
@@ -1266,23 +1314,26 @@ class ResearchedAgain(Board):
         self.moved_back(index, "To add")
         company = roles.sections(self.note(index, roles.COMPANY))[1]
         self.assertIn("My cousin works there.", company[roles.EARLIER])
-        self.assertNotIn("Culture", company)  # the new research has nothing for it
-        kept = roles.sections(self.note(index))[1]
+        if self.EARLIER:
+            self.assertNotIn("Culture", company)  # the new research has nothing for it
+        else:
+            self.assertEqual(company[layout.WORKING], "Not found.")
+        kept = roles.sections(self.note(index, self.prepared))[1]
         self.assertIn("Five years, I counted", kept[roles.EARLIER])
-        self.assertEqual(draft.top_wants(self.note(index)), [])
-        for name in (roles.COMPANY, roles.APPLICATION):
+        self.assertEqual(self.wants(index), [])
+        for name in (roles.COMPANY, self.prepared):
             self.assertIn("Call them Monday.", self.note(index, name))
-        self.assertNotIn("Deep Mission.", self.note(index, roles.COMPANY))
-        self.assertNotIn(f"Prepared {roles.QUESTIONS}.", self.note(index))
+        self.assertNotIn("Deep Mission", self.note(index, roles.COMPANY))
+        self.assertNotIn(f"Prepared {roles.QUESTIONS}.", self.note(index, self.prepared))
 
     def test_research_from_before_this_version_stays_in_the_notes_as_nothing_shows_who_wrote_it(self) -> None:
         index = self.role("Shortlisted", documents=False)
         common.saved(cards.CARDS).unlink()
         self.moved_back(index, "To add")
         self.assertEqual(self.in_bin(), {})
-        self.assertIn("Deep Mission.", roles.sections(self.note(index, roles.COMPANY))[1][roles.EARLIER])
-        self.assertIn(WANTED, roles.sections(self.note(index))[1][roles.EARLIER])
-        self.assertEqual(draft.top_wants(self.note(index)), [])
+        self.assertIn("Deep Mission", roles.sections(self.note(index, roles.COMPANY))[1][roles.EARLIER])
+        self.assertIn(WANTED, roles.sections(self.note(index, self.prepared))[1][roles.EARLIER])
+        self.assertEqual(self.wants(index), [])
         self.assertIn('under "Earlier research"', self.log_of(index))
 
     def test_the_ratings_and_the_pay_stay_and_the_log_says_where_the_new_research_differs(self) -> None:
@@ -1310,7 +1361,7 @@ class ResearchedAgain(Board):
                 ):
                     self.moved_back(index, "To add")
                     self.assertEqual(self.status(index), "To add")
-                    self.assertIn(WANTED, self.note(index))
+                    self.assertIn(WANTED, self.note(index, self.prepared))
                     self.assertEqual(self.in_bin(index.parent.name), {})
                     calls = self.claude.call_count
                     self.wait(120)
@@ -1320,7 +1371,7 @@ class ResearchedAgain(Board):
                     self.now += pause
                     self.wait(MINUTE + 10)
                 self.assertEqual(self.status(index), "Shortlisted")
-                self.assertIn("New mission.", self.note(index, roles.COMPANY))
+                self.assertIn("New mission", self.note(index, roles.COMPANY))
 
     def test_a_stop_after_claude_answered_goes_on_from_the_answer_and_does_nothing_twice(self) -> None:
         for where, step in ((binned, "put"), (research, "write_if_changed"), (cards, "wrote"), (cards, "ended")):
@@ -1333,9 +1384,9 @@ class ResearchedAgain(Board):
                 self.wait(20)
                 self.claude.assert_called_once()
                 self.assertEqual(self.status(index), "Shortlisted")
-                self.assertIn("New mission.", self.note(index, roles.COMPANY))
-                self.assertNotIn("Deep Mission.", self.note(index, roles.COMPANY))
-                self.assertEqual(self.in_bin(index.parent.name), {"Research": ["Application.md", "Company.md"]})
+                self.assertIn("New mission", self.note(index, roles.COMPANY))
+                self.assertNotIn("Deep Mission", self.note(index, roles.COMPANY))
+                self.assertEqual(self.in_bin(index.parent.name), {"Research": self.researched})
                 self.assertEqual(self.log_of(index).count("researched again"), 1)
                 self.assertEqual(cards.again(index.parent.name), (False, None))
 
@@ -1356,8 +1407,8 @@ class ResearchedAgain(Board):
         self.wait(MINUTE + 10)
         self.claude.assert_called_once()
         self.assertEqual(self.status(index), "Shortlisted")
-        self.assertIn("New mission.", self.note(index, roles.COMPANY))
-        self.assertEqual(self.in_bin(), {"Research": ["Application.md", "Company.md"]})
+        self.assertIn("New mission", self.note(index, roles.COMPANY))
+        self.assertEqual(self.in_bin(), {"Research": self.researched})
 
     def away(self) -> Path:
         """The vault goes away, as a disk that is taken out does. Returns where it is meanwhile."""
@@ -1369,9 +1420,9 @@ class ResearchedAgain(Board):
         """It is in the notes, and was paid for once."""
         self.claude.assert_called_once()
         self.assertEqual(self.status(index), "Shortlisted")
-        self.assertIn("New mission.", self.note(index, roles.COMPANY))
-        self.assertNotIn("Deep Mission.", self.note(index, roles.COMPANY))
-        self.assertEqual(self.in_bin(index.parent.name), {"Research": ["Application.md", "Company.md"]})
+        self.assertIn("New mission", self.note(index, roles.COMPANY))
+        self.assertNotIn("Deep Mission", self.note(index, roles.COMPANY))
+        self.assertEqual(self.in_bin(index.parent.name), {"Research": self.researched})
         self.assertEqual(self.log_of(index).count("the company was"), 1)
         self.assertEqual(cards.again(index.parent.name), (False, None))
 
@@ -1592,7 +1643,9 @@ class ResearchedAgain(Board):
                     self.wait(MINUTE * 5)
                     self.assertEqual(self.notes_of(index), before)
                     self.assertEqual(cards.again(ROLE), (False, None))
-                    self.assertTrue(cards.is_ours(ROLE, "Mission", "Deep Mission."))  # and it is known by its own past
+                    self.assertTrue(
+                        cards.is_ours(ROLE, self.culture, "Deep Culture.")
+                    )  # and it is known by its own past
                     self.assertIsNone(cards.known("Bolt, Designer"))
                     shutil.rmtree(index.parent)
                     common.saved(cards.CARDS).unlink()
@@ -1765,7 +1818,7 @@ class ResearchedAgain(Board):
         files.write_text(index, self.note(index, "Index").replace(LINK, f"{LINK}?from=you"))
         self.dated(index, 0)
         self.wait(6)
-        self.assertTrue(cards.is_ours(ROLE, "Mission", "Deep Mission."))
+        self.assertTrue(cards.is_ours(ROLE, self.culture, "Deep Culture."))
         known = cards.known(ROLE)
         assert known is not None
         self.assertEqual((known.status, known.link), ("Applied", f"{LINK}?from=you"))
@@ -1905,7 +1958,7 @@ class ResearchedAgain(Board):
             self.wait(MINUTE + 10)
         self.assertEqual(aims, [[]])  # the old table is gone, so the draft prepares the role again
         self.claude.assert_called_once()
-        self.assertIn("New mission.", self.note(index, roles.COMPANY))
+        self.assertIn("New mission", self.note(index, roles.COMPANY))
 
     def test_new_research_that_waits_long_sends_one_alert_whatever_note_is_held(self) -> None:
         write = research.write_if_changed
@@ -1932,7 +1985,7 @@ class ResearchedAgain(Board):
                     self.assertNotIn(str(self.root), message)
                 self.wait(MINUTE + 10)
                 self.assertEqual(self.status(index), "Shortlisted")
-                self.assertIn("New mission.", self.note(index, roles.COMPANY))
+                self.assertIn("New mission", self.note(index, roles.COMPANY))
                 self.alert.assert_called_once()
 
     def test_each_long_wait_is_said_in_the_log(self) -> None:
@@ -2071,7 +2124,7 @@ class ResearchedAgain(Board):
         self.assert_nothing_went_of_the_research(index)
 
     def assert_nothing_went_of_the_research(self, index: Path) -> None:
-        self.assertIn(WANTED, self.note(index))
+        self.assertIn(WANTED, self.note(index, self.prepared))
         self.assertEqual(self.in_bin(index.parent.name), {})
         self.claude.assert_not_called()
 
@@ -2086,7 +2139,7 @@ class ResearchedAgain(Board):
         self.wait(20)
         self.assertEqual(self.status(index), "Shortlisted")
         self.claude.assert_not_called()
-        self.assertIn(WANTED, self.note(index))
+        self.assertIn(WANTED, self.note(index, self.prepared))
         self.assertIn("stopped while the AI was at work on it", self.log_of(index))
         self.moved_back(index, "To add")  # you ask for it again
         self.claude.assert_called_once()
@@ -2108,7 +2161,7 @@ class ResearchedAgain(Board):
         with self.assertLogs("watch", "ERROR"):
             self.moved_back(index, "To add")
         self.assertEqual(self.status(index), "Shortlisted")
-        self.assertIn(WANTED, self.note(index))
+        self.assertIn(WANTED, self.note(index, self.prepared))
         self.assertEqual(self.in_bin(), {})
         self.assertIn("The AI's research failed", self.log_of(index))
         self.assertNotIn("secret words", self.log_of(index) + self.alert.call_args.args[2])
@@ -2286,13 +2339,9 @@ class AfterNotesGetTheirNewNames(Board):
                 self.init()
                 self.assertEqual(cards._entry(name), before | {"saved": index.stat().st_mtime})
                 self.assertTrue(cards.is_ours(name, roles.AD, roles.ad_text(ad)))
-                for note, headings_there in (
-                    (roles.COMPANY, roles.COMPANY_SECTIONS),
-                    (roles.APPLICATION, roles.PREPARED),
-                ):
-                    found = roles.sections(files.note_text(index.with_name(f"{note}.md")))[1]
-                    ours = [h for h in headings_there if h in found and cards.is_ours(name, h, found[h])]
-                    self.assertNotEqual(ours, [])
+                for note in (roles.COMPANY, self.prepared):
+                    wrote = layout.marks(note, files.note_text(index.with_name(f"{note}.md")))
+                    self.assertNotEqual([h for h, text in wrote.items() if cards.is_ours(name, h, text)], [])
 
     def test_init_keeps_of_any_move_what_the_next_look_of_the_watcher_would_have_kept(self) -> None:
         index = self.older("Shortlisted")
@@ -2734,3 +2783,15 @@ class WhatIsKnownOfACard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackInTheEarlierLayout(WhatAMoveBackUndoes):
+    """The same moves with a role from before decision 0067, which nobody has moved to the new format."""
+
+    EARLIER = True
+
+
+class ResearchedAgainInTheEarlierLayout(ResearchedAgain):
+    """The same for its research, which goes under the headings its notes have."""
+
+    EARLIER = True

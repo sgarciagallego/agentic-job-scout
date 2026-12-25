@@ -206,7 +206,7 @@ BUSY_TOO_LONG = Reason(
 # What a failed draft's log line says. Neither it nor the alert has the failures themselves, which can quote your
 # letter or CV: a log or an alert sent to notify_url is no place for them. The role's Application
 # note, in your own vault, has them in full, and this log the traceback of a draft that stopped first.
-FAILED = "the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what to fix"
+FAILED = "the draft did not pass its checks, or it stopped. Its Application note says what to fix"
 
 
 def failed(out: draft.Outcome) -> str:

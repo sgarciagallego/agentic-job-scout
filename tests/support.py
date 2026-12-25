@@ -40,7 +40,7 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render, schedule
+from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render, roles, schedule
 from rolecrawl.common import config
 from rolecrawl.status import System
 
@@ -313,6 +313,28 @@ def fixture_vault(root: Path) -> dict[str, Any]:
     (tracker / "Roles" / "No Index Here").mkdir()
     files.write_text(tracker / "Roles" / "No Index Here" / "Ad.md", "# An advert with no Index\n")
     return CFG | {"tracker_dir": tracker, "roles_dir": tracker / "Roles", "runs_dir": tracker / "Runs"}
+
+
+def earlier_layout(cfg: dict[str, Any], index: Path, light: dict[str, str] | None = None) -> None:
+    """Give a role the notes it had before decision 0067, as one that nobody has moved to the new format has them.
+
+    `light` is what the light research found, under the headings its Company note had then.
+    """
+    folder = index.parent
+    text = files.note_text(index).replace("cssclasses:\n  - rolecrawl-index\n", "")
+    top, body = roles.sections(text)
+    old = {
+        roles.SUMMARY: "What the company does.",
+        roles.FIT: "- **Skills (High):** Why it fits.",
+        roles.DETAILS: "- **Pay:** £60k",
+        roles.MY_NOTES: body[roles.MY_NOTES],
+    }
+    files.write_text(index, roles.with_sections(top.replace("|Preparation]]", "|Application]]"), old))
+    files.write_text(folder / f"{roles.COMPANY}.md", roles.company_note(light or {}, "light" if light else ""))
+    files.write_text(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, folder.name))
+    (folder / f"{roles.PREPARATION}.md").unlink()
+    if light:
+        cards.wrote(folder.name, light)
 
 
 def vault_hashes(root: Path) -> dict[str, str]:

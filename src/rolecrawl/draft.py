@@ -47,6 +47,7 @@ from . import (
     cards,
     check_look,
     files,
+    layout,
     llm,
     look,
     names,
@@ -140,6 +141,15 @@ LOGGED_FROM = {
     UNREAD: f" {names.MOTIVATION.label} could not be read, so the letter did not have it. Write it on one line, "
     "between double quotes, and draft again.",
 }
+# The same in the format of decision 0067, as one more thing to reread
+REREAD_FROM = {
+    names.MOTIVATION.key: "",
+    roles.MY_NOTES: f"**The reason for wanting the job may be the AI's,** as {names.MOTIVATION.label} was empty. It is "
+    "yours only if you gave it under My notes.",
+    "": f"**The reason for wanting the job is the AI's, not yours,** as {names.MOTIVATION.label} was empty.",
+    UNREAD: f"**The letter does not have your reason,** as {names.MOTIVATION.label} could not be read. Write it on one "
+    "line, between double quotes, and draft again.",
+}
 USED = re.compile(r"(?m)^\*\*Used in the letter\b.*:\*\*$")  # any of these, or the one before decision 0039
 # A value kept out of the HTML, such as [password]: one lower-case word in square brackets, filled from secrets_file.
 PLACEHOLDER = re.compile(r"\[([a-z][a-z0-9_]*)\]")
@@ -215,13 +225,13 @@ def top_wants(application: str, most: int = 3) -> list[str]:
     return [r[1] for r in want_rows(application)[:most]]
 
 
-def lacked(application: str) -> dict[str, str]:
+def lacked(application: str, answers_in: str = f'"{roles.LETTER_GAPS}" in the Application note') -> dict[str, str]:
     """The things under "What they want most" that the research rates a Gap, each with where its answer is.
 
     A note from before the research wrote an answer to have ready, or from your own older prompt, has none to point to.
     """
     ready = "**If they ask:**" in roles.sections(application)[1].get(roles.LETTER_GAPS, "")
-    where = f'. "{roles.LETTER_GAPS}" in the Application note has an answer to have ready' if ready else ""
+    where = f". {answers_in} has an answer to have ready" if ready else ""
     return {r[1]: where for r in want_rows(application) if r[-1].strip("*_ ").lower() == "gap"}
 
 
@@ -280,8 +290,7 @@ def brief(cfg: Config, folder: Path, index: str) -> tuple[str, str]:
         path = folder / f"{name}.md"
         return files.note_text(path) if path.is_file() else ""
 
-    company = roles.sections(note(roles.COMPANY))[1]
-    application = roles.sections(note(roles.APPLICATION))[1]
+    application = roles.sections(layout.working_notes(folder))[1]
     head, body = master_parts(cfg)
     same = "\n\n".join(
         part
@@ -302,9 +311,7 @@ def brief(cfg: Config, folder: Path, index: str) -> tuple[str, str]:
     advert = "".join([*told, "\n"] if told else []) + roles.without_title(
         note(roles.AD), roles.title_line(employer, title)
     )
-    profile = "\n\n".join(
-        f"## {h}\n\n{company[h]}" for h in ("Mission", "Values", "Culture", "Recent news") if company.get(h)
-    )
+    profile = "\n\n".join(f"## {h}\n\n{application[h]}" for h in layout.PROFILE if application.get(h))
     # The advert is a stranger's words, and pasted text can reach the Ad note: kept in a block it cannot close.
     # The research is Claude's words from web pages it read, so its two blocks are built the same way.
     this = (
@@ -753,8 +760,7 @@ def stop_if_it_cannot_start(cfg: Config, folder: Path, index: str) -> None:
 
 def needs_research(folder: Path) -> bool:
     """Whether draft() researches this role first: it was not yet, or before the ranked list of what they want existed."""
-    application = folder / f"{roles.APPLICATION}.md"
-    return not (application.is_file() and top_wants(files.note_text(application)))
+    return not top_wants(layout.working_notes(folder))
 
 
 # ---------- one draft, start to finish ----------
@@ -949,10 +955,9 @@ def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     company = company_of(folder, index)
     cv_path, letter_path = page_paths(cfg, folder, company)
     stop_if_stuck(cfg, folder, company, printed)
-    application_path = folder / f"{roles.APPLICATION}.md"
     if needs_research(folder):
         research.deep(folder.name)
-    wants = top_wants(files.note_text(application_path))
+    wants = top_wants(layout.working_notes(folder))
     if not wants:
         raise DraftError("the research came back incomplete, so nothing was drafted. The next try does it again.")
     if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
@@ -1020,7 +1025,7 @@ def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
             + echoes(paragraphs, letter_rules, f"{same}\n{this}")
             + work_left_out(cfg, letter_path)
         )
-        gaps = lacked(files.note_text(application_path))
+        gaps = lacked(layout.working_notes(folder), layout.answers_in(folder))
         read = coverage(cfg, wants, paragraphs, Work.of(cfg, cv_path, index), gaps, out.yours)
         out.bad, out.warn = out.bad + read[0], out.warn + read[1]
         if not any(b.startswith(("Cover letter", "CV")) for b in content_failures(out.bad)):
@@ -1057,6 +1062,10 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
         line = f"{line.rstrip('.')}.{LOGGED_FROM[out.yours]}" if out.reasons or out.yours == UNREAD else line
         return roles.log_line(text, line)
 
+    if layout.fixed(folder):
+        whose = REREAD_FROM[out.yours] if out.reasons or out.yours == UNREAD else ""
+        layout.record(cfg, folder, layout.Drafted(out.bad, out.warn, out.fitted, out.reasons, whose, NEXT_STEP))
+        return
     change_note(folder / f"{roles.APPLICATION}.md", recorded, make=True)
 
 
@@ -1094,7 +1103,13 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
         if out.ok
         else "it fails these checks: " + "; ".join(out.bad) + " Fix them in the HTML and save it again."
     )
-    log(cfg, folder, line)
+    if layout.fixed(folder):
+        printed = "printed your edit to PDF again. " + (
+            "Every check passed." if out.ok else f'It does not pass: "{layout.REREAD}" says why.'
+        )
+        layout.record(cfg, folder, layout.Drafted(out.bad, out.warn, next_step=NEXT_STEP, log=printed), again=True)
+    else:
+        log(cfg, folder, line)
     index = folder / f"{roles.INDEX}.md"
     if out.ok:
         set_status(index, names.READY_TO_APPLY, only_from=names.DRAFT_FAILED)
@@ -1151,7 +1166,7 @@ def log(cfg: Config, folder: Path, line: str) -> None:
     """Add one line to the Log of the role's Application note."""
     change_note(
         folder / f"{roles.APPLICATION}.md",
-        lambda now: roles.log_line(roles.application_note(cfg, folder.name, existing=now), line),
+        lambda now: layout.with_log_line(cfg, folder, now, line),
         make=True,
     )
 
@@ -1264,7 +1279,10 @@ def report(cfg: Config, folder: Path, out: Outcome, before: dict[Path, int]) -> 
                 f"The drafts need fixing before they're sent: the role is in {names.DRAFT_FAILED}, and its Application note says why."
             )
         ui.ok(
-            names.READY_TO_APPLY, 'check the reasons at the top of the Application note\'s "Reasons to want this job"'
+            names.READY_TO_APPLY,
+            f'read "{layout.REREAD}" and "{layout.REASON}" in the Application note'
+            if layout.fixed(folder)
+            else f'check the reasons at the top of the Application note\'s "{roles.REASONS}"',
         )
 
 

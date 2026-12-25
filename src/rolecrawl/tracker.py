@@ -45,7 +45,8 @@ SHIPPED_CSS = {
     "dc55e2fa96cf1ed8d909ddba74b73156ffad829fff32f2872249da501543108c",  # 5.0.0 to 5.5.0
     "b7db74f5ba05671375f23f5711661c068a45ea643686ccf1697ce22f49acb3c6",  # 5.1.0
     "59d9345b9311a94e8183cda9cd0442c664881d3dd48e27fb0ebab0d3531721a5",  # 5.3.1 to 5.14.0
-    "3b123ce32ae7922d49a8769687fbae65cb95e267913f87750c4f8f8b43b37953",  # after 5.14.0
+    "3b123ce32ae7922d49a8769687fbae65cb95e267913f87750c4f8f8b43b37953",  # after 5.14.0, to 5.16.2
+    "3eb580bb8f61d27465ff2032097ebc1ded2b1545752bed962e6a5f6d9bf36d3e",  # after 5.16.2
 }
 # The views_digest of the base file each version wrote, from 5.0.0: an older one is rewritten by the rename of the
 # statuses (rename.py). So one you changed is told from an earlier version's. Add a line whenever the views change,

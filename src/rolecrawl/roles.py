@@ -2,15 +2,16 @@
 
 Every role gets a folder in the tracker's Roles/ folder, named "<Company>, <Role> - <Location>":
 
-  Index.md         the tracker's note: properties, then summary, fit, what to check, details and your notes
+  Index.md         the tracker's note: properties, then why the role fits, what is missing and your notes
   Ad.md            the advert, word for word, and nothing else
-  Company.md       one profile of the employer: mission, values, culture, benefits, news, where they hire
-  Application.md   what you need to apply: what they want against your evidence, the documents, a log
+  Company.md       one profile of the employer
+  Application.md   what to reread before you send it, the documents, a log
+  Preparation.md   what they want against your evidence, and what they may ask
 
-Each note has one job and its sections in the same order in every role. A section appears
-once it has content, so whatever reads one copes without it (decision 0039). Each fact has
-one home: values live in Index's properties, explanations in its body, the employer in
-Company, and the application in Application. The tracker reads only Index.md.
+Each note has one job, and the same headings in the same order in every role: layout.py has them, and writes them
+(decision 0067). This module has what every note shares. It also has the layout of roles from before: there a section
+appears once it has content, and Application holds what is now in Preparation (decision 0039). A role keeps the layout
+its notes have. The tracker reads only Index.md.
 
 The tailored CV and cover letter are saved in the role's own folder, beside these notes, so
 they sync with the vault. When `documents_dir` is set they go in a folder of the same name there.
@@ -25,20 +26,21 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
 from . import files, names, ui
-from .common import Config, Job, change_note, config_path, saved, today
+from .common import Config, Job, config_path, saved, today
 
-INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
-NOTES = (INDEX, AD, COMPANY, APPLICATION)
+INDEX, AD, COMPANY, APPLICATION, PREPARATION = "Index", "Ad", "Company", "Application", "Preparation"
+NOTES = (INDEX, AD, COMPANY, APPLICATION, PREPARATION)
+# From here to EARLIER: the layout of roles from before decision 0067. New ones have that of layout.py.
 # Index.md's sections, in order. The pipeline never writes below the last one.
 SUMMARY, FIT, BEFORE, DETAILS, MY_NOTES = "Summary", "Fit", "Before you apply", "Details", "My notes"
 GAPS = "Gaps"  # a section of its own until decision 0039: in Fit now
-# Company.md's sections, in order, and the field of the light research each comes from.
+# Company.md's sections, in order, and the field that the light research had for each. layout.in_earlier_sections()
+# makes them of what the research answers now.
 COMPANY_SECTIONS = {
     "Mission": "stands_for",
     "Values": "values",
@@ -745,25 +747,6 @@ def light_sections(research: dict[str, Any]) -> dict[str, str]:
     return out
 
 
-FACTS_FROM = ("stands_for", "news", "culture", "certifications", "values")  # the light research's fields, best first
-SHORTEST_FACT = 40  # characters: a shorter first sentence is read with the next, as "Yes." or "Acme Inc." says little
-
-
-def company_facts(research: dict[str, Any], most: int = 3) -> str:
-    """Up to `most` facts about the company, for you to react to, or "" when the research has none.
-
-    Each is what the light research found, in its own words up to the end of a sentence: never a reason.
-    """
-    facts = []
-    for field in FACTS_FROM:
-        text = " ".join(str(research.get(field) or "").split())
-        if not text or nothing(text) or re.match(r"(?:not|none|nothing) found\b", text, re.I):
-            continue
-        end = re.search(rf"^.{{{SHORTEST_FACT},}}?[.!?](?=\s)", text)
-        facts.append(f"- {inline(end[0] if end else text)}")
-    return "\n".join(["About the company:", "", *facts[:most]]) if facts else ""
-
-
 def documents_folder(cfg: Config, name: str) -> Path:
     """Where this role's tailored documents are saved: its own folder, or one of the same name in documents_dir."""
     return Path(cfg["apps_dir"] if cfg.get("apps_dir") else cfg["roles_dir"]) / name
@@ -872,20 +855,3 @@ def log_line(text: str, line: str) -> str:
     top, body = sections(text)
     entries = body.get(LOG, "").removeprefix(NOTHING_LOGGED).strip()
     return _application(top, body | {LOG: f"{entries}\n- {today()}: {inline(line)}".strip()})
-
-
-def refresh_documents(cfg: Config) -> int:
-    """Rewrite each role's Application.md whose document list changed. Returns how many changed.
-
-    Notes that are already right are left alone: every write is a new revision for sync tools
-    such as Obsidian LiveSync.
-    """
-    changed = 0
-    for index in index_notes(cfg):
-        p = index.parent / f"{APPLICATION}.md"
-        listed = partial(application_note, cfg, name_of(index), None)  # the note as it should be, from what it says
-        old = files.note_text(p) if p.exists() else ""
-        if listed(old) != old:  # nearly every note is right: no lock to wait for
-            with left_if_gone(cfg):
-                changed += change_note(p, listed, make=True)
-    return changed

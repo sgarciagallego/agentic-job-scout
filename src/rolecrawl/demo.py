@@ -127,7 +127,7 @@ def saved_answers(adverts: list[dict[str, Any]], drafted: dict[str, Any]) -> Cal
         if "items" in wanted:
             return drafted["coverage"]
         advert = next(a for a in adverts if f"Company: {a['co']}\n" in prompt)
-        return advert["research" if "stands_for" in wanted else "verdict"]
+        return advert["research" if "hires_from" in wanted else "verdict"]
 
     def answer(question: ai.Ask) -> str:
         if question.schema is None:

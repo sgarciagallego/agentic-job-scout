@@ -155,6 +155,7 @@ paths = [
     "src/rolecrawl/binned.py",
     "src/rolecrawl/cards.py",
     "src/rolecrawl/headings.py",
+    "src/rolecrawl/layout.py",
     "src/rolecrawl/properties.py",
     "src/rolecrawl/publish.py",
     "src/rolecrawl/restructure.py",
@@ -176,6 +177,8 @@ calls = [
     "draft.set_status",
     "set_field",
     "roles.application_note",
+    "layout.record",
+    "layout.refresh_documents",
     "files.replace",
     "shutil.move",
 ]
@@ -213,6 +216,7 @@ touches = "What the board, a note, an alert or the CSV file shows"
 standards = "[Nielsen's heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/), [WCAG 2.2](https://www.w3.org/TR/WCAG22/) as [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) applies it"
 paths = [
     "src/rolecrawl/tracker.py",
+    "src/rolecrawl/layout.py",
     "src/rolecrawl/publish.py",
     "src/rolecrawl/roles.py",
     "src/rolecrawl/notify.py",

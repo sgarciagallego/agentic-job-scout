@@ -105,21 +105,25 @@ def change_field(note: Path, field: str, value: str | bool) -> None:
 
 
 def employer_page(text: str) -> str:
-    """The employer's own page an Index note shows beside its advert's link, or "" (publish.details).
-
-    A note from before decision 0039 has it under "Before you apply".
-    """
+    """The employer's own page an Index note shows beside its advert's link, or "" (publish.index_links)."""
     return _shown_link(text, EMPLOYER_PAGE)
 
 
 def found_on(text: str) -> str:
-    """The job feed's link that an Index note shows for an advert found there, or "" (publish.details)."""
+    """The job feed's link that an Index note shows for an advert found there, or "" (publish.index_links)."""
     return _shown_link(text, FOUND_ON)
 
 
 def _shown_link(text: str, label: str) -> str:
-    """The link after a label in what an Index note says of the advert, or ""."""
-    found = roles.sections(text)[1]
+    """The link with this label in what an Index note says of the advert, or "".
+
+    It is in the line of links that opens the note, which rolecrawl alone wrote. A note from before decision 0067 has it
+    under "Details", and one from before decision 0039 under "Before you apply".
+    """
+    top, found = roles.sections(text)
+    links = next((line for line in top.split("\n---\n")[-1].splitlines() if line.startswith("[[")), "")
+    if m := re.search(rf" · \[{label}(?: [^\]]*)?\]\(<([^>\s]+)>\)", links):
+        return m.group(1)
     shown = "\n".join(found.get(h, "") for h in (roles.DETAILS, roles.BEFORE))
     m = re.search(rf"^- \*\*{label}:\*\* \[[^\]]*\]\(<?([^>)\s]+)", shown, re.M)
     return m.group(1) if m else ""

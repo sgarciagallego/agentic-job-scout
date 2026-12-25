@@ -1,3 +1,53 @@
+## At a glance
+
+- **What it does:** a visit planner for home care agencies in Ireland and the Netherlands ([about](https://fennelbridge.example/about))
+- **Size:** 48 people, and 140 agencies as customers ([about](https://fennelbridge.example/about))
+- **Stage:** not found, as it does not say who owns it
+- **Where it hires:** Ireland and the rest of the EU ([careers](https://fennelbridge.example/careers))
+- **What it values:** "ask the carer first", "say it plainly" and "leave on time" ([about](https://fennelbridge.example/about))
+
+## Red flags
+
+- **The learning team is new,** and its first job is this induction ([advert](https://fennelbridge.example/jobs/learning-designer)). Ask who has the last word on a lesson.
+- **The nurses may have little time for it.** They check every lesson, and the advert does not say what else they do. Ask how long a check takes.
+
+## The team
+
+You would join the learning team, which Femke Voorbeeld leads, and work with two nurses who check that every lesson is safe ([advert](https://fennelbridge.example/jobs/learning-designer)). The advert does not say how many others write lessons.
+
+## How they interview
+
+1. A call with the person who leads the team
+2. A paid task of half a day, on a lesson of theirs
+3. A morning with a carer, and a talk about it afterwards
+
+The steps are from its [careers page](https://fennelbridge.example/careers), which may not hold for this role.
+
+## Working there
+
+Everyone who joins spends their first week with a care agency, whatever their job, because the product is for carers ([careers](https://fennelbridge.example/careers)). Decisions are written down, and one person signs each of them ([blog](https://fennelbridge.example/blog/who-decides)).
+
+## Benefits
+
+- **Pay:** €54,000 to €62,000 a year, by the advert
+- **Time off:** 27 days ([careers](https://fennelbridge.example/careers))
+- **Money:** a pension with 6% from the company ([careers](https://fennelbridge.example/careers))
+- **Health and family:** Not given
+- **Learning:** €1,000 a year ([careers](https://fennelbridge.example/careers))
+
+## What employees say
+
+A former engineer writes that the week with a care agency "changed what I thought the product was" ([her blog](https://out-of-hours.example/first-week)). It is the only view that was found, and it does not say when she left.
+
+## News and awards
+
+- **Launch:** opened its app to agencies in the Netherlands in the spring ([news](https://fennelbridge.example/news/netherlands))
+- **Award:** ISO 27001 for its handling of care records, listed as current ([security](https://fennelbridge.example/security))
+
+## Not found
+
+Who owns the company, and whether it makes a profit. Nothing was found on forums.
+
 ## Mission
 
 Fennelbridge makes a visit planner for home care agencies, and wants carers to spend less of their day on paperwork ([about](https://fennelbridge.example/about)).
@@ -17,40 +67,9 @@ Everyone who joins spends their first week with a care agency, whatever their jo
 
 - Decisions are written down, and one person signs each of them ([blog](https://fennelbridge.example/blog/who-decides)).
 
-## Benefits
-
-27 days of leave, a pension with 6% from the company, and €1,000 a year for learning ([careers](https://fennelbridge.example/careers)).
-
-## What employees say
-
-- A former engineer writes that the week with a care agency "changed what I thought the product was" ([her blog](https://out-of-hours.example/first-week)).
-
-## Certifications
-
-ISO 27001 for its handling of care records, listed as current ([security](https://fennelbridge.example/security)).
-
 ## Recent news
 
 Opened its app to agencies in the Netherlands in the spring ([news](https://fennelbridge.example/news/netherlands)).
-
-## Red flags
-
-None found
-
-## Where they hire
-
-Ireland and the rest of the EU ([careers](https://fennelbridge.example/careers)).
-
-## Sources
-
-- https://fennelbridge.example/about
-- https://fennelbridge.example/careers
-- https://fennelbridge.example/security
-- https://fennelbridge.example/news/netherlands
-- https://fennelbridge.example/jobs/learning-designer
-- https://fennelbridge.example/blog/reading-aloud
-- https://fennelbridge.example/blog/who-decides
-- https://out-of-hours.example/first-week
 
 ## Their words
 

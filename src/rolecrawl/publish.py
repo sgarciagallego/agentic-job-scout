@@ -1,7 +1,7 @@
 """Stage 5, publish: write each approved role as a folder of notes the Bases tracker shows.
 
-Each role gets Index.md (the tracker's note), Ad.md, Company.md and Application.md in its
-own folder (see roles.py). New roles arrive with status "Shortlisted", or "To draft" when
+Each role gets Index.md (the tracker's note), Ad.md, Company.md, Application.md and Preparation.md
+in its own folder (see roles.py), each with the headings that layout.py gives it. New roles arrive with status "Shortlisted", or "To draft" when
 added by hand with --draft (see add.py).
 Existing notes are never overwritten, so statuses and notes you've edited stay as they are.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import ai, cards, common, files, gate, names, reasons, roles, settings, status, ui, yaml_text
+from . import ai, cards, common, files, gate, layout, names, reasons, roles, settings, status, yaml_text
 from . import notify as alerts
 from .changes import set_aside
 from .common import Config, Job, key, locked, note_lock, today
@@ -248,132 +248,185 @@ def a_date(value: Any) -> str | None:
     return value if isinstance(value, str) and re.match(r"\d{4}-\d{2}-\d{2}$", value) else None
 
 
-def bullets(text: str) -> str:
-    """A run of points separated by semicolons as a list, one point a line."""
-    points = [p.strip().rstrip(".") for p in re.split(r";\s+|\n+", text or "") if p.strip()]
-    return "\n".join(f"- {p[0].upper()}{p[1:]}" for p in points)
+def bullets(text: str) -> list[str]:
+    """A run of points separated by semicolons, each with a capital at its start, or none when it says there are none."""
+    points = [p.strip().rstrip(".").removeprefix("- ") for p in re.split(r";\s+|\n+", text or "")]
+    return [f"{p[0].upper()}{p[1:]}" for p in points if p and not layout.nothing(p)]
 
 
-def by_hand_points(job: Job) -> list[str]:
-    """The points a role you added by hand starts "Before you apply" with: what a run would have held against it.
-
-    Built from fixed words and the reasons add.py gave, each naming its setting, so nothing
-    Claude wrote reads as the tool's own statement.
-    """
-    points = []
-    if why := job.get("left_out_because") if job.get("by_hand") else None:
-        points.append(f"**Added by hand:** A run would have left this out: {'; '.join(why)}.")
-    if job.get("by_hand") and job.get("location_unchecked"):
-        points.append("**Location rules:** The location rules were not checked: the advert gives no location.")
-    return points
-
-
-def listed(points: list[str]) -> str:
+def listed(points: Iterable[str]) -> str:
     """Points as a Markdown list."""
     return "\n".join(f"- {x}" for x in points)
 
 
-def before_you_apply(job: Job) -> str:
-    """Index's "Before you apply" section: only what you must check or do, one point a line, or "" for nothing."""
+CONTRACTS = {  # the review's kinds of employment, as a sentence has them
+    "Permanent full-time": "Permanent, full time",
+    "Fixed-term": "Fixed term",
+    "Part-time": "Part time",
+    "Not stated": layout.NOT_GIVEN,
+}
+
+
+def long_date(value: str) -> str:
+    """A YYYY-MM-DD date as a person writes it: 10 December 2026."""
+    day = datetime.strptime(value, "%Y-%m-%d")
+    return f"{day.day} {day:%B %Y}"
+
+
+def your_rules(job: Job) -> str:
+    """Whether a run would have added this role, which is a question only for one you added by hand.
+
+    Built from fixed words and the reasons add.py gave, each naming its setting, so nothing
+    the AI wrote reads as the tool's own statement.
+    """
+    why = job.get("left_out_because") if job.get("by_hand") else None
+    said = f"A run would have left it out: {'; '.join(why)}" if why else "Passes"
+    if job.get("by_hand") and job.get("location_unchecked"):
+        said += ". Its place was not checked, as the advert gives none"
+    if job.get("edited"):
+        said += f". Reviewed again on {long_date(today())}, as the advert changed after an earlier review"
+    return said
+
+
+def closing(job: Job) -> str:
+    """When the advert closes and when it was posted, as far as it says."""
+    closes, posted = a_date(job.get("closes")) or a_date(job["verdict"].get("closes")), a_date(job.get("date"))
+    said = long_date(closes) if closes else layout.NOT_GIVEN
+    if posted:
+        return f"{said}. Posted {long_date(posted)}"
+    if days := job.get("age"):
+        return f"{said}. Posted {days} day{'s' if days != 1 else ''} ago"
+    return said
+
+
+def at_a_glance(job: Job) -> str:
+    """Index's table of facts. Each is a property too, or what explains one."""
     v = job["verdict"]
-    points = by_hand_points(job)
-    if v.get("open_to_home") == "Not stated":
-        doubt = f" ({job['where_doubt']})" if job.get("where_doubt") else ""
-        points.append(
-            f"**Location:** the advert never says which countries it's open to{doubt}. Confirm before applying."
+    terms = "" if layout.nothing(v.get("eligibility_note") or "") else f". {v['eligibility_note']}"
+    years = f". The advert asks for {job['years']} years" if job.get("years") is not None else ""
+    employment = v.get("employment") or "Not stated"
+    values = {
+        "Your rules": your_rules(job),
+        "Place": f"{location_of(job)}{terms}",
+        "Pay": job["pay_info"]["detail"],
+        "Contract": CONTRACTS.get(employment, employment),
+        "Closes": closing(job),
+        "Skills": f"{v['skills_fit']}{years}",
+        "Values": values_of(job)[0] or "Not rated",
+    }
+    return layout.facts(company_of(job), layout.ROWS[roles.INDEX, layout.GLANCE], values, layout.NOT_GIVEN)
+
+
+def why_it_fits(job: Job) -> str:
+    """Index's paragraph on why the role fits: your skills first, then what you value in work."""
+    v = job["verdict"]
+    return " ".join(filter(None, map(layout.sentence, (v.get("why_it_fits") or v["reason"], values_of(job)[1]))))
+
+
+def where_you_fall_short(job: Job) -> str:
+    """Index's sentence on what is missing, then what the advert asks for, in part and in whole, and what is only nice to have."""
+    v = job["verdict"]
+    gaps = layout.listed(bullets(v.get("gaps") or ""))
+    said = v.get("falls_short") or (f"The review names {gaps}" if gaps else "The review found nothing that you lack")
+    return "\n\n".join(
+        (
+            layout.sentence(said),
+            listed(
+                (
+                    f"**Asked for, and you lack:** {layout.listed(v.get('lacks') or []) or 'nothing'}",
+                    f"**Asked for, and you have in part:** {layout.listed(v.get('has_in_part') or []) or 'nothing'}",
+                    f"**Nice to have, and you lack:** {layout.listed(v.get('nice_to_have') or []) or 'the advert names none'}",
+                )
+            ),
         )
-    if v.get("eligibility_note"):
-        points.append(f"**Terms:** {v['eligibility_note']}")
-    if (job.get("pay_info") or {}).get("check"):
-        points.append(f"**Pay:** {job['pay_info']['check']} Check it before applying.")
+    )
+
+
+def to_check(job: Job) -> list[str]:
+    """What to ask or look up before you apply: the review's questions, then what the advert itself leaves open."""
+    v = job["verdict"]
+    asks = v.get("to_check")
+    if asks is None:  # a review from before it had them as a list
+        asks = bullets(v.get("would_change") or "")
+    points = [layout.sentence(str(a)) for a in asks if not layout.nothing(str(a))]
+    if v.get("open_to_home") == "Not stated" and job.get("where_doubt"):
+        points.append(f"Where do they hire? {layout.sentence(job['where_doubt'])}")
+    if check := (job.get("pay_info") or {}).get("check"):
+        points.append(f"Is the currency right? {check}")
     if job.get("via") and job.get("employer_page"):
-        points.append(f"**Apply through:** the advert link, as the terms of {job['via']} ask.")
+        points.append(f"Apply through the advert link, as the terms of {job['via']} ask.")
     elif job.get("board_only") and not job.get("via"):
         points.append(
-            f"**Employer's advert:** this one is on {job['src']} only. None was found on the employer's own careers "
-            "page: look for it before applying. It is the original, and shows whether the job is still open."
+            f"Look for the employer's own advert first. This one is on {job['src']} only, and the original shows "
+            "whether the job is still open."
             + (
-                f" They seem to post on {job['platform']}, which the pipeline has no reader for yet."
+                f" They seem to post on {job['platform']}, which rolecrawl has no reader for yet."
                 if job.get("platform")
                 else ""
             )
         )
     if job.get("age") and job["age"] > 90:
         points.append(
-            f"**Advert age:** posted {job['age']} days ago. An advert open this long may be filled, or "
-            "never have been for one opening. Check that it is live before you apply."
+            f"Is it still open? It was posted {job['age']} days ago, so it may be filled, or never have been for one "
+            "opening."
         )
-    for check in re.split(r";\s+", v.get("would_change") or ""):
-        # The location question is already the first point when the advert doesn't say.
-        if check.strip() and not (v.get("open_to_home") == "Not stated" and "applicants in" in check):
-            points.append(f"**Check:** {check.strip().rstrip('.')}.")
-    return listed(points)
-
-
-def details(job: Job) -> str:
-    """Index's Details section: how the pay was worked out, where the advert was found, and other background."""
-    v = job["verdict"]
-    points = [f"**Pay:** {job['pay_info']['detail']}"]
-    if v.get("location_evidence") and v.get("open_to_home") != "Not stated":
-        points.append(f'**Location:** the advert says "{v["location_evidence"]}".')
-    if job.get("years") is not None:
-        points.append(f"**Years asked:** {job['years']}")
-    if posted := a_date(job.get("date")):
-        points.append(f"**Posted:** {posted}")
-    if job.get("via"):
-        found = f"[{job['via']}]({md_url(job['via_url'])})" if job.get("via_url") else job["via"]
-        if page := job.get("employer_page"):
-            points.append(f"**{FOUND_ON}:** {found}")
-            points.append(
-                f"**{EMPLOYER_PAGE}:** [{job['text_from']}]({md_url(page)}). The advert's text is from there."
-            )
-        else:
-            points.append(f"**{FOUND_ON}:** {found}. The advert link leads to the employer's own page.")
-    if job.get("edited"):
-        points.append(
-            f"**Advert edited:** reviewed again on {today()} because the advert changed after an earlier review."
-        )
-    if job.get("by_hand") and not job.get("left_out_because"):
-        points.append("**Added by hand:** A run would have added it too.")
     if job.get("by_hand") and job.get("off_board"):
         points.append(
-            "**Later runs:** Its company's adverts are not on a job board rolecrawl reads. "
-            "Add its careers page to `watchlist` to have it checked every run."
+            "Add its careers page to `watchlist` to have it checked every run. Its adverts are not on a job board "
+            "that rolecrawl reads."
         )
-    return listed(points)
+    return points
 
 
-# Under Fit in each new role's Index note. The words are the review prompt's, so that both say the same.
-WHAT_RATINGS_MEAN = (
-    "Skills are High when the core of the job is your proven strengths. They are Medium when it is your field, with one "
-    "or more small gaps, and Low when something it must have is missing. "
-    f"[What the ratings mean]({ui.PAGES}how-it-works.md#skills-fit-on-skills-alone)"
-)
+def what_next(application: str) -> str:
+    """Index's three ways on, the same in every role. `application` is a link to its Application note."""
+    return listed(
+        (
+            f"**You want it:** write why in `{names.MOTIVATION.key}`, and move the card to {names.TO_DRAFT}.",
+            f"**You do not:** write what put you off in `{names.DEALBREAKER.key}`, and move it to {names.NOT_APPLYING}.",
+            f"**It is already drafted:** open {application}.",
+        )
+    )
 
 
-def index_body(job: Job) -> dict[str, str]:
-    """Index.md's sections, in order (see roles.py). Each fact is said once; values are in the properties.
-
-    A section with nothing to say is left out. My notes is always there, and last.
-    """
-    v = job["verdict"]
-    rating, why = values_of(job)
-    fit = [f"- **Skills ({v['skills_fit']}):** {v['reason']}"]
-    fit.append(f"- **Values ({rating}):** {why or 'No reason given.'}" if rating else "- **Values:** not rated.")
-    fit += [f"- **Gap:** {gap.removeprefix('- ')}" for gap in bullets(v["gaps"]).splitlines() if not roles.nothing(gap)]
-    facts = roles.company_facts(job.get("research") or {})
-    # Claude's words, steered by the advert: nothing in them may load, run or start a section (roles.inert)
-    body = {
-        roles.SUMMARY: "\n\n".join(filter(None, (roles.inert(v["what_they_do"]), facts))),
-        roles.FIT: f"{roles.inert(chr(10).join(fit))}\n\n{WHAT_RATINGS_MEAN}",
-        roles.BEFORE: roles.inert(before_you_apply(job)),
-        roles.DETAILS: roles.inert(details(job)),
+def index_body(job: Job, application: str = roles.APPLICATION) -> dict[str, str]:
+    """Index.md's sections, in order (layout.HEADINGS). `application` is a link to the role's Application note."""
+    # The AI's words, steered by the advert: nothing in them may load, run or start a section (roles.inline, inert)
+    ticks = "\n".join(f"- [ ] {roles.inline(p)}" for p in to_check(job))
+    return {
+        layout.GLANCE: at_a_glance(job),
+        layout.FITS: why_it_fits(job),
+        layout.SHORT: roles.inert(where_you_fall_short(job)),
+        layout.CHECK: ticks or f"{layout.NONE}.",
+        layout.NEXT: what_next(application),
+        roles.MY_NOTES: roles.YOUR_NOTES,
     }
-    return {h: text for h, text in body.items() if text.strip()} | {roles.MY_NOTES: roles.YOUR_NOTES}
+
+
+def index_links(job: Job, cfg: Config, name: str) -> str:
+    """The line of links that opens an Index note: the role's other notes, then where the advert was found.
+
+    A job feed asks to be named and linked as the source. liveness.py reads its link and the employer's own from here.
+    """
+    links = [
+        f"[[{cfg['roles_folder']}/{name}/{note}|{label}]]"
+        for note, label in (
+            (roles.APPLICATION, roles.APPLICATION),
+            (roles.PREPARATION, roles.PREPARATION),
+            (roles.COMPANY, roles.COMPANY),
+            (roles.AD, "Advert"),
+        )
+    ]
+    if job.get("via"):
+        found = f"{FOUND_ON} {md_text(job['via'])}"
+        links.append(f"[{found}]({md_url(job['via_url'])})" if job.get("via_url") else found)
+        if page := job.get("employer_page"):
+            links.append(f"[{EMPLOYER_PAGE}]({md_url(page)})")
+    return " · ".join(links)
 
 
 def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path | None:
-    """Write a new role's folder, with its Index.md at `status`. None if it already exists.
+    """Write a new role's folder of notes, with its Index.md at `status`. None if it already exists.
 
     Returns the Index.md path. Each file is written once: every write is a new revision for
     sync tools such as Obsidian LiveSync. A role added by hand has `source` "by hand" in its
@@ -382,9 +435,7 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
     name = note_name(job)
     folder: Path = cfg["roles_dir"] / name
     # Windows with long paths off: stop before any write, never with half a folder written
-    files.stop_if_too_long(
-        [folder / f"{note}.md" for note in (roles.AD, roles.COMPANY, roles.APPLICATION, roles.INDEX)]
-    )
+    files.stop_if_too_long([folder / f"{note}.md" for note in roles.NOTES])
     v, p = job["verdict"], job["pay_info"]
     props = {
         "company": company_of(job),
@@ -405,28 +456,25 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
         "found": today(),
         "closes": a_date(job.get("closes")) or a_date(v.get("closes")),
     }
-    links = " · ".join(
-        f"[[{cfg['roles_folder']}/{name}/{note}|{label}]]"
-        for note, label in ((roles.AD, "Advert"), (roles.COMPANY, "Company"), (roles.APPLICATION, "Application"))
-    )
-    top = "\n".join([*frontmatter_block(props), links, ""])
+    says = layout.sentence(v.get("hiring_for") or v.get("what_they_do") or "")
+    head = [*frontmatter_block(props)[:-2], "cssclasses:", f"  - {layout.CSS_CLASS}", "---", ""]
+    top = "\n".join([*head, index_links(job, cfg, name), "", says, ""])
     index = folder / f"{roles.INDEX}.md"
     if index.exists():
         return None
     folder.mkdir(parents=True, exist_ok=True)
     ad = roles.ad_note(job)
     common.write_note(folder / f"{roles.AD}.md", ad)
-    light = roles.light_sections(job["research"]) if job.get("research") else None
-    company = roles.company_note(light, "light" if light else "")
-    if why := ai.no_web(cfg):
-        company = roles.not_on_the_web(company, why)
+    light = layout.from_light(job.get("research") or {})
+    company = layout.company_note(props["company"], light, ai.no_web(cfg))
     common.write_note(folder / f"{roles.COMPANY}.md", company)
-    common.write_note(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, name))
-    text = roles.with_sections(top, index_body(job))
+    common.write_note(folder / f"{roles.APPLICATION}.md", layout.application_note(cfg, name))
+    common.write_note(folder / f"{roles.PREPARATION}.md", layout.preparation_note())
+    text = roles.with_sections(top, index_body(job, roles.link(cfg, name, roles.APPLICATION, roles.APPLICATION)))
     cards.added(name)
     cards.told(name, status, text)
     common.write_note(index, text)
-    cards.wrote(name, {roles.AD: roles.ad_text(ad)} | roles.sections(company)[1])
+    cards.wrote(name, {roles.AD: roles.ad_text(ad)} | layout.marks(roles.COMPANY, company))
     return index
 
 
@@ -505,7 +553,8 @@ REVIEW_FAILURES = {
     ai.Fault.USED_TOOLS.name: ReviewFailure("the AI tried to use a tool, which it may not", SENT_TOO, True),
 }
 REVIEW_ERROR = ReviewFailure("the AI reported an error")  # any other
-LISTED = 25  # adverts named under one heading of a run note: a longer list is not read
+LISTED = 25  # adverts named in one list of a run note: a longer list is not read
+SHOWN = 5  # of them before the rest is folded, so that a run's note is read in a minute
 
 
 def review_failure(job: Job) -> ReviewFailure:
@@ -524,9 +573,14 @@ def advert_link(job: Job) -> str:
 
 
 def first_of(items: list[str]) -> list[str]:
-    """A Markdown list of the first of these, how many more there are, and an empty line. Nothing for none."""
-    more = [f"{len(items) - LISTED} more"] if len(items) > LISTED else []
-    return [*(f"- {item}" for item in [*items[:LISTED], *more]), ""] if items else []
+    """The first LISTED of these, and how many more there are."""
+    return [*items[:LISTED], *([f"{len(items) - LISTED} more"] if len(items) > LISTED else [])]
+
+
+def in_line(items: list[str]) -> str:
+    """The first few of these in a sentence, and how many more there are."""
+    more = [f"{len(items) - SHOWN} more"] if len(items) > SHOWN else []
+    return reasons.both([*items[:SHOWN], *more])
 
 
 def declined_twice(n: int) -> str:
@@ -534,46 +588,58 @@ def declined_twice(n: int) -> str:
     return f"The AI declined {adverts(n)} for the second time, so no later run asks about {'it' if n == 1 else 'them'}."
 
 
-def not_reviewed_lines(stats: dict[str, Any]) -> list[str]:
-    """The run note's first section, when it has one: the adverts nobody has judged, so that they never pass for poor fits."""
+def not_reviewed(stats: dict[str, Any]) -> list[str]:
+    """The adverts nobody has judged, for Worth knowing, so that they never pass for poor fits."""
     failed, left = stats.get("failed") or [], stats.get("left_for_next") or 0
-    if not failed and not left:
-        return []
     aside, again = [j for j in failed if set_aside(j)], [j for j in failed if not set_aside(j)]
-    lines, whys = ["## Adverts that were not reviewed", ""], [review_failure(j).why for j in again]
-    same = len(set(whys)) == 1  # said once, above the list, rather than on every line
+    points, whys = [], [review_failure(j).why for j in again]
     if stats.get("none_reviewed"):
-        lines += [stats["none_reviewed"], ""]
+        points.append(f"**No advert was reviewed.** {stats['none_reviewed']}")
     elif again:
-        because, them = f": {whys[0]}" if same else "", "it" if len(again) == 1 else "them"
-        lines += [f"{adverts(len(again))} could not be reviewed{because}. The next run tries {them} again.", ""]
-    lines += first_of([advert_link(j) + ("" if same else f": {why}") for j, why in zip(again, whys, strict=True)])
-    if aside:
-        lines += [f"{declined_twice(len(aside))} Read {'it' if len(aside) == 1 else 'them'} yourself:", ""]
-        lines += [*(f"- {advert_link(j)}" for j in aside), ""]  # all of them, as nothing names them again
-    if failed:
-        errors = f"`{common.REVIEWS.name}/{today()}_reviewed.json`"  # by its name: a full path would go to every device
-        lines += [f"The error for each is in {errors}, in rolecrawl's data folder on the computer that ran this.", ""]
+        because = f" {layout.sentence(whys[0])}" if len(set(whys)) == 1 else ""
+        them = "it" if len(again) == 1 else "them"
+        points.append(f"**{adverts(len(again))} could not be reviewed.**{because} The next run tries {them} again.")
+    if points:
+        points[0] += f' "{NOT_REVIEWED}", at the end, lists {"it" if len(again) == 1 else "them"}.'
+    if aside:  # all of them, as nothing names them again
+        read = f"Read {'it' if len(aside) == 1 else 'them'} yourself: {reasons.both([advert_link(j) for j in aside])}."
+        points.append(f"**{declined_twice(len(aside))}** {read}")
     if left:
-        lines += [f"The AI went out of reach partway, so {adverts(left)} are left for the next run.", ""]
-    return lines
+        them, are = ("it", "is") if left == 1 else ("them", "are")
+        points.append(f"**{adverts(left)} {are} left for the next run,** as the AI went out of reach before {them}.")
+    return points
+
+
+NOT_REVIEWED = "Adverts that were not reviewed"  # the folded list of them
+
+
+def not_reviewed_list(stats: dict[str, Any]) -> str:
+    """Each advert whose review failed, with why, and where the error is. "" for none."""
+    failed = stats.get("failed") or []
+    if not failed:
+        return ""
+    errors = f"`{common.REVIEWS.name}/{today()}_reviewed.json`"  # by its name: a full path would go to every device
+    where = f"The error for each is in {errors}, in rolecrawl's data folder on the computer that ran this."
+    return f"{listed(first_of([f'{advert_link(j)}: {review_failure(j).why}' for j in failed]))}\n\n{where}"
 
 
 def no_new_roles(stats: dict[str, Any]) -> str:
     """What a run that added nothing says. That nothing fits is said only when every advert was judged.
 
-    "" when no advert was: the note's first section says so, and why.
+    Only "None." when no advert was: Worth knowing says so, and why.
     """
     reviewed = stats["reviewed"]
     if not reviewed and (stats.get("failed") or stats.get("left_for_next")):
-        return ""
+        return f"{layout.NONE}."
     if not stats["gated"]:
-        return "No new advert passed your rules today, so there was nothing to review."
-    if not reviewed:
-        return "No advert was reviewed today. `max_reviews_per_run` in `config.toml` sets how many a run takes."
-    if reviewed == stats["gated"] and not stats.get("unwritten"):
-        return "No new roles fit your skills today."
-    return f"No role was added from the {adverts(reviewed)} that {'was' if reviewed == 1 else 'were'} reviewed."
+        why = "No new advert passed your rules today, so there was nothing to review."
+    elif not reviewed:
+        why = "No advert was reviewed today. `max_reviews_per_run` in `config.toml` sets how many a run takes."
+    elif reviewed == stats["gated"] and not stats.get("unwritten"):
+        why = "No new roles fit your skills today."
+    else:
+        why = f"No role was added from the {adverts(reviewed)} that {'was' if reviewed == 1 else 'were'} reviewed."
+    return f"{layout.NONE}. {why}"
 
 
 def coverage_lines(stats: dict[str, Any]) -> list[str]:
@@ -603,7 +669,7 @@ def coverage_lines(stats: dict[str, Any]) -> list[str]:
     )
     if history:
         lines += [
-            "### Only seen on job boards (last 30 days)",
+            "**Only seen on job boards, in the last 30 days:**",
             "",
             (
                 "Find where these employers post. If it's a careers page, add it to `watchlist`; if it's a platform "
@@ -634,27 +700,36 @@ def coverage_lines(stats: dict[str, Any]) -> list[str]:
     return lines
 
 
-def by_hand_lines(cfg: Config) -> list[str]:
-    """The run note's links to the careers pages in manual_check, which only you can read."""
-    if not cfg.get("manual_check"):
-        return []
-    lines = ["## Check by hand", "", "Careers pages the pipeline cannot read:", ""]
-    lines += [
-        f"- [{md_text(m['name'])}]({md_url(m['url'])})" + (f": {m['note']}" if m.get("note") else "")
-        for m in cfg["manual_check"]
+def pages_by_hand(cfg: Config) -> list[str]:
+    """The careers pages in manual_check, which only you can read, for Worth knowing."""
+    pages = [
+        f"[{md_text(m['name'])}]({md_url(m['url'])})" + (f" ({str(m['note']).rstrip('.')})" if m.get("note") else "")
+        for m in cfg.get("manual_check") or []
     ]
-    return [*lines, ""]
+    n = f"{len(pages)} careers page{'s' if len(pages) != 1 else ''}"
+    return (
+        [
+            f"**{n} to look at yourself,** as rolecrawl cannot read {'them' if len(pages) != 1 else 'it'}: {reasons.both(pages)}."
+        ]
+        if pages
+        else []
+    )
 
 
 def role_link(cfg: Config, job: Job) -> str:
     """A link to the role a listing is tracked as, in whichever folder it is, or its name when there is none."""
     if index := tracked_as(cfg, job):
-        return roles.link(cfg, roles.name_of(index))
+        return company_link(cfg, roles.name_of(index))
     return f"{md_text(company_of(job))}, {md_text(job['title'])}"
 
 
+def company_link(cfg: Config, name: str) -> str:
+    """A link to a role that shows its company alone, for a sentence that names several."""
+    return roles.link(cfg, name, label=name.split(", ")[0])
+
+
 def source_lines(h: dict[str, Any]) -> list[str]:
-    """What run.source_health found, for the run note's Sources: each kind's counts, and which gave nothing."""
+    """What run.source_health found, for the run note's numbers: each kind's counts, and which gave nothing."""
     if not h:
         return []
     lines = ["| Source | Checked | Adverts | Not read |", "|---|---|---|---|"]
@@ -690,6 +765,14 @@ NOT_READ = {
     str(common.Refusal.GONE): "the job board is not there. The company closed, moved or renamed it.",
     str(common.Refusal.ROBOTS): "its robots.txt lets no automated reader in, so rolecrawl leaves it alone.",
 }
+# The same for Worth knowing, of the reasons that pass: what those job boards did
+BOARDS_DID = {
+    str(common.Refusal.BUSY): "asked for fewer requests",
+    str(common.Refusal.NO_ANSWER): "gave no answer",
+    str(common.Refusal.ODD): "gave an answer that rolecrawl cannot read",
+    str(common.Refusal.UNREACHED): "could not be reached",
+    str(common.Refusal.NO_RULES): "gave no robots.txt that could be read",
+}
 MISSED_FROM = 3  # this many job boards of one platform unread, and at least half of them, is a gap in the day's adverts
 
 
@@ -711,14 +794,20 @@ def missed_in_words(h: dict[str, Any]) -> list[str]:
     return [f"{n:,} of the {of:,} {platform} job boards could not be read" for platform, n, of in platforms_missed(h)]
 
 
-def missed_lines(h: dict[str, Any]) -> list[str]:
-    """The run note's first section when a platform was mostly not read, as its adverts are missing from the run."""
-    if not (missed := platforms_missed(h)):
-        return []
-    lines = ["## Job boards that could not be read", ""]
-    lines += [f"- **{platform}:** {n:,} of its {of:,} job boards" for platform, n, of in missed]
-    then = "The adverts there are missing from this run. The next run asks these job boards first. Sources says why."
-    return [*lines, "", then, ""]
+def missed(h: dict[str, Any]) -> list[str]:
+    """Each platform that was mostly not read, for Worth knowing, as its adverts are missing from the run."""
+    points = []
+    for platform, n, of in platforms_missed(h):
+        whys = next(w for kind, w in h["unread"].items() if names.PLATFORMS.get(kind, kind) == platform)
+        did = [(BOARDS_DID.get(why, "gave no answer"), c) for why, c in whys.items() if why in common.FOR_NOW]
+        did.sort(key=lambda x: -x[1])
+        said = did[0][0] if len(did) == 1 else reasons.both([f"{c:,} {what}" for what, c in did])
+        which = f"All {n:,} of its job boards" if n == of else f"{n:,} of its {of:,} job boards"
+        points.append(
+            f"**{platform} was {'' if n == of else 'mostly '}not read.** {which}{' ' if len(did) == 1 else ': '}{said}. "
+            "Their adverts are missing from this run, and the next run asks them first."
+        )
+    return points
 
 
 def write_run_note(
@@ -732,118 +821,122 @@ def write_run_note(
 ) -> Path:
     """Write the run's own note in Runs/, named by when the run started (new_run_note).
 
-    What needs you comes first: what was not reviewed, what was added, and what to check. What was left out and the
-    numbers come last. A section with nothing to say is left out. Raises roles.VaultAwayError when the vault has gone
+    Its headings are the same in every run (layout.HEADINGS). What needs you comes first, and what was left out and the
+    numbers come last. What most people never need is folded there. Raises roles.VaultAwayError when the vault has gone
     since the last role was written, as Runs/ would be a new folder in its place.
     """
     roles.board_can_be_written(cfg)
     cfg["runs_dir"].mkdir(parents=True, exist_ok=True)
-    lines = ["---", f"date: {started:%Y-%m-%d}", "---", ""]
-    lines += not_reviewed_lines(stats)
-    lines += missed_lines(stats.get("health") or {})
-    lines += new_role_lines(cfg, stats, added)
-    lines += research_lines(cfg, stats, added)
-    lines += tracked_role_lines(cfg, stats)
-    lines += borderline_lines(borderline)
-    lines += rule_lines(cfg, stats.get("discards", []), stats.get("adverts", []))
-    lines += by_hand_lines(cfg)
-    lines += left_out_lines(near, stats.get("edited") or [])
-    lines += number_lines(stats, len(added))
-    lines += source_section(cfg, stats)
+    shown, more = kept_out(cfg, stats.get("discards", []), stats.get("adverts", []))
+    counts = (len(added), stats["collected"], stats["gated"], stats["reviewed"])
+    rows = layout.ROWS[layout.RUN, layout.RESULT]
+    result = [[f"**{label}**", f"{n:,}"] for label, n in zip(rows, counts, strict=True)]
+    body = {
+        layout.RESULT: layout.table(["Fact", "This run"], result),
+        layout.WORTH: listed(worth_knowing(cfg, stats, added, borderline)) or f"{layout.NONE}.",
+        layout.NEW: listed(roles.link(cfg, roles.name_of(p)) for p in added) or no_new_roles(stats),
+        layout.DECLINED: turned_down(near, borderline),
+        layout.KEPT_OUT: shown,
+        layout.NUMBERS: numbers(stats, more),
+    }
+    text = roles.with_sections(f"---\ndate: {started:%Y-%m-%d}\n---\n", body)
     with note_lock():  # from finding the name free to writing the note
         p = new_run_note(cfg["runs_dir"], started)
-        common.write_note(p, "\n".join(lines))
+        common.write_note(p, text)
     return p
 
 
-def new_role_lines(cfg: Config, stats: dict[str, Any], added: list[Path]) -> list[str]:
-    """The run note's new roles, those that could not be written, and those with no advert of the employer's own."""
-    lines = []
+def worth_knowing(
+    cfg: Config, stats: dict[str, Any], added: list[Path], borderline: list[Job] | tuple[Any, ...]
+) -> list[str]:
+    """What needs you after a run, one point each: what is missing from it, what changed, and what to look at yourself."""
+    points = [*not_reviewed(stats), *missed(stats.get("health") or {})]
     if unwritten := stats.get("unwritten") or []:
-        lines += [
-            "## Roles that could not be written",
-            "",
-            "The AI chose these, and their notes could not be written: the log says why. The next run tries them again.",
-            "",
-            *[f"- {advert_link(j)}" for j in unwritten[:LISTED]],
-            *([f"- {len(unwritten) - LISTED} more"] if len(unwritten) > LISTED else []),
-            "",
-        ]
-    if added:
-        lines += ["## New roles", ""] + [f"- {roles.link(cfg, roles.name_of(p))}" for p in added] + [""]
-    elif none := no_new_roles(stats):
-        lines += ["## New roles", "", none, ""]
-    if stats.get("board_only"):
-        lines += [
-            "## Only on job boards",
-            "",
-            "No advert found on these employers' own careers pages. Look for one before applying.",
-            "",
-        ]
-        lines += [f"- {role_link(cfg, j)} ({j['src']})" for j in stats["board_only"]] + [""]
-    return lines
+        n, them = ("1 role", "it") if len(unwritten) == 1 else (f"{len(unwritten)} roles", "them")
+        points.append(
+            f"**{n} could not be written:** {in_line([advert_link(j) for j in unwritten])}. The log says why, and the "
+            f"next run tries {them} again."
+        )
+    points += unresearched(cfg, stats, added)
+    if changed := stats.get("changed"):
+        n, its = ("1 employer", "its") if len(changed) == 1 else (f"{len(changed)} employers", "their")
+        links = reasons.both([company_link(cfg, name) for name in changed])
+        points.append(f"**{n} changed {its} advert:** {links}. Reread it before you apply.")
+    if closed := stats.get("live", (0, []))[1]:
+        n, has = ("1 role you track", "has") if len(closed) == 1 else (f"{len(closed)} roles you track", "have")
+        points.append(f"**{n} {has} closed:** {reasons.both([company_link(cfg, name) for name in closed])}.")
+    if board_only := stats.get("board_only"):
+        n, are = ("1 new role", "is") if len(board_only) == 1 else (f"{len(board_only)} new roles", "are")
+        links = reasons.both([f"{role_link(cfg, j)} ({j['src']})" for j in board_only])
+        points.append(f"**{n} {are} only on job boards:** {links}. Look for the employer's own advert first.")
+    if borderline:
+        one = len(borderline) == 1
+        n, so = ("1 advert fits", "it is") if one else (f"{len(borderline)} adverts fit", "they are")
+        points.append(
+            f"**{n} on paper but lean{'s' if one else ''} on gaps,** so {so} not added: "
+            f"{in_line([advert_link(j) for j in borderline])}. Add one by hand if it appeals."
+        )
+    points += pages_by_hand(cfg)
+    if wrong := [md_text(t) for t in settings.corrections(cfg) if t.startswith("watchlist:")]:
+        points.append(f"**To correct in `config.toml`:** {'; '.join(w.rstrip('.') for w in wrong)}.")
+    return points
 
 
-def research_lines(cfg: Config, stats: dict[str, Any], added: list[Path]) -> list[str]:
-    """The run note's reasons that new roles have no company research, each once, and what to do about it."""
+def unresearched(cfg: Config, stats: dict[str, Any], added: list[Path]) -> list[str]:
+    """Why new roles have no company research, each reason once, and what to do about it, for Worth knowing."""
     if added and (why := ai.no_web(cfg)):  # then nothing looked for what the advert left out
         whys = [why]
-        then = (
-            "So nothing has checked that these employers hire where you live. Look at that yourself before you apply."
-        )
+        then = "Nothing has checked that these employers hire where you live, so look at that before you apply."
     elif whys := stats.get("unresearched") or []:
         then = f"They are added without it. Moving one into {names.TO_DRAFT} researches its company first."
     else:
         return []
-    return ["## Roles whose company was not researched", "", *(f"- {md_text(why)}" for why in whys), "", then, ""]
+    said = " ".join(layout.sentence(md_text(why)) for why in whys)
+    return [f"**Some new roles have no company research.** {said} {then}"]
 
 
-def tracked_role_lines(cfg: Config, stats: dict[str, Any]) -> list[str]:
-    """The run note's roles on the board that need another look: their advert changed, or has closed."""
-    lines = []
-    if stats.get("changed"):
-        lines += [
-            "## Tracked adverts that changed",
-            "",
-            "Reread these before applying: the employer edited the advert.",
-            "",
+def turned_down(near: list[Job], borderline: list[Job] | tuple[Any, ...]) -> str:
+    """The adverts the AI judged and left out, each with its reason. The first few are shown, and the rest is folded."""
+
+    def says(j: Job, name: str) -> str:
+        return f"{name}: {layout.sentence(j['verdict'].get('reason') or 'no reason given')}"
+
+    lines = [says(j, f"**{md_text(company_of(j))},** {md_text(j['title'])}") for j in near]
+    parts = [listed(lines[:SHOWN]) or f"{layout.NONE}."]
+    if rest := lines[SHOWN:]:
+        title = (
+            "The other one that was turned down" if len(rest) == 1 else f"The other {len(rest)} that were turned down"
+        )
+        parts.append(layout.folded(title, listed(first_of(rest))))
+    if borderline:
+        title = f"{len(borderline)} that fit{'s' if len(borderline) == 1 else ''} on paper, under your tracker_min_fit"
+        gaps = [
+            f"{says(j, advert_link(j))} Gaps: {roles.inline(j['verdict'].get('gaps') or 'none')}" for j in borderline
         ]
-        lines += [f"- {roles.link(cfg, n)}" for n in stats["changed"]] + [""]
-    if closed := stats.get("live", (0, []))[1]:
-        lines += ["## Tracked roles that closed", ""] + [f"- {roles.link(cfg, c)}" for c in closed] + [""]
-    return lines
+        parts.append(layout.folded(title, listed(gaps)))
+    return "\n\n".join(parts)
 
 
-def borderline_lines(borderline: list[Job] | tuple[Any, ...]) -> list[str]:
-    """The run note's roles under tracker_min_fit, each with its reason and its gaps."""
-    if not borderline:
-        return []
-    return [
-        "## Borderline, not added",
-        "",
-        "These fit on paper but lean on gaps. Add one by hand if it appeals.",
-        "",
-        *[
-            f"- {advert_link(j)}: {roles.inline(j['verdict'].get('reason', ''))} "
-            f"Gaps: {roles.inline(j['verdict'].get('gaps', ''))}"
-            for j in borderline
-        ],
+def numbers(stats: dict[str, Any], more_kept_out: tuple[str, str]) -> str:
+    """The end of a run's note, folded: what was not reviewed, what else your rules kept out, and every number."""
+    folds = [(NOT_REVIEWED, not_reviewed_list(stats)), more_kept_out]
+    folds.append(("Every number and job board", "\n".join([*number_lines(stats), *source_lines_of(stats)])))
+    return "\n\n".join(layout.folded(title, text) for title, text in folds if text.strip())
+
+
+def number_lines(stats: dict[str, Any]) -> list[str]:
+    """The run's counts that its table does not have, what each rule dropped, and the adverts judged again."""
+    failed, checked = len(stats.get("failed") or []), stats.get("live", (0, []))[0]
+    lines = [
+        f"- Reviews that failed: {failed:,}",
+        f"- Roles you track, looked up to see if they are open: {checked:,}",
         "",
     ]
-
-
-def left_out_lines(near: list[Job], edited: list[Job]) -> list[str]:
-    """The run note's adverts the AI judged and left out, then those it judged again as they were edited."""
-    lines = []
-    if near:
-        lines += ["## Reviewed but left out", ""]
-        lines += [
-            f"- {md_text(company_of(j))}, {md_text(j['title'])}: {roles.inline(j['verdict'].get('reason', ''))}"
-            for j in near[:15]
-        ]
-        lines += [""]
-    if edited:
-        lines += ["## Reviewed again after an edit", ""]
+    if stats["dropped"]:
+        lines += ["**Kept out by each rule:**", ""]
+        lines += [f"- {k}: {v:,}" for k, v in sorted(stats["dropped"].items(), key=lambda x: -x[1])] + [""]
+    if edited := stats.get("edited") or []:
+        lines += ["**Reviewed again, as the advert was edited:**", ""]
         lines += [
             f"- {md_text(company_of(j))}, {md_text(j['title'])}: {j['verdict'].get('decision', '')} ({j['verdict'].get('skills_fit', '')})"
             for j in edited
@@ -852,33 +945,9 @@ def left_out_lines(near: list[Job], edited: list[Job]) -> list[str]:
     return lines
 
 
-def number_lines(stats: dict[str, Any], added: int) -> list[str]:
-    """The run note's counts, in the order an advert goes through them, and what each rule dropped."""
-    failed, checked = len(stats.get("failed") or []), stats.get("live", (0, []))[0]
-    lines = [
-        "## The numbers",
-        "",
-        f"- Adverts collected: {stats['collected']}",
-        f"- Passed the rules: {stats['gated']}",
-        f"- Reviewed: {stats['reviewed']}",
-        *([f"- Reviews that failed: {failed}"] if failed else []),
-        f"- Added to the tracker: {added}",
-        *([f"- Tracked roles looked up, to see if they are still open: {checked}"] if checked else []),
-        "",
-    ]
-    if stats["dropped"]:
-        lines += ["### Dropped by the rules", ""]
-        lines += [f"- {k}: {v}" for k, v in sorted(stats["dropped"].items(), key=lambda x: -x[1])] + [""]
-    return lines
-
-
-def source_section(cfg: Config, stats: dict[str, Any]) -> list[str]:
-    """The run note's Sources section: how each did, what to correct in the watchlist, and what they cannot show."""
-    lines = source_lines(stats.get("health") or {})
-    if lines and (skipped := [md_text(t) for t in settings.corrections(cfg) if t.startswith("watchlist:")]):
-        lines += ["**To correct in config.toml:**", "", *[f"- {t}" for t in skipped], ""]
-    lines += coverage_lines(stats)
-    return ["## Sources", "", *lines] if lines else []
+def source_lines_of(stats: dict[str, Any]) -> list[str]:
+    """How each source did, and what the pipeline cannot see."""
+    return [*source_lines(stats.get("health") or {}), *coverage_lines(stats)]
 
 
 def new_run_note(folder: Path, started: datetime) -> Path:
@@ -894,8 +963,10 @@ def new_run_note(folder: Path, started: datetime) -> Path:
     return p
 
 
-def rule_lines(cfg: Config, discards: list[dict[str, Any]], adverts: Iterable[Job] = ()) -> list[str]:
-    """ "Check the rules": dropped roles that look like your kind, so a wrong rule shows instead of losing jobs silently.
+def kept_out(cfg: Config, discards: list[dict[str, Any]], adverts: Iterable[Job] = ()) -> tuple[str, tuple[str, str]]:
+    """Dropped roles that look like your kind, so a wrong rule shows instead of losing jobs silently.
+
+    Returns what stands under "Kept out by your rules", and the title and the text of what is folded below the numbers.
 
     The run stopped at the first rule each one breaks, so its advert, from `adverts`, is read again here for them all.
     One that is closed to you besides is only counted, as no change to a rule would let it through. A role dropped for its
@@ -929,41 +1000,36 @@ def rule_lines(cfg: Config, discards: list[dict[str, Any]], adverts: Iterable[Jo
     def role(d: dict[str, Any]) -> str:
         return f"[{md_text(d['co'])}, {md_text(d['title'])}]({md_url(d['url'])})"
 
-    lines = ["## Check the rules", ""] if risky or not_listed or unknown else []
-    if risky:
-        lines += [
-            (
-                "Your rules left these out, though their titles look like yours. To let roles like one of them through, "
-                "change every setting its line names, in `config.toml`. To add only that one, run "
-                f'`{files.program()} add "<link>"` with its link.'
-            ),
-            "",
-            *[f"- {role(d)}: {'; '.join(rules_broken(found))}." for d, found in risky],
-            "",
-        ]
+    lines = [
+        f"**{md_text(d['co'])},** [{md_text(d['title'])}]({md_url(d['url'])}): {'; '.join(rules_broken(found))}"
+        for d, found in risky
+    ]
+    shown = f"{layout.NONE}."
+    if lines:
+        shown = (
+            f'These have titles like yours. To add one, run `{files.program()} add "<link>"`. If the same rule keeps out '
+            f"jobs you want, change every setting its line names, in `config.toml`.\n\n{listed(lines[:SHOWN])}"
+        )
+    more = [listed(lines[SHOWN:])]
     if not_listed:
-        lines += [
-            (
-                f"Roles with titles like yours that are not listed: {'; '.join(not_listed)}. "
-                "The day's discards file has them."
-            ),
-            "",
-        ]
+        more.append(
+            f"Roles with titles like yours that are not listed: {'; '.join(not_listed)}. The day's discards file has them."
+        )
     if unknown:
-        lines += [
-            (
-                "Roles dropped for a place rolecrawl does not know. If you could reach one, add it to `commutable`, and "
-                "its kind of work, hybrid or on-site, to `work_setup`. Places it knows are left out."
-            ),
-            "",
+        more.append(
+            "Roles kept out for a place rolecrawl does not know. If you could reach one, add it to `commutable`, and "
+            "its kind of work, hybrid or on-site, to `work_setup`. Places it knows are left out."
+        )
+        places = [
+            f"{md_text(place)}: {role(there[0])}" + (f", and {len(there) - 1} more there" if len(there) > 1 else "")
+            for place, there in list(unknown.items())[:PLACES_SHOWN]
         ]
-        for place, there in list(unknown.items())[:PLACES_SHOWN]:
-            more = f", and {len(there) - 1} more there" if len(there) > 1 else ""
-            lines.append(f"- {md_text(place)}: {role(there[0])}{more}")
         if len(unknown) > PLACES_SHOWN:
-            lines.append(f"- {len(unknown) - PLACES_SHOWN} more places, in the day's discards file")
-        lines.append("")
-    return lines
+            places.append(f"{len(unknown) - PLACES_SHOWN} more places, in the day's discards file")
+        more.append(listed(places))
+    count = len(lines[SHOWN:]) + sum(map(len, unknown.values()))
+    title = f"{count:,} more kept out by your rules" if count else "More that your rules kept out"
+    return shown, (title, "\n\n".join(filter(None, more)))
 
 
 def every_rule(
@@ -1031,8 +1097,11 @@ def how_to_change(setting: str) -> str:
 
 
 RULES_READ = 300  # adverts read whole to find the setting that let nothing through: about two seconds of work
-DROPS_SHOWN, DROPS_READ = 25, 100  # in "Check the rules", and how many are read whole to find them: a few ms each
-PLACES_SHOWN = 10  # in "Check the rules": a list much longer than this is not read
+DROPS_SHOWN, DROPS_READ = (
+    25,
+    100,
+)  # among "Kept out by your rules", and how many are read whole to find them: a few ms each
+PLACES_SHOWN = 10  # among them: a list much longer than this is not read
 
 
 def write_status(

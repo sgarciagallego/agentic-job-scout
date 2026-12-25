@@ -59,3 +59,9 @@ Match: partial
 - What do the two nurses look for when they check one?
 - How often does the learning team meet in person, beyond the two trips to Utrecht?
 - Do carers get paid time for the lessons, or are they for their own time?
+
+## Your best examples
+
+- **Short lessons on a phone:** you turned a one-day classroom induction at Tallowmere Foods into 14 lessons of under five minutes, on the scanners that pickers already carried. New starters now reach the target pick rate in 9 working days, down from 15.
+- **Plain words:** you cut the chemicals course at Sandlark Hotels from 40 pages to 12, after you read it through with five housekeepers. First-time passes went from 64% to 91%.
+- **Seeing the work first:** you worked four shifts on the warehouse floor before you wrote a lesson, and that is where you found that most questions come up in the aisle.

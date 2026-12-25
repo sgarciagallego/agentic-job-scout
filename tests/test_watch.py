@@ -3664,7 +3664,7 @@ class StubCards(StubBoard):
         self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", self.HAS_NO_LINK)
 
     HAS_NO_LINK = (
-        "Acme: it has no link. Paste the advert's address into Advert link, then move the card back to To add."
+        "Acme: it has no link. Paste the advert's address into Advert link, then move the card back into To add."
     )
 
     def test_five_cards_that_meet_one_outage_make_one_alert_with_how_many_and_why(self) -> None:
@@ -3683,7 +3683,7 @@ class StubCards(StubBoard):
         self.assertEqual(self.send.call_args.args[1], "rolecrawl: 5 adverts could not be added")
         self.assertEqual(
             self.send.call_args.args[2],
-            "For each: the site could not be reached. Check the link, then move the card back to To add.",
+            "For each: the site could not be reached. Check the link, then move the card back into To add.",
         )
 
     def test_a_card_that_failed_is_told_within_ten_minutes_while_others_are_still_added(self) -> None:
@@ -3765,7 +3765,7 @@ class StubCards(StubBoard):
         self.send.assert_called_once_with(
             self.cfg,
             "rolecrawl: an advert could not be added",
-            "Acme: rolecrawl may not read this page. Paste the advert's text into the card, then move it back to "
+            "Acme: rolecrawl may not read this page. Paste the advert's text into the card, then move it back into "
             "To add.",
         )
 
@@ -3778,7 +3778,7 @@ class StubCards(StubBoard):
         self.done(w)
         want = (
             "The site could not be reached. Check your internet connection and the link. "
-            "Then move the card back to To add."
+            "Then move the card back into To add."
         )
         self.assertIn(f'why_failed: "{want}"', stub.read_text(encoding="utf-8"))
 

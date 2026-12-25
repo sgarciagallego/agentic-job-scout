@@ -48,7 +48,7 @@ NO_ADVERT = Reason(
     "The role has no advert to read: its Index note has no link.",
     f"its Index note has no link to the advert. {STAYED}",
 )
-ONCE_MORE = f"Move the card to {names.TO_ADD} to try again."
+ONCE_MORE = f"Move the card into {names.TO_ADD} to try again."
 FAILED = Reason(f"The AI's research failed. {ONCE_MORE}", f"the AI's research failed. {ONCE_MORE}")
 UNEXPECTED = Reason(
     f"Something in rolecrawl went wrong. {ONCE_MORE} If it fails again, report it as a bug: the end of the watcher's log "
@@ -58,7 +58,7 @@ UNEXPECTED = Reason(
 # A check before work, such as one of a setting or a prompt, is yours to mend, and no fault of rolecrawl's.
 TO_MEND = "The end of the watcher's log says which, and what to do. Once that is mended,"
 CHECK_STOPPED = Reason(
-    f"A check stopped it. {TO_MEND} move the card to {names.TO_ADD} to try again.",
+    f"A check stopped it. {TO_MEND} move the card into {names.TO_ADD} to try again.",
     "a check stopped it. The end of the watcher's log says which.",
 )
 NOT_YET = "Something in rolecrawl went wrong, and the end of the watcher's log says what."  # and it is tried again
@@ -100,35 +100,35 @@ def take_documents(cfg: Config, folder: Path, status: str, back: cards.Back, owe
             _log(
                 cfg,
                 folder,
-                f"the card moved back to {status}. Its CV and cover letter are not in `{where}`, so none moved.",
+                f"the card moved back into {status}. Its CV and cover letter are not in `{where}`, so none moved.",
             )
         return True
     edited = [p.name for p in drafts if p.suffix == ".html" and p.stat().st_mtime > back.since]
     if owed or binned.was_sent(cfg, folder.name, index):
-        line = f"you moved the card back to {status}. The employer may have its CV and cover letter, so they stay where they are."
+        line = f"you moved the card back into {status}. The employer may have its CV and cover letter, so they stay where they are."
     elif back.documents == cards.LATE:
         line = (
-            f"the card moved back to {status} while rolecrawl was not watching. It could have been in {names.APPLIED} "
+            f"the card moved back into {status} while rolecrawl was not watching. It could have been in {names.APPLIED} "
             f"meanwhile, so its CV and cover letter stay. {draft.TO_BIN_THEM}"
         )
     elif back.documents == cards.UNSURE:
-        line = f"the card moved back to {status}. {NOT_CERTAIN}, so its CV and cover letter stay. {draft.TO_BIN_THEM}"
+        line = f"the card moved back into {status}. {NOT_CERTAIN}, so its CV and cover letter stay. {draft.TO_BIN_THEM}"
     elif edited:
-        line = f"`{edited[0]}` changed after you moved the card back to {status}, so the CV and cover letter stay."
+        line = f"`{edited[0]}` changed after you moved the card back into {status}, so the CV and cover letter stay."
     else:
-        why = f"You moved the card back to {status}."
+        why = f"You moved the card back into {status}."
         aside = binned.put(cfg, roles.documents_folder(cfg, folder.name), binned.DRAFT, why, drafts)
         _say_binned(cfg, folder, status, aside)
         return True
     _log(cfg, folder, line)
-    log.info("%s moved back to %s, and its CV and cover letter stay: its Log says why", folder.name, status)
+    log.info("%s moved back into %s, and its CV and cover letter stay: its Log says why", folder.name, status)
     return True
 
 
 def _say_binned(cfg: Config, folder: Path, status: str, aside: binned.Item) -> None:
-    line = f"you moved the card back to {status}, so its CV and cover letter are in the bin, {_where(cfg, aside)}"
+    line = f"you moved the card back into {status}, so its CV and cover letter are in the bin, {_where(cfg, aside)}"
     _log(cfg, folder, line, letter_gone=True)
-    log.info("%s was moved back to %s, so its CV and cover letter went to the bin", folder.name, status)
+    log.info("%s was moved back into %s, so its CV and cover letter went to the bin", folder.name, status)
 
 
 def send_back(cfg: Config, index: Path, status: str, back: cards.Back | None) -> str:
@@ -138,10 +138,10 @@ def send_back(cfg: Config, index: Path, status: str, back: cards.Back | None) ->
         return ""
     line = (
         f"the card was in {status}. {NOT_CERTAIN}, so nothing was taken away, and it is in {to} now. To have the company "
-        f"researched again, move it to {names.TO_ADD} once more."
+        f"researched again, move it into {names.TO_ADD} once more."
     )
     _log(cfg, index.parent, line)
-    return Reason(line, f"{NOT_CERTAIN}. If you did, move it to {names.TO_ADD} once more.")
+    return Reason(line, f"{NOT_CERTAIN}. If you did, move it into {names.TO_ADD} once more.")
 
 
 def cannot_take(cfg: Config, folder: Path, why: str) -> None:
@@ -412,7 +412,7 @@ def _binned(cfg: Config, folder: Path, index: str, answer: Mapping[str, Any], no
     asked = float(answer["asked"])
     line = "the company was researched again."
     if notes.loses:
-        why = f"You moved the card back to {names.TO_ADD}, and the company was researched again."
+        why = f"You moved the card back into {names.TO_ADD}, and the company was researched again."
         there = binned.put_since(cfg, folder.name, binned.RESEARCH, asked, notes.loses)  # since a stop
         aside = there or binned.put(cfg, folder, binned.RESEARCH, why, notes.loses, copies=True)
         line += f" Copies of its notes from before are in the bin, {_where(cfg, aside)}"

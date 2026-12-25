@@ -733,7 +733,9 @@ class WholeDraft(DraftCase):
                 self.index.write_text(drafting, encoding="utf-8")
                 draft.generate(self.cfg, self.folder)
                 self.assertIn(f"status: {to}", self.index.read_text(encoding="utf-8"))
-                why = f"the card moved back to {to} during its draft, so this CV and cover letter stay. To put them in "
+                why = (
+                    f"the card moved back into {to} during its draft, so this CV and cover letter stay. To put them in "
+                )
                 self.assertEqual(why in self.logged(), says_why)
 
     def test_a_draft_of_a_role_you_applied_for_is_not_said_to_go_to_the_bin(self) -> None:

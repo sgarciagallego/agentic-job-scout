@@ -157,26 +157,28 @@ SHORTLISTED = names.SHORTLISTED
 # The short form of each is what an alert says after the card's name.
 NO_LINK = Reason(
     f"Paste the advert's link into {names.ADVERT.label}. Paste its text below if the page cannot be read.",
-    f"it has no link. Paste the advert's address into {names.ADVERT.label}, then move the card back to {TO_ADD}.",
+    f"it has no link. Paste the advert's address into {names.ADVERT.label}, then move the card back into {TO_ADD}.",
 )
-UNEXPECTED = Reason(undo.UNEXPECTED, f"something in rolecrawl went wrong. Move the card back to {TO_ADD} to try again.")
+UNEXPECTED = Reason(
+    undo.UNEXPECTED, f"something in rolecrawl went wrong. Move the card back into {TO_ADD} to try again."
+)
 CHECK_STOPPED = Reason(
-    f"A check stopped it three times in a row. {undo.TO_MEND} move the card back to {TO_ADD}.",
+    f"A check stopped it three times in a row. {undo.TO_MEND} move the card back into {TO_ADD}.",
     "a check stopped it three times. The end of the watcher's log says which.",
 )
 TOO_LONG = Reason(
     "The role's folder would have a path too long for Windows. Move the vault to a shorter path, or turn on long "
-    f"paths. Then move the card back to {TO_ADD}. The watcher's log has the path.",
+    f"paths. Then move the card back into {TO_ADD}. The watcher's log has the path.",
     "its folder's path is too long for Windows. The card says what to do.",
 )
 INTERRUPTED = Reason(
     "The watcher stopped after the AI's review and before the role was added. If the role is not on your board, "
-    f"move the card back to {TO_ADD} to have it reviewed again.",
-    f"rolecrawl stopped halfway. If the role is not on your board, move the card back to {TO_ADD}.",
+    f"move the card back into {TO_ADD} to have it reviewed again.",
+    f"rolecrawl stopped halfway. If the role is not on your board, move the card back into {TO_ADD}.",
 )
 CARD_SAYS = "the card says why."  # of a reason that watch.json has from a rolecrawl that saved no short form of it
-PASTE = f" Paste the advert's text below the properties, then move the card back to {TO_ADD}."
-ONCE_REACHED = f" Then move the card back to {TO_ADD}."
+PASTE = f" Paste the advert's text below the properties, then move the card back into {TO_ADD}."
+ONCE_REACHED = f" Then move the card back into {TO_ADD}."
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
 # meets the lock. So a card that meets it this many times in a row fails.
 BUSY_LIMIT = 3
@@ -186,8 +188,8 @@ BUSY_LIMIT = 3
 HELD_LIMIT = 2 * 60 * 60
 VAULT_WENT = Reason(
     "The vault went away three times in a row while this was added, and each try can cost a review. Check its drive or "
-    f"its sync tool. Then move the card back to {TO_ADD}.",
-    f"your vault kept going away. Check its drive or its sync tool, then move the card back to {TO_ADD}.",
+    f"its sync tool. Then move the card back into {TO_ADD}.",
+    f"your vault kept going away. Check its drive or its sync tool, then move the card back into {TO_ADD}.",
 )
 # A run the watcher started is stopped after this long, or one that never ends would hold up every later one. The
 # same limit as TimeoutStartSec in systemd/rolecrawl.service.
@@ -195,7 +197,7 @@ RUN_LIMIT = HUNG_AFTER
 AHEAD = 60.0  # a file's time further ahead of the clock than this was set by a clock that was wrong
 BUSY_TOO_LONG = Reason(
     "Another rolecrawl process held the shared files for too long, three times in a row. Check for a run that "
-    f"has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to {TO_ADD}.",
+    f"has hung, and that the state folder is on a local disk, not a network drive. Then move the card back into {TO_ADD}.",
     "another part of rolecrawl was busy for too long. The card says what to check.",
 )
 
@@ -971,12 +973,12 @@ class Watcher:
                 log.warning("%s was left in %s; queued again", name, DRAFTING)
             return
         if draft.set_status(index, names.DRAFT_FAILED, only_from=DRAFTING):
-            why = f"the draft was cut off twice, so it is not tried again by itself. Move the card to {TO_DRAFT} to try again"
+            why = f"the draft was cut off twice, so it is not tried again by itself. Move the card into {TO_DRAFT} to try again"
             log.warning("%s: %s", name, why)
             forget_work(draft.work_name(index.parent))
             with suppress(OSError, ValueError):
                 draft.log(self.cfg, index.parent, f"{why}.")
-            told = f"{name}: it was cut off twice. Move the card to {TO_DRAFT} to try again."
+            told = f"{name}: it was cut off twice. Move the card into {TO_DRAFT} to try again."
             notify.send(self.cfg, names.ALERT + names.A_DRAFT_FAILED, told)
         self.count_cut(name, False)
 
@@ -1498,7 +1500,9 @@ class Watcher:
             return
         self.owe(stub.name, None)  # you asked for it again, so what the last try left is over
         self.keep_not_added({name: why for name, why in self.not_added.items() if name != stub.stem})
-        if cards.same_words(frontmatter(text, names.WHY_FAILED.key), add.ADDED_BEFORE):  # you want the role again
+        why = frontmatter(text, names.WHY_FAILED.key)
+        # The card asked whether you want the role again, in today's words or an earlier version's, and this is your yes.
+        if any(cards.same_words(why, asked) for asked in (add.ADDED_BEFORE, add.ADDED_BEFORE_ONCE)):
             with self.saving:
                 self.added.pop(advert, None)
                 self.save_owed()
@@ -2001,7 +2005,7 @@ def try_again(stub: Path, e: StateBusyError | roles.VaultAwayError, last: bool) 
         # Its note cannot be written now, so the status is owed to it, and left_in_adding writes it and tells you.
         return AddEnded(MOVED, VAULT_WENT, due=due_as(ADD_FAILED, VAULT_WENT, {names.WHY_FAILED.key: VAULT_WENT}))
     # The card cannot be moved now either. A look finds it in Adding once the vault is back, and puts it in To add.
-    return AddEnded(AWAY, e.says("it was not added", f". The card then goes back to {TO_ADD}"))
+    return AddEnded(AWAY, e.says("it was not added", f". The card then goes back into {TO_ADD}"))
 
 
 def due_as(status: str, why: str, fields: Mapping[str, str | bool] | None) -> dict[str, Any]:

@@ -69,8 +69,8 @@ ADDED, TRACKED, WOULD_ADD, FAILED, SKIPPED = names.RESULTS
 
 # Why an advert could not be added, in fixed words that quote nothing, so the watcher can write them in a note too. The
 # short form of each is what an alert says after the name of its card.
-BACK = f"move the card back to {names.TO_ADD}"
-PASTE_IT = f"Paste the advert's text into the card, then move it back to {names.TO_ADD}."
+BACK = f"move the card back into {names.TO_ADD}"
+PASTE_IT = f"Paste the advert's text into the card, then move it back into {names.TO_ADD}."
 READ_PROBLEMS = {
     Outcome.BAD_ADDRESS: Reason(
         "The link is not a web link. Give one that starts with https:// or http://.",
@@ -136,8 +136,10 @@ SAME_LINK = Reason(
 ADDED_BEFORE = Reason(
     "An advert with this link was added before, and its role is no longer in the tracker. If a sync tool brought this "
     f"card back, delete it. To add the advert again, {BACK}.",
-    f"it was added before. Delete the card, or move it back to {names.TO_ADD} to add it again.",
+    f"it was added before. Delete the card, or move it back into {names.TO_ADD} to add it again.",
 )
+# The same reason, as versions up to 5.15.0 wrote it on a card. The watcher reads it there to know you want the role again.
+ADDED_BEFORE_ONCE = ADDED_BEFORE.replace(f"back into {names.TO_ADD}", f"back to {names.TO_ADD}")
 
 
 @dataclass

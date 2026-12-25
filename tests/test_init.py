@@ -1485,7 +1485,7 @@ NEXT = [
     "print      from. Also fill in elevator_pitch, personal_values and personal_interests in",
     "print      config.toml, so that a letter sounds like you. docs/configuration.md describes",
     "print      every setting.",
-    "print   6. Move a card to To draft to have its CV and cover letter drafted. That needs the",
+    "print   6. Move a card into To draft to have its CV and cover letter drafted. That needs the",
     "print      board watched: rolecrawl schedule starts the daily run and the watcher, or run",
     "print      rolecrawl watch yourself.",
     "print ",

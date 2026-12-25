@@ -149,7 +149,9 @@ YOUR_REASON = (
     "Cover letter: the reason for applying is your own, and would fit another company too. "
     f"A detail about this company in {names.MOTIVATION.label} would make it stronger"
 )
-NEXT_STEP = f"Edit the HTML and save it to have it checked again, or move the card to {names.TO_DRAFT} for a new draft."
+NEXT_STEP = (
+    f"Edit the HTML and save it to have it checked again, or move the card into {names.TO_DRAFT} for a new draft."
+)
 
 
 class DraftError(RuntimeError):
@@ -1143,7 +1145,7 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
         log(
             cfg,
             folder,
-            f"the draft stopped: {said(e).rstrip('.')}. Move the card to {names.TO_DRAFT} to try again."
+            f"the draft stopped: {said(e).rstrip('.')}. Move the card into {names.TO_DRAFT} to try again."
             f"{still_there(cfg, folder, before)}",
         )
     else:
@@ -1154,7 +1156,7 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
         text = files.note_text(index)
         now_at = frontmatter(text, "status")
         if out.files and now_at in (names.SHORTLISTED, names.TO_ADD):  # from any other column these would go to the bin
-            line = f"the card moved back to {now_at} during its draft, so this CV and cover letter stay."
+            line = f"the card moved back into {now_at} during its draft, so this CV and cover letter stay."
             sent = binned.was_sent(cfg, folder.name, text)  # then they stay wherever the card goes
             log(cfg, folder, line if sent else f"{line} {TO_BIN_THEM}")
     return out
@@ -1186,7 +1188,7 @@ def report(cfg: Config, folder: Path, out: Outcome, before: dict[Path, int]) -> 
         why = " ".join(f"{b.rstrip('.')}." for b in out.bad)
         sys.exit(
             f"Nothing was drafted: {why} The card is in {names.DRAFT_FAILED}. To try again, run this again, or move the "
-            f"card to {names.TO_DRAFT}.{still_there(cfg, folder, before)}"
+            f"card into {names.TO_DRAFT}.{still_there(cfg, folder, before)}"
         )
     with ui.result():  # the report below is what was asked for: stdout
         ui.heading(folder.name)

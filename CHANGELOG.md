@@ -4,6 +4,22 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.16.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.15.2...v5.16.0) (2026-12-25)
+
+
+### Added
+
+* **doctor:** try each part of your setup now, and say what puts it right ([dfb8783](https://github.com/sgarciagallego/rolecrawl/commit/dfb8783417507d8053dc5c35a016f3503c956865)), refs [#439](https://github.com/sgarciagallego/rolecrawl/issues/439)
+* **why:** say what became of an advert, and which rule or reason left it out ([dfb8783](https://github.com/sgarciagallego/rolecrawl/commit/dfb8783417507d8053dc5c35a016f3503c956865)), refs [#440](https://github.com/sgarciagallego/rolecrawl/issues/440)
+
+
+### Fixed
+
+* **draft:** say what to mend when a draft stops, in place of "report this as a bug" ([856fb74](https://github.com/sgarciagallego/rolecrawl/commit/856fb74db8a03748ecc39b201d33fb3d5da036f0)), refs [#435](https://github.com/sgarciagallego/rolecrawl/issues/435)
+* **init:** name your master CV on the page to check, not "none yet" ([856fb74](https://github.com/sgarciagallego/rolecrawl/commit/856fb74db8a03748ecc39b201d33fb3d5da036f0)), refs [#434](https://github.com/sgarciagallego/rolecrawl/issues/434)
+* **init:** offer the board when it is missing, and go back to your name ([856fb74](https://github.com/sgarciagallego/rolecrawl/commit/856fb74db8a03748ecc39b201d33fb3d5da036f0)), refs [#436](https://github.com/sgarciagallego/rolecrawl/issues/436)
+* **terminal:** in a container, say what you can type and do on the server ([856fb74](https://github.com/sgarciagallego/rolecrawl/commit/856fb74db8a03748ecc39b201d33fb3d5da036f0)), refs [#432](https://github.com/sgarciagallego/rolecrawl/issues/432)
+
 ## [5.15.2](https://github.com/sgarciagallego/rolecrawl/compare/v5.15.1...v5.15.2) (2026-12-25)
 
 

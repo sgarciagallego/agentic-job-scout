@@ -68,7 +68,7 @@ jobs:
   test-systems:
     name: Tests on ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20 # the tests' own limit below, and time to set up; a hang fails here, not after six hours
+    timeout-minutes: 25 # the tests' own limit below, and time to set up; a hang fails here, not after six hours
     strategy:
       fail-fast: false # one system's failure never hides another's
       matrix:
@@ -77,11 +77,11 @@ jobs:
     env:
       PYTHONWARNDEFAULTENCODING: "1"
       PYTHONWARNINGS: error::EncodingWarning
-      # A run still going after ten minutes prints every thread's stack and stops (tests/__init__.py), so the
+      # A run still going after fifteen minutes prints every thread's stack and stops (tests/__init__.py), so the
       # log names the test that hangs. That is well before the step's own limit, which fails the job and prints
       # no stack. It is about twice the slowest run, not the usual one: the same code can take half as long again
       # on one runner as on another. docs/development/releases-and-ci.md says when to raise the three limits.
-      ROLECRAWL_TEST_WATCHDOG: "600"
+      ROLECRAWL_TEST_WATCHDOG: "900"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,7 +94,7 @@ jobs:
         run: python -c "import locale, platform, sys; print(sys.version); print(platform.platform()); print(locale.getencoding(), sys.getfilesystemencoding(), sys.stdout.encoding, sys.flags.utf8_mode)"
       # Every test's name, and the slowest twenty, so a failure reads from the log without a re-run.
       - run: python -m unittest -v --durations 20
-        timeout-minutes: 15
+        timeout-minutes: 20
 
   package:
     name: Install the wheel

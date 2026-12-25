@@ -195,7 +195,8 @@ class DemoRun(unittest.TestCase):
             self.assertIn(said, printed)
 
     def test_no_line_is_wider_than_the_terminal_but_a_path(self) -> None:
-        wide = [x for x in self.ran.printed.splitlines() if len(x) > 88 and "rolecrawl-demo" not in x]
+        lines = self.ran.printed.splitlines()
+        wide = [x for x in lines if len(x) > 88 and "rolecrawl-demo" not in x and str(self.ran.home) not in x]
         self.assertEqual(wide, [])
 
     def test_the_board_holds_every_role_with_the_drafted_one_ready_to_apply(self) -> None:

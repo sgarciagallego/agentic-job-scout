@@ -137,7 +137,7 @@ Many employers have a program put your CV into a form. So `pdftotext` reads each
 
 | It says | What to change in the styles of your master CV |
 |---|---|
-| It may read "S U M M A RY" for "Summary" | Lower `letter-spacing` to `0.1em` or less |
+| It may read "S U M M A RY" for "Summary" | Lower `letter-spacing` to `0.05em` or less |
 | It may read "AlexExample" for "Alex Example" | Put more space between the two, or take out a negative `letter-spacing` |
 | It may read "github.com/alex" for "github.com/al-ex" | Keep the address on one line: `white-space: nowrap` |
 | It may put the text in another order | Use one column, with no `float`, `position` or `columns` in the styles |

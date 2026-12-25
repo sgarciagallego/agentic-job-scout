@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import sys
 import threading
@@ -283,11 +284,15 @@ def epoch(v: Any) -> str:
 
 
 class SourceDownError(Exception):
-    """A source didn't answer, as opposed to answering with no jobs. `jobs` is what it gave before it stopped."""
+    """A source didn't answer, as opposed to answering with no jobs. `jobs` is what it gave before it stopped.
 
-    def __init__(self, url: str, jobs: list[Job] | None = None) -> None:
+    `why` is the reason for the last request of this thread, unless another is given.
+    """
+
+    def __init__(self, url: str, jobs: list[Job] | None = None, why: Refusal | None = None) -> None:
         super().__init__(url)
         self.jobs = jobs or []
+        self.why = why or common.why_no_answer()
 
 
 def must(url: str) -> str:
@@ -314,23 +319,24 @@ def must_list(url: str, key: str) -> dict[str, Any]:
 
 def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None) -> list[dict[str, Any]]:
     """Workday career sites have no full list endpoint for us, so search them for your search_terms.
-    slug is tenant/wdN/site, as in the career-ops registry. Raises SourceDownError if the site fails."""
+    slug is tenant/wdN/site, as in the career-ops registry. Raises SourceDownError if a search fails, with the
+    postings that the others found."""
     _load()
     tenant, wd, site = slug.split("/")
     url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs"
     found: dict[str, dict[str, Any]] = {}
-    ok = False
+    failed: Refusal | None = None
     for q in queries or QUERIES[:4]:
         body = json.dumps({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}).encode()
         d = get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
         if d is None:
+            failed = common.why_no_answer()
             continue
-        ok = True
         for j in d.get("jobPostings") or []:  # one search can give a posting another gave; an odd one is kept to count
             path = j.get("externalPath") if isinstance(j, dict) else None
             found.setdefault(path if isinstance(path, str) else repr(j), j)
-    if not ok:
-        raise SourceDownError(url)
+    if failed:
+        raise SourceDownError(url, list(found.values()), failed)
     return list(found.values())
 
 
@@ -526,7 +532,10 @@ def _workday(s: str) -> list[Job]:
             raise TypeError("a posting's path is not text")
         return _workday_job(s, j, _workday_detail(s, j["externalPath"]))
 
-    return read_each(workday_search(s), one)
+    try:
+        return read_each(workday_search(s), one)
+    except SourceDownError as e:
+        raise SourceDownError(str(e), read_each(e.jobs, one), e.why) from e
 
 
 def _workday_detail(s: str, path: str) -> dict[str, Any]:
@@ -783,15 +792,16 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
         link = up.urljoin(url, href)
         if up.urlsplit(link).netloc == host and link.rstrip("/") != url.rstrip("/") and link not in links:
             links.append(link)
-    closed = False
+    closed: Refusal | None = None
     for link in links[:max_pages]:
         if not allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
             continue
         found = fetch(link)
-        closed |= found.refused in (Refusal.ROBOTS, Refusal.UNREACHED)
+        if found.refused in (Refusal.ROBOTS, Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY):
+            closed = closed or found.refused
         jobs += read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
     if closed:
-        raise SourceDownError(url, jobs)
+        raise SourceDownError(url, jobs, closed)
     return jobs
 
 
@@ -1063,9 +1073,12 @@ def keeps_link(url: str) -> bool:
 REFUSED = {
     common.Refusal.NOT_WEB: Outcome.BAD_ADDRESS,
     common.Refusal.ROBOTS: Outcome.ROBOTS,
+    common.Refusal.NO_RULES: Outcome.ROBOTS,
     common.Refusal.TOO_LONG: Outcome.TOO_LONG,
     common.Refusal.NOT_PUBLIC: Outcome.NOT_PUBLIC,
     common.Refusal.UNREACHED: Outcome.UNREACHED,
+    common.Refusal.BUSY: Outcome.NO_ANSWER,
+    common.Refusal.GONE: Outcome.NO_ANSWER,
     common.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
     common.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome
 }
@@ -1263,7 +1276,7 @@ def arbeitnow(_: object) -> list[Job]:
         try:
             d = must_list(f"https://www.arbeitnow.com/api/job-board-api?page={page}", "data")
         except SourceDownError as e:
-            raise SourceDownError(str(e), out) from e
+            raise SourceDownError(str(e), out, e.why) from e
         out += read_each(d.get("data", []), one)
     return out
 
@@ -1303,7 +1316,7 @@ def hn_hiring(_: object) -> list[Job]:
                 "hits",
             )
         except SourceDownError as e:
-            raise SourceDownError(str(e), out) from e
+            raise SourceDownError(str(e), out, e.why) from e
         out += read_each(d.get("hits", []), one)
         if page + 1 >= d.get("nbPages", 0):
             break
@@ -1338,7 +1351,7 @@ def workable_search(q: str) -> list[Job]:
         try:
             d = must_list(u, "jobs")
         except SourceDownError as e:
-            raise SourceDownError(str(e), out) from e
+            raise SourceDownError(str(e), out, e.why) from e
         out += read_each(d.get("jobs", []), one)
         tok = d.get("nextPageToken")
         if not tok:
@@ -1394,20 +1407,20 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
 
     unreached: set[str] = set()  # each source whose site no connection was made to
 
-    def run(t: Task) -> tuple[str, list[Job], dict[str, Any]]:
+    def run(t: Task) -> Read:
         _unread.count = 0
-        ok = True
+        ok, why = True, ""
         try:
             out = t[0](t[1])
         except SourceDownError as e:
-            out, ok = e.jobs, False  # the pages read before it stopped are kept
+            out, ok, why = e.jobs, False, str(e.why)  # the pages read before it stopped are kept
             if not got_through(str(e)):
                 unreached.add(name(t))
         except Exception:  # noqa: BLE001 - one bad source never stops the run
             log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
             out, ok = [], False
         whole = [j for j in out if j["url"] and j["title"]]
-        found = {"count": len(out), "ok": ok}
+        found = {"count": len(out), "ok": ok} | ({"why": why} if why else {})
         if left_out := _unread.count + len(out) - len(whole):
             log.warning(
                 "left out %d advert%s from %s: the title, the link or another part was missing or in an odd form",
@@ -1419,7 +1432,29 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
             found |= {"ok": ok and bool(whole), "left_out": left_out}
         return name(t), whole, found
 
-    results: list[tuple[str, list[Job], dict[str, Any]]] = []
+    # What the last run could not read goes first, so a site that stops answering partway never leaves out the same ones
+    last = load_state("source_health.json", {})
+    tasks.sort(key=lambda t: last.get(name(t), {}).get("why") not in common.FOR_NOW)
+    results = {n: (n, out, found) for n, out, found in read_all(tasks, run)}
+    boards = [t for t in tasks if isinstance(t[1], dict)]
+    if again := to_ask_again(boards, {name(t): results[name(t)][2] for t in boards}, name):
+        for n, out, found in read_all(again, run):
+            if found["ok"] or found["count"] > results[n][2]["count"]:
+                results[n] = n, out, found
+        missed = sum(results[name(t)][2].get("why") in common.FOR_NOW for t in again)
+        log.info("read %s of those %s on the second try", f"{len(again) - missed:,}", f"{len(again):,}")
+    health = {n: found for n, _, found in results.values()}
+    if with_feeds and unreached.issuperset(n for n in health if n.split(":")[0] in JOB_FEEDS):
+        save_state("feeds.json", last_read)  # no feed was asked, so the run after this one reads them
+    return each_once([j for _, out, _ in results.values() for j in out]), health
+
+
+Read = tuple[str, list[Job], dict[str, Any]]  # a source's name, its adverts, and its health
+
+
+def read_all(tasks: list[Task], run: Callable[[Task], Read]) -> list[Read]:
+    """What each source gave, many read at once, with a line now and then to say how far it is."""
+    results: list[Read] = []
     shown = time.monotonic()
     with ThreadPoolExecutor(24) as ex:
         for done in as_completed([ex.submit(run, t) for t in tasks]):
@@ -1427,10 +1462,25 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
             if time.monotonic() - shown >= PROGRESS_EVERY:  # a long silence reads as a hang (clig.dev)
                 shown = time.monotonic()
                 log.info("read %s of %s job boards and feeds", f"{len(results):,}", f"{len(tasks):,}")
-    health = {n: found for n, _, found in results}
-    if with_feeds and unreached.issuperset(n for n in health if n.split(":")[0] in JOB_FEEDS):
-        save_state("feeds.json", last_read)  # no feed was asked, so the run after this one reads them
-    return each_once([j for _, out, _ in results for j in out]), health
+    return results
+
+
+def to_ask_again(boards: list[Task], health: dict[str, dict[str, Any]], name: Callable[[Task], str]) -> list[Task]:
+    """The company job boards to ask a second time, once the sites that refused have had their rest.
+
+    A site can be busy for a minute, or answer too late. Without a second try, that costs a day of its adverts. A job
+    board that is gone, or that robots.txt closes, is not asked again, and nor is a feed, which sets how often it may
+    be read. With most of them unread the network is the likely cause, and the run stops for that (network_fault).
+    """
+    again = [t for t in boards if health[name(t)].get("why") in common.FOR_NOW]
+    if not again or len(again) > MAX_SOURCES_DOWN * len(boards):
+        return []
+    rest = common.rest_left()
+    wait = f" in {math.ceil(rest / 60)} minutes, as some sites asked for fewer requests" if rest else ""
+    log.info("asking %s job board%s again%s", f"{len(again):,}", "s" if len(again) != 1 else "", wait)
+    time.sleep(rest)
+    common.ask_again()
+    return again
 
 
 MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards

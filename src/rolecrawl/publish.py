@@ -657,11 +657,11 @@ def source_lines(h: dict[str, Any]) -> list[str]:
     """What run.source_health found, for the run note's Sources: each kind's counts, and which gave nothing."""
     if not h:
         return []
-    lines = ["| Source | Checked | Adverts | Down |", "|---|---|---|---|"]
+    lines = ["| Source | Checked | Adverts | Not read |", "|---|---|---|---|"]
     lines += [f"| {k} | {n} | {c} | {d} |" for k, (n, c, d) in sorted(h["by_kind"].items(), key=lambda x: -x[1][1])]
     lines += [""]
     if h["went_empty"]:
-        lines += ["**Returned nothing today but had adverts last run** (check these still work):", ""]
+        lines += ["**Answered with no adverts today, and had some last run:**", ""]
         lines += [f"- {n}" for n in h["went_empty"][:20]] + [""]
     if h.get("feeds_down"):
         lines += ["**These job feeds gave no answer today** (they are tried again in a later run):", ""]
@@ -670,12 +670,54 @@ def source_lines(h: dict[str, Any]) -> list[str]:
             which = f" ({', '.join(down)})" if len(down) <= 4 and down != ["None"] else ""
             lines.append(f"- {kind}: {len(down)} of {h['by_kind'][kind][0]}{which}")
         lines.append("")
-    if h["down"]:
-        lines += [
-            f"{len(h['down'])} of {h['boards']} company job boards gave no answer (moved, renamed or down). They're kept and retried.",
-            "",
-        ]
+    if unread := h.get("unread"):
+        lines += ["**Company job boards that were not read:**", ""]
+        for kind, whys in sorted(unread.items(), key=lambda x: (-sum(x[1].values()), x[0])):
+            for why, n in sorted(whys.items(), key=lambda x: -x[1]):
+                said = NOT_READ.get(why, "an address or an answer that rolecrawl cannot read.")
+                lines.append(f"- {names.PLATFORMS.get(kind, kind)}, {n} of {h['by_kind'][kind][0]}: {said}")
+        lines.append("")
     return lines
+
+
+# What to say of a job board that was not read, by the reason (common.Refusal)
+NOT_READ = {
+    str(common.Refusal.BUSY): "the site asked for fewer requests. The next run asks these first.",
+    str(common.Refusal.NO_ANSWER): "no answer. The next run asks these first.",
+    str(common.Refusal.UNREACHED): "no connection to the site. The next run asks these first.",
+    str(common.Refusal.NO_RULES): "its robots.txt could not be read. The next run asks these first.",
+    str(common.Refusal.GONE): "the job board is not there. The company closed, moved or renamed it.",
+    str(common.Refusal.ROBOTS): "its robots.txt lets no automated reader in, so rolecrawl leaves it alone.",
+}
+MISSED_FROM = 3  # this many job boards of one platform unread, and at least half of them, is a gap in the day's adverts
+
+
+def platforms_missed(h: dict[str, Any]) -> list[tuple[str, int, int]]:
+    """The platforms that a run mostly could not read, for a reason that passes: each with how many boards, of how many.
+
+    One that is closed to every reader, or a job board that is gone, is no gap of this run: every run is without it.
+    """
+    missed = []
+    for kind, whys in (h.get("unread") or {}).items():
+        n, of = sum(c for why, c in whys.items() if why in common.FOR_NOW), h["by_kind"][kind][0]
+        if n >= MISSED_FROM and 2 * n >= of:
+            missed.append((names.PLATFORMS.get(kind, kind), n, of))
+    return sorted(missed, key=lambda m: -m[1])
+
+
+def missed_in_words(h: dict[str, Any]) -> list[str]:
+    """What Status.md says of each platform that a run mostly could not read."""
+    return [f"{n:,} of the {of:,} {platform} job boards could not be read" for platform, n, of in platforms_missed(h)]
+
+
+def missed_lines(h: dict[str, Any]) -> list[str]:
+    """The run note's first section when a platform was mostly not read, as its adverts are missing from the run."""
+    if not (missed := platforms_missed(h)):
+        return []
+    lines = ["## Job boards that could not be read", ""]
+    lines += [f"- **{platform}:** {n:,} of its {of:,} job boards" for platform, n, of in missed]
+    then = "The adverts there are missing from this run. The next run asks these job boards first. Sources says why."
+    return [*lines, "", then, ""]
 
 
 def write_run_note(
@@ -697,6 +739,7 @@ def write_run_note(
     cfg["runs_dir"].mkdir(parents=True, exist_ok=True)
     lines = ["---", f"date: {started:%Y-%m-%d}", "---", ""]
     lines += not_reviewed_lines(stats)
+    lines += missed_lines(stats.get("health") or {})
     lines += new_role_lines(cfg, stats, added)
     lines += research_lines(cfg, stats, added)
     lines += tracked_role_lines(cfg, stats)
@@ -1103,6 +1146,7 @@ def notify(cfg: Config, added: list[Path], stats: dict[str, Any] | None = None, 
     wrong = [
         reviews_failed(len(stats["failed"])) if stats.get("failed") else "",
         "Some roles could not be written" if stats.get("unwritten") else "",
+        "Some job boards could not be read" if platforms_missed(health) else "",
         "Some sources gave no adverts" if health.get("went_empty") or health.get("feeds_down") else "",
     ]
     if any(wrong):

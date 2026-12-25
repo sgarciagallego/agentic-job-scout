@@ -136,13 +136,13 @@ None of these needs you. Never delete `state.lock` or `working/`, and the others
 | `cards.json` | The column that each role was last in, and what its notes held |
 | `watch.json` | The last run that the watcher started, and the work it has yet to finish |
 | `usage.json` | What your AI cost each month, and this month's calls by day |
-| `source_health.json` | Whether each job board and feed answered, and with how many adverts |
+| `source_health.json` | Whether each job board and feed answered, with how many adverts, or why not |
 | `board_only.json` | Companies seen only on job boards, and when |
 | `direct_misses.json` | Companies whose own job board was not found. They are left for a week |
-| `registry_status.json` | Job boards that the search for new companies could not reach. They are left for a week |
+| `registry_status.json` | Job boards that the search for new companies has asked. One that gave no answer is left for a week |
 | `discover_last.json` | When that search last ran, and what it found |
 | `missing.json` | Roles missing from their job board once. The second time, they are Closed |
-| `robots.json` | Each site's rules for programs, kept for a day |
+| `robots.json` | Each site's rules for programs, read again after a day. An older copy can serve for 30 days |
 | `feeds.json` | When the job feeds were last read. A run reads them at most every six hours |
 | `bin.json` | When [the bin](undo.md#the-bin) was last emptied of what is old |
 | `status.json` | When this computer last wrote `Status.md` |

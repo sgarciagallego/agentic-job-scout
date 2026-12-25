@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import bisect
 import contextlib
 import copy
@@ -64,6 +65,7 @@ SAVED_IN = {
 }
 PROJECT_URL = "https://github.com/sgarciagallego/rolecrawl"
 ROBOTS_DAYS = 1  # RFC 9309: a cached robots.txt should not be used for more than 24 hours
+ROBOTS_OLDEST = 30  # days: how old a copy may stand in while the site cannot give a new one, as Google's crawler has it
 
 # A listing as every stage passes it on: src, co, title, loc, date, url, pay, employment and text,
 # plus whatever later stages add (score, verdict, pay_info and so on).
@@ -653,17 +655,32 @@ def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:
 
 _HOSTS = files.reference("hosts")
 # Your own copy of hosts.toml can be older than an entry here, so the shipped ones are always read too.
-_SHIPPED_APIS = files.read_toml(files.SHIPPED / "data/hosts.toml")["documented_apis"]
+_SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")
+_SHIPPED_APIS = _SHIPPED_HOSTS["documented_apis"]
 _pace_lock = threading.Lock()
-_next_slot: dict[str, float] = {}
+_next_slot: dict[str, float] = {}  # by site (site_of), so all the addresses of one site share its turns
+_slowed: set[str] = set()  # the sites that ask_again lets a run ask once more, at SLOWER times their gap
+SLOWER = 4
+_least_gap = 0.0  # seconds: what unhurried() sets for the whole process
 # What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
 LONGEST_WAIT = 60  # seconds: a site that asks for more is left alone instead
 LEFT_FOR = 3600  # seconds the watcher leaves such a site; a run leaves it until its end
 _paused: dict[str, float] = {}  # until when no thread asks it, after its first refusal
-_left: dict[str, float] = {}  # since when it is left alone, after its second
+_left: dict[str, float] = {}  # since when it is left alone, after its second. Also a place (place_of) as a whole
+_refused_in_a_row: dict[str, int] = {}  # by place, the addresses left alone since one there last answered
+REFUSED_IN_A_ROW = 3  # this many and the place is left alone, so no more of its addresses are asked in vain
+_not_before: dict[str, float] = {}  # the earliest time to ask such a site again
+ASK_AGAIN_AFTER = 300  # seconds a run leaves a site that named no time, before it asks once more
+LONGEST_REST = 900  # seconds: a site that asks for more is not asked again in the same run
 _my_slots = threading.local()  # this thread's last turn on each host, to tell a second refusal from the same burst
 _robots_lock = threading.Lock()
 _robots: dict[str, tuple[robots.Robots | None, float]] = {}
+_robots_turns: dict[str, threading.Lock] = {}  # one for each site, so a slow one holds up no other
+_robots_unsaved: dict[str, dict[str, Any]] = {}  # what robots.json does not have yet
+_robots_saved_at = -math.inf  # time.monotonic of the last save
+_robots_file_lock = threading.Lock()
+_robots_file: tuple[object, dict[str, Any]] = (None, {})  # robots.json as last read, with its path and time
+SAVE_ROBOTS_EVERY = 10  # seconds: the file grows large, and every save writes it whole
 # When each answer above is a day old. A site out of reach has no time here, unless it said when to ask again.
 _robots_until: dict[str, float] = {}
 
@@ -720,8 +737,13 @@ PRIVATE, UNREACHED = -1, -2
 def _fetch_robots(origin: str) -> tuple[str, int]:
     """A site's robots.txt and the status it came with: 0 when it gave no answer, or PRIVATE or UNREACHED."""
     parts = urllib.parse.urlsplit(origin)
+    host = parts.netloc.lower()
     with _pace_lock:
-        _my_slots.__dict__[parts.netloc.lower()] = time.monotonic()
+        if _is_left(host):
+            return "", 429
+        _my_slots.__dict__[host] = time.monotonic()
+    if site_of(host) != host and not _take_turn(host, _gap(host)):  # one of many addresses, each with a robots.txt
+        return "", 429
     req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
     try:
         with OPENER.open(req, timeout=10) as r:
@@ -740,36 +762,112 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
 
 
 def _ask_robots(origin: str) -> tuple[robots.Robots | None, float]:
-    """What _robots_for returns, from memory, the file or the site."""
+    """What _robots_for returns, from memory, the file or the site. Only the threads that want this site wait for it."""
     with _robots_lock:
-        if origin in _robots and time.time() < _robots_until.get(origin, math.inf):
-            return _robots[origin]
-        _robots_until.pop(origin, None)
-        hit = load_state("robots.json", {}).get(origin)
+        if (known := _robots_known(origin)) is not None:
+            return known
+        turn = _robots_turns.setdefault(origin, threading.Lock())
+    with turn:
+        with _robots_lock:
+            if (known := _robots_known(origin)) is not None:  # another thread asked meanwhile
+                return known
+            _robots_until.pop(origin, None)
+            hit = _robots_unsaved.get(origin)
+        hit = hit or _robots_on_disk().get(origin)
         # An older version could keep an answer that is not to be kept: it is asked again.
         if hit and _robots_kept(hit["status"]) and time.time() - hit["fetched"] < ROBOTS_DAYS * 86400:
-            text, status, fetched = hit["text"], hit["status"], hit["fetched"]
+            found = hit
         else:
-            fetched = time.time()
-            text, status = _fetch_robots(origin)
-            if _robots_kept(status):
-                # Merged into the file as it is now, under the state lock, which the fetch above never holds.
-                entry = {"text": text, "status": status, "fetched": fetched}
-                try:
-                    update_state("robots.json", lambda now: now | {origin: entry}, {})
-                except StateBusyError:  # only a cache: use the answer now, and fetch it again next run
-                    logging.getLogger(__name__).warning("robots.txt for %s was not cached: %s", origin, busy())
-        rules: robots.Robots | None = None
-        delay = 0.0
-        if _robots_kept(status):
-            _robots_until[origin] = fetched + ROBOTS_DAYS * 86400
-            if 200 <= status < 300 and text.strip():
-                rules = robots.Robots(text, "rolecrawl")
-                delay = min(rules.delay, float(_HOSTS["max_gap"]))
-        else:
-            rules = {PRIVATE: _PrivateSite, UNREACHED: _UnreachedSite}.get(status, _ClosedSite)()
-        _robots[origin] = (rules, delay)
-        return _robots[origin]
+            found = _new_robots(origin, hit)
+        with _robots_lock:
+            _robots[origin] = _rules(origin, found)
+            return _robots[origin]
+
+
+def _new_robots(origin: str, before: dict[str, Any] | None) -> dict[str, Any]:
+    """What the site answers for its robots.txt now, or the copy from `before` when it cannot give one.
+
+    A site that is there and gives no answer, a server error or "too many requests" is held to its last rules (RFC
+    9309, 2.4), and is asked again an hour later or by the next run. With no such copy it is out of reach.
+    """
+    asked = time.time()
+    text, status = _fetch_robots(origin)
+    found = {"text": text, "status": status, "fetched": asked}
+    if _robots_kept(status):
+        _keep_robots(origin, found)
+        return found
+    holds = before and _robots_kept(before["status"]) and asked - before["fetched"] < ROBOTS_OLDEST * 86400
+    if before and holds and status not in (PRIVATE, UNREACHED):
+        return before | {"fetched": asked - ROBOTS_DAYS * 86400 + 3600}
+    return found
+
+
+def _robots_on_disk() -> dict[str, Any]:
+    """robots.json, read again only when it has changed: it holds thousands of sites once companies were looked for."""
+    global _robots_file  # noqa: PLW0603 - one copy for the process
+    path = STATE / "robots.json"
+    with _robots_file_lock:
+        try:
+            now = (path, path.stat().st_mtime_ns)
+        except OSError:
+            return {}
+        if _robots_file[0] != now:
+            _robots_file = (now, load_state("robots.json", {}))
+        return _robots_file[1]
+
+
+def _robots_known(origin: str) -> tuple[robots.Robots | None, float] | None:
+    """A site's rules from this process's memory, while they hold. Called with _robots_lock held."""
+    return _robots.get(origin) if time.time() < _robots_until.get(origin, math.inf) else None
+
+
+def _rules(origin: str, found: dict[str, Any]) -> tuple[robots.Robots | None, float]:
+    """The rules and the Crawl-delay in one answer for a robots.txt, and in _robots_until how long they hold."""
+    status, text = found["status"], found["text"]
+    if not _robots_kept(status):
+        return {PRIVATE: _PrivateSite, UNREACHED: _UnreachedSite}.get(status, _ClosedSite)(), 0.0
+    _robots_until[origin] = found["fetched"] + ROBOTS_DAYS * 86400
+    if not 200 <= status < 300 or not text.strip():
+        return None, 0.0
+    rules = robots.Robots(text, "rolecrawl")
+    return rules, min(rules.delay, float(_HOSTS["max_gap"]))
+
+
+def _keep_robots(origin: str, found: dict[str, Any]) -> None:
+    """Keep an answer for robots.json, which is written at most every SAVE_ROBOTS_EVERY seconds, and at the end."""
+    with _robots_lock:
+        _robots_unsaved[origin] = found
+        if time.monotonic() - _robots_saved_at < SAVE_ROBOTS_EVERY:
+            return
+    save_robots()
+
+
+def save_robots() -> None:
+    """Merge what this process read into robots.json as it is now, and drop what is too old to be of use.
+
+    The state lock is never held while a site is asked.
+    """
+    global _robots_saved_at
+    with _robots_lock:
+        new, _robots_saved_at = dict(_robots_unsaved), time.monotonic()
+    if not new:
+        return
+    oldest = time.time() - ROBOTS_OLDEST * 86400
+    try:
+        update_state(
+            "robots.json",
+            lambda now: {o: r for o, r in (now | new).items() if r.get("fetched", 0) > oldest or o in new},
+            {},
+        )
+    except (StateBusyError, OSError) as e:  # only a cache: the answers are used now, and fetched again next run
+        _log.warning("robots.txt for %s was not cached: %s", ", ".join(sorted(new)[:3]), e)
+    with _robots_lock:
+        for origin, found in new.items():
+            if _robots_unsaved.get(origin) is found:
+                del _robots_unsaved[origin]
+
+
+atexit.register(save_robots)
 
 
 def forget_closed_sites() -> None:
@@ -782,11 +880,56 @@ def forget_closed_sites() -> None:
         for host in [h for h, until in _paused.items() if until <= long_ago]:
             del _paused[host]
         for host in [h for h, since in _left.items() if since <= long_ago]:
-            del _left[host]
-            _paused.pop(host, None)
+            _ask_anew(host)
+    _forget_closed_robots()
+
+
+def _ask_anew(host: str) -> None:
+    """Let a site that was left alone be asked again. Called with _pace_lock held."""
+    for kept in (_left, _paused, _not_before, _refused_in_a_row):
+        kept.pop(host, None)
+
+
+def _forget_closed_robots() -> None:
+    """Let the robots.txt of every site that was out of reach be asked for again."""
     with _robots_lock:
         for origin in [o for o, (rules, _) in _robots.items() if isinstance(rules, _ClosedSite)]:
             del _robots[origin]
+
+
+def rest_left() -> float:
+    """The seconds until the sites left alone may be asked once more (ask_again): 0 with none to wait for.
+
+    One that asks for over LONGEST_REST is not waited for.
+    """
+    with _pace_lock:
+        now = time.monotonic()
+        waits = [_not_before.get(host, now) - now for host in _left]
+    return max((w for w in waits if 0 < w <= LONGEST_REST), default=0.0)
+
+
+def ask_again() -> None:
+    """Let a run ask the sites it left alone once more, now that they had their rest, at SLOWER times the usual gap.
+
+    A site that asked for a time still to come stays left alone.
+    """
+    with _pace_lock:
+        now = time.monotonic()
+        for host in [h for h in _left if _not_before.get(h, now) <= now]:
+            _ask_anew(host)
+            _slowed.add(site_of(host))
+    _forget_closed_robots()
+
+
+def discover_gap() -> float:
+    """The least seconds between two requests to one site while looking for new companies (data/hosts.toml)."""
+    return float(_HOSTS.get("discover_gap", _SHIPPED_HOSTS["discover_gap"]))
+
+
+def unhurried(gap: float) -> None:
+    """Leave at least `gap` seconds between this process's requests to any one site, whatever hosts.toml says."""
+    global _least_gap  # noqa: PLW0603 - one pace for the process, set once as it starts
+    _least_gap = gap
 
 
 def documented_api(url: str) -> bool:
@@ -813,6 +956,56 @@ def allowed(url: str) -> bool:
     return rules is None or rules.allows(url)
 
 
+def site_of(host: str) -> str:
+    """The site behind an address: recruitee.com for acme.recruitee.com, else the address itself.
+
+    Some job sites give each company an address of its own (`one_site` in data/hosts.toml). To the site, requests to a
+    thousand of them are a thousand requests, so they share its pace.
+    """
+    names = [*_SHIPPED_HOSTS["one_site"], *_HOSTS.get("one_site", [])]
+    return next((name for name in names if host.endswith(f".{name}")), host)
+
+
+def place_of(host: str) -> str:
+    """The part of a site that refuses as one: recruitee.com for acme.recruitee.com, else the address itself.
+
+    Workday has a place for each of its data centres, such as wd5.myworkdayjobs.com: one can refuse while others answer.
+    """
+    return host.split(".", 1)[1] if site_of(host) != host else host
+
+
+def _is_left(host: str) -> bool:
+    """Whether an address is left alone, by itself or with its whole place. Called with _pace_lock held."""
+    return host in _left or place_of(host) in _left
+
+
+def _gap(host: str, delay: float = 0.0) -> float:
+    """The least seconds between two requests to the site of an address, whose robots.txt asks for `delay`."""
+    site, gaps = site_of(host), _SHIPPED_HOSTS["gaps"] | _HOSTS["gaps"]
+    gap = max(float(gaps.get(host, gaps.get(site, _HOSTS["default_gap"]))), delay, _least_gap)
+    return gap * SLOWER if site in _slowed else gap
+
+
+def _take_turn(host: str, gap: float) -> bool:
+    """Wait for the next turn on the site of `host`. False when that address is left alone (see `note_refusal`)."""
+    site = site_of(host)
+    while True:
+        with _pace_lock:
+            if _is_left(host):
+                return False
+            now = time.monotonic()
+            slot = max(now, _next_slot.get(site, now))
+            _next_slot[site] = slot + gap
+        if slot > now:
+            time.sleep(slot - now)
+        with _pace_lock:
+            if _is_left(host):
+                return False
+            if slot >= _paused.get(host, slot):  # else the site asked for time meanwhile: take a later turn
+                _my_slots.__dict__[host] = slot
+                return True
+
+
 def wait_turn(url: str) -> bool:
     """Leave at least the site's gap between requests to it, however many threads are fetching.
 
@@ -821,22 +1014,7 @@ def wait_turn(url: str) -> bool:
     parts = urllib.parse.urlsplit(url)
     host = parts.netloc.lower()
     _, delay = _robots_for(f"{parts.scheme}://{parts.netloc}")
-    gap = max(float(_HOSTS["gaps"].get(host, _HOSTS["default_gap"])), delay)
-    while True:
-        with _pace_lock:
-            if host in _left:
-                return False
-            now = time.monotonic()
-            slot = max(now, _next_slot.get(host, now))
-            _next_slot[host] = slot + gap
-        if slot > now:
-            time.sleep(slot - now)
-        with _pace_lock:
-            if host in _left:
-                return False
-            if slot >= _paused.get(host, slot):  # else the site asked for time meanwhile: take a later turn
-                _my_slots.__dict__[host] = slot
-                return True
+    return _take_turn(host, _gap(host, delay))
 
 
 def retry_after(e: urllib.error.HTTPError) -> float | None:
@@ -855,9 +1033,10 @@ def retry_after(e: urllib.error.HTTPError) -> float | None:
 def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
     """Note a site's "too many requests" or "unavailable" for every thread; whether to ask it once more.
 
-    The first time, every thread waits as long as it asks. It is left alone for the rest of the run after a second
-    refusal, when it asks for more than LONGEST_WAIT, or when it says "too many requests" and names no time. A 503
-    that names no time is one failed request, as any other error is: a hiccup must not cost a whole job board.
+    The first time, every thread waits as long as it asks. It is left alone after a second refusal, when it asks for
+    more than LONGEST_WAIT, or when it says "too many requests" and names no time. A run asks it once more at its end
+    (`ask_again`). A 503 that names no time is one failed request, as any other error is: a hiccup must not cost a
+    whole job board. After REFUSED_IN_A_ROW addresses of one place, the place is left alone as they are.
     """
     if e.code not in (429, 503):
         return False
@@ -866,17 +1045,31 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
         return False
     host = urllib.parse.urlsplit(e.url or url).netloc.lower()  # where a redirect led, when it was that site
     with _pace_lock:
-        if host in _left:
+        if _is_left(host):
             return False
         paused = _paused.get(host)
         again = paused is not None and _my_slots.__dict__.get(host, paused) >= paused
         if wait is not None and wait <= LONGEST_WAIT and not again:
             _paused[host] = max(paused or 0.0, time.monotonic() + wait)
-            _next_slot[host] = max(_next_slot.get(host, 0.0), _paused[host])
+            if site_of(host) == host:  # else its other addresses did not ask for time, and go on
+                _next_slot[host] = max(_next_slot.get(host, 0.0), _paused[host])
             return True
-        _left[host] = time.monotonic()
-    _log.warning("%s asked for fewer requests, so it is left alone for now", host)
+        left, place = [host], place_of(host)
+        if place != host:
+            _refused_in_a_row[place] = _refused_in_a_row.get(place, 0) + 1
+            left += [place] if _refused_in_a_row[place] >= REFUSED_IN_A_ROW else []
+        for name in left:
+            _left[name] = time.monotonic()
+            _not_before[name] = _left[name] + max(ASK_AGAIN_AFTER, wait or 0.0)
+    for name in left:
+        _log.warning("%s asked for fewer requests, so it is left alone for now", name)
     return False
+
+
+def _note_answer(url: str) -> None:
+    """Note that an address gave a page, so its place does not refuse everyone."""
+    with _pace_lock:
+        _refused_in_a_row.pop(place_of(urllib.parse.urlsplit(url).netloc.lower()), None)
 
 
 class Refusal(StrEnum):
@@ -885,10 +1078,17 @@ class Refusal(StrEnum):
     NONE = ""  # it answered
     NOT_WEB = "not http or https"
     ROBOTS = "robots.txt says no"  # to the address, or to one it redirects to
+    NO_RULES = "its robots.txt could not be read"  # so the site is closed for now
     TOO_LONG = "too long to check"  # against the site's robots.txt (robots.LONGEST_ADDRESS)
     NOT_PUBLIC = "not a public address"
     UNREACHED = "not reached"  # no connection to the site, or to one it redirects to (UnreachedError)
+    BUSY = "asked for fewer requests"  # so it is left alone for now (note_refusal)
+    GONE = "not there"  # 404 or 410: a job board that was closed or renamed
     NO_ANSWER = "no answer"  # an error status, no answer in time, a refused redirect or a body over MAX_BODY
+
+
+# The reasons that can be over an hour later, or tomorrow. The others are the site's answer.
+FOR_NOW = frozenset({Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY, Refusal.NO_ANSWER})
 
 
 @dataclass(frozen=True)
@@ -908,9 +1108,26 @@ def _why_not_allowed(url: str) -> Refusal:
     rules, _ = _robots_for(f"{parts.scheme}://{parts.netloc}")
     if isinstance(rules, _UnreachedSite):
         return Refusal.UNREACHED
-    if rules and not isinstance(rules, _ClosedSite) and rules.too_long(url):
-        return Refusal.TOO_LONG
-    return Refusal.ROBOTS
+    if isinstance(rules, _ClosedSite):
+        with _pace_lock:
+            return Refusal.BUSY if _is_left(parts.netloc.lower()) else Refusal.NO_RULES
+    return Refusal.TOO_LONG if rules and rules.too_long(url) else Refusal.ROBOTS
+
+
+def _why_error(status: int, wait: float | None) -> Refusal:
+    """The reason in an error status, whose answer asked to be left for `wait` seconds."""
+    if status in (404, 410):
+        return Refusal.GONE
+    return Refusal.BUSY if status == 429 or wait is not None else Refusal.NO_ANSWER
+
+
+_last_fetch = threading.local()
+
+
+def why_no_answer() -> Refusal:
+    """Why this thread's last fetch gave nothing to read, for callers of `get`, which only have None."""
+    refused: Refusal = getattr(_last_fetch, "refused", Refusal.NONE)
+    return refused or Refusal.NO_ANSWER  # it answered, with something that cannot be read
 
 
 def fetch(
@@ -920,7 +1137,20 @@ def fetch(
     headers: dict[str, str] | None = None,
     polite: bool = True,
 ) -> Fetched:
-    """Fetch a URL: its body as text, or None with the reason it was refused or failed.
+    """Fetch a URL: its body as text, or None with the reason it was refused or failed (see `_fetch`)."""
+    found = _fetch(url, timeout, data, headers, polite)
+    _last_fetch.refused = found.refused
+    return found
+
+
+def _fetch(
+    url: str,
+    timeout: float,
+    data: bytes | None,
+    headers: dict[str, str] | None,
+    polite: bool,
+) -> Fetched:
+    """What `fetch` gives, before it is remembered for why_no_answer.
 
     Only http and https: many URLs come from adverts and careers pages, and urllib would
     otherwise open a file: URL from one and read a local file. `polite` (every read of another
@@ -935,7 +1165,7 @@ def fetch(
         if not allowed(url):
             return Fetched(None, _why_not_allowed(url))
         if not wait_turn(url):
-            return Fetched(None, Refusal.NO_ANSWER)
+            return Fetched(None, Refusal.BUSY)
     kind = UncheckedRequest if polite and documented_api(url) else urllib.request.Request  # noqa: S310 - checked by is_web
     req = kind(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})
     for attempt in (1, 2):
@@ -944,6 +1174,7 @@ def fetch(
                 body = read_capped(r, url)
                 if body is None:
                     return Fetched(None, Refusal.NO_ANSWER)
+                _note_answer(url)
                 return Fetched(body.decode("utf-8", "replace"), url=r.geturl())
         except RobotsRefusedError:
             return Fetched(None, Refusal.ROBOTS)
@@ -954,7 +1185,7 @@ def fetch(
             if not polite and attempt == 1 and wait is not None and wait <= LONGEST_WAIT:
                 time.sleep(wait)
                 continue
-            return Fetched(None, Refusal.NO_ANSWER)
+            return Fetched(None, _why_error(e.code, wait))
         except urllib.error.URLError as e:  # urllib wraps the socket's error, NotPublicError included
             why = Refusal.UNREACHED if isinstance(e.reason, UnreachedError) else Refusal.NO_ANSWER
             return Fetched(None, Refusal.NOT_PUBLIC if isinstance(e.reason, NotPublicError) else why)

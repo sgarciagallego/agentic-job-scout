@@ -92,13 +92,13 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 | `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](../add-an-advert.md#review-a-role-again). An address after `declined: ` is an advert that the AI has declined ([When a review fails](pipeline.md#when-a-review-fails)) |
 | `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
 | `rated.jsonl` | The AI's verdicts in a run that has not ended, one on each line, under a code made from the whole question ([Money and limits](ai-calls.md)). Only you can read it. A run that ends removes the ones it used, unless a role could not be written. The rest go after 14 days |
-| `source_health.json` | Whether each job board and feed answered, and how many adverts it gave |
+| `source_health.json` | Whether each job board and feed answered, how many adverts it gave, and in `why` the reason for one that was not read (`common.Refusal`) |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |
 | `direct_misses.json` | Companies with no job board of their own found, left for a week before looking again |
-| `registry_status.json` | Job boards discovery could not reach, skipped for a week |
+| `registry_status.json` | What each job board said to discovery: `ok`, `busy` for one whose platform refused, and `down` for one with no answer, skipped for a week |
 | `discover_last.json` | When discovery last ran, and how many job boards it checked and kept |
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
-| `robots.json` | Each site's robots.txt, kept for a day |
+| `robots.json` | Each site's robots.txt, read again after a day. A copy stays for 30 days, for when the site cannot give a new one |
 | `bin.json` | The day [the bin](../undo.md#the-bin) was last looked at |
 | `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](board-and-watcher.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, the AI's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours. A run that could reach none of them does not count |

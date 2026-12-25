@@ -30,7 +30,7 @@ Type `./rolecrawl <command>` in a clone's folder, or `rolecrawl <command>` in an
 | `./rolecrawl init --defaults` | Sets up without a question, for a machine with no terminal |
 | `./rolecrawl init --defaults --force` | The same, and changes notes from an older version without asking |
 | `./rolecrawl run` | Finds new adverts now, reviews them and adds the good ones to your board |
-| `./rolecrawl run --discover` | Looks for new companies first, even when that is not due |
+| `./rolecrawl run --discover` | Looks for new companies afterwards, even when that is not due |
 | `./rolecrawl run --no-discover` | Does not look for new companies. A run takes one of these two |
 | `./rolecrawl run --no-review` | Lists the adverts that your AI assistant would review, and stops there |
 | `./rolecrawl run --dry-run --limit 5` | Reviews five adverts and writes nothing. `--limit` takes a whole number from 1 |
@@ -71,7 +71,9 @@ Without `search_terms` in `config.toml`, it searches for your job titles. If you
 
 ### More on run
 
-Only a full run looks for new companies: one with `--no-review`, `--dry-run` or `--from` never does. The adverts of a run are in `~/.cache/rolecrawl/listings/<date>_listings.json`. With `--from`, it does not check the network first.
+Only a full run looks for new companies, once your board is up to date. One with `--no-review`, `--dry-run` or `--from` never does.
+
+The adverts of a run are in `~/.cache/rolecrawl/listings/<date>_listings.json`. With `--from`, it does not check the network first.
 
 ### More on schedule
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Find adverts, review those your rules keep, and add the good ones to your board.
 
-Discovery (looking for new companies to read) runs first when it's due, every
-`discover_every_days`, and collecting starts as soon as it finishes.
+Once the run is over, discovery looks for new companies for the next one, when it's due
+(every `discover_every_days`). It comes last, so a site that has had enough of it still gave you today's adverts.
 
 Usage:
   ./rolecrawl run                 full run, as the timer does
   ./rolecrawl run --no-discover   skip discovery this time
-  ./rolecrawl run --discover      run discovery first even if it isn't due
+  ./rolecrawl run --discover      run discovery afterwards even if it isn't due
   ./rolecrawl run --dry-run       everything except discovery, writing notes and remembering listings
   ./rolecrawl run --no-review     stop after the rules and show what would be reviewed, without discovery
   ./rolecrawl run --from FILE     reuse listings saved by an earlier run instead of collecting
@@ -70,6 +70,7 @@ from .pay import pay
 from .publish import (
     declined_twice,
     known_roles,
+    missed_in_words,
     note_name,
     nothing_through,
     notify,
@@ -84,19 +85,6 @@ from .settings import ConfigError
 
 log = logging.getLogger(__name__)
 
-ATS_TYPES = (
-    "greenhouse",
-    "ashby",
-    "lever",
-    "workable",
-    "recruitee",
-    "pinpoint",
-    "smartrecruiters",
-    "teamtailor",
-    "personio",
-    "breezy",
-    "workday",
-)
 NETWORK_WAIT_SECONDS = 600
 NETWORK_PROBE = ("boards-api.greenhouse.io", 443)
 ALL_FAILED_FROM = 3  # this many failed reviews, and none that worked, is a fault to report rather than bad luck
@@ -111,15 +99,19 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
     if not health:
         return {}
     prev = load_state("source_health.json", {})
-    feeds = {n: h for n, h in health.items() if n.split(":")[0] not in ATS_TYPES}
-    boards = {n: h for n, h in health.items() if n not in feeds}
+    boards = {n: h for n, h in health.items() if n.split(":")[0] not in JOB_FEEDS}
     feeds_down = sorted(n for n, h in health.items() if n.split(":")[0] in JOB_FEEDS and not h["ok"])
     went_empty = sorted(
         n
         for n, h in health.items()
-        if h["count"] == 0 and prev.get(n, {}).get("count", 0) > 0 and n not in feeds_down  # named once
+        if h["count"] == 0 and h["ok"] and prev.get(n, {}).get("count", 0) > 0  # one not read is named for that
     )
     down = sorted(n for n, h in boards.items() if not h["ok"])
+    unread: dict[str, dict[str, int]] = {}  # for each platform, how many job boards were not read for each reason
+    for n in down:
+        reasons = unread.setdefault(n.split(":")[0], {})
+        why = boards[n].get("why", "")
+        reasons[why] = reasons.get(why, 0) + 1
     save_state("source_health.json", health)
     by_kind: dict[str, list[int]] = {}
     for n, h in health.items():
@@ -131,6 +123,7 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
         "by_kind": by_kind,
         "went_empty": went_empty,
         "down": down,
+        "unread": unread,
         "feeds_down": feeds_down,
         "boards": len(boards),
     }
@@ -243,12 +236,12 @@ def discovery_due(cfg: Config) -> bool:
 
 
 def discover() -> None:
-    """Run discover.py to the end, logging to discover.log in LOGS, before collecting.
+    """Run discover.py to the end, logging to discover.log in LOGS.
 
     It runs as its own process because it stops itself abruptly at its time limit. A failed
-    or slow discovery never stops the run: today's boards are still collected.
+    or slow discovery costs nothing but the companies it would have found.
     """
-    log.info("looking for new companies first (%s)", LOGS / "discover.log")
+    log.info("looking for new companies for the next run, for up to 40 minutes (%s)", LOGS / "discover.log")
     discover_cmd, env = files.command("discover")
     env.pop("ROLECRAWL_QUIET", None)  # discover.log is a record: -q on this run never thins it
     with (LOGS / "discover.log").open("a", encoding="utf-8") as out:
@@ -262,9 +255,36 @@ def discover() -> None:
                 check=False,  # a failed discovery is logged below and never stops the run
             )
             if r.returncode:
-                log.warning("discovery stopped with exit code %d; collecting anyway", r.returncode)
+                log.warning("the search for new companies stopped with exit code %d", r.returncode)
         except subprocess.TimeoutExpired:
-            log.warning("discovery ran past %d minutes and was stopped; collecting anyway", DISCOVER_TIMEOUT // 60)
+            log.warning("the search for new companies ran past %d minutes and was stopped", DISCOVER_TIMEOUT // 60)
+
+
+def look_for_companies(args: argparse.Namespace) -> None:
+    """Look for new companies, when that's due or asked for, once the run is over and has said what it found.
+
+    Never before it: a search asks thousands of job boards, and a site that has had enough of it would refuse the
+    boards you read every day. A preview (--dry-run, --no-review) or a run on saved adverts never looks. Another
+    program that is looking already is left to it.
+    """
+    if args.dry_run or args.no_review or args.source or args.no_discover:
+        return
+    if not args.discover and not discovery_due(config()):
+        return
+    if (work := start_work_soon("discover")) is None:
+        log.info("another program is looking for new companies already")
+        return
+    if attended():
+        ui.hint("The run is over. Ctrl+C stops the search for new companies, and keeps what it has found.")
+    try:
+        files.make_dir(LOGS)
+        discover()
+    except KeyboardInterrupt:
+        ui.say("Stopped looking for new companies.")
+    except OSError as e:  # such as a full disk: the run itself has ended well
+        log.warning("could not look for new companies: %s", e.strerror or e)
+    finally:
+        end_work(work)
 
 
 ADVERT_FIELDS = ("src", "co", "title", "loc", "date", "url", "pay", "employment", "text")  # what the gate reads
@@ -482,6 +502,8 @@ def main() -> None:
     except SystemExit as e:
         if isinstance(e.code, str) and not preview:
             report_stop(getattr(e, "summary", e.code))  # a settings error's summary leaves out your values
+        if isinstance(e, AIStopped):
+            look_for_companies(args)
         raise
     except DamagedError as e:
         if not preview:
@@ -500,6 +522,7 @@ def main() -> None:
             )
             report_stop(DISK_FULL if disk_full(e) else unexpected)
         raise
+    look_for_companies(args)
 
 
 def report_other_run(why: str) -> None:
@@ -575,6 +598,10 @@ def run(args: argparse.Namespace) -> None:
         end_work(work)
 
 
+class AIStopped(SystemExit):
+    """A stop because the AI could not go on. The job boards were read, so new companies are still looked for."""
+
+
 def whole_run(args: argparse.Namespace) -> None:
     """Every step of a run, in order."""
     cfg, t0 = config(), time.time()
@@ -622,7 +649,7 @@ def whole_run(args: argparse.Namespace) -> None:
     if args.dry_run:
         log.info("dry run: nothing written")
         if stopped or none:
-            sys.exit(none or stopped_partway(batch, asked, 0, stopped))
+            raise AIStopped(none or stopped_partway(batch, asked, 0, stopped))
         return
 
     with reviews_counted_if_stopped(batch, kept):
@@ -688,15 +715,15 @@ def finish(
         then = f"{roles_are} in {names.SHORTLISTED}, and this run has no note." if added else NO_NOTE
         raise roles.VaultAwayStop(e, no_run_note(len(added)), then) from e
     if none:
-        sys.exit(none)
+        raise AIStopped(none)
     if partway:
         # Here, as report_stop says nothing of a run at a terminal, and Status.md would show this one as whole
         write_status(cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), problem=partway.splitlines()[0])
-        sys.exit(partway)
+        raise AIStopped(partway)
 
 
 def make_ready(cfg: Config, args: argparse.Namespace) -> None:
-    """Stop for what would make this run's work useless, before it costs anything; then look for new companies."""
+    """Stop for what would make this run's work useless, before it costs anything."""
     roles.stop_without_vault(cfg, preview=args.dry_run or args.no_review)
     for folder in (LISTINGS, REVIEWS, LOGS):
         files.make_dir(folder)
@@ -705,7 +732,7 @@ def make_ready(cfg: Config, args: argparse.Namespace) -> None:
         stop_for_unfilled_evidence(cfg, then=names.ONCE_FIXED)
         llm.stop_if_signed_out(cfg, "review")
     if not args.source:
-        network_then_discovery(cfg, args)
+        stop_without_network(preview=args.dry_run or args.no_review)
 
 
 def at_least_one(typed: str) -> int:
@@ -731,7 +758,7 @@ def options() -> argparse.Namespace:
     ap.add_argument("--no-review", action="store_true", help="stop after your rules, without looking for new companies")
     ap.add_argument("--from", dest="source", metavar="FILE", help="adverts saved by an earlier run; - reads stdin")
     ap.add_argument("--limit", type=at_least_one, help="review at most this many adverts, 1 or more")
-    ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
+    ap.add_argument("--discover", action="store_true", help="look for new companies afterwards, even if not due")
     ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
     args = ap.parse_args()
     if args.discover and args.no_discover:
@@ -765,17 +792,10 @@ def stop_for_unfilled_evidence(cfg: Config, then: str = "") -> None:
         sys.exit(why)
 
 
-def network_then_discovery(cfg: Config, args: argparse.Namespace) -> None:
-    """Stop when no job board answers; then look for new companies, when that's due or asked for.
-
-    A preview (--dry-run, --no-review) never looks: discovery takes up to 40 minutes and adds
-    companies to your list, and a preview changes nothing.
-    """
-    preview = args.dry_run or args.no_review
+def stop_without_network(preview: bool) -> None:
+    """Stop when no job board answers. A run that nobody is watching waits for the network first."""
     if why := network_problem(patient=not (attended() or preview)):
         sys.exit(why)
-    if not preview and not args.no_discover and (args.discover or discovery_due(cfg)):
-        discover()
 
 
 def show_would_review(batch: list[Job]) -> None:
@@ -821,7 +841,7 @@ def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config, kept: Kept) -
         batch = [j for j in batch if j.get("verdict")]
         if not any(decision(j) != "error" for j in batch):
             told = f"{names.short(e.why)} {e.next_run()}".strip()
-            sys.exit(names.Reason(f"Stopped before any role was added: {e}", told))
+            raise AIStopped(names.Reason(f"Stopped before any role was added: {e}", told)) from None
         stopped = names.Reason(str(e), f"{names.short(e.why)} {e.next_run(partway=True)}".strip())
     if kept.again:
         log.info("%s of them rated already, by a run that was stopped, so the AI was not asked again", kept.again)
@@ -948,7 +968,7 @@ def report_run(
         when,
         len(added),
         failed=len(stats["failed"]),
-        unresearched=stats["unresearched"],
+        unresearched=[*missed_in_words(stats["health"]), *stats["unresearched"]],
         rules=nothing_through(cfg, stats),
     )
     if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop

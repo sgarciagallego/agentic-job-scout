@@ -175,6 +175,22 @@ ALERTS = (
 )
 # What an alert is about, as the setting notify_about names it. Every title above is a problem but for DRAFT_READY.
 PROBLEMS = "problems"
+# What each platform of company job boards is called in a sentence, by its name in companies.json
+PLATFORMS = {
+    "ashby": "Ashby",
+    "breezy": "Breezy",
+    "careers": "Careers pages",
+    "greenhouse": "Greenhouse",
+    "hibob": "HiBob",
+    "lever": "Lever",
+    "personio": "Personio",
+    "pinpoint": "Pinpoint",
+    "recruitee": "Recruitee",
+    "smartrecruiters": "SmartRecruiters",
+    "teamtailor": "Teamtailor",
+    "workable": "Workable",
+    "workday": "Workday",
+}
 NEW_ROLES = "new roles"
 DRAFTS = "drafts"
 NOTIFY_ABOUT = (PROBLEMS, NEW_ROLES, DRAFTS)

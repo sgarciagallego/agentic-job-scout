@@ -233,7 +233,7 @@ class OneWordForAnAdvert(unittest.TestCase):
 
     def test_the_run_notes_sources_table_counts_adverts(self) -> None:
         health = {"by_kind": {"ashby": [1, 2, 0]}, "went_empty": [], "down": [], "boards": 1}
-        self.assertIn("| Source | Checked | Adverts | Down |", publish.source_lines(health))
+        self.assertIn("| Source | Checked | Adverts | Not read |", publish.source_lines(health))
 
     def test_a_roles_note_calls_the_employers_own_advert_an_advert(self) -> None:
         from tests.test_publish import reviewed

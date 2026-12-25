@@ -16,6 +16,7 @@ import http.server
 import io
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -928,6 +929,26 @@ def in_the_container(*mounted: str) -> Iterator[None]:
 def own_home(folder: Path) -> contextlib.AbstractContextManager[Any]:
     """`folder` as the home folder, for code that opens a path with ~ from the settings, on every system."""
     return mock.patch.dict(os.environ, {"HOME": str(folder), "USERPROFILE": str(folder)})
+
+
+def forget_sites() -> None:
+    """Empty what common remembers of every site it asked: its rules, its turns, its refusals and its pace."""
+    for kept in (
+        common._robots,
+        common._robots_until,
+        common._robots_turns,
+        common._robots_unsaved,
+        common._next_slot,
+        common._slowed,
+        common._paused,
+        common._left,
+        common._not_before,
+        common._refused_in_a_row,
+    ):
+        kept.clear()
+    common._robots_saved_at = -math.inf
+    common._least_gap = 0.0  # what a search for new companies sets for its whole process
+    common._robots_file = (None, {})
 
 
 def own_state_folder(test: unittest.TestCase) -> Path:

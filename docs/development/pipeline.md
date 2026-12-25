@@ -9,32 +9,37 @@ For contributors: how a run finds adverts, filters them, has the AI review them 
 
 | # | Stage | Who | What happens |
 |---|---|---|---|
-| 0 | [Discover](#0-discover) | `discover.py`, when due | Sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list |
-| 1 | [Collect](#1-collect) | `collect.py`, straight after | Downloads every advert from the company job boards on your list, over 1,200 to start, and from eight job feeds |
+| 1 | [Collect](#1-collect) | `collect.py` | Downloads every advert from the company job boards on your list, over 1,200 to start, and from eight job feeds |
 | 2 | [Filter](#2-filter) | `gate.py` | Drops adverts that break one of your rules, such as the title, the place or the pay, and those already reviewed |
 | 3 | [Review](#3-review) | The AI (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md` |
 | 4 | [Pay](#4-pay) | `pay.py` | Finds the advertised pay, or an estimate from the company's other adverts. In the UK, the market rate comes next. Otherwise it is Unknown |
 | 5 | Add | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker, with [company research](#company-research). Writes the run note |
+| After | [Discover](#discover-after-a-run) | `discover.py`, when due | Once the board is up to date, sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list, for the next run |
 | 6 | Choose | You | Move each card into To draft or Not applying |
 | 7 | [Draft](drafting.md#drafting) | The AI (`watch.py`, `draft.py`) | Researches the company in depth, then writes the CV and the cover letter |
 | 8 | Check | `check_docs.py`, `draft.py` | Checks page counts, the application rules, every claim against your evidence, and whether the letter answers what the employer wants most |
 | 9 | Submit | You | Apply on the company's site, and move the card to Applied |
 
-Stages 0 to 5 run on their own, on the days and at the times you choose.
+Stages 1 to 5, with Discover after them, run on their own, on the days and at the times you choose.
 
 <a id="0-discover"></a>
+<a id="discover-after-a-run"></a>
 
-## 🔭 0. Discover
+## 🔭 Discover, after a run
 
-A run can only read the job boards it knows. Discovery finds more of them. At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it.
+A run can only read the job boards it knows. Discovery finds more of them. At the end of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it. Nor does a run that stopped without a network.
 
-Discovery sweeps the career-ops employer registry, a public registry of more than 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](../files.md#where-your-files-live)). Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
+It goes last so that nothing it asks can cost the run an advert. The two read the same sites, and a site that has had enough of the one refuses the other ([decision 0065](decisions/0065-no-job-board-is-lost-to-a-busy-site.md)). By then the run has ended for every other program: its lock is free, and its alert has gone out.
+
+Discovery sweeps the career-ops employer registry, a public registry of more than 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](../files.md#where-your-files-live)). The next run reads the new job boards in full.
 
 Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. A failed sweep never stops the run.
 
-- It asks few job boards at once, because these are shared public APIs, and stops after 40 minutes. It then ends at once, without waiting for a job board that has yet to answer.
+- Each platform is asked for one job board at a time, at most one request a second (`discover_gap` in `data/hosts.toml`). Workday is asked so at each of its data centres, within that one pace.
+- A platform that refuses three job boards in a row is left until the next sweep. So is one that gives 25 no answer in a row. The others go on.
+- It stops after 40 minutes, without waiting for a job board that has yet to answer. It saves what it found every minute, so Ctrl+C or a restart loses little.
 - Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
-- Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder).
+- Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder). One that was never asked, or whose platform refused, is not.
 - The registry itself is downloaded again weekly (`registry.json`, in your cache folder).
 - A registry row whose slug holds characters its platform's addresses never use is left out ([Company lists](../configuration.md#company-lists)). Anyone can propose a row, and its slug becomes an address.
 
@@ -55,7 +60,7 @@ A slug becomes part of the job board's address, so it may hold only the characte
 | Pinpoint, Personio, Recruitee, Teamtailor, Breezy, HiBob | Letters, digits and `-`, up to 63 characters, with no `-` at either end |
 | Workday | `tenant/wdN/site`: the tenant as for Pinpoint, `wd` and a number, then letters, digits, `-` and `_` |
 
-A job board whose slug holds anything else is skipped, with a warning in the run's log. The run note lists it under Sources as giving no answer, until you correct or remove it. Discovery and `rolecrawl add` never add such a job board to your list.
+A job board whose slug holds anything else is skipped, with a warning in the run's log. The run note lists it under Sources as one that rolecrawl cannot read, until you correct or remove it. Discovery and `rolecrawl add` never add such a job board to your list.
 
 <a id="1-collect"></a>
 
@@ -67,6 +72,19 @@ Pulls every advert from:
 - **The job board of every role in your tracker,** so closed roles can be spotted. Roles with Workable's short link are left out ([Closed roles](#closed-roles)).
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [your rules](#2-filter) keep the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. A run reads the feeds only when six hours have passed since the last run that did, as their terms ask. `./rolecrawl collect` does not read them. So a second run on the same morning leaves them out.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS (applicant tracking system, the software an employer takes applications with) is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
+
+### When a job board cannot be read
+
+A site can be busy, answer too late or refuse. None of that may cost a day of adverts without a word, so a run does four things:
+
+1. **It asks those first that the last run could not read.** `source_health.json` keeps the reason in `why`.
+2. **It asks a second time.** Once every other source is read, each company job board that failed for a passing reason gets one more try. The reasons are "too many requests", no answer, no connection and a robots.txt that could not be read. It waits five minutes after a refusal, or as long as the site asked, up to 15 minutes. Then it goes at a quarter of the pace.
+3. **It leaves alone what refuses.** After three companies in a row at one place refuse, no more are asked there. A place is a platform's address, such as `recruitee.com`, or one data centre of Workday, such as `wd5.myworkdayjobs.com`.
+4. **It says so.** The run note gives every reason under Sources. When most job boards of a platform went unread, the note opens with it, and `Status.md` and the alert say so too.
+
+A job board that is gone (404 or 410), or that robots.txt closes, is not asked twice. Nor is a job feed, which sets how often it may be read. With more than 80% of the sources unread, the network is the likely cause, and the run stops for that instead.
+
+A refusal is never worked around: no other name, address or browser is tried. If a platform refuses your address for days, its adverts are missing until it stops. Reading it less often is the only thing that helps.
 
 ### The employer's own advert first
 

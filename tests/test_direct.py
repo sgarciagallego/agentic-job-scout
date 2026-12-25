@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from .support import listing, one_day
+from .support import forget_sites, listing, one_day
 
 
 class DirectPostings(unittest.TestCase):
@@ -195,11 +195,8 @@ class StatusChecks(unittest.TestCase):
     """direct.status asks as politely as common.get: robots.txt, the site's gap, and a 429 waited out once."""
 
     def setUp(self) -> None:
-        from rolecrawl import common
-
-        for kept in (common._robots, common._next_slot, common._paused, common._left):
-            kept.clear()
-            self.addCleanup(kept.clear)
+        forget_sites()
+        self.addCleanup(forget_sites)
 
     @staticmethod
     def answer(status: int) -> Any:

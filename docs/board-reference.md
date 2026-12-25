@@ -227,6 +227,7 @@ Each run writes one, such as `Runs/2026-12-23-1830.md`, named by when it started
 
 | Part, in order | What it lists |
 |---|---|
+| Job boards that could not be read | The platforms, such as Workable, where most job boards could not be read. Their adverts are missing from this run |
 | Adverts that were not reviewed | Up to 25 whose review failed, and how many a stopped run left. The next run tries them all |
 | Roles that could not be written | Roles whose notes could not be saved. The next run tries them again |
 | New roles | Those that are now on your board |
@@ -240,7 +241,7 @@ Each run writes one, such as `Runs/2026-12-23-1830.md`, named by when it started
 | Reviewed but left out | Up to 15, each with the reason |
 | Reviewed again after an edit | Adverts that changed since their last review, and the new verdict |
 | The numbers | From adverts collected to roles added, and what each rule dropped |
-| Sources | What each job board and feed gave, with the ones that gave nothing by name |
+| Sources | What each job board and feed gave, and why any were not read |
 
 "Check the rules" only counts the roles that are also closed to people where you live, as no setting changes that. It leaves out roles in places that rolecrawl knows, and shows up to ten places it does not know.
 

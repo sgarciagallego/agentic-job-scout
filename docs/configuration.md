@@ -275,7 +275,7 @@ A path can start with `~`, for your home folder.
 |---|---|---|
 | `run_days` | `daily` | `daily`, `weekdays`, or a list such as `["Mon", "Thu"]` |
 | `run_times` | `["07:00"]` | The times of day, on a 24-hour clock. Each run has [its own note](daily-use.md#the-run-note) |
-| `discover_every_days` | `1` | Look for new companies every so many days. `0` never looks |
+| `discover_every_days` | `1` | Look for new companies every so many days, at the end of a run. `0` never looks |
 
 **On Linux, run `./rolecrawl schedule`** after you change the days or the times. On macOS, on Windows and in a container the new times are used by themselves.
 

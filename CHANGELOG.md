@@ -4,6 +4,15 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.16.2](https://github.com/sgarciagallego/rolecrawl/compare/v5.16.1...v5.16.2) (2026-12-25)
+
+
+### Fixed
+
+* **run:** go on from the finished reviews of a run that was stopped ([9158bf4](https://github.com/sgarciagallego/rolecrawl/commit/9158bf4d62849e5a61f7decabe39321a99e80245)), refs [#446](https://github.com/sgarciagallego/rolecrawl/issues/446)
+* **terminal:** say what to do when a saved file is damaged or the disk fails ([9158bf4](https://github.com/sgarciagallego/rolecrawl/commit/9158bf4d62849e5a61f7decabe39321a99e80245)), refs [#447](https://github.com/sgarciagallego/rolecrawl/issues/447)
+* **tracker:** keep what you type in a note while rolecrawl changes it ([9158bf4](https://github.com/sgarciagallego/rolecrawl/commit/9158bf4d62849e5a61f7decabe39321a99e80245)), refs [#448](https://github.com/sgarciagallego/rolecrawl/issues/448)
+
 ## [5.16.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.16.0...v5.16.1) (2026-12-25)
 
 

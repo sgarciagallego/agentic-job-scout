@@ -69,9 +69,41 @@ Write after the GOV.UK content design guidance and style guide, which set plain 
 | A command that a reader types goes in a block marked `sh`. The test of example commands reads only those | Project rule |
 | A placeholder as `<name>` in angle brackets, the same way everywhere, explained where it's used | Google, [placeholders](https://developers.google.com/style/placeholders.md.txt), which prefers `UPPER_CASE` but allows another form if it is "internally consistent". The docs use `<date>` and `<Company>` |
 | No em dashes. Use a colon, a comma, brackets or a new sentence | Project rule. GOV.UK only rules them out in ranges ("use 'to' in date ranges and not hyphens, en rules or em dashes") |
-| Short sections, and tables where the content is a table | Project rule, AGENTS.md |
+| A table where the content is a table | Project rule |
 
 These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. A design note in `development/decisions/` follows them too, and an accepted one may be shortened ([Design notes](workflow.md#design-notes)). The contraction and sentence tests leave the design notes out, so check those by hand. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The prompts are instructions to the AI, so these rules leave them alone. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
+
+<a id="pages-that-people-can-scan"></a>
+
+## 🔎 Pages that people can scan
+
+Someone opens a guide with one question, and looks for the answer without reading the rest. So a guide has only what a person wants to do or to know. [Decision 0062](decisions/0062-guides-that-people-can-scan.md) says why.
+
+| What | At most |
+|---|---|
+| A page you follow, or learn by | 1,200 words |
+| A page that explains | 1,500 words |
+| A page to look things up in | As long as it must be, when each part can be found from its top |
+| What stands between two headings | 150 words, without the tables of a page to look things up in |
+| A paragraph | 3 sentences, and 50 words |
+| A list | 7 items, of 25 words each |
+| A table cell | 20 words |
+
+A code block does not count, and a code span is one word. The figures are our own. Those we read agree on the direction, and give looser ones or none:
+
+- Nielsen Norman Group: "79 percent of our test users always scanned any new page they came across" ([how users read on the web](https://www.nngroup.com/articles/how-users-read-on-the-web/)).
+- GOV.UK: "Paragraphs should have no more than 5 sentences each" ([use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/)).
+- The US government's guide: "no more than 150 words in three to eight sentences" ([write short paragraphs](https://raw.githubusercontent.com/GSA/plainlanguage.gov/main/_pages/guidelines/concise/write-short-paragraphs.md)).
+- Microsoft: "Long spans of dense text are daunting and unapproachable to readers" ([scannable content](https://raw.githubusercontent.com/MicrosoftDocs/microsoft-style-guide/main/styleguide/scannable-content/index.md)).
+
+No test can judge these:
+
+- **The first sentence of a page, and of a part, gives the answer.** The most common case comes first.
+- **A rare case is folded, or on another page.** The line that opens it is the reader's own question.
+- **How the program works inside is for contributors.** It goes on a page here in `development/`, or nowhere when the code says it. These pages need only headings that can be found.
+- **The AI is "your AI assistant" the first time on a page, then "the AI".** Write "Claude", "Claude Code" or "Anthropic" only where it is true of Claude alone, such as its sign-in or its price. A part about one AI names it in the heading. Where others have an equal, it stands beside it.
+
+A test counts the words of each guide. Those that do not keep to the table yet are in its list `HARD_TO_SCAN`. Take a page off the list when you bring it within the limits, and never add one.
 
 <a id="how-the-pages-look"></a>
 
@@ -116,7 +148,7 @@ What the page is for.
 
 ### Folded parts and callouts
 
-- **Fold a part that is long and rarely needed** into `<details>`, with a `<summary>` that says what is inside. Never fold a warning, a step, a cost or a credit. Never fold a heading or an anchor either: a link to it could land on nothing.
+- **Fold a rare case** into `<details>`, with the reader's own question as its `<summary>`. Never fold a warning, a step, a cost or a credit. Never fold a heading or an anchor either: a link to it could land on nothing.
 - **Use GitHub's callouts for what costs a reader something when they miss it,** two on a page at most: `[!NOTE]`, `[!IMPORTANT]` or `[!WARNING]`. GitHub says to "limit them to one or two per article" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax)). The README has none.
 
 <a id="accessibility"></a>
@@ -178,7 +210,7 @@ The tests cover the names in `names.py`. Check other text against this section y
 - **Name a command with a verb.** Heroku: "Generally topics are plural nouns and commands are verbs" ([Heroku](https://devcenter.heroku.com/articles/cli-style-guide)). `tracker` is an exception. So are the names that other tools have taught, such as `status`: `git status` and `systemctl status` say how things stand.
 - **Take the verb that other tools use.** `add` is the verb for an advert you bring, because it goes into something that exists. PowerShell: "Use the `Add` to add something to an existing container" ([approved verbs](https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/docs-conceptual/developer/cmdlet/approved-verbs-for-windows-powershell-commands.md)).
 - **A status says where a card is.** It never reads as an instruction. "Using a verb might make a user think that clicking on them will do something" ([GOV.UK, tag](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md)).
-- **A column that asks for work is "To" and the verb:** To add, To draft.
+- **A column that asks for work is "To" and the verb:** To add, To draft. A card goes into **To draft**, and is in **To draft**. Never write that it moves "to To draft", as the two trip a reader. A test holds the guides that are not in `HARD_TO_SCAN` to this.
 - **An action that is over is in the past tense:** Added, Add failed, `skipped`. Atlassian: "Past tense can be used to communicate a completed action" ([language and grammar](https://atlassian.design/foundations/content/language-and-grammar)).
 - **Work in progress ends in "-ing":** Adding, Drafting. Atlassian advises against that form in the same guide. These two are kept: they match each other, and Drafting is saved in users' notes.
 - **Labels, columns and alerts are in sentence case,** as headings are.
@@ -264,6 +296,7 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Every link and picture in the README has a full address on PyPI, in Markdown and in HTML | `tests/test_packaging.py`, `DescriptionOnPyPI` |
 | The README is under 1,000 words that a reader sees | `tests/test_documentation.py`, `Writing` |
 | Every guide has the frame and is in the contents. Nothing folded holds a heading or an anchor, and no page has more than two callouts | `tests/test_documentation.py`, `Guides` |
+| A guide keeps to the limits for a page, a part, a paragraph, a list and a table cell, unless it is in `HARD_TO_SCAN` | `tests/test_documentation.py`, `Scannable` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |

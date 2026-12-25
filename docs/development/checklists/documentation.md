@@ -53,8 +53,10 @@ Use this for every change a user or contributor can see. The reasons and sources
   Source: GOV.UK, [use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/), "Be careful with contractions": "Use contractions like 'you'll', but avoid negative contractions like 'can't' or 'don't'"; A to Z style guide, "Contractions".
 - [ ] **One emoji before each `##` heading, with an anchor above it, and none in other headings.** No existing anchor is removed. `AGENTS.md` and the design notes have no anchors.
   Source: project rule, [Documentation](../documentation.md#emojis-in-headings).
-- [ ] **Sentence case for headings; short sections; tables where the content is a table.**
-  Source: GOV.UK, A to Z style guide, "Capitalisation"; project rule, AGENTS.md.
+- [ ] **Someone with one question can find its answer without reading the rest.** The first sentence of the page, and of each part, gives it. A test counts the words of a guide.
+  Source: project rule, [Pages that people can scan](../documentation.md#pages-that-people-can-scan).
+- [ ] **Sentence case for headings; tables where the content is a table.**
+  Source: GOV.UK, A to Z style guide, "Capitalisation"; project rule.
 - [ ] **One name for each action and thing,** the same word the board, the command line, messages and the other pages use. An advert's address is its "link", as in "Advert link". A new action on both routes gets a row in `NAMES` in `names.py`, which writes [Names](../../reference.md#names) in the reference.
   Source: clig.dev, "Be consistent across subcommands. Use the same flag names for the same things" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, [Documentation](../documentation.md#names).
 - [ ] **No em dashes.**

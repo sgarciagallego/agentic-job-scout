@@ -15,6 +15,8 @@ import pkgutil
 import re
 import unicodedata
 import unittest
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
@@ -625,6 +627,141 @@ class Guides(unittest.TestCase):
                 self.assertLessEqual(len(found), 2)
                 self.assertLessEqual(set(found), {"NOTE", "IMPORTANT", "WARNING"})
         self.assertNotIn("[!", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+
+# What a person can scan (documentation.md, "Pages that people can scan"). A page to look things up in may be longer.
+PAGE_WORDS = {"tutorial": 1200, "how-to": 1200, "explanation": 1500}
+PART_WORDS = 150  # between two headings, without the tables of a page to look things up in
+LIST_ITEMS = 7
+PIECES = {"paragraph": (50, 3), "list item": (25, None), "table cell": (20, None)}  # the most words and sentences
+# The guides that do not keep to these yet. Bring one within them, and take it off. Never add one.
+HARD_TO_SCAN = (
+    "alerts.md",
+    "application-rules.md",
+    "choosing-an-ai.md",
+    "configuration.md",
+    "customising.md",
+    "daily-use.md",
+    "data-sources.md",
+    "deployment.md",
+    "install.md",
+    "operations.md",
+    "privacy.md",
+    "reference.md",
+    "troubleshooting.md",
+    "tutorial.md",
+    "vault-sync.md",
+    "your-cv.md",
+)
+LIST_ITEM = re.compile(r"( *)(?:[-*]|\d+\.) +")
+
+
+def pieces(markdown: str) -> Iterator[tuple[str, str, int]]:
+    """What a page is made of, in its order: headings, paragraphs, list items and table cells, each with its indent.
+
+    Code blocks, comments and pictures are left out, and so is the line that says where the page is.
+    """
+    text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "\n", markdown)
+    text = re.sub(r"(?m)^\[Guides\]\(.*$|!\[[^\]]*\]\([^)]*\)|<!--.*?-->|\[!\w+\]|^> ?", "", text)
+    # A line goes on with the one before it, unless it starts something of its own.
+    text = re.sub(r"\n(?! *(?:[-*]|\d+\.) | *\||#| *\n|<)", " ", text)
+    for line in filter(str.strip, text.splitlines()):
+        said = line.strip()
+        indent = len(line) - len(line.lstrip())
+        if said.startswith("|"):
+            yield from (("table cell", cell.strip(), indent) for cell in said.strip("|").split("|"))
+        elif item := LIST_ITEM.match(line):
+            yield "list item", line[item.end() :], indent
+        else:
+            yield "heading" if said.startswith("#") else "paragraph", said.lstrip("# "), indent
+
+
+def scan_problems(markdown: str) -> list[str]:
+    """What nobody can take in at a glance: too long a page, part, paragraph, list or table cell."""
+    problems = []
+    found = re.match(r"<!-- Diátaxis: ([a-z-]+) -->", markdown)
+    kind = found[1] if found else ""
+    total, part, heading = 0, 0, "the top"
+    items: Counter[int] = Counter()  # how many items each open list has, by its indent
+    for what, said, indent in [*pieces(markdown), ("heading", "", 0)]:
+        count = sum(words(s) for s in sentences(said))
+        total += count
+        if what == "heading":
+            if part > PART_WORDS:
+                problems.append(f"the part under {heading} has {part} words, over {PART_WORDS}")
+            part, heading = 0, said
+            items.clear()
+            continue
+        if (kind, what) != ("reference", "table cell"):  # you find your row there, and read no other
+            part += count
+        # An item ends the lists inside the one before it, and anything else ends the lists that are not around it.
+        items = Counter({deep: n for deep, n in items.items() if deep < indent + (what == "list item")})
+        if what == "list item":
+            items[indent] += 1
+            if items[indent] == LIST_ITEMS + 1:
+                problems.append(f"a list under {heading} has over {LIST_ITEMS} items")
+        most, most_sentences = PIECES[what]
+        if count > most:
+            problems.append(f'the {what} "{said[:40]}" has {count} words, over {most}')
+        if most_sentences and len(sentences(said)) > most_sentences:
+            problems.append(f'the {what} "{said[:40]}" has {len(sentences(said))} sentences, over {most_sentences}')
+    most = PAGE_WORDS.get(kind, total)
+    return problems + ([f"the page has {total} words, over {most}"] if total > most else [])
+
+
+class Scannable(unittest.TestCase):
+    """Someone with one question can find its answer in a guide without reading the rest."""
+
+    def test_every_guide_keeps_to_the_limits_or_is_still_on_the_list(self) -> None:
+        for page in [DOCS / "README.md", *guides()]:
+            with self.subTest(page.name):
+                problems = scan_problems(page.read_text(encoding="utf-8"))
+                if page.name in HARD_TO_SCAN:
+                    self.assertTrue(problems, "it keeps to the limits, so take it off HARD_TO_SCAN")
+                else:
+                    self.assertEqual(problems, [])
+
+    def test_a_card_moves_into_to_draft_and_never_to_to_draft(self) -> None:
+        twice = re.compile(r"\bto \W*To (?:add|draft)\b")
+        for bad in ("Move it to **To draft**.", "from Shortlisted to To add"):
+            self.assertRegex(bad, twice)
+        self.assertNotRegex("Move it into **To draft**. It is in To draft. You want to draft.", twice)
+        for page in guides():
+            if page.name not in HARD_TO_SCAN:
+                with self.subTest(page.name):
+                    self.assertNotRegex(page.read_text(encoding="utf-8"), twice)
+
+    def test_the_list_names_only_guides_that_exist(self) -> None:
+        self.assertLessEqual(set(HARD_TO_SCAN), {page.name for page in guides()})
+
+    def test_the_check_finds_what_is_too_long(self) -> None:
+        top = "<!-- Diátaxis: how-to -->\n[Guides](README.md) › [A](README.md#a) · 1 minutes to read\n\n# Page\n\n"
+        fine = top + "One. Two. Three.\n\n```sh\n" + "word " * 200 + "\n```\n\n| A | B |\n|---|---|\n| c | d |\n"
+        self.assertEqual(scan_problems(fine), [])
+        parts = "".join(f"## Part {n}\n\n" + "- word word word word\n" * 7 + "\n" for n in range(45))
+        loose = "1. Do it.\n\n   ```sh\n   run\n   ```\n\n" * 8
+        nested = "- One:\n" + "  - deep\n" * 7 + "- Two:\n" + "  - deep\n" * 7
+        self.assertEqual(scan_problems(top + nested), [])
+        for bad, said in (
+            (parts, "the page has"),
+            ("\n\n".join(["Word word word word word."] * 31), "the part under Page has 155 words"),
+            ("One. Two. Three. Four.", "has 4 sentences"),
+            ("Word,\n" * 51, 'the paragraph "Word'),
+            ("> [!NOTE]\n> One. Two. Three. Four.", "has 4 sentences"),
+            ("- " + "word " * 26, 'the list item "word'),
+            ("- one\n" * 8, "a list under Page has over 7 items"),
+            (loose, "has over 7 items"),
+            ("| A |\n|---|\n| " + "word " * 21 + "|", 'the table cell "word'),
+        ):
+            with self.subTest(said):
+                self.assertIn(said, "\n".join(scan_problems(top + bad)))
+        self.assertNotIn("the page", "".join(scan_problems(top.replace("how-to", "reference") + parts)))
+
+    def test_a_long_table_is_fine_only_where_you_look_things_up(self) -> None:
+        for kind, said in (("how-to", ["the part under Page has 181 words, over 150"]), ("reference", [])):
+            page = f"<!-- Diátaxis: {kind} -->\n# Page\n\n| A |\n|---|\n" + "| word word word word word word |\n" * 30
+            with self.subTest(kind):
+                self.assertEqual(scan_problems(page), said)
 
 
 class _Parsed(BaseException):

@@ -265,6 +265,7 @@ FINISH = [
     "call refresh_documents",
     "call prune",
     "call binned.empty",
+    "call attended",
     "call notify",
     "call llm.spent",
     "call write_status",
@@ -381,7 +382,7 @@ class PipelineSteps(unittest.TestCase):
         )
         fakes["prune"].assert_called_once_with(p.cfg["keep_run_files_days"])
         fakes["binned.empty"].assert_called_once_with(p.cfg)
-        fakes["notify"].assert_called_once_with(["Acme.md"], stats)
+        fakes["notify"].assert_called_once_with(p.cfg, ["Acme.md"], stats, watched=False)
         fakes["write_status"].assert_called_once_with(
             p.cfg, "2026-12-21 09:30", 1, 1.25, failed=1, unresearched=["no answer for Echo"]
         )
@@ -1374,5 +1375,5 @@ class SourceHealth(unittest.TestCase):
         self.assertIn("- himalayas: 30 of 30", lines)
         self.assertIn("**These job feeds gave no answer today** (they are tried again in a later run):", lines)
         with mock.patch.object(publish, "desktop") as told:
-            publish.notify([], {"health": found})
+            publish.notify(CFG, [], {"health": found})
         self.assertEqual(told.call_args.args[1], "No new roles today. Some sources gave no adverts: see the run note")

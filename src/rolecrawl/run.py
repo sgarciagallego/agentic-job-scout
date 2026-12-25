@@ -439,7 +439,7 @@ def unfilled_evidence(cfg: Config) -> list[str]:
             f"evidence_file in config.toml names {evidence}, and there's no file there. {files.program()} init creates one to fill in."
         )
     template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text(encoding="utf-8")))
-    return sorted(p for p in template if p in evidence.read_text(encoding="utf-8"))
+    return sorted(p for p in template if p in files.read_text(evidence))
 
 
 class AlreadyRunning(SystemExit):
@@ -486,8 +486,16 @@ def report_other_run(why: str) -> None:
         cfg, when = config(), datetime.now().strftime("%Y-%m-%d %H:%M")
         if not tell_hung_run(cfg, when):
             write_status(cfg, when, problem=why.splitlines()[0])
+        if alerts.wanted(cfg, names.PROBLEMS):
+            alerts.leave_word()  # another run is going, which is no failure of this one
     except (Exception, SystemExit):
         log.exception("could not write in the status note that the run stopped")
+
+
+def tell_of_stop(cfg: Config, why: str) -> None:
+    """The alert for a run that stopped. Once the desktop has shown it, systemd need not say it again."""
+    if alerts.send(cfg, names.ALERT + names.RUN_STOPPED, why):
+        alerts.leave_word()
 
 
 def report_stop(why: str) -> None:
@@ -512,7 +520,7 @@ def report_stop(why: str) -> None:
         return
     when, first = datetime.now().strftime("%Y-%m-%d %H:%M"), why.splitlines()[0]
     ways: dict[str, Callable[[], object]] = {
-        "an alert": lambda: alerts.send(cfg, names.ALERT + names.RUN_STOPPED, first),
+        "an alert": lambda: tell_of_stop(cfg, first),
         "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=why),
         "Status.md": lambda: write_status(cfg, when, spent=month_spent(cfg), problem=first),  # failed calls cost too
     }
@@ -887,7 +895,7 @@ def report_run(
     binned.empty(cfg)
     if stats.get("none_reviewed"):  # it ends as a stop: report_stop tells you, and nothing says that no role is new
         return
-    notify(added, stats)
+    notify(cfg, added, stats, watched=attended())
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
     write_status(
         cfg, when, len(added), month_spent(cfg), failed=len(stats["failed"]), unresearched=stats["unresearched"]

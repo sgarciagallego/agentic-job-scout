@@ -13,6 +13,7 @@ import logging
 import os
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -1112,8 +1113,22 @@ def cloud_line(n: int) -> str:
     )
 
 
-def notify(added: list[Path], stats: dict[str, Any] | None = None) -> None:
-    """A desktop notification summarising the run, where the system has one (notify.desktop)."""
+def rated_high(index: Path) -> bool:
+    """Whether a role's Index says that its skills fit is High. False when it cannot be read."""
+    with suppress(OSError, ValueError):
+        return frontmatter(index.read_text(encoding="utf-8"), "skills") == "High"
+    return False
+
+
+def notify(cfg: Config, added: list[Path], stats: dict[str, Any] | None = None, watched: bool = False) -> None:
+    """Tell you how a run ended: its summary on the desktop, where the system has one (notify.desktop).
+
+    A run that added roles tells notify_url how many too, unless you `watched` it end at a terminal.
+    """
+    if not alerts.wanted(cfg, names.NEW_ROLES):
+        return
+    if added and not watched:
+        alerts.new_roles(cfg, len(added), sum(rated_high(index) for index in added))
     msg = f"{len(added)} new role{'s' if len(added) != 1 else ''} in your tracker" if added else "No new roles today"
     stats = stats or {}
     closed = stats.get("live", (0, []))[1]

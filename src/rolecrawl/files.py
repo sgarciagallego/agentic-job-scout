@@ -258,7 +258,7 @@ def load_env_again(before: dict[str, str]) -> tuple[dict[str, str], list[str]]:
 def read_env(path: Path) -> tuple[dict[str, str] | None, list[str]]:
     """What the env file sets of ENV_NAMES, or None when it cannot be read, and what to warn about (load_env)."""
     try:
-        text = path.read_text(encoding="utf-8").removeprefix("\ufeff")  # the BOM Windows PowerShell writes
+        text = read_text(path)
     except FileNotFoundError:
         return {}, []
     except (OSError, UnicodeDecodeError):  # the error's own text is left out: it can quote the file's bytes
@@ -497,7 +497,7 @@ class NotTextError(SystemExit, ValueError):
 def own_text(path: Path) -> str:
     """The text of a file you write for rolecrawl, such as your master CV, or a stop that says how to save it."""
     try:
-        return path.read_text(encoding="utf-8")
+        return read_text(path)
     except UnicodeDecodeError as e:
         raise SystemExit(
             f"{ui.short(path)} is saved in another encoding, so it cannot be read. Open it in a text editor, and save it "
@@ -661,6 +661,14 @@ def named(folder: Path, name: str, rest: str) -> list[Path]:
     return sorted({p for form in forms for p in folder.glob(glob.escape(form) + rest)})
 
 
+def read_text(path: Path, errors: str = "strict") -> str:
+    """The text of a file that a person edits, without the byte order mark that some editors put before it.
+
+    Windows PowerShell 5 and older Notepads do. Nobody can see the mark, and left there it is part of the first word.
+    """
+    return path.read_text(encoding="utf-8-sig", errors=errors)
+
+
 def find(relative: str) -> Path:
     """Your copy of a shipped file if you have one, otherwise the shipped file."""
     mine = user_dir() / relative
@@ -735,7 +743,7 @@ def toml_mistake(text: str, e: tomllib.TOMLDecodeError, above: int = 0) -> str:
 def read_toml(path: Path) -> dict[str, Any]:
     """A TOML file, or a stop that names the file and the line with the mistake."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = read_text(path)
     except UnicodeDecodeError as e:  # TOML is UTF-8 only; an editor may have saved it in another encoding
         raise SystemExit(
             f"{ui.short(path)} is saved in another encoding, and TOML needs UTF-8. Save it again as UTF-8."
@@ -765,7 +773,7 @@ PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     """prompts/<name>.md (your copy, unless `shipped`) as its front matter and its text."""
     path = SHIPPED / f"prompts/{name}.md" if shipped else find(f"prompts/{name}.md")
-    text = path.read_text(encoding="utf-8")
+    text = read_text(path)
     m = FRONT.match(text)
     if not m:
         raise SystemExit(f"{ui.short(path)} should start with front matter between +++ lines (see docs/customising.md)")

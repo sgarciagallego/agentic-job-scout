@@ -19,8 +19,8 @@ Use this for any change to what someone sees outside the terminal. That is the b
   Source: Nielsen, 8: "Interfaces should not contain information that is irrelevant or rarely needed" ([Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)).
 - [ ] **A failure says what went wrong and what to do,** in plain words, where the person is looking.
   Source: Nielsen, 9: "Error messages should be expressed in plain language (no error codes), precisely indicate the problem, and constructively suggest a solution" ([Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)).
-- [ ] **An alert is sent only when someone has to act, and makes sense on a phone's lock screen.** Its title says what happened and its message what to do. It holds no personal details ([personal data checklist](personal-data.md#in-the-code)).
-  Source: project rule, [Alerts](../../alerts.md); Nielsen, 8, as above.
+- [ ] **An alert is sent only when someone has something to do or to decide, and makes sense on a phone's lock screen.** Its title says what happened and its message what to do. It belongs to one of the kinds in `notify_about`. It holds no personal details ([personal data checklist](personal-data.md#in-the-code)).
+  Source: project rule, [Alerts](../../alerts.md) and [decision 0054](../decisions/0054-alerts-for-good-news.md); Nielsen, 8, as above.
 
 <a id="accessibility"></a>
 

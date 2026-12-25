@@ -28,6 +28,7 @@ import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -519,6 +520,24 @@ def _bans(words: list[str]) -> list[dict[str, Any]]:
     return [{"pattern": re.escape(w), "message": f"contains {w}"} for w in words]
 
 
+def _watchlist(answer: str) -> list[dict[str, str]]:
+    """The companies to check, once each has its careers page: one given by name alone is asked about."""
+    out = answers.companies(answer)
+    for company in out:
+        if not company["careers_url"]:
+            company["careers_url"] = ask_until_read(
+                f"What's the careers page of {company['name']}?",
+                "",
+                False,
+                lambda typed: typed and answers.page(typed),
+                "optional",
+                hint="On its own site, such as https://acme.com/careers. LinkedIn and Indeed are never read. Enter leaves "
+                "this company out.",
+                told=lambda *_: "",  # said with the rest of the list
+            )
+    return [company for company in out if company["careers_url"]]
+
+
 # The rest of what only you can answer, as (setting, heading, question, how to read the answer).
 # Lists of rules and companies are added to what's there; the rest replace it.
 # (setting, heading, question, hint, how the answer is read). Lists get "Separate several with commas."
@@ -598,7 +617,7 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         "Companies to watch",
         "Which companies should every run check?",
         "A name and careers page for each, such as Acme https://acme.com/careers.",
-        answers.companies,
+        _watchlist,
     ),
 ]
 # The lists an answer is added to, and what makes entries of the answer read.
@@ -616,8 +635,9 @@ def your_rules(d: bool, start: dict[str, Any], only: set[str] | None = None) -> 
             heading = group
             ui.heading(group)
         current = start.get(setting, settings.SETTINGS[setting].default)
+        reader = partial(answers.locale, home=str(current)) if setting == "locale" else read  # home: whose English
 
-        def checked(answer: str, name: str = setting, read: Callable[[str], Any] = read) -> Any:
+        def checked(answer: str, name: str = setting, read: Callable[[str], Any] = reader) -> Any:
             value = read(answer)
             answers.setting(name, ADDED[name](value) if name in ADDED else value)
             return value
@@ -707,7 +727,7 @@ def new_config(d: bool) -> dict[str, Any]:
         "0",
         d,
         lambda answer: answers.salary(answer, currency),
-        hint=f"One figure, such as {'3.5 lakh' if currency == 'INR' else '60000 or 60k'}; 0 means no limit.",
+        hint=f"Before tax, such as {'3.5 lakh' if currency == 'INR' else '60000 or 60k'}; 0 means no limit.",
         told=lambda typed, least: "" if least or typed == "0" else "No limit.",  # a figure is said just below
     )
     if floor:
@@ -786,15 +806,15 @@ def new_config(d: bool) -> dict[str, Any]:
         "At what times?",
         "07:00",
         d,
-        lambda answer: answers.setting("run_times", answers.words(answer)),
-        hint="24-hour, such as 07:00. " + COMMAS,
+        answers.times,
+        hint="Such as 07:00 or 6:30 pm. " + COMMAS,
     )
     backend = ask_until_read(
         "How should it reach Claude?",
         "claude-code",
         d,
         answers.backend,
-        hint="claude-code uses your Claude Code login; api uses an API key.",
+        hint="1 claude-code: your Claude plan, through Claude Code    2 api: an API key, paid by use",
     )
     own["max_calls_per_day"] = calls_a_day(d)
 
@@ -857,7 +877,7 @@ def rewrite(path: Path, text: str) -> None:
 def update(path: Path, cfg: dict[str, Any], changes: dict[str, Any]) -> None:
     """Change only these settings in config.toml, keeping every other line and comment."""
     backup(path)
-    text = files.set_toml(path.read_text(encoding="utf-8"), changes, settings.place)  # each in its own group
+    text = files.set_toml(files.read_text(path), changes, settings.place)  # each in its own group
     if text is None:  # a changed setting spans several lines: write the file afresh
         ui.warn("Rewrote config.toml in full", "any comments of your own are in the backup")
         save(path, cfg)
@@ -974,7 +994,7 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
 
 def point_schema(path: Path) -> None:
     """Point config.toml's #:schema line at this version's schema, which moves with the code."""
-    first, sep, rest = path.read_text(encoding="utf-8").partition("\n")
+    first, sep, rest = files.read_text(path).partition("\n")
     if first.startswith("#:schema ") and first != f"#:schema {SCHEMA}":
         rewrite(path, f"#:schema {SCHEMA}{sep}{rest}")
         ui.ok(f"Updated the schema line in {ui.short(path)}", "so your editor checks it against this version")
@@ -1004,7 +1024,7 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
             f"{ui.short(path)}, with a comment on every setting; config.json is kept as a backup."
         )
         try:
-            raw = json.loads(LEGACY_CONFIG.read_text(encoding="utf-8"))
+            raw = json.loads(files.read_text(LEGACY_CONFIG))
         except ValueError as e:
             sys.exit(f"{LEGACY_CONFIG} has a mistake in its JSON: {e}. Fix it, then run {files.program()} init again.")
         raw = {k: v for k, v in raw.items() if not k.startswith("_")}  # its notes are comments in config.toml now

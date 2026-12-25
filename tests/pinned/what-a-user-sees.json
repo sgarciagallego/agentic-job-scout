@@ -117,6 +117,14 @@
       "Acme: Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
     ],
     [
+      "rolecrawl: an advert could not be added",
+      "Bolt: Paste the advert's link into Advert link. Paste its text below if the page cannot be read."
+    ],
+    [
+      "rolecrawl: 2 adverts could not be added",
+      "Paste the advert's link into Advert link. Paste its text below if the page cannot be read. That goes for each of them."
+    ],
+    [
       "rolecrawl: a draft needs you",
       "Acme, Engineer: the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what to fix."
     ],
@@ -127,6 +135,18 @@
     [
       "rolecrawl: the run stopped",
       "the network is down."
+    ],
+    [
+      "rolecrawl: 4 new roles",
+      "2 are rated High. Open your board to decide."
+    ],
+    [
+      "rolecrawl: draft ready",
+      "Acme, Engineer: read it before you send it."
+    ],
+    [
+      "rolecrawl: 2 drafts ready",
+      "Read each one before you send it."
     ]
   ],
   "watcher line": "- **Watcher:** last checked the board at 2026-12-21 10:00. Drafting and adding are waiting: Claude cannot be reached.",

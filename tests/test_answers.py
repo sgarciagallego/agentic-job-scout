@@ -90,6 +90,10 @@ class Options(Refusals):
             ("permanent, full-time", self.KINDS, ["permanent"]),
             ("fixed-term contract", self.KINDS, ["fixed-term"]),  # an employee until an end date, not a freelancer
             ("permanent contract", self.KINDS, ["permanent"]),
+            ("perm contract", self.KINDS, ["permanent"]),
+            ("temp contract", self.KINDS, ["fixed-term"]),
+            ("perm contracts, intern contract", self.KINDS, ["permanent", "internship"]),
+            ("temp or contract", self.KINDS, ["fixed-term", "contract"]),
         ):
             with self.subTest(typed):
                 self.assertEqual(answers.options(typed, choices), picked)
@@ -106,6 +110,18 @@ class Options(Refusals):
                 self.assertIn(part, self.refused(partial(answers.options, choices=choices), typed))
         self.assertIn("Did you mean hybrid?", self.refused(lambda a: answers.options(a, self.SETUPS), "remote, hybird"))
         self.assertIn("one or more", self.refused(lambda a: answers.options(a, self.SETUPS), ","))
+
+    def test_everyday_words_for_a_choice_are_read(self) -> None:
+        for typed, choices, picked in (
+            ("contractor", self.KINDS, ["contract"]),
+            ("freelancing or perm", self.KINDS, ["permanent", "contract"]),
+            ("fixed-term contracts", self.KINDS, ["fixed-term"]),
+            ("fully remote", self.SETUPS, ["remote"]),
+            ("work from home, or in the office", self.SETUPS, ["remote", "on-site"]),
+            ("WFH", self.SETUPS, ["remote"]),
+        ):
+            with self.subTest(typed):
+                self.assertEqual(answers.options(typed, choices), picked)
 
 
 class Lists(Refusals):
@@ -333,32 +349,6 @@ class Places(Refusals):
         self.assertEqual(answers.nearby("Leeds, UK"), "Leeds")  # from a config.toml that holds it
 
 
-class Companies(Refusals):
-    def test_each_company_is_read_with_its_page(self) -> None:
-        for typed, read in (
-            ("Acme https://acme.com/careers", [("Acme", "https://acme.com/careers")]),
-            ("Acme https://acme.com/careers.", [("Acme", "https://acme.com/careers")]),
-            ("Acme (https://acme.com/careers)", [("Acme", "https://acme.com/careers")]),
-            ("https://www.example.org/jobs", [("Example", "https://www.example.org/jobs")]),
-            (
-                "Acme https://acme.com/careers and Bolt: https://bolt.com/jobs",
-                [("Acme", "https://acme.com/careers"), ("Bolt", "https://bolt.com/jobs")],
-            ),
-        ):
-            with self.subTest(typed):
-                found = answers.companies(typed)
-                self.assertEqual([(c["name"], c["careers_url"]) for c in found], read)
-
-    def test_an_answer_with_a_company_that_cannot_be_checked_is_refused_whole(self) -> None:
-        for typed, said in (
-            ("Acme https://acme.com/careers, Shopify", "'Shopify' has no careers page"),
-            ("https://acme.com/careers Acme", "'Acme' has no careers page after it"),
-            ("Acme https://acme.com/careers, Bolt https://www.linkedin.com/company/bolt", "never reads linkedin.com"),
-        ):
-            with self.subTest(typed):
-                self.assertIn(said, self.refused(answers.companies, typed))
-
-
 class Echo(unittest.TestCase):
     """What was understood is said when it is not simply what was typed."""
 
@@ -407,8 +397,11 @@ class Salary(Refusals):
 
     def test_a_figure_that_is_not_certain_is_refused_with_an_example(self) -> None:
         for typed, code in (
-            ("60-70k", "GBP"),
-            ("5000 a month", "GBP"),
+            ("70-60k", "GBP"),  # the wrong way round, so one of them is a slip
+            ("50-60-70k", "GBP"),
+            ("up to 80k", "GBP"),  # the most, and not the least
+            ("60k net", "GBP"),
+            ("60k-£70m", "GBP"),
             ("£60k", "EUR"),  # another currency
             ("3.5 lakh", "GBP"),
             ("3.5", "INR"),
@@ -420,6 +413,55 @@ class Salary(Refusals):
         ):
             with self.subTest(typed), self.assertRaisesRegex(ValueError, f"for a year in {code}, such as"):
                 answers.salary(typed, code)
+
+    def test_the_lowest_figure_of_a_range_is_read_and_words_round_one_change_nothing(self) -> None:
+        for typed, code, value in (
+            ("120-140k", "CAD", 120000),
+            ("$120k - $140k", "CAD", 120000),
+            ("60,000 to 70,000", "GBP", 60000),
+            ("between 60k and 70k", "GBP", 60000),
+            ("€50.000 \N{EN DASH} €60.000", "EUR", 50000),
+            ("60000-70k", "GBP", 60000),
+            ("3-4 lakh", "INR", 300000),
+            ("3.5-4 LPA", "INR", 350000),
+            ("60k+", "GBP", 60000),
+            ("about 60k", "GBP", 60000),
+            ("~£60k", "GBP", 60000),
+            ("at least 60,000 a year", "GBP", 60000),
+            ("60k or more", "GBP", 60000),
+            ("60k or 70k", "GBP", 60000),
+            ("US$120k", "USD", 120000),
+            ("80k gross", "EUR", 80000),
+            ("60000 pounds", "GBP", 60000),
+            ("90000 dollars", "CAD", 90000),
+        ):
+            with self.subTest(typed):
+                self.assertEqual(answers.salary(typed, code), value)
+
+    def test_no_preference_is_no_limit(self) -> None:
+        for typed in ("any", "no limit", "n/a", "don't know", "don\N{RIGHT SINGLE QUOTATION MARK}t know", "Not sure."):
+            with self.subTest(typed):
+                self.assertEqual(answers.salary(typed, "GBP"), 0)
+
+    def test_pay_for_a_shorter_time_is_refused_with_what_it_makes_in_a_year(self) -> None:
+        for typed, code, said in (
+            ("5000/month", "EUR", "pay for a month, and this figure is for a year. 12 months make 60000 EUR."),
+            ("5k a month gross", "EUR", "make 60000 EUR."),
+            ("£5000 pm", "GBP", "make 60000 GBP."),
+            ("5,000 per month", "GBP", "make 60000 GBP."),
+            ("5.000 €/month", "EUR", "make 60000 EUR."),
+            (
+                "$95/hour",
+                "USD",
+                "pay for an hour, and this figure is for a year. 40 hours in each of 52 weeks make 197600 USD.",
+            ),
+            ("$95.50 per hour", "USD", "make 198640 USD."),
+            ("700 per day", "GBP", "260 days make 182000 GBP."),
+            ("600-700 a day", "GBP", "260 days make 156000 GBP."),
+            ("1000 weekly", "GBP", "52 weeks make 52000 GBP."),
+        ):
+            with self.subTest(typed):
+                self.assertIn(said, self.refused(partial(answers.salary, code=code), typed))
 
     def test_a_figure_too_small_for_a_year_is_asked_about(self) -> None:
         self.assertIn("60 GBP is too little for a year", self.refused(lambda a: answers.salary(a, "GBP"), "60"))
@@ -435,6 +477,15 @@ class Country(Refusals):
             ("Republic of Ireland", "Ireland"),
             ("the Netherlands", "Netherlands"),
             ("USA", "United States"),
+            ("America", "United States"),
+            ("the States", "United States"),
+            ("NYC", "United States"),
+            ("Schweiz", "Switzerland"),
+            ("Suisse", "Switzerland"),
+            ("Nederland", "Netherlands"),
+            ("Wales", "United Kingdom"),  # a town in the United States too, but this asks for a country
+            ("Great Britain", "United Kingdom"),
+            ("California", "United States"),
         ):
             with self.subTest(typed):
                 self.assertEqual(answers.country(typed), name)
@@ -443,11 +494,44 @@ class Country(Refusals):
         said = self.refused(answers.country, "Austrlia")
         self.assertIn("Did you mean Australia?", said)
         self.assertIn("customising.md#reference-lists", said)
+        for typed, near in (
+            ("Frnace", "France"),
+            ("Spian", "Spain"),
+            ("Irland", "Ireland"),
+            ("Swizerland", "Switzerland"),
+        ):
+            self.assertIn(f"Did you mean {near}?", self.refused(answers.country, typed))
+
+    def test_a_region_is_no_slip_for_a_country_with_a_name_like_it(self) -> None:
+        for typed in ("Brittany", "Asturias", "Burgundy", "Gotland", "Nagaland", "Soria", *answers.NO_SLIPS):
+            with self.subTest(typed):
+                self.assertNotIn("Did you mean", self.refused(answers.country, typed))
 
     def test_a_name_that_two_countries_have_is_not_guessed(self) -> None:
-        for typed in ("London", "Georgia"):
+        for typed, said in (
+            ("Ontario", "Ontario could be in Canada or the United States. Type the country."),
+            ("london", "London could be in the United Kingdom, Canada or the United States."),
+            ("Georgia", "Georgia is a state of the United States and a country."),
+        ):
             with self.subTest(typed):
-                self.refused(answers.country, typed)
+                self.assertIn(said, self.refused(answers.country, typed))
+
+    def test_a_country_with_no_entry_is_named_and_never_taken_for_another(self) -> None:
+        for typed, name in (("Austria", "Austria"), ("belgium", "Belgium"), ("the Czech Republic", "Czech Republic")):
+            with self.subTest(typed):
+                said = self.refused(answers.country, typed)
+                self.assertIn(f"rolecrawl does not cover {name} yet.", said)
+                self.assertNotIn("Did you mean", said)
+                self.assertIn("/issues/new", said)
+                self.assertIn("customising.md#reference-lists", said)
+        self.assertIn("Did you mean Austria?", self.refused(answers.country, "Austira"))
+
+    def test_a_region_is_never_taken_for_a_slip_in_another_countrys_name(self) -> None:
+        for typed in ("Bavaria", "Catalonia", "Karnataka"):  # a little like Bulgaria and Mauritania
+            with self.subTest(typed):
+                said = self.refused(answers.country, typed)
+                self.assertNotIn("Did you mean", said)
+                self.assertIn("Type the country itself", said)
 
 
 class OtherAnswers(Refusals):
@@ -455,10 +539,15 @@ class OtherAnswers(Refusals):
         for home, code in (("CAD", "CAD"), ("AUD", "AUD"), ("USD", "USD"), ("EUR", "USD")):
             with self.subTest(home):
                 self.assertEqual(answers.currency("$", home), code)
+                self.assertEqual(answers.currency("dollars", home), code)
 
     def test_a_currency_is_known_by_its_code_or_a_sign_only_it_has(self) -> None:
         self.assertEqual([answers.currency(a) for a in ("eur", "€", "A$")], ["EUR", "EUR", "AUD"])
-        self.assertIn("such as EUR", self.refused(answers.currency, "pounds sterling"))
+        self.assertEqual(
+            [answers.currency(a) for a in ("euros", "Pounds sterling", "US dollars", "rupees", "zloty")],
+            ["EUR", "GBP", "USD", "INR", "PLN"],
+        )
+        self.assertIn("such as EUR", self.refused(answers.currency, "yen"))
 
     def test_config_tomls_own_checks_answer_without_the_settings_name(self) -> None:
         said = self.refused(lambda a: answers.setting("run_times", [a]), "7am")
@@ -466,7 +555,14 @@ class OtherAnswers(Refusals):
 
     def test_the_backend_is_read_however_it_is_spaced(self) -> None:
         self.assertEqual([answers.backend(a) for a in ("Claude Code", "API")], ["claude-code", "api"])
+        for typed in ("Claude Pro", "claude", "Claude Max plan", "1", "subscription"):
+            with self.subTest(typed):
+                self.assertEqual(answers.backend(typed), "claude-code")
+        self.assertEqual([answers.backend(a) for a in ("2", "API key", "an API key")], ["api"] * 3)
         self.assertIn("api", self.refused(answers.backend, "chatgpt"))
+
+    def test_a_question_in_a_refusal_ends_in_one_mark(self) -> None:
+        self.assertTrue(self.refused(answers.backend, "claud-code").endswith("did you mean 'claude-code'?"))
 
     def test_a_language_is_a_code_never_a_path(self) -> None:
         self.assertEqual([answers.locale(a) for a in ("en-GB", "de-DE", "fr")], ["en-GB", "de-DE", "fr"])
@@ -566,3 +662,195 @@ class Paths(Refusals):
         self.assertEqual(answers.existing_files(f"{guide}, "), [str(guide)])
         self.assertEqual(answers.existing_files(""), [])
         self.assertIn("no file at", self.refused(answers.existing_files, f"{guide}, {self.root / 'gone.md'}"))
+
+
+class Hours(Refusals):
+    def test_times_are_read_however_people_write_them(self) -> None:
+        for typed, times in (
+            ("07:00", ["07:00"]),
+            ("7am", ["07:00"]),
+            ("7 a.m.", ["07:00"]),
+            ("7:30 pm", ["19:30"]),
+            ("7.30", ["07:30"]),
+            ("7:05", ["07:05"]),
+            ("0730", ["07:30"]),
+            ("19h", ["19:00"]),
+            ("7h30", ["07:30"]),
+            ("19", ["19:00"]),
+            ("noon", ["12:00"]),
+            ("12am, 12pm", ["00:00", "12:00"]),
+            ("7am and 7pm", ["07:00", "19:00"]),
+            ("at 07:00; 07:00", ["07:00"]),
+        ):
+            with self.subTest(typed):
+                self.assertEqual(answers.times(typed), times)
+                self.assertEqual(settings.check("run_times", answers.times(typed)), [])
+
+    def test_an_hour_with_two_readings_is_asked_about(self) -> None:
+        self.assertIn("7 could be 07:00 or 19:00.", self.refused(answers.times, "7"))
+        self.assertIn("12 could be 00:00 or 12:00.", self.refused(answers.times, "12"))
+
+    def test_what_is_no_time_is_refused_whole(self) -> None:
+        for typed in ("25:00", "07:60", "13pm", "0am", "morning", "07:00, later", "", ","):
+            with self.subTest(typed):
+                self.assertIn("such as 07:00", self.refused(answers.times, typed))
+
+    def test_the_most_office_days_are_read_from_a_range_or_words(self) -> None:
+        for typed, most in (
+            ("2", 2), ("2-3", 3), ("2 or 3", 3), ("3 days", 3), ("up to 3", 3), ("two", 2), ("3 days a week", 3),
+            ("2-3 days per week", 3), ("max 4", 4),
+        ):  # fmt: skip
+            with self.subTest(typed):
+                self.assertEqual(answers.office_days(typed), most)
+        for typed in ("0", "6", "3-2", "2-9", "some", "2.5", ""):
+            with self.subTest(typed):
+                self.assertIn("from 1 to 5", self.refused(answers.office_days, typed))
+
+
+class LanguageNames(Refusals):
+    def test_a_languages_name_is_read_as_its_code(self) -> None:
+        for typed, home, code in (
+            ("English", "en-CA", "en-CA"),
+            ("english", "de", "en-GB"),
+            ("British English", "en-US", "en-GB"),
+            ("American", "en-GB", "en-US"),
+            ("German", "en-GB", "de"),
+            ("Deutsch", "en-GB", "de"),
+            ("Français", "en-CA", "fr"),
+            ("en-UK", "en-US", "en-GB"),
+            ("de-DE", "en-GB", "de-DE"),
+        ):
+            with self.subTest(typed):
+                self.assertEqual(answers.locale(typed, home), code)
+
+
+class HomeFolder(Refusals):
+    def setUp(self) -> None:
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch("pathlib.Path.home", return_value=self.home))
+        (self.home / "Documents").mkdir()
+
+    def test_a_path_in_the_home_folder_is_read_when_its_first_folder_is_there(self) -> None:
+        self.assertEqual(answers.folder("Documents/Notes"), "~/Documents/Notes")
+        self.assertEqual(answers.told("Documents/Notes", "~/Documents/Notes"), "Read as ~/Documents/Notes.")
+        said = self.refused(answers.folder, "Notes")
+        self.assertIn("'Notes' is not a full path.", said)
+        self.assertIn("type ~/Notes", said)
+        for typed in ("./Documents", "../Documents", ".", "", "no", "yes", "any", "$HOMES/Notes"):
+            with self.subTest(typed):
+                said = self.refused(answers.folder, typed)
+                self.assertIn("is not a full path", said)
+                self.assertNotIn("For a new folder", said)
+
+    @posix_only("~name is another user's home folder on Linux and macOS")
+    def test_a_slip_after_the_tilde_is_named(self) -> None:
+        said = self.refused(answers.folder, "~Notes/Jobs")
+        self.assertIn("No user here is called Notes. Did you mean ~/Notes/Jobs?", said)
+
+    @posix_only("a file manager's address holds a POSIX path here")
+    def test_a_file_managers_address_is_read_as_its_path(self) -> None:
+        cv = self.home / "My CV.html"
+        cv.touch()
+        self.assertEqual(answers.master_cv(cv.as_uri()), str(cv))
+        self.assertEqual(answers.master_cv(cv.as_uri().replace("file://", "file://localhost")), str(cv))
+        self.refused(answers.master_cv, "file://server/My%20CV.html")
+
+    @posix_only("a shell's way to write the home folder")
+    def test_the_shells_name_for_the_home_folder_is_read(self) -> None:
+        self.assertEqual(answers.folder("$HOME/Notes"), "~/Notes")
+
+
+class Companies(Refusals):
+    def test_a_company_and_its_page_are_read_in_either_order_and_without_https(self) -> None:
+        acme = {"name": "Acme", "careers_url": "https://acme.com/careers"}
+        for typed, read in (
+            ("Acme https://acme.com/careers", [acme]),
+            ("Acme: acme.com/careers", [acme]),
+            ("Acme (acme.com/careers)", [acme]),
+            ("https://acme.com/careers Acme", [acme]),
+            ("https://acme.com/careers", [acme]),
+            (
+                "https://jobs.lever.co/acme-labs",  # a job board's address names the company after the site
+                [{"name": "Acme Labs", "careers_url": "https://jobs.lever.co/acme-labs"}],
+            ),
+            ("Acme https://acme.com/careers.", [acme]),  # the full stop ends the answer
+            ("careers.acme.com", [{"name": "Acme", "careers_url": "https://careers.acme.com"}]),
+            ("none", []),
+        ):
+            with self.subTest(typed):
+                self.assertEqual(answers.companies(typed), read)
+
+    def test_each_name_goes_with_its_own_page_when_several_are_typed(self) -> None:
+        acme, bolt = ("Acme", "https://acme.com/careers"), ("Bolt", "https://bolt.com/jobs")
+        for typed in (
+            "Acme https://acme.com/careers, Bolt https://bolt.com/jobs",
+            "Acme https://acme.com/careers Bolt https://bolt.com/jobs",
+            "Acme https://acme.com/careers and Bolt https://bolt.com/jobs",
+            "https://acme.com/careers Acme and https://bolt.com/jobs Bolt",
+            "https://acme.com/careers Acme https://bolt.com/jobs Bolt",
+            "https://acme.com/careers Acme, https://bolt.com/jobs",
+            "https://acme.com/careers,https://bolt.com/jobs",
+            "https://acme.com/careers and https://bolt.com/jobs",
+            "https://acme.com/careers https://bolt.com/jobs",
+            "Acme <https://acme.com/careers>; Bolt <https://bolt.com/jobs>",
+            "[Acme](https://acme.com/careers), [Bolt](https://bolt.com/jobs)",
+            "Acme | acme.com/careers, Bolt \u2014 bolt.com/jobs",
+            "Acme -> acme.com/careers, Bolt = bolt.com/jobs",
+            '"Acme" "https://acme.com/careers", "Bolt" bolt.com/jobs',
+        ):
+            with self.subTest(typed):
+                self.assertEqual([(c["name"], c["careers_url"]) for c in answers.companies(typed)], [acme, bolt])
+
+    def test_a_name_keeps_its_own_brackets_and_marks(self) -> None:
+        for typed, name in (
+            ("Booking (NL) https://acme.com/careers", "Booking (NL)"),
+            ("https://acme.com/careers Booking (NL)", "Booking (NL)"),
+            ("(Acme) https://acme.com/careers", "Acme"),
+            ('"Marks, Spencer" https://acme.com/careers', "Marks, Spencer"),
+            ("Marks and Spencer https://acme.com/careers", "Marks and Spencer"),
+            ("Yahoo! https://acme.com/careers", "Yahoo!"),
+        ):
+            with self.subTest(typed):
+                self.assertEqual(answers.companies(typed), [{"name": name, "careers_url": "https://acme.com/careers"}])
+
+    def test_a_comma_inside_an_address_is_part_of_it(self) -> None:
+        for address in (
+            "https://acme.com/jobs?place=Leeds,York",
+            "https://acme.com/jobs,12.html",
+            "https://acme.com/jobs;page=2",
+            "https://acme.com/a,b/jobs",
+        ):
+            for typed in (f"Acme {address}", f"{address} Acme", f"{address}, Bolt bolt.com/jobs", f"Acme {address}."):
+                with self.subTest(typed):
+                    self.assertEqual(answers.companies(typed)[0], {"name": "Acme", "careers_url": address})
+        self.assertEqual(answers.companies('Acme "https://acme.com/a,b"')[0]["careers_url"], "https://acme.com/a,b")
+
+    def test_a_list_of_companies_with_two_readings_is_refused(self) -> None:
+        for typed, part in (
+            ("https://acme.com/careers Acme https://bolt.com/jobs", "'Acme' stands between two addresses"),
+            ("Acme https://acme.com/careers,Bolt", "Put a space after the comma"),
+            ("Acme https://acme.com/careers,bolt.com", "Put a space after the comma"),
+        ):
+            with self.subTest(typed):
+                self.assertIn(part, self.refused(answers.companies, typed))
+
+    def test_a_company_with_no_page_keeps_its_name(self) -> None:
+        for typed, read in (
+            ("Shopify", [("Shopify", "")]),
+            ("Booking.com", [("Booking.com", "")]),  # a name with a dot in it
+            ("Shopify, Acme acme.com/careers", [("Shopify", ""), ("Acme", "https://acme.com/careers")]),
+            ("Acme acme.com/careers and Shopify", [("Acme", "https://acme.com/careers"), ("Shopify", "")]),
+        ):
+            with self.subTest(typed):
+                self.assertEqual([(c["name"], c["careers_url"]) for c in answers.companies(typed)], read)
+
+    def test_a_page_on_a_site_rolecrawl_never_reads_is_never_kept(self) -> None:
+        self.assertEqual(
+            answers.companies("Bolt https://www.linkedin.com/company/bolt"), [{"name": "Bolt", "careers_url": ""}]
+        )
+        for read in (answers.companies, answers.page):
+            said = self.refused(read, "https://www.linkedin.com/company/acme")
+            self.assertIn("rolecrawl never reads www.linkedin.com", said)
+        self.assertIn("is not a page's address", self.refused(answers.page, "their website"))
+        self.assertEqual(answers.page("acme.com"), "https://acme.com")
+        self.assertEqual(answers.page("<https://acme.com/careers>"), "https://acme.com/careers")

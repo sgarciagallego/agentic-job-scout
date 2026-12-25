@@ -60,6 +60,7 @@ SAME_TOWN: list[list[str]] = names("same_town")
 LETTER_PAPER: list[str] = names("letter_paper")
 NO_PHOTO: list[str] = names("no_photo")
 DATES: dict[str, dict[str, Any]] = names("dates")
+ALSO_CALLED: dict[str, list[str]] = names("also_called")  # read by init's question alone, never in an advert
 
 
 # Currencies written with a "$" besides the US dollar, so a plain "$" may mean one of them.

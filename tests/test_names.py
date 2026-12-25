@@ -79,14 +79,18 @@ def alerts(roles: Path) -> list[list[str]]:
     """Every alert the watcher and an unattended run send, as (title, message), from fixed inputs."""
     cfg = CFG | {"roles_dir": roles, "tracker_dir": roles.parent}
     sent: list[list[str]] = []
-    with mock.patch.object(notify, "send", lambda _cfg, title, message: sent.append([title, message])):
+    with mock.patch.object(notify, "post", lambda _cfg, title, message: sent.append([title, message])):
         w = watch.Watcher(cfg)
         try:
             for kind in (watch.DRAFTS, watch.ADDS):
                 w.wait_for_claude(kind, f"Claude cannot be reached for {kind}.")
             w.wait_for_claude(watch.DRAFTS, "Claude cannot be reached.", for_the_day=True)
             w.wait_to_add("Fill in Evidence.md first.")
-            w.tell_failed(roles / "Acme.md", watch.NO_LINK)
+            for name in ("Acme", "Bolt"):  # one by itself, then two
+                w.tell_failed(roles / f"{name}.md", watch.NO_LINK)
+                w.tell_not_added()
+            w.not_added = {"Acme": watch.NO_LINK, "Bolt": watch.NO_LINK}
+            w.tell_not_added()
             ended: Future[draft.Outcome] = Future()
             ended.set_result(draft.Outcome(bad=["Cover letter: 2 pages, expected at most 1"]))
             w.drafting["Acme, Engineer"] = ended
@@ -105,9 +109,12 @@ def alerts(roles: Path) -> list[list[str]]:
         mock.patch.object(run, "config", return_value=cfg),
         mock.patch.object(run, "write_status"),
         mock.patch.object(notify, "heartbeat"),
-        mock.patch.object(notify, "send", lambda _cfg, title, message: sent.append([title, message])),
+        mock.patch.object(notify, "post", lambda _cfg, title, message: sent.append([title, message])),
     ):
         run.report_stop("the network is down.\nmore detail")
+        notify.new_roles(cfg, 4, 2)
+        notify.drafts_ready(cfg, ["Acme, Engineer"])
+        notify.drafts_ready(cfg, ["Acme, Engineer", "Bolt, Engineer"])
     return sent
 
 

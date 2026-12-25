@@ -614,8 +614,9 @@ class StaleDevice(Vault):
             self.look(w)
         self.assertEqual(self.drafts_of("Late"), 1)
         self.assertIn(f'status: "{names.READY_TO_APPLY}"', self.text(self.late))
-        told = [c.args[2] for c in notify.send.call_args_list]  # type: ignore[attr-defined]
-        self.assertFalse([text for text in told if "Late" in text], told)
+        sent = notify.send.call_args_list  # type: ignore[attr-defined]
+        faults = [c.args[2] for c in sent if c.kwargs.get("about") != names.DRAFTS]  # not that its draft is ready
+        self.assertFalse([text for text in faults if "Late" in text], faults)
 
     def test_no_command_stops_for_it(self) -> None:
         with mock.patch.object(rename, "config", return_value=self.cfg):

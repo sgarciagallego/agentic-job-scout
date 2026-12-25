@@ -1,13 +1,15 @@
 <!-- Diátaxis: how-to -->
 # Alerts
 
-rolecrawl tells you once about each thing that needs you, such as a run that stopped or a draft that failed. Reading an advert never sends an alert by itself. [Alerts](reference.md#alerts) in Reference lists what triggers one. This page is how to receive them.
+rolecrawl tells you once about each thing to do or to decide. That is a run that stopped, new roles, or a draft that failed or is ready to read. Reading an advert never sends an alert by itself. [Alerts](reference.md#alerts) in Reference lists what triggers one. This page is how to receive them.
 
 <a id="being-told-when-something-needs-you"></a>
 
 ## 🔔 Being told when something needs you
 
-Set `notify_url` in `config.toml` to a web address that accepts messages. It is sent one JSON message when something needs you: `{"title": "...", "message": "...", "text": "title: message"}`. A run you start yourself, with its messages on a terminal, shows its stop on screen and sends no alert.
+Set `notify_url` in `config.toml` to a web address that accepts messages. It is sent one JSON message for each alert: `{"title": "...", "message": "...", "text": "title: message"}`. A run you start yourself, with its messages on a terminal, shows how it ends on screen and sends nothing there.
+
+When a run adds roles, the message says how many, and how many are rated High. When you move several cards to To draft together, you hear once, after the last draft is written.
 
 Work that stays stuck ends in an alert too, never only in a line of a log. You get one alert naming the role, and rolecrawl keeps trying. Two examples:
 
@@ -48,11 +50,25 @@ actions:
 
 Find your phone's notify action under Developer tools, Actions: it's named after the device, and a wrong name fails without a notification. Home Assistant's automation format changes between versions, so build the automation in its editor if this fails to load as written. The webhook's ID is the only secret, so make it long.
 
+<a id="choose-what-you-hear-about"></a>
+
+## 📣 Choose what you hear about
+
+Every kind of alert is on until you say otherwise. To hear about fewer, list the ones you want in `config.toml`, then restart the watcher:
+
+```toml
+notify_about = ["problems", "drafts"]  # nothing about new roles
+```
+
+[Configuration](configuration.md#housekeeping) says what each kind is. The list holds for `notify_url` and for the desktop.
+
+An alert about one draft, card or note names the role on a lock screen, and one about new roles or several drafts never does.
+
 <a id="desktop-alerts"></a>
 
 ## 💻 Desktop alerts
 
-On a computer, each alert is also shown as a desktop notification, and so is the summary at the end of a run.
+On a computer, each alert is also shown as a desktop notification. For new roles, that is the summary at the end of each run, which comes when there are none too.
 
 | System | How it is shown | What you need |
 |---|---|---|
@@ -60,7 +76,7 @@ On a computer, each alert is also shown as a desktop notification, and so is the
 | macOS | `osascript`, which every Mac has | Nothing. Not yet checked on a real Mac: which app's name the banner shows, and whether macOS asks first |
 | Windows | Not shown | Set `notify_url` to be told: the ntfy recipe above works on a phone or a desktop |
 
-On Linux, the alert for a scheduled run that failed comes from systemd. Its unit file holds the full address of the mark. If that alert shows no mark, run `./rolecrawl schedule` again, as you do [after moving rolecrawl's folder](operations.md#running-it).
+On Linux, a scheduled run that was killed, or that could not start, has its alert from systemd. That unit file holds the full address of the mark. If the alert shows no mark, run `./rolecrawl schedule` again, as you do [after moving rolecrawl's folder](operations.md#running-it).
 
 A notification program that fails to start, or takes over 10 seconds, is logged by the alert's title. A notification never stops a run. On a server, or in the container, there is no desktop: use `notify_url`.
 

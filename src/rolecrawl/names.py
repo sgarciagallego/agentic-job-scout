@@ -155,6 +155,7 @@ RESEARCH_WAITING = "new research is waiting"  # a role's notes could not take it
 NO_COLUMN = "a card is on no column"  # its status is none of the board's, so the Pipeline does not show it
 SETTINGS_WRONG = "your settings need fixing"  # the watcher keeps the ones from before until then
 NOTE_KEPT = "a note could not be finished"  # cut off by a stop, and changed or moved since: common.finish_writes
+DRAFT_READY = "draft ready"  # one, by its role's name. More make "3 drafts ready" (notify.drafts_ready)
 ALERTS = (
     RUN_STOPPED,
     DRAFT_NEEDS_YOU,
@@ -169,7 +170,13 @@ ALERTS = (
     NO_COLUMN,
     SETTINGS_WRONG,
     NOTE_KEPT,
+    DRAFT_READY,
 )
+# What an alert is about, as the setting notify_about names it. Every title above is a problem but for DRAFT_READY.
+PROBLEMS = "problems"
+NEW_ROLES = "new roles"
+DRAFTS = "drafts"
+NOTIFY_ABOUT = (PROBLEMS, NEW_ROLES, DRAFTS)
 
 
 # ---------- The Names section of docs/reference.md ----------

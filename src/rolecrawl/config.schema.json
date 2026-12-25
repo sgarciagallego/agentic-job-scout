@@ -772,8 +772,24 @@
     },
     "notify_url": {
       "type": "string",
-      "description": "A web address that is sent a short JSON message when a run or a draft fails, such as a Home Assistant webhook.",
+      "description": "A web address that is sent each alert as a short JSON message, such as a Home Assistant webhook.",
       "default": ""
+    },
+    "notify_about": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "problems",
+          "new roles",
+          "drafts"
+        ]
+      },
+      "description": "Which alerts you want, at notify_url and on the desktop; empty means none, not even that a run stopped.",
+      "default": [
+        "problems",
+        "new roles",
+        "drafts"
+      ]
     },
     "heartbeat_url": {
       "type": "string",

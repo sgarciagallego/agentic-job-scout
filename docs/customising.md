@@ -151,7 +151,8 @@ To add a country:
 1. Copy an entry under `[countries]` in your copy of `data/places.toml`, and change every field.
 2. Make its `currency` a code under `[currencies]`, and its `region` a name under `[regions]`.
 3. Make its `locale` a code under `[languages]`, or add one there with the name of its language, such as `en-ZA = "South African English"`.
-4. Run `./rolecrawl init`, which lists the new country straight away.
+4. If people also type another name for it, such as Schweiz for Switzerland, add that under `[also_called]`.
+5. Run `./rolecrawl init`, which lists the new country straight away.
 
 To have a town in your country pass without a doubt, add it to your country's `places` in the same copy.
 

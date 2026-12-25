@@ -124,6 +124,7 @@ NO_COLUMN_AFTER = 60.0  # seconds a card has a status that no column has before 
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
 )
+TELL_BY = 10 * 60.0  # seconds after which you are told of cards that could not be added, though others still are
 PAUSE = 30 * 60  # seconds to hold new drafts and adds after Claude couldn't be reached, before asking it again
 QUOTED = re.compile(r" \(.*\)", re.DOTALL)  # in a reason: when a limit resets, which changes, or the name of a command
 # The work that waits for the AI, each kind apart, and the steps it goes through, for the models it asks (llm.chosen).
@@ -263,6 +264,9 @@ class Watcher:
         # How many times in a row each stub met a busy lock. Kept in memory only: a restart starts it at zero,
         # which allows at most BUSY_LIMIT more tries, as a busy lock never stops the watcher.
         self.busy: dict[Path, int] = {}
+        # Cards that went to Add failed, each with why, until you are told, and since when the first has waited for that,
+        # by self.clock. The cards are kept in watch.json too: a watcher that is started again tells you at once.
+        self.not_added, self.not_added_since = saved("not_added", is_text), float("-inf")
         # The status each card in Adding is to be given if it is ever found left there, by its file's name: the one its
         # note could not be given, or INTERRUPTED once its review is paid for. So no card is paid for twice. Kept in
         # watch.json too, and changed from the adding thread as well, under a lock of its own.
@@ -304,6 +308,9 @@ class Watcher:
         self.date_refused: set[str] = set()
         # config.toml and the key file, to use them again once they change, and the cards whose status no column has
         self.settings, self.no_column = read or SettingsFiles(), NoColumn()
+        # Roles whose draft is ready, until you are told. Kept in watch.json too, for a watcher that is started again.
+        # And whether you see this one end, as --once does at a terminal: then there is nothing to tell.
+        self.ready, self.seen_to_end = ready_before(), False
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -393,7 +400,9 @@ class Watcher:
             self.on_a_column(name)
         self.answered()
         self.finished()
+        self.tell_ready()
         self.finished_adding()
+        self.tell_not_added()
         self.finished_again()
         self.forget_gone()
         if self.runs:
@@ -1172,9 +1181,35 @@ class Watcher:
                 log.info("%s", out.moved)  # you moved it yourself, so there's nothing to tell you
             elif out.ok:
                 log.info("%s is ready to apply", name)
+                self.keep_ready([*dict.fromkeys([*self.ready, name])])  # once, also when it was drafted twice
             else:
                 log.warning("draft failed for %s: %s", name, failed(out))
                 notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {failed(out)}.")
+
+    def tell_ready(self) -> None:
+        """One alert for the drafts that are ready, once no other is being written or waits for its turn.
+
+        None for a card you moved on. `queued` is as this look found it, so cards that a pause holds are not waited for.
+        """
+        if not self.ready or self.drafting or self.queued:
+            return
+        ready = [name for name in self.ready if self.status_now(name) == names.READY_TO_APPLY]
+        self.keep_ready([])  # first, so that nothing is told twice
+        if ready and not self.seen_to_end:
+            notify.drafts_ready(self.cfg, ready)
+
+    def keep_ready(self, ready: list[str]) -> None:
+        """Keep which drafts you are still to be told of. When the disk refuses that, a stop now would lose them."""
+        self.ready = ready
+        with suppress(OSError):
+            self.save(drafts_ready=ready)
+
+    def status_now(self, name: str) -> str:
+        """The column of a role's card, or "" when its note is gone or cannot be read."""
+        index = self.cfg["roles_dir"] / name / f"{roles.INDEX}.md"
+        with suppress(OSError, ValueError):
+            return frontmatter(index.read_text(encoding="utf-8"), "status")
+        return ""
 
     def to_draft_failed(self, name: str, folder: Path) -> bool:
         """Move the card of a draft that raised out of Drafting. False when its note cannot be written now.
@@ -1441,6 +1476,7 @@ class Watcher:
         if not draft.set_status(stub, ADDING, only_from=TO_ADD, fields=clear):
             return
         self.owe(stub.name, None)  # you asked for it again, so what the last try left is over
+        self.keep_not_added({name: why for name, why in self.not_added.items() if name != stub.stem})
         if cards.same_words(frontmatter(text, names.WHY_FAILED.key), add.ADDED_BEFORE):  # you want the role again
             with self.saving:
                 self.added.pop(advert, None)
@@ -1480,9 +1516,34 @@ class Watcher:
         self.add_paused_until = time.time() + PAUSE
 
     def tell_failed(self, stub: Path, problem: str) -> None:
-        """One alert for a stub that went to Add failed, naming the stub and the fixed reason, never the advert."""
+        """Say in the log that a stub went to Add failed, with the fixed reason, and keep it for the next alert."""
         log.warning("%s could not be added: %s", stub.name, problem)
-        notify.send(self.cfg, names.ALERT + names.COULD_NOT_ADD, f"{stub.stem}: {problem}")
+        if not self.not_added:
+            self.not_added_since = self.clock()
+        self.keep_not_added({**self.not_added, stub.stem: problem})
+
+    def tell_not_added(self) -> None:
+        """One alert for the cards that went to Add failed, once no other can be added now, or after TELL_BY.
+
+        So five cards that meet one outage make one alert.
+        """
+        if not self.not_added:
+            return
+        held = time.time() < self.add_paused_until or self.waits[ADDS].why
+        others = (text for stub, ((_, _, text), _) in self.stub_seen.items() if stub.stem not in self.not_added)
+        more = self.adding or (not held and any(frontmatter(text, "status") == TO_ADD for text in others))
+        if more and self.clock() - self.not_added_since < TELL_BY:
+            return
+        why = self.not_added
+        self.keep_not_added({})  # first, so that nothing is told twice
+        notify.not_added(self.cfg, why)
+
+    def keep_not_added(self, why: dict[str, str]) -> None:
+        """Keep which cards you are still to be told of. When the disk refuses that, a stop now would lose them."""
+        if why != self.not_added:
+            self.not_added = why
+            with suppress(OSError):
+                self.save(not_added=why)
 
     def finished_adding(self) -> None:
         """Report the add that has ended, if it has: an alert for a failure, a pause for Claude."""
@@ -1740,6 +1801,12 @@ def saved(name: str, sound: Callable[[Any], bool]) -> dict[str, Any]:
     """The entries of one table in watch.json that are `sound`. A damaged one is dropped."""
     table = watch_state().get(name)
     return {k: v for k, v in table.items() if sound(v)} if isinstance(table, dict) else {}
+
+
+def ready_before() -> list[str]:
+    """The roles whose draft was ready when an earlier watcher stopped, before it told you."""
+    kept = watch_state().get("drafts_ready")
+    return [name for name in kept if isinstance(name, str)] if isinstance(kept, list) else []
 
 
 def is_text(entry: Any) -> bool:
@@ -2052,6 +2119,7 @@ def watch(cfg: Config, runs: bool, once: bool, read: SettingsFiles | None = None
     files.make_dir(LOGS)
     watcher = Watcher(cfg, runs=runs, read=read)
     watcher.recover_owed = True
+    watcher.seen_to_end = once and sys.stderr.isatty()
     stop = "" if once or not sys.stderr.isatty() else ". Press Ctrl+C to stop"
     log.info("watching your board in %s%s", ui.short(cfg["tracker_dir"]), stop)
     too_new: set[str] | None = None

@@ -1,8 +1,10 @@
 [Unit]
-Description=Tell me when the job search pipeline fails
+Description=Tell me when a run fails and could not tell me itself, such as one that was killed
+ConditionPathExists=!%t/rolecrawl-told
 
 [Service]
 Type=oneshot
-# One of two messages. A run that stopped has said why in Status.md; one that could not start, as when rolecrawl or its
-# Python is gone, has said nothing. 203 is systemd's code for a program it could not start (systemd.exec(5)), and 127 env's.
-ExecStart=/bin/sh -c 'if test -e "$$1" && test "$$MONITOR_EXIT_STATUS" != 203 && test "$$MONITOR_EXIT_STATUS" != 127; then set -- "$$2" "$$3" "$$4" "$$5"; else set -- "$$2" "$$3" "$$6" "$$7"; fi; exec /usr/bin/notify-send -u critical -a rolecrawl "$$@"' sh "%h/Projects/rolecrawl/src/rolecrawl/__main__.py" -i "file://%h/Projects/rolecrawl/src/rolecrawl/images/icon.svg" "rolecrawl: the run stopped" "The daily run stopped with an error. Status.md beside the tracker says why; the log is ~/.local/state/rolecrawl/logs/pipeline.log" "rolecrawl: the run could not start" "rolecrawl, or the Python it ran on, is no longer where the schedule looks. If you moved either, run rolecrawl's schedule command again. If you removed rolecrawl, turn the schedule off: systemctl --user disable --now rolecrawl.timer rolecrawl-watch.service"
+# One of two messages. A run that was cut off may have said why in Status.md; one that could not start, as when
+# rolecrawl or its Python is gone, has said nothing. 203 is systemd's code for a program it could not start
+# (systemd.exec(5)), and 127 env's.
+ExecStart=/bin/sh -c 'if test -e "$$1" && test "$$MONITOR_EXIT_STATUS" != 203 && test "$$MONITOR_EXIT_STATUS" != 127; then set -- "$$2" "$$3" "$$4" "$$5"; else set -- "$$2" "$$3" "$$6" "$$7"; fi; exec /usr/bin/notify-send -u critical -a rolecrawl "$$@"' sh "%h/Projects/rolecrawl/src/rolecrawl/__main__.py" -i "file://%h/Projects/rolecrawl/src/rolecrawl/images/icon.svg" "rolecrawl: the run stopped" "A scheduled run stopped with an error, and could not say why here. See Status.md beside the tracker, then the end of ~/.local/state/rolecrawl/logs/pipeline.log" "rolecrawl: the run could not start" "rolecrawl, or the Python it ran on, is no longer where the schedule looks. If you moved either, run rolecrawl's schedule command again. If you removed rolecrawl, turn the schedule off: systemctl --user disable --now rolecrawl.timer rolecrawl-watch.service"

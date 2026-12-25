@@ -1,6 +1,6 @@
-"""Tell you when something needs you: a run that stopped, a draft that failed, drafting that is waiting.
+"""Tell you when there is something to do or to decide: a run that stopped, new roles, a draft that failed or is ready.
 
-Three ways, all optional:
+`notify_about` in config.toml says which of these you want. Three ways, all optional:
 
 - `notify_url` in config.toml: a web address that is sent a small JSON message,
   {"title": "...", "message": "...", "text": "title: message"}. Home Assistant webhooks read
@@ -13,7 +13,7 @@ Three ways, all optional:
   themselves have stopped, which nothing that runs here can.
 
 None of them can stop the pipeline: a notification that fails is logged and forgotten. An
-alert is sent once for each thing that needs you, never once for each advert or card.
+alert is sent once for each thing that needs you, never once for each advert or card (decision 0054).
 """
 
 from __future__ import annotations
@@ -24,12 +24,17 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import suppress
+from pathlib import Path
 
+from . import names
 from .common import Config, get
 from .files import SHIPPED
 from .settings import address_fault
 
 log = logging.getLogger("notify")
+
+SAYS_WHY = f"Each card in {names.ADD_FAILED} says why."
 
 
 def muted() -> bool:
@@ -37,8 +42,21 @@ def muted() -> bool:
     return bool(os.environ.get("ROLECRAWL_NO_ALERTS"))
 
 
-def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
-    """Send one notification every way that's set up."""
+def wanted(cfg: Config, about: str) -> bool:
+    """Whether you want alerts of this kind (names.NOTIFY_ABOUT). The heartbeat is no alert, so it never asks."""
+    return about in cfg.get("notify_about", names.NOTIFY_ABOUT)
+
+
+def send(cfg: Config, title: str, message: str, urgent: bool = True, about: str = names.PROBLEMS) -> bool:
+    """Send one notification every way that's set up, when you want its kind. Whether the desktop showed it."""
+    if not wanted(cfg, about):
+        return False
+    post(cfg, title, message)
+    return desktop(title, message, urgent)
+
+
+def post(cfg: Config, title: str, message: str) -> None:
+    """Send one message to notify_url, where that is set."""
     if muted():
         return
     url = str(cfg.get("notify_url") or "").strip()
@@ -50,7 +68,41 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True) -> None:
             or get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None
         ):
             log.warning("the notification to notify_url could not be sent: %s", title)
-    desktop(title, message, urgent)
+
+
+def new_roles(cfg: Config, n: int, high: int) -> None:
+    """Tell notify_url that a run added `n` roles, `high` of them rated High.
+
+    It names no company: a daily list of where you may want to work is not for a server someone else runs. The desktop
+    has the summary of the run instead (publish.notify).
+    """
+    if not wanted(cfg, names.NEW_ROLES):
+        return
+    rated = (
+        "" if not high else "It is rated High. " if n == 1 else f"{high} {'is' if high == 1 else 'are'} rated High. "
+    )
+    title = f"{names.ALERT}{n} new role{'' if n == 1 else 's'}"
+    post(cfg, title, f"{rated}Open your board to decide.")
+
+
+def not_added(cfg: Config, why: dict[str, str]) -> None:
+    """Tell you that these cards, each with its reason, could not be added: one by its name, more by how many."""
+    if len(why) == 1:
+        [(name, reason)] = why.items()
+        send(cfg, names.ALERT + names.COULD_NOT_ADD, f"{name}: {reason}")
+        return
+    shared = set(why.values())
+    message = f"{shared.pop()} That goes for each of them." if len(shared) == 1 else SAYS_WHY
+    send(cfg, f"{names.ALERT}{len(why)} adverts could not be added", message)
+
+
+def drafts_ready(cfg: Config, ready: list[str]) -> None:
+    """Tell you that the drafts of these roles are written: one by its role's name, more by how many they are."""
+    if len(ready) == 1:
+        title, message = names.DRAFT_READY, f"{ready[0]}: read it before you send it."
+    else:
+        title, message = f"{len(ready)} drafts ready", "Read each one before you send it."
+    send(cfg, names.ALERT + title, message, urgent=False, about=names.DRAFTS)
 
 
 # The whole AppleScript, fixed. The title and message reach it only as the run handler's arguments, never as part of
@@ -64,20 +116,30 @@ DESKTOP_WAIT = 10  # seconds: a desktop alert that takes longer than this is for
 _said: set[str] = set()  # what this process has said once in the log: "windows", that it shows no desktop alerts
 
 
-def desktop(title: str, message: str, urgent: bool = True) -> None:
-    """Show one desktop notification: notify-send on Linux, osascript on macOS, nothing on Windows.
+def leave_word() -> None:
+    """Leave word for systemd that a run it started has told you why it stopped, so that it does not tell you again.
+
+    rolecrawl.service names the file, and rolecrawl-failed.service, which speaks for a run that could not, looks for it.
+    """
+    if word := os.environ.get("ROLECRAWL_TOLD"):
+        with suppress(OSError):  # then you are told twice, which is better than not at all
+            Path(word).touch()
+
+
+def desktop(title: str, message: str, urgent: bool = True) -> bool:
+    """Show one desktop notification: notify-send on Linux, osascript on macOS, nothing on Windows. Whether it did.
 
     The title and message are passed as separate arguments, never through a shell. Every title starts with
     "rolecrawl", never with "-", so neither program can take it for an option. On Windows it says
     once in the log that notify_url is the way to be told there. A notification that fails is forgotten.
     """
     if muted():
-        return
+        return False
     if sys.platform == "win32":
         if "windows" not in _said:
             _said.add("windows")
             log.info("Windows shows no desktop alerts from rolecrawl: set notify_url to be told (docs/alerts.md)")
-        return
+        return False
     if sys.platform == "darwin":
         program = shutil.which("osascript")
         args = [a for line in APPLESCRIPT for a in ("-e", line)] + [title, message]
@@ -85,12 +147,13 @@ def desktop(title: str, message: str, urgent: bool = True) -> None:
         program = shutil.which("notify-send")
         args = [*(["-u", "critical"] if urgent else []), "-a", "rolecrawl", "-i", ICON, title, message]
     if not program:
-        return
+        return False
     try:
         # Its own complaints (no desktop session, no notification service) are not for the terminal or the log.
-        subprocess.run([program, *args], check=False, capture_output=True, timeout=DESKTOP_WAIT)
+        return subprocess.run([program, *args], check=False, capture_output=True, timeout=DESKTOP_WAIT).returncode == 0
     except (OSError, ValueError, subprocess.SubprocessError):  # ValueError: a null character, which no argument holds
         log.warning("the desktop notification could not be shown: %s", title)
+        return False
 
 
 def heartbeat(cfg: Config, ok: bool, detail: str = "") -> None:

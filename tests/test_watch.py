@@ -356,9 +356,10 @@ class ClaudeOutOfReach(RoleBoard):
         return started
 
     def write(self, path: Path, text: str, *was: Any) -> None:
-        self.writes.append(path.name)
         self.note_written(path, text, *was)
-        os.utime(path, (self.now, self.now))
+        if path.name != "Status.md":  # which has the time of day in it, so it is written when a minute has gone by
+            self.writes.append(path.name)
+            os.utime(path, (self.now, self.now))
 
     def question(self, _cfg: Any, _settings: Any) -> llm.UnavailableError | None:
         return self.stop if self.now < self.ends else None

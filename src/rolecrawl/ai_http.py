@@ -188,7 +188,8 @@ def exchange(
     """One request, sent once: the status, the headers and the body that came back, or Failed for the connection."""
     at = urllib.parse.urlsplit(provider.url + path)
     conn = connected(at)
-    cut = threading.Timer(end - time.monotonic(), hang_up, (conn.sock,))
+    given_up = threading.Event()
+    cut = threading.Timer(end - time.monotonic(), hang_up, (conn.sock, given_up))
     cut.daemon = True  # it never keeps rolecrawl from ending
     cut.start()
     try:
@@ -199,20 +200,22 @@ def exchange(
         with conn.getresponse() as answer:
             if 300 <= answer.status < 400:
                 raise redirected(provider, answer.getheader("Location") or "")
-            return answer.status, answer.headers, whole(answer, end)
+            return answer.status, answer.headers, whole(answer, given_up)
     except (OSError, http.client.HTTPException) as e:
-        over = isinstance(e, TimeoutError) or time.monotonic() >= end
+        # The clock alone cannot say it: on Windows before Python 3.13 it moves in steps of 16 ms, so it can still be early.
+        over = given_up.is_set() or isinstance(e, TimeoutError) or time.monotonic() >= end
         raise Failed(Fault.SLOW if over else Fault.DROPPED, f"{at.hostname}: {type(e).__name__}") from None
     finally:
         cut.cancel()
         conn.close()
 
 
-def hang_up(sock: socket.socket) -> None:
-    """End a connection that another thread is reading, which then finds nothing more to read.
+def hang_up(sock: socket.socket, given_up: threading.Event) -> None:
+    """End a connection that another thread is reading, which then finds nothing more to read. `given_up` tells it why.
 
     It is the plain socket's own way. That of a TLS one takes away what the other thread is reading with.
     """
+    given_up.set()  # first, as the other thread goes on the moment the connection ends
     with suppress(OSError):  # it is closed by now
         socket.socket.shutdown(sock, socket.SHUT_RDWR)
 
@@ -288,8 +291,11 @@ def left(end: float) -> float:
     return seconds
 
 
-def whole(answer: http.client.HTTPResponse, end: float) -> bytes:
-    """The whole body, or an error: TimeoutError at `end`, IncompleteRead when it stops short of its own length."""
+def whole(answer: http.client.HTTPResponse, given_up: threading.Event) -> bytes:
+    """The whole body, or an error: IncompleteRead when it stops short of its own length.
+
+    One that gave no length ends where the connection did. That is a TimeoutError once `given_up` says it was cut there.
+    """
     due = answer.length
     parts: list[bytes] = []
     size = 0
@@ -300,8 +306,8 @@ def whole(answer: http.client.HTTPResponse, end: float) -> bytes:
             raise Failed(Fault.UNREADABLE, f"an answer of over {MOST // 1_000_000} MB")
     if due is not None and size < due:
         raise http.client.IncompleteRead(b"", due - size)
-    if due is None:  # its end is where the connection ended, which may be where it was cut
-        left(end)
+    if due is None and given_up.is_set():
+        raise TimeoutError
     return b"".join(parts)
 
 

@@ -243,7 +243,7 @@ rolecrawl's mark is a heron: the bird that lets nearly everything pass, and wait
 | `docs/images/wordmark-light.svg` and `wordmark-dark.svg` | The orange heron beside the name, for a light page and a dark one | The top of the README, so also PyPI and the container registry |
 | `docs/images/how-it-works-light.svg` and `how-it-works-dark.svg` | The six steps of rolecrawl, with the heron where you choose | The README, How it works |
 | `src/rolecrawl/images/icon.svg` | A white heron on an orange square | Desktop alerts on Linux |
-| `docs/images/social-preview.svg` | The white heron above the name and the slogan, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
+| `docs/images/social-preview.svg` | The white heron at the left, and the name above the slogan at its right, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
 
 - **`logo.svg` holds the drawing,** and the others repeat it. To change it, change its `d` and its orange in all of them. A test names a file that differs. Then upload the card again.
 - **The orange heron needs a contrast of 3 to 1 with what is behind it.** Where that is unknown, as in an alert, use the square. The number is WCAG's for graphics, 1.4.11 Non-text Contrast. WCAG leaves logos out of that rule ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)), so holding the mark to it is a project rule.

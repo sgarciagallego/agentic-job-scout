@@ -58,7 +58,8 @@ It prints `added` and the path of the role's `Index` note, or `already tracked` 
 Give rolecrawl the advert's text for a page that it could not read, and for these sites:
 
 - LinkedIn, Indeed, Glassdoor and Levels.fyi, which it never reads
-- SmartRecruiters and Pinpoint, while they turn automated readers away
+- SmartRecruiters, while it turns automated readers away, and the companies on Pinpoint that do the same
+- Breezy, when it refuses your network
 
 **On the board,** paste the text into the card's note, below the properties. **On the command line,** save it to a file and give both:
 

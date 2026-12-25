@@ -259,7 +259,7 @@ Almost all of rolecrawl is written by AI agents.
 | Generated files cannot be edited by hand | `.claude/hooks/refuse-generated-edits.py` |
 | Tests never use the network, an AI or your folders | `tests/__init__.py` |
 | No agent runs in GitHub Actions. It would read untrusted pages with the repository's token in reach | Project rule: no workflow in `.github/workflows/` starts one |
-| The scheduled audits read outside pages, and their token can write issues. It can change no code. Text from outside reaches an issue only as a code span, on one line | `permissions` in `.github/workflows/audit.yml`, `code` in `scripts/audit.py` |
+| The scheduled audits read outside pages and job boards, and their token can write issues. It can change no code. Text from outside reaches an issue only as a code span, on one line. No advert's text reaches one | `permissions` in `.github/workflows/audit.yml`, `code` in `scripts/audit.py` |
 
 ### State shared between processes
 

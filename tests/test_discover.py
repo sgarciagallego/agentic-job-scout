@@ -54,6 +54,18 @@ class Registry(unittest.TestCase):
                 self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
                 self.assertIn("git", str(stop.exception.code))
 
+    def test_a_registry_with_no_job_board_it_knows_is_said_and_never_kept(self) -> None:
+        """As when the registry moves its files: an empty list would be kept for a week, and no search would find any."""
+        with (
+            mock.patch("shutil.which", return_value="/usr/bin/git"),
+            mock.patch("subprocess.run"),
+            mock.patch.object(discover, "save_state") as save,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            discover.cached_registry()
+        self.assertIn("rolecrawl knows none of its job boards", str(stop.exception.code))
+        save.assert_not_called()
+
     def test_a_missing_git_stops_with_how_to_install_it_and_starts_nothing(self) -> None:
         with (
             mock.patch("shutil.which", return_value=None),
@@ -97,6 +109,13 @@ class Registry(unittest.TestCase):
 
 
 class OddBoards(unittest.TestCase):
+    def test_a_personio_board_is_asked_once_as_titles_and_places_need_no_text(self) -> None:
+        feed = "<workzag-jobs><position><id>1</id><name>Web Developer</name><office>Leeds</office></position>"
+        with mock.patch.object(collect, "get", return_value=f"{feed}</workzag-jobs>") as get:
+            found = discover.light({"ats": "personio", "slug": "acme"}, CFG)
+        self.assertEqual([(j["title"], j["loc"]) for j in found], [("Web Developer", "Leeds")])
+        get.assert_called_once_with("https://acme.jobs.personio.de/xml?language=en")
+
     def test_a_board_with_an_odd_advert_keeps_the_others_and_an_odd_answer_is_no_answer(self) -> None:
         good = {"title": "Engineer", "location": {"name": "Leeds"}, "locationsText": "Leeds"}
         odd: list[Any] = [None, 1, "x", {}, good | {"title": ["x"]}, good | {"location": "Leeds", "title": 7}]

@@ -51,5 +51,5 @@ This is an Ask change: it changes `data/hosts.toml` and the order of a run. It w
 - A run in which a site refuses takes at least five minutes longer, and at most 35. Workday is asked once a second, and each job board takes several requests, so its part takes some minutes.
 - The search covers fewer job boards in a day. It carries on where it stopped.
 - A site that refuses one address for days is still missing. rolecrawl can only say so, and ask less.
-- Tests with stand-ins cannot show that a real site has changed. That takes a check against the real sites, on a schedule.
+- Tests with stand-ins cannot show that a real site has changed. That takes a check against the real sites, on a schedule ([decision 0066](0066-a-daily-check-of-every-job-board-platform.md)).
 - A user has nothing to do. A copy of `hosts.toml` made earlier gets the new entries as well.

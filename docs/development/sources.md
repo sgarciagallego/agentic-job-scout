@@ -417,6 +417,8 @@ How other tools show a table in a terminal and write a CSV. OWASP's CSV injectio
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
 | Alistair Cockburn, Hexagonal architecture (ports and adapters) | Not looked for: the ordinary page was read | <https://alistair.cockburn.us/hexagonal-architecture> | 2026-12-22 |
+| Martin Fowler, Contract test | None found: HTML only | <https://martinfowler.com/bliki/ContractTest.html> | 2026-12-25 |
+| Spidermon, the number of items and field coverage | <https://raw.githubusercontent.com/scrapinghub/spidermon/master/docs/howto/required-fields-coverage-validation.rst> | <https://spidermon.readthedocs.io/en/latest/howto/required-fields-coverage-validation.html> | 2026-12-25 |
 | Martin Fowler, Yagni | Not looked for: the ordinary page was read | <https://martinfowler.com/bliki/Yagni.html> | 2026-12-22 |
 | Sandi Metz, The Wrong Abstraction | Not looked for: the ordinary page was read | <https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction> | 2026-12-22 |
 | PEP 544, Protocols: structural subtyping | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0544.rst> | <https://peps.python.org/pep-0544/> | 2026-12-22 |

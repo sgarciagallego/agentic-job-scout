@@ -308,14 +308,16 @@ def answered(pages: dict[str, Any]) -> tuple[list[tuple[str, dict[str, Any]]], A
     return asked, get
 
 
-def board(ats: str, pages: dict[str, Any], slug: str = "acme", **entry: str) -> tuple[list[Any], list[Any]]:
+def board(
+    ats: str, pages: dict[str, Any], slug: str = "acme", why: common.Refusal = common.Refusal.GONE, **entry: str
+) -> tuple[list[Any], list[Any]]:
     """The listings `collect.board` makes from `pages`, and every request it made, in order."""
     asked, get = answered(pages)
     with (
         mock.patch.object(collect, "get", side_effect=get),
         mock.patch("rolecrawl.common.get", side_effect=get),
         mock.patch.object(collect, "workday_search", return_value=WORKDAY_FOUND),
-        mock.patch.object(common, "why_no_answer", return_value=common.Refusal.GONE),  # for a page not in `pages`
+        mock.patch.object(common, "why_no_answer", return_value=why),  # for a page not in `pages`
     ):
         jobs = collect.board({"ats": ats, "slug": slug, **entry})
     return jobs, [url for url, _ in asked]
@@ -411,6 +413,48 @@ class BoardReaders(unittest.TestCase):
             collect.board({"ats": "workday", "slug": "acme/wd5/Careers"})
         with mock.patch.object(common, "_last_fetch", threading.local()):
             self.assertEqual(common.why_no_answer(), common.Refusal.ODD)  # the site answered, so the reason is that
+
+    def test_an_advert_with_no_text_or_id_is_never_given_ones_of_our_own(self) -> None:
+        """Else nothing could tell that Personio or HiBob had renamed them."""
+        position = "<workzag-jobs><position><name>Engineer</name><yearsOfExperience>3</yearsOfExperience></position>"
+        found, _ = board("personio", {"https://acme.jobs.personio.de/xml?language=en": f"{position}</workzag-jobs>"})
+        self.assertEqual([(j["text"], j["url"]) for j in found], [("", "")])
+        found, _ = board(
+            "hibob", {"https://acme.careers.hibob.com/api/job-ad": {"jobAdDetails": [{"title": "Engineer"}]}}
+        )
+        self.assertEqual([j["url"] for j in found], [""])
+
+    def test_an_advert_with_no_words_in_english_is_read_in_the_companys_own_language(self) -> None:
+        """Personio sends an empty description for one never translated, so it was judged on its title alone."""
+
+        def feed(*adverts: tuple[int, str, str]) -> str:
+            rows = (
+                f"<position><id>{n}</id><name>{title}</name><jobDescriptions>{words}</jobDescriptions></position>"
+                for n, title, words in adverts
+            )
+            return f"<workzag-jobs>{''.join(rows)}</workzag-jobs>"
+
+        def words(said: str) -> str:
+            return f"<jobDescription><name>Role</name><value>{said}</value></jobDescription>"
+
+        own = "https://acme.jobs.personio.de/xml"
+        english = f"{own}?language=en"
+        pages = {
+            english: feed((1, "Frontend Engineer", words("Build")), (2, "Buchhalter", "")),
+            own: feed((1, "Frontend Engineer", words("Baue")), (2, "Buchhalter", words("Buche"))),
+        }
+        found, asked = board("personio", pages)
+        self.assertEqual([j["text"].splitlines()[0] for j in found], ["Build", "Buche"])
+        self.assertEqual(asked, [english, own])
+
+        _, asked = board("personio", {english: feed((1, "Frontend Engineer", words("Build")))})
+        self.assertEqual(asked, [english])  # nothing more is asked when every advert has its words
+
+        found, _ = board("personio", {english: pages[english]})  # not there, so asking again would change nothing
+        self.assertEqual([j["text"] for j in found][1], "")
+        with self.assertRaises(collect.SourceDownError) as down:
+            board("personio", {english: pages[english], own: "<html>Back soon</html>"}, why=common.Refusal.ODD)
+        self.assertEqual([j["url"][-1] for j in down.exception.jobs], ["1"])  # the board is asked again for the rest
 
     def test_a_company_with_no_open_jobs_is_an_empty_board(self) -> None:
         """As each platform answers for one, checked against real job boards in December 2026."""
@@ -1177,8 +1221,8 @@ def two_postings(ats: str, first: str, second: str) -> dict[str, Any]:
             "https://acme.jobs.personio.de/xml?language=en",
             (
                 "<workzag-jobs>"
-                f"<position><id>{first}</id><name>Frontend Engineer</name></position>"
-                f"<position><id>{second}</id><name>Web Developer</name></position></workzag-jobs>"
+                f"<position><id>{first}</id><name>Frontend Engineer</name><value>Build</value></position>"
+                f"<position><id>{second}</id><name>Web Developer</name><value>Build</value></position></workzag-jobs>"
             ),
         ),
         "hibob": (

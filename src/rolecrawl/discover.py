@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import common, files, ui
-from .collect import READING, SourceDownError, board, job, must_list, read_each, title_ok, workday_search
+from .collect import READING, SourceDownError, board, job, must_list, personio_feed, read_each, title_ok, workday_search
 from .common import (
     Config,
     Refusal,
@@ -133,6 +133,11 @@ def registry() -> list[dict[str, str]]:
                 # Anyone can propose a row, and its slug becomes an address: one its ATS could never have is left out.
                 if row["ats"] in TYPES and slug_ok(row):
                     rows.append(row)
+    if not rows:  # said, and never saved as a registry with nothing in it
+        sys.exit(
+            "The registry that new companies are found in was downloaded, but rolecrawl knows none of its job boards. "
+            "It may have a new layout, so look for a newer rolecrawl. The companies you have are unchanged."
+        )
     return rows
 
 
@@ -147,7 +152,7 @@ def cached_registry() -> list[dict[str, str]]:
 
 
 def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]]:
-    """Titles and locations only. Greenhouse without content keeps each call small.
+    """Titles and locations only. Greenhouse without content keeps each call small, and Personio takes just one.
 
     A row saved by an older version is checked again here, before its slug becomes an address. Raises SourceDownError
     when the board gives no answer, and another error when it gives one that cannot be read.
@@ -160,6 +165,9 @@ def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]]:
     if entry["ats"] == "greenhouse":
         d = must_list(f"https://boards-api.greenhouse.io/v1/boards/{entry['slug']}/jobs", "jobs")
         return read_each(d["jobs"], lambda j: job("", "", j["title"], (j.get("location") or {}).get("name"), "", ""))
+    if entry["ats"] == "personio":
+        feed = personio_feed(entry["slug"], "en")
+        return read_each(feed, lambda p: job("", "", p.findtext("name"), p.findtext("office"), "", ""))
     return board(entry)
 
 

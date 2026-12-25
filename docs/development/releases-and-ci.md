@@ -299,7 +299,7 @@ What a rename costs depends on where the name is stored:
 | `image.yml` | A pull request that changes the `Dockerfile`, `.dockerignore`, `requirements/image.txt`, `deploy/install-claude-code.py`, `scripts/check_image.sh` or this workflow | Both images build for amd64 and pass `scripts/check_image.sh`. It is not a required check: one that a path filter skips would block every other pull request |
 | `codeql.yml` | Every pull request, push to `main`, and weekly | CodeQL on the Python code and the workflows |
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
-| `audit.yml` | Weekly, monthly or quarterly, depending on the audit, and by hand | The [scheduled audits](#scheduled-audits): what drifts from these rules with no commit |
+| `audit.yml` | Daily, weekly, monthly or quarterly, depending on the audit, and by hand | The [scheduled audits](#scheduled-audits): what drifts from these rules with no commit |
 
 The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The monthly ratchets audit measures it on Python 3.15, the one version that both `requirements/lint.txt` and `requirements/test.txt` are locked for. When the total is 2 points or more over the floor, it asks for the floor at the total less 1. The 1-point margin covers small differences between Pythons. It is this project's choice, not a published standard. The modules with least coverage talk to the network or to the AI (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
 
@@ -314,6 +314,7 @@ Some drift needs no commit: a setting changed in GitHub's interface, a workflow 
 | `repository` | Mondays at 07:23 | The two rulesets against [the settings below](#the-repositorys-settings), and private vulnerability reporting. Every workflow is active, and the scheduled runs of `ci.yml`, `codeql.yml` and `scorecard.yml` passed in the last 15 days. So did the tests on macOS, the last time they ran on `main`. Each audit job passed last time. No CodeQL alert is open, no Scorecard score is under its floor, and no Dependabot pull request has waited over 14 days. The `fedora-tools` group is left out, as it waits for Fedora |
 | `dependencies` | Mondays at 07:37 | No action a workflow uses is archived. The Claude Code pin is under 30 days behind, and CI tests every supported Python. The alias the review uses gives the model in `REVIEWED_MODELS`. The published images have no fixed critical or high vulnerability, and their provenance verifies |
 | `links` | The 2nd of each month at 07:41 | Every outside link in the written pages, apart from the decisions, answers and has not moved for good. A decision's sources are listed in [Sources](sources.md), which is checked. A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. Some sites refuse the audit (401, 403 or 429), fail after three tries or disallow it in robots.txt. The run's log lists them, and they are not reported |
+| `platforms` | Every day at 05:17 | A few real job boards on every platform, every job feed and the registry of companies can still be read. They give adverts, and on most job boards at least half of those have a title, a link, a place, a date and a text |
 | `ratchets` | The 2nd of each month at 07:47 | Each of Ruff's five complexity limits fails one lower, so it sits at the worst function. The coverage floor is less than 2 points under the total |
 | `quarterly` | The 3rd of January, April, July and October at 07:53 | Checks nothing itself. It opens "Quarterly review, `<year>` Q`<n>`", assigned to the maintainer, with the checklist in `.github/audit/quarterly-review.md`. It fills in the day the last review was opened, or "none", and links that review if it is still open. It opens one issue a quarter, and never edits or closes it |
 
@@ -323,7 +324,7 @@ Each audit is a subcommand, a job and a line of the schedule. The rules, such as
 
 | Part | Rule |
 |---|---|
-| The script | One file, `scripts/audit.py`, on the standard library. The links audit also uses rolecrawl's own guarded openers, in `common.py` |
+| The script | One file, `scripts/audit.py`, on the standard library. The links audit also uses rolecrawl's own guarded openers, in `common.py`. The platforms audit reads with `collect.py` itself |
 | Isolation | It runs with `python3 -I`, so neither the environment nor the working folder adds to the import path |
 | Forks | Every job has `if: github.repository == 'sgarciagallego/rolecrawl'`, so none runs in a fork |
 | Permissions | None at the top of the workflow. Each job has `contents: read` and `issues: write`, and any other read it needs, with the reason beside it |
@@ -331,7 +332,7 @@ Each audit is a subcommand, a job and a line of the schedule. The rules, such as
 | An AI | Never called, and no agent runs from CI. The maintainer runs the golden cases, and may give the quarterly review's reading to an agent session of their own ([Workflow](workflow.md#keeping-the-standard)) |
 | Text from outside | A fetched page is only compared, never run |
 | Two runs at once | One concurrency group for each audit, with `cancel-in-progress: false`. A run that has started finishes |
-| Time | 30 minutes for each job |
+| Time | 30 minutes for each job, and 60 for the platforms audit. A site can ask for a rest of 15 minutes before the second try, which has up to 20 |
 
 GitHub also turns off the schedules of a new fork: "When a public repository is forked, scheduled workflows are disabled by default" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)).
 
@@ -345,7 +346,7 @@ The table of audits says what each one checks. These rules settle the less obvio
 - **An optional check is judged on its own,** by its last result in any run of `ci.yml` on `main`. A failure is a finding, and so is no result in 15 days. A job counts as soon as it ends, though the rest of its run still waits. A job that GitHub cancelled before its first step is no result, and nor is one that a newer push stopped. One stopped at its time limit is a failure, shown as `timed_out`.
 - **Runs of a pull request are left out.** GitHub lists them by the name of their branch, so one from a fork's `main` would count as this repository's.
 - **A scheduled run of `ci.yml` that only optional checks kept from passing is not a finding.** If another job failed too, it is.
-- **An audit job is judged by its latest finished run,** among the last 20 runs of `audit.yml`.
+- **An audit job is judged by its latest finished run,** among the last 100 runs of `audit.yml`.
 - **A floor in `SCORECARD_FLOORS` is a score the project has accepted.** A score under it is a finding. So is a check with no floor, and a floor whose check Scorecard no longer reports.
 - **A score of -1 is skipped,** because Scorecard gives it when a check is inconclusive.
 - **Scorecard's own code scanning alerts are not read.** The floors stand for them, and the quarterly review reads them once.
@@ -366,13 +367,25 @@ The table of audits says what each one checks. These rules settle the less obvio
 - **The user agent names the audit** and links to its script, so a site can see who is asking.
 - **It collects no adverts.** It is a tool for the pages, not part of rolecrawl, and it refuses the sites in `common.NEVER_READ`.
 
+**Platforms**
+
+- **It reads as a run does:** the same readers, robots.txt, pauses and second try, in an empty home with the tests' made-up person ([decision 0066](decisions/0066-a-daily-check-of-every-job-board-platform.md)).
+- **Six job boards on each platform a day,** and others the next day, so no company is asked daily. Pinpoint has 15, as about half its companies turn readers away. The registry lists none on HiBob, so the two known ones there are asked every day.
+- **One job board that fails is not a finding.** A platform or a feed with no advert at all is one. So is a part, such as the date, that most of a platform's job boards no longer give.
+- **Most of a platform's job boards that stop partway are a finding.** The adverts that did come in would hide it.
+- **A platform is listed in the log, and is not a finding, when nothing can be said of it.** Either none of its job boards is known, or the few that are known have no advert now.
+- **With the network out, it could not run.** It says so and exits 2, as any audit does.
+- **A platform in `CLOSED` is one that turns every reader away.** It is a finding when one of its job boards answers again, so that the guides can say so.
+- **A platform in `REFUSES_GITHUB` turns away GitHub's network, and answers others.** The log lists it, and an answer in a new form is a finding all the same. Read it from your own machine, with the command below.
+- **What a site does to one person's address does not show here.** Each run looks after that itself ([When a job board cannot be read](pipeline.md#when-a-job-board-cannot-be-read)).
+
 **Ratchets**
 
 - **A finding on a complexity limit** gives the lowest value that passes, and the function that sets it.
 
 ### Where findings go
 
-Each audit but the quarterly one keeps one issue, labelled `audit` and assigned to the maintainer. They are "Audit: repository", "Audit: dependencies", "Audit: links and sources" and "Audit: ratchets". The script creates the label if it is missing.
+Each audit but the quarterly one keeps one issue, labelled `audit` and assigned to the maintainer. They are "Audit: repository", "Audit: dependencies", "Audit: links and sources", "Audit: job boards and feeds" and "Audit: ratchets". The script creates the label if it is missing.
 
 It finds its issue by a hidden marker at the start of the body, such as `<!-- audit: links -->`, so a new title does no harm. It counts only an issue opened by the workflow or the repository owner's account. Each finding also has a key that stays the same from run to run. It is in a comment at the end of the finding's line, such as `<!-- key: ruleset:strict -->`. To read the keys, open the issue's body as if to edit it.
 
@@ -413,11 +426,14 @@ python3 scripts/audit.py repository --issue --dry-run         # also say what it
 GITHUB_TOKEN=$(gh auth token) python3 scripts/audit.py repository --admin   # the settings only an admin reads
 python3 scripts/audit.py dependencies                         # everything but Trivy's scan, which runs in the workflow
 python3 scripts/audit.py links                                # every outside link and quotation, a few minutes
+python3 scripts/audit.py platforms                            # real job boards on every platform, about a minute
 python3 scripts/audit.py ratchets                             # needs Ruff and coverage installed
 python3 scripts/audit.py quarterly                            # what the quarter's review issue would say
 ```
 
-It exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. By hand, the dependencies audit skips the image scan, and the provenance when `gh` is missing. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting. Its `audit` input picks one audit, or all of them.
+The platforms audit reads every job feed each time, and some allow only a few readings a day. So leave six hours between two runs of it.
+
+Each audit exits 1 when there are findings, 0 when there are none and 2 when it could not run. Without a token it skips the CodeQL alerts and says so. By hand, the dependencies audit skips the image scan, and the provenance when `gh` is missing. `--issue` updates the issue, as the workflow does, and needs a token. In the Actions tab, run `audit` by hand to confirm a fix without waiting. Its `audit` input picks one audit, or all of them.
 
 <a id="the-repositorys-settings"></a>
 

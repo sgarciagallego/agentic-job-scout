@@ -26,9 +26,11 @@ To slow it down, give it a `Crawl-delay`, which it keeps up to 10 seconds. If so
 
 It reads public APIs, public feeds, and careers pages that allow it:
 
-- **Company job boards,** over 1,200 to start with. It leaves out those on SmartRecruiters and Pinpoint, whose robots.txt turns every automated reader away.
+- **Company job boards,** over 1,200 to start with.
 - **Job feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable's search.
 - **An advert you add,** from the one link you give, by the same rules. With `--text`, nothing is fetched.
+
+**It cannot read SmartRecruiters for now,** as its robots.txt turns every automated reader away. On Pinpoint each company decides, and about half let readers in. Breezy and Workday refuse some networks, and the run note names what it could not read.
 
 **It never reads LinkedIn, Indeed, Glassdoor or Levels.fyi,** as their terms ban bots. Nor may the AI that looks up companies. You can still add a job from there by pasting its text.
 

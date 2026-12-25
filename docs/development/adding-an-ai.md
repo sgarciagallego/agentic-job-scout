@@ -92,6 +92,8 @@ Raise `Failed(fault, detail, usage)`. The names of the faults are in `ai.Fault`,
 
 Find it with `ai_program.find` and start it with `ai_program.run`, which is the only place that may start one. `run` gives it an empty, private folder, takes every AI's key out of its environment and ends it when it takes too long. Start from `ai_program.environment()`, and take out any other name it must not see.
 
+When the program can say whether you are signed in without a question to its AI, add `signed_in(provider, wait)`. It gives True or False, or None when the program does not say. `status` and `doctor` ask it, and so does a draft before it moves the card. It has to change nothing.
+
 #### A service
 
 The one function that opens a connection has to ask `ai_program.switched_off()` first, and refuse a redirect. A key sent on to another address would be lost.

@@ -45,11 +45,15 @@ body:
         crash-<date>-<time>.log in the same folder, holding what went wrong. Paste its
         contents here, after checking it holds nothing personal.
       render: text
-  - type: input
-    id: system
+  - type: textarea
+    id: doctor
     attributes:
-      label: Your system
-      description: Linux, macOS or Windows, and its version.
+      label: Your setup
+      description: >-
+        What ./rolecrawl doctor --report prints: your system, and which parts of your setup work. It leaves out your
+        names, files, addresses and settings. Read it before you paste it all the same. If your version has no such
+        command, say Linux, macOS or Windows, and its version.
+      render: text
     validations:
       required: true
   - type: input

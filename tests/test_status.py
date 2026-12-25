@@ -210,6 +210,8 @@ class WhatNeedsYou(Fixture):
         self.cfg["evidence_file"] = evidence
         self.save_config(f"evidence_file = {json.dumps(str(evidence))}")
         self.assertIn("there's no file there", " ".join(self.screen().split()))
+        evidence.write_bytes(b"caf\xe9")
+        self.assertIn("is saved in another encoding", " ".join(self.screen().split()))
         files.write_text(evidence, files.find("templates/Evidence.md").read_text(encoding="utf-8"))
         said = " ".join(self.screen().split())
         self.assertIn("of the template's placeholders in square brackets", said)
@@ -838,6 +840,13 @@ class TheAI(Fixture):
             mock.patch.object(status, "ANSWER_WITHIN", 0.2),
         ):
             self.assertIsNone(status.in_time(status.beside(lambda: status.no_ai(self.cfg))))
+
+    def test_a_stop_in_work_done_beside_the_rest_is_said_and_never_taken_for_a_slow_vault(self) -> None:
+        with (
+            mock.patch.object(status, "no_evidence", side_effect=SystemExit("market-pay.toml has a mistake")),
+            self.assertRaisesRegex(SystemExit, "market-pay"),
+        ):
+            status.Vault(self.cfg).read_in_time()
 
     def test_a_script_gets_each_ai_and_the_cost(self) -> None:
         self.save_config(

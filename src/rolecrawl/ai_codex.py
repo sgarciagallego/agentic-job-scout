@@ -123,19 +123,19 @@ def ask(provider: Provider, question: Ask) -> Answer:
     return read_answer(done, question.model)
 
 
-def signed_out(provider: Provider) -> bool:
-    """Whether there is no sign-in where Codex keeps it. Only the file is looked for, so nothing is started or read.
+def signed_in(provider: Provider, _wait: float) -> bool | None:
+    """Whether there is a sign-in where Codex keeps it. Only the file is looked for: nothing is started, read or made.
 
     Failed when Codex is not here, or keeps your sign-in where rolecrawl cannot use it.
     """
     if ai_program.switched_off():
-        return False
+        return None
     ai_program.find(provider)
-    if (ai_program.home(provider) / "auth.json").is_file() or (your_codex() / "auth.json").is_file():
-        return False
+    if (ai_program.own_folder(provider) / "auth.json").is_file() or (your_codex() / "auth.json").is_file():
+        return True
     if in_keyring(your_codex()):
         raise Failed(Fault.BLOCKED, IN_KEYRING)
-    return True
+    return False
 
 
 def your_codex() -> Path:

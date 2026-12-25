@@ -385,6 +385,7 @@ rolecrawl/                 a clone of the repository
     figures.py        how adverts write pay, read for gate.py and pay.py
     reasons.py        why your rules left an advert out, in words
     why.py            what became of an advert, from what each stage left
+    doctor.py         tries each part of your setup, for ./rolecrawl doctor and the end of init
     status.py         how things stand: what needs you, the runs, the watcher, the board and the AI
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection

@@ -418,7 +418,8 @@ class GuessedCommand(unittest.TestCase):
         ("log", "logs"): (ui.short(common.LOGS), "pipeline.log", "watch.log"),
         ("start", "restart"): ("rolecrawl schedule sets up",),
         ("stop", "pause"): ("rolecrawl schedule --off turns off", "rolecrawl schedule sets them up again"),
-        ("doctor", "setup", "install", "test"): ("rolecrawl status", "rolecrawl init", "keeps the settings you have"),
+        ("setup", "install"): ("rolecrawl init", "keeps the settings you have"),
+        ("test", "diagnose", "health"): ("rolecrawl doctor", "tries each part"),
         ("open", "board", "list", "ls", "show", "roles", "queue"): (
             f"{Path('Job Search', 'Tracker.base')}",
             "rolecrawl export --output ~/Documents/roles.csv",

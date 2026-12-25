@@ -336,6 +336,11 @@ def warn(text: str, detail: str = "") -> None:
     _status("!", YELLOW, text, detail, essential=True)
 
 
+def aside(text: str, detail: str = "") -> None:
+    """Something that is neither good nor bad, such as a part you have not set up: - text."""
+    _status("-", DIM, text, detail)
+
+
 def item(text: str) -> None:
     """A bullet in a list, indented and wrapped. A result read by a program, on a stdout that is no terminal,
     stays one line per item, so a long path is never split across lines (or at a space in it)."""

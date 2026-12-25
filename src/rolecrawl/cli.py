@@ -31,6 +31,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "add": ("add", "main", "add an advert you found yourself: {program} add <link>"),
     "schedule": ("schedule", "main", "run on a schedule from run_days and run_times (--show, --off)"),
     "status": ("status", "main", "how things stand: what needs you, the last and next run, the board (--json)"),
+    "doctor": ("doctor", "main", "try each part of your setup, and say what puts it right (--report)"),
     "why": ("why", "main", 'what became of an advert, and why: {program} why "Acme"'),
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),
     "collect": ("collect", "main", "download today's adverts and count them, nothing else"),
@@ -61,7 +62,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 # The command list, by when you need them. git and gh group theirs so, and clig.dev asks for the most common first.
 GROUPS: dict[str, tuple[str, ...]] = {
     "commands to start with": ("demo", "init", "run", "schedule"),
-    "commands for every day": ("status", "why", "add", "draft"),
+    "commands for every day": ("status", "doctor", "why", "add", "draft"),
     "commands for when you need them": ("preview", "check", "restore", "research", "export", "calibrate"),
     "commands that usually start by themselves": ("watch", "discover", "collect", "tracker", "migrate"),
 }
@@ -69,8 +70,9 @@ GROUPS: dict[str, tuple[str, ...]] = {
 # The commands that read none of your settings, data or notes. No key is loaded for them, and nothing of yours is
 # checked, moved or finished before they start: they work before a setup, and beside one that waits for init.
 ALONE = ("demo",)
-# The commands that change none of your notes, and so start whatever state the vault is in. `status` says what is left.
-CHANGE_NONE = ("preview", "status")
+# The commands that change none of your notes, and so start whatever state the vault is in. `status` and `doctor` say
+# what is left.
+CHANGE_NONE = ("preview", "status", "doctor")
 # These change nothing either, and leave a note that was cut short to the next command that writes. They stop for init,
 # as an older layout hides roles from them.
 READ_ONLY = ("why",)
@@ -98,12 +100,8 @@ GUESSES: dict[tuple[str, ...], str] = {
         "stop",
         "pause",
     ): "{me} schedule --off turns off the scheduled runs and the watcher. {me} schedule sets them up again.",
-    (
-        "doctor",
-        "setup",
-        "install",
-        "test",
-    ): "{me} status says what needs you. {me} init checks your setup, and keeps the settings you have.",
+    ("setup", "install"): "{me} init sets rolecrawl up, and keeps the settings you have.",
+    ("test", "diagnose", "health"): "{me} doctor tries each part of your setup, and says what puts it right.",
     ("open", "board", "list", "ls", "show", "roles", "queue"): "Your roles are in {tracker}, which opens in Obsidian. "
     "{me} export --output {csv} writes them as a spreadsheet.",
     (

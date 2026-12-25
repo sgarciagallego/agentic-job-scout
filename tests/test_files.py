@@ -1262,6 +1262,7 @@ class Encoding(unittest.TestCase):
             "check_docs.prose_check": "a temporary folder",
             "demo.run_it": "the demo's own cache folder",
             "demo.why_no_pdf": "the demo's own cache folder",
+            "doctor.pdf_printer": "a temporary folder",
             "draft.draft": "a new CV and letter",
             "export.write": "the CSV file you name",
             "export.main": "nowhere: the null device",

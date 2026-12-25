@@ -866,7 +866,7 @@ PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     """prompts/<name>.md (your copy, unless `shipped`) as its front matter and its text."""
     path = SHIPPED / f"prompts/{name}.md" if shipped else find(f"prompts/{name}.md")
-    text = read_text(path)
+    text = own_text(path)
     m = FRONT.match(text)
     if not m:
         raise SystemExit(

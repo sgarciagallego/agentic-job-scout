@@ -26,7 +26,7 @@ Most messages say what to do, so this page has only what needs more room than a 
 1. **Read the last message to its end.** It names the setting, the file or the command to look at.
 2. **If there was no message, run `./rolecrawl status`.** It says what needs you, and how to put it right.
 3. **If nothing needs you, read the end of the logs.** `pipeline.log` is about runs, and `watch.log` about cards you moved.
-4. **Check your setup with `./rolecrawl init`.** It looks at your settings, tools and folders again, and asks before it changes anything.
+4. **Try each part of your setup with `./rolecrawl doctor`.** It changes nothing, and names what puts right each part that does not work.
 
 An advert, a role or a draft is not lost when something stops. The next run does what was left, or the watcher does it once you move the card again. On your phone, `Status.md` beside the tracker says the same as `./rolecrawl status`.
 
@@ -310,7 +310,7 @@ When your evidence has the number in another form, such as "1,000" for "1.000", 
 
 ## 🛟 Report a problem
 
-If nothing here helps, open an issue with the bug report form on the [issues page](https://github.com/sgarciagallego/rolecrawl/issues). Say what you typed, what you expected and what the message said, and leave out your settings, your CV and anything else personal.
+If nothing here helps, open an issue with the bug report form on the [issues page](https://github.com/sgarciagallego/rolecrawl/issues). Say what you typed, what you expected and what the message said, and paste what `./rolecrawl doctor --report` prints. Leave out your settings, your CV and anything else personal.
 
 When rolecrawl says "That's a bug, not something you did", it names a crash report. [Read it first](../CONTRIBUTING.md#read-a-crash-report), take out what is personal, and paste the rest in the issue.
 

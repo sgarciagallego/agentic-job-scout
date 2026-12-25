@@ -217,7 +217,7 @@ To change the code, go on with [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## 🧩 Optional extras
 
-rolecrawl works without these, and `rolecrawl init` says which ones it found.
+rolecrawl works without these, and `rolecrawl doctor` says which of them you lack.
 
 | Extra | What it adds |
 |---|---|
@@ -266,7 +266,7 @@ Last comes [Playwright](https://playwright.dev)'s Chromium, if you have it, in P
    setx CHROME_PATH "C:\Apps\Chrome\chrome.exe"
    ```
 
-2. Open a new terminal, and run `rolecrawl init`. It says whether it finds the browser.
+2. Open a new terminal, and run `rolecrawl doctor`. It says whether that browser makes a PDF.
 3. On Linux, tell the scheduled runs too. Run `systemctl --user edit rolecrawl-watch.service`, and add these lines:
 
    ```ini

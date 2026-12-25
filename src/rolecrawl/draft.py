@@ -42,9 +42,6 @@ from pathlib import Path
 from typing import Any
 
 from . import (
-    ai,
-    ai_anthropic,
-    ai_program,
     binned,
     cards,
     check_look,
@@ -739,18 +736,7 @@ def preflight(cfg: Config, printed: bool = True) -> None:
 
 def stop_if_unreachable(cfg: Config) -> None:
     """Stop when the AI's program, package, key or sign-in is missing. It asks nothing."""
-    provider, model = llm.chosen(cfg, "drafts")
-    try:
-        if provider.program:
-            ai_program.find(provider)
-            if ai.signed_out(provider):
-                raise ai.Failed(ai.Fault.SIGNED_OUT)
-        elif provider.name == "anthropic":
-            ai_anthropic.client()  # it needs its package as well as its key
-        else:
-            ai.key(provider)
-    except ai.Failed as e:
-        raise llm.explained(provider, e, ai.Ask(rules="", prompt="", model=model)) from e
+    llm.signed_in(llm.chosen(cfg, "drafts"))
 
 
 def stop_if_it_cannot_start(cfg: Config, folder: Path, index: str) -> None:

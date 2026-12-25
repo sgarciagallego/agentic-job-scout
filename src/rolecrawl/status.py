@@ -36,6 +36,7 @@ RULES, SETTINGS, DRAFTING, AI = "Your rules", "Settings", "Drafting now", "AI"
 # Which work waits for the AI: the line of each alert's words
 WAITS = {what: what[0].upper() + what[1:] for what in (names.WAITING, names.DRAFT_WAITING, names.ADD_WAITING)}
 VAULT, DISK = "Vault", "Disk"
+NOT_SET_UP_HERE = "rolecrawl is not set up here yet."
 NOT_KNOWN = "not known"  # what a line says of what could not be read or asked, which is never "none"
 # What a run or the watcher leaves in the note for the other, and for `status`, in the order the note has them. The
 # rest of the note is worked out each time it is written.
@@ -87,6 +88,7 @@ class Watching(NamedTuple):
 
 
 RUNNING, STOPPED, NOT_SET_UP, UNKNOWN = "running", "stopped", "not set up", ""
+NOT_STARTED = "not started yet"  # the words for one that is STOPPED in a container that nobody has started
 
 
 class Plan(NamedTuple):
@@ -340,7 +342,7 @@ def beside[T](work: Callable[[], T]) -> Future[T]:
     def do() -> None:
         try:
             ended.set_result(work())
-        except Exception as e:  # noqa: BLE001 - raised by result(), where the command's own errors are
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - raised by result(), where the command's own errors are
             ended.set_exception(e)
 
     threading.Thread(target=do, daemon=True).start()
@@ -671,7 +673,7 @@ def watcher(cards: Board, lines: dict[str, str], system: System, now: datetime) 
     if system.watcher:
         if schedule.in_image() and not (beat or said):  # a new container, set up and not started yet
             what = "The watcher has not been started yet, so nothing acts on the cards you move."
-            return Watching(STOPPED, "not started yet", Problem("The watcher", what, steps().watcher))
+            return Watching(STOPPED, NOT_STARTED, Problem("The watcher", what, steps().watcher))
         what = f"The watcher has stopped, so nothing acts on the cards you move.{looked}"
         return Watching(STOPPED, "stopped", Problem("The watcher", what, f"{steps().again} {log}"))
     problem = None
@@ -831,7 +833,7 @@ def trouble() -> tuple[Config | None, list[Problem]]:
     with suppress(OSError):
         step = [Problem("Setup", *said)] if (said := to_move()) else []
     if not path.is_file():
-        return None, step or [Problem("Setup", "rolecrawl is not set up here yet.", f"Run {me} init to do that.")]
+        return None, step or [Problem("Setup", NOT_SET_UP_HERE, f"Run {me} init to do that.")]
     try:
         raw = files.read_toml(path)
         return settings.load(raw, str(path)), step
@@ -914,6 +916,9 @@ def show(tracker: Path | None, s: Standing | None, problems: list[Problem]) -> N
         rows.append(("Tracker file", ui.short(tracker)))
     rows.append(("Logs", ui.short(LOGS)))
     ui.say_listing(rows)
+    if problems:
+        ui.say()
+        ui.say(f"To try each part of your setup now, run {files.program()} doctor.")
 
 
 def last_run_words(s: Standing) -> str:

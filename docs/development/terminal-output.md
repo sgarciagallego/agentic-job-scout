@@ -30,6 +30,7 @@ The scheduled run, the watcher's daily run and the container all capture both st
 | Something fine | `ui.ok("Python 3.15", "detail")` | Green ✓, with the detail dimmed |
 | Something to fix | `ui.fail(...)` | Red ✗ |
 | Something worth a look | `ui.warn(...)` | Yellow ! |
+| Something to know that needs nothing | `ui.aside(...)` | A dim - |
 | A list | `ui.item(...)` | A bullet, wrapped. In a result going to a file or a pipe, each item stays on one line, for a program to read |
 | Numbered steps | `ui.step(1, ...)` | Wrapped lines line up under the text |
 | Names and values | `ui.pairs([(name, value), ...])` | Two aligned columns, each value cut to one line |
@@ -70,7 +71,7 @@ A new code goes here and in [Commands](../commands.md#output-and-exit-codes), wh
 
 Write every message as the [documentation standard](documentation.md#style) asks, with no negative contractions: "cannot", "never" or "no file there", not "can't" or "isn't". A test reads every string in the code, so a message that uses one fails it (`Messages` in `tests/test_documentation.py`).
 
-A message names a file by the path it really has, from `files.py`, never by a typed `~/.config` path. It differs on Windows, and with `ROLECRAWL_HOME`. A message that says how to install a program takes the words from `init.hint(program)`. One table there, `init.HINTS`, has them for each system.
+A message names a file by the path it really has, from `files.py`, never by a typed `~/.config` path. It differs on Windows, and with `ROLECRAWL_HOME`. A message that says how to install a program takes the words from `init.hint(program)`. It gives one command where the system is known (`init.PACKAGES`), and otherwise the ways in `init.HINTS`.
 
 Name the program with `files.program()`, never by typing `./rolecrawl` into a message. It gives `rolecrawl` for a copy installed with pipx or pip, and `./rolecrawl` in a clone, or `python rolecrawl` in a clone on Windows. In the container it gives `docker compose run --rm rolecrawl`, which is typed on the server. The same test checks. Text written into a file that outlives the command follows these rules:
 

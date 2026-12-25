@@ -141,7 +141,7 @@ Every change follows [the workflow](docs/development/workflow.md). In short:
 
 ### Report a bug
 
-Open an issue with the **Bug report** form. Give what you ran, what you expected and what happened, and the output of `./rolecrawl --version`. Add the relevant lines from `pipeline.log` in your logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. Say which system you ran it on. If the command said "That's a bug", attach the crash report it named.
+Open an issue with the **Bug report** form. Give what you ran, what you expected and what happened, and what `./rolecrawl doctor --report` prints. That has the version, your system and which parts work, and none of your names, files, addresses or settings. Add the relevant lines from `pipeline.log` in your logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. If the command said "That's a bug", attach the crash report it named.
 
 ### Read a crash report
 

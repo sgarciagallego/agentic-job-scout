@@ -145,7 +145,7 @@ Some models cost more for a long question. Theirs also need `over`, the tokens f
 
 ## ✅ Check a change
 
-`./rolecrawl init` lists your copies, loads your lists as a run does, and checks the placeholders in your prompts. It cannot tell whether a new prompt gives better answers, so read the next few reviews or drafts with care.
+`./rolecrawl doctor` names your copies, and finds a list it cannot read or a placeholder that nothing fills in. It cannot tell whether a new prompt gives better answers, so read the next few reviews or drafts with care.
 
 <a id="for-contributors"></a>
 <a id="change-it-for-everyone"></a>

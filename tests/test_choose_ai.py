@@ -7,6 +7,7 @@ import dataclasses
 import io
 import os
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -278,7 +279,11 @@ class SignedOut(unittest.TestCase):
         self.assertFalse(self.claude('{"loggedIn": false}', {"CLAUDE_CODE_OAUTH_TOKEN": "x"}))  # a server's
 
     def test_a_command_stops_before_it_changes_anything(self) -> None:
-        with mock.patch.object(ai, "signed_out", return_value=True), self.assertRaises(SystemExit) as stop:
+        with (
+            mock.patch.object(ai_program, "find", return_value="/bin/claude"),
+            mock.patch.object(ai, "signed_in", return_value=False),
+            self.assertRaises(SystemExit) as stop,
+        ):
             llm.stop_if_signed_out(CFG | {"ai_provider": "claude-code", "claude_backend": ""}, "review")
         self.assertRegex(str(stop.exception), r"^Claude is signed out\. To fix it, .* Nothing was changed\.$")
 
@@ -288,6 +293,11 @@ class SignedOut(unittest.TestCase):
             self.assertIn("GEMINI_API_KEY is not set", str(llm.signed_out(cfg, ("review",))))
             os.environ["GEMINI_API_KEY"] = KEY
             self.assertIsNone(llm.signed_out(cfg, ("review",)))
+
+    def test_a_missing_package_is_a_stop_too_before_anything_is_downloaded(self) -> None:
+        cfg = CFG | {"ai_provider": "anthropic", "claude_backend": ""}
+        with mock.patch.dict(sys.modules, {"anthropic": None}), mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": KEY}):
+            self.assertIn("anthropic", str(llm.signed_out(cfg, ("review",))))
 
     def test_an_ai_that_answers_anything_at_all_has_passed_its_first_question(self) -> None:
         for fault, wrong in ((ai.Fault.CUT_SHORT, False), (ai.Fault.NO_MODEL, True), (ai.Fault.SIGNED_OUT, True)):
@@ -299,7 +309,7 @@ class SignedOut(unittest.TestCase):
 
     def test_an_adapter_that_cannot_say_is_never_signed_out(self) -> None:
         self.assertFalse(ai.signed_out(GEMINI))
-        self.assertTrue(hasattr(ai_claude_code, "signed_out"))
+        self.assertTrue(hasattr(ai_claude_code, "signed_in"))
 
 
 class HiddenQuestion(unittest.TestCase):

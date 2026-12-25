@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ai, cards, files, llm, names, places, roles, ui
-from .common import Config, config, keeps_settings, note_lock, read_evidence, write_note
+from .common import ANY, Config, change_note, config, keeps_settings, note_lock, read_evidence, write_note
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
 from .liveness import change_field, frontmatter
 from .publish import Role, company_of
@@ -370,22 +370,31 @@ def deep(name: str) -> Path:
     still_there(cfg, note)
     with note_lock():  # never between `init` reading the note and writing it without its title
         profile = folder / f"{roles.COMPANY}.md"
-        old = files.note_text(profile) if profile.exists() else ""
         researched = {h: found[h] for h in roles.COMPANY_SECTIONS if h in found}
-        text = (
-            roles.not_on_the_web(old or roles.company_note(), why)
-            if why
-            else roles.company_note(researched, "deep", existing=old)
-        )
-        write_if_changed(profile, text)
+
+        text = ""  # as it was written: what you add to it next is yours
+
+        def looked_up(old: str) -> str:
+            nonlocal text
+            if why:
+                text = roles.not_on_the_web(old or roles.company_note(), why)
+            else:
+                text = roles.company_note(researched, "deep", existing=old)
+            return text
+
+        change_note(profile, looked_up, make=True)
         cards.wrote(folder.name, {h: t for h, t in roles.sections(text)[1].items() if h in researched})
     application = folder / f"{roles.APPLICATION}.md"
     prepared = {h: found[h] for h in roles.PREPARED if h in found}
     done = f"prepared from the advert and your evidence alone. {why}" if why else "researched in depth."
-    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        old = files.note_text(application) if application.exists() else ""
-        text = roles.log_line(roles.application_note(cfg, folder.name, prepared, old), done)
-        write_if_changed(application, text)
+    with note_lock():
+
+        def with_prepared(old: str) -> str:
+            nonlocal text
+            text = roles.log_line(roles.application_note(cfg, folder.name, prepared, old), done)
+            return text
+
+        change_note(application, with_prepared, make=True)
         cards.wrote(folder.name, {h: t for h, t in roles.sections(text)[1].items() if h in prepared})
     # Read again: research can take 25 minutes, and you may have moved the card or edited the note meanwhile.
     if frontmatter(files.note_text(note), "research"):  # only older notes have it (decision 0039)
@@ -418,10 +427,13 @@ def stop_if_researched_again(folder: Path) -> None:
         )
 
 
-def write_if_changed(path: Path, text: str) -> None:
-    """Write a note only when its text differs: every write is a new revision for sync tools such as LiveSync."""
+def write_if_changed(path: Path, text: str, was: bytes | None = ANY) -> None:
+    """Write a note only when its text differs: every write is a new revision for sync tools such as LiveSync.
+
+    `was` is what it held when `text` was worked out, as write_note takes it.
+    """
     if not path.exists() or files.note_text(path) != text:
-        write_note(path, text)
+        write_note(path, text, was)
 
 
 @keeps_settings

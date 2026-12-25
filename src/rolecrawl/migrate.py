@@ -28,11 +28,12 @@ import json
 import re
 import shutil
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from . import changes, files, restructure, roles, ui
-from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, note_lock, write_note
+from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, write_note
 from .liveness import frontmatter
 
 MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes
@@ -130,24 +131,16 @@ def relink(vault: Path, cfg: Config, renames: dict[str, str], apply: bool) -> in
         return 0
     # [[Name]], [[Name|label]], [[Name#Heading]] and ![[Name#Heading]] (the ! stays where it is).
     pattern = re.compile(r"\[\[(" + "|".join(map(re.escape, renames)) + r")(#[^\]|]*)?(\|[^\]]*)?\]\]")
+
+    def new_link(m: re.Match[str]) -> str:
+        role = f"{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
+        return f"[[{role}{m.group(2) or ''}{m.group(3) or '|' + m.group(1)}]]"
+
     changed = 0
     for note in vault.rglob("*.md"):
         if restructure.NOT_NOTES & set(note.parts):
             continue
-        with note_lock():
-            if (t := restructure.text_to_relink(note)) is None:
-                continue
-            new = pattern.sub(
-                lambda m: (
-                    f"[[{cfg['roles_folder']}/{renames[m.group(1)]}/{roles.INDEX}"
-                    f"{m.group(2) or ''}{m.group(3) or '|' + m.group(1)}]]"
-                ),
-                t,
-            )
-            if new != t:
-                changed += 1
-                if apply:
-                    write_note(note, new)
+        changed += restructure.relinked(note, partial(pattern.sub, new_link), write=apply)
     return changed
 
 

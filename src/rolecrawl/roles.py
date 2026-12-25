@@ -21,12 +21,17 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
+from collections import Counter
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
 from . import files, names, ui
-from .common import Config, Job, config_path, note_lock, saved, today, write_note
+from .common import Config, Job, change_note, config_path, saved, today
 
 INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
 NOTES = (INDEX, AD, COMPANY, APPLICATION)
@@ -421,6 +426,53 @@ def index_notes(cfg: Config, archived: bool = False) -> list[Path]:
     """Every role's Index.md, sorted by folder name; with `archived`, the archived roles' too."""
     notes = sorted(cfg["roles_dir"].glob(f"*/{INDEX}.md"))
     return notes + sorted(archive_dir(cfg).glob(f"*/{INDEX}.md")) if archived else notes
+
+
+LOOKS = 3  # at a note that is listed and not there, as when a sync tool deletes it and writes it again
+LOOK_AGAIN = 0.2  # seconds
+
+
+def read_notes(
+    cfg: Config, archived: bool = False, on_error: Callable[[Path, BaseException], None] | None = None
+) -> Iterator[tuple[Path, str]]:
+    """Every role's Index.md with its text, each read only when it is reached, in the order of index_notes.
+
+    You or a sync tool can rename a role's folder after the folders are listed and before its note is read. Then they
+    are listed again, and the role is read under its new name: one left out would be added to the board a second time.
+    A note that cannot be read (OSError, files.NotTextError or files.InCloud) is raised, or with `on_error` passed to
+    it and skipped. A vault that goes away meanwhile is always raised (VaultAwayError).
+    """
+    waiting, done = index_notes(cfg, archived), set[Path]()
+    missed: Counter[Path] = Counter()
+    while waiting:
+        note = waiting.pop(0)
+        try:
+            text = files.read_note(note)
+        except (OSError, files.NotTextError, files.InCloud) as e:
+            if isinstance(e, FileNotFoundError) and missed[note] < LOOKS:
+                missed[note] += 1
+                time.sleep(LOOK_AGAIN)
+                board_is_there(cfg)  # a vault that is away lists no role at all
+                waiting = [n for n in index_notes(cfg, archived) if n not in done]
+                if note not in waiting and missed[note] < LOOKS:
+                    waiting.insert(0, note)
+                continue
+            if on_error is None:
+                raise
+            done.add(note)
+            on_error(note, e)
+            continue
+        done.add(note)
+        yield note, text
+
+
+@contextmanager
+def left_if_gone(cfg: Config) -> Iterator[None]:
+    """Leave a role that you rename or delete before its note is changed: the next run finds it under its new name."""
+    try:
+        yield
+    except FileNotFoundError:
+        board_is_there(cfg)  # raises when it is the vault that has gone
 
 
 def restore(cfg: Config, name: str) -> Path:
@@ -822,12 +874,6 @@ def log_line(text: str, line: str) -> str:
     return _application(top, body | {LOG: f"{entries}\n- {today()}: {inline(line)}".strip()})
 
 
-def _refreshed(cfg: Config, index: Path, note: Path) -> tuple[str, str]:
-    """An Application note as it is, and as it should be with its documents listed."""
-    old = files.note_text(note) if note.exists() else ""
-    return old, application_note(cfg, name_of(index), existing=old)
-
-
 def refresh_documents(cfg: Config) -> int:
     """Rewrite each role's Application.md whose document list changed. Returns how many changed.
 
@@ -837,12 +883,9 @@ def refresh_documents(cfg: Config) -> int:
     changed = 0
     for index in index_notes(cfg):
         p = index.parent / f"{APPLICATION}.md"
-        old, text = _refreshed(cfg, index, p)
-        if old == text:  # nearly every note: no lock to wait for
-            continue
-        with note_lock():  # read again, and held until it is written, so nothing the watcher logs is lost
-            old, text = _refreshed(cfg, index, p)
-            if old != text:
-                write_note(p, text)
-                changed += 1
+        listed = partial(application_note, cfg, name_of(index), None)  # the note as it should be, from what it says
+        old = files.note_text(p) if p.exists() else ""
+        if listed(old) != old:  # nearly every note is right: no lock to wait for
+            with left_if_gone(cfg):
+                changed += change_note(p, listed, make=True)
     return changed

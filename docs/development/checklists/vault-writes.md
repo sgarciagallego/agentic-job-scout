@@ -7,13 +7,15 @@ Use this for any change that writes, moves or deletes a note or file in the user
 
 ## 📝 Writing a note
 
-- [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change `Application` through `roles.application_note(existing=...)`, and write through `research.write_if_changed`. Deep research is the exception: it writes the whole `Company` note again. Text it replaces there and in `Application` is kept under "Earlier research". Research done again after a card was moved back (`undo.py`) takes text out of both notes, and first puts copies of them in the bin.
+- [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change `Application` through `roles.application_note(existing=...)`, and write through `common.change_note`. Deep research is the exception: it writes the whole `Company` note again. Text it replaces there and in `Application` is kept under "Earlier research". Research done again after a card was moved back (`undo.py`) takes text out of both notes, and first puts copies of them in the bin.
   Source: project rule, AGENTS.md's Gotchas: the user may be editing the same note on another device.
 - [ ] **A new note is written once, with everything it needs.** It is never written and then updated seconds later. Research runs before a role's notes are saved for this reason.
   Source: project rule, [The pipeline](../pipeline.md#company-research). Two writes to one note within seconds can leave a sync tool with a conflict.
 - [ ] **A note read before a long wait (the AI, the network) is read again just before it is written.** Only the fields the work owns are changed in that fresh text. A change to many notes at once does the same for each one.
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md). Research can take 25 minutes. Writing back a note read before it would undo a card moved meanwhile.
-- [ ] **A note is written only when its text has changed** (`research.write_if_changed`).
+- [ ] **A note that may be open is changed through `common.change_note`.** It reads the note, works out the new text and looks again just before it writes. A save by the user in between is read and kept.
+  Source: project rule, the docstring of `change_note`. Those steps take milliseconds, and an editor that saves by itself can fall in them.
+- [ ] **A note is written only when its text has changed** (`change_note` and `research.write_if_changed` see to it).
   Source: project rule, the docstring of `write_if_changed`: every write is a new revision for a sync tool.
 - [ ] **What the user typed is never lost.** A draft writes new files and its own `Application` note, and never rewrites an `Index` body. "My notes" in `Index` is the user's: nothing writes below that heading. Where research replaces text, it keeps the old text.
   Source: project rule, [The board and the watcher](../board-and-watcher.md#the-watcher).
@@ -56,7 +58,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
 - [ ] **A step of `init` that changes `Index` notes on the board does it through `headings.apply`.** That keeps a move the watcher has not seen, with its time, and then the time of the step's own write.
   Source: project rule, [decision 0044](../decisions/0044-properties-with-clear-names.md).
-- [ ] **In `draft.set_status`, nothing slow comes between reading the note and writing it,** and both stay inside `common.note_lock`. That lock holds off rolecrawl's own programs only. No lock exists that Obsidian or a sync tool would respect, so a move made in that instant can still be lost.
+- [ ] **In `draft.set_status`, nothing slow comes between reading the note and writing it,** and both stay inside `common.note_lock`. That lock holds off rolecrawl's own programs only. No lock exists that Obsidian or a sync tool would respect. So a move made after the last look, just before the write, can still be lost.
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md).
 - [ ] **A note changed in the last three seconds is left for the next look** (`SETTLE` in `watch.py`), so a sync tool has finished writing it.
   Source: project rule, [The board and the watcher](../board-and-watcher.md#the-watcher).

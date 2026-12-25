@@ -33,7 +33,7 @@ import html
 import logging
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -59,7 +59,7 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import Config, config, disk_full, end_work, keeps_settings, note_lock, start_work, write_note
+from .common import Config, NoteChangedError, change_note, config, disk_full, end_work, keeps_settings, start_work
 from .liveness import frontmatter, set_field
 from .publish import Role
 from .verify_claims import names_a_tool, text_of
@@ -986,9 +986,9 @@ def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
 
 def record(cfg: Config, folder: Path, out: Outcome) -> None:
     """Write a draft's result into the role's Application note: reasons to check, documents and a log line."""
-    path = folder / f"{roles.APPLICATION}.md"
-    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        text = roles.application_note(cfg, folder.name, existing=files.note_text(path) if path.is_file() else "")
+
+    def recorded(now: str) -> str:
+        text = roles.application_note(cfg, folder.name, existing=now)
         if out.reasons:
             kept = USED.split(roles.sections(text)[1].get(roles.REASONS, ""))[0].strip()
             used = "\n".join(
@@ -1010,7 +1010,9 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
             line = f"the drafts were written but failed these checks: {failed}{reread}. {NEXT_STEP}"
         line = " ".join((f"{line.rstrip('.')}.", *(f"{how}." for how in out.fitted)))
         line = f"{line.rstrip('.')}.{LOGGED_FROM[out.yours]}" if out.reasons or out.yours == UNREAD else line
-        research.write_if_changed(path, roles.log_line(text, line))
+        return roles.log_line(text, line)
+
+    change_note(folder / f"{roles.APPLICATION}.md", recorded, make=True)
 
 
 def edited(cfg: Config, folder: Path) -> list[Path]:
@@ -1042,15 +1044,12 @@ def recheck(cfg: Config, folder: Path) -> Outcome:
         out.bad, out.warn = check_docs.check(roles.documents_folder(cfg, folder.name))
     except (Exception, SystemExit) as e:  # noqa: BLE001 - written where you'll see it, never lost in a log
         out.bad = [said(e)]
-    path = folder / f"{roles.APPLICATION}.md"
-    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        text = roles.application_note(cfg, folder.name, existing=files.note_text(path) if path.is_file() else "")
-        line = "your edit was printed to PDF again; " + (
-            "every check passed" + (f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ".")
-            if out.ok
-            else "it fails these checks: " + "; ".join(out.bad) + " Fix them in the HTML and save it again."
-        )
-        research.write_if_changed(path, roles.log_line(text, line))
+    line = "your edit was printed to PDF again; " + (
+        "every check passed" + (f", with {len(out.warn)} to reread: " + "; ".join(out.warn) if out.warn else ".")
+        if out.ok
+        else "it fails these checks: " + "; ".join(out.bad) + " Fix them in the HTML and save it again."
+    )
+    log(cfg, folder, line)
     index = folder / f"{roles.INDEX}.md"
     if out.ok:
         set_status(index, names.READY_TO_APPLY, only_from=names.DRAFT_FAILED)
@@ -1072,30 +1071,44 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
     must be fixed words with no quotation mark, backslash or line break, as set_field writes it
     inside quotes as it is.
     """
-    for name, value in (fields or {}).items():
+    for key, value in (fields or {}).items():
         if isinstance(value, str) and any(c in value for c in '"\\\n'):
-            raise UnsafeTextError(
-                f"{name} would break the note's properties: it holds a quotation mark or a line break"
-            )
-    with note_lock():  # from reading the note to writing it, so no other change rolecrawl makes to it is lost
-        text = files.note_text(index)
-        if frontmatter(text, "status") != only_from:
-            return False
+            raise UnsafeTextError(f"{key} would break the note's properties: it holds a quotation mark or a line break")
+    found, name = "", index.parent.name
+    as_it_was: Callable[[], None] | None = None
+
+    def with_status(text: str) -> str:
+        nonlocal found, as_it_was
+        if as_it_was:  # you saved the note first, so what cards.told heard of was not written
+            as_it_was()
+            as_it_was = None
+        found = frontmatter(text, "status")
+        if found != only_from:
+            return text
         out = set_field(text, "status", new)
-        for name, value in (fields or {}).items():
-            out = set_field(out, name, value)
+        for key, value in (fields or {}).items():
+            out = set_field(out, key, value)
         if index.stem == roles.INDEX:  # before the write, so a stop between the two never makes it look like yours
-            cards.told(index.parent.name, new, out, was=only_from)
-        write_note(index, out)
-    return True
+            as_it_was = cards.as_known(name)
+            cards.told(name, new, out, was=only_from)
+        return out
+
+    try:
+        change_note(index, with_status)
+    except NoteChangedError:
+        if as_it_was:
+            as_it_was()
+        raise
+    return found == only_from
 
 
 def log(cfg: Config, folder: Path, line: str) -> None:
     """Add one line to the Log of the role's Application note."""
-    path = folder / f"{roles.APPLICATION}.md"
-    with note_lock():  # from reading the note to writing it, so no other line in its Log is lost
-        text = roles.application_note(cfg, folder.name, existing=files.note_text(path) if path.is_file() else "")
-        research.write_if_changed(path, roles.log_line(text, line))
+    change_note(
+        folder / f"{roles.APPLICATION}.md",
+        lambda now: roles.log_line(roles.application_note(cfg, folder.name, existing=now), line),
+        make=True,
+    )
 
 
 def no_note_left(cfg: Config, folder: Path) -> Outcome | None:

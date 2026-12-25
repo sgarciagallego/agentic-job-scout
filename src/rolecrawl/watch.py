@@ -88,8 +88,10 @@ from .common import (
     HUNG_AFTER,
     LOGS,
     Config,
+    DamagedError,
     Plain,
     StateBusyError,
+    change_note,
     config,
     config_path,
     end_work,
@@ -105,7 +107,6 @@ from .common import (
     start_work,
     start_work_soon,
     work_on,
-    write_note,
 )
 from .liveness import frontmatter, set_field
 from .names import Reason, short
@@ -876,13 +877,19 @@ class Watcher:
 
     def write_applied(self, index: Path, name: str, day: date) -> None:
         """Write the day in `applied`, unless you have moved the card on or something is there already."""
-        with note_lock():  # from reading the note to writing it, so no other change to it is lost
-            text = index.read_text(encoding="utf-8")
-            if frontmatter(text, "status") != names.APPLIED or not yaml_text.is_empty(text, "applied"):
+        now = ""
+
+        def dated(text: str) -> str:
+            nonlocal now
+            if frontmatter(text, "status") == names.APPLIED and yaml_text.is_empty(text, "applied"):
+                text = set_field(text, "applied", day)
+            now = text
+            return text
+
+        with note_lock():
+            if not change_note(index, dated):  # first: on a full disk neither is written, and the day is still known
                 return
-            text = set_field(text, "applied", day)
-            write_note(index, text)  # first: on a full disk neither is written, and then the day is still known
-            cards.told(name, names.APPLIED, text)  # so a move you make next is not taken for a change of this text
+            cards.told(name, names.APPLIED, now)  # so a move you make next is not taken for a change of this text
         log.info("%s was moved to %s on %s, so its note has that date now", name, names.APPLIED, day)
 
     # ---------- a status that no column has ----------
@@ -2169,7 +2176,8 @@ def watch(cfg: Config, runs: bool, once: bool, read: SettingsFiles | None = None
             clean, failed_with, away = False, why, e
         except (Exception, SystemExit) as e:  # a stop is for a command you run, never for the watcher
             if repr(e) != failed_with:  # said once, as every look fails while a vault or a disk is away
-                log.exception("a look at the board failed; trying again")
+                trace = not isinstance(e, DamagedError)  # that one says what to do
+                log.error("a look at the board failed; trying again%s", "" if trace else f": {e}", exc_info=trace)
             clean, failed_with = False, repr(e)
         if once and watcher.idle():
             if watcher.for_init:  # typed by hand, so a stop that says what to run, not a wait

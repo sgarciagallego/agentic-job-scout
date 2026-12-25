@@ -12,8 +12,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import files, names, roles
-from .common import Config, Job, load_state, note_lock, save_state, write_note
+from . import names, roles
+from .common import Config, Job, change_note, load_state, save_state
 
 # Every status before you apply: these are the roles worth knowing have closed.
 CHECKED = (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
@@ -100,12 +100,8 @@ def set_field(text: str, field: str, value: str | bool | date) -> str:
 
 
 def change_field(note: Path, field: str, value: str | bool) -> None:
-    """Set one property in a note as it is now, under the lock, so no other change to it is lost."""
-    with note_lock():
-        before = files.note_text(note)
-        after = set_field(before, field, value)
-        if after != before:  # every write is a new revision for a sync tool
-            write_note(note, after)
+    """Set one property in a note as it is now, so no other change to it is lost."""
+    change_note(note, lambda text: set_field(text, field, value))
 
 
 def employer_page(text: str) -> str:
@@ -132,8 +128,7 @@ def _shown_link(text: str, label: str) -> str:
 def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
-    for p in roles.index_notes(cfg):
-        text = files.read_note(p)
+    for _, text in roles.read_notes(cfg):
         if entry := board_of(employer_page(text) or frontmatter(text, names.ADVERT.key)):
             out.append(entry)
     return out
@@ -146,8 +141,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
     ok_boards = {k.lower() for k, h in health.items() if h["ok"] and not h.get("left_out")}
     misses = load_state("missing.json", {})
     closed, checked = [], 0
-    for p in roles.index_notes(cfg):
-        text = files.read_note(p)
+    for p, text in roles.read_notes(cfg):
         if names.current(frontmatter(text, "status")) not in CHECKED:
             continue
         url = employer_page(text) or frontmatter(text, names.ADVERT.key)
@@ -164,8 +158,9 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
             misses[url] = misses.get(url, 0) + 1
             state = "Closed" if misses[url] >= 2 else "Open"
         if frontmatter(text, "listing") != state:
-            change_field(p, "listing", state)
-            if state == "Closed":
-                closed.append(roles.name_of(p))
+            with roles.left_if_gone(cfg):
+                change_field(p, "listing", state)
+                if state == "Closed":
+                    closed.append(roles.name_of(p))
     save_state("missing.json", misses)
     return checked, closed

@@ -24,6 +24,7 @@ from rolecrawl import (
     draft,
     files,
     llm,
+    look,
     notify,
     render,
     research,
@@ -535,6 +536,32 @@ class WholeDraft(DraftCase):
             out = self.run_draft([([], [])])
         self.assertTrue(out.ok)
         self.assertIn("names fonts/Lora.ttf", said.output[0])
+
+    def test_a_document_set_tighter_to_fit_is_named_in_the_log(self) -> None:
+        with (
+            mock.patch.object(look, "fit") as fit,
+            mock.patch.object(look, "fitted", side_effect=["fitted to 2 pages with compact spacing", ""]),
+        ):
+            self.assertTrue(self.run_draft([([], [])]).ok)
+        self.assertEqual(
+            [call.args[1] for call in fit.call_args_list], [self.cfg["cv_pages"], self.cfg["letter_pages"]]
+        )
+        self.assertIn("every check passed. CV: fitted to 2 pages with compact spacing.", self.logged())
+
+    def test_a_letter_with_more_words_than_its_pages_may_hold_is_not_set_tighter(self) -> None:
+        most = draft.WORDS_A_PAGE * self.cfg["letter_pages"]
+        for words, fitted in ((most, True), (most + 1, False)):
+            letter = {"paragraphs": ["word " * words]}
+            with (
+                self.subTest(words=words),
+                mock.patch.dict(LETTER, letter),
+                mock.patch.object(look, "fit") as fit,
+                mock.patch.object(look, "fitted", return_value=""),
+            ):
+                self.assertTrue(self.run_draft([([], [])]).ok)
+                pages = [call.args[0].name for call in fit.call_args_list]
+                self.assertEqual("Alex Example - Cover letter (Acme).html" in pages, fitted)
+                self.assertIn("Alex Example - Acme.html", pages)
 
     def test_a_placeholder_with_no_value_fails_the_draft(self) -> None:
         from rolecrawl import check_docs
@@ -2570,7 +2597,11 @@ class Command(unittest.TestCase):
         folder.mkdir(parents=True, exist_ok=True)
         self.addCleanup(shutil.rmtree, folder, True)
         files.write_text(folder / "Index.md", '---\nstatus: "To draft"\n---\n')
-        done = draft.Outcome(files=[folder / "Alex Example - CV.pdf"], warn=["reread the opening line"])
+        done = draft.Outcome(
+            files=[folder / "Alex Example - CV.pdf"],
+            warn=["reread the opening line"],
+            fitted=["CV: fitted to 2 pages with compact spacing"],
+        )
         out, err = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(draft, "config", return_value=CFG),
@@ -2587,3 +2618,4 @@ class Command(unittest.TestCase):
         self.assertNotIn("Drafting", out.getvalue())
         for part in ("Acme, Engineer, Remote", "reread the opening line", "CV.pdf", "Ready to apply"):
             self.assertIn(part, out.getvalue())
+        self.assertRegex(out.getvalue(), r"(?m)^\s*(?:✓|ok) CV: fitted to 2 pages with compact spacing$")

@@ -40,7 +40,22 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from . import binned, cards, check_look, files, llm, names, places, render, research, roles, safe_html, ui, yaml_text
+from . import (
+    binned,
+    cards,
+    check_look,
+    files,
+    llm,
+    look,
+    names,
+    places,
+    render,
+    research,
+    roles,
+    safe_html,
+    ui,
+    yaml_text,
+)
 from .common import Config, config, end_work, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
@@ -147,6 +162,7 @@ class Outcome:
     files: list[Path] = field(default_factory=list)
     bad: list[str] = field(default_factory=list)
     warn: list[str] = field(default_factory=list)
+    fitted: list[str] = field(default_factory=list)  # which documents were set tighter to fit, and how
     reasons: list[str] = field(default_factory=list)
     yours: str = ""  # what of yours the letter was given on why you want the job: a key of USED_FROM
     # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in To draft.
@@ -787,6 +803,23 @@ def still_there(cfg: Config, folder: Path, before: dict[Path, int]) -> str:
     return " The earlier draft is still where it was." if before and in_place(cfg, folder) == before else ""
 
 
+def print_both(cv: Path, letter: Path, cfg: Config) -> list[str]:
+    """Print the two documents, and say which were set tighter to keep to their pages (look.fit).
+
+    A letter longer than its pages may hold in words is not: running over is what has it written shorter.
+    """
+    said = []
+    words = sum(len(p.split()) for p in letter_paragraphs(letter.read_text(encoding="utf-8")))
+    for label, page, most in (("CV", cv, cfg["cv_pages"]), ("Cover letter", letter, cfg["letter_pages"])):
+        if page == letter and words > WORDS_A_PAGE * most:
+            render.to_pdf(page, cfg)
+            continue
+        look.fit(page, most, cfg)
+        if how := look.fitted(page):
+            said.append(f"{label}: {how}")
+    return said
+
+
 def content_failures(bad: list[str]) -> list[str]:
     """The failures a new draft could fix: not a PDF whose pages cannot be counted, which is about the file."""
     from .check_docs import UNCOUNTED  # here, as draft does, so importing draft stays light
@@ -864,8 +897,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             cv_path.parent.mkdir(parents=True, exist_ok=True)
         for page, text in new.items():
             files.write_text(page, text)
-        for page in (cv_path, letter_path):
-            render.to_pdf(page, cfg)
+        out.fitted = print_both(cv_path, letter_path, cfg)
         out.bad, out.warn = check_docs.check(cv_path.parent, (cv_path, letter_path))
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += (
@@ -906,6 +938,7 @@ def record(cfg: Config, folder: Path, out: Outcome) -> None:
         else:  # with what to reread too: a recheck of your edit never asks again what the letter leaves out
             failed = "; ".join(out.bad).rstrip(".")
             line = f"the drafts were written but failed these checks: {failed}{reread}. {NEXT_STEP}"
+        line = " ".join((f"{line.rstrip('.')}.", *(f"{how}." for how in out.fitted)))
         line = f"{line.rstrip('.')}.{LOGGED_FROM[out.yours]}" if out.reasons or out.yours == UNREAD else line
         research.write_if_changed(path, roles.log_line(text, line))
 
@@ -1063,6 +1096,27 @@ def work_name(folder: Path) -> str:
     return f"draft {folder.name}"
 
 
+def report(folder: Path, out: Outcome) -> None:
+    """Print what came of a draft, and stop with exit code 1 when it needs fixing."""
+    with ui.result():  # the report below is what was asked for: stdout
+        ui.heading(folder.name)
+        for b in out.bad:
+            ui.fail(b)
+        for w in out.warn:
+            ui.warn(w)
+        for how in out.fitted:
+            ui.ok(how)
+        for f in out.files:
+            ui.item(ui.short(f))
+        if not out.ok:
+            sys.exit(
+                f"The drafts need fixing before they're sent: the role is in {names.DRAFT_FAILED}, and its Application note says why."
+            )
+        ui.ok(
+            names.READY_TO_APPLY, 'check the reasons at the top of the Application note\'s "Reasons to want this job"'
+        )
+
+
 def main() -> None:
     ap = ui.parser(__doc__.split("\n\n")[0], [f'{files.program()} draft "Acme"'])
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
@@ -1106,21 +1160,7 @@ def main() -> None:
         )
     if out.moved:
         sys.exit(out.moved)
-    with ui.result():  # the report below is what was asked for: stdout
-        ui.heading(folder.name)
-        for b in out.bad:
-            ui.fail(b)
-        for w in out.warn:
-            ui.warn(w)
-        for f in out.files:
-            ui.item(ui.short(f))
-        if not out.ok:
-            sys.exit(
-                f"The drafts need fixing before they're sent: the role is in {names.DRAFT_FAILED}, and its Application note says why."
-            )
-        ui.ok(
-            names.READY_TO_APPLY, 'check the reasons at the top of the Application note\'s "Reasons to want this job"'
-        )
+    report(folder, out)
 
 
 if __name__ == "__main__":

@@ -1088,6 +1088,7 @@ class Encoding(unittest.TestCase):
             "draft.draft": "a new CV and letter",
             "export.write": "the CSV file you name",
             "export.main": "nowhere: the null device",
+            "look.fit": "a new CV or letter, set tighter",
             "render.to_pdf": "a temporary folder, then the PDF",
             "run.discover": "the logs",
             "run.collect_listings": "the cache folder",

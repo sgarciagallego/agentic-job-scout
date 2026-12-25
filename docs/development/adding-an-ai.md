@@ -102,7 +102,7 @@ The one function that opens a connection has to ask `ai_program.switched_off()` 
 
 ## 🧪 Test it
 
-No test starts an AI or reaches the network. `ROLECRAWL_NO_AI` is set for every one. A test with a stand-in lifts it with `support.ai_allowed()`.
+No test starts an AI or reaches the network. `ROLECRAWL_NO_AI` is set for every one. A test with a stand-in lifts it with `support.ai_allowed()`. While it is set, code must not look for an AI's program either: your computer may have it, and GitHub's do not.
 
 1. Record what the AI really answers, and keep it in `tests/ai/<name>/`. Take out anything about you or your account. Where you cannot record something, build it from the maker's documentation and say so in the test.
 2. Put the tests in `tests/test_ai_<name>.py`. A stand-in for a program is a small script on a `PATH` of the test's own.

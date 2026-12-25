@@ -16,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import ai, ai_claude_code, ai_program, asking, choose_ai, files, llm, settings, ui
 
-from .support import CFG, TEST_CONFIG, in_the_container, posix_only
+from .support import CFG, TEST_CONFIG, ai_allowed, in_the_container, posix_only
 
 ROOT = files.ROOT
 WHICH = "Which AI should do the work?"
@@ -280,6 +280,7 @@ class SignedOut(unittest.TestCase):
 
     def test_a_command_stops_before_it_changes_anything(self) -> None:
         with (
+            ai_allowed(),
             mock.patch.object(ai_program, "find", return_value="/bin/claude"),
             mock.patch.object(ai, "signed_in", return_value=False),
             self.assertRaises(SystemExit) as stop,
@@ -293,6 +294,13 @@ class SignedOut(unittest.TestCase):
             self.assertIn("GEMINI_API_KEY is not set", str(llm.signed_out(cfg, ("review",))))
             os.environ["GEMINI_API_KEY"] = KEY
             self.assertIsNone(llm.signed_out(cfg, ("review",)))
+
+    def test_a_program_that_is_not_here_is_a_stop_unless_no_ai_may_be_asked_at_all(self) -> None:
+        cfg = CFG | {"ai_provider": "claude-code", "claude_backend": ""}
+        with mock.patch.object(ai_program, "find", side_effect=ai.Failed(ai.Fault.MISSING, "Install it.")):
+            self.assertIsNone(llm.signed_out(cfg, ("review",)))
+            with ai_allowed():
+                self.assertIn("Install it", str(llm.signed_out(cfg, ("review",))))
 
     def test_a_missing_package_is_a_stop_too_before_anything_is_downloaded(self) -> None:
         cfg = CFG | {"ai_provider": "anthropic", "claude_backend": ""}

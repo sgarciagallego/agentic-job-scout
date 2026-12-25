@@ -462,7 +462,7 @@ class InTheTracker(Fixture):
         index = self.role(advert="https://jobs.example.com/jura/000001")
         note = index.read_text(encoding="utf-8")
         found = f"- **{liveness.FOUND_ON}:** [A feed](https://feed.example/jobs/77)"
-        page = f"- **{liveness.EMPLOYER_PAGE}:** [Jura](https://jura.example/careers/frontend). The text is from there."
+        page = "- **Employer's own page:** [Jura](https://jura.example/careers/frontend). The text is from there."
         index.write_text(f"{note}\n## {roles.DETAILS}\n\n{found}\n{page}\n", encoding="utf-8")
         self.run_of(self.advert(n=2, loc="Remote, Scotland"), known={common.key(self.advert())})
         for link in (

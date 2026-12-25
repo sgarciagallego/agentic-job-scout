@@ -771,8 +771,10 @@ def signed_in(by: Chosen, wait: float = 20) -> bool | None:
             return True
         if not row.program:
             return bool(ai.key(row)[0]) or None
+        if ai_program.switched_off():  # a program that will not be asked need not be here
+            return None
         ai_program.find(row)
-        if row.lowest and not ai_program.switched_off():
+        if row.lowest:
             ai_program.check_version(row)
         said = ai.signed_in(row, wait)
         if said is False:

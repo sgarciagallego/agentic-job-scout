@@ -96,7 +96,7 @@ class Role:
         return frontmatter(self.text, key)
 
     def value(self, key: str) -> str:
-        """One property as a person reads it in Obsidian, for the CSV export (reference.md, CSV export).
+        """One property as a person reads it in Obsidian, for the CSV export (files.md, CSV export).
 
         As yaml_text.read gives it, on one line however it was written. What that cannot read for certain is
         what the pipeline reads (Role.get), or every line of it as it was typed when there are several.

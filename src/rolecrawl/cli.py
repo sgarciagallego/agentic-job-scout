@@ -86,7 +86,7 @@ REMOVED: dict[str, str] = {
 # for a command would only confuse (clig.dev, Subcommands), so none of these is one. A word that becomes a command
 # leaves this table. In an answer, {me} is what to type to run rolecrawl, and places() gives it and the other names.
 GUESSES: dict[tuple[str, ...], str] = {
-    ("update", "upgrade"): "To update, {update} and then run {me} init. {docs}operations.md#upgrade has the rest.",
+    ("update", "upgrade"): "To update, {update} and then run {me} init. {docs}upgrading.md#upgrade has the rest.",
     ("config", "settings", "edit"): "Your settings are in {settings}. After a change, {me} init checks them.",
     ("why",): "The rule that dropped an advert is in {listings}, in the day's _discards.jsonl. The AI's reason for "
     "one it turned down is in {reviews}, in the day's _reviewed.json.",
@@ -376,7 +376,7 @@ def replace_missing() -> None:
     """Give a missing stdout or stderr a place to go, so print, ui and logging never meet None.
 
     Under pythonw.exe, as a Windows task runs the watcher, there is no console and both are None
-    (operations.md, Schedule it on Windows). What would have gone there is lost; the log file keeps the log lines.
+    (docs/development/board-and-watcher.md). What would have gone there is lost; the log file keeps the log lines.
     """
     for name in ("stdout", "stderr"):
         if getattr(sys, name) is None:

@@ -2,14 +2,14 @@
 
 The board's columns, the card's fields and their labels, the options and result words of
 `rolecrawl add` that do the same things, the alerts, the options' letters, and the rows of the Names
-section of docs/reference.md. A rename here reaches every place below:
+section of docs/commands.md. A rename here reaches every place below:
 
 - tracker.py builds the base file's columns, filters and card labels from it;
 - roles.py, watch.py, add.py, draft.py and publish.py read statuses, fields, alerts and result words from it;
 - ui.py gives each option its short form from SHORT, and cli.py reads joined ones with it;
-- scripts/build_reference.py writes the Names and Short options sections of docs/reference.md;
+- scripts/build_reference.py writes the Names and Short options sections of docs/commands.md;
 - tests/test_documentation.py holds the CSS snippet, the help, every command's options and the
-  other sections of docs/reference.md to it.
+  pages of the reference to it.
 
 A name with one home and one use stays where it is used: a setting in settings.py, a command in
 cli.COMMANDS, a role property with no label of its own in publish.PROPERTIES. This module imports
@@ -74,7 +74,7 @@ RESULT_FAILED = "failed"  # the card goes to Add failed
 RESULT_SKIPPED = "skipped"  # Claude was out of reach, so the rest of the links were left
 RESULTS = (RESULT_ADDED, RESULT_TRACKED, RESULT_WOULD_ADD, RESULT_FAILED, RESULT_SKIPPED)
 
-# ---------- Drafting: a card moved to To draft, or rolecrawl draft ----------
+# ---------- Drafting: a card moved into To draft, or rolecrawl draft ----------
 
 TO_DRAFT = (
     "To draft"  # you, or add --draft: draft the CV and cover letter. Called Generate before 5.0.0 (decision 0009)
@@ -151,7 +151,7 @@ ADD_WAITING = "adding is waiting"  # it is for adding alone, or a check before w
 COULD_NOT_ADD = "an advert could not be added"
 SKIPPING = "a card is being skipped"
 CANNOT_ARCHIVE = "a card cannot be archived"  # Windows: a role's folder still refused after HELD_LIMIT
-NOT_AGAIN = "a company was not researched again"  # a role moved back to To add keeps the research it had
+NOT_AGAIN = "a company was not researched again"  # a role moved back into To add keeps the research it had
 RESEARCH_WAITING = "new research is waiting"  # a role's notes could not take it for watch.SAY_IT_WAITS
 NO_COLUMN = "a card is on no column"  # its status is none of the board's, so the Pipeline does not show it
 SETTINGS_WRONG = "your settings need fixing"  # the watcher keeps the ones from before until then
@@ -203,7 +203,7 @@ def short(why: object, otherwise: str = "") -> str:
     return str(getattr(why, "short", "") or otherwise or why)
 
 
-# ---------- The Names section of docs/reference.md ----------
+# ---------- The Names section of docs/commands.md ----------
 
 
 @dataclass(frozen=True)
@@ -254,9 +254,7 @@ NAMES = (
     ),
     Name(
         "The tracker has the role already",
-        f"The card goes to {ADDED}, with a link to that role. It goes to {ADD_FAILED} instead when you pasted text "
-        "without giving the employer's name, as it may be another employer's role. So it does when the text differs "
-        "from the advert of the role with that link",
+        f"The card goes to {ADDED}, with a link to that role",
         f"`{RESULT_TRACKED}`",
         "add",
     ),
@@ -266,7 +264,7 @@ NAMES = (
         f"`{RESULT_FAILED}`",
         "add",
     ),
-    Name("Draft the CV and cover letter", f"Move the card to {TO_DRAFT}", '`{program} draft "<Company>"`', "draft"),
+    Name("Draft the CV and cover letter", f"Move the card into {TO_DRAFT}", '`{program} draft "<Company>"`', "draft"),
     Name("Bring back an archived role", NOT_ON_BOARD, '`{program} restore "<Company>"`', "restore"),
     Name(
         "Check only an application's claims",

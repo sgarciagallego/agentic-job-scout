@@ -28,7 +28,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **Line endings are LF on every system,** which `files.write_text` sees to. Otherwise a note synced between Windows and Linux would change in its line endings alone, one more revision.
   Source: project rule, the docstring of `files.write_text`.
 - [ ] **A file or folder name built from an advert or a setting goes through `files.safe_name`,** so every system can hold it.
-  Source: project rule, [Reference](../../reference.md#in-your-vault).
+  Source: project rule, [Files and folders](../../files.md#in-your-vault).
 - [ ] **Every path of a set is checked with `files.stop_if_too_long` before the first is written,** so Windows never leaves half a role.
   Source: project rule, because Windows refuses a path over 260 characters while long paths are off.
 - [ ] **Before any read of a note on the watcher's path, `files.placeholder` or `files.in_cloud` is asked.** That covers its start and each look at the board. Reading a note that is only in the cloud would download it behind the user's back. Adding a card and drafting one may download what they need, as the user asked for them.
@@ -40,7 +40,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **A new property with a type has a specific key,** such as `draft_when_added`. Obsidian keeps one type for a key across the whole vault, and the user may have a `draft` of their own.
   Source: project rule, [decision 0009](../decisions/0009-one-vocabulary.md).
 - [ ] **The board's file is found with `tracker.base_path`,** whatever reads, writes, backs up or prints its name. It may still have an earlier name.
-  Source: project rule, [Rename the board](../../operations.md#rename-the-board).
+  Source: project rule, [Rename the board](../../upgrading.md#rename-the-board).
 - [ ] **A change puts no interface for other destinations between the pipeline and the notes.** The vault is read back and acted on, which no copy such as a CSV can be.
   Source: project rule, [decision 0014](../decisions/0014-tracker-interface-and-csv-export.md).
 
@@ -87,7 +87,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **Files are looked for by name with `files.named`,** never with a pattern made from a raw name. A `[` in a company's name would be read as a pattern.
   Source: project rule, the docstring of `files.named`.
 - [ ] **rolecrawl never renames the board's file.** The user renames it in Obsidian, which updates their links to it.
-  Source: project rule, [Rename the board](../../operations.md#rename-the-board).
+  Source: project rule, [Rename the board](../../upgrading.md#rename-the-board).
 - [ ] **A change that moves many notes at once (a layout change) is a breaking change.** It is done by `./rolecrawl init` after a backup, with the user asked first (see the [settings checklist](settings.md#a-breaking-change)). A change that moves nothing, is optional and that no command waits for is not one, such as taking the titles out of older notes. Nor is renaming a property while its earlier name is still read ([decision 0044](../decisions/0044-properties-with-clear-names.md)).
   Source: project rule, AGENTS.md's Ask first list.
 

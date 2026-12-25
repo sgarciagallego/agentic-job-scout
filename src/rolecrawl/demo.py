@@ -249,7 +249,7 @@ def report(cfg: dict[str, Any], adverts: list[dict[str, Any]]) -> None:
 
 
 def draft_one(cfg: dict[str, Any]) -> None:
-    """The CV and the letter for the first role, drafted as when its card is moved to To draft."""
+    """The CV and the letter for the first role, drafted as when its card is moved into To draft."""
     from . import check_docs, draft, names, research
 
     check_docs.PLUGINS = Path(cfg["vault"]) / HIDDEN  # an extra check may be in your own Claude Code folder: not read

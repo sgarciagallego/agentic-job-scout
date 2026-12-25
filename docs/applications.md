@@ -99,7 +99,7 @@ The new draft starts from scratch and never reads the one before, which goes to 
 To keep your answers to an application form, save them as `Form answers.md` in the role's folder.
 
 - **If you move the card back,** the date stays, as the employer may have your documents. If you never applied, [take it out](undo.md#what-is-deleted-and-what-never-is).
-- **If the date is wrong or missing,** see [which day it writes](reference.md#which-day-it-writes).
+- **If the date is wrong or missing,** see [which day it writes](board-reference.md#which-day-it-writes).
 
 <a id="moving-a-card-back"></a>
 

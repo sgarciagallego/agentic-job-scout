@@ -32,7 +32,7 @@ Each step costs more than the one before, so each one passes on fewer adverts. Y
 
 When a job feed has an advert, rolecrawl looks for the same one on the employer's own site. That copy is complete, and it is where you apply.
 
-It never reads LinkedIn, Indeed, Glassdoor or Levels.fyi, whose terms ban bots. You can [add an advert from there](operations.md#add-an-advert-from-the-board) yourself. [Data sources and terms](data-sources.md) names every source.
+It never reads LinkedIn, Indeed, Glassdoor or Levels.fyi, whose terms ban bots. You can [add an advert from there](add-an-advert.md#from-the-board) yourself. [Data sources and terms](data-sources.md) names every source.
 
 <a id="2-filter"></a>
 <a id="your-rules-go-first"></a>
@@ -84,7 +84,7 @@ An advert is judged once, and again only if its text changes. If the AI could no
 
 The rating looks at skills alone. How well the company matches your values is rated beside it, and never hides a role.
 
-The ratings were checked on adverts for web jobs, so read them with more care in other fields. [Compare them with your own decisions](operations.md#calibration) once you have turned some roles down.
+The ratings were checked on adverts for web jobs, so read them with more care in other fields. [Compare them with your own decisions](look-back.md#calibration) once you have turned some roles down.
 
 <a id="what-you-get-on-the-board"></a>
 

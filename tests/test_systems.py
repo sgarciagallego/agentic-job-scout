@@ -491,7 +491,7 @@ class DifferencesBetweenSystems(unittest.TestCase):
             if len(named) > 1
             else f"rolecrawl runs on {named[0]}."
         )
-        for page in ("README.md", "docs/reference.md"):
+        for page in ("README.md", "docs/files.md"):
             with self.subTest(page):
                 text = (ROOT / page).read_text(encoding="utf-8")
                 self.assertTrue(claim in text, f"{page} should say: {claim}")
@@ -500,8 +500,8 @@ class DifferencesBetweenSystems(unittest.TestCase):
                     self.assertIn("Developing rolecrawl itself needs Linux or macOS", text)
 
     def test_the_folders_table_in_where_your_files_live_matches_the_table_of_differences(self) -> None:
-        reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
-        lines = section(reference, "Where your files live").splitlines()
+        page = (ROOT / "docs" / "files.md").read_text(encoding="utf-8")
+        lines = section(page, "Where your files live").splitlines()
         for row in (r for r in systems.DIFFERENCES if r.key in files.KINDS):
             with self.subTest(row.key):
                 self.assertEqual(row.macos, row.linux, "that table has one column for Linux and macOS")

@@ -55,7 +55,7 @@ Your files wait in a folder called `.bin`, and are deleted for good after 30 day
 
 - **An earlier draft,** once the AI has written both new documents. If the new draft stops before that, the earlier one stays.
 - **What a card you moved back had made for it.**
-- **A card you [added from the board](operations.md#add-an-advert-from-the-board),** a minute after its role is there.
+- **A card you [added from the board](add-an-advert.md#from-the-board),** a minute after its role is there.
 - **Drafts that an older version set aside,** if you say yes when `./rolecrawl init` offers it.
 
 ### Putting something back

@@ -3,7 +3,7 @@
     "add": {
       "prog": "rolecrawl add",
       "description": "Add adverts you found yourself: each is reviewed, priced, researched and added to the tracker.\n\nexamples:\n  rolecrawl add https://jobs.example.com/acme/123\n  rolecrawl add --draft https://jobs.example.com/acme/123\n  rolecrawl add --text advert.txt https://jobs.example.com/acme/123\n  rolecrawl add - < adverts.txt          # one link a line\n  rolecrawl add --dry-run https://jobs.example.com/acme/123",
-      "epilog": "docs: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/reference.md#commands\nfix a problem: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/troubleshooting.md\nreport a problem: https://github.com/sgarciagallego/rolecrawl/issues",
+      "epilog": "docs: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/commands.md\nfix a problem: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/troubleshooting.md\nreport a problem: https://github.com/sgarciagallego/rolecrawl/issues",
       "actions": [
         [
           [],
@@ -52,7 +52,7 @@
     "watch": {
       "prog": "rolecrawl watch",
       "description": "Watch the board and act when you move a card.\n\nexamples:\n  rolecrawl watch\n  rolecrawl watch --runs       # also start the daily run, where there is no timer",
-      "epilog": "docs: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/reference.md#commands\nfix a problem: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/troubleshooting.md\nreport a problem: https://github.com/sgarciagallego/rolecrawl/issues",
+      "epilog": "docs: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/commands.md\nfix a problem: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/troubleshooting.md\nreport a problem: https://github.com/sgarciagallego/rolecrawl/issues",
       "actions": [
         [
           [
@@ -77,7 +77,7 @@
     "restore": {
       "prog": "rolecrawl restore",
       "description": "Bring a role you moved to Not applying back to the board, as Shortlisted.\n\nexamples:\n  rolecrawl restore \"Acme\"",
-      "epilog": "docs: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/reference.md#commands\nfix a problem: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/troubleshooting.md\nreport a problem: https://github.com/sgarciagallego/rolecrawl/issues",
+      "epilog": "docs: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/commands.md\nfix a problem: https://github.com/sgarciagallego/rolecrawl/blob/main/docs/troubleshooting.md\nreport a problem: https://github.com/sgarciagallego/rolecrawl/issues",
       "actions": [
         [
           [],

@@ -12,8 +12,8 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 | Kind | The reader wants | Diátaxis says | Pages here |
 |---|---|---|---|
 | Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
-| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `choosing-an-ai.md`, `daily-use.md`, `applications.md`, `undo.md`, `your-cv.md`, `troubleshooting.md`, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `development/workflow.md` |
-| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `reference.md`, `configuration.md`, `application-rules.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
+| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `choosing-an-ai.md`, `daily-use.md`, `applications.md`, `add-an-advert.md`, `undo.md`, `look-back.md`, `your-cv.md`, `what-it-looks-for.md`, `operations.md`, `upgrading.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `development/workflow.md` |
+| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `troubleshooting.md`, `alerts.md`, `reference.md`, `commands.md`, `board-reference.md`, `files.md`, `configuration.md`, `application-rules.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |
 
 - **Each page in `docs/` says which kind it is,** in a comment on its first line: `<!-- Diátaxis: reference -->`. Readers never see it. A test checks every page has one, naming one of `tutorial`, `how-to`, `reference` or `explanation`.
@@ -174,7 +174,7 @@ Each `##` heading has one emoji before its words, and no other heading has any. 
 ```
 
 - **Link to the plain address,** `#quick-start`. GitHub deletes the emoji but keeps the space after it, so the heading's own address is `#-quick-start` ([its filter](https://raw.githubusercontent.com/gjtorikian/html-pipeline/v2.14.3/lib/html/pipeline/toc_filter.rb)).
-- **Never remove an anchor.** Released versions print some of these addresses, such as `docs/reference.md#commands`.
+- **Never remove an anchor.** Released versions print some of these addresses, such as `docs/commands.md`.
 - **Use a single character that is drawn as an emoji by default.** Some emojis are several characters, and leave an invisible one in the address. The README may use five of them, because the anchor above each one keeps its links working.
 - **One meaning, one emoji,** the same one on every page where it can be.
 - **`AGENTS.md` and the design notes have no anchors.** Link to the whole file.
@@ -186,7 +186,7 @@ A test asks this form of every page. [Decision 0019](decisions/0019-documentatio
 
 ## 🔤 Names
 
-Give one thing one name: on the board, on the command line, in messages and in the docs. `names.py` holds each name used in more than one place, once. That is its status, property key, label, command, option, result word and alert. A name with one use stays where it is used. Build the tracker file, the help, the messages and [Names](../reference.md#names) in the reference from it, or test them against it.
+Give one thing one name: on the board, on the command line, in messages and in the docs. `names.py` holds each name used in more than one place, once. That is its status, property key, label, command, option, result word and alert. A name with one use stays where it is used. Build the tracker file, the help, the messages and [Names](../commands.md#names) in the reference from it, or test them against it.
 
 The tests cover the names in `names.py`. Check other text against this section yourself.
 
@@ -279,7 +279,7 @@ It needs Obsidian 1.14 or later, at the path you give, and ffmpeg 5.1 or later f
 
 ## 💻 Command help
 
-Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md) and documentation sections. It gives a one-line description, then examples first among the details. It shows the same commands and options as [Reference](../reference.md#commands), which is the web version. An example that names a file uses a path outside the clone, such as `~/Documents/roles.csv`. A test checks every command and option in `--help` appears in Reference, and every one Reference names exists.
+Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md) and documentation sections. It gives a one-line description, then examples first among the details. It shows the same commands and options as [Commands](../commands.md), which is the web version. An example that names a file uses a path outside the clone, such as `~/Documents/roles.csv`. A test checks every command and option in `--help` appears on that page, and every one it names exists.
 
 <a id="checks"></a>
 
@@ -302,16 +302,16 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |
 | The README names every country in `data/places.toml`, and no other | `tests/test_documentation.py`, `CountriesInReadme` |
-| Every status and role property is in Reference | `tests/test_documentation.py`, `BoardInReference` |
+| Every status and role property is in The board and its notes | `tests/test_documentation.py`, `BoardInReference` |
 | `AGENTS.md` is under 200 lines and 32 KiB, and every command and file it names exists | `tests/test_documentation.py`, `AgentInstructions` |
 | Every example command in a `sh` block names a command and options that exist, by their full names | `tests/test_documentation.py`, `ExampleCommands` |
 | Every option has a full name, and a letter or a reason for none. No letter means two things | `tests/test_documentation.py`, `LongAndShortOptions` |
 | Every `module.name` in code font in the threat model, Standards, `SECURITY.md` and the checklists is defined in that module. That means at its top level, or in a class as `module.Class.name`. A name it only imports does not count | `tests/test_documentation.py`, `NamesInTheRules` |
-| Each option with a card field uses the word of its label, and an option that starts work uses its command's verb. The Names table is written from `names.py`. The labels of the fields you fill in, the result words and the alerts are in Reference | `tests/test_documentation.py`, `OneNameForEachAction` |
+| Each option with a card field uses the word of its label, and an option that starts work uses its command's verb. The Names table is written from `names.py`. The labels of the fields you fill in, the result words and the alerts are in the reference pages | `tests/test_documentation.py`, `OneNameForEachAction` |
 | The tracker file, the help, result words and alerts are as pinned, so a changed name shows in the diff | `tests/test_names.py`, `WhatAUserSees` |
 | No name in the list `RETIRED` is in a page or a message. The design notes are left out | `tests/test_documentation.py`, `RetiredNames` |
 | "Board" alone always means the tracker's, never a job site | `tests/test_documentation.py`, `OneNameForEachAction` |
-| Reference's section "Linux, macOS and Windows" is written from `systems.DIFFERENCES`, and each row says what the code does on each system. A change that makes a system behave differently adds its row, with a check in `CHECKS` | `tests/test_systems.py`, `DifferencesBetweenSystems`, and `tests/test_documentation.py` |
+| The section "Linux, macOS and Windows" of Files and folders is written from `systems.DIFFERENCES`, and each row says what the code does on each system. A change that makes a system behave differently adds its row, with a check in `CHECKS` | `tests/test_systems.py`, `DifferencesBetweenSystems`, and `tests/test_documentation.py` |
 | A `feat` changes `docs/` or the README, and a design note alone does not count. A new command, setting or status appears in the docs in the same pull request | `scripts/check_change.py`, in CI |
 | Clarity, order, and whether a newcomer can follow the tutorial and the quick start | A person: the maintainer, in the quarterly review that `scripts/audit.py` opens as an issue ([Scheduled audits](releases-and-ci.md#scheduled-audits)) |
 

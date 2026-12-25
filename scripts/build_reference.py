@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Rebuild the files made from the code's tables: config.example.toml and config.schema.json from
-settings.py, the sections Names and Short options of docs/reference.md from names.py, and its section
-"Linux, macOS and Windows" from systems.py. The Checklists section of docs/development/workflow.md
-comes from scripts/areas.toml.
+settings.py, the sections Names and Short options of docs/commands.md from names.py, and the section
+"Linux, macOS and Windows" of docs/files.md from systems.py. The Checklists section of
+docs/development/workflow.md comes from scripts/areas.toml.
 
 Run it after adding or changing a setting, a name or an area, from the project folder:
 
   python3 scripts/build_reference.py
 
-The example keeps its values; only its comments and layout follow settings.py. The reference
-page and the workflow page keep everything outside those sections. The tests fail while any of them is out of date.
+The example keeps its values; only its comments and layout follow settings.py. Each page
+keeps everything outside those sections. The tests fail while any of them is out of date.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ PACKAGE = ROOT / "src" / "rolecrawl"
 
 from rolecrawl import files, names, settings, systems  # noqa: E402 - after the path is set
 
-REFERENCE = ROOT / "docs" / "reference.md"
+COMMANDS = ROOT / "docs" / "commands.md"
+FILES = ROOT / "docs" / "files.md"
 WORKFLOW = ROOT / "docs" / "development" / "workflow.md"
 AREAS_HEADING = "Checklists"
 AREAS_INTRO = (
@@ -42,18 +43,17 @@ SHORT_INTRO = (
 JOINED = (
     "**Joining letters.** After the command, letters can share one hyphen: `run -nq` is "
     "`run --dry-run --quiet`. One that takes a value goes last, with its value after it: "
-    "`run -nl 5` or `run -nl5`. Keep the equals sign for the full name: `--limit=5`. "
+    "`run -nl 5` or `run -nl5`."
+)
+EQUALS = (
+    "Keep the equals sign for the full name: `--limit=5`. "
     "A full name with one hyphen, such as `-limit`, is refused, even when cut short."
 )
 SYSTEMS_HEADING = "Linux, macOS and Windows"
 # The README's prerequisites say the same, and tests/test_systems.py checks both.
 SYSTEMS_INTRO = (
-    "rolecrawl runs on Linux, macOS and Windows. Linux is tested in CI and by hand. "
-    "macOS and Windows are tested in CI only: "
-    "[Tested on](operations.md#tested-on) lists what is still to be tried on a real machine. "
-    "Developing rolecrawl itself needs Linux or macOS. "
-    "This table lists everything that differs between the three systems. "
-    "Each change that makes a system behave differently changes its row."
+    "rolecrawl runs on Linux, macOS and Windows. Developing rolecrawl itself needs Linux or macOS. "
+    "This table has everything that differs between the three."
 )
 
 
@@ -112,6 +112,8 @@ def short_section() -> str:
             "",
             JOINED,
             "",
+            EQUALS,
+            "",
             "These have no letter:",
             "",
             "| Option | Taken by | Why |",
@@ -164,24 +166,27 @@ def areas_section() -> str:
     )
 
 
-def with_section(text: str, heading: str, body: str, level: int = 2) -> str:
-    """`text` with the section under `heading` replaced by `body`, up to the next section of its level or above.
+def with_section(text: str, heading: str, body: str) -> str:
+    """`text` with the `##` section under `heading` replaced by `body`, up to the next `##` section.
 
     `heading` is the words alone: an emoji before them stays, and so does the anchor above the next heading.
     """
-    start = re.search(rf"^{'#' * level} (?:[^\w\s]+ )?{re.escape(heading)}\n", text, re.M)
+    start = re.search(rf"^## (?:[^\w\s]+ )?{re.escape(heading)}\n", text, re.M)
     if not start:
-        raise SystemExit(f"The page has no section called {heading}: put its {'#' * level} heading back")
-    end = re.compile(rf'^(?:<a id="[^"]+"></a>\n+)*#{{2,{level}}} ', re.M).search(text, start.end())
+        raise SystemExit(f"The page has no section called {heading}: put its ## heading back")
+    end = re.compile(r'^(?:<a id="[^"]+"></a>\n+)*## ', re.M).search(text, start.end())
     return text[: start.end()] + body + (text[end.start() :] if end else "")
 
 
-def reference_text() -> str:
-    """docs/reference.md as it should be: as it is, with the sections that come from tables written."""
-    text = REFERENCE.read_text(encoding="utf-8")
-    text = with_section(text, NAMES_HEADING, names_section())
-    text = with_section(text, SHORT_HEADING, short_section(), level=3)
-    return with_section(text, SYSTEMS_HEADING, systems_section())
+def commands_text() -> str:
+    """docs/commands.md as it should be: as it is, with its sections Names and Short options written."""
+    text = with_section(COMMANDS.read_text(encoding="utf-8"), NAMES_HEADING, names_section())
+    return with_section(text, SHORT_HEADING, short_section())
+
+
+def files_text() -> str:
+    """docs/files.md as it should be: as it is, with its section "Linux, macOS and Windows" written."""
+    return with_section(FILES.read_text(encoding="utf-8"), SYSTEMS_HEADING, systems_section())
 
 
 def workflow_text() -> str:
@@ -192,11 +197,12 @@ def workflow_text() -> str:
 def main() -> None:
     (PACKAGE / "config.example.toml").write_text(example_text(), encoding="utf-8", newline="\n")
     (PACKAGE / "config.schema.json").write_text(schema_text(), encoding="utf-8", newline="\n")
-    REFERENCE.write_text(reference_text(), encoding="utf-8", newline="\n")
+    COMMANDS.write_text(commands_text(), encoding="utf-8", newline="\n")
+    FILES.write_text(files_text(), encoding="utf-8", newline="\n")
     WORKFLOW.write_text(workflow_text(), encoding="utf-8", newline="\n")
     print(
-        "Rebuilt config.example.toml, config.schema.json, the sections Names, Short options and "
-        '"Linux, macOS and Windows" of docs/reference.md, and the Checklists section of docs/development/workflow.md'
+        "Rebuilt config.example.toml, config.schema.json, the sections Names and Short options of docs/commands.md, "
+        '"Linux, macOS and Windows" of docs/files.md, and the Checklists section of docs/development/workflow.md'
     )
 
 

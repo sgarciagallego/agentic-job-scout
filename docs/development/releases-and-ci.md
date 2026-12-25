@@ -168,6 +168,42 @@ The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT 
 
 Anything else stops the check, naming the package, so read that package's licence by hand. The allowed licences are `ALLOWED` and `CLASSIFIERS` in the script, and changing the script is Ask tier.
 
+<a id="tested-on-macos-and-windows"></a>
+
+## 🧪 Tested on macOS and Windows
+
+Linux is tested in CI on every change, and by hand. macOS and Windows are tested in CI only. CI is the project's set of automatic checks. GitHub often has no Mac free, so a change may merge before its tests have run there. This is what CI proves, and what is still to be tried on a real machine. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms an item on a real machine, it leaves the last column. It goes in the list under the table, with who tried it and when.
+
+What CI runs for real on macOS and Windows:
+
+- the whole test suite, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15. On 3.12, any text read or written without naming UTF-8 fails
+- the built package, installed on Windows and run as `rolecrawl.exe --help`, with its prompts, templates, lists and settings files read from it
+- one page printed to PDF by the runner's own browser, and its pages counted, on both
+- two processes sharing the lock, a file held open while it is moved, and a file made for every name Windows reserves, on both
+- the LaunchAgent's file, checked with Apple's `plutil -lint`, on macOS
+- the Windows task as `schedule` writes it, registered with `schtasks`, read back and deleted, on Windows. CI's account is an administrator, and the task is registered turned off, so it never starts there
+- Windows' own long-paths setting, read from the registry, and its console asked whether it takes colour, on Windows. CI's output is no console, so no colour was seen
+
+The rest of the tests fake what each system's own programs would answer.
+
+| Part | Tested in CI | Not yet tried on a real Mac or Windows machine |
+|---|---|---|
+| Installing | The package on Windows, from its wheel. How a clone names its command on each system, faked | `pipx install rolecrawl` on a Mac or Windows machine. `python rolecrawl <command>` from a clone on a real Windows machine. Where only the `py` launcher is on `PATH`, a message's `python rolecrawl` would not run as printed |
+| Folders, encoding, line endings | Where each kind of file goes, and UTF-8 with LF line endings, on each runner | |
+| File names and long paths | Names Windows reserves, made as real files | A deep vault with Windows' long paths off |
+| Files another program holds | Two processes, and a file held open, on each runner | Obsidian, OneDrive or antivirus really holding a file. A role's folder really held for two hours, and the alert that follows |
+| Finding a browser and printing | One page printed and counted with the runner's browser | A browser installed for one user only. Whether the Windows task sees a `CHROME_PATH` set with `setx`. Edge printing a CV that matches the Linux PDF. Chrome on a Mac printing without a keychain prompt |
+| Claude Code | That `claude.exe` is found, and `claude.cmd` refused, with the program faked | A real draft through `claude.exe` on Windows. Whether an npm install there gives `claude.cmd` |
+| The key file and logs | Reading the key file, and writing `watch.log` and `pipeline.log`, in the suite on each runner | The watcher's log when Task Scheduler starts it under `pythonw.exe` |
+| Scheduling on macOS | The LaunchAgent's file, accepted by `plutil -lint`, and the `launchctl` calls, faked | The LaunchAgent starting at login and starting again after a crash. A run starting after the Mac wakes. The Login Items notice. `launchctl bootstrap` straight after `bootout` |
+| Scheduling on Windows | The task's file accepted by `schtasks` and deleted again, as an administrator. Its other `schtasks` calls, faked | Registering the task from a standard account. The task starting at logon, running past 72 hours and starting again after a crash. No console window showing, for the watcher or for a program a run starts |
+| Desktop alerts on macOS | That `osascript` is called with the right arguments, faked | The banner showing, under which app's name, and whether macOS asks permission first |
+| The terminal | That Windows' console is asked for colour, for real, though CI has no console to show it | Colour in the classic Windows console and in Windows Terminal. Line editing at `init`'s questions on a Mac, where Python may use libedit |
+| Notes only in the cloud | That a note marked as a placeholder is left unread, faked | That the watcher leaves a real iCloud Drive or OneDrive placeholder in the cloud, and the marks a real one carries |
+| The container | | Docker Desktop on a Mac or Windows machine |
+
+Tried on a real Mac or Windows machine: nothing yet.
+
 <a id="what-a-release-publishes"></a>
 
 ## 📦 What a release publishes
@@ -247,7 +283,7 @@ What a rename costs depends on where the name is stored:
 | A command or an option | The user's scripts, timers and habits | The new name comes with the old one [deprecated](terminal-output.md#deprecating-a-command-or-option). A major release removes the old one |
 | A label, a view's name, help text or a message | The tracker file and the code | Any minor release |
 
-- **A status is an interface,** because [Reference](../reference.md#statuses) documents it. A view the user made that filters on the old name stops matching, even once `init` has rewritten the notes.
+- **A status is an interface,** because [The board and its notes](../board-reference.md#statuses) documents it. A view the user made that filters on the old name stops matching, even once `init` has rewritten the notes.
 - **A renamed status goes in `names.RENAMED`,** with its new name and, in a comment, the release that renamed it.
 - **A new label reaches a user only when they rewrite the tracker's views.** They run `./rolecrawl tracker`, or accept the offer in `init`. So the summary of such a change says to.
 - **An earlier name that rolecrawl still finds is supported until a major release drops it.** `tracker.EARLIER_BASE`, the tracker file's, is one, and `names.WHY_NOT`, a property's, is another.

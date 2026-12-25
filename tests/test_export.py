@@ -125,7 +125,7 @@ class Exporting(ExportCase):
         )
 
     def test_the_reference_gives_the_columns_in_their_order(self) -> None:
-        page = (files.ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
+        page = (files.ROOT / "docs" / "files.md").read_text(encoding="utf-8")
         block = page.split("The columns, in order:\n\n```text\n")[1].split("```")[0]
         self.assertEqual(re.findall(r"\w+", block), [*export.COLUMNS, *export.EXTRA])
 
@@ -368,7 +368,7 @@ class RefusedOrFailed(ExportCase):
 
 
 class ReadingAProperty(unittest.TestCase):
-    """Role.value reads a property as Obsidian shows it (reference.md, CSV export)."""
+    """Role.value reads a property as Obsidian shows it (files.md, CSV export)."""
 
     def test_double_quotes_are_decoded_as_json(self) -> None:
         r = role('---\ncompany: "Quote \\"Q\\" \\\\ Co \\u00e9"\n---\n')

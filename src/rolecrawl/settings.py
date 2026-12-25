@@ -192,7 +192,9 @@ SETTINGS: dict[str, Setting] = {
         [],
         "files that say how you write (a voice profile, samples, rules), given to the AI with every draft",
     ),
-    "draft_workers": S("number", 3, f"roles drafted at the same time when you move several cards to {names.TO_DRAFT}"),
+    "draft_workers": S(
+        "number", 3, f"roles drafted at the same time when you move several cards into {names.TO_DRAFT}"
+    ),
     # Files and folders
     "vault": S("path", REQUIRED, "your Obsidian vault, or any folder for the notes"),
     "tracker_folder": S("text", "Job search", "the tracker's folder inside the vault: Roles/ and Runs/ go in it"),
@@ -343,7 +345,7 @@ SECTIONS: dict[str, tuple[str, str]] = {
     "max_research_per_run": ("Company research", "Light company research for each new role in the tracker."),
     "draft_provider": (
         "Drafting",
-        f"The CV and cover letter written when you move a card to {names.TO_DRAFT}, or run the draft command.",
+        f"The CV and cover letter written when you move a card into {names.TO_DRAFT}, or run the draft command.",
     ),
     "vault": ("Files and folders", "~ means your home folder."),
     "run_days": ("When it runs", "After changing these on Linux, run the schedule command."),

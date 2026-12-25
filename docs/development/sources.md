@@ -572,7 +572,7 @@ Some of the sources for the shape of the letter and the CV. The table in [Where 
 | Apple, notifications from `osascript` and any permission they need | Apple's scripting guide mentions only scripts and Script Editor |
 | Microsoft, Edge's `--print-to-pdf` and `--no-pdf-header-footer` | Microsoft Learn, MicrosoftDocs/edge-developer and Edge-Enterprise: no page documents them |
 | Microsoft, Windows Terminal turning on virtual-terminal processing by itself | Only a user's post in microsoft/terminal discussion 14802 |
-| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Open an export there to check. If the mark shows as a character, say so in [Export your roles to a spreadsheet](../operations.md#export-your-roles-to-a-spreadsheet) |
+| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Open an export there to check. If the mark shows as a character, say so in [Export your roles to a spreadsheet](../look-back.md#export-your-roles-to-a-spreadsheet) |
 | LibreOffice, how its Text Import treats a byte order mark | Its Text Import help page names the character set only. Check it in the same way |
 | Microsoft Excel, how it reads a UTF-8 CSV with a byte order mark | Microsoft's page says that it opens normally. Nobody has checked it in Excel for this project |
 | Obsidian, what an open tab does when its file is renamed | No page was found. Check it by hand in Obsidian |

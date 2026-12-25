@@ -48,7 +48,7 @@ uvx rolecrawl demo
 
 - **Apply for you.** You send every application yourself.
 - **Be right every time.** Read every review, CV and letter before you rely on it, as what you send is your own statement.
-- **Read LinkedIn, Indeed or Glassdoor.** Their terms ban bots. You can [give it an advert from there](docs/operations.md#add-an-advert-from-the-command-line) yourself.
+- **Read LinkedIn, Indeed or Glassdoor.** Their terms ban bots. You can [give it an advert from there](docs/add-an-advert.md#from-the-command-line) yourself.
 
 <a id="what-leaves-your-computer"></a>
 <a id="using-it-securely"></a>

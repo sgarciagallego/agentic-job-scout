@@ -1932,7 +1932,7 @@ class AddEnded:
 
     ended: str
     why: str = ""
-    left: tuple[int, int, str] | None = None  # the stub as the watcher left it, when it went back to To add
+    left: tuple[int, int, str] | None = None  # the stub as the watcher left it, when it went back into To add
     due: dict[str, Any] | None = None  # the status and fields the note could not be given, to write at a later look
     for_the_day: bool = False  # it went back for the day's limit of calls, so adding waits until midnight
 
@@ -1945,7 +1945,7 @@ def add_card(
     reviewed: Callable[[], None] = lambda: None,
     spend: Callable[[Path], None] = lambda _: None,
 ) -> AddEnded:
-    """Add one card's advert with add.add_advert, then move the card: to Added, Add failed, or back to To add.
+    """Add one card's advert with add.add_advert, then move the card: to Added, Add failed, or back into To add.
 
     Runs in the adding pool. The stub's new status and its properties go in one write, and only
     while it is still in Adding, so a card you moved meanwhile stays where you put it. `busy_before`

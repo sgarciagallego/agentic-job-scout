@@ -196,7 +196,7 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 
 # ---- Drafting ----
 
-# The CV and cover letter written when you move a card to To draft, or run the draft command.
+# The CV and cover letter written when you move a card into To draft, or run the draft command.
 
 # The AI that writes your CVs, your letters and your notes on a role; empty means ai_provider.
 # draft_provider = ""
@@ -211,7 +211,7 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 # Files that say how you write (a voice profile, samples, rules), given to the AI with every draft.
 # writing_guides = []
 
-# Roles drafted at the same time when you move several cards to To draft.
+# Roles drafted at the same time when you move several cards into To draft.
 # draft_workers = 3
 
 

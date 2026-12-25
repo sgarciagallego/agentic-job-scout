@@ -47,7 +47,7 @@ Each part of the project follows an established standard. This page lists them, 
 
 ## 🌍 Linux, macOS and Windows
 
-[Decision 0012](decisions/0012-linux-macos-and-windows.md) says why. [Reference](../reference.md#linux-macos-and-windows) lists what differs for a user.
+[Decision 0012](decisions/0012-linux-macos-and-windows.md) says why. [Files and folders](../files.md#linux-macos-and-windows) lists what differs for a user.
 
 | Area | Standard | Enforced by |
 |---|---|---|

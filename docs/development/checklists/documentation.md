@@ -59,7 +59,7 @@ Use this for every change a user or contributor can see. The reasons and sources
   Source: project rule, [Pages that people can scan](../documentation.md#pages-that-people-can-scan).
 - [ ] **Sentence case for headings; tables where the content is a table.**
   Source: GOV.UK, A to Z style guide, "Capitalisation"; project rule.
-- [ ] **One name for each action and thing,** the same word the board, the command line, messages and the other pages use. An advert's address is its "link", as in "Advert link". A new action on both routes gets a row in `NAMES` in `names.py`, which writes [Names](../../reference.md#names) in the reference.
+- [ ] **One name for each action and thing,** the same word the board, the command line, messages and the other pages use. An advert's address is its "link", as in "Advert link". A new action on both routes gets a row in `NAMES` in `names.py`, which writes [Names](../../commands.md#names) in the reference.
   Source: clig.dev, "Be consistent across subcommands. Use the same flag names for the same things" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)); project rule, [Documentation](../documentation.md#names).
 - [ ] **No em dashes.**
   Source: project rule, [Documentation](../documentation.md#style).

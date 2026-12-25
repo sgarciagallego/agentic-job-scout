@@ -636,19 +636,14 @@ LIST_ITEMS = 7
 PIECES = {"paragraph": (50, 3), "list item": (25, None), "table cell": (20, None)}  # the most words and sentences
 # The guides that do not keep to these yet. Bring one within them, and take it off. Never add one.
 HARD_TO_SCAN = (
-    "alerts.md",
     "application-rules.md",
     "choosing-an-ai.md",
     "configuration.md",
     "customising.md",
-    "daily-use.md",
     "data-sources.md",
     "deployment.md",
     "install.md",
-    "operations.md",
     "privacy.md",
-    "reference.md",
-    "troubleshooting.md",
     "tutorial.md",
     "vault-sync.md",
     "your-cv.md",
@@ -812,14 +807,17 @@ def command_options() -> dict[str, set[str]]:
     }
 
 
-def reference_commands(deprecated: bool = False) -> dict[str, set[str]]:
-    """Each command docs/reference.md's Commands table names, with the options its rows give.
+COMMANDS_PAGE = DOCS / "commands.md"
 
-    With `deprecated`, the commands in its "Deprecated commands" table instead, which the Commands table leaves out.
+
+def documented_commands(deprecated: bool = False) -> dict[str, set[str]]:
+    """Each command that a row of docs/commands.md starts with, with the options its rows give.
+
+    With `deprecated`, the commands in its section "Deprecated commands" instead, which the others leave out.
     """
-    text = (DOCS / "reference.md").read_text(encoding="utf-8")
-    parts = section(text, "Commands").split("\n### ")
-    table = "\n".join(p for p in parts if p.startswith("Deprecated commands") == deprecated)
+    table = section(COMMANDS_PAGE.read_text(encoding="utf-8"), "Deprecated commands")
+    if not deprecated:
+        table = COMMANDS_PAGE.read_text(encoding="utf-8").replace(table, "")
     out: dict[str, set[str]] = {}
     for row in table.splitlines():
         if m := re.match(r"\|\s*`\./rolecrawl (\w+)", row):
@@ -829,15 +827,15 @@ def reference_commands(deprecated: bool = False) -> dict[str, set[str]]:
 
 
 class CommandsInReference(unittest.TestCase):
-    """Every command and option in --help appears in docs/reference.md, and every one there exists."""
+    """Every command and option in --help appears in docs/commands.md, and every one there exists."""
 
     def test_every_command_has_a_row_and_every_row_names_a_command(self) -> None:
         from rolecrawl.cli import DEPRECATED
 
-        self.assertEqual(sorted(reference_commands()), sorted(command_options().keys() - DEPRECATED.keys()))
+        self.assertEqual(sorted(documented_commands()), sorted(command_options().keys() - DEPRECATED.keys()))
 
     def test_every_option_is_documented_and_every_documented_option_exists(self) -> None:
-        documented, actual = reference_commands() | reference_commands(deprecated=True), command_options()
+        documented, actual = documented_commands() | documented_commands(deprecated=True), command_options()
         for name, options in actual.items():
             with self.subTest(command=name):
                 self.assertEqual(sorted(documented.get(name, set()) - {"--no-color"}), sorted(options))
@@ -846,8 +844,8 @@ class CommandsInReference(unittest.TestCase):
         # clig.dev, Future-proofing: say what to type instead. Releases and CI: the next major release removes it.
         from rolecrawl.cli import COMMANDS, DEPRECATED, version
 
-        self.assertEqual(sorted(reference_commands(deprecated=True)), sorted(DEPRECATED))
-        table = reference_section("Commands").split("\n### Deprecated commands", 1)[-1].split("\n### ", 1)[0]
+        self.assertEqual(sorted(documented_commands(deprecated=True)), sorted(DEPRECATED))
+        table = section(COMMANDS_PAGE.read_text(encoding="utf-8"), "Deprecated commands")
         options = command_options()
         for name, (instead, removed) in DEPRECATED.items():
             with self.subTest(command=name):
@@ -863,7 +861,7 @@ class CommandsInReference(unittest.TestCase):
     def test_every_removed_command_is_gone_and_reference_says_what_replaced_it(self) -> None:
         from rolecrawl.cli import COMMANDS, REMOVED
 
-        table = reference_section("Commands").split("\n### Deprecated commands", 1)[-1].split("\n### ", 1)[0]
+        table = section(COMMANDS_PAGE.read_text(encoding="utf-8"), "Deprecated commands")
         options = command_options()
         for name, instead in REMOVED.items():
             with self.subTest(command=name):
@@ -1085,10 +1083,10 @@ class OneNameForEachAction(unittest.TestCase):
                 self.assertIn(verb, cli.COMMANDS)
                 self.assertTrue(any(s.lower().startswith(verb) for s in names.STATUSES), names.STATUSES)
 
-    def test_the_names_and_systems_sections_of_reference_are_written_from_their_tables(self) -> None:
+    def test_the_names_and_systems_sections_are_written_from_their_tables(self) -> None:
         build = build_reference()
-        reference = (DOCS / "reference.md").read_text(encoding="utf-8")
-        self.assertEqual(reference, build.reference_text(), "run python3 scripts/build_reference.py")
+        for page, text in ((COMMANDS_PAGE, build.commands_text()), (DOCS / "files.md", build.files_text())):
+            self.assertEqual(page.read_text(encoding="utf-8"), text, "run python3 scripts/build_reference.py")
         for option in (*build.names.SHORT, *build.names.NO_SHORT):
             self.assertTrue(build.commands_with(option), option)
         for row in build.names.NAMES:
@@ -1097,15 +1095,16 @@ class OneNameForEachAction(unittest.TestCase):
     def test_every_label_result_word_and_alert_is_in_reference_in_that_form(self) -> None:
         from rolecrawl import names
 
-        reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+        commands = COMMANDS_PAGE.read_text(encoding="utf-8")
         for field in (names.ADVERT, names.DRAFT_WHEN_ADDED):
-            self.assertIn(f'"{field.label}"', reference)
+            self.assertIn(f'"{field.label}"', board_section("Cards you add"))
         for key in (f.key for f in (names.ADVERT, names.DRAFT_WHEN_ADDED, names.WHY_FAILED, names.ADDED_LINK)):
-            self.assertIn(f"`{key}`", reference_section("Cards you add"))
+            self.assertIn(f"`{key}`", board_section("Cards you add"))
         for word in names.RESULTS:
-            self.assertIn(f"`{word}`", reference_section("Commands"))
+            self.assertIn(f"`{word}`", section(commands, "Commands for every day"))
+        alerts = section((DOCS / "alerts.md").read_text(encoding="utf-8"), "Every alert")
         for alert in names.ALERTS:
-            self.assertIn(f'"{alert[0].upper()}{alert[1:]}"', reference_section("Alerts"))
+            self.assertIn(f'"{alert[0].upper()}{alert[1:]}"', alerts)
 
     def test_the_css_classes_are_the_statuses_in_lower_case_with_hyphens(self) -> None:
         from rolecrawl import names, tracker
@@ -1286,8 +1285,8 @@ class SettingsInConfiguration(unittest.TestCase):
         self.assertEqual(sorted(keys - set(SETTINGS)), [], "entries in docs/configuration.md for no setting")
 
 
-def reference_section(heading: str) -> str:
-    return section((DOCS / "reference.md").read_text(encoding="utf-8"), heading)
+def board_section(heading: str) -> str:
+    return section((DOCS / "board-reference.md").read_text(encoding="utf-8"), heading)
 
 
 class CountriesInReadme(unittest.TestCase):
@@ -1301,19 +1300,19 @@ class CountriesInReadme(unittest.TestCase):
 
 
 class BoardInReference(unittest.TestCase):
-    """The board's statuses and every role property have their entries in docs/reference.md."""
+    """The board's statuses and every role property have their entries in docs/board-reference.md."""
 
     def test_every_status_is_listed_in_order(self) -> None:
         from rolecrawl.tracker import STATUSES
 
-        listed = re.findall(r"^\|\s*([A-Z][A-Za-z ]+?)\s*\|", reference_section("Statuses"), re.M)
+        listed = re.findall(r"^\|\s*([A-Z][A-Za-z ]+?)\s*\|", board_section("Statuses"), re.M)
         self.assertEqual([s for s in listed if s != "Status"], STATUSES)
 
     def test_every_role_property_is_listed_in_order_and_nothing_else(self) -> None:
         from rolecrawl.publish import PROPERTIES
 
         listed = []
-        for row in reference_section("Role properties").splitlines():
+        for row in board_section("Role properties").splitlines():
             cells = row.split("|")
             if row.startswith("|") and len(cells) > 3 and not set(cells[2].strip()) <= set("-"):
                 listed += re.findall(r"`([a-z_]+)`", cells[2])  # the Property column, not the Values

@@ -16,7 +16,7 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
-| Rebuild the settings template, the schema, reference's Names, Short options and systems sections and the workflow's Checklists table | `python3 scripts/build_reference.py` |
+| Rebuild the settings template, the schema, the Names, Short options and systems sections of the reference and the workflow's Checklists table | `python3 scripts/build_reference.py` |
 | Golden review cases (real calls to the AI in `tests/config.toml`, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
 | Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
 | The tier of this branch, and what it still owes | `PR_TITLE="fix(gate): …" PR_BODY="Tier: Show" python3 scripts/check_change.py --base origin/main --head HEAD` |
@@ -48,9 +48,9 @@ Read the page for the area first. Each one gives the standard it follows and its
 | A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
 | Prompts, reference lists | [docs/customising.md](docs/customising.md) |
 | An AI: adding one, or what one is asked, given or paid | [docs/development/adding-an-ai.md](docs/development/adding-an-ai.md), [docs/development/ai-calls.md](docs/development/ai-calls.md) |
-| Where files live, environment variables | [docs/reference.md](docs/reference.md#where-your-files-live) |
+| Where files live, environment variables | [docs/files.md](docs/files.md#where-your-files-live), [docs/commands.md](docs/commands.md#environment-variables) |
 | A pipeline stage (discover, collect, gate, review, pay, publish) | [docs/development/pipeline.md](docs/development/pipeline.md) |
-| The board, the watcher, role notes, the bin | [docs/development/board-and-watcher.md](docs/development/board-and-watcher.md), [docs/reference.md](docs/reference.md) |
+| The board, the watcher, role notes, the bin | [docs/development/board-and-watcher.md](docs/development/board-and-watcher.md), [docs/board-reference.md](docs/board-reference.md) |
 | The lock, or a file that a run and the watcher both save | [docs/development/shared-files.md](docs/development/shared-files.md) |
 | A command, the README, or what a user reads to set up and run it | [docs/operations.md](docs/operations.md), and the README's quick start |
 | CV and cover letter drafting or checks | [docs/development/drafting.md](docs/development/drafting.md), [docs/application-rules.md](docs/application-rules.md) |
@@ -64,7 +64,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 - Follow the recognised standard for whatever you touch: `scripts/areas.toml` maps every file to its area, standard and checklist. When none fits, as for a new kind of file or tool, find the recognised one and read it at its source. Add it to the map before you write the code ([When no standard fits](docs/development/workflow.md#when-no-standard-fits)).
 - Finish with `pre-commit run --all-files` passing, and show its output. In Claude Code, a Stop hook (`.claude/hooks/check-before-stop.sh`) runs it on uncommitted work and sends back any failure.
 - Make anything specific to one person (names, places, skills, rules, preferences) a setting. Add it to `SETTINGS` in `settings.py` and to `docs/configuration.md`, then rebuild the template and schema. Say where `./rolecrawl init` asks for it too: in `questions.py` or `parts.py`, or `questions.BY_HAND` when nothing does ([Which question asks for a setting](docs/development/terminal-output.md#which-question-asks-for-a-setting)).
-- Save runtime files through `common.py`: `load_state` and `save_state`, and `files.make_dir` for folders. They go in the XDG folders described under [Where your files live](docs/reference.md#where-your-files-live).
+- Save runtime files through `common.py`: `load_state` and `save_state`, and `files.make_dir` for folders. They go in the XDG folders described under [Where your files live](docs/files.md#where-your-files-live).
 - Read shipped prompts, lists and templates through `files.find()`, `files.prompt()` or `files.reference()`, so a user's copy in `~/.config/rolecrawl/` wins.
 - Update the README and `docs/` in the same change, in British English, plainly, with no em dashes and no negative contractions. Keep each guide within [the limits](docs/development/documentation.md#pages-that-people-can-scan), so that people can scan it. Write for a reader who has only the repository: no conversation, private plan or one-off event. Give each `##` heading an emoji, and an anchor except in a design note ([Emojis in headings](docs/development/documentation.md#emojis-in-headings)). Leave `CHANGELOG.md` alone: release-please writes it from `feat` and `fix` commit summaries, so write those for a user.
 - Follow the rules for CVs and cover letters in [docs/application-rules.md](docs/application-rules.md).

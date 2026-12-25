@@ -28,7 +28,7 @@ Stages 0 to 5 run on their own, on the days and at the times you choose.
 
 A run can only read the job boards it knows. Discovery finds more of them. At the start of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it.
 
-Discovery sweeps the career-ops employer registry, a public registry of more than 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](../reference.md#where-your-files-live)). Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
+Discovery sweeps the career-ops employer registry, a public registry of more than 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](../files.md#where-your-files-live)). Collection starts as soon as the sweep ends, so the same run reads the new job boards in full.
 
 Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. A failed sweep never stops the run.
 
@@ -37,6 +37,25 @@ Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` o
 - Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder).
 - The registry itself is downloaded again weekly (`registry.json`, in your cache folder).
 - A registry row whose slug holds characters its platform's addresses never use is left out ([Company lists](../configuration.md#company-lists)). Anyone can propose a row, and its slug becomes an address.
+
+### Company lists
+
+The company job boards each run reads in full, as `{"ats": "ashby", "slug": "example"}`, come from two files. They're JSON because the pipeline writes them, not people:
+
+- `data/companies.json`, inside `src/rolecrawl/`, ships with the code: a starting list of public job boards that's the same for everyone. Runs never change it.
+- `companies.json` in your data folder (`~/.local/share/rolecrawl/`, or `%LOCALAPPDATA%\rolecrawl\data\` on Windows) is yours, outside the project. Discovery and direct checks add the job boards they find for your job titles here, and you can add a job board by hand. A job board in both is read once.
+
+The slug is the part of the careers URL after `jobs.ashbyhq.com/`, `boards.greenhouse.io/`, `jobs.lever.co/` or `apply.workable.com/`, or before `.pinpointhq.com`, `.jobs.personio.de`, `.teamtailor.com`, `.breezy.hr` or `.recruitee.com`. A Workday slug is `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site`.
+
+A slug becomes part of the job board's address, so it may hold only the characters that platform's addresses use:
+
+| Platform | A slug may hold |
+|---|---|
+| Ashby, Greenhouse, Lever, Workable, SmartRecruiters | Letters, digits, `-`, `_` and `.`, starting with a letter or a digit |
+| Pinpoint, Personio, Recruitee, Teamtailor, Breezy, HiBob | Letters, digits and `-`, up to 63 characters, with no `-` at either end |
+| Workday | `tenant/wdN/site`: the tenant as for Pinpoint, `wd` and a number, then letters, digits, `-` and `_` |
+
+A job board whose slug holds anything else is skipped, with a warning in the run's log. The run note lists it under Sources as giving no answer, until you correct or remove it. Discovery and `rolecrawl add` never add such a job board to your list.
 
 <a id="1-collect"></a>
 
@@ -278,7 +297,7 @@ The same advert can appear more than once in a run with slightly different text.
 - **Again (when you ask):** move a role's card back to To add, and the light research is done again ([Moving a card back](../applications.md#moving-a-card-back)).
   - The advert is read again first. The `Ad` note gets its text as it reads now. It stays as it is when you wrote in it, or may have applied for the role.
   - The old research leaves `Company` and `Application` only once the new is there. So the next draft researches the role in depth again.
-- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](../reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it leaves the role's `Index` as it is, apart from ticking `research` in an older one that has it. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](../board-reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it leaves the role's `Index` as it is, apart from ticking `research` in an older one that has it. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
 
@@ -322,3 +341,89 @@ Each deep research is two calls to the AI. `max_research_per_run` and `research_
 Each run looks for every role you have not applied for yet on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a short network fault cannot close a role.
 
 Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. Workday job boards are searched rather than listed in full. For both, rolecrawl reads an advert's details only when its title passes your `job_titles`. So a missing role proves nothing there. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed. Nor are roles with Workable's short link (`apply.workable.com/j/…`), the one its job boards give. It names no company, so rolecrawl cannot tell which job board to look on.
+
+<a id="the-code"></a>
+
+## 🧱 The code
+
+```
+rolecrawl/                 a clone of the repository
+  rolecrawl           the launcher: ./rolecrawl <command> (./rolecrawl alone lists them)
+  README.md, docs/    this documentation
+  pyproject.toml      project metadata, the rolecrawl command, and the Ruff and mypy settings
+  Dockerfile          the image for running on a server (docs/deployment.md)
+  deploy/             the compose file, .env example, documents server config and Claude Code
+                      installer for that
+  requirements/       the pinned packages for the image, the build and the checks
+  AGENTS.md           conventions and boundaries for coding agents
+  src/rolecrawl/      the code, one package (the src layout), and the files it ships with:
+    config.example.toml   the settings template; yours is ~/.config/rolecrawl/config.toml
+    config.schema.json    the settings' schema, for editors (both made from settings.py)
+    prompts/          what the AI is asked, one Markdown file each (see docs/customising.md)
+    data/             companies.json (the starting list of company job boards, the same for
+                      everyone), and places.toml, tools.toml, gap-labels.toml, market-pay.toml,
+                      models.toml and hosts.toml (see docs/customising.md); demo/ is the made-up
+                      person, the adverts and the saved answers of ./rolecrawl demo
+    templates/        files copied out for you: Evidence.md, a master CV and the tracker's CSS
+    systemd/          the run's service, the board watcher's service and the failure alert;
+                      ./rolecrawl schedule writes the timer
+    cli.py            the commands, each mapped to a module's main()
+    demo.py           ./rolecrawl demo: a run of its own, with saved answers in the AI's place
+    settings.py       every setting's meaning and default, and the check that runs on load
+    init.py, schedule.py   setup, and the schedule from run_days and run_times
+    questions.py      the six questions of init, and the page to check
+    parts.py          the questions of init --only jobs and --only skills
+    choose_ai.py      the question on which AI does the work, and its key
+    asking.py         how one question is asked, refused and gone back from
+    answers.py        reads and checks each answer to init
+    cv.py             reads the CV you have, for init --from
+    relocate.py, rename.py   init's moves of files and statuses from older versions
+    run.py            stages 0 to 5 and the follow-up checks
+    add.py            adds one advert you found, for the command and the board
+    discover.py       stage 0: company discovery, started by run.py when due
+    collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
+    figures.py        how adverts write pay, read for gate.py and pay.py
+    reasons.py        why your rules left an advert out, in words
+    direct.py         employers' own adverts, and coverage
+    changes.py        edited advert detection
+    research.py       company research, light and deep
+    roles.py          the role folder layout: Index, Ad, Company and Application
+    yaml_text.py      reads a property you typed, in each form YAML allows
+    restructure.py    brings role folders from an older layout to that one
+    places.py         countries, regions and currencies, from data/places.toml
+    files.py          the editable files: your copies, prompts, and writing config.toml
+    liveness.py       the closed-role check
+    calibrate.py      the calibration report
+    headings.py       init's offer to take the titles out of older notes, and how it changes a note
+    properties.py     init's offer to give older notes the clearer properties
+    export.py         the CSV export of every role
+    tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
+    names.py          each name you meet in more than one place: statuses, card fields, result words, alerts
+    systems.py        what differs between Linux, macOS and Windows, for the table above
+    watch.py          acts when you move a card on the board
+    undo.py           what moving a card back takes away; cards.py knows where each card was
+    spent.py          takes a card you added to the bin, once its role is there
+    draft.py          stage 7: the CV and cover letter; render.py prints them to PDF
+    binned.py         the bin: where what is taken away waits, and what empties it
+    safe_html.py      what a draft's HTML may hold
+    scratch.py        temporary folders, and removing those a stopped print left
+    check_docs.py     stage 8; verify_claims.py is its claim check
+    theme.py          the look that your settings give a CV and letter; typefaces.py finds the fonts they name
+    pdf_properties.py whose a PDF is, its title and where its links go
+    pictures.py       leaves out what a camera wrote into a photo, such as its place
+    look.py           a page in rolecrawl's own styles, set tighter when it runs over
+    preview.py        your CV and a sample letter as they will look, before any draft
+    check_look.py     what did not load in a printed page; fonts.py reads which fonts it asks for and got
+    read_back.py      whether a program could read a printed page back
+    notify.py         alerts
+    migrate.py        one-file role notes into folders
+    llm.py            each call to the AI: the day's count, the budget, what it cost and what an error says
+    ai.py             the table of the AIs, and the module that reaches each one
+    ai_codex.py       ChatGPT, through OpenAI's program Codex
+    ai_program.py     finds an AI's program and starts it, for each AI reached that way
+    ai_http.py        sends one request to an AI reached over a network; ai_responses.py speaks OpenAI's protocol, for every AI that takes it, and ai_gemini.py Google's
+    ui.py             what the commands print: headings, prompts and colour
+    common.py         paths, logging, HTTP, text cleaning and state helpers
+  scripts/            developer tooling: the commit-message check, build_reference.py and more
+  tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)
+```

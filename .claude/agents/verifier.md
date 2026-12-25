@@ -25,7 +25,7 @@ Do:
 
 1. Run `--help` for the command first. It must exit 0 and write no files.
 2. Run the command as you were asked. Then run it once with a mistake a user could make, to see its error: a misspelt option, or a name that matches nothing.
-3. Compare what you saw with what the caller said the command should do, and with its entry in `docs/reference.md`.
+3. Compare what you saw with what the caller said the command should do, and with its entry in `docs/commands.md`.
 
 Never:
 

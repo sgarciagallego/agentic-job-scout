@@ -86,6 +86,46 @@ Left alone, `claude -p` adds your own Claude Code setup to every request. That w
 | A file named with `@` in the prompt, such as in an advert | `CLAUDE_CODE_DISABLE_ATTACHMENTS`: the `@` and the path stay plain text |
 | Hooks, skills, MCP servers and claude.ai connectors | `--settings` with hooks and connectors off, `--disable-slash-commands` and `--strict-mcp-config` |
 
-Your sign-in is unchanged: your login, or `CLAUDE_CODE_OAUTH_TOKEN` in the environment. rolecrawl never passes it `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them, nor a gateway address while either is set ([The key file](../reference.md#the-key-file)). A cloud provider set up in your environment still applies. A credential kept in your Claude Code user settings (`~/.claude/settings.json`) is not read. Settings your organisation manages still apply. A personal plan has none.
+Your sign-in is unchanged: your login, or `CLAUDE_CODE_OAUTH_TOKEN` in the environment. rolecrawl never passes it `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them, nor a gateway address while either is set ([The key file](../files.md#the-key-file)). A cloud provider set up in your environment still applies. A credential kept in your Claude Code user settings (`~/.claude/settings.json`) is not read. Settings your organisation manages still apply. A personal plan has none.
 
 Claude Code still adds its own instructions, its tool descriptions, the empty folder's path, and your platform, shell and OS version. On a claude.ai sign-in, it also adds your account's email address to every call, research that reads the web included. No documented setting removes it without signing you out. The Anthropic API is sent only the request rolecrawl builds, with no such block. [Decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md) gives the sources.
+
+### The folder that each call gets
+
+With Claude Code or Codex, each call also gets a folder of its own for as long as it runs. It is `rolecrawl-ai-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, but for an empty file named `in-use` on Windows. It removes the folder when the call ends, even when it ran out of time. One that a killed rolecrawl left is removed by the next command. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
+
+For Codex, it also holds the call's instructions and what Codex saves while it works, until the call ends.
+
+### How the key file is read
+
+| Rule | What it means |
+|---|---|
+| One `NAME=value` a line | Blank lines and lines starting with `#` are skipped. One pair of matching quotes around a value is removed. When a name is there twice, the later line wins. Save it as UTF-8 |
+| Keep values plain | The format is part of systemd's `EnvironmentFile`, and the systemd services read the file by systemd's own rules. systemd also joins quotes inside a value, reads a backslash as an escape and continues a line that ends in one. rolecrawl does none of these, so a value with a quote or a backslash inside can differ between the two |
+| These names only | The keys of the AIs in [Choosing an AI](../choosing-an-ai.md#the-ais-one-by-one), `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`. rolecrawl skips any other name, with a warning that gives the line's number. So the file cannot change `PATH` or a proxy for a command. The systemd services read the file themselves, and still load every name in it |
+| Your environment wins | A variable you exported is never replaced by the file. One that systemd loaded from the file is, in the watcher, once you change the file |
+| Read at the start | A command that is running keeps the key it started with. The watcher reads the file again a few seconds after you save it, once the drafts in progress end |
+| The services name one file | `./rolecrawl schedule` writes the key file's path into the systemd services. After moving your settings folder, run it again |
+| Read as data | No shell reads it, so `$(...)`, `$VAR` and `export` mean nothing there |
+| Kept private | On Linux and macOS, a file other users can read gives a warning: run `chmod 600` on it. Windows has no such mode: keep the file in your own settings folder, never in a shared or synced one |
+
+### Which account Claude Code uses
+
+rolecrawl never passes `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` to Claude Code, whatever set them. Claude Code would use either ahead of your plan, and bill that account: "In non-interactive mode (`-p`), the key is always used when present" ([Claude Code](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). While either is set, rolecrawl also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`. Without the token, Claude Code would send your own sign-in to that gateway ([Claude Code](https://code.claude.com/docs/en/llm-gateway.md)). The Anthropic API gets all of them. So do the browser, `git` and the other programs rolecrawl starts that are no AI, except the prose check, which is given no key.
+
+| What is set | What Claude Code gets |
+|---|---|
+| `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, from the key file, a systemd service, your shell, a container's `.env` or another rolecrawl command | Neither |
+| `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, while one of those two is set | Neither |
+| `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, with neither of those two set | Each, as set |
+| `CLAUDE_CODE_OAUTH_TOKEN` | It, always |
+
+This does not cover every way Claude Code can be billed:
+
+- A cloud provider set up in your environment, such as `CLAUDE_CODE_USE_BEDROCK` with its credentials, is passed on. Claude Code then bills that provider. One that signs in through `ANTHROPIC_AUTH_TOKEN` would stop working, as rolecrawl withholds the token. That case is untested.
+- Settings your organisation manages still apply, an `apiKeyHelper` there included.
+- Your own Claude Code user settings are never read, with any `apiKeyHelper` or `env` block in them. So a provider such as Amazon Bedrock set in that `env` block has no effect: set it in your environment instead.
+
+With a key but no Claude login, calls through Claude Code stop with "Claude is signed out". To use the key, [switch to `anthropic`](../choosing-an-ai.md), or run `claude` once and sign in to use your plan. `anthropic` is supported against Anthropic's own API. With a gateway token it is untested: the key file ignores `ANTHROPIC_BASE_URL`, and rolecrawl's requests use beta features a gateway may refuse. A gateway user can sign in to Claude Code instead, or try `anthropic` with `ANTHROPIC_BASE_URL` exported in their shell. A shell export reaches only the commands typed in that shell. The systemd services, the macOS LaunchAgent and the Windows task never see it.
+
+When the AI is `claude-code`, `./rolecrawl init` says when either is set: "You have an API key or token set, which Claude Code is not given. To use it with the Anthropic API, set ai_provider = "anthropic" in config.toml." The "Claude is signed out" stop adds the same line.

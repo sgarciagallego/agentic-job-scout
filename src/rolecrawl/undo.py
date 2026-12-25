@@ -1,8 +1,8 @@
 """A card moved back on the board undoes the work that moving it forward did (decision 0042).
 
   Ready to apply or Draft failed, to Shortlisted    the CV and cover letter go to the bin
-  Shortlisted, to To add                            the company is researched again, and the old research goes there
-  Ready to apply or Draft failed, to To add         both
+  Shortlisted, into To add                          the company is researched again, and the old research goes there
+  Ready to apply or Draft failed, into To add       both
 
 cards.moved_back() decides whether a move counts. The watcher waits a minute, then calls take_documents(), and
 research_again() in the thread that adds the cards you add. Whatever is taken away goes through binned.put(), and what

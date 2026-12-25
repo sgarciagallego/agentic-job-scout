@@ -436,7 +436,7 @@
     "draft_workers": {
       "type": "integer",
       "minimum": 0,
-      "description": "Roles drafted at the same time when you move several cards to To draft.",
+      "description": "Roles drafted at the same time when you move several cards into To draft.",
       "default": 3
     },
     "vault": {

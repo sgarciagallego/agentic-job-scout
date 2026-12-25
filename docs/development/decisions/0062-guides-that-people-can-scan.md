@@ -29,7 +29,9 @@ People scan before they read. Nielsen Norman Group found that "79 percent of our
 - **How it works** says in 1,300 words what happens to an advert and to a CV. Its old text is in five pages for contributors: [the pipeline](../pipeline.md), [the board and the watcher](../board-and-watcher.md), [drafting](../drafting.md), [calls to an AI](../ai-calls.md) and [shared files](../shared-files.md). It moved word for word, so that no fact was lost.
 - **Drafting and checking an application** has the steps in 1,000 words. Undoing a move, and the bin, are [a page of their own](../../undo.md). The rest went to the guide where a reader would look for it.
 
-A test counts the words of every guide. The others are in its list, and come off it one at a time.
+The guides for every day, for keeping rolecrawl running and for looking something up came next. Running rolecrawl went from 8,600 words to 1,000. Reference became an index of 170, with a page each for the commands, the board and the files.
+
+A test counts the words of every guide. Those still to change are in its list, and come off it one at a time.
 
 We rejected:
 
@@ -43,7 +45,7 @@ This is an Ask change: it changes a convention. It was checked against the [docu
 ## 📈 Consequences
 
 - An answer about a draft or a card takes a few hundred words to reach, where it took thousands.
-- Every address that the program prints still works. Someone else's link to a part that moved opens the page at its top.
+- Every address that the program prints still works. On Running rolecrawl and Reference, someone else's link to a part that moved opens at the line that links its new page. On How it works, it opens the page at its top.
 - A reader who wants every detail follows a link to a page for contributors, whose text is as long as before.
 - A change to a stage now owes two looks: at its page for contributors, and at the sentence in How it works.
 - A guide that is within the limits cannot grow past them. New text has to replace something, or go to another page.

@@ -4,7 +4,7 @@
 Usage:
   ./rolecrawl draft "<Company or part of the role folder name>"
 
-Moving a card to To draft on the board does the same thing (see watch.py). One role at a
+Moving a card into To draft on the board does the same thing (see watch.py). One role at a
 time, start to finish:
 
 1. Research the role in depth if that hasn't been done: its Application note must say what
@@ -1116,7 +1116,7 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     """Draft a role's documents and move its card: to Ready to apply, or to Draft failed with the reason logged.
 
     When no draft can be written right now (Claude isn't signed in, a usage limit, the budget),
-    the card goes back to To draft and the outcome says why, so it's drafted later, not failed. When the vault goes
+    the card goes back into To draft and the outcome says why, so it's drafted later, not failed. When the vault goes
     away meanwhile, the card cannot be moved, and the outcome says so in `away`.
     """
     index = folder / f"{roles.INDEX}.md"

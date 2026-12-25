@@ -3463,7 +3463,7 @@ class OneKindOfWorkWaits(StubBoard):
 
 
 class StubCards(StubBoard):
-    """An advert added from the board: each row of reference.md, What the watcher does, for a card you add."""
+    """An advert added from the board: each row of board-and-watcher.md, What the watcher does, for a card you add."""
 
     # (none) -> To add: yours, with the plus
 

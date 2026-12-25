@@ -6,13 +6,15 @@ import contextlib
 import io
 import json
 import logging
+import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, common, figures, gate, places
+from rolecrawl import changes, collect, common, discover, figures, gate, places
 from rolecrawl.common import Job
 
 from .support import CFG, GOLDEN, one_day, own_state_folder, seconds
@@ -1646,7 +1648,9 @@ class SecondTry(unittest.TestCase):
             mock.patch.object(collect, "load_companies", return_value=companies),
             mock.patch.object(collect, "feeds_due", return_value=False),
             mock.patch.object(common, "rest_left", return_value=rest) as rested,
-            mock.patch.object(common, "second_try", side_effect=contextlib.nullcontext) as again,
+            mock.patch.object(
+                common, "second_try", side_effect=lambda s: contextlib.nullcontext(time.monotonic() + s)
+            ) as again,
             mock.patch("time.sleep") as slept,
         ):
             jobs, health = collect.collect()
@@ -1689,7 +1693,63 @@ class SecondTry(unittest.TestCase):
 
     def test_only_the_sites_of_the_boards_asked_again_are_waited_for(self) -> None:
         self.collected({"lever:acme": [common.Refusal.NO_ANSWER, 1], "lever:gone": [common.Refusal.GONE]})
-        self.assertEqual(self.waited_for, ["https://acme.example"])
+        self.assertEqual(self.waited_for, ["acme.example"])
+
+    def test_the_site_a_redirect_led_to_is_waited_for_too(self) -> None:
+        def refused(_url: str, **_: Any) -> None:
+            common._note_refused_by("acme.jobs.personio.com")
+
+        with (
+            mock.patch.object(collect, "load_companies", return_value=[{"ats": "personio", "slug": "acme"}] * 1),
+            mock.patch.object(collect, "to_ask_again", side_effect=lambda boards, *_: boards),
+            mock.patch.object(collect, "get", refused),
+            mock.patch.object(common, "rest_left", return_value=0) as rested,
+        ):
+            collect.collect(feeds=False)
+        self.assertEqual(rested.call_args.args[0], {"acme.jobs.personio.de", "acme.jobs.personio.com"})
+
+    def test_a_slow_platform_takes_no_time_from_the_others(self) -> None:
+        read = threading.Event()
+
+        def run(t: Any) -> Any:
+            """Every Workday board waits until the one on Lever was read."""
+            if t[1]["ats"] == "lever":
+                read.set()
+            return t[1]["slug"], [], {"count": 0, "ok": read.wait(5)}
+
+        again: list[Any] = [(None, {"ats": "workday", "slug": str(n)}) for n in range(40)]
+        again.append((None, {"ats": "lever", "slug": "acme"}))
+        second = collect.ask_again(again, {}, run, set())
+        self.assertEqual((len(second), all(found["ok"] for _, _, found in second.values())), (41, True))
+
+    def test_a_board_cut_off_by_the_end_of_the_second_try_keeps_its_first_reason(self) -> None:
+        name = "workday:acme/wd1/Jobs"
+        first: dict[str, Any] = {name: (name, [], {"count": 0, "ok": False, "why": common.Refusal.NO_ANSWER})}
+
+        def run(_t: Any) -> Any:
+            time.sleep(0.02)
+            return name, [], {"count": 0, "ok": False, "why": common.Refusal.BUSY}
+
+        again: list[Any] = [(None, {"ats": "workday"})]
+        for limit, why in ((0.01, common.Refusal.NO_ANSWER), (60, common.Refusal.BUSY)):
+            with self.subTest(limit), mock.patch.object(collect, "SECOND_TRY_SECONDS", limit):
+                second = collect.ask_again(again, first, run, set())
+                self.assertEqual(second[name][2]["why"], why)
+
+    def test_a_search_for_new_companies_sees_every_reading_of_the_boards(self) -> None:
+        """A preview of a run and the collect command take no other mark."""
+        going: list[bool] = []
+
+        def board(_entry: dict[str, str]) -> list[Job]:
+            going.append(discover.run_going())
+            return []
+
+        with (
+            mock.patch.object(collect, "board", board),
+            mock.patch.object(collect, "load_companies", return_value=[{"ats": "ashby", "slug": "acme"}]),
+        ):
+            collect.collect(feeds=False)
+        self.assertEqual((going, discover.run_going()), ([True], False))
 
     def test_a_second_try_that_would_come_too_late_keeps_the_first(self) -> None:
         with mock.patch.object(collect, "SECOND_TRY_SECONDS", 0):
@@ -1737,6 +1797,24 @@ class SecondTry(unittest.TestCase):
         self.assertEqual(([j["text"] for j in jobs], why), (["Build it."] * 2, common.Refusal.BUSY))
         jobs, why = answers(common.Refusal.GONE)  # the advert was taken down meanwhile, so there is nothing to wait for
         self.assertEqual((len(jobs), why), (3, None))
+
+    def test_a_smartrecruiters_advert_whose_text_was_refused_is_left_for_the_second_try_too(self) -> None:
+        listed = [{"id": str(n), "name": "Frontend Engineer", "ref": f"https://x.example/{n}"} for n in range(2)]
+        page = {
+            "id": "0",
+            "name": "Frontend Engineer",
+            "jobAd": {"sections": {"jobDescription": {"text": "Build it."}}},
+        }
+        pages = {"https://x.example/0": page}
+        with (
+            mock.patch.object(
+                collect, "get_json", lambda url, **_: pages.get(url, {"content": listed} if "?" in url else None)
+            ),
+            mock.patch.object(common, "why_no_answer", return_value=common.Refusal.BUSY),
+            self.assertRaises(collect.SourceDownError) as down,
+        ):
+            collect.board({"ats": "smartrecruiters", "slug": "acme"})
+        self.assertEqual(["Build it." in j["text"] for j in down.exception.jobs], [True])
 
     def test_a_careers_page_gives_the_reason_that_a_second_try_can_help(self) -> None:
         page = "".join(f'<a href="/jobs/{n}">Engineer</a>' for n in range(3))

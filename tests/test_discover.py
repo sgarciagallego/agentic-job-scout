@@ -257,7 +257,9 @@ class Sweeps(unittest.TestCase):
             mock.patch.object(discover, "LOOK_FOR_A_RUN", 0),
             self.assertLogs("rolecrawl.discover", "INFO") as said,
         ):
-            discover.Sweep(CFG, {}, time.time() + 10).run(rows)
+            sweep = discover.Sweep(CFG, {}, time.time() + 10)
+            sweep.run(rows)
+        self.assertTrue(sweep.cut)
         self.assertIn("a run has started", said.output[0])
         self.assertLess(len(common.load_state("registry_status.json", {})), 1000)
         with (
@@ -266,6 +268,21 @@ class Sweeps(unittest.TestCase):
             self.assertRaisesRegex(SystemExit, "A run is going on"),
         ):
             discover.main()
+
+    def test_a_search_that_a_run_cut_off_is_still_due(self) -> None:
+        for cut in (True, False):
+
+            def swept(sweep: discover.Sweep, _rows: list[Any], cut: bool = cut) -> None:
+                sweep.cut = cut
+
+            with (
+                self.subTest(cut),
+                mock.patch.object(discover, "config", return_value=CFG),
+                mock.patch.object(discover, "cached_registry", return_value=[]),
+                mock.patch.object(discover.Sweep, "run", swept),
+            ):
+                discover.search(dry=False)
+            self.assertEqual("date" in common.load_state("discover_last.json", {}), not cut)
 
     def test_a_second_search_and_a_damaged_file_stop_before_any_board_is_asked(self) -> None:
         with (

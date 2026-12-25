@@ -254,7 +254,7 @@ class OneSite(unittest.TestCase):
         with self.assertLogs("rolecrawl.common", "WARNING"):
             self.ask(*hosts, refuse="recruitee.com")
             with mock.patch("time.monotonic", lambda: self.clock.now):
-                rest = common.rest_left([f"https://{hosts[-1]}/api/offers/"])  # not asked itself: its place was left
+                rest = common.rest_left(hosts[-1:])  # not asked itself: its place was left
             self.assertEqual(rest, 300)
             self.clock.now += rest
             self.sent.clear()
@@ -264,8 +264,19 @@ class OneSite(unittest.TestCase):
 
     @contextlib.contextmanager
     def second_try(self) -> Iterator[None]:
-        with mock.patch("time.monotonic", lambda: self.clock.now), common.second_try():
+        with mock.patch("time.monotonic", lambda: self.clock.now), common.second_try(1200):
             yield
+
+    def test_nothing_is_asked_after_the_second_try_has_ended(self) -> None:
+        with self.second_try():
+            self.assertEqual(self.ask("acme.recruitee.com"), ["page"])
+            self.clock.now += 1199
+            self.assertEqual(self.ask("bolt.recruitee.com"), [None])  # its robots.txt, and then no turn is left
+            self.sent.clear()
+            self.assertEqual(self.ask("core.recruitee.com", "acme.recruitee.com"), [None, None])
+            self.assertEqual(self.sent, [])
+        # What had no turn is not taken for closed by what the run still asks, such as whether a role is open.
+        self.assertEqual(self.ask("core.recruitee.com", "acme.recruitee.com", "bolt.recruitee.com"), ["page"] * 3)
 
     def test_refusals_before_the_second_try_do_not_count_in_it(self) -> None:
         with self.assertLogs("rolecrawl.common", "WARNING"):
@@ -500,10 +511,10 @@ class RateLimits(unittest.TestCase):
     def second_try(self) -> tuple[float, list[str | None]]:
         """How long a run waits before its second try, and what two addresses on the busy site give then."""
         with mock.patch("time.monotonic", lambda: self.clock.now):
-            self.assertEqual(common.rest_left(["https://other.example/jobs"]), 0)  # it never refused
-            rest = common.rest_left(["https://busy.example/jobs"])
+            self.assertEqual(common.rest_left(["other.example"]), 0)  # it never refused
+            rest = common.rest_left(["busy.example"])
             self.clock.now += rest
-            with common.second_try():
+            with common.second_try(1200):
                 common._robots["https://busy.example"] = (None, 0.0)
                 return rest, self.ask(2, None, refusals=0)
 
@@ -546,8 +557,11 @@ class RateLimits(unittest.TestCase):
     def test_a_site_a_redirect_leads_to_is_the_one_left_alone(self) -> None:
         elsewhere = urllib.error.HTTPError("https://other.example/x", 429, "x", {}, io.BytesIO())  # type: ignore[arg-type]
         with mock.patch.object(common.OPENER, "open", side_effect=elsewhere):
+            common.refused_by()
             self.assertIsNone(common.get("https://busy.example/x"))
         self.assertEqual(list(common._left), ["other.example"])
+        self.assertEqual(common.refused_by(), {"other.example"})  # the one to wait for, though it was never asked for
+        self.assertEqual(common.refused_by(), set())
 
     def test_the_watcher_asks_a_site_again_an_hour_later(self) -> None:
         self.ask(1, "600")

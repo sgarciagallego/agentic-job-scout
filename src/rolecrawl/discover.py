@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import common, files, ui
-from .collect import SourceDownError, board, job, must_json, read_each, title_ok, workday_search
+from .collect import READING, SourceDownError, board, job, must_json, read_each, title_ok, workday_search
 from .common import (
     Config,
     Refusal,
@@ -57,6 +57,13 @@ REFUSED_IN_A_ROW = 3
 SILENT_IN_A_ROW = 25
 SILENT = (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES)
 LOOK_FOR_A_RUN = 5  # seconds between two looks for a run that has started
+
+
+def run_going() -> bool:
+    """Whether a run is going on, or another command that reads the job boards, such as a preview of a run."""
+    return any(common.work_on(name) == "going" for name in ("run", READING))
+
+
 GIT_SECONDS = 10 * 60  # for each git step of the registry download
 
 TYPES = [
@@ -184,6 +191,7 @@ class Sweep:
         self.found: list[dict[str, str]] = []
         self.added = 0  # how many of `found` are in companies.json
         self.asked: Counter[str] = Counter()  # by what they said
+        self.cut = False  # whether a run that started ended it
         self.lock = threading.Lock()
 
     def run(self, rows: list[Row]) -> None:
@@ -201,8 +209,9 @@ class Sweep:
                 time.sleep(0.2)
                 if time.time() - looked >= LOOK_FOR_A_RUN:
                     looked = time.time()
-                    if common.work_on("run") == "going":
+                    if run_going():
                         log.info("a run has started, and it reads the same sites, so the rest wait for the next search")
+                        self.cut = True
                         break
                 if time.time() - saved >= SAVE_EVERY:
                     self.save()
@@ -281,7 +290,7 @@ def main() -> None:
     )
     parser.add_argument("--dry-run", action="store_true", help="report what would be added, change nothing")
     dry = parser.parse_args().dry_run
-    if common.work_on("run") == "going":
+    if run_going():
         sys.exit("A run is going on, and it reads the same job boards. Look for new companies when it has ended.")
     if (work := common.start_work_soon("discover")) is None:
         sys.exit("Another search for new companies is going on. Wait until it has ended.")
@@ -334,6 +343,8 @@ def search(dry: bool) -> None:
     if dry:  # a preview changes nothing, or the next run would think discovery had already run today
         for f in found:  # what would be added is the preview's result: one board a line, on stdout
             ui.out(f"{f['ats']}\t{f['slug']}\t{f['why']}")
+        return
+    if sweep.cut:  # the run that cut it off looks again at its end, as this one was no whole search
         return
     save_state("discover_last.json", {"date": time.strftime("%Y-%m-%d"), "checked": len(rows), "kept": found})
     if found:

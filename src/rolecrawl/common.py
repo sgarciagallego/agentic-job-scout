@@ -665,6 +665,7 @@ _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}  # by site (site_of), so all the addresses of one site share its turns
 _slowed: set[str] = set()  # the sites that second_try lets a run ask once more, at SLOWER times their gap
 _all_slowed = False  # during second_try, every site
+_closes = math.inf  # during second_try, when it ends, by time.monotonic
 SLOWER = 4
 _least_gap = 0.0  # seconds: what unhurried() sets for the whole process
 # What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
@@ -913,12 +914,22 @@ def _forget_closed_robots() -> None:
             del _robots[origin]
 
 
-def rest_left(urls: Iterable[str]) -> float:
-    """The seconds until the sites of these addresses may be asked once more (second_try): 0 with none to wait for.
+def refused_by() -> set[str]:
+    """The hosts that turned this thread away since it last asked, such as one that a redirect led to."""
+    hosts: set[str] = getattr(_last_fetch, "refused_by", set())
+    _last_fetch.refused_by = set()
+    return hosts
+
+
+def _note_refused_by(host: str) -> None:
+    _last_fetch.refused_by = {*getattr(_last_fetch, "refused_by", ()), host}
+
+
+def rest_left(hosts: Iterable[str]) -> float:
+    """The seconds until these hosts may be asked once more (second_try): 0 with none to wait for.
 
     Any other site that was left alone is not waited for, and nor is one that asks for over LONGEST_REST.
     """
-    hosts = {urllib.parse.urlsplit(url).netloc.lower() for url in urls}
     with _pace_lock:
         now = time.monotonic()
         waits = [_not_before.get(host, now) - now for h in hosts for host in (h, place_of(h)) if host in _left]
@@ -926,26 +937,29 @@ def rest_left(urls: Iterable[str]) -> float:
 
 
 @contextlib.contextmanager
-def second_try() -> Iterator[None]:
-    """Let a run ask the sites it left alone once more, now that they had their rest.
+def second_try(seconds: float) -> Iterator[float]:
+    """Let a run ask the sites it left alone once more, now that they had their rest. Gives when it ends.
 
     Every request inside keeps SLOWER times the usual gap, and a site that was left alone keeps it from then on. One
-    that asked for a time still to come stays left alone.
+    that asked for a time still to come stays left alone. After `seconds`, no request has a turn.
     """
-    global _all_slowed  # noqa: PLW0603 - one pace for the process, as in unhurried
+    global _all_slowed, _closes
     with _pace_lock:
         now = time.monotonic()
         for host in [h for h in _left if _not_before.get(h, now) <= now]:
             _ask_anew(host)
             _slowed.add(site_of(host))
         _refused_in_a_row.clear()
-        _all_slowed = True
+        _all_slowed, _closes = True, now + seconds
     _forget_closed_robots()
     try:
-        yield
+        yield _closes
     finally:
         with _pace_lock:
-            _all_slowed = False
+            late = time.monotonic() >= _closes
+            _all_slowed, _closes = False, math.inf
+        if late:  # a robots.txt that had no turn is not one the site could not give
+            _forget_closed_robots()
 
 
 def discover_gap() -> float:
@@ -1014,7 +1028,10 @@ def _gap(host: str, delay: float = 0.0) -> float:
 
 
 def _take_turn(host: str, gap: float) -> bool:
-    """Wait for the next turn on the site of `host`. False when that address is left alone (see `note_refusal`)."""
+    """Wait for the next turn on the site of `host`. False when that address is left alone (see `note_refusal`).
+
+    False too when the turn would come after the end of a second try.
+    """
     site = site_of(host)
     while True:
         with _pace_lock:
@@ -1022,8 +1039,10 @@ def _take_turn(host: str, gap: float) -> bool:
                 return False
             now = time.monotonic()
             pause = _paused.get(host, now) - now
+            slot = max(now, _next_slot.get(site, now))
+            if max(slot, now + pause) >= _closes:
+                return False
             if pause <= 0:
-                slot = max(now, _next_slot.get(site, now))
                 _next_slot[site] = slot + gap
         if pause > 0:  # its own wait, so it takes no turn from the site's other addresses
             time.sleep(pause)
@@ -1076,6 +1095,7 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
     if wait is None and e.code == 503:
         return False
     host = urllib.parse.urlsplit(e.url or url).netloc.lower()  # where a redirect led, when it was that site
+    _note_refused_by(host)
     with _pace_lock:
         if _is_left(host):
             return False
@@ -1210,6 +1230,7 @@ def _fetch(
                 _note_answer(r.geturl())  # where a redirect led, as a refusal is noted there
                 return Fetched(body.decode("utf-8", "replace"), url=r.geturl())
         except RobotsRefusedError as e:
+            _note_refused_by(str(e).lower())
             return Fetched(None, e.why)
         except urllib.error.HTTPError as e:
             if polite and note_refusal(url, e) and attempt == 1 and wait_turn(url):

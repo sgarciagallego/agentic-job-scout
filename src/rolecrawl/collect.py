@@ -10,6 +10,7 @@ give it by its address.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
@@ -1426,11 +1427,25 @@ def feeds_due() -> bool:
     return True
 
 
+READING = "read"  # the mark of a program that is reading the job boards (common.start_work)
+
+
 def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """Every listing from the company boards, feeds and search sites, and each source's health.
 
     `feeds` is off for the `collect` command: a feed allows only a few readings a day, and they are kept for the runs.
+    A search for new companies gives way to it, also when it is not for a run (discover.py).
     """
+    work = common.start_work_soon(READING)  # None beside another reading, whose mark does for both
+    try:
+        return read_sources(extra, feeds)
+    finally:
+        if work is not None:
+            common.end_work(work)
+
+
+def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job], dict[str, dict[str, Any]]]:
+    """What `collect` gives."""
     _load()
     companies = load_companies()
     have = {(c["ats"], c["slug"].lower()) for c in companies}
@@ -1453,16 +1468,17 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
         return f"{t[0].__name__ if hasattr(t[0], '__name__') and t[0].__name__ != '<lambda>' else 'himalayas'}:{a}"
 
     unreached: set[str] = set()  # each source whose site no connection was made to
-    failed_at: dict[str, str] = {}  # the address that gave no answer, for each source that failed
+    refused_by: dict[str, set[str]] = {}  # the hosts that could have refused, for each source that failed
 
     def run(t: Task) -> Read:
         _unread.count = 0
+        common.refused_by()  # what an earlier source on this thread left there
         ok, why = True, ""
         try:
             out = t[0](t[1])
         except SourceDownError as e:
             out, ok, why = e.jobs, False, str(e.why)  # the pages read before it stopped are kept
-            failed_at[name(t)] = str(e)
+            refused_by[name(t)] = common.refused_by() | {up.urlsplit(str(e)).netloc.lower()}
             if not got_through(str(e)):
                 unreached.add(name(t))
         except Exception:  # noqa: BLE001 - one bad source never stops the run
@@ -1484,10 +1500,10 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
     # What the last run could not read goes first, so a site that stops answering partway never leaves out the same ones
     last = load_state("source_health.json", {})
     tasks.sort(key=lambda t: last.get(name(t), {}).get("why") not in common.FOR_NOW)
-    results = {n: (n, out, found) for n, out, found in read_all(tasks, run)}
+    results = {n: (n, out, found) for n, out, found in read_all([tasks], run)}
     boards = [t for t in tasks if isinstance(t[1], dict)]
     if again := to_ask_again(boards, {n: found for n, (_, _, found) in results.items()}, name):
-        results |= ask_again(again, results, run, [failed_at[name(t)] for t in again])
+        results |= ask_again(again, results, run, set().union(*(refused_by[name(t)] for t in again)))
         missed = sum(results[name(t)][2].get("why") in common.FOR_NOW for t in again)
         log.info("read %s of those %s on the second try", f"{len(again) - missed:,}", f"{len(again):,}")
     health = {n: found for n, _, found in results.values()}
@@ -1499,29 +1515,33 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
 Read = tuple[str, list[Job], dict[str, Any]]  # a source's name, its adverts, and its health
 
 
-def read_all(tasks: list[Task], run: Callable[[Task], Read], limit: float = math.inf) -> list[Read]:
+def read_all(
+    lanes: list[list[Task]], run: Callable[[Task], Read], threads: int = 24, ends: float = math.inf
+) -> list[Read]:
     """What each source gave, many read at once, with a line now and then to say how far it is.
 
-    A source whose turn comes over `limit` seconds from now is not asked, and is left out of the answer.
+    Each lane has `threads` of its own, so none waits for another. A source whose turn comes after `ends`, by
+    time.monotonic, is not asked, and is left out of the answer.
     """
     results: list[Read] = []
-    shown = began = time.monotonic()
+    shown, total = time.monotonic(), sum(map(len, lanes))
 
     def in_time(t: Task) -> Read | None:
-        return run(t) if time.monotonic() - began < limit else None
+        return run(t) if time.monotonic() < ends else None
 
-    with ThreadPoolExecutor(24) as ex:
-        for done in as_completed([ex.submit(in_time, t) for t in tasks]):
+    with contextlib.ExitStack() as stack:
+        pools = [stack.enter_context(ThreadPoolExecutor(threads)) for _ in lanes]
+        for done in as_completed([ex.submit(in_time, t) for ex, lane in zip(pools, lanes, strict=True) for t in lane]):
             if (read := done.result()) is None:
                 continue
             results.append(read)
             if time.monotonic() - shown >= PROGRESS_EVERY:  # a long silence reads as a hang (clig.dev)
                 shown = time.monotonic()
-                log.info("read %s of %s job boards and feeds", f"{len(results):,}", f"{len(tasks):,}")
+                log.info("read %s of %s job boards and feeds", f"{len(results):,}", f"{total:,}")
     return results
 
 
-SECOND_TRY_SECONDS = 1200  # no board is asked a second time later than this, so a run never waits long for a few
+SECOND_TRY_SECONDS = 1200  # nothing is asked in a second try after this, so a run never waits long for a few
 
 
 def to_ask_again(boards: list[Task], health: dict[str, dict[str, Any]], name: Callable[[Task], str]) -> list[Task]:
@@ -1537,20 +1557,25 @@ def to_ask_again(boards: list[Task], health: dict[str, dict[str, Any]], name: Ca
 
 
 def ask_again(
-    again: list[Task], first: dict[str, Read], run: Callable[[Task], Read], failed_at: list[str]
+    again: list[Task], first: dict[str, Read], run: Callable[[Task], Read], refused_by: set[str]
 ) -> dict[str, Read]:
-    """What these job boards give the second time, once the sites that refused at `failed_at` have had their rest."""
-    rest = common.rest_left(failed_at)
+    """What these job boards give the second time, once the hosts that refused have had their rest."""
+    rest = common.rest_left(refused_by)
     wait = f" in {math.ceil(rest / 60)} minutes, as some sites asked for fewer requests" if rest else ""
     log.info("asking %s job board%s again%s", f"{len(again):,}", "s" if len(again) != 1 else "", wait)
     time.sleep(rest)
+    lanes: dict[str, list[Task]] = {}  # one for each platform, so a slow one never uses up the time of the others
+    for t in again:
+        lanes.setdefault(t[1]["ats"], []).append(t)
     second = {}
-    with common.second_try():
-        for n, out, found in read_all(again, run, SECOND_TRY_SECONDS):
+    with common.second_try(SECOND_TRY_SECONDS) as ends:
+        for n, out, found in read_all(list(lanes.values()), run, threads=6, ends=ends):
             if not found["ok"]:  # what either try gave
                 read = {j["url"] for j in out}
                 out.extend(j for j in first[n][1] if j["url"] not in read)
                 found["count"] = len(out)
+                if time.monotonic() >= ends:  # cut off by our own limit, so the first reason is the site's
+                    found["why"] = first[n][2]["why"]
             second[n] = n, out, found
     return second
 

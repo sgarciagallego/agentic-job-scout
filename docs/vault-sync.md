@@ -1,4 +1,6 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Keep it running](README.md#keep-it-running) · Go to the part you need
+
 # Syncing your vault
 
 For running rolecrawl on a server, see [Running on a server](deployment.md). Most of this page is for one case: your vault syncs with the Obsidian plugin Self-hosted LiveSync. That plugin keeps your notes in a CouchDB database. So on the server your vault is a set of database documents, not the Markdown files rolecrawl reads and writes.
@@ -19,7 +21,10 @@ Leave the CouchDB documents themselves alone: the format is not a stable interfa
 
 **What is tested.** The steps work with version 1.0.57 of the client (the image tag `1.0.57-cli`) and CouchDB 3.5.3, with encryption and path obfuscation on. They are tested between two clients, under Podman. Not tested: the plugin itself, a phone, and the client's `resolve` command. Nor are rolecrawl's own container and watcher, the copy of `data/`, or the last two steps of [the move](#move-to-your-real-database). Your setup can behave differently, so step 3 has you check each point yourself.
 
-A second writer on your vault can damage every device at once, because deletions sync too. People have reported faults in the client that [deleted files from the database at start-up](https://github.com/vrtmrz/obsidian-livesync/issues/1143). Before pointing it at your real database:
+> [!WARNING]
+> A second writer on your vault can damage every device at once, because deletions sync too. People have reported faults in the client that [deleted files from the database at start-up](https://github.com/vrtmrz/obsidian-livesync/issues/1143).
+
+Before pointing it at your real database:
 
 1. Back up: replicate the database to a second one in CouchDB, and keep a copy of the vault's folder from a device.
 2. Point the client at the copied database, not the original, and at an empty folder. Know these first:
@@ -46,7 +51,8 @@ A second writer on your vault can damage every device at once, because deletions
 
 ### Move to your real database
 
-Never point the client you tested with at the real database. Its own database remembers the files of the copy. A file it remembers and cannot find counts as deleted, and that deletion reaches every device. So the real database gets a new client folder and a new vault folder, both empty.
+> [!WARNING]
+> Never point the client you tested with at the real database. Its own database remembers the files of the copy. A file it remembers and cannot find counts as deleted, and that deletion reaches every device. So the real database gets a new client folder and a new vault folder, both empty.
 
 Stop at the first step that fails. Until step 6 the client writes no note to your database.
 
@@ -170,3 +176,7 @@ To keep the vault downloaded:
 A run, `init`, `calibrate` and `export` read your notes because you asked them to, so the system may download a placeholder for them. Where it does not, the command stops and says which note, or how many. A note in the cloud is never read as an empty one.
 
 To see that it worked, open `Status.md` a minute later. Its line about notes that are only in the cloud is gone.
+
+---
+
+**Next:** [Alerts](alerts.md) · [All guides](README.md)

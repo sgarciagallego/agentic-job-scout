@@ -139,14 +139,21 @@ def written_pages() -> list[Path]:
     return sorted(pages)
 
 
+def without_html(text: str) -> str:
+    """The words a person reads or hears in a page's HTML: an image's alt text, and whatever is between the tags."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r'<img [^<>]*?\balt="([^"]*)"[^<>]*>', r"\1.\n", text, flags=re.I)
+    text = re.sub(r"<br ?/?>", "\n", text, flags=re.I)
+    return re.sub(r"</?[a-z][^<>]*>", "", text, flags=re.I).replace("&nbsp;", " ")
+
+
 def prose(text: str) -> str:
     """The words a person reads, without code, URLs, link targets, HTML comments or quotations.
 
     A quotation keeps its source's spelling, as GOV.UK's style guide keeps American proper nouns.
     """
     text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", text)
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    text = re.sub(r"`[^`\n]*`", "", text)
+    text = without_html(re.sub(r"`[^`\n]*`", "", text))
     text = re.sub(r"\]\([^)]*\)", "]", text)
     text = re.sub(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d', "", text)
     return re.sub(r"<?https?://\S+", "", text)
@@ -179,8 +186,7 @@ def sentences(text: str) -> list[str]:
     Code, a quotation, a URL or a link's target counts as one word, as a reader takes it in at a glance.
     """
     text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "", text)
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    text = re.sub(r"`[^`\n]*`", "code", text)
+    text = without_html(re.sub(r"`[^`\n]*`", "code", text))
     text = re.sub(r"\]\([^)]*\)", "]", text)
     text = re.sub(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d', "quote", text)
     text = re.sub(r"<?https?://\S+", "link", text).replace("**", "")
@@ -196,14 +202,18 @@ def words(sentence: str) -> int:
     return len(re.findall(r"[^\W_][\w'\u2019.-]*", sentence))
 
 
+# A link or an image inside the project, in Markdown or in HTML.
+INSIDE = re.compile(r"""\]\((?!https?:|mailto:)([^)\s]+)\)|\b(?:href|src|srcset)="(?!https?:|mailto:)([^"\s]+)\"""")
+
+
 class Links(unittest.TestCase):
     def test_every_link_in_the_docs_reaches_a_file_and_a_heading_that_exist(self) -> None:
         for page in written_pages():
             if page.suffix != ".md":
                 continue
-            text = page.read_text(encoding="utf-8")
-            for m in re.finditer(r"\]\((?!https?:|mailto:)([^)\s]+)\)", text):
-                target = m.group(1).strip("<>")
+            text = re.sub(r"`[^`\n]*`", "", outside_code(page.read_text(encoding="utf-8")))
+            for m in INSIDE.finditer(text):
+                target = (m[1] or m[2]).strip("<>")
                 path, _, fragment = target.partition("#")
                 dest = (page.parent / path).resolve() if path else page.resolve()
                 with self.subTest(page=str(page.relative_to(ROOT)), link=target):
@@ -368,6 +378,33 @@ class Writing(unittest.TestCase):
         sample = f"| {' '.join(['cell'] * 20)} | Short. |\n- An item. {long}\nRun `a very long command with many words in it` now.\n"
         self.assertEqual([words(s) for s in sentences(sample)], [20, 1, 2, 26, 3])
 
+    def test_the_checks_read_html_as_a_reader_does(self) -> None:
+        sample = (
+            '<p align="center"><a href="docs/a-b.md">One link</a> &nbsp;·&nbsp; two.<br>Three</p>\n'
+            '<picture><source media="(prefers-color-scheme: dark)" srcset="a.svg"><img src="b.svg" alt="A grey bird">'
+            "</picture>\n"
+        )
+        self.assertEqual([words(s) for s in sentences(sample)], [3, 1, 3])
+        self.assertEqual(AMERICAN.findall(prose(sample + "Set `color` here.")), [])
+        self.assertEqual(AMERICAN.findall(prose(sample.replace("grey", "gray"))), ["gray"])  # alt text is read out
+
+    def test_the_readme_says_what_it_will_not_do_and_what_leaves_before_the_install(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        order = [
+            "look-around-first",
+            "what-it-will-not-do",
+            "what-leaves-your-computer",
+            "what-you-need",
+            "quick-start",
+        ]
+        places = [readme.index(f'<a id="{anchor}"></a>') for anchor in order]
+        self.assertEqual(places, sorted(places))
+
+    def test_the_readme_is_under_1000_words_that_a_reader_sees(self) -> None:
+        # Without its code blocks and what only a screen reader reads out. A code span is one word, as in a sentence.
+        readme = re.sub(r"<img [^<>]*>", "", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertLess(sum(words(s) for s in sentences(readme)), 1000)
+
 
 class Messages(unittest.TestCase):
     """What the code shows a person keeps the docs' rules: no negative contractions, and the program named right.
@@ -486,6 +523,108 @@ class Kinds(unittest.TestCase):
                 self.assertIsNotNone(m, "start the page with <!-- Diátaxis: <kind> -->")
                 assert m
                 self.assertIn(m.group(1), KINDS)
+
+
+# The frame that the pages for users share (documentation.md, "The frame of a guide").
+MANY_SECTIONS = 10  # from here on, a guide opens with a table of its sections
+LONG = 2500  # words from which nobody reads a guide from top to bottom, over ten minutes
+WORDS_A_MINUTE = 200
+PLACE = re.compile(r"\[Guides\]\(README\.md\) › \[([^\]]+)\]\(README\.md#([a-z-]+)\) · (.+)")
+OF_A_CLONE = "> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`."
+
+
+def guides() -> list[Path]:
+    """The pages for users: those in docs/ itself, without their contents page."""
+    return [p for p in sorted(DOCS.glob("*.md")) if p.name != "README.md"]
+
+
+def frame_problems(markdown: str) -> list[str]:
+    """What a guide lacks of the frame: its place and time, a table of many sections, the command's name, the way on."""
+    kind, _, body = markdown.partition("\n")
+    count = len(re.findall(r"\S+", outside_code(body)))
+    problems = []
+    place = PLACE.fullmatch(body.lstrip("\n").split("\n", 1)[0])
+    if not place:
+        problems.append("its second line says where it is and how long it takes")
+    elif count >= LONG and place[3] != "Go to the part you need":
+        problems.append("nobody reads a page this long whole: say 'Go to the part you need'")
+    elif count < LONG and "tutorial" not in kind:  # a tutorial says how long it takes to do
+        m = re.fullmatch(r"(\d+) minutes to read", place[3])
+        if not m or abs(int(m[1]) - count / WORDS_A_MINUTE) > 2:
+            problems.append(f"at {WORDS_A_MINUTE} words a minute it takes {round(count / WORDS_A_MINUTE)} to read")
+    top = body.partition("\n## ")[0]
+    sections = [github_slug(words) for words in re.findall(r"(?m)^## \S+ (.+)", outside_code(markdown))]
+    if len(sections) >= MANY_SECTIONS and "explanation" not in kind:
+        problems += [f"the table at the top leaves out #{s}" for s in sections if f"(#{s})" not in top]
+    if "how-to" in kind and markdown.count("./rolecrawl") > 3 and OF_A_CLONE not in top:
+        problems.append("a reader who installed rolecrawl types another name for the command")
+    end = markdown.rstrip("\n").rsplit("\n---\n\n", 1)[-1]
+    optional = "?" if "reference" in kind else ""  # a page to look things up in may lead nowhere
+    if not re.fullmatch(rf"(\*\*Next:\*\* \[[^\]]+\]\([^)]+\) · ){optional}\[All guides\]\(README\.md\)", end):
+        problems.append("it ends with a line, then where to go next and [All guides](README.md)")
+    return problems
+
+
+class Guides(unittest.TestCase):
+    """The pages for users look alike: one frame, few callouts, and nothing hidden that a link or a reader needs."""
+
+    PAGE = (
+        "<!-- Diátaxis: how-to -->\n[Guides](README.md) › [Every day](README.md#every-day) · 1 minutes to read\n\n"
+        '# Page\n\nWhat it is for.\n\n<a id="part"></a>\n\n## 🔤 Part\n\nWords.\n\n'
+        "---\n\n**Next:** [Other](other.md) · [All guides](README.md)\n"
+    )
+
+    def test_every_guide_has_the_frame(self) -> None:
+        for page in guides():
+            with self.subTest(page.name):
+                self.assertEqual(frame_problems(page.read_text(encoding="utf-8")), [])
+
+    def test_the_frame_check_finds_what_is_missing(self) -> None:
+        self.assertEqual(frame_problems(self.PAGE), [])
+        looked_up = self.PAGE.replace("how-to", "reference").replace("**Next:** [Other](other.md) · ", "")
+        self.assertEqual(frame_problems(looked_up), [])
+        parts = "".join(f'<a id="p{n}"></a>\n\n## 🔤 P{n}\n\nWords.\n\n' for n in range(MANY_SECTIONS - 1))
+        for bad, said in (
+            (self.PAGE.replace("[Guides]", "[Pages]"), "where it is"),
+            (self.PAGE.replace("1 minutes", "9 minutes"), "takes 0 to read"),
+            (self.PAGE.replace("Words.", "word " * LONG), "Go to the part you need"),
+            (self.PAGE.replace('<a id="part">', parts + '<a id="part">').replace("it is", "[p](#p0)"), "#p1"),
+            (self.PAGE.replace("Words.", "`./rolecrawl run` " * 4), "another name"),
+            (self.PAGE.replace("---\n\n**Next:**", "**Next:**"), "ends with"),
+            (self.PAGE.replace("**Next:** [Other](other.md) · ", ""), "ends with"),
+        ):
+            with self.subTest(said):
+                self.assertIn(said, "\n".join(frame_problems(bad)))
+
+    def test_the_contents_page_lists_every_guide_in_the_group_that_the_guide_names(self) -> None:
+        contents = (DOCS / "README.md").read_text(encoding="utf-8")
+        for page in guides():
+            with self.subTest(page.name):
+                self.assertIn(f"]({page.name})", contents)
+                place = PLACE.search(page.read_text(encoding="utf-8"))
+                if place:
+                    self.assertIn(f"]({page.name})", section(contents, place[1]))
+                    self.assertEqual(github_slug(place[1]), place[2])
+
+    def test_nothing_folded_holds_a_heading_or_an_anchor(self) -> None:
+        # A link to a place inside a closed part can land on nothing.
+        for page in [ROOT / "README.md", DOCS / "README.md", *guides()]:
+            text = outside_code(page.read_text(encoding="utf-8"))
+            folded = re.findall(r"<details>(.*?)</details>", text, re.S)
+            with self.subTest(page.name):
+                self.assertEqual(text.count("<details"), len(folded))
+                for part in folded:
+                    self.assertRegex(part, r"\A\n<summary>[^<\n]+</summary>\n\n")
+                    self.assertNotRegex(part, r'(?m)^#{1,6} |<a id="|^> \[!')
+                    self.assertNotRegex(part, r"(?m)^\s*(?:\d+\. |```)", "a step to follow is never folded away")
+
+    def test_a_page_has_two_callouts_at_most(self) -> None:
+        for page in [DOCS / "README.md", *guides()]:
+            found = re.findall(r"(?m)^\s*> \[!(\w+)\]", page.read_text(encoding="utf-8"))
+            with self.subTest(page.name):
+                self.assertLessEqual(len(found), 2)
+                self.assertLessEqual(set(found), {"NOTE", "IMPORTANT", "WARNING"})
+        self.assertNotIn("[!", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
 class _Parsed(BaseException):

@@ -1,13 +1,25 @@
 <!-- Diátaxis: reference -->
+[Guides](README.md) › [Make it yours](README.md#make-it-yours) · Go to the part you need
+
 # Configuration
 
 Every setting lives in `config.toml`, in `~/.config/rolecrawl/` on Linux and macOS and `%APPDATA%\rolecrawl\` on Windows (or `$XDG_CONFIG_HOME/rolecrawl/` on any system). That's outside the code, so updating the code never touches it.
 
 `./rolecrawl init` writes it for you from six answers, with a comment above every setting. Run it again at any time to see those answers on one page and change a line of it. Two more parts wait until you have seen some jobs. `init --only jobs` asks about pay and what to leave out, and `init --only skills` how to weigh your skills. `init --only ai` changes [the AI](choosing-an-ai.md).
 
+> [!NOTE]
+> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
+
 To change any other setting, edit the file. The watcher uses the change a few seconds after you save, once the drafts it is making end, so there is nothing to restart. A run or a draft that has started ends with the settings it started with. Only `monthly_budget` and `max_calls_per_day` count at once, for the work in progress too. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you've left alone are there too, commented out at their default: remove the `#` in front of one to change it. To write the file by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets].
 
 For the setup, see the [README](../README.md#quick-start), and for what to do each day, [Daily use](daily-use.md). To change prompts and reference lists, see [Customising](customising.md).
+
+| For | Go to |
+|---|---|
+| Your search | [About you](#about-you) · [Where you live and what you'll take](#where-you-live-and-what-youll-take) · [What to search for](#what-to-search-for) · [Extra sources](#extra-sources) |
+| The AI and your applications | [How the AI reviews](#how-the-ai-reviews) · [Company research](#company-research) · [Drafting](#drafting) · [Checks on your CV and cover letter](#checks-on-your-cv-and-cover-letter) · [How your CV and letter look](#how-your-cv-and-letter-look) |
+| Files and runs | [Files and folders](#files-and-folders) · [When it runs](#when-it-runs) · [Housekeeping](#housekeeping) · [Updating from an older version](#updating-from-an-older-version) |
+| How to write the file | [The file format](#the-file-format) · [Mistakes are caught, not ignored](#mistakes-are-caught-not-ignored) · [Word lists](#word-lists) · [Company lists](#company-lists) |
 
 <a id="the-file-format"></a>
 
@@ -306,3 +318,7 @@ A slug becomes part of the job board's address, so it may hold only the characte
 | Workday | `tenant/wdN/site`: the tenant as for Pinpoint, `wd` and a number, then letters, digits, `-` and `_` |
 
 A job board whose slug holds anything else is skipped, with a warning in the run's log. The run note lists it under Sources as giving no answer, until you correct or remove it. Discovery and `rolecrawl add` never add such a job board to your list.
+
+---
+
+**Next:** [Customising](customising.md) · [All guides](README.md)

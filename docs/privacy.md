@@ -1,4 +1,6 @@
 <!-- Diátaxis: reference -->
+[Guides](README.md) › [Look it up](README.md#look-it-up) · 4 minutes to read
+
 # What stays and what is sent
 
 rolecrawl runs as you, on your own computer. This page says what it keeps there, what it sends and to whom, and how to keep both safe. [SECURITY.md](../SECURITY.md) covers how rolecrawl protects itself from what it reads.
@@ -17,7 +19,8 @@ rolecrawl collects nothing about how you use it. This is what it sends:
 | Job boards, job feeds, careers pages and the other [sources](data-sources.md) | A request that names rolecrawl. Where a source can be searched, your `search_terms` and your country too | A run collects adverts, or you add one |
 | Addresses you set yourself | Alerts, to `notify_url` and `heartbeat_url` | Only if you set them ([Alerts](alerts.md)) |
 
-An advert you paste is sent to the deep research as you pasted it. The light research gets only its first line, the job title. So leave out anything about yourself.
+> [!IMPORTANT]
+> An advert you paste is sent to the deep research as you pasted it. The light research gets only its first line, the job title. So leave out anything about yourself.
 
 [Choosing an AI](choosing-an-ai.md#the-ais-one-by-one) says for each AI how long its maker keeps what you send, and whether it trains on it. With a model on your own computer, it stays there. RemoteOK, Workable and Teamtailor mark their content in robots.txt as not for AI training. So turn that off with your AI's maker if it matters to you.
 
@@ -55,3 +58,7 @@ To remove all of it, see [Uninstall](operations.md#uninstall).
 - **Keep your vault to yourself,** for the names in it.
 - **Keep the documents server private.** On a server, it listens on the machine itself until you open it. Keep it behind your VPN, never on the public internet ([Documents](deployment.md#documents)).
 - **Update when a release fixes a security problem.** Only the latest release gets fixes ([Upgrade](operations.md#upgrade)).
+
+---
+
+**Next:** [Data sources and terms](data-sources.md) · [All guides](README.md)

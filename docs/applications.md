@@ -1,7 +1,12 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Every day](README.md#every-day) · Go to the part you need
+
 # Drafting and checking an application
 
 How to have a role's CV and cover letter drafted, read them, change them, and keep track of what you sent. For what the drafts contain and what the checks test, see [The rules for CVs and cover letters](application-rules.md). For the days before that, see [Daily use](daily-use.md).
+
+> [!NOTE]
+> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
 
 <a id="before-you-begin"></a>
 
@@ -223,7 +228,10 @@ The day is that of the computer the watcher runs on, in its time zone. A contain
 
 ### When the date stays empty
 
-The watcher leaves `applied` empty when it cannot know the day. You can type the date yourself when:
+The watcher leaves `applied` empty when it cannot know the day. You can type the date yourself then.
+
+<details>
+<summary>When it cannot know the day</summary>
 
 - the card was already in Applied when the watcher first read it
 - the card went straight to Interviewing, Offer or Rejected, or came to Applied from one of those
@@ -235,6 +243,8 @@ The watcher leaves `applied` empty when it cannot know the day. You can type the
 - a sync tool brought a copy of the note older than the one the watcher last read
 - rolecrawl could not save where the card was, as on a full disk, or when the computer's clock was hours ahead
 - you wrote a comment beside it, as in `applied: # ask Sam`
+
+</details>
 
 <a id="moving-a-card-back"></a>
 
@@ -395,3 +405,7 @@ Write your own rules down before the first draft, in a file listed in `writing_g
 Put the ones a pattern can catch in `claim_rules` and `doc_bans` in `config.toml`, so the checks enforce them.
 
 If your PDFs carry anything private, such as your home address or a password, share them only with the application itself.
+
+---
+
+**Next:** [Your CV in your own look](your-cv.md) · [All guides](README.md)

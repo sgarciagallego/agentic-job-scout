@@ -17,7 +17,7 @@ Use this for a change to a font that ships with rolecrawl (`templates/fonts/`), 
   Source: WOFF 2.0 is a W3C Recommendation, "suitable for use with CSS @font-face rules" ([W3C](https://www.w3.org/TR/WOFF2/)). One weight is a project rule, [decision 0055](../decisions/0055-the-look-of-a-cv-from-settings.md).
 - [ ] **It has each letter of the languages that `data/places.toml` writes dates in,** with their accents, and the currency signs.
   Source: project rule, because a letter it lacks is printed in another font.
-- [ ] **The package's licence names it,** in `pyproject.toml` and in the README's [Licence](../../../README.md#licence).
+- [ ] **The package's licence names it,** in `pyproject.toml` and in [Licences](../../data-sources.md#licences).
   Source: project rule, [decision 0024](../decisions/0024-what-the-container-may-do-and-how-licences-are-stated.md).
 
 <a id="a-font-of-someones-own"></a>

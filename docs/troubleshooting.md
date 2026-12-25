@@ -1,9 +1,22 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Keep it running](README.md#keep-it-running) · Go to the part you need
+
 # Fixing problems
 
 Most of rolecrawl's messages say what to do. This page is for when that was not enough, or when there was no message at all.
 
-Search the page for two or three words of what you see: `Ctrl+F`, or `Cmd+F` on a Mac. A "…" here stands for a name, a number or a file. If you installed rolecrawl with uv or pipx, type `rolecrawl` for `./rolecrawl`.
+Search the page for two or three words of what you see: `Ctrl+F`, or `Cmd+F` on a Mac. A "…" here stands for a name, a number or a file.
+
+> [!NOTE]
+> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
+
+| It is about | Go to |
+|---|---|
+| You cannot tell | [Start here](#start-here) · [The likeliest problems](#the-likeliest-problems) |
+| Setup, settings or the AI | [Settings and files](#settings-and-files) · [The AI](#the-ai) |
+| A card, an advert or a draft | [Cards and the board](#cards-and-the-board) · [Adding an advert](#adding-an-advert) · [Drafts and their checks](#drafts-and-their-checks) |
+| Runs and logs | [The schedule](#the-schedule) · [Lines in the log that need nothing](#lines-in-the-log-that-need-nothing) · [Read a crash report](#read-a-crash-report) |
+| None of these | [Report a problem](#report-a-problem) |
 
 <a id="start-here"></a>
 
@@ -258,3 +271,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 ## 🛟 Report a problem
 
 If nothing here helps, open an issue with the bug report form on the [issues page](https://github.com/sgarciagallego/rolecrawl/issues). Say what you typed, what you expected and what the message said. Leave out your settings, your CV and anything else personal. Report a security problem privately, as [SECURITY.md](../SECURITY.md) says.
+
+---
+
+**Next:** [Running rolecrawl](operations.md) · [All guides](README.md)

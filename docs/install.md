@@ -1,4 +1,6 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Get started](README.md#get-started) · 6 minutes to read
+
 # Installing rolecrawl
 
 Every step for Linux, macOS and Windows, from nothing to the first question of the setup. The [README](../README.md#quick-start) has the short form.
@@ -204,3 +206,7 @@ rolecrawl works without these. `rolecrawl init` lists which ones it found.
 | Node.js and the [technical-storyteller](https://github.com/sgarciagallego/agent-skills/tree/main/plugins/technical-storyteller) plugin, by rolecrawl's author | One more check on cover letters. Without them it is skipped | See `prose_check` in [Configuration](configuration.md#checks-on-your-cv-and-cover-letter) |
 
 [Linux, macOS and Windows](reference.md#linux-macos-and-windows) lists everything that differs between the three. [Tested on](operations.md#tested-on) says what has been tried on each.
+
+---
+
+**Next:** [Daily use](daily-use.md) · [All guides](README.md)

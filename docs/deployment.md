@@ -1,4 +1,6 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Keep it running](README.md#keep-it-running) · Go to the part you need
+
 # Running on a server
 
 For setup on your own computer, see the [README](../README.md). This page is for a machine that is always on, so the daily run and the board keep going while your computer sleeps. It can be a rented server, a home server or an old laptop, with a terminal you can open on it. You need no knowledge of rolecrawl first, and only a little of Docker, which runs a program and all it needs as one container.
@@ -6,6 +8,12 @@ For setup on your own computer, see the [README](../README.md). This page is for
 One container does both jobs: `rolecrawl watch --runs` starts the daily run at `run_times` and acts when you move a card.
 
 **What is tested.** Before a release is published, its images are built and started on Linux, for Intel and AMD (`amd64`) and for ARM (`arm64`). No automatic check uses Podman. It was tried by hand, on Fedora with SELinux on: see [Podman](#podman).
+
+| To | Go to |
+|---|---|
+| Set it up | [What you need](#what-you-need) · [Quick start](#quick-start) · [Folders](#folders) · [Settings on a server](#settings-on-a-server) · [Claude on a server](#claude-on-a-server) · [Moving from your own computer](#moving-from-your-own-computer) |
+| Reach your notes and documents | [The vault](#the-vault) · [Documents](#documents) · [Adding an advert by hand](#adding-an-advert-by-hand) |
+| Look after it | [Pause the daily runs](#pause-the-daily-runs) · [Spend](#spend) · [Alerts](#alerts) · [Updating](#updating) |
 
 <a id="what-you-need"></a>
 
@@ -152,7 +160,10 @@ This was tried with Podman 6.2.1 and podman-compose 1.6.0: setup, the watcher, i
 
 `compose.yaml` starts the `rolecrawl` service with no Linux capabilities, and no program in it can gain more rights than it started with. The browser that makes the PDFs has no sandbox of its own there, so the container is what holds it. If you copied `compose.yaml` before they were in it, add its `init`, `cap_drop`, `security_opt` and `pids_limit` lines to yours. Then run `docker compose up -d`. Never add `pids_limit` without `init`: each PDF would leave processes behind until no more could start.
 
-`pids_limit` stops a program that starts others without end. It counts threads too, and 2048 leaves about twice the room the default settings need:
+`pids_limit` stops a program that starts others without end. It counts threads too, and 2048 leaves about twice the room the default settings need. If you set `draft_workers` above 6, raise `pids_limit` by 250 for each one more.
+
+<details>
+<summary>How many processes and threads the default settings need</summary>
 
 | At the same time | Processes and threads |
 |---|---|
@@ -161,7 +172,9 @@ This was tried with Podman 6.2.1 and podman-compose 1.6.0: setup, the watcher, i
 | The watcher and the daily run, with the job boards read in parallel | About 30 |
 | A draft you start by hand | 170 |
 
-That is about 900. A browser starts about one more thread for each extra core, which adds about 200 with 64 cores. If you set `draft_workers` above 6, raise `pids_limit` by 250 for each one more.
+That is about 900. A browser starts about one more thread for each extra core, which adds about 200 with 64 cores.
+
+</details>
 
 <a id="settings-on-a-server"></a>
 
@@ -283,7 +296,10 @@ docker compose --profile documents up -d
 
 It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.env`), to this machine only. Set `DOCUMENTS_BIND=0.0.0.0` to open it to your home network and VPN. Each draft's HTML is sent with a Content Security Policy. So a draft shaped by a hostile advert cannot run a script, send a form or load anything from another site in your browser. It's a plain page of files with one folder per role. Set `documents_url` to its address, such as `http://your-server:8085`, and each role's `Application` note links there.
 
-A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it. [The bin](applications.md#the-bin) is in the same folder. The page leaves its name out, but anyone who types its address can open what is there. If that matters, put it behind a reverse proxy that asks who they are.
+> [!WARNING]
+> A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it.
+
+[The bin](applications.md#the-bin) is in the same folder. The page leaves its name out, but anyone who types its address can open what is there. If that matters, put it behind a reverse proxy that asks who they are.
 
 To edit a draft, open the folder from your computer over SFTP or an SSH remote editor. Most file managers and editors can. Change the HTML and save. The watcher prints the PDF again and checks it.
 
@@ -381,3 +397,7 @@ docker compose run --rm rolecrawl init
 ### Go back to an older version
 
 An older image stops on settings it has never heard of, and never acts on a card at To draft. So put back the older `config.toml`, and move the cards at To draft first, as [Go back to an older version](operations.md#go-back-to-an-older-version) says.
+
+---
+
+**Next:** [Syncing your vault](vault-sync.md) · [All guides](README.md)

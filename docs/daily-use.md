@@ -1,9 +1,14 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Every day](README.md#every-day) · 6 minutes to read
+
 # Daily use
 
 What to do with the matches rolecrawl finds, from the first look at a card to the day you apply. You need rolecrawl set up, and at least one role on the board ([Quick start](../README.md#quick-start)).
 
-Most of this needs the watcher, the part that acts when you move a card. `./rolecrawl schedule` starts it with the daily run, and `./rolecrawl watch` starts it on its own. If you installed rolecrawl with uv or pipx, type `rolecrawl` for `./rolecrawl`.
+Most of this needs the watcher, the part that acts when you move a card. `./rolecrawl schedule` starts it with the daily run, and `./rolecrawl watch` starts it on its own.
+
+> [!NOTE]
+> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
 
 <a id="go-through-new-matches"></a>
 
@@ -90,3 +95,7 @@ A section with nothing to say is left out.
 - [See every role in a spreadsheet](operations.md#export-your-roles-to-a-spreadsheet), with `./rolecrawl export --output ~/Documents/roles.csv`.
 - [Have a role reviewed again](operations.md#review-a-role-again), after its advert or your evidence changed.
 - [See how its ratings compare with your decisions](how-it-works.md#calibration), with `./rolecrawl calibrate`, once you have turned some roles down.
+
+---
+
+**Next:** [Drafting and checking an application](applications.md) · [All guides](README.md)

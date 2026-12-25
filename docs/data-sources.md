@@ -1,4 +1,6 @@
 <!-- Diátaxis: reference -->
+[Guides](README.md) › [Look it up](README.md#look-it-up) · 5 minutes to read
+
 # Data sources and terms
 
 This page says where rolecrawl's adverts and lists come from, how it treats each site it reads, and whom it credits. For how a run uses them, see [How the pipeline works](how-it-works.md).
@@ -71,3 +73,7 @@ rolecrawl is built to stay within the terms that its sources publish. As you run
 | The lists in `data/` that come from others | Their own, given under [Credits](#credits) |
 | Public Sans and Newsreader, the two fonts it comes with | [SIL Open Font License](https://openfontlicense.org/open-font-license-official-text/) |
 | Other software in the container images | Their own ([Licences in the image](deployment.md#licences-in-the-image)). The image whose tag ends in `-claude-code` holds Claude Code, which is Anthropic's, under [its own terms](https://code.claude.com/docs/en/legal-and-compliance) |
+
+---
+
+**Next:** [How the pipeline works](how-it-works.md) · [All guides](README.md)

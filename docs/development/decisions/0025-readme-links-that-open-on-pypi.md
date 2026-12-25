@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22
+Accepted, 2026-12-22. Changed in part by [0060](0060-the-look-of-the-readme-and-the-guides.md): `setup.py` reads the addresses in HTML too.
 
 ## 🧩 Context
 

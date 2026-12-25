@@ -13,12 +13,12 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 |---|---|---|---|
 | Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
 | How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `daily-use.md`, `troubleshooting.md`, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `applications.md`, `development/workflow.md` |
-| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `reference.md`, `configuration.md`, `application-rules.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
+| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `reference.md`, `configuration.md`, `application-rules.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |
 
 - **Each page in `docs/` says which kind it is,** in a comment on its first line: `<!-- Diátaxis: reference -->`. Readers never see it. A test checks every page has one, naming one of `tutorial`, `how-to`, `reference` or `explanation`.
 - **Keep the kinds apart.** "Crossing or blurring the boundaries described in the map is at the heart of a vast number of problems in documentation" ([Diátaxis](https://diataxis.fr/_sources/start-here.rst.txt)). A how-to links to the reference for every option rather than listing them, and to the explanation for why.
-- **The README is the front door,** so it holds a little of each kind. It says what rolecrawl does, whom it suits, what it costs and what leaves the computer. Then come the quick start and links to the rest. It stays under 1,000 words without its code blocks.
+- **The README is the front door,** so it holds a little of each kind. It says what rolecrawl does, whom it suits, what it costs and what leaves the computer. Then come the quick start and links to the rest. It stays under 1,000 words that a reader sees, without its code blocks. A test counts them. [How the pages look](#how-the-pages-look) gives its order.
 
 <a id="what-every-change-owes"></a>
 
@@ -72,6 +72,52 @@ Write after the GOV.UK content design guidance and style guide, which set plain 
 | Short sections, and tables where the content is a table | Project rule, AGENTS.md |
 
 These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. A design note in `development/decisions/` follows them too, and an accepted one may be shortened ([Design notes](workflow.md#design-notes)). The contraction and sentence tests leave the design notes out, so check those by hand. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The prompts are instructions to Claude, so these rules leave them alone. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
+
+<a id="how-the-pages-look"></a>
+
+## 🎨 How the pages look
+
+The pages that people read look like one set, so a reader finds the same thing in the same place. [Decision 0060](decisions/0060-the-look-of-the-readme-and-the-guides.md) says why.
+
+### The README
+
+- **It opens in the centre:** the wordmark, the slogan, a line of links and the recording with its caption. Then it says what rolecrawl is, and gives two ways to go on. Everything after that is at the left.
+- **Then its order is the reader's:** try it, what it does for you, what it will not do, what leaves your computer, how it works. Who it is for and what you need come next, right before the quick start.
+- **A list starts each item with the reader's own question or worry,** in bold.
+- **Use HTML only where Markdown cannot do it:** to centre something, and to give a picture for a dark page. Write relative addresses in it too. `setup.py` gives `href`, `src` and `srcset` the full address that PyPI needs.
+- **Leave out what we cannot show to be true, and what only fills space.** That means badges, counts, quotes and logos of others.
+
+PyPI keeps `align`, `<picture>`, `<details>`, `<sub>`, widths and alt text. It removes `<source>`, so it shows the light picture, on its white page ([its cleaner](https://github.com/pypa/readme_renderer/blob/main/readme_renderer/clean.py)).
+
+### The frame of a guide
+
+A guide is a page in `docs/` itself. Each one has the same frame:
+
+```markdown
+<!-- Diátaxis: how-to -->
+[Guides](README.md) › [Every day](README.md#every-day) · 6 minutes to read
+
+# Daily use
+
+What the page is for.
+
+…
+
+---
+
+**Next:** [Drafting and checking an application](applications.md) · [All guides](README.md)
+```
+
+- **The first line says where you are:** the group of the page in [the contents](../README.md), which lists every guide. Add a new page there.
+- **Then how long it takes to read,** at 200 words a minute. A tutorial says how long it takes to do. From 2,500 words on, nobody reads a page whole, so it says "Go to the part you need".
+- **A guide with ten `##` sections or more has a table of them** above the first, sorted by what the reader wants. An explanation has none, as its text gives the order.
+- **A how-to that shows several commands says under its introduction what to type for `./rolecrawl`,** in the same words each time.
+- **The last line says where to go next.** A reference page may leave that out.
+
+### Folded parts and callouts
+
+- **Fold a part that is long and rarely needed** into `<details>`, with a `<summary>` that says what is inside. Never fold a warning, a step, a cost or a credit. Never fold a heading or an anchor either: a link to it could land on nothing.
+- **Use GitHub's callouts for what costs a reader something when they miss it,** two on a page at most: `[!NOTE]`, `[!IMPORTANT]` or `[!WARNING]`. GitHub says to "limit them to one or two per article" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax)). The README has none.
 
 <a id="accessibility"></a>
 
@@ -160,14 +206,19 @@ rolecrawl's mark is a heron: the bird that lets nearly everything pass, and wait
 
 | File | What it is | Where it shows |
 |---|---|---|
-| `docs/images/logo.svg` | The orange heron, with nothing behind it | The top of the README, so also PyPI and the container registry |
+| `docs/images/logo.svg` | The orange heron, with nothing behind it | Nowhere by itself: it holds the drawing for the others |
+| `docs/images/wordmark-light.svg` and `wordmark-dark.svg` | The orange heron beside the name, for a light page and a dark one | The top of the README, so also PyPI and the container registry |
+| `docs/images/how-it-works-light.svg` and `how-it-works-dark.svg` | The six steps of rolecrawl, with the heron where you choose | The README, How it works |
 | `src/rolecrawl/images/icon.svg` | A white heron on an orange square | Desktop alerts on Linux |
 | `docs/images/social-preview.svg` | The white heron above the name and the slogan, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
 
-- **`logo.svg` holds the drawing,** and the other two repeat it. To change it, change its `d` and its orange in all three. A test names a file that differs. Then upload the card again.
+- **`logo.svg` holds the drawing,** and the others repeat it. To change it, change its `d` and its orange in all of them. A test names a file that differs. Then upload the card again.
 - **The orange heron needs a contrast of 3 to 1 with what is behind it.** Where that is unknown, as in an alert, use the square. The number is WCAG's for graphics, 1.4.11 Non-text Contrast. WCAG leaves logos out of that rule ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)), so holding the mark to it is a project rule.
-- **Use Markdown for an image in the README,** never HTML: `setup.py` gives only a Markdown image the address that PyPI needs. A Markdown image takes its size from the file, so `logo.svg` is 96 pixels wide.
-- **The words in the card are saved as outlines,** so nobody needs the fonts. The name is Bricolage Grotesque ExtraBold. The [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) lets anyone use that font and pass it on. The slogan is Wotfard Medium. [Its licence](https://www.atipofoundry.com/license) allows design work but not passing the font on, so its file never goes in the repository.
+- **A picture for the README comes in two files,** `-light` and `-dark`, that differ in their greys alone. Orange and greys are its only colours. Orange marks the heron and what you do yourself, and the words say so too.
+- **Its words have a contrast of 4.5 to 1** with what is behind them, on both pages (WCAG 2.2, 1.4.3 Contrast (Minimum)). At the width of a phone, about 326 pixels, they are still 11 pixels high.
+- **Every picture made for rolecrawl has the same two fonts:** Bricolage Grotesque for its headings and the name, and Wotfard for everything else. That holds for a new one too. What a picture shows of a program or of someone's CV keeps the fonts it has there.
+- **The words in a drawing are saved as outlines,** so every reader sees the same letters and nobody needs the fonts. In How it works each outline says its words in `aria-label`. To change one, give the new words in your pull request, and the maintainer sets them.
+- **Only one of the two may be passed on.** The [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) lets anyone use Bricolage Grotesque and pass it on. [Wotfard's licence](https://www.atipofoundry.com/license) allows design work but not passing the font on, so its file never goes in the repository.
 - **It never goes in a CV, a letter or the vault.** Those belong to the user.
 
 <a id="the-picture-of-the-board"></a>
@@ -208,7 +259,11 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | A quotation of 12 characters or more in the development pages and checklists is in the words of the next outside link on its line. A quotation with an ellipsis is checked in parts, one for each side of it | The monthly links audit |
 | British spelling, no em dashes, no negative contractions, and no sentence over 25 words, outside code and quotations | `tests/test_documentation.py`, `Writing` |
 | No negative contractions in the package's messages and templates, and no message that types out `./rolecrawl` | `tests/test_documentation.py`, `Messages` |
-| The three images of the mark have the same drawing and the same orange, and the README opens with it. The card's title holds its words, and the card asks for no font | `tests/test_packaging.py`, `TheMark` |
+| The images of the mark have the same drawing and the same orange, and the README opens with the wordmark as its heading. The card's title holds its words, and the card asks for no font | `tests/test_packaging.py`, `TheMark` |
+| Each drawing in the README has a light and a dark file that differ in their greys alone. Its words can be read on both | `tests/test_packaging.py`, `ReadmePictures` |
+| Every link and picture in the README has a full address on PyPI, in Markdown and in HTML | `tests/test_packaging.py`, `DescriptionOnPyPI` |
+| The README is under 1,000 words that a reader sees | `tests/test_documentation.py`, `Writing` |
+| Every guide has the frame and is in the contents. Nothing folded holds a heading or an anchor, and no page has more than two callouts | `tests/test_documentation.py`, `Guides` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |

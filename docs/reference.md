@@ -1,7 +1,16 @@
 <!-- Diátaxis: reference -->
+[Guides](README.md) › [Look it up](README.md#look-it-up) · Go to the part you need
+
 # Reference
 
 This page lists the commands, the board, the notes each role gets, every file rolecrawl reads or writes, and the environment variables it reads. For what to do day to day, see [Daily use](daily-use.md). For why it works the way it does, see [How it works](how-it-works.md).
+
+| For | Go to |
+|---|---|
+| The command line | [Commands](#commands) · [Environment variables](#environment-variables) · [Linux, macOS and Windows](#linux-macos-and-windows) |
+| The board and its notes | [The board](#the-board) · [Statuses](#statuses) · [Role properties](#role-properties) · [Cards you add](#cards-you-add) · [Role notes](#role-notes) · [Names](#names) |
+| What happens by itself | [What the watcher does](#what-the-watcher-does) · [Alerts](#alerts) |
+| Files | [Where your files live](#where-your-files-live) · [Files](#files) · [CSV export](#csv-export) |
 
 <a id="commands"></a>
 
@@ -864,3 +873,7 @@ This does not cover every way Claude Code can be billed:
 With a key but no Claude login, calls through Claude Code stop with "Claude is signed out". To use the key, [switch to `anthropic`](operations.md#switch-to-another-ai), or run `claude` once and sign in to use your plan. `anthropic` is supported against Anthropic's own API. With a gateway token it is untested: the key file ignores `ANTHROPIC_BASE_URL`, and rolecrawl's requests use beta features a gateway may refuse. A gateway user can sign in to Claude Code instead, or try `anthropic` with `ANTHROPIC_BASE_URL` exported in their shell. A shell export reaches only the commands typed in that shell. The systemd services, the macOS LaunchAgent and the Windows task never see it.
 
 When the AI is `claude-code`, `./rolecrawl init` says when either is set: "You have an API key or token set, which Claude Code is not given. To use it with the Anthropic API, set ai_provider = "anthropic" in config.toml." The "Claude is signed out" stop adds the same line.
+
+---
+
+[All guides](README.md)

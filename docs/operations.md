@@ -1,13 +1,24 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Keep it running](README.md#keep-it-running) · Go to the part you need
+
 # Running rolecrawl
 
 How to keep rolecrawl running on your own computer, and look after its files. When something goes wrong, see [Fixing problems](troubleshooting.md). For a server, see [Running on a server](deployment.md).
 
-The commands here are written for a clone, as `./rolecrawl`. If you installed it with pipx or uv, type `rolecrawl` instead. In a clone on Windows, type `python rolecrawl`, as its messages do.
+> [!NOTE]
+> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
+> In a clone on Windows, type `python rolecrawl`, as its messages do.
 
 Paths are written as they are on Linux and macOS. On Windows, each folder is the one in the second column of [Where your files live](reference.md#where-your-files-live): `~/.local/state/rolecrawl/` is `%LOCALAPPDATA%\rolecrawl\state\`, for example. A line marked "On Linux" uses systemd, and has no match on macOS or Windows. [Linux, macOS and Windows](reference.md#linux-macos-and-windows) lists every difference.
 
 You will see some terms here again and again. The watcher is the part of rolecrawl that acts when you move a card on the board. A run is one pass that collects adverts, has the AI review them and adds the good ones. `config.toml` is your settings file.
+
+| To | Go to |
+|---|---|
+| Keep it running | [Running it](#running-it) · [Schedule it on macOS](#schedule-it-on-macos) · [Schedule it on Windows](#schedule-it-on-windows) · [Use rolecrawl in a script](#use-rolecrawl-in-a-script) · [Tested on](#tested-on) |
+| Look after it | [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Uninstall](#uninstall) |
+| Change what it does | [Switch to another AI](#switch-to-another-ai) · [Look for contract, part-time or internship work](#look-for-contract-part-time-or-internship-work) · [Look in a second country](#look-in-a-second-country) · [Add a company or a careers page](#add-a-company-or-a-careers-page) |
+| Add or look again at a role | [Add an advert from the command line](#add-an-advert-from-the-command-line) · [Add an advert from the board](#add-an-advert-from-the-board) · [Review a role again](#review-a-role-again) · [Export your roles to a spreadsheet](#export-your-roles-to-a-spreadsheet) |
 
 <a id="install-on-macos"></a>
 <a id="install-on-windows"></a>
@@ -19,6 +30,9 @@ To install it on Linux, macOS or Windows, see [Installing rolecrawl](install.md)
 ## 🧪 Tested on
 
 Linux is tested in CI on every change, and by hand. macOS and Windows are tested in CI only. CI is the project's set of automatic checks. GitHub often has no Mac free, so a change may merge before its tests have run there. This is what CI proves, and what is still to be tried on a real machine. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms an item on a real machine, it leaves the last column. It goes in the list under the table, with who tried it and when.
+
+<details>
+<summary>What CI proves on macOS and Windows, part by part</summary>
 
 What CI runs for real on macOS and Windows:
 
@@ -47,6 +61,8 @@ The rest of the tests fake what each system's own programs would answer.
 | The terminal | That Windows' console is asked for colour, for real, though CI has no console to show it | Colour in the classic Windows console and in Windows Terminal. Line editing at `init`'s questions on a Mac, where Python may use libedit |
 | Notes only in the cloud | That a note marked as a placeholder is left unread, faked | That the watcher leaves a real iCloud Drive or OneDrive placeholder in the cloud, and the marks a real one carries |
 | The container | | Docker Desktop on a Mac or Windows machine |
+
+</details>
 
 Tried on a real Mac or Windows machine: nothing yet.
 
@@ -237,7 +253,10 @@ On a server, follow [Updating](deployment.md#updating) instead.
 
 ### Upgrading from an older version
 
-`./rolecrawl init` moves everything older versions kept elsewhere. It shows what it will do, and asks, before it moves anything:
+`./rolecrawl init` moves everything older versions kept elsewhere. It shows what it will do, and asks, before it moves anything.
+
+<details>
+<summary>What it moves, by the version it came from</summary>
 
 | Older versions | What `./rolecrawl init` does |
 |---|---|
@@ -247,7 +266,11 @@ On a server, follow [Updating](deployment.md#updating) instead.
 | Before version 4, `Research` and `Application Documents` notes, and the `skills_fit`, `remote` and `mission` properties | Converts each role to `Company` and `Application` notes, and `skills`, `location` and `values`, after copying the Roles folder to `backups/` in your data folder. Anything you wrote in an `Index` under "My notes" is kept. Roles reviewed before `values` existed keep it empty |
 | Before version 5, the status Generate | Renames it To draft in each role's `Index` at Generate, and nothing else in the note. It writes the tracker's views again with the new column. It copies the Roles folder and the views to `backups/` in your data folder first. A card you move while it runs stays where you put it |
 | Earlier drafts in `.earlier-drafts`, a hidden folder in a role's documents | Offers to move them to [the bin](applications.md#the-bin), where their 30 days start that day. Those of an archived role, or one you applied for, go to `Earlier documents` in its folder, which nothing deletes. So does any page or PDF that does not have [the name a draft gives](reference.md#in-your-vault). Until you agree they stay where they are, and no command waits for it |
-| Role notes in the older one-file layout | Offers to move each into a folder of its own. To do it yourself, run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply`. It copies the Roles folder to `backups/` in your data folder first |
+| Role notes in the older one-file layout | Offers to move each into a folder of its own, after copying the Roles folder to `backups/` in your data folder |
+
+</details>
+
+To move role notes in the older one-file layout yourself, run `./rolecrawl migrate` to see what would move, then `./rolecrawl migrate --apply`.
 
 `init` never moves your own copies of shipped files. If you have a copy of the prompt `research-deep.md`, it is no longer read, and `init` says so. [The deep research prompts](customising.md#the-deep-research-prompts) says how to keep your changes.
 
@@ -409,7 +432,10 @@ To update again later, first run `git switch main` in a clone, or `git -C src sw
 
 #### Put back the older Roles folder
 
-Before `init` renames Generate, it copies the Roles folder to `backups/rename-statuses-<date>-<time>/` in your data folder. Putting that copy back loses every role and change since the update. Later runs skip those adverts as already seen.
+Before `init` renames Generate, it copies the Roles folder to `backups/rename-statuses-<date>-<time>/` in your data folder.
+
+> [!WARNING]
+> Putting that copy back loses every role and change since the update. Later runs skip those adverts as already seen.
 
 1. Move the current Roles folder out of the vault, and keep it. Unless you set `documents_dir`, it also holds your drafts, so those made since the update go with it.
 2. Copy the Roles folder from the backup into its place.
@@ -716,3 +742,7 @@ The file holds every role's company, title, link, pay, ratings, status, dates, a
 <a id="read-a-crash-report"></a>
 
 What to do when something goes wrong, and how to read a crash report, is in [Fixing problems](troubleshooting.md).
+
+---
+
+**Next:** [Fixing problems](troubleshooting.md) · [All guides](README.md)

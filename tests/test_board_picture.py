@@ -194,12 +194,12 @@ class TheBoard(unittest.TestCase):
 
     def test_the_readme_says_which_columns_have_cards(self) -> None:
         readme = (files.ROOT / "README.md").read_text(encoding="utf-8")
-        found = re.search(r"!\[([^\]]+)\]\(docs/images/board\.gif\)", readme)
+        found = re.search(r'<img src="docs/images/board\.gif" alt="([^"]+)"', readme)
         assert found, "the README does not show the board"
         for status in (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.READY_TO_APPLY):
             self.assertIn(status, board_picture.SHOWN)
             self.assertIn(status, found[1])
-        self.assertIn("(docs/images/board.png)", readme)  # the still one, for who wants nothing to move
+        self.assertIn('href="docs/images/board.png"', readme)  # the still one, for who wants nothing to move
 
 
 class Board:

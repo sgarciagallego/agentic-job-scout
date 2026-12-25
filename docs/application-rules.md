@@ -1,4 +1,6 @@
 <!-- Diátaxis: reference -->
+[Guides](README.md) › [Every day](README.md#every-day) · Go to the part you need
+
 # The rules for CVs and cover letters
 
 What a drafted cover letter and CV contain, and what the checks test before a draft reaches **Ready to apply**. To draft one, see [Drafting and checking an application](applications.md). For why the rules are what they are, see [Drafting](how-it-works.md#drafting) in How it works.
@@ -208,3 +210,7 @@ It runs with every draft, and `./rolecrawl check --claims "<Company>"` runs it o
 - **Rules** from `claim_rules` in `config.toml`. Rules marked `level = "warn"` are warnings to reread rather than failures.
 
 If the check names something you really have done, add it to `Evidence.md` with its proof rather than loosening the check.
+
+---
+
+**Next:** [Drafting and checking an application](applications.md) · [All guides](README.md)

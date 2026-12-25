@@ -1,4 +1,6 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Keep it running](README.md#keep-it-running) · 4 minutes to read
+
 # Alerts
 
 rolecrawl tells you once about each thing to do or to decide. That is a run that stopped, new roles, or a draft that failed or is ready to read. Reading an advert never sends an alert by itself. [Alerts](reference.md#alerts) in Reference lists what triggers one. This page is how to receive them.
@@ -11,7 +13,7 @@ Set `notify_url` in `config.toml` to a web address that accepts messages. It is 
 
 Each alert fits a lock screen. Its title says what happened. Its message gives the reason in a few words, then one thing to do. When there is nothing to do, it says that rolecrawl goes on by itself. The whole reason is in the place that the message names, or in `Status.md`.
 
-When a run adds roles, the title says how many, and how many are rated High. When you move several cards to To draft together, you hear once, after the last draft is written.
+When a run adds roles, the title says how many, and how many are rated High. When you move several cards into To draft together, you hear once, after the last draft is written.
 
 Work that stays stuck ends in an alert too, never only in a line of a log. You get one alert naming the role, and rolecrawl keeps trying. Two examples:
 
@@ -94,3 +96,7 @@ rolecrawl can only send an alert while it is running. The runs themselves can st
 rolecrawl fetches the address after each run that finishes, and the same address with `/fail` added after a scheduled run that stops. When neither comes, the service tells you. After the next run, the service's page shows the message it received.
 
 If you look yourself, `./rolecrawl status` and `Status.md`, beside the tracker, say when the last run was and whether one was missed.
+
+---
+
+**Next:** [Fixing problems](troubleshooting.md) · [All guides](README.md)

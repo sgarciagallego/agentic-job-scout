@@ -154,7 +154,7 @@ Publishing a GitHub Release starts two workflows:
 | `publish-package.yml` | The sdist and wheel, attached to the release with a `SHA256SUMS` file. They are published to [PyPI](https://pypi.org/project/rolecrawl/) with Trusted Publishing, which needs no token and records the build's provenance ([PEP 740](https://peps.python.org/pep-0740/)) |
 | `publish-image.yml` | The container image, to GitHub's registry |
 
-PyPI shows the README on its own page, where a relative link opens nothing. So `setup.py` points each one at the release's tag on GitHub as the package is built. `README.md` itself keeps its relative links ([decision 0025](decisions/0025-readme-links-that-open-on-pypi.md)).
+PyPI shows the README on its own page, where a relative link opens nothing. So `setup.py` points each one, in Markdown or in HTML, at the release's tag on GitHub as the package is built. `README.md` itself keeps its relative links ([decision 0025](decisions/0025-readme-links-that-open-on-pypi.md)).
 
 The images:
 

@@ -1,4 +1,6 @@
 <!-- Diátaxis: tutorial -->
+[Guides](README.md) › [Get started](README.md#get-started) · 10 minutes to do
+
 # Try rolecrawl on made-up adverts
 
 In this tutorial you run rolecrawl's demo and look round what it leaves. That is the board, with four jobs on it, and a CV and a cover letter for one of them. It takes about 10 minutes and costs nothing.
@@ -95,3 +97,7 @@ Robin would now read the CV and the letter, change them and send them. rolecrawl
 - [Quick start](../README.md#quick-start): set rolecrawl up with your own details. Your ratings will depend on what you have done, and on the AI that reads it.
 - [Configuration](configuration.md): every setting, with the rules that leave an advert out.
 - [How the pipeline works](how-it-works.md): each stage in full.
+
+---
+
+**Next:** [Choosing an AI](choosing-an-ai.md) · [All guides](README.md)

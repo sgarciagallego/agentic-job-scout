@@ -1,7 +1,12 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Get started](README.md#get-started) · Go to the part you need
+
 # Choosing an AI
 
 One AI reads the adverts, researches the companies and writes your letters. This page helps you choose it. It says how to use one with a key, and one that runs on your own computer. You name it in `ai_provider` in `config.toml`, and [Configuration](configuration.md) describes that and every other setting.
+
+> [!NOTE]
+> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
 
 <a id="choose-in-a-minute"></a>
 
@@ -302,3 +307,7 @@ Any server that speaks OpenAI's Responses protocol, at an address you give. **No
 - **Cost:** rolecrawl counts none, so `monthly_budget` does not stop it. If somebody bills you for that server, set a limit there.
 - **Research:** no. Nobody can say what its search would read.
 - **Your data:** it goes to whoever runs the server, so use one that you trust with your evidence.
+
+---
+
+**Next:** [Installing rolecrawl](install.md) · [All guides](README.md)

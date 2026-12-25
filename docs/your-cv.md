@@ -1,9 +1,14 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Make it yours](README.md#make-it-yours) · 7 minutes to read
+
 # Your CV in your own look
 
 ![The same CV in three themes, side by side. Clear has the name at the left, over a blue line. Classic has the name in the middle, and headings in small capitals between fine lines. Banner has the name in white on a dark green band across the top.](images/themes.png)
 
 How to choose what your CV and cover letters look like: a theme, your colour, your font, a logo and the paper. Each is one line in `config.toml`, and you can leave them all out. For what each setting takes, see [How your CV and letter look](configuration.md#how-your-cv-and-letter-look).
+
+> [!NOTE]
+> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
 
 <a id="before-you-begin"></a>
 
@@ -171,3 +176,7 @@ A `<style>` block in the head of your master CV always wins over a theme. It is 
 What a master CV can load, and what a program can read back, have rules of their own. See [Its fonts, images and layout](applications.md#its-fonts-images-and-layout) and [What a program reads](application-rules.md#what-a-program-reads).
 
 To go back to a theme, delete the `<style>` block. `./rolecrawl preview --all` shows how your CV would look without it.
+
+---
+
+**Next:** [Configuration](configuration.md) · [All guides](README.md)

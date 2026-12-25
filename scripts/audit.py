@@ -177,9 +177,11 @@ MOVED = (301, 308)
 QUOTE_MIN = 12
 QUOTATION = re.compile(rf'"([^"\n]{{{QUOTE_MIN},}}?)"|\u201c([^\u201d\n]{{{QUOTE_MIN},}}?)\u201d')
 ELLIPSIS = re.compile(r"\.\.\.|\u2026")
-# A Markdown link's target, a reference definition's, or an autolink, to an outside address.
+# A Markdown link's target, a reference definition's, an autolink, or an HTML link's, to an outside address.
 LINK = re.compile(
-    r"\]\(<?(https?://[^\s)>]+(?:\([^\s)]*\)[^\s)>]*)*)|^\[[^\]]+\]:\s*<?(https?://\S+?)>?$|<(https?://[^\s>]+)>", re.M
+    r"\]\(<?(https?://[^\s)>]+(?:\([^\s)]*\)[^\s)>]*)*)|^\[[^\]]+\]:\s*<?(https?://\S+?)>?$|<(https?://[^\s>]+)>"
+    r'|\bhref="(https?://[^"\s]+)"',
+    re.M,
 )
 
 # The ratchets audit's rules: each limit in pyproject.toml, by its table and rule.

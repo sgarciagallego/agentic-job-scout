@@ -35,5 +35,5 @@ Use this for any change that reads, stores, logs or sends something about the pe
 
 ## 📓 In the vault
 
-- [ ] **A role's notes hold only what the advert says about the people it names,** such as a recruiter's or hiring manager's name. The README's Disclaimer tells the user to keep role notes private. A change that would store more about a named person is Ask tier: raise it yourself, as the script cannot see it.
-  Source: project rule, the README's [Disclaimer](../../../README.md#disclaimer) ("Role notes can name other people").
+- [ ] **A role's notes hold only what the advert says about the people it names,** such as a recruiter's or hiring manager's name. [What stays on your computer](../../privacy.md#what-stays-on-your-computer) tells the user to keep role notes private. A change that would store more about a named person is Ask tier: raise it yourself, as the script cannot see it.
+  Source: project rule, [What stays on your computer](../../privacy.md#what-stays-on-your-computer) ("Role notes can name other people").

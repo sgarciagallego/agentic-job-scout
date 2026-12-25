@@ -1,7 +1,12 @@
 <!-- Diátaxis: how-to -->
+[Guides](README.md) › [Make it yours](README.md#make-it-yours) · Go to the part you need
+
 # Customising
 
 The parts of rolecrawl you're most likely to want to change are plain files, not code. They're what the AI is asked, the lists the checks rely on, and the files copied out for you. This page says how to change each one for yourself, and how to check the change worked. For your settings, see [Configuration](configuration.md).
+
+> [!NOTE]
+> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
 
 <a id="what-you-can-change"></a>
 
@@ -207,3 +212,7 @@ python3 scripts/build_reference.py
 The tests fail while either file is out of date. A new setting that only the user can answer also needs a place in setup, such as their right to work. See [Which question asks for a setting](development/terminal-output.md#which-question-asks-for-a-setting).
 
 A column that asks for work, such as To draft, never exists without the watcher acting on it. So add the status and the watcher's part in one change. `STATUSES` and `WATCHED` in `names.py` hold them. The columns are in [Statuses](reference.md#statuses).
+
+---
+
+**Next:** [How the pipeline works](how-it-works.md) · [All guides](README.md)

@@ -1,4 +1,6 @@
 <!-- Diátaxis: explanation -->
+[Guides](README.md) › [Look it up](README.md#look-it-up) · Go to the part you need
+
 # How the pipeline works
 
 Each stage in detail, and why it works the way it does. For the setup, see the [README](../README.md#quick-start), and for what to do each day, [Daily use](daily-use.md). The commands, notes and files are listed in [Reference](reference.md).
@@ -757,3 +759,7 @@ CSV is the only format. To add another, without touching the pipeline ([decision
 Each run looks for every role you have not applied for yet on its company's job board. If the job board answered and the job was missing on two runs in a row, the note's `listing` property becomes **Closed** (a red pill). A job board that gives no answer never counts, so a short network fault cannot close a role.
 
 Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. Workday job boards are searched rather than listed in full. For both, rolecrawl reads an advert's details only when its title passes your `job_titles`. So a missing role proves nothing there. A role is checked only when its advert's address holds a job id rolecrawl can read, such as a long number. Many Breezy addresses hold none, so those roles are never marked Closed. Nor are roles with Workable's short link (`apply.workable.com/j/…`), the one its job boards give. It names no company, so rolecrawl cannot tell which job board to look on.
+
+---
+
+**Next:** [Reference](reference.md) · [All guides](README.md)

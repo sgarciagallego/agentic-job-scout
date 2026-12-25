@@ -1443,13 +1443,14 @@ class LinksAudit(unittest.TestCase):
             '"too short" ([a](https://example.org/x)). `"in code, not read"` [b](https://example.org/y)\n'
             '[c](https://example.org/z) "no link after this one"\n'
             '```\n"fenced, never read" <https://example.org/f>\n```\n'
+            '<a href="https://example.org/h">h</a>\n'
         )
         root = tree({"docs/development/p.md": page})
         self.addCleanup(shutil.rmtree, root)
         self.assertEqual(audit.quotations_in(root / "docs/development/p.md", root), [])
         self.assertEqual(
             [u for _, u in audit.links_in(root / "docs/development/p.md")],
-            ["https://example.org/x", "https://example.org/y", "https://example.org/z"],
+            ["https://example.org/x", "https://example.org/y", "https://example.org/z", "https://example.org/h"],
         )
 
     def test_the_links_audit_reads_the_written_pages_without_the_decisions(self) -> None:

@@ -135,7 +135,10 @@ class DescriptionOnPyPI(unittest.TestCase):
 
     def test_no_image_is_given_the_address_of_a_page(self) -> None:
         # A blob address is GitHub's page about the file. Only the raw one is the picture.
-        self.assertEqual([i for i in self.IMAGE.findall(description(self.readme)) if "/blob/" in i], [])
+        made = description(self.readme)
+        images = self.IMAGE.findall(made) + re.findall(r'\b(?:src|srcset)="([^"]+)"', made)
+        self.assertTrue(images)
+        self.assertEqual([i for i in images if "/blob/" in i], [])
         self.assertEqual(
             self.IMAGE.findall(description("![a](docs/a.png)")),
             ["https://raw.githubusercontent.com/o/r/v1.2.3/docs/a.png"],
@@ -156,10 +159,50 @@ class DescriptionOnPyPI(unittest.TestCase):
         text = "[a](https://example.com/x) [b](mailto:a@example.com) [c](#quick-start)"
         self.assertEqual(description(text), text)
 
+    def test_html_gets_the_same_addresses_as_markdown(self) -> None:
+        raw, blob = "https://raw.githubusercontent.com/o/r/v1.2.3", "https://github.com/o/r/blob/v1.2.3"
+        for html, made in (
+            ('<a href="docs/x.md#part">x</a>', f'<a href="{blob}/docs/x.md#part">x</a>'),
+            ('<img alt="1 > 0" src="docs/a.svg" width="9">', f'<img alt="1 > 0" src="{raw}/docs/a.svg" width="9">'),
+            ("<IMG SRC='docs/a.svg'>", f"<IMG SRC='{raw}/docs/a.svg'>"),
+            ('<img\n  src="docs/a.svg">', f'<img\n  src="{raw}/docs/a.svg">'),
+            ('<source srcset="docs/a.svg">', f'<source srcset="{raw}/docs/a.svg">'),
+            (
+                '<img srcset="docs/a.png 1x, https://example.com/b.png 2x, docs/c.png 3x">',
+                f'<img srcset="{raw}/docs/a.png 1x, https://example.com/b.png 2x, {raw}/docs/c.png 3x">',
+            ),
+        ):
+            with self.subTest(html):
+                self.assertEqual(description(html), made)
+
+    def test_a_srcset_with_no_space_after_its_comma_is_read_whole(self) -> None:
+        raw = "https://raw.githubusercontent.com/o/r/v1.2.3"
+        made = description('<img srcset="docs/a.png 1x,docs/b.png 2x">')
+        self.assertEqual(made, f'<img srcset="{raw}/docs/a.png 1x,{raw}/docs/b.png 2x">')
+
+    def test_html_shown_as_code_stays_as_it_is_written(self) -> None:
+        for code in (
+            'Write `<img src="docs/a.png">`.',
+            '```html\n<a href="docs/a.md">\n```',
+            '1. a\n   ```\n   <a href="b">\n   ```',
+        ):
+            with self.subTest(code):
+                self.assertEqual(description(code), code)
+
+    def test_html_that_gives_no_relative_address_stays(self) -> None:
+        for html in (
+            '<a href="#quick-start">x</a>',
+            '<a href="https://example.com/x">x</a>',
+            '<img src="https://example.com/a.png" alt="src=docs/a.png">',
+            '<p data-src="docs/a.png">src="docs/a.png"</p>',
+        ):
+            with self.subTest(html):
+                self.assertEqual(description(html), html)
+
     def test_every_link_within_the_page_finds_its_anchor_as_pypi_writes_it(self) -> None:
         # readme_renderer, which PyPI uses, puts user-content- before the name in the link only.
         made = description(self.readme)
-        links = set(re.findall(r"\]\(#([^)]+)\)", made))
+        links = {a or b for a, b in re.findall(r'\]\(#([^)]+)\)|\bhref="#([^"]+)"', made)}
         self.assertTrue(links)
         for name in links:
             with self.subTest(name):
@@ -178,6 +221,10 @@ class DescriptionOnPyPI(unittest.TestCase):
 MARK = "docs/images/logo.svg"  # the drawing that every other image is compared with
 CARD = "docs/images/social-preview.svg"
 IMAGES = (MARK, CARD, "src/rolecrawl/images/icon.svg")
+# The README's pictures, each drawn for a light page and for a dark one. GitHub shows the one that suits its page.
+PAIRS = ("docs/images/wordmark-{}.svg", "docs/images/how-it-works-{}.svg")
+PAGE = {"light": "#FFFFFF", "dark": "#0D1117"}  # what GitHub puts behind them
+WORDS = re.compile(r'<path aria-label="([^"]+)" fill="([^"]+)"')  # words saved as outlines, and their colour
 
 
 def drifted(images: dict[str, str]) -> list[str]:
@@ -215,16 +262,96 @@ class TheMark(unittest.TestCase):
         found = {
             p.relative_to(files.ROOT).as_posix() for top in ("docs", "src") for p in (files.ROOT / top).rglob("*.svg")
         }
-        self.assertEqual(found, set(IMAGES))
+        pictures = {pair.format(theme) for pair in PAIRS for theme in PAGE}
+        self.assertEqual(found, {*IMAGES, *pictures})
 
     def test_the_card_says_its_words_in_its_title_and_asks_for_no_font(self) -> None:
         card = self.images[CARD]
-        self.assertIn("<title>rolecrawl. Reads a thousand careers pages, then asks you.</title>", card)
+        self.assertIn("<title>rolecrawl. Job hunting made simple</title>", card)
         self.assertNotRegex(card, r"<text|<style|font-")
 
-    def test_the_readme_opens_with_the_mark_and_says_what_it_shows(self) -> None:
+    def test_the_readme_gives_a_dark_page_the_dark_picture_and_every_other_page_the_light_one(self) -> None:
+        # PyPI removes <source>, so on its white page the <img> is all there is.
         readme = (files.ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertRegex(readme, rf"\A!\[[^\]]*\bheron\b[^\]]*\]\({re.escape(MARK)}\)\n")
+        for pair in PAIRS:
+            light, dark = (re.escape(pair.format(theme)) for theme in PAGE)
+            found = re.findall(
+                rf'<picture>\s*<source media="\(prefers-color-scheme: dark\)" srcset="{dark}">\s*<img src="{light}"',
+                readme,
+            )
+            self.assertEqual(len(found), 1, pair)
+
+    def test_the_readme_opens_with_the_wordmark_as_its_heading(self) -> None:
+        readme = (files.ROOT / "README.md").read_text(encoding="utf-8")
+        heading = readme.splitlines()[0]
+        self.assertRegex(heading, r'\A<h1 align="center">.*<img [^>]*alt="rolecrawl"[^>]*></picture></h1>\Z')
+        for theme in PAGE:
+            self.assertIn(f'="{PAIRS[0].format(theme)}"', heading)
+
+
+def colours(svg: str) -> list[str]:
+    """Every colour an image uses, as it writes them."""
+    return re.findall(r'\b(?:fill|stroke)="(#[^"]+)"', svg)
+
+
+def contrast(one: str, other: str) -> float:
+    """WCAG's contrast ratio between two colours written as #RRGGBB."""
+
+    def light(colour: str) -> float:
+        parts = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    high, low = sorted((light(one), light(other)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+class ReadmePictures(unittest.TestCase):
+    """The README's own pictures look like the mark, and can be read on a light page and on a dark one."""
+
+    svgs = {  # noqa: RUF012 - never changed
+        (pair, theme): (files.ROOT / pair.format(theme)).read_text(encoding="utf-8") for pair in PAIRS for theme in PAGE
+    }
+
+    def test_each_has_the_heron_once_and_its_orange_is_the_only_colour_besides_greys(self) -> None:
+        mark = (files.ROOT / MARK).read_text(encoding="utf-8")
+        heron, orange = re.findall(r'\sd="([^"]+)"', mark)[0], colours(mark)[0]
+        for name, svg in self.svgs.items():
+            with self.subTest(name):
+                self.assertEqual(svg.count(heron), 1)
+                self.assertIn(orange, colours(svg))
+                for colour in set(colours(svg)) - {orange}:
+                    parts = [int(colour[i : i + 2], 16) for i in (1, 3, 5)]
+                    self.assertLess(max(parts) - min(parts), 25, f"{colour} is no grey")
+
+    def test_the_two_of_a_pair_differ_in_their_greys_only(self) -> None:
+        for pair in PAIRS:
+            with self.subTest(pair):
+                light, dark = (self.svgs[pair, theme] for theme in PAGE)
+                self.assertNotEqual(light, dark)
+                self.assertEqual(re.sub(r"#[0-9A-F]{6}", "#", light), re.sub(r"#[0-9A-F]{6}", "#", dark))
+                same = dict(zip(colours(light), colours(dark), strict=True))
+                self.assertEqual([same[c] for c in colours(light)], colours(dark), "one grey became two")
+
+    def test_words_have_a_contrast_of_4_5_to_1_and_the_mark_3_to_1(self) -> None:
+        for (pair, theme), svg in self.svgs.items():
+            # A panel, where there is one, is the first shape, and all the words are on it.
+            first = colours(svg)[0]
+            words = [colour for _, colour in WORDS.findall(svg)]
+            behind = [PAGE[theme]] + ([first] if words else [])
+            words = words or [colours(svg)[-1]]  # the wordmark, whose one word is its last shape
+            for ground in behind:
+                with self.subTest(pair, theme=theme, ground=ground):
+                    self.assertGreaterEqual(min(contrast(w, ground) for w in words), 4.5)
+                    self.assertGreaterEqual(contrast("#E04B00", ground), 3)
+
+    def test_their_words_are_outlines_so_that_every_reader_sees_rolecrawls_own_fonts(self) -> None:
+        for (pair, theme), svg in self.svgs.items():
+            with self.subTest(pair, theme=theme):
+                self.assertNotRegex(svg, r"<text|<style|font-|url\(|href=")
+        steps = "Read rolecrawl, Filter your rules, Rate the AI, Choose you, Draft the AI, Apply you"
+        said = " ".join(words for words, _ in WORDS.findall(self.svgs[PAIRS[1], "light"]))
+        self.assertEqual(said, f"Every day, by itself When you decide {steps.replace(',', '')}")
 
 
 PIP = re.compile(r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip)\s+(?:install|download)\b(.*)")

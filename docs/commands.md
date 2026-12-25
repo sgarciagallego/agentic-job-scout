@@ -170,7 +170,7 @@ The schedule starts `watch`, a run starts `discover` when it is due, and `init` 
 | Command | What it does |
 |---|---|
 | `./rolecrawl watch` | Acts on your board until you stop it ([What the watcher does](board-reference.md#what-the-watcher-does)) |
-| `./rolecrawl watch --runs` | Also starts the runs at `run_times`, for a machine with no systemd timer |
+| `./rolecrawl watch --runs` | Also starts the runs at `run_times`, for a machine with no systemd timer. Never use it beside `./rolecrawl schedule` |
 | `./rolecrawl watch --once` | Looks at the board once, waits for the work that it starts, and stops |
 | `./rolecrawl discover` | Looks for new companies, and adds their job boards to your list |
 | `./rolecrawl discover --dry-run` | Lists the job boards that it would add |

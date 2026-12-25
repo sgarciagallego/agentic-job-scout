@@ -94,9 +94,16 @@ The message names your AI assistant, and says how to sign in or where to look. O
 
 - **At a usage limit,** wait. Nothing needs starting again.
 - **When a scheduled run has no key,** put it in [the key file](files.md#the-key-file). A run never sees the keys that your shell sets.
-- **When a scheduled run cannot find the AI's program,** run `./rolecrawl init`, which says where it looks.
+- **When a scheduled run cannot find the AI's program,** put the program in a folder where [your system looks](#where-a-scheduled-run-looks).
 
 Cards wait in To add and To draft meanwhile. rolecrawl asks the AI a short question every 30 minutes and goes on once it answers, and the next run covers the same adverts.
+
+### Where a scheduled run looks
+
+A scheduled run does not read your shell's `PATH`, so it can miss a program that your terminal finds.
+
+- **On Linux,** it looks in the folders that `systemctl --user show-environment` prints after `PATH=`.
+- **On macOS,** it looks in [a fixed list of folders](operations.md#schedule-it-on-macos).
 
 ### Today's limit of calls is reached
 
@@ -266,7 +273,7 @@ When the message is "to a site rolecrawl never reads", do the same. LinkedIn, In
 
 The message is "no Chromium or Chrome found", or "no Chrome, Chromium or Edge found", and it gives a command that installs one. Run it, then move the card back into **To draft**.
 
-If you have Chrome, Chromium or Edge already, set `CHROME_PATH` to it ([Finding the browser](install.md)). On Ubuntu, [use Google Chrome](install.md#a-browser-on-ubuntu).
+If you have Chrome, Chromium or Edge already, set `CHROME_PATH` to it ([Show it another browser](install.md#show-it-another-browser)). On Ubuntu, [use Google Chrome](install.md#a-browser-on-ubuntu).
 
 ### A card is in Draft failed
 
@@ -294,7 +301,7 @@ A line that only warns leaves the card in Ready to apply.
 
 When your right to work is missing, add it to the contact details in your master CV, and to this CV's HTML.
 
-When your evidence has the number in another form, such as "1,000" for "1.000", check the language. That is `lang` in your master CV's `<html>` tag, and `locale` for a letter ([The claim check](application-rules.md#the-claim-check)).
+When your evidence has the number in another form, such as "1,000" for "1.000", check the language. That is `lang` in your master CV's `<html>` tag, and `locale` for a letter ([The claim check](checks.md#the-claim-check)).
 
 <a id="read-a-crash-report"></a>
 <a id="report-a-problem"></a>

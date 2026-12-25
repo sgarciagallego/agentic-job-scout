@@ -119,7 +119,7 @@ In about half an hour, your first matches are on the board.
 
    If your terminal cannot find it afterwards, run `uv tool update-shell` and open a new one.
 
-3. **Get your AI ready.** For Claude, [install Claude Code](https://code.claude.com/docs/en/setup), run `claude` once and sign in. For another, follow [its section](docs/choosing-an-ai.md#the-ais-one-by-one).
+3. **Get your AI ready.** For Claude, [install Claude Code](https://code.claude.com/docs/en/setup), run `claude` once and sign in. For another, follow [its section](docs/ais.md).
 
 4. **Set it up:**
 

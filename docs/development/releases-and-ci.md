@@ -44,7 +44,7 @@ The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for th
 
 ### When one pull request holds several changes
 
-A squash merge makes one commit, so release-please sees only the pull request's title. To give each change its own line in the changelog, put this at the end of the pull request's body ([release-please](https://github.com/googleapis/release-please#how-can-i-fix-release-notes)):
+A squash merge makes one commit, so release-please writes one line in the changelog, from the pull request's title. To give each change its own line in the changelog, put this at the end of the pull request's body ([release-please](https://github.com/googleapis/release-please#how-can-i-fix-release-notes)):
 
 ```
 BEGIN_COMMIT_OVERRIDE
@@ -97,7 +97,7 @@ Most tests that fail only on macOS or Windows expect something that Linux alone 
 |---|---|
 | Windows runs a clone as `python rolecrawl` | `ROLECRAWL_PROGRAM="python rolecrawl" python3 -m unittest <test>` |
 | macOS keeps its temporary folder behind a link | `ln -s "$(mktemp -d)" /tmp/linked`, then `TMPDIR=/tmp/linked python3 -m unittest <test>` |
-| A new computer has no nvm | `env -u NVM_DIR python3 -m unittest <test>` |
+| A new computer has no nvm | `NVM_DIR="$(mktemp -d)" python3 -m unittest <test>` |
 | An encoding that is not named is an error, before Python 3.15 | `PYTHONWARNDEFAULTENCODING=1 PYTHONWARNINGS=error::EncodingWarning python3.12 -m unittest <test>` |
 
 ### When the tests fail on macOS
@@ -157,7 +157,7 @@ Two things are not pinned:
 - **pip itself.** `actions/setup-python` provides it, and that action is pinned by SHA. In the image, it comes with the base image, and is removed after the install.
 - **The image's Debian packages,** such as git and Chromium. The `Dockerfile` installs Debian's current version at each build, so a rebuild picks up security fixes.
 
-The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence, and other software under its own ([Licences in the image](../deployment.md#licences-in-the-image)). So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
+The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence, and other software under its own ([Licences in the image](container.md#licences-in-the-image)). So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
 
 | Rule | What the script does |
 |---|---|
@@ -261,7 +261,7 @@ Set up once for the repository:
 
 - **PyPI:** on pypi.org, open your account, then Publishing, and add a pending publisher. Give the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
 - **The image's visibility:** GitHub makes a new package private. After the first release, open it under the repository's Packages and set its visibility to public, or `docker pull` asks for a login.
-- **The card for a link to the repository:** GitHub takes a PNG under 1 MB, and only by hand ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)). Make it from the drawing with Chrome or Chromium, from the project root. In place of `chromium`, put the name your browser has ([the names to try](../troubleshooting.md#finding-the-browser)):
+- **The card for a link to the repository:** GitHub takes a PNG under 1 MB, and only by hand ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)). Make it from the drawing with Chrome or Chromium, from the project root. In place of `chromium`, put the name your browser has ([the names to try](../install.md#finding-the-browser)):
 
   ```sh
   chromium --headless --hide-scrollbars --window-size=1280,640 --screenshot="$HOME/social-preview.png" "file://$PWD/docs/images/social-preview.svg"

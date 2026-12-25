@@ -100,7 +100,7 @@ An alert gives the reason in a few words. The whole reason is in the card or the
 | Alert | What it means | What to do |
 |---|---|---|
 | "The run stopped" | It says why, such as no network or vault, your AI assistant out of reach, or over 150 minutes gone | Put that right. The next run reads what this one left |
-| "The run could not start" | On Linux: rolecrawl is not where the schedule looks for it, or its Python is not | Run `./rolecrawl schedule` again |
+| "The run could not start" | On Linux, on the desktop alone: rolecrawl or its Python is not where the schedule looks for it | Run `./rolecrawl schedule` again |
 | "Your settings need fixing" | `config.toml` has a mistake. No run starts, and the board goes by your settings from before | Correct the settings that it names |
 | "4 new roles, 2 rated High" | A run added them. A desktop hears of every run, also with "No new roles today" and what closed | Look in Shortlisted |
 

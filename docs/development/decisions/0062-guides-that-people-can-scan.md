@@ -31,7 +31,7 @@ People scan before they read. Nielsen Norman Group found that "79 percent of our
 
 The guides for every day, for keeping rolecrawl running and for looking something up came next. Running rolecrawl went from 8,600 words to 1,000. Reference became an index of 170, with a page each for the commands, the board and the files.
 
-A test counts the words of every guide. Those still to change are in its list, and come off it one at a time.
+A test counts the words of every guide, and lets none off.
 
 We rejected:
 

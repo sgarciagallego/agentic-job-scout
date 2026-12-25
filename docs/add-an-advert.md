@@ -89,7 +89,7 @@ A run rates each advert once, and again only when its text changes. After you ch
 ./rolecrawl add <link>
 ```
 
-The run note has the link of each one under "Borderline". For any other, look in the newest file in `~/.local/share/rolecrawl/reviews/`, which has each link with the AI's reasons.
+The run note has the link of each one under "Borderline". For any other, look in `~/.local/share/rolecrawl/reviews/`. The file of the day that it was rated, `<date>_reviewed.json`, has each link with the AI's reasons.
 
 If its page is closed or cannot be read, [give the advert's text](#when-the-page-cannot-be-read) too.
 

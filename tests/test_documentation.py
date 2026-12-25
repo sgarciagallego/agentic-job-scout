@@ -634,20 +634,6 @@ PAGE_WORDS = {"tutorial": 1200, "how-to": 1200, "explanation": 1500}
 PART_WORDS = 150  # between two headings, without the tables of a page to look things up in
 LIST_ITEMS = 7
 PIECES = {"paragraph": (50, 3), "list item": (25, None), "table cell": (20, None)}  # the most words and sentences
-# The guides that do not keep to these yet. Bring one within them, and take it off. Never add one.
-HARD_TO_SCAN = (
-    "application-rules.md",
-    "choosing-an-ai.md",
-    "configuration.md",
-    "customising.md",
-    "data-sources.md",
-    "deployment.md",
-    "install.md",
-    "privacy.md",
-    "tutorial.md",
-    "vault-sync.md",
-    "your-cv.md",
-)
 LIST_ITEM = re.compile(r"( *)(?:[-*]|\d+\.) +")
 
 
@@ -711,10 +697,7 @@ class Scannable(unittest.TestCase):
         for page in [DOCS / "README.md", *guides()]:
             with self.subTest(page.name):
                 problems = scan_problems(page.read_text(encoding="utf-8"))
-                if page.name in HARD_TO_SCAN:
-                    self.assertTrue(problems, "it keeps to the limits, so take it off HARD_TO_SCAN")
-                else:
-                    self.assertEqual(problems, [])
+                self.assertEqual(problems, [])
 
     def test_a_card_moves_into_to_draft_and_never_to_to_draft(self) -> None:
         twice = re.compile(r"\bto \W*To (?:add|draft)\b")
@@ -722,12 +705,8 @@ class Scannable(unittest.TestCase):
             self.assertRegex(bad, twice)
         self.assertNotRegex("Move it into **To draft**. It is in To draft. You want to draft.", twice)
         for page in guides():
-            if page.name not in HARD_TO_SCAN:
-                with self.subTest(page.name):
-                    self.assertNotRegex(page.read_text(encoding="utf-8"), twice)
-
-    def test_the_list_names_only_guides_that_exist(self) -> None:
-        self.assertLessEqual(set(HARD_TO_SCAN), {page.name for page in guides()})
+            with self.subTest(page.name):
+                self.assertNotRegex(page.read_text(encoding="utf-8"), twice)
 
     def test_the_check_finds_what_is_too_long(self) -> None:
         top = "<!-- Diátaxis: how-to -->\n[Guides](README.md) › [A](README.md#a) · 1 minutes to read\n\n# Page\n\n"

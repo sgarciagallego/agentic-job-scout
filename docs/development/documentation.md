@@ -12,8 +12,8 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 | Kind | The reader wants | Diátaxis says | Pages here |
 |---|---|---|---|
 | Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
-| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `choosing-an-ai.md`, `daily-use.md`, `applications.md`, `add-an-advert.md`, `undo.md`, `look-back.md`, `your-cv.md`, `what-it-looks-for.md`, `operations.md`, `upgrading.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `development/workflow.md` |
-| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `troubleshooting.md`, `alerts.md`, `reference.md`, `commands.md`, `board-reference.md`, `files.md`, `configuration.md`, `application-rules.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
+| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `choosing-an-ai.md`, `daily-use.md`, `applications.md`, `add-an-advert.md`, `undo.md`, `look-back.md`, `your-cv.md`, `your-own-css.md`, `what-it-looks-for.md`, `operations.md`, `upgrading.md`, `customising.md`, `deployment.md`, `server-extras.md`, `vault-sync.md`, `livesync.md`, `livesync-move.md`, `development/workflow.md` |
+| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `troubleshooting.md`, `alerts.md`, `reference.md`, `commands.md`, `board-reference.md`, `files.md`, `ais.md`, `configuration.md`, `application-rules.md`, `checks.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |
 
 - **Each page in `docs/` says which kind it is,** in a comment on its first line: `<!-- Diátaxis: reference -->`. Readers never see it. A test checks every page has one, naming one of `tutorial`, `how-to`, `reference` or `explanation`.
@@ -103,7 +103,7 @@ No test can judge these:
 - **How the program works inside is for contributors.** It goes on a page here in `development/`, or nowhere when the code says it. These pages need only headings that can be found.
 - **The AI is "your AI assistant" the first time on a page, then "the AI".** Write "Claude", "Claude Code" or "Anthropic" only where it is true of Claude alone, such as its sign-in or its price. A part about one AI names it in the heading. Where others have an equal, it stands beside it.
 
-A test counts the words of each guide. Those that do not keep to the table yet are in its list `HARD_TO_SCAN`. Take a page off the list when you bring it within the limits, and never add one.
+A test counts the words of each guide. No page is let off. When one grows past the limits, take something out or give it a page of its own.
 
 <a id="how-the-pages-look"></a>
 
@@ -297,7 +297,7 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Every link and picture in the README has a full address on PyPI, in Markdown and in HTML | `tests/test_packaging.py`, `DescriptionOnPyPI` |
 | The README is under 1,000 words that a reader sees | `tests/test_documentation.py`, `Writing` |
 | Every guide has the frame and is in the contents. Nothing folded holds a heading or an anchor, and no page has more than two callouts | `tests/test_documentation.py`, `Guides` |
-| A guide keeps to the limits for a page, a part, a paragraph, a list and a table cell, unless it is in `HARD_TO_SCAN` | `tests/test_documentation.py`, `Scannable` |
+| A guide keeps to the limits for a page, a part, a paragraph, a list and a table cell | `tests/test_documentation.py`, `Scannable` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |

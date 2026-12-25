@@ -172,7 +172,7 @@ class TheBoard(unittest.TestCase):
         self.assertEqual(status["Fennelbridge"], [names.READY_TO_APPLY])
         self.assertIn(f"columnWidth: {board_picture.COLUMN}\n", base)
         tutorial = (files.ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8")
-        self.assertIn(f"Drag {board_picture.MOVED} from **{names.SHORTLISTED}** to **{names.TO_DRAFT}**", tutorial)
+        self.assertIn(f"Drag {board_picture.MOVED} from **{names.SHORTLISTED}** into **{names.TO_DRAFT}**", tutorial)
 
     def test_the_moving_one_starts_with_the_demo_s_drafted_job_shortlisted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CHROME_PATH": "no browser"}):

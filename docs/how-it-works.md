@@ -124,7 +124,7 @@ An AI can make things up, so a draft is not trusted:
 - **The limits you gave** are held against both documents, by a second reading that had no part in writing them.
 - **What you lack** is left out of the letter, unless the advert asks. The role's notes tell you, with an answer to have ready.
 
-A claim in plain words can still get through, so read both before you send them. [The rules for CVs and cover letters](application-rules.md) list every check.
+A claim in plain words can still get through, so read both before you send them. [What the checks look for](checks.md) lists every one.
 
 <a id="what-the-ai-is-sent"></a>
 
@@ -136,7 +136,7 @@ A claim in plain words can still get through, so read both before you send them.
 | Looking up a company | The advert, your country, your values and your language. Never your name or your experience |
 | Writing a draft | All of the first row, with your master CV, your name and your own notes |
 
-A web page could try to trick the AI into passing on what it knows. So the request that reads the web knows almost nothing about you.
+A web page could try to trick the AI into passing on what it knows. So the request that reads the web knows almost nothing about you. Only Claude Code adds something: [your account's email address](ais.md#what-the-programs-are-given), when you signed in at claude.ai.
 
 With a model on your own computer, nothing is sent to an AI elsewhere. [What stays and what is sent](privacy.md) has every case.
 
@@ -156,7 +156,7 @@ rolecrawl is free, but the AI may cost something:
 
 Two settings stop it from running away. `max_calls_per_day` ends the day's work at 400 questions to the AI, whichever one you use. `monthly_budget` stops an AI you pay by use at an amount you choose.
 
-When a limit is reached, rolecrawl keeps what was done, tells you, and goes on when it can. `./rolecrawl status` shows this month's cost.
+When a limit is reached, rolecrawl keeps what was done, tells you, and goes on when it can. A run that you stop with Ctrl+C keeps none of its reviews, so the next run pays for them again. `./rolecrawl status` shows this month's cost.
 
 ---
 

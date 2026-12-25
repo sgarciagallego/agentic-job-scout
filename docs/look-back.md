@@ -25,7 +25,9 @@ The file has a row for each role, those in `Archive/` too, as they are at that m
 | LibreOffice Calc | Open the file, and choose "Unicode (UTF-8)" and the comma |
 | Google Sheets | Choose File, Import, Upload |
 
-It has each role's link, pay, ratings, status and dates, and what you typed in `motivation` and `dealbreaker`. Nothing from your CV or your drafts is in it. Keep it in a folder that others cannot read, and out of your vault, where Obsidian does not show it.
+It has each role's link, pay, ratings, status and dates, and what you typed in `motivation` and `dealbreaker`. Nothing from your CV or your drafts is in it.
+
+Older notes also give it `contact` and `referral`, which may name other people. So keep it in a folder that others cannot read, and out of your vault, where Obsidian does not show it.
 
 [CSV export](files.md#csv-export) lists every column.
 

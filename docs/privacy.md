@@ -3,67 +3,78 @@
 
 # What stays and what is sent
 
-rolecrawl runs as you, on your own computer. This page says what it keeps there, what it sends and to whom, and how to keep both safe. [SECURITY.md](../SECURITY.md) covers how rolecrawl protects itself from what it reads.
+rolecrawl runs on your own computer, and collects nothing about how you use it. Your files stay there. What leaves is what an AI needs to read, and requests for adverts.
 
 <a id="what-is-sent"></a>
 
 ## 📤 What is sent
 
-rolecrawl collects nothing about how you use it. This is what it sends:
-
 | Sent to | What | When |
 |---|---|---|
-| The AI you choose | The advert, your `Evidence.md` and what your settings say about you | It rates an advert |
-| The AI you choose | The same, with your master CV, your name, your writing guides and what you wrote in the role's `Index`, such as your `motivation` | It prepares and drafts an application |
-| The AI you choose, with web search | The advert, its link, the job title and the employer's name. Of you: your `country`, your `personal_values` and your language, never your evidence or your name | It researches a company |
-| Job boards, job feeds, careers pages and the other [sources](data-sources.md) | A request that names rolecrawl. Where a source can be searched, your `search_terms` and your country too | A run collects adverts, or you add one |
-| Addresses you set yourself | Alerts, to `notify_url` and `heartbeat_url` | Only if you set them ([Alerts](alerts.md)) |
+| Your AI assistant | The advert, `Evidence.md`, and what your settings say about you | It rates an advert |
+| The AI, for a draft | The same, with your master CV, your name, your writing guides, and what you wrote on the role | It writes your CV and letter |
+| The AI, with web search | The advert, its link, the job title and the employer. Of you: your country, your values and your language | It looks up a company |
+| Job boards, job feeds and other [sources](data-sources.md) | A request that names rolecrawl. Some also get your `search_terms` and your country | It collects adverts, or you add one |
+| Addresses you set yourself | Alerts, to `notify_url` and `heartbeat_url` | Only if you [set them](alerts.md) |
+
+The AI that searches the web never gets your name or your evidence, as a web page could try to get them out of it.
 
 > [!IMPORTANT]
-> An advert you paste is sent to the deep research as you pasted it. The light research gets only its first line, the job title. So leave out anything about yourself.
+> Leave anything about yourself out of an advert that you paste. The AI that searches the web gets all of it when you ask for a draft.
 
-[Choosing an AI](choosing-an-ai.md#the-ais-one-by-one) says for each AI how long its maker keeps what you send, and whether it trains on it. With a model on your own computer, it stays there. RemoteOK, Workable and Teamtailor mark their content in robots.txt as not for AI training. So turn that off with your AI's maker if it matters to you.
+If you sync your vault, such as with iCloud Drive, OneDrive or Obsidian Sync, your notes go there too.
 
-If something syncs your vault, such as iCloud Drive, OneDrive or Obsidian Sync, your notes go there too.
+<a id="what-the-ais-maker-does-with-it"></a>
+
+## 🤖 What the AI's maker does with it
+
+It depends on the maker. [The AIs, one by one](ais.md) says for each how long it keeps what you send, and whether it trains on it. With [a model on your own computer](choosing-an-ai.md#use-a-model-on-your-own-computer), nothing is sent to an AI elsewhere.
+
+Three sources, RemoteOK, Workable and Teamtailor, mark their adverts as not for training an AI. If that matters to you, turn training off with your AI's maker.
 
 <a id="with-claude-code"></a>
-
-## 🤖 With Claude Code
-
-- **What rolecrawl leaves out:** each call starts in an empty folder of its own. It gets none of your CLAUDE.md files, Claude's memory of you, hooks, skills, plugins or MCP servers ([What Claude Code is given](development/ai-calls.md#what-claude-code-is-given)).
-- **What Claude Code adds:** on a claude.ai sign-in, your account's email address goes with every call, the research that reads the web included. The Anthropic API is sent no such block.
-- **What Claude Code sends about itself:** usage metrics go to Anthropic and to logging services it uses. On a Pro, Max or Ultra plan, error reports go to such a service too. Its documentation says that metrics never hold your code, prompts or file paths ([Data usage](https://code.claude.com/docs/en/data-usage.md)). Before it reads a web page, it also sends the site's name to Anthropic for a safety check.
-
-To turn the metrics and the error reports off, set `DISABLE_TELEMETRY=1` and `DISABLE_ERROR_REPORTING=1` in the environment rolecrawl starts in. For scheduled runs on Linux that is a file in `~/.config/environment.d/`, and on a server `.env`. rolecrawl's calls never read your own Claude Code settings file, so setting them there does nothing.
-
 <a id="with-codex"></a>
 
-## 💬 With Codex
+### With Claude Code and Codex
 
-Codex gets a folder of its own too, and none of your own Codex settings, instruction files, skills, hooks or MCP servers. Its reports on its own use are turned off for rolecrawl's calls. [Its section](choosing-an-ai.md#codex) says what OpenAI does with what you send.
+rolecrawl gives neither program your own setup of it. Claude Code still sends your account's email address with each call, and reports on its own use, which [you can turn off](ais.md#what-claude-code-sends-about-itself). [What the programs are given](ais.md#what-the-programs-are-given) has the rest.
 
 <a id="what-stays-on-your-computer"></a>
 
 ## 🏠 What stays on your computer
 
-Your settings, keys, CV, notes, drafts and logs are plain files in folders of your own. [Where your files live](reference.md#where-your-files-live) lists each one. rolecrawl reads your CV there, with no AI, when it starts `Evidence.md`.
+Your settings, keys, CV, notes, drafts and logs are plain files in [folders of your own](files.md). When setup starts `Evidence.md` from your CV, it reads the CV there, without an AI.
 
-- **Role notes can name other people,** such as a recruiter or a hiring manager whom the advert gave. Keep them for your own job search.
-- **Application PDFs can hold something private,** such as your home address or a password. Share those only with the application itself.
-- **Earlier drafts wait before they go.** One you replaced, or moved a card back from, is in a hidden folder for 30 days, and is then deleted for good. That of a role you applied for is kept ([The bin](undo.md#the-bin)).
+- **Role notes can name other people,** such as a recruiter whom the advert gave. Keep them for your own job search.
+- **The PDFs can hold something private,** such as your home address or a password. Send them only with the application itself.
+- **An earlier draft waits 30 days in [the bin](undo.md#the-bin),** a hidden folder, unless you applied with it. Then it is deleted for good.
 
-To remove all of it, see [Uninstall](operations.md#uninstall).
+To remove everything, see [Uninstall](operations.md#uninstall).
 
 <a id="keep-it-safe"></a>
 
 ## 🔒 Keep it safe
 
-- **Keep your secrets readable by you alone.** They are `config.toml`, which holds `notify_url`, the key file `env` beside it, and your `secrets_file`. On Linux and macOS, run `chmod 600` on each. If an older version made your settings folder, run `chmod 700 ~/.config/rolecrawl` too. Folders and a `config.toml` that rolecrawl makes now are readable only by you already.
-- **On Windows,** keep them in your own `%APPDATA%\rolecrawl\` folder, never in a shared or synced one.
-- **Treat what the AI writes as a draft.** Advert text is passed to it marked as data, and drafts are printed with scripts removed. Still read every review, research note and document before you rely on it.
+- **Read what the AI writes before you rely on it.** An advert is a stranger's text, though it is passed on marked as data.
+- **Let nobody else read your keys.** They are in `config.toml`, in the file `env` beside it, and in your `secrets_file`.
 - **Keep your vault to yourself,** for the names in it.
-- **Keep the documents server private.** On a server, it listens on the machine itself until you open it. Keep it behind your VPN, never on the public internet ([Documents](deployment.md#documents)).
-- **Update when a release fixes a security problem.** Only the latest release gets fixes ([Upgrade](operations.md#upgrade)).
+- **Keep the documents server behind your VPN,** never on the public internet, if you [run one](server-extras.md#keep-your-documents-on-the-server).
+- **Update when a release fixes a security problem,** as only the latest one gets fixes ([Upgrade](upgrading.md)).
+
+### Who can read your keys
+
+On Linux and macOS, only you can read the folders that rolecrawl makes for your settings and its own data. Your vault and your documents have your system's usual rights, so other users of the computer may be able to read them.
+
+For settings that you made yourself, or that an older version made, run this once:
+
+```sh
+chmod 700 ~/.config/rolecrawl
+chmod 600 ~/.config/rolecrawl/config.toml ~/.config/rolecrawl/env
+```
+
+Do the same for your `secrets_file`. On Windows, keep all three in `%APPDATA%\rolecrawl\`, and never share or sync that folder.
+
+[SECURITY.md](../SECURITY.md) says how rolecrawl protects itself from what it reads.
 
 ---
 

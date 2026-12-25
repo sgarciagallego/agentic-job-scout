@@ -15,9 +15,9 @@ Move a card into **To draft**, and your AI assistant writes a CV and a cover let
 
 You need a role on the board ([Quick start](../README.md#quick-start)), and these:
 
-- **A master CV:** an HTML file that setup makes, for you to fill in. It can have [your own fonts, images and layout](your-cv.md#its-fonts-images-and-layout).
+- **A master CV:** an HTML file that setup makes, for you to fill in. It can have [your own fonts, images and layout](your-own-css.md#its-fonts-images-and-layout).
 - **`Evidence.md`, filled in.** A draft may claim only what is there or in your master CV.
-- **Chrome, Chromium or Edge,** which prints the PDFs. If rolecrawl cannot see yours, [show it where](troubleshooting.md#finding-the-browser).
+- **Chrome, Chromium or Edge,** which prints the PDFs. If rolecrawl cannot see yours, [show it where](install.md#finding-the-browser).
 - **The watcher,** which acts when you move a card. `./rolecrawl schedule` starts it.
 
 Add [poppler](install.md#optional-extras) if you can. The checks can then read your PDFs as an employer's program would.
@@ -33,7 +33,7 @@ One rough sentence of your own does more for a letter than anything the AI can i
 
 The card then shows your sentence in place of "Add motivation". If it shows neither, [put that right](troubleshooting.md#cards-and-the-board).
 
-You can leave it empty. The letter then gives a reason that the AI inferred, and the role's Log says so. A reason under "My notes" counts too.
+You can leave it empty. The letter then gives a reason that the AI inferred, and the role's Log says so. Put your reason in `motivation`, as the check [does not count one under "My notes"](checks.md#a-reason-that-would-fit-another-company).
 
 <a id="drafting"></a>
 <a id="draft-it"></a>

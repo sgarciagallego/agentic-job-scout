@@ -135,7 +135,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A company or a title in an alert reaches a desktop notification as an argument only, never inside a script or a shell command. On macOS the AppleScript is fixed and reads the title and message from its arguments | `notify.desktop` (`APPLESCRIPT`) |
 | The page being printed carries a policy that lets it run and load nothing. The saved HTML does not | `render.safe_page` (`CSP`) |
 | The browser is started by its full path, with a list of arguments and no shell. The options are the same on Linux, macOS and Windows | `render.browser`, `render.to_pdf` |
-| In a container, or when run as root, the browser starts with more options, `--no-sandbox` among them. Its own sandbox needs what a container lacks. In a container, the boundary is the container: its user, and the folders you mount in it. `deploy/compose.yaml` takes away its capabilities and limits its processes ([Folders](../deployment.md#folders)). As root outside a container, nothing replaces the sandbox | `render.to_pdf`, `Dockerfile`, `deploy/compose.yaml` |
+| In a container, or when run as root, the browser starts with more options, `--no-sandbox` among them. Its own sandbox needs what a container lacks. In a container, the boundary is the container: its user, and the folders you mount in it. `deploy/compose.yaml` takes away its capabilities and limits its processes ([What the container may do](container.md#what-the-container-may-do)). As root outside a container, nothing replaces the sandbox | `render.to_pdf`, `Dockerfile`, `deploy/compose.yaml` |
 | A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `check_docs.page_count` (`MAX_PDF`, `MAX_TABLES`) |
 | The documents server sends its own policy with each draft's HTML. It allows no script and no form, and loads nothing from another site | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
@@ -146,7 +146,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | The AI's own words about a failure can quote what it was sent. So they never reach a note, an alert, a log or the terminal. Each fault has fixed words. What the AI said goes to a file in the logs folder, and to the day's reviews file | `llm.WORDS`, `llm.explained`, `llm.keep`, `publish.REVIEW_FAILURES` |
 | Advert text and the AI's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first. That is [OWASP's list](https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md) in full | `export.safe_cell` (`FORMULA_STARTS`) |
 | Advert text and the AI's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
-| An advert cannot vouch for a claim about you, as a stranger wrote it. A number found only in the advert fails on a CV, and in a sentence of the letter about you. Elsewhere it is a warning, and so is a short decimal such as "1,5" in a language that writes a comma there. A tool named only in the advert fails | `verify_claims.number_problems`, `verify_claims.py` ([What the checks test](../application-rules.md#what-the-checks-test)) |
+| An advert cannot vouch for a claim about you, as a stranger wrote it. A number found only in the advert fails on a CV, and in a sentence of the letter about you. Elsewhere it is a warning, and so is a short decimal such as "1,5" in a language that writes a comma there. A tool named only in the advert fails | `verify_claims.number_problems`, `verify_claims.py` ([What the checks test](drafting.md#how-each-check-decides)) |
 
 ### Excessive agency (LLM06)
 
@@ -223,7 +223,7 @@ Outside the public-address rule, on purpose:
 
 ### Notes that start work
 
-Moving a card to To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and the AI's review, light research and pay. Then the card itself goes to the bin. Moving a card back puts its CV and cover letter in the bin, or has its company researched again. Anything that can write the vault can do all of these.
+Moving a card into To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and the AI's review, light research and pay. Then the card itself goes to the bin. Moving a card back puts its CV and cover letter in the bin, or has its company researched again. Anything that can write the vault can do all of these.
 
 | Mitigation | Where |
 |---|---|

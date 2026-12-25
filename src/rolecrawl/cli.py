@@ -124,7 +124,7 @@ GUESSES: dict[tuple[str, ...], str] = {
     ("model",): "The AI model for each job is set by review_model, research_model and draft_model in {settings}. "
     "The last two, left empty, follow the first. {docs}configuration.md#how-the-ai-reviews lists the values.",
     ("ai", "login"): "Which AI rolecrawl uses, and how it signs in, is set by ai_provider in {settings}. "
-    "{docs}operations.md#switch-to-another-ai has the steps.",
+    "{docs}choosing-an-ai.md#switch-to-another-ai has the steps.",
     (
         "uninstall",
     ): "{me} schedule --off turns off the runs and the watcher. {docs}operations.md#uninstall has the other "

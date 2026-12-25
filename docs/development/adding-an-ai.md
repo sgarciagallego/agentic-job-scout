@@ -125,6 +125,6 @@ No test starts an AI or reaches the network. `ROLECRAWL_NO_AI` is set for every 
 
 1. Run `python3 scripts/build_reference.py`, which puts the new choice in the settings template and its schema.
 2. Add the AI to `ai_provider` in [Configuration](../configuration.md#how-the-ai-reviews), and its keys to [Environment variables](../commands.md#environment-variables).
-3. Say in [Switch to another AI](../choosing-an-ai.md) how to set it up, and what its maker does with what it is sent.
+3. Give it a part in [The AIs, one by one](../ais.md), with the same lines as the others. Give it a row in [the table that compares them](../choosing-an-ai.md#choose-in-a-minute) too.
 4. Add its limits to the [threat model](threat-model.md).
-5. Run the golden cases with it. Until all nine come out right three times in a row, the pages call it "Not yet checked against rolecrawl's own test adverts". The result counts for that model alone. Then set `checked` in its row.
+5. Run the golden cases with it. Until all nine come out right three times in a row, both pages say "no" under "Checked". The result counts for that model alone. Then set `checked` in its row.

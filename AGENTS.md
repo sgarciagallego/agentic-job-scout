@@ -46,7 +46,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 | Commits, releases, workflows, Dependabot, the repository's settings | [docs/development/releases-and-ci.md](docs/development/releases-and-ci.md) |
 | Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
 | A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
-| Prompts, reference lists | [docs/customising.md](docs/customising.md) |
+| Prompts, reference lists | [docs/development/prompts-and-lists.md](docs/development/prompts-and-lists.md), [docs/customising.md](docs/customising.md) |
 | An AI: adding one, or what one is asked, given or paid | [docs/development/adding-an-ai.md](docs/development/adding-an-ai.md), [docs/development/ai-calls.md](docs/development/ai-calls.md) |
 | Where files live, environment variables | [docs/files.md](docs/files.md#where-your-files-live), [docs/commands.md](docs/commands.md#environment-variables) |
 | A pipeline stage (discover, collect, gate, review, pay, publish) | [docs/development/pipeline.md](docs/development/pipeline.md) |
@@ -54,7 +54,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 | The lock, or a file that a run and the watcher both save | [docs/development/shared-files.md](docs/development/shared-files.md) |
 | A command, the README, or what a user reads to set up and run it | [docs/operations.md](docs/operations.md), and the README's quick start |
 | CV and cover letter drafting or checks | [docs/development/drafting.md](docs/development/drafting.md), [docs/application-rules.md](docs/application-rules.md) |
-| The container image or running on a server | [docs/deployment.md](docs/deployment.md), [docs/vault-sync.md](docs/vault-sync.md) |
+| The container image or running on a server | [docs/development/container.md](docs/development/container.md), [docs/deployment.md](docs/deployment.md), [docs/vault-sync.md](docs/vault-sync.md) |
 | Notifications and the status note | [docs/alerts.md](docs/alerts.md) |
 
 ## 🚧 Boundaries

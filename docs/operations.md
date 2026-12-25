@@ -72,6 +72,8 @@ It has not been tried on a real Windows machine yet, only by [the project's own 
 
 When a scheduled run stops early, Linux and macOS show a notification. Your phone does too, once you have set up [alerts](alerts.md). A run that you start yourself says so in the terminal alone.
 
+A run that was killed, or could not start, sends nothing to your phone. A [heartbeat](alerts.md#if-the-computer-itself-is-off) covers those.
+
 The logs have the rest: `pipeline.log` for runs, and `watch.log` for your cards ([how to read them](troubleshooting.md#read-the-end-of-a-log)). Nothing deletes old lines, so empty the files when they get large.
 
 <a id="stop-it"></a>
@@ -109,14 +111,17 @@ Your vault has the board and the notes, so back it up as you do already. Then co
 | `~/.local/state/rolecrawl/` | The adverts already seen. Without it, the next run rates every advert again |
 | `~/Career/` | Your evidence and your master CV, unless you keep them elsewhere |
 
-On Windows, the first is `%APPDATA%\rolecrawl\`, and the others are in `%LOCALAPPDATA%\rolecrawl\`. Copy the files that `writing_guides`, `secrets_file` and `documents_dir` name too, when they are outside the vault.
+On Windows, the first is `%APPDATA%\rolecrawl\`, the next two are in `%LOCALAPPDATA%\rolecrawl\`, and `Career` is in your home folder. Copy what `evidence_file`, `master_cv`, `writing_guides`, `secrets_file` and `documents_dir` name too, when it is elsewhere.
 
-To restore, on this computer or another:
+### Restore
+
+On this computer or another:
 
 1. [Install rolecrawl](install.md), without setting it up.
-2. Copy everything back to the same places.
-3. If your vault or your files are elsewhere now, correct their paths in `config.toml`.
-4. Run `./rolecrawl init`, and then `./rolecrawl schedule`.
+2. On a computer where it already runs, stop it with `./rolecrawl schedule --off`.
+3. Copy everything back to the same places.
+4. If your vault or your files are elsewhere now, correct their paths in `config.toml`.
+5. Run `./rolecrawl init`, and then `./rolecrawl schedule`.
 
 <a id="uninstall"></a>
 
@@ -132,10 +137,18 @@ To restore, on this computer or another:
 
 3. Remove the program with `uv tool uninstall rolecrawl` or `pipx uninstall rolecrawl`. For a clone, delete its folder.
 4. Keep or delete your own files, which `config.toml` names: `evidence_file`, `master_cv`, `writing_guides`, `secrets_file`, `documents_dir` and `tracker_csv_file`. rolecrawl never deletes them.
-5. Delete the folders that [Back up](#back-up-and-restore) lists, and `~/.cache/rolecrawl/`.
-6. In your vault, delete the tracker's folder and `.obsidian/snippets/job-tracker.css`.
+5. If you are done with your data too, delete [rolecrawl's own folders](#rolecrawls-own-folders).
+6. Copy the CVs and letters you want to keep out of the tracker's folder. They are there unless you set `documents_dir`.
+7. Then, if you no longer want your notes, delete that folder in your vault, and `.obsidian/snippets/job-tracker.css`.
 
 If you made a key for rolecrawl, delete it on the site of the AI's maker. If you turned on `loginctl enable-linger` for rolecrawl alone, turn it off with `loginctl disable-linger`.
+
+### rolecrawl's own folders
+
+- **On Linux and macOS:** `~/.config/rolecrawl/`, `~/.local/share/rolecrawl/`, `~/.local/state/rolecrawl/` and `~/.cache/rolecrawl/`.
+- **On Windows:** `%APPDATA%\rolecrawl\` and `%LOCALAPPDATA%\rolecrawl\`.
+
+[Back them up](#back-up-and-restore) first if you might come back. Without them, a new start asks you everything again, and rates every advert again.
 
 ### When rolecrawl is gone but its schedule is not
 
@@ -160,7 +173,7 @@ schtasks /delete /tn rolecrawl\watch /f
 | About | Go to |
 |---|---|
 | <a id="upgrade"></a><a id="upgrading-from-an-older-version"></a><a id="go-back-to-an-older-version"></a><a id="put-back-the-older-roles-folder"></a><a id="rename-the-board"></a><a id="get-the-newer-tracker-views"></a><a id="take-the-titles-out-of-older-notes"></a><a id="give-older-notes-the-clearer-properties"></a>A newer or an older version | [Upgrading](upgrading.md) |
-| <a id="switch-to-another-ai"></a><a id="switch-claude-backend"></a><a id="use-claude-with-a-key"></a>Another AI, or Claude with a key | [Choosing an AI](choosing-an-ai.md) |
+| <a id="switch-to-another-ai"></a><a id="switch-claude-backend"></a><a id="use-claude-with-a-key"></a>Another AI, or Claude with a key | [Switch to another AI](choosing-an-ai.md#switch-to-another-ai) · [Use Claude with a key](ais.md#use-claude-with-a-key) |
 | <a id="look-for-contract-part-time-or-internship-work"></a><a id="look-in-a-second-country"></a><a id="add-a-company-or-a-careers-page"></a>Other work, another country or a company | [What it looks for](what-it-looks-for.md) |
 | <a id="add-an-advert-from-the-board"></a><a id="add-an-advert-from-the-command-line"></a><a id="review-a-role-again"></a>An advert you found | [Adding an advert](add-an-advert.md) |
 | <a id="export-your-roles-to-a-spreadsheet"></a><a id="calibration"></a>A spreadsheet, or how the ratings did | [Looking back](look-back.md) |

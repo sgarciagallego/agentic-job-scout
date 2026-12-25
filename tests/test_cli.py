@@ -445,7 +445,7 @@ class GuessedCommand(unittest.TestCase):
             ui.short(common.config_path()),
             "configuration.md#how-the-ai-reviews",
         ),
-        ("ai", "login"): ("ai_provider", "operations.md#switch-to-another-ai"),
+        ("ai", "login"): ("ai_provider", "choosing-an-ai.md#switch-to-another-ai"),
         ("uninstall",): ("rolecrawl schedule --off", "operations.md#uninstall"),
         ("https://jobs.example.com/acme/1?a=1&b=2",): ('rolecrawl add "<link>"',),
     }

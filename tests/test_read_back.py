@@ -191,7 +191,7 @@ class ReadBack(unittest.TestCase):
                     self.assertIn('"', fault)
                     self.assertNotIn('"', fault.plain)
                     self.assertNotRegex(fault.plain, r"(?i)alex|al-ex|skills|python|20\d\d")
-                    self.assertIn("application-rules.md#what-a-program-reads", fault.plain)
+                    self.assertIn("checks.md#what-a-program-reads", fault.plain)
 
     def test_a_private_value_is_never_quoted(self) -> None:
         page = PAGE.replace("BSc Physics", "BSc Physics [password]")

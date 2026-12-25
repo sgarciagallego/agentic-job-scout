@@ -53,11 +53,11 @@ In `~/.config/rolecrawl/`:
 | `env` | [The key](#the-key-file) of your AI, if it needs one |
 | `prompts/`, `data/`, `templates/` | [Your own copies](customising.md) of shipped files, which rolecrawl uses in place of its own |
 
-Two more go wherever `config.toml` says, readable by you alone:
+Two more go wherever `config.toml` says:
 
 | Setting | Its file |
 |---|---|
-| `secrets_file` | Private values for your PDFs, such as `password = "..."` |
+| `secrets_file` | Private values for your PDFs, such as `password = "..."`. You make it, so run `chmod 600` on it |
 | `tracker_csv_file` | [Every role as CSV](#csv-export), written again after each run |
 
 <a id="the-key-file"></a>

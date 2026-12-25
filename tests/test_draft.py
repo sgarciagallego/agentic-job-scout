@@ -273,7 +273,7 @@ class TheCommandStops(DraftCase):
             said = self.command(AssertionError("the letter was asked for"))
         self.assertIn(
             "Nothing was drafted: The answer was cut off. The card is in Draft failed. To try again, run this again, "
-            "or move the card to To draft.",
+            "or move the card into To draft.",
             said,
         )
         self.assertNotIn("need fixing", said)
@@ -569,7 +569,7 @@ class WholeDraft(DraftCase):
         self.assertEqual(out.bad, ["no Chromium found"])  # the message, without a Python class name in front
         self.assertIn('status: "Draft failed"', self.index.read_text(encoding="utf-8"))
         log = (self.folder / "Application.md").read_text(encoding="utf-8")
-        self.assertIn("the draft stopped: no Chromium found. Move the card to To draft to try again", log)
+        self.assertIn("the draft stopped: no Chromium found. Move the card into To draft to try again", log)
 
     def test_a_stop_raised_as_an_exit_is_still_a_failed_draft_not_a_dead_watcher(self) -> None:
         # research.deep stops with SystemExit when a role has no advert; in a watcher thread that must not escape.
@@ -1505,16 +1505,18 @@ class WhereToSeeYourWork(unittest.TestCase):
                 self.assertEqual(self.fails(f"you.example, [{name}]", "Thank you for reading."), [])
 
     def test_the_docs_list_the_names_that_count(self) -> None:
-        page = (files.ROOT / "docs/application-rules.md").read_text(encoding="utf-8")
-        rows = page.split("  | Name | Counts |\n")[1].split("\n\n")[0].splitlines()[1:]
-        counts = [name for row in rows if row.endswith("| Yes |") for name in re.findall(r"`(\w+)`", row)]
+        page = (files.ROOT / "docs/checks.md").read_text(encoding="utf-8")
+        part = page.split("### When a letter must give the password\n")[1].split("\n## ")[0]
+        counts = re.findall(r"`(\w+)`", "\n".join(line for line in part.splitlines() if line.startswith("- ")))
         self.assertGreater(len(counts), 10)
         for name in counts:
             self.assertRegex(name, draft.OPENS)
-        listed = "|".join(counts)
+        listed = "|".join(name for name in counts if name != "pin")
         for name in self.OPENS:  # every name tried above is one of them, or ends in one
             self.assertRegex(name, rf"^pin$|(?:^|_)(?:{listed})(?:_?\d+)?$")
-        for name in re.findall(r"`\[(\w+)\]`", "\n".join(rows)):
+        never = [name for name in re.findall(r"`\[(\w+)\]`", part) if name != "site_password"]
+        self.assertEqual(never, ["nmc_pin", "street", "phone"])
+        for name in never:
             self.assertNotRegex(name, draft.OPENS)
 
     def test_a_tool_named_like_an_address_is_not_one(self) -> None:

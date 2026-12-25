@@ -22,7 +22,7 @@ If you only want another draft, move the card into **To draft** instead ([Have i
 
 ### Research a company again
 
-A card you move into **To add**, from any column, has its advert read and its company researched again. That is one call to the AI. The card is in Adding meanwhile, and then in Shortlisted.
+A card you move into **To add**, from any column, has its advert read and its company researched again. That is one call to the AI, and the next draft researches it in depth again. The card is in Adding meanwhile, and then in Shortlisted.
 
 If the advert has closed or its page cannot be read, the old research stays, and the Log and an alert say why.
 
@@ -111,10 +111,16 @@ rolecrawl deletes only what it moved to the bin itself. It looks once a day, and
 **The documents of a role you applied for never go to the bin,** as the employer may have them. When you have such a role drafted again, they move to `Earlier documents`, beside the new ones. rolecrawl takes a role as one you applied for when any of these is true:
 
 - `applied` in its `Index` has a date
-- its card is, or has been, in Applied, Interviewing, Offer or Rejected
-- it was in `Archive/`, or a role with the same folder name is
+- its card is in Applied, Interviewing, Offer or Rejected, or the watcher has seen it there
+- `./rolecrawl restore` brought it back from `Archive/`, or a role with the same folder name is there
 
-**Other files of your own stay too,** such as a short CV beside the draft. A draft that you edited goes, with your changes.
+#### Type the date yourself
+
+Do that in `applied` when no watcher runs, or when you move the card on a device that is offline. rolecrawl may never see such a move.
+
+#### Your other files
+
+Files of your own stay too, such as a short CV beside the draft. A draft that you edited goes, with your changes.
 
 ### If you did not apply after all
 

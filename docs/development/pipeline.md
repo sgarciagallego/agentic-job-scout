@@ -10,12 +10,12 @@ For contributors: how a run finds adverts, filters them, has the AI review them 
 | # | Stage | Who | What happens |
 |---|---|---|---|
 | 0 | [Discover](#0-discover) | `discover.py`, when due | Sweeps a public registry of more than 35,000 company job boards. Adds the ones with a matching role to your list |
-| 1 | [Collect](#1-collect) | `collect.py`, straight after | Downloads every advert from the company job boards on your list, over 1,300 to start, and from eight job feeds |
+| 1 | [Collect](#1-collect) | `collect.py`, straight after | Downloads every advert from the company job boards on your list, over 1,200 to start, and from eight job feeds |
 | 2 | [Filter](#2-filter) | `gate.py` | Drops adverts that break one of your rules, such as the title, the place or the pay, and those already reviewed |
 | 3 | [Review](#3-review) | The AI (`review.py`) | Rates skills fit (High, Medium or Low) and eligibility against your `Evidence.md` |
 | 4 | [Pay](#4-pay) | `pay.py` | Finds the advertised pay, or an estimate from the company's other adverts. In the UK, the market rate comes next. Otherwise it is Unknown |
 | 5 | Add | `publish.py`, `research.py` | Gives each eligible High and Medium role a folder in the tracker, with [company research](#company-research). Writes the run note |
-| 6 | Choose | You | Move each card to To draft or Not applying |
+| 6 | Choose | You | Move each card into To draft or Not applying |
 | 7 | [Draft](drafting.md#drafting) | The AI (`watch.py`, `draft.py`) | Researches the company in depth, then writes the CV and the cover letter |
 | 8 | Check | `check_docs.py`, `draft.py` | Checks page counts, the application rules, every claim against your evidence, and whether the letter answers what the employer wants most |
 | 9 | Submit | You | Apply on the company's site, and move the card to Applied |
@@ -63,7 +63,7 @@ A job board whose slug holds anything else is skipped, with a warning in the run
 
 Pulls every advert from:
 
-- **The company job boards on your list,** over 1,300 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob and Workday. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
+- **The company job boards on your list,** over 1,200 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob and Workday. SmartRecruiters and Pinpoint job boards are skipped while their robots.txt turns automated readers away. Workday job boards cannot be listed in full, so they're searched for your `search_terms`.
 - **The job board of every role in your tracker,** so closed roles can be spotted. Roles with Workable's short link are left out ([Closed roles](#closed-roles)).
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [your rules](#2-filter) keep the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. A run reads the feeds only when six hours have passed since the last run that did, as their terms ask. `./rolecrawl collect` does not read them. So a second run on the same morning leaves them out.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS (applicant tracking system, the software an employer takes applications with) is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
@@ -294,7 +294,7 @@ The same advert can appear more than once in a run with slightly different text.
   - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
   - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it, and the run note and `Status.md` say why.
   - Not every AI can be kept off the sites rolecrawl never reads. With one that cannot, no company is looked up on the web. The `Company` note says so, and names the setting for an AI that can, `research_provider`. The deep research then prepares the role from the advert and your evidence alone.
-- **Again (when you ask):** move a role's card back to To add, and the light research is done again ([Moving a card back](../applications.md#moving-a-card-back)).
+- **Again (when you ask):** move a role's card back into To add, and the light research is done again ([Moving a card back](../applications.md#moving-a-card-back)).
   - The advert is read again first. The `Ad` note gets its text as it reads now. It stays as it is when you wrote in it, or may have applied for the role.
   - The old research leaves `Company` and `Application` only once the new is there. So the next draft researches the role in depth again.
 - **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](../board-reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it leaves the role's `Index` as it is, apart from ticking `research` in an older one that has it. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.

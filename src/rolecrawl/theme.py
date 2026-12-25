@@ -412,9 +412,14 @@ def opening(cfg: Config, master: str, company: str, title: str, today: date | No
 # ---------- what the settings ask for and cannot have ----------
 
 
-def guide(section: str) -> str:
+def guide(section: str, page: str = "your-cv.md") -> str:
     """Where to read how to give your CV this part of its look, for the end of a message."""
-    return f"See {ui.page(f'your-cv.md#{section}')}."
+    return f"See {ui.page(f'{page}#{section}')}."
+
+
+def css_guide() -> str:
+    """Where to read about styles of your own, for the end of a message."""
+    return guide("write-your-own-css", "your-own-css.md")
 
 
 def faults(cfg: Config, master: str) -> list[str]:
@@ -458,7 +463,7 @@ def idle(cfg: Config, master: str) -> list[str]:
     given = is_set(cfg)
     if not given or not master or applies(cfg, master):
         return []
-    who, more, out = Path(cfg["master_cv_path"]).name, guide("write-your-own-css"), []
+    who, more, out = Path(cfg["master_cv_path"]).name, css_guide(), []
     if of_a_theme := [name for name in ("theme", "text_size", "spacing", "paper") if name in given]:
         does = "does" if len(of_a_theme) == 1 else "do"
         out.append(

@@ -40,7 +40,7 @@ The lock works between programs on one computer. Keep the state folder on a loca
 ### A draft that is cut off
 
 - **Ctrl+C on `./rolecrawl draft`** puts the card back where it was. A card that was in Drafting already goes to To draft.
-- **A draft that is killed,** or lost when the computer stops, leaves its card in Drafting. The watcher moves it to To draft, and drafts it again. That happens once, as each draft is paid for. Cut off a second time in a row, the card goes to Draft failed, with an alert. With no watcher running, that waits until one starts. Or run `./rolecrawl draft` again.
+- **A draft that is killed,** or lost when the computer stops, leaves its card in Drafting. The watcher moves it into To draft, and drafts it again. That happens once, as each draft is paid for. Cut off a second time in a row, the card goes to Draft failed, with an alert. With no watcher running, that waits until one starts. Or run `./rolecrawl draft` again.
 - **A draft whose vault goes away** leaves its card in Drafting too, as no note can be written. It says so, and it counts as one that was cut off once the vault is back. So does a draft that fails while a full disk or a sync tool refuses its card's note.
 - **A draft still going** is left alone. A second draft of the same role on that computer stops with a message.
 - **A draft on another computer** that shares the vault is left alone too, except when the watcher starts. It then takes every card in Drafting for its own.
@@ -118,3 +118,9 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 | `logs/ai-error.log` | What the AI said the last time a call failed, with the time and the AI's name. No message, note or alert repeats it, as it can quote what the AI was sent |
 
 Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](#shared-files-and-the-lock)).
+
+<a id="beside-a-sync-tool"></a>
+
+## 🔄 Beside a sync tool
+
+rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never touches what you type in `motivation` or under "My notes" in a role's `Index`. Researching a role again does replace the text of its `Company` note and the prepared sections of `Application`. What was there moves to "Earlier research" in the same note, so keep your own remarks in My notes.

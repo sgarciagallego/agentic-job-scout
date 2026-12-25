@@ -4,6 +4,54 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.15.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.14.0...v5.15.0) (2026-12-25)
+
+
+### Added
+
+* **ai:** choose the AI for reviews, for research and for drafts, and switch with one setting ([d2ed716](https://github.com/sgarciagallego/rolecrawl/commit/d2ed716ab90bd80c578055754db0afe7844f93da)), refs [#387](https://github.com/sgarciagallego/rolecrawl/issues/387)
+* **ai:** let ChatGPT do the work on your plan, through Codex ([d2ed716](https://github.com/sgarciagallego/rolecrawl/commit/d2ed716ab90bd80c578055754db0afe7844f93da)), refs [#391](https://github.com/sgarciagallego/rolecrawl/issues/391)
+* **ai:** let Gemini review adverts and draft letters, with a key you pay by use ([d2ed716](https://github.com/sgarciagallego/rolecrawl/commit/d2ed716ab90bd80c578055754db0afe7844f93da)), refs [#390](https://github.com/sgarciagallego/rolecrawl/issues/390)
+* **ai:** let OpenAI do the work, with a key you pay by use ([d2ed716](https://github.com/sgarciagallego/rolecrawl/commit/d2ed716ab90bd80c578055754db0afe7844f93da)), refs [#389](https://github.com/sgarciagallego/rolecrawl/issues/389)
+* **ai:** use Grok, DeepSeek, Mistral, OpenRouter, or a model on your own computer ([d2ed716](https://github.com/sgarciagallego/rolecrawl/commit/d2ed716ab90bd80c578055754db0afe7844f93da)), refs [#392](https://github.com/sgarciagallego/rolecrawl/issues/392)
+* **demo:** show what rolecrawl does in one command, with nothing to set up ([a203299](https://github.com/sgarciagallego/rolecrawl/commit/a2032991c4b3c49d1b0212888d2a2e22a2682fef)), refs [#384](https://github.com/sgarciagallego/rolecrawl/issues/384)
+* **draft:** give your CV and letters a theme, your colour, your font and a logo from config.toml ([a203299](https://github.com/sgarciagallego/rolecrawl/commit/a2032991c4b3c49d1b0212888d2a2e22a2682fef)), refs [#383](https://github.com/sgarciagallego/rolecrawl/issues/383)
+* **init:** set up in six questions, starting from your CV ([fe88daa](https://github.com/sgarciagallego/rolecrawl/commit/fe88daa518c8ccd45558cb577f8c5aa59fbbfed4)), refs [#398](https://github.com/sgarciagallego/rolecrawl/issues/398)
+* **init:** start your evidence from the CV you already have ([fe88daa](https://github.com/sgarciagallego/rolecrawl/commit/fe88daa518c8ccd45558cb577f8c5aa59fbbfed4)), refs [#401](https://github.com/sgarciagallego/rolecrawl/issues/401)
+* **notify:** tell your phone when a run adds roles and when a draft is ready ([fbd6c70](https://github.com/sgarciagallego/rolecrawl/commit/fbd6c7033be24417fbbc1c1f32b684537a0a9c4f)), refs [#394](https://github.com/sgarciagallego/rolecrawl/issues/394)
+* **preview:** see your CV and a sample letter in the look you set, before you have anything drafted ([fe88daa](https://github.com/sgarciagallego/rolecrawl/commit/fe88daa518c8ccd45558cb577f8c5aa59fbbfed4)), refs [#399](https://github.com/sgarciagallego/rolecrawl/issues/399)
+* **status:** say what needs you, and how the runs and the watcher are ([4f00d7b](https://github.com/sgarciagallego/rolecrawl/commit/4f00d7b45053752ba87062854e380d920f760b30)), refs [#403](https://github.com/sgarciagallego/rolecrawl/issues/403)
+
+
+### Fixed
+
+* **ai:** say "the AI" in messages, notes and settings, not Claude, whichever one you chose ([4f00d7b](https://github.com/sgarciagallego/rolecrawl/commit/4f00d7b45053752ba87062854e380d920f760b30)), refs [#406](https://github.com/sgarciagallego/rolecrawl/issues/406)
+* **cli:** answer commands people guess, such as update, logs and stop, in place of the full help ([#346](https://github.com/sgarciagallego/rolecrawl/issues/346)) ([554490a](https://github.com/sgarciagallego/rolecrawl/commit/554490a3e303e6b637cc31ce3ea229ba9ea7aa90))
+* **cli:** group the commands in --help by when you need them, and say "your rules" for the gate ([#356](https://github.com/sgarciagallego/rolecrawl/issues/356)) ([8358466](https://github.com/sgarciagallego/rolecrawl/commit/835846637756c94ab227aac454d8c3a7eaf1d60c))
+* **cli:** link every --help to a new page, Fixing problems, ordered by what you see ([4f00d7b](https://github.com/sgarciagallego/rolecrawl/commit/4f00d7b45053752ba87062854e380d920f760b30)), refs [#405](https://github.com/sgarciagallego/rolecrawl/issues/405)
+* **cli:** say which Python is needed, in place of a traceback ([#374](https://github.com/sgarciagallego/rolecrawl/issues/374)) ([27584d0](https://github.com/sgarciagallego/rolecrawl/commit/27584d0fd6e20b69e78edabdca450e02fa7a5bce))
+* **collect:** say that your network is down, not that every job board was read ([#360](https://github.com/sgarciagallego/rolecrawl/issues/360)) ([f0d5218](https://github.com/sgarciagallego/rolecrawl/commit/f0d5218863beabc378929f5cb4a64231eeecea3e))
+* **draft:** put your name in a PDF's properties in place of a headless browser's ([fe88daa](https://github.com/sgarciagallego/rolecrawl/commit/fe88daa518c8ccd45558cb577f8c5aa59fbbfed4)), refs [#400](https://github.com/sgarciagallego/rolecrawl/issues/400)
+* **draft:** say when a program would read your CV wrongly ([#372](https://github.com/sgarciagallego/rolecrawl/issues/372)) ([5b5021f](https://github.com/sgarciagallego/rolecrawl/commit/5b5021f93efe399f4b66c763449e7d516dea238f))
+* **draft:** say which fonts, images and styles of your master CV did not load ([#368](https://github.com/sgarciagallego/rolecrawl/issues/368)) ([77549f4](https://github.com/sgarciagallego/rolecrawl/commit/77549f414042e9486dd8705d2c413ae21a6ad7b7))
+* **draft:** set a CV or letter that runs a few lines over tighter, before writing it again ([#370](https://github.com/sgarciagallego/rolecrawl/issues/370)) ([2253c5c](https://github.com/sgarciagallego/rolecrawl/commit/2253c5cb6019c0449f205d00bc58486cb8c747be))
+* **gate:** keep a job whose advert has a pay or privacy notice for people in one place ([#358](https://github.com/sgarciagallego/rolecrawl/issues/358)) ([eb422ea](https://github.com/sgarciagallego/rolecrawl/commit/eb422eaf14315c41af008cbd4f6b9f145bd4faf9))
+* **gate:** name every setting and entry that dropped an advert, in the run note and in add ([#352](https://github.com/sgarciagallego/rolecrawl/issues/352)) ([c0fa5c1](https://github.com/sgarciagallego/rolecrawl/commit/c0fa5c11aa64b346dde3bf903cfdb517a65a2f38))
+* **init:** never save an answer that was only partly understood ([0040c26](https://github.com/sgarciagallego/rolecrawl/commit/0040c26aff66acbc146cc4520f18a0c12e7d43bc)), refs [#378](https://github.com/sgarciagallego/rolecrawl/issues/378)
+* **init:** read the ordinary ways to write a salary, a time, a country or a folder ([fbd6c70](https://github.com/sgarciagallego/rolecrawl/commit/fbd6c7033be24417fbbc1c1f32b684537a0a9c4f)), refs [#395](https://github.com/sgarciagallego/rolecrawl/issues/395)
+* **llm:** check every answer from the AI, ask once more when it does not fit, and never quote it ([d2ed716](https://github.com/sgarciagallego/rolecrawl/commit/d2ed716ab90bd80c578055754db0afe7844f93da)), refs [#388](https://github.com/sgarciagallego/rolecrawl/issues/388)
+* **llm:** stop at once when your Claude plan is at its limit or the sign-in no longer works ([#362](https://github.com/sgarciagallego/rolecrawl/issues/362)) ([d625435](https://github.com/sgarciagallego/rolecrawl/commit/d625435b45220dd5b170980409c4211ac939a833))
+* **messages:** say what went wrong and what to do next, where a message pointed elsewhere ([0040c26](https://github.com/sgarciagallego/rolecrawl/commit/0040c26aff66acbc146cc4520f18a0c12e7d43bc)), refs [#377](https://github.com/sgarciagallego/rolecrawl/issues/377)
+* **notify:** say in each alert what happened and the one thing to do next ([6c04b78](https://github.com/sgarciagallego/rolecrawl/commit/6c04b786d3464a11c30c2235444fbb623349539c)), refs [#409](https://github.com/sgarciagallego/rolecrawl/issues/409)
+* **notify:** send one alert for one fault, not two or five ([fbd6c70](https://github.com/sgarciagallego/rolecrawl/commit/fbd6c7033be24417fbbc1c1f32b684537a0a9c4f)), refs [#396](https://github.com/sgarciagallego/rolecrawl/issues/396)
+* **preview:** open nothing over SSH, and name the paper you set as yours ([6c04b78](https://github.com/sgarciagallego/rolecrawl/commit/6c04b786d3464a11c30c2235444fbb623349539c)), refs [#412](https://github.com/sgarciagallego/rolecrawl/issues/412)
+* **run:** name the adverts that could not be reviewed, and stop when none could be ([#340](https://github.com/sgarciagallego/rolecrawl/issues/340)) ([583938b](https://github.com/sgarciagallego/rolecrawl/commit/583938bcadc17f5552521ab90288945e7993eb12))
+* **run:** stop before anything is fetched or written when your vault is not there ([#354](https://github.com/sgarciagallego/rolecrawl/issues/354)) ([e5f7173](https://github.com/sgarciagallego/rolecrawl/commit/e5f717300e9fa7b24229b4499923ace11e403582))
+* **schedule:** schedule only a copy that stays, from a folder with any name ([0040c26](https://github.com/sgarciagallego/rolecrawl/commit/0040c26aff66acbc146cc4520f18a0c12e7d43bc)), refs [#379](https://github.com/sgarciagallego/rolecrawl/issues/379) [#322](https://github.com/sgarciagallego/rolecrawl/issues/322)
+* **terminal:** wrap long lines and the command list in a narrow terminal ([#348](https://github.com/sgarciagallego/rolecrawl/issues/348)) ([0e0debc](https://github.com/sgarciagallego/rolecrawl/commit/0e0debcc6f565880a469d5a30073990a6a4d5811))
+* **tracker:** change a status without dragging; run ./rolecrawl init to get the new views ([#344](https://github.com/sgarciagallego/rolecrawl/issues/344)) ([b153a59](https://github.com/sgarciagallego/rolecrawl/commit/b153a592fda824db5bba9c885a76c273e254236a))
+* **watch:** use new settings and keys without a restart, and say when a card is on no column ([0040c26](https://github.com/sgarciagallego/rolecrawl/commit/0040c26aff66acbc146cc4520f18a0c12e7d43bc)), refs [#380](https://github.com/sgarciagallego/rolecrawl/issues/380)
+
 ## [5.14.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.13.1...v5.14.0) (2026-12-24)
 
 

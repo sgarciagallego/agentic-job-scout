@@ -4,6 +4,14 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.16.4](https://github.com/sgarciagallego/rolecrawl/compare/v5.16.3...v5.16.4) (2026-12-25)
+
+
+### Fixed
+
+* **collect:** read adverts on Personio in the language they are written in ([#458](https://github.com/sgarciagallego/rolecrawl/issues/458)) ([d56cf6b](https://github.com/sgarciagallego/rolecrawl/commit/d56cf6bb0050b31c700c8480db191d9ce5a72753)), refs [#455](https://github.com/sgarciagallego/rolecrawl/issues/455) [#459](https://github.com/sgarciagallego/rolecrawl/issues/459)
+* **draft:** have the AI mend a draft that gives a tool the years of your whole career ([#462](https://github.com/sgarciagallego/rolecrawl/issues/462)) ([ab41edb](https://github.com/sgarciagallego/rolecrawl/commit/ab41edb3ecf89c17eaf20bab7535d653d508febd)), refs [#460](https://github.com/sgarciagallego/rolecrawl/issues/460)
+
 ## [5.16.3](https://github.com/sgarciagallego/rolecrawl/compare/v5.16.2...v5.16.3) (2026-12-25)
 
 

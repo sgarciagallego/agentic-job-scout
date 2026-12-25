@@ -1,6 +1,6 @@
 ---
 name: prompts-checklist
-description: Checks a change to rolecrawl's prompts, the schemas Claude answers in, llm.py, a model setting or the golden cases. Use when editing anything in src/rolecrawl/prompts/, review.py, research.py's or draft.py's schemas, llm.py or tests/golden.json.
+description: Checks a change to rolecrawl's prompts, the schemas the AI answers in, llm.py, an ai*.py module, a model setting or the golden cases. Use when editing anything in src/rolecrawl/prompts/, review.py, research.py's or draft.py's schemas, llm.py, an ai*.py module or tests/golden.json.
 license: MIT
 ---
 

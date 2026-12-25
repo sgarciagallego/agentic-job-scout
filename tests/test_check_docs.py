@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import files
+from rolecrawl import ai_program, files
 
 from .support import CFG
 
@@ -324,7 +324,7 @@ class MissingTools(unittest.TestCase):
     def test_the_prose_check_finds_the_node_nvm_installed_as_a_scheduled_run_does(self) -> None:
         from unittest import mock
 
-        from rolecrawl import check_docs, llm
+        from rolecrawl import check_docs
 
         done = mock.MagicMock(stdout="")
         with (
@@ -333,10 +333,10 @@ class MissingTools(unittest.TestCase):
             mock.patch("subprocess.run", return_value=done) as run,
         ):
             check_docs.prose_check(["Dear Acme,"])
-        self.assertEqual(which.call_args.kwargs["path"], llm.ENV["PATH"])
+        self.assertEqual(which.call_args.kwargs["path"], ai_program.ENV["PATH"])
         self.assertEqual(run.call_args.args[0][0], "/nvm/bin/node")
         self.assertTrue(
-            run.call_args.kwargs.get("env") == llm.ENV, "not llm.ENV"
+            run.call_args.kwargs.get("env") == ai_program.ENV, "not ai_program.ENV"
         )  # the watcher's bare PATH plus nvm's Node
 
 

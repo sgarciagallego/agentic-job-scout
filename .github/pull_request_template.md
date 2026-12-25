@@ -41,7 +41,7 @@ CI works out which this change touches, and names the lines it needs (docs/devel
 - [ ] The reviewer subagent, or another independent reading, checked it against the issue's acceptance criteria, and what it found is fixed or answered here (Show, Ask)
 - [ ] The title is a Conventional Commit, with a `feat` or `fix` summary written for someone using the tool
 
-<!-- A change to the review prompt, review.py, llm.py or a model setting: push first, run
+<!-- A change to the review prompt, review.py, llm.py, an ai*.py module or a model setting: push first, run
 ROLECRAWL_REVIEW=1 python3 -m unittest on that commit, and paste the result under a line
 "Golden run on <commit>:" here. CI checks the commit is the last one, or comes after the last change
 to those files. -->

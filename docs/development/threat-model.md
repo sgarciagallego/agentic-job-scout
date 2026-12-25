@@ -71,18 +71,18 @@ Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
 | Tests never read your folders | `tests/__init__.py`, `CFG` in `tests/support.py` |
 | The documents server listens on this machine only, unless you open it | `DOCUMENTS_BIND` in `deploy/compose.yaml` |
 | The CSV export is written only when asked, by `export` or by `tracker_csv_file`, never into rolecrawl's own folder. On Linux and macOS it is readable only by you | `export.export`, `tempfile.mkstemp`, `export.own_folder`, `settings.problems` |
-| Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off | `llm._claude_code`, `llm.claude_env`, `llm.CC_COMMON`, `llm.CC_SETTINGS` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
-| That folder is never the project folder, the vault or your home folder itself. `claude -p` runs the hooks in a project's `.claude/settings.json`, and "Project `settings.json` loads from `<cwd>/.claude/` with no parent-directory fallback" ([Agent SDK](https://code.claude.com/docs/en/agent-sdk/claude-code-features.md)) | `llm._claude_code`; the tests of its folder in `tests/test_llm.py` |
-| Only managed instruction files may load, under both names of the built-in plugin that reads them | `instructionFiles` in `llm.CC_SETTINGS` |
-| A file an advert names with `@` is not read. Taking the tools away would not stop it: such files "are added without any tool call" ([hooks](https://code.claude.com/docs/en/hooks.md)) | `CLAUDE_CODE_DISABLE_ATTACHMENTS` in `llm.CC_ENV` |
-| Claude Code is never given `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them. It would bill either ahead of your plan. While either is set, it is not given `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` either. A gateway address without its token would carry your claude.ai sign-in to that gateway | `llm.API_CREDENTIALS`, `llm.GATEWAY`, `llm.claude_env` ([decision 0016](decisions/0016-claude-code-is-never-given-an-api-key.md)) |
-| `claude` is started by the full path `files.program_path` finds, never one from the current folder, and never through `cmd.exe`. On Windows an npm install's `claude.cmd` or `claude.bat` stops the call. Windows would read its arguments by shell rules | `llm.claude_program` |
+| Each `claude -p` carries only what rolecrawl sends. It starts in a new, empty, private folder. Your CLAUDE.md files, auto memory, Claude Code settings, hooks, skills, plugins and MCP servers are off | `ai_program.run`, `ai_claude_code.claude_env`, `ai_claude_code.CC_COMMON`, `ai_claude_code.CC_SETTINGS` ([decision 0011](decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md)) |
+| That folder is never the project folder, the vault or your home folder itself. `claude -p` runs the hooks in a project's `.claude/settings.json`, and "Project `settings.json` loads from `<cwd>/.claude/` with no parent-directory fallback" ([Agent SDK](https://code.claude.com/docs/en/agent-sdk/claude-code-features.md)) | `ai_program.run`; the tests of its folder in `tests/test_llm.py` |
+| Only managed instruction files may load, under both names of the built-in plugin that reads them | `instructionFiles` in `ai_claude_code.CC_SETTINGS` |
+| A file an advert names with `@` is not read. Taking the tools away would not stop it: such files "are added without any tool call" ([hooks](https://code.claude.com/docs/en/hooks.md)) | `CLAUDE_CODE_DISABLE_ATTACHMENTS` in `ai_claude_code.CC_ENV` |
+| Claude Code is never given `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them. It would bill either ahead of your plan. While either is set, it is not given `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` either. A gateway address without its token would carry your claude.ai sign-in to that gateway | `ai_claude_code.API_CREDENTIALS`, `ai_claude_code.GATEWAY`, `ai_claude_code.claude_env` ([decision 0016](decisions/0016-claude-code-is-never-given-an-api-key.md)) |
+| `claude` is started by the full path `files.program_path` finds, never one from the current folder, and never through `cmd.exe`. On Windows an npm install's `claude.cmd` or `claude.bat` stops the call. Windows would read its arguments by shell rules | `ai_program.find` |
 
 Open: what research that can read the web was sent, your account's email address, and the key in every command ([Known gaps](#known-gaps)).
 
 What these mitigations leave in place:
 
-- **The rest of the environment.** `llm.CC_ENV` passes each `claude -p` everything but the names above and `CLAUDE_CODE_PLUGIN_DIRS`. Claude has no shell or file tools there, so it cannot read them.
+- **The rest of the environment.** `ai_claude_code.CC_ENV` passes each `claude -p` everything but the names above and `CLAUDE_CODE_PLUGIN_DIRS`. Claude has no shell or file tools there, so it cannot read them.
 - **Another way to pay.** Claude Code uses a cloud provider first, then `ANTHROPIC_AUTH_TOKEN`, then `ANTHROPIC_API_KEY`. A provider set up in the environment is passed on: `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`, with their credentials.
 - **Your organisation's settings.** Managed settings, a managed CLAUDE.md and server-managed settings still apply, an `apiKeyHelper` there included.
 - **Your own Claude Code settings are never read** (`--setting-sources project`). So a credential kept there does not work for rolecrawl.
@@ -136,7 +136,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 |---|---|
 | Each call gets only the tools its task needs. OWASP: "Limit the extensions that LLM agents are allowed to call to only the minimum necessary" ([LLM06](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM06_ExcessiveAgency.md)) | `llm.verdict`, `llm.writing`, `llm.research` |
 | The review, drafting and the step of deep research that reads your evidence have no tools | `llm.verdict` and `llm.writing` (`--tools ""`, or no tools on the API) |
-| Research has web search and fetch only, with no files, commands or MCP servers. The never-read sites are blocked | `llm.research`, `CC_WEB`, `BLOCKED`, `--strict-mcp-config` |
+| Research has web search and fetch only, with no files, commands or MCP servers. The never-read sites are blocked | `llm.research`, `ai_claude_code.CC_WEB`, `ai_anthropic.web_tools`, `--strict-mcp-config` |
 | Claude's answer never names a file, a command or an address the code then uses | The [prompts checklist](checklists/prompts.md) |
 
 ### Misinformation (LLM09)
@@ -152,8 +152,8 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Mitigation | Where |
 |---|---|
 | A limit on calls to Claude in a day, on both backends: 400 unless you change it, and `0` turns it off. A call is counted before it is made. While the count cannot be saved, at most three calls go ahead uncounted | `max_calls_per_day`, checked in `llm.count_call` (`UNCOUNTED_LIMIT`) |
-| A monthly budget, on the API backend only | `monthly_budget`, checked in `llm.create` |
-| A limit inside each research call: 50 turns on Claude Code. On the API, 12 requests, each with at most 10 searches and 10 fetches | `llm.MAX_TURNS`, `max_uses` in `llm.research` |
+| A monthly budget, on the API backend only | `monthly_budget`, checked in `llm.within_budget` |
+| A limit inside each research call: 50 turns on Claude Code. On the API, 12 requests, each with at most 10 searches and 10 fetches | `ai_claude_code.MAX_TURNS`, `llm.MOST_REQUESTS`, `max_uses` in `ai_anthropic.web_tools` |
 | Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
 | Drafting, adding and new research each pause when Claude is out of reach for them, and all until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
@@ -183,7 +183,7 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 | robots.txt is itself read under these rules | `common._robots_for`, through `OPENER` |
 | No proxy from the environment, and no FTP, file or data handler | `common.OPENER` and `common.NO_REDIRECT_OPENER`, built without `build_opener` |
 | robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `common.allowed`, `common.wait_turn`, `common._WebRedirects`; `documented_apis` in `data/hosts.toml` |
-| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `common.NEVER_READ`, in `collect.advert`, `common._WebRedirects` and `llm.BLOCKED` |
+| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `common.NEVER_READ`, in `collect.advert`, `common._WebRedirects`, `ai_claude_code.CC_BLOCKED` and `ai_anthropic.web_tools` |
 | `careers_page` follows links on the same host only | `collect.careers_page` |
 
 Outside the public-address rule, on purpose:
@@ -215,7 +215,7 @@ Moving a card to To draft starts a draft, and to Not applying moves a folder. A 
 | A card that a sync tool, an old copy or rolecrawl itself moved back loses nothing. Two cases pass for you, and then the bin has what was taken away. A device can write the status alone, with a new time. Or a device that was offline took the card to Applied and back, and syncs within two minutes of the last move. Then the documents an employer may have go to the bin too | `cards.moved_back`, `cards.told` in `draft.set_status`, the marks of `binned.was_sent` ([decision 0042](decisions/0042-a-card-moved-back-undoes-the-work.md)) |
 | Nothing in the vault is deleted, but for what waits in the bin once its days there are over | `roles.archive` moves; `roles.restore` brings back; `binned.put` moves an earlier draft or a card you added to the bin, or copies research there |
 | The bin deletes only the files that `About this.txt` lists, one by one, in a folder that still has the name it was given. It never follows a link. A file name in that list cannot lead out of its folder, as only names found in the folder count | `binned._delete`, `binned._listed`, `binned._real_folder`; `NeverDeleted` in `tests/test_binned.py` |
-| Drafting and adding stop at the day's limit of calls and, on the API, at the month's budget | `llm.count_call`, `llm.create` |
+| Drafting and adding stop at the day's limit of calls and, on the API, at the month's budget | `llm.count_call`, `llm.within_budget` |
 
 ### Building the tool
 
@@ -224,7 +224,7 @@ Almost all of rolecrawl is written by AI agents.
 | Mitigation | Where |
 |---|---|
 | Every change has a tier, and a risky one needs an accepted design note | `scripts/check_change.py`, [Workflow](workflow.md) |
-| A call to Claude never starts the checks, which would start more calls. Hooks are off in every call. The hook that runs the checks also exits when rolecrawl started the call | `disableAllHooks` in `llm.CC_SETTINGS`; `ROLECRAWL_HEADLESS` in `llm.ENV`, `.claude/hooks/check-before-stop.sh` |
+| A call to Claude never starts the checks, which would start more calls. Hooks are off in every call. The hook that runs the checks also exits when rolecrawl started the call. With `ROLECRAWL_NO_AI` set, as the tests set it, no call is made at all | `disableAllHooks` in `ai_claude_code.CC_SETTINGS`; `ROLECRAWL_HEADLESS` in `ai_program.ENV`, `ai_program.switched_off`, `.claude/hooks/check-before-stop.sh` |
 | The verifier can run only the sandbox script | `.claude/hooks/only-the-sandbox.py` |
 | Generated files cannot be edited by hand | `.claude/hooks/refuse-generated-edits.py` |
 | Tests never use the network, Claude or your folders | `tests/__init__.py` |
@@ -252,10 +252,10 @@ These are open. Nothing in the code prevents them.
 
 | Gap | Risk | What limits it |
 |---|---|---|
-| A hostile advert could ask Claude to fetch an address, or make a web search, that holds what the research was sent. That is the advert's link, the job title, the employer's name and some or all of the advert's text. It is also the language your `locale` names and, in light research, your `country` and `personal_values` | Disclosure | Your evidence and about-you text are never sent to research that can read the web (`research.find_out`, `research.write_up`). Only the never-read sites are blocked (`llm.BLOCKED`) |
-| On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research that reads the web included. It goes in a block tagged `userEmail`. This was observed on 2.1.353, and is not documented | Disclosure | No documented setting removes it without signing you out. The `api` backend sends only what `llm.create` is given. Whether a call signed in with `CLAUDE_CODE_OAUTH_TOKEN` carries it is not known |
+| A hostile advert could ask Claude to fetch an address, or make a web search, that holds what the research was sent. That is the advert's link, the job title, the employer's name and some or all of the advert's text. It is also the language your `locale` names and, in light research, your `country` and `personal_values` | Disclosure | Your evidence and about-you text are never sent to research that can read the web (`research.find_out`, `research.write_up`). Only the never-read sites are blocked (`common.NEVER_READ`) |
+| On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research that reads the web included. It goes in a block tagged `userEmail`. This was observed on 2.1.353, and is not documented | Disclosure | No documented setting removes it without signing you out. The `api` backend sends only what `ai_anthropic.send` is given. Whether a call signed in with `CLAUDE_CODE_OAUTH_TOKEN` carries it is not known |
 | The company research Claude wrote goes back into the draft's prompt. So a page Claude read can steer a draft | A stranger's page shapes a letter | The research stays inside a block it cannot close (`draft.outside`). Running the research in two steps narrows this and cannot remove it, as a letter draws on the company's profile |
-| Each program that a command starts is passed the API key or token. Among them are the browser that prints PDFs, `git`, Node, `pdftotext` and the notification program (`notify.desktop`). The `env` file reaches every command (`files.load_env`) | Disclosure | Only three key names are taken from the file, and an exported value wins. Claude Code is given `CLAUDE_CODE_OAUTH_TOKEN` alone (`llm.claude_env`) |
+| Each program that a command starts is passed the API key or token. Among them are the browser that prints PDFs, `git`, Node, `pdftotext` and the notification program (`notify.desktop`). The `env` file reaches every command (`files.load_env`) | Disclosure | Only three key names are taken from the file, and an exported value wins. Claude Code is given `CLAUDE_CODE_OAUTH_TOKEN` alone (`ai_claude_code.claude_env`). No AI's program is given the key of any AI (`ai_program.run`) |
 | A private value your own files ask for can stand elsewhere in a draft's text, or in a style that is hard to see | A value goes where you did not mean it to | Only values your files ask for are filled in, and only as text (`render.fillable`). No check compares the place with where you use it. Keep in `secrets_file` only what an employer may see |
 | A device or a sync server that can write the vault can use up the day's calls to Claude, for your own runs as well | Spend, and runs that stop | The day's limit stops every further call (`llm.count_call`). One card you add is handled at a time (`watch.Watcher.add_pool`) |
 | An answer from `claude` is read into memory with no limit on its size | The memory of the computer | It takes a `claude` command that is itself broken. Nothing you wrote is lost |

@@ -194,7 +194,7 @@ def main(argv: list[str] | None = None) -> None:
     replace_missing()
     replace_unshowable()
     args = take_global_options(sys.argv[1:] if argv is None else argv)
-    load_env()  # before any command is imported: llm.ENV copies the environment once, when llm loads
+    load_env()  # before any command is imported: ai_program.ENV copies the environment once, when it loads
     if not args or args[0] in ("-h", "--help", "help"):
         with ui.result():  # help that was asked for is the result: stdout, as GNU and argparse do
             ui.out(usage())

@@ -17,7 +17,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from rolecrawl import files
+from rolecrawl import ai, files
 
 from .support import posix_only
 
@@ -328,6 +328,16 @@ class WhatEachTierOwes(unittest.TestCase):
                 ran = change("test: x", path, body=ASK_BODY + f"Golden run on {SHA[:9]}:\nOK", golden_commits=[SHA])
                 self.assertNotIn("golden run", errors(ran))
 
+    def test_a_change_to_what_reaches_an_ai_is_ask_and_needs_a_golden_run(self) -> None:
+        shipped = [f"src/rolecrawl/{p.name}" for p in sorted(files.SHIPPED.glob("ai*.py"))]
+        adapters = {f"src/rolecrawl/{row.adapter}.py" for row in ai.PROVIDERS.values()}
+        self.assertLessEqual(adapters, set(shipped))
+        for path in ("src/rolecrawl/llm.py", *shipped, "src/rolecrawl/ai_new.py"):
+            with self.subTest(path):
+                self.assertEqual(tier_of(change("refactor: x", path)), "Ask")
+                c = change("refactor: x", path, body=ASK_BODY, golden_commits=[SHA])
+                self.assertIn("golden run", errors(c))
+
     def test_a_model_default_change_needs_a_golden_run(self) -> None:
         tables: dict[str, tuple[dict[str, str], dict[str, str]]] = {
             "SETTINGS": ({"review_model": "a"}, {"review_model": "b"})
@@ -576,6 +586,10 @@ class TheChecklistsAreAnswered(unittest.TestCase):
             ("files", "def replace(src, dst):\n    pass\n", "Vault writes and sync safety"),
             ("names", 'APPLIED = "Applied"\n', "The board, notes and alerts"),
             ("llm", "def writing(prompt):\n    pass\n", "Personal data"),
+            ("ai", "PROVIDERS = {'new': Provider(name='new', url='https://ai.example')}\n", "Personal data"),
+            ("ai_program", "def run(command):\n    pass\n", "Personal data"),
+            ("ai_anthropic", "def send(request):\n    pass\n", "Personal data"),
+            ("ai_new", "def ask(question):\n    pass\n", "Personal data"),
             ("notify", "def send(cfg, title):\n    pass\n", "Personal data"),
             ("files", "def load_env():\n    pass\n", "Personal data"),
             ("research", "LIGHT_SCHEMA: dict = {}\n", "Prompts and golden cases"),
@@ -972,10 +986,11 @@ class TheWorkflowPageAgrees(unittest.TestCase):
 
 # The phrases a checklist may call Ask tier on the script's word, each with an example the script makes Ask.
 CLAIMED: dict[str, list[Any]] = {
-    "a change to a file in `src/rolecrawl/prompts/`, a schema claude answers in, `llm.py` or a model setting": [
+    "a change to a file in `src/rolecrawl/prompts/`, a schema the ai answers in, `llm.py`, an ai's module or a model setting": [
         change("fix: x", "src/rolecrawl/prompts/research.md"),
         change("fix: x", schemas={"LIGHT_SCHEMA": ("a", "b")}),
         change("refactor: x", "src/rolecrawl/llm.py"),
+        change("refactor: x", "src/rolecrawl/ai_program.py"),
         change("fix: x", tables={"SETTINGS": ({"review_model": "a"}, {"review_model": "b"})}),
     ],
     "a new setting": [change("fix: x", tables={"SETTINGS": ({}, {"b": "x"})})],

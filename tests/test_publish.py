@@ -19,6 +19,9 @@ from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import (
+    ai,
+    ai_anthropic,
+    ai_program,
     changes,
     common,
     draft,
@@ -550,7 +553,7 @@ class NothingSlowUnderTheLock(unittest.TestCase):
                 for name in common.SHARED_STATE:
                     common.update_state(name, lambda now: now, {} if name != "seen.json" else [])
                 common.add_companies([{"ats": "lever", "slug": "acme"}])
-                llm.record("claude-sonnet-5-5", object())
+                llm.record(ai.Usage(model="claude-sonnet-5-5"))
                 changes.save({"a": {"fp": "1"}}, {})
                 run.remember_reviewed([job], {})
                 run.save_verdicts([job])
@@ -1100,8 +1103,8 @@ class WhyAReviewFailed(unittest.TestCase):
         with (
             ai_allowed(),
             mock.patch.object(llm, "backend", return_value="claude-code"),
-            mock.patch.object(llm, "claude_program", return_value="claude"),
-            mock.patch("rolecrawl.llm.subprocess.run", return_value=done, side_effect=error),
+            mock.patch.object(ai_program, "find", return_value="claude"),
+            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=done, side_effect=error),
         ):
             return publish.review_failure({"verdict": review.review_one(listing(), CFG, "evidence")})[0]
 
@@ -1141,8 +1144,14 @@ class WhyAReviewFailed(unittest.TestCase):
             ("refusal", "the AI declined to answer"),
             ("max_tokens", "the AI stopped before it finished"),
         ):
-            with self.assertRaises(llm.ClaudeError) as stop:
-                llm._check(SimpleNamespace(stop_reason=stop_reason, stop_details=None))
+            answer = SimpleNamespace(stop_reason=stop_reason, stop_details=None)
+            with (
+                mock.patch.object(llm, "backend", return_value="api"),
+                mock.patch.object(ai_anthropic, "send", return_value=answer),
+                mock.patch.object(llm, "count_call", return_value=True),
+                self.assertRaises(llm.ClaudeError) as stop,
+            ):
+                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
             self.assertEqual(publish.review_failure(not_reviewed(str(stop.exception))).why, why)
         without_a_key = {"anthropic": SimpleNamespace(Anthropic=None)}
         no_keys = {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}
@@ -1150,11 +1159,12 @@ class WhyAReviewFailed(unittest.TestCase):
             with (
                 mock.patch.dict(sys.modules, installed),
                 mock.patch.dict(os.environ, no_keys),
-                mock.patch.object(llm, "client", llm.client.__wrapped__),
-                self.assertRaises(llm.ClaudeError) as stop,
+                mock.patch.object(ai_anthropic, "client", ai_anthropic.client.__wrapped__),
+                self.assertRaises(ai.Failed) as failed,
             ):
-                llm.client()
-            why, fix, its_own = publish.review_failure(not_reviewed(str(stop.exception)))
+                ai_anthropic.client()
+            without = llm.explained(ai.PROVIDERS["anthropic"], failed.exception)
+            why, fix, its_own = publish.review_failure(not_reviewed(str(without)))
             self.assertFalse(its_own)
             self.assertEqual((why, fix), ("the AI's API is not set up", "`{program} init` says what is missing."))
 

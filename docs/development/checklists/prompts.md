@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Checklist: prompts and golden cases
 
-A change to a file in `src/rolecrawl/prompts/`, a schema Claude answers in, `llm.py` or a model setting is Ask tier ([Workflow](../workflow.md)). `scripts/check_change.py` makes it so. Use this checklist for every one. Each item gives the rule, then where it comes from. The sources are listed in [Sources](../sources.md).
+A change to a file in `src/rolecrawl/prompts/`, a schema the AI answers in, `llm.py`, an AI's module or a model setting is Ask tier ([Workflow](../workflow.md)). `scripts/check_change.py` makes it so. Use this checklist for every one. Each item gives the rule, then where it comes from. The sources are listed in [Sources](../sources.md).
 
 <a id="the-answer-claude-gives"></a>
 
@@ -26,7 +26,7 @@ A change to a file in `src/rolecrawl/prompts/`, a schema Claude answers in, `llm
   Source: OWASP LLM01, mitigation 6, "Separate and clearly denote untrusted content to limit its influence on user prompts" ([LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)).
 - [ ] **The company and the job title come from the role's `Index` note, inside the advert's block.** They are a stranger's words, and the `Ad` note may not hold them. The web step is never sent the role's folder name. Its location comes from the review, which reads the advert against your country.
   Source: project rule, [How it works](../../how-it-works.md#deep-research-runs-in-two-steps).
-- [ ] **A new kind of call to Claude Code goes through `llm._claude_code`.** It gives each call an empty folder and only what rolecrawl sends.
+- [ ] **A new kind of call goes through `llm._ask`, and an AI's program is started only by `ai_program.run`.** The first counts each call and keeps to the budget. The second gives each call an empty folder. A test finds any other way to an AI.
   Source: project rule, [Threat model](../threat-model.md#sensitive-information-disclosure-llm02).
 - [ ] **An advert read from the vault is data too.** That covers an `Ad` note and advert text pasted into a note. A stranger wrote it, and any device or sync server with access to the vault can change it.
   Source: OWASP LLM01, "Indirect prompt injections occur when an LLM accepts input from external sources, such as websites or files" ([LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)); [Threat model](../threat-model.md#trust).
@@ -39,7 +39,7 @@ A change to a file in `src/rolecrawl/prompts/`, a schema Claude answers in, `llm
 
 ## 📐 How it is written
 
-These come from Anthropic's [prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices.md) and its page for [Claude Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6.md), the model the default alias `sonnet` gives on Claude Code. On the API, `llm.ALIASES` names the model. They guide a new prompt, and one being changed for another reason. They are no reason on their own to rewrite a prompt.
+These come from Anthropic's [prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices.md) and its page for [Claude Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6.md), the model the default alias `sonnet` gives on Claude Code. On the API, `ai_anthropic.ALIASES` names the model. They guide a new prompt, and one being changed for another reason. They are no reason on their own to rewrite a prompt.
 
 - [ ] **A prompt that works is changed only for a fault someone saw, or a test that shows a gain.** The pull request names the fault or gives the test. A test compares the old and new prompts on the same invented cases, and what counts as better is written down before the first run.
   Source: Sonnet 5.6 page, "Run your existing prompts first" and add its text "only where you see the behavior it describes".
@@ -66,7 +66,7 @@ These come from Anthropic's [prompting guide](https://platform.claude.com/docs/e
 
 - [ ] **Nothing in the default test run reaches Claude.** Tests mock `rolecrawl.llm`, and `ROLECRAWL_NO_AI` refuses a call that one forgets. `GoldenReview` in `tests/test_review.py` stays skipped unless `ROLECRAWL_REVIEW` is set, and keeps its decorator when moved.
   Source: project rule. A test run that reaches Claude can start more runs, until the machine is out of memory.
-- [ ] **A change to the review prompt, `review.py`, `llm.py`, a `*_model` setting, `tests/evidence.md` or `tests/golden.json` needs a golden run on its pushed branch before it merges.** `tests/evidence.md` is the test user's evidence, and `tests/golden.json` the golden adverts. The golden cases test the review only; a change to another prompt is checked by its own tests and a draft read by the maintainer. Push the branch, run `ROLECRAWL_REVIEW=1 python3 -m unittest` on that commit, and paste the result into the pull request under a line `Golden run on <commit>:`. The change rules check in CI fails without that line. It also fails when the commit is missing from the pull request, or comes before its last change to those files.
+- [ ] **A change that can alter a verdict has a golden run before it merges.** That is one to the review prompt, `review.py`, `llm.py`, an `ai*.py` module, a `*_model` setting or the golden cases' files. Those files are `tests/evidence.md`, the test user's evidence, and `tests/golden.json`, the golden adverts. The golden cases test the review only; a change to another prompt is checked by its own tests and a draft read by the maintainer. Push the branch, run `ROLECRAWL_REVIEW=1 python3 -m unittest` on that commit, and paste the result into the pull request under a line `Golden run on <commit>:`. The change rules check in CI fails without that line. It also fails when the commit is missing from the pull request, or comes before its last change to those files.
   Source: project rule. The golden cases are the evidence that verdicts still hold. They run once the code is committed and pushed, so the result belongs to a commit anyone can check out. The paths it covers are `GOLDEN_PATHS` in `scripts/check_change.py`.
 - [ ] **When a golden case fails, the reason Claude gave is read before anything changes.** The part of the prompt that looks at fault may not be. No expected verdict is edited to make a case pass: a record that matches a wrong answer hides a real fault.
   Source: project rule, [decision 0013](../decisions/0013-a-role-that-only-says-remote-stays-eligible.md).

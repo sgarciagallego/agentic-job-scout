@@ -40,17 +40,18 @@ paths = [
 [[area]]
 name = "Prompts and golden cases"
 checklist = "prompts.md"
-touches = "A prompt, a schema Claude answers in, `llm.py`, a model, the golden cases"
+touches = "A prompt, a schema the AI answers in, `llm.py`, an `ai*.py` module, a model, the golden cases"
 standards = "[OWASP Top 10 for LLM applications](https://genai.owasp.org/llm-top-10/)"
 paths = [
     "src/rolecrawl/prompts/*.md",
     "src/rolecrawl/llm.py",
+    "src/rolecrawl/ai*.py",
     "src/rolecrawl/review.py",
     "src/rolecrawl/data/models.toml",
     "tests/evidence.md",
     "tests/golden.json",
 ]
-calls = ["llm.*", "files.prompt", "files.as_data", "research.ask"]
+calls = ["llm.*", "ai.*", "ai_*.*", "files.prompt", "files.as_data", "research.ask"]
 defines = ["draft.*_SCHEMA", "files.DATA", "files.as_data", "files.prompt*", "research.*_SCHEMA", "research.ask"]
 
 [[area]]
@@ -111,16 +112,16 @@ paths = [
 ]
 calls = ["research.ask", "notify.send", "alerts.send", "alerts.heartbeat"]
 defines = [
+    "ai.*",
+    "ai_*.*",
     "cli.crash_report",
     "common.setup_logging",
     "files.env_file",
     "files.load_env",
     "files.shared_warning",
     "files.write_private",
-    "llm._claude_code",
-    "llm._system",
-    "llm.claude_env",
-    "llm.create",
+    "llm._ask",
+    "llm.explained",
     "llm.research",
     "llm.verdict",
     "llm.writing",

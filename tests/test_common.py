@@ -541,10 +541,13 @@ class NeverRead(unittest.TestCase):
                 self.assertIn(site, common.NEVER_READ)
 
     def test_research_is_blocked_from_exactly_the_never_read_list(self) -> None:
-        from rolecrawl import common, llm
+        from rolecrawl import ai, ai_anthropic, common
 
-        self.assertEqual(llm.BLOCKED, list(common.NEVER_READ))
-        self.assertIn("levels.fyi", llm.BLOCKED)
+        question = ai.Ask(rules="rules", prompt="prompt", model="sonnet", searches=1)
+        for tool in ai_anthropic.web_tools(question):
+            with self.subTest(tool["name"]):
+                self.assertEqual(tool["blocked_domains"], list(common.NEVER_READ))
+                self.assertIn("levels.fyi", tool["blocked_domains"])
 
     def test_a_site_and_its_subdomains_are_never_read_and_a_lookalike_is(self) -> None:
         from rolecrawl import common

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Run a rolecrawl command in a throwaway home, with no network and no Claude, and list what it wrote.
+# Run a rolecrawl command in a throwaway home, with no network and no AI, and list what it wrote.
 #
 #   scripts/sandboxed.sh calibrate
 #   scripts/sandboxed.sh run --dry-run --no-review --from <listings.json>
 #
 # The home is a new temporary folder holding a copy of tests/config.toml (the fictional user), so
 # nothing reads or writes your own settings, data or vault. The command runs in its own network
-# namespace (unshare -rn), where nothing outside can be reached, and a stand-in `claude` that always
-# fails comes first on PATH. The verifier subagent (.claude/agents/verifier.md) uses this.
+# namespace (unshare -rn), where nothing outside can be reached. ROLECRAWL_NO_AI refuses every call to an
+# AI, and a stand-in `claude` that always fails comes first on PATH. The verifier subagent (.claude/agents/verifier.md) uses this.
 #
 # It is stopped after SANDBOX_SECONDS (300 by default); exit code 124 means it ran out of time.
 # A run never waits for the network here (network_problem in run.py). The sandbox has only a loopback
@@ -58,6 +58,7 @@ env -i \
     XDG_STATE_HOME="$home/.local/state" \
     XDG_CACHE_HOME="$home/.cache" \
     ROLECRAWL_NO_ALERTS=1 \
+    ROLECRAWL_NO_AI=1 \
     ROLECRAWL_HEADLESS=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     timeout "${SANDBOX_SECONDS:-300}" unshare -rn "$root/rolecrawl" "$@" || status=$?

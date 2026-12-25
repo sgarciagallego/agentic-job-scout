@@ -836,7 +836,7 @@ def start_evidence(cfg: dict[str, Any], name: str, lines: list[str]) -> None:
     if not target.parent.is_dir():
         sys.exit(f"There is no folder at {ui.short(target.parent)}. {where}")
     ui.ok(f"Read {name}", f"{cv.words(lines):,} words")
-    if yours := not untouched(target):
+    if yours := not cv.untouched(target):
         ui.warn(f"{ui.short(target)} is filled in, so it stays as it is")
         beside, n = "Evidence from your CV", 2
         target = target.with_name(f"{beside}.md")
@@ -862,14 +862,6 @@ def start_evidence(cfg: dict[str, Any], name: str, lines: list[str]) -> None:
         ),
         indent="  ",
     )
-
-
-def untouched(evidence: Path) -> bool:
-    """Whether an Evidence.md is still the template, as this version or 5.14.0 copied it out, or empty."""
-    template = files.read_text(files.find("templates/Evidence.md"))
-    older = template.replace("The AI rates each advert", "Claude rates each advert")
-    blank: tuple[list[str], ...] = ([], template.split(), older.split())
-    return not evidence.exists() or files.read_text(evidence, errors="replace").split() in blank
 
 
 def copy_templates(cfg: dict[str, Any]) -> list[str]:
@@ -1428,7 +1420,7 @@ def first_look(cfg: dict[str, Any]) -> bool:
     The AI's sign-in is checked first, so nobody waits for a download that ends in nothing.
     """
     ui.heading("A first look")
-    if untouched(Path(cfg["evidence_file"])):
+    if cv.untouched(Path(cfg["evidence_file"])):
         ui.say("Adverts are rated against your evidence, so the first look waits until it is filled in.")
         return False
     if why := llm.signed_out(cfg, ("review",)):
@@ -1461,7 +1453,7 @@ def next_steps(cfg: dict[str, Any], looked: bool = False) -> None:
         steps.append(f"Keep rolecrawl, as this copy is temporary. {schedule.make_it_last()}. Your settings stay.")
     evidence = Path(cfg["evidence_file"])
     fill = f"Fill in {ui.short(evidence)}, or start it from your CV: {program} init --from <your CV>"
-    steps += [fill if untouched(evidence) else f"Read {ui.short(evidence)} once: every advert is rated against it."]
+    steps += [fill if cv.untouched(evidence) else f"Read {ui.short(evidence)} once: every advert is rated against it."]
     if not looked:
         steps.append(
             f"Try it with {program} run --no-discover --limit 10, which reviews 10 adverts and writes their notes."
@@ -1473,14 +1465,17 @@ def next_steps(cfg: dict[str, Any], looked: bool = False) -> None:
             f"{program} init --only skills about your skills."
         ),
     ]
-    letters = "elevator_pitch, personal_values and personal_interests in config.toml, so that a letter sounds like you"
-    cvs = (
-        f"Before the first draft, fill in {ui.short(Path(master))}, which each CV is chosen from. Also "
-        if master
-        else ""
-    )
+    # Only what is not filled in yet: someone who runs init again after an update has done most of this.
+    before = []
+    if master and not questions.master_filled_in(Path(master)):
+        before.append(f"Before the first draft, fill in {ui.short(Path(master))}, which each CV is chosen from.")
+    if missing := [k for k in ("elevator_pitch", "personal_values", "personal_interests") if not cfg.get(k)]:
+        before.append(
+            f"{'Also fill' if before else 'Fill'} in {ui.joined(missing)} in config.toml, so that a letter sounds like "
+            f"you. {ui.page('configuration.md')} describes every setting."
+        )
     steps += [
-        f"{cvs}{'fill in' if cvs else 'Fill in'} {letters}. {ui.page('configuration.md')} describes every setting.",
+        *([" ".join(before)] if before else []),
         f"Move a card into {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
         + (
             "docker compose up -d starts the daily run and the watcher."

@@ -712,6 +712,14 @@ def town(lines: list[str], towns: Iterable[str]) -> str:
 # ---------- Evidence.md ----------
 
 
+def untouched(evidence: Path) -> bool:
+    """Whether an Evidence.md is still the template, as this version or 5.14.0 copied it out, or empty."""
+    template = files.read_text(files.find("templates/Evidence.md"), errors="replace")  # it may be a copy of yours
+    older = template.replace("The AI rates each advert", "Claude rates each advert")
+    blank: tuple[list[str], ...] = ([], template.split(), older.split())
+    return not evidence.exists() or files.read_text(evidence, errors="replace").split() in blank
+
+
 def evidence(lines: list[str], source: str) -> str:
     """Evidence.md as it starts: the CV's own lines, and an empty Known gaps section."""
     return (

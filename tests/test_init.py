@@ -37,7 +37,18 @@ from rolecrawl import (
     ui,
 )
 
-from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, held_files, index_note, listing, own_state_folder, posix_only
+from .support import (
+    CFG,
+    EXAMPLE,
+    TEST_CONFIG,
+    Trace,
+    held_files,
+    index_note,
+    listing,
+    own_home,
+    own_state_folder,
+    posix_only,
+)
 
 
 class WhereYouWork(unittest.TestCase):
@@ -95,6 +106,7 @@ class SettingsStep(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = self.root / "config.toml"
+        self.enterContext(own_home(self.root / "home"))  # the page to check looks at the evidence file
 
     def run_setup(self, old: dict[str, Any], d: bool, answers: dict[str, str] | None = None) -> str:
         """init's settings step on this file, answering `answers` and taking the default elsewhere: what it said."""
@@ -215,7 +227,7 @@ class FromYourCv(unittest.TestCase):
                 self.assertIn("Lena Hartmann\nBerlin\nLed 4 people at Acme in Berlin.\n", text)
                 self.assertNotIn("lena@example.org", text)
                 self.assertIn("Left out what looks like your email and street. Read the file before you go on", said)
-                self.assertFalse(init.untouched(self.evidence))
+                self.assertFalse(cv.untouched(self.evidence))
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["Evidence.md", "Lena CV.txt", "config.toml"])
 
     def test_one_you_have_filled_in_stays_and_the_cv_goes_beside_it(self) -> None:
@@ -913,7 +925,7 @@ class FirstLook(unittest.TestCase):
     def look(self, *, signed_out: Any = None, filled: bool = True, yes: bool = True, code: int = 0) -> tuple[bool, str]:
         said = io.StringIO()
         with (
-            mock.patch.object(init, "untouched", return_value=not filled),
+            mock.patch.object(cv, "untouched", return_value=not filled),
             mock.patch.object(llm, "signed_out", return_value=signed_out),
             mock.patch.object(init, "yes", return_value=yes) as self.asked,
             mock.patch("subprocess.run", return_value=mock.Mock(returncode=code)) as self.ran,
@@ -1437,6 +1449,30 @@ class SetupSteps(unittest.TestCase):
             "print   4. Make the list yours once you have seen it: rolecrawl init --only jobs asks about",
             s.trace.events,
         )
+
+
+class NextSteps(unittest.TestCase):
+    """The list at the end of setup, for someone who has done some of it in an earlier setup."""
+
+    def said(self, page: str | None, **words: Any) -> str:
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as said:
+            master = Path(folder) / "my-cv.html"
+            if page is not None:
+                master.write_text(page, encoding="utf-8")
+            none = {"elevator_pitch": "", "personal_values": [], "personal_interests": []}
+            init.next_steps(CFG | none | {"master_cv_path": master} | words)
+        return " ".join(said.getvalue().split())
+
+    def test_only_what_is_not_filled_in_yet_is_asked_for(self) -> None:
+        blank, page = files.read_text(files.find("templates/master-cv.html")), "<h1>Alex Example</h1>"
+        for unfilled in (None, "", blank):
+            self.assertIn("my-cv.html, which each CV is chosen from. Also fill in elevator_pitch,", self.said(unfilled))
+        said = self.said(page, personal_values=["mentoring"])
+        self.assertNotIn("Before the first draft", said)
+        self.assertIn("5. Fill in elevator_pitch and personal_interests in config.toml, so that", said)
+        words = {"elevator_pitch": "I build things.", "personal_values": ["mentoring"], "personal_interests": ["chess"]}
+        self.assertIn("5. Move a card into To draft", self.said(page, **words))
+        self.assertIn("which each CV is chosen from. 6. Move a card", self.said(blank, **words))
 
 
 SETTINGS_STEPS = ["call move_renamed_folders", "call settings_file", "call settings.load", "call move_saved_files"]

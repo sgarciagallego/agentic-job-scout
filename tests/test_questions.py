@@ -9,13 +9,14 @@ import json
 import tempfile
 import unittest
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import asking, choose_ai, common, files, init, parts, questions, settings, ui
 
-from .support import TEST_CONFIG, posix_only
+from .support import TEST_CONFIG, own_home, posix_only
 
 CV = "Marta Ruiz\nStaff Nurse, Hospital La Costa, Valencia, 2019 to now\n" + "Cared for two patients each shift.\n" * 5
 CHECK = "Is this right?"
@@ -39,6 +40,7 @@ class Session(unittest.TestCase):
         self.path = self.root / "settings" / "config.toml"
         self.enterContext(mock.patch.dict(common.SAVED_IN, {questions.STOPPED_FILE: self.root, "cv.json": self.root}))
         self.enterContext(mock.patch("rolecrawl.common.config_path", return_value=self.path))
+        self.enterContext(own_home(self.root / "home"))  # the page to check looks at the evidence file
         # Never the name on the account that runs the tests, the country its clock is set to, or its own vaults.
         self.account = self.enterContext(mock.patch.object(questions, "account_name", return_value="Sam Lee"))
         self.here = self.enterContext(mock.patch("rolecrawl.places.here", return_value="Ireland"))
@@ -238,6 +240,43 @@ class SetUpAlready(Session):
         self.assertEqual(self.questions(), [CHECK])
         self.assertIn("Every setting checks out", said)
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_the_files_of_an_earlier_setup_stand_in_for_a_cv_it_was_never_given(self) -> None:
+        evidence, master = self.root / "My evidence.md", self.root / "my-cv.html"
+        yours = {"evidence_file": str(evidence), "master_cv": str(master)}
+        self.path.write_text(files.set_toml(files.read_text(self.path), yours) or "", encoding="utf-8")
+        blank = [files.read_text(files.find(f"templates/{name}")) for name in ("Evidence.md", "master-cv.html")]
+        facts, page = "# Evidence\n\nLed 4 people.\n", "<html><body><h1>Alex Example</h1></body></html>"
+        for held, said in (
+            ((None, None), "none yet 2."),
+            ((blank[0], blank[1]), "none yet 2."),
+            ((blank[0], "\n"), "none yet 2."),
+            ((facts, blank[1]), "none needed, as My evidence.md is filled in 2."),
+            ((blank[0], page), "my-cv.html, your master CV. My evidence.md is not filled in yet 2."),
+            ((facts, page), "my-cv.html, your master CV 2."),
+        ):
+            with self.subTest(said):
+                for path, text in zip((evidence, master), held, strict=True):
+                    if text is not None:
+                        path.write_text(text, encoding="utf-8")
+                self.assertIn(f"1. Your CV: {said}", self.answer({}))
+        with mock.patch.object(files, "read_text", side_effect=self.refused(evidence, master)):
+            self.assertIn("1. Your CV: none yet 2.", self.answer({}))
+
+    def test_a_name_that_config_toml_cannot_hold_never_ends_the_page_where_it_is_corrected(self) -> None:
+        self.answer({CHECK: ["2", "2"], "What's your full name?": ["[my name]", "Alex Example"]})
+        self.assertEqual(self.set()["applicant_name"], "Alex Example")
+
+    def refused(self, *paths: Path) -> Callable[..., str]:
+        """files.read_text on a disk that refuses these files."""
+        read = files.read_text
+
+        def refuse(path: Path, *args: Any, **kwargs: Any) -> str:
+            if path in paths:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return read(path, *args, **kwargs)
+
+        return refuse
 
     def test_a_changed_line_leaves_every_other_setting_and_comment(self) -> None:
         self.answer({CHECK: ["6"], TITLES: ["platform engineer"]})

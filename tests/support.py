@@ -913,6 +913,11 @@ def claude_answers(test: unittest.TestCase) -> mock.Mock:
     return asked
 
 
+def own_home(folder: Path) -> contextlib.AbstractContextManager[Any]:
+    """`folder` as the home folder, for code that opens a path with ~ from the settings, on every system."""
+    return mock.patch.dict(os.environ, {"HOME": str(folder), "USERPROFILE": str(folder)})
+
+
 def own_state_folder(test: unittest.TestCase) -> Path:
     """A folder of the test's own for every saved file and the state lock, removed when the test ends."""
     tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-state-"))

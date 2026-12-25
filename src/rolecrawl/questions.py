@@ -19,7 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import answers, asking, choose_ai, common, cv, files, places, schedule, settings, ui
+from . import answers, asking, choose_ai, common, cv, draft, files, places, schedule, settings, ui
 from .verify_claims import TOOLS, tool_re
 
 COMMAS = "Separate several with commas."
@@ -222,8 +222,30 @@ def account_name() -> str:
 
 
 def cv_line(s: Setup) -> str:
+    """The CV that setup was given. Without one, the files of an earlier setup that stand in for it."""
     known = s.cv.path if s.cv else remembered_cv() if s.before else None
-    return known.name if known else "none yet"
+    if known or not s.before:
+        return known.name if known else "none yet"
+    # Only these two are read: an answer that settings.load would refuse must not end the page where it is corrected.
+    evidence, master = (Path(settings.expand(s.have.get(k) or "")) for k in ("evidence_file", "master_cv"))
+    rated = has(evidence, lambda: not cv.untouched(evidence))
+    if master_filled_in(master):
+        return f"{master.name}, your master CV" + ("" if rated else f". {evidence.name} is not filled in yet")
+    return f"none needed, as {evidence.name} is filled in" if rated else "none yet"
+
+
+def master_filled_in(master: Path) -> bool:
+    """Whether a master CV is there, and is neither empty nor still the template."""
+    page = partial(files.read_text, master, errors="replace")
+    return has(master, lambda: bool(page().strip()) and draft.UNFILLED not in page())
+
+
+def has(path: Path, filled_in: Callable[[], bool]) -> bool:
+    """Whether a file of yours is there and filled in. One that cannot be read is named later, where it is needed."""
+    try:
+        return path.is_file() and filled_in()
+    except OSError:
+        return False
 
 
 def name_line(s: Setup) -> str:

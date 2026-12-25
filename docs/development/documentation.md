@@ -154,18 +154,18 @@ The tests cover the names in `names.py`. Check other text against this section y
 
 <a id="the-mark"></a>
 
-## 🐕 The mark
+## 🐦 The mark
 
-rolecrawl's mark is a pointer: the gun dog that finds the bird, then stops and lets you decide. It is one drawing in one colour, blaze orange `#E04B00`. [Decision 0047](decisions/0047-a-mark-for-rolecrawl.md) says where it is shown, and why nowhere else.
+rolecrawl's mark is a heron: the bird that lets nearly everything pass, and waits for the one worth taking. Its head and neck also draw an r. It is one drawing in one colour, blaze orange `#E04B00` ([decision 0061](decisions/0061-the-mark-is-a-heron.md)). [Decision 0047](decisions/0047-a-mark-for-rolecrawl.md) says where it is shown, and why nowhere else.
 
 | File | What it is | Where it shows |
 |---|---|---|
-| `docs/images/logo.svg` | The orange dog, with nothing behind it | The top of the README, so also PyPI and the container registry |
-| `src/rolecrawl/images/icon.svg` | A white dog on an orange square | Desktop alerts on Linux |
-| `docs/images/social-preview.svg` | The white dog above the name and the slogan, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
+| `docs/images/logo.svg` | The orange heron, with nothing behind it | The top of the README, so also PyPI and the container registry |
+| `src/rolecrawl/images/icon.svg` | A white heron on an orange square | Desktop alerts on Linux |
+| `docs/images/social-preview.svg` | The white heron above the name and the slogan, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
 
 - **`logo.svg` holds the drawing,** and the other two repeat it. To change it, change its `d` and its orange in all three. A test names a file that differs. Then upload the card again.
-- **The orange dog needs a contrast of 3 to 1 with what is behind it.** Where that is unknown, as in an alert, use the square. The number is WCAG's for graphics, 1.4.11 Non-text Contrast. WCAG leaves logos out of that rule ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)), so holding the mark to it is a project rule.
+- **The orange heron needs a contrast of 3 to 1 with what is behind it.** Where that is unknown, as in an alert, use the square. The number is WCAG's for graphics, 1.4.11 Non-text Contrast. WCAG leaves logos out of that rule ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)), so holding the mark to it is a project rule.
 - **Use Markdown for an image in the README,** never HTML: `setup.py` gives only a Markdown image the address that PyPI needs. A Markdown image takes its size from the file, so `logo.svg` is 96 pixels wide.
 - **The words in the card are saved as outlines,** so nobody needs the fonts. The name is Bricolage Grotesque ExtraBold. The [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) lets anyone use that font and pass it on. The slogan is Wotfard Medium. [Its licence](https://www.atipofoundry.com/license) allows design work but not passing the font on, so its file never goes in the repository.
 - **It never goes in a CV, a letter or the vault.** Those belong to the user.

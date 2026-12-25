@@ -72,7 +72,7 @@ On a computer, each alert is also shown as a desktop notification. For new roles
 
 | System | How it is shown | What you need |
 |---|---|---|
-| Linux | `notify-send`, with rolecrawl's mark: a white dog on an orange square | `libnotify`, which most desktops have. Without it, nothing is shown. The mark is checked on KDE Plasma only: not yet on GNOME or another desktop |
+| Linux | `notify-send`, with rolecrawl's mark: a white heron on an orange square | `libnotify`, which most desktops have. Without it, nothing is shown. The mark is checked on KDE Plasma only: not yet on GNOME or another desktop |
 | macOS | `osascript`, which every Mac has | Nothing. Not yet checked on a real Mac: which app's name the banner shows, and whether macOS asks first |
 | Windows | Not shown | Set `notify_url` to be told: the ntfy recipe above works on a phone or a desktop |
 

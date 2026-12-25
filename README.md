@@ -1,4 +1,4 @@
-![The rolecrawl mark: a pointer dog with one paw raised](docs/images/logo.svg)
+![The rolecrawl mark: the head and neck of a heron](docs/images/logo.svg)
 
 # rolecrawl
 

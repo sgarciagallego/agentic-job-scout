@@ -181,35 +181,35 @@ IMAGES = (MARK, CARD, "src/rolecrawl/images/icon.svg")
 
 
 def drifted(images: dict[str, str]) -> list[str]:
-    """The images, by path, that lack the dog or the orange of MARK, or that use a colour other than it and white."""
+    """The images, by path, that lack the heron or the orange of MARK, or that use a colour other than it and white."""
 
     def read(svg: str) -> tuple[list[str], set[str]]:
         return re.findall(r'\sd="([^"]+)"', svg), set(re.findall(r'\sfill="([^"]+)"', svg))
 
-    dog, orange = read(images[MARK])
+    heron, orange = read(images[MARK])
     found = {path: read(svg) for path, svg in images.items()}
     return [
         path
         for path, (shapes, colours) in found.items()
-        if len(dog) != 1 or shapes.count(dog[0]) != 1 or colours - {"#FFF"} != orange or len(orange) != 1
+        if len(heron) != 1 or shapes.count(heron[0]) != 1 or colours - {"#FFF"} != orange or len(orange) != 1
     ]
 
 
 class TheMark(unittest.TestCase):
-    """The dog is drawn once. Each image that holds it has the same drawing and the same orange (decision 0047)."""
+    """The heron is drawn once. Each image that holds it has the same drawing and the same orange (decision 0061)."""
 
     images = {path: (files.ROOT / path).read_text(encoding="utf-8") for path in IMAGES}  # noqa: RUF012 - never changed
 
-    def test_every_image_has_the_same_dog_and_the_same_orange(self) -> None:
+    def test_every_image_has_the_same_heron_and_the_same_orange(self) -> None:
         self.assertEqual(drifted(self.images), [])
 
     def test_a_changed_drawing_or_colour_is_named(self) -> None:
         for path in IMAGES[1:]:
-            for was, now in (("M2 14", "M3 14"), ("#E04B00", "#E04B01")):
+            for was, now in (("M8 60", "M9 60"), ("#E04B00", "#E04B01")):
                 with self.subTest(path, changed=was):
                     self.assertIn(was, self.images[path])
                     self.assertEqual(drifted(self.images | {path: self.images[path].replace(was, now)}), [path])
-        self.assertEqual(drifted(self.images | {MARK: self.images[MARK].replace("M2 14", "M3 14")}), list(IMAGES[1:]))
+        self.assertEqual(drifted(self.images | {MARK: self.images[MARK].replace("M8 60", "M9 60")}), list(IMAGES[1:]))
 
     def test_every_svg_in_the_repository_is_one_of_them(self) -> None:
         found = {
@@ -224,7 +224,7 @@ class TheMark(unittest.TestCase):
 
     def test_the_readme_opens_with_the_mark_and_says_what_it_shows(self) -> None:
         readme = (files.ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertRegex(readme, rf"\A!\[[^\]]*\bdog\b[^\]]*\]\({re.escape(MARK)}\)\n")
+        self.assertRegex(readme, rf"\A!\[[^\]]*\bheron\b[^\]]*\]\({re.escape(MARK)}\)\n")
 
 
 PIP = re.compile(r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip)\s+(?:install|download)\b(.*)")

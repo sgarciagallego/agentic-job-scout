@@ -35,6 +35,7 @@ from rolecrawl import (
     names,
     notify,
     publish,
+    review,
     roles,
     run,
     schedule,
@@ -765,7 +766,7 @@ class EveryAlert(unittest.TestCase):
             if isinstance(failed, llm.UnavailableError):  # any other fails one advert or one draft alone
                 yield failed
         yield llm.CallLimitError(2000)
-        yield llm.unreadable(ValueError(YOURS))
+        yield llm.unreadable()
         with (
             mock.patch.object(llm, "spent", return_value=2000.0),
             mock.patch.object(llm, "config", return_value=CFG | {"monthly_budget": 1500.0}),
@@ -827,7 +828,7 @@ class EveryAlert(unittest.TestCase):
         done = [{"verdict": {"decision": "include"}}] * 120
         for failed in self.of_the_ai():
             with mock.patch.object(run, "review", side_effect=failed):
-                yield stop_of(lambda: run.review_and_pay([], [], self.cfg))
+                yield stop_of(lambda: run.review_and_pay([], [], self.cfg, review.Kept(None)))
             with mock.patch.object(llm, "signed_out", return_value=failed):
                 yield stop_of(lambda: llm.stop_if_signed_out(self.cfg, "review"))
             yield run.stopped_partway(done, 400, 12, failed.why)
@@ -904,7 +905,8 @@ class EveryAlert(unittest.TestCase):
     def stops(self) -> None:
         for why in self.of_a_run():
             run.report_stop(why)
-        for error in (common.StateBusyError(YOURS), ValueError(YOURS), OSError(28, YOURS)):
+        damaged = [common.DamagedError(Path(YOURS) / name) for name in (*common.LOST_WITHOUT, "feeds.json")]
+        for error in (*damaged, common.StateBusyError(YOURS), ValueError(YOURS), OSError(28, YOURS)):
             with (
                 mock.patch.object(run, "run", side_effect=error),
                 mock.patch("sys.argv", ["run"]),
@@ -1063,9 +1065,13 @@ class EveryAlert(unittest.TestCase):
             with self.subTest(end, stop=stop):
                 rest = end.replace("tries again", "tries the rest").replace("catches up", "does the rest")
                 with mock.patch.object(run, "review", side_effect=stop):
-                    self.assertTrue(short(stop_of(lambda: run.review_and_pay([], [], self.cfg))).endswith(end))
+                    self.assertTrue(
+                        short(stop_of(lambda: run.review_and_pay([], [], self.cfg, review.Kept(None)))).endswith(end)
+                    )
                     done = [{"verdict": {"decision": "exclude"}}]
-                    partway = run.stopped_partway(done, 2, 0, run.review_and_pay(done, [], self.cfg)[1])
+                    partway = run.stopped_partway(
+                        done, 2, 0, run.review_and_pay(done, [], self.cfg, review.Kept(None))[1]
+                    )
                 self.assertTrue(short(partway).startswith("1 of 2 adverts was reviewed. "))
                 self.assertTrue(short(partway).endswith(rest), short(partway))
                 assert isinstance(stop, llm.UnavailableError)

@@ -45,7 +45,11 @@ With an AI paid by use, every answer's token counts are also priced from `data/m
 
 So does anything else that would fail every advert, such as a sign-in that ran out or a computer that is offline.
 
-A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed, or stopped with Ctrl+C, while it reviews or researches keeps none of that run's reviews. The next run reviews those adverts again, so they are paid for again. After Ctrl+C, rolecrawl says how many finished reviews that is.
+A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest.
+
+A run that is killed, or stopped with Ctrl+C, keeps the reviews it has finished. Each is saved as it comes, in `rated.jsonl` in your state folder. The next run uses one again only where it would ask the very same question: the same rules, evidence, advert, AI and model. A run that ends removes the ones it used, and any other goes after 14 days.
+
+Reviews still under way when a run is killed are paid for again. So is company research for roles that were not on the board yet.
 
 `./rolecrawl status` shows what this month has cost so far. `Status.md` shows it too, as it was when the note was last written.
 

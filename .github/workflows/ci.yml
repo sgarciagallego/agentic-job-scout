@@ -72,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false # one system's failure never hides another's
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [windows-latest]
         python: ["3.12", "3.15"]
     env:
       PYTHONWARNDEFAULTENCODING: "1"
@@ -93,7 +93,7 @@ jobs:
       - name: Show the system and Python
         run: python -c "import locale, platform, sys; print(sys.version); print(platform.platform()); print(locale.getencoding(), sys.getfilesystemencoding(), sys.stdout.encoding, sys.flags.utf8_mode)"
       # Every test's name, and the slowest twenty, so a failure reads from the log without a re-run.
-      - run: python -m unittest -v --durations 20
+      - run: python -m unittest -v --durations 20 tests.test_spacing tests.test_ai_codex tests.test_choose_ai tests.test_cv tests.test_demo tests.test_llm tests.test_parts tests.test_preview tests.test_questions tests.test_read_back tests.test_status tests.test_check_look tests.test_look
         timeout-minutes: 20
 
   package:

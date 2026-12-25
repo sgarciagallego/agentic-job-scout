@@ -684,6 +684,7 @@ def source_lines(h: dict[str, Any]) -> list[str]:
 NOT_READ = {
     str(common.Refusal.BUSY): "the site asked for fewer requests. The next run asks these first.",
     str(common.Refusal.NO_ANSWER): "no answer. The next run asks these first.",
+    str(common.Refusal.ODD): "an answer that rolecrawl cannot read. The next run asks these first.",
     str(common.Refusal.UNREACHED): "no connection to the site. The next run asks these first.",
     str(common.Refusal.NO_RULES): "its robots.txt could not be read. The next run asks these first.",
     str(common.Refusal.GONE): "the job board is not there. The company closed, moved or renamed it.",

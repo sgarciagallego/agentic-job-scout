@@ -343,7 +343,10 @@ def read_with_details(found: list[Any], read: Callable[[Any], Job | None]) -> li
 
 
 def must_list(url: str, key: str) -> dict[str, Any]:
-    """A feed's answer, which holds a list under `key`, empty or not. Anything else is an error page: no answer."""
+    """An answer that holds a list under `key`, empty or not. Anything else is an error page, or a new form.
+
+    Taken for a job board with no adverts, such a page would have the roles you track there closed (liveness.check).
+    """
     d = must_json(url)
     if not isinstance(d, dict) or not isinstance(d.get(key), list):
         raise SourceDownError(url)
@@ -362,10 +365,10 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
     for q in queries or QUERIES[:4]:
         body = json.dumps({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}).encode()
         d = get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
-        if d is None:
+        if not isinstance(d, dict) or not isinstance(d.get("jobPostings"), list):
             failed = common.why_no_answer()
             continue
-        for j in d.get("jobPostings") or []:  # one search can give a posting another gave; an odd one is kept to count
+        for j in d["jobPostings"]:  # one search can give a posting another gave; an odd one is kept to count
             path = j.get("externalPath") if isinstance(j, dict) else None
             found.setdefault(path if isinstance(path, str) else repr(j), j)
     if failed:
@@ -386,7 +389,7 @@ def workday_date(posted: str | None) -> str:
 
 def _greenhouse(s: str) -> list[Job]:
     """Greenhouse's job board API, with pay ranges where the board gives them."""
-    d = must_json(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs?content=true&pay_transparency=true") or {}
+    d = must_list(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs?content=true&pay_transparency=true", "jobs")
 
     def one(j: dict[str, Any]) -> Job:
         pay = "; ".join(
@@ -416,7 +419,7 @@ def _greenhouse(s: str) -> list[Job]:
 
 def _ashby(s: str) -> list[Job]:
     """Ashby's posting API, leaving out postings it marks as unlisted."""
-    d = must_json(f"https://api.ashbyhq.com/posting-api/job-board/{s}?includeCompensation=true") or {}
+    d = must_list(f"https://api.ashbyhq.com/posting-api/job-board/{s}?includeCompensation=true", "jobs")
 
     def one(j: dict[str, Any]) -> Job | None:
         if j.get("isListed") is False:
@@ -444,7 +447,9 @@ def _lever(s: str) -> list[Job]:
     if d is None and common.why_no_answer() != Refusal.GONE:  # a refusal is no reason to ask elsewhere
         raise SourceDownError(url)
     if d is None:
-        d = must_json(f"https://api.eu.lever.co/v0/postings/{s}?mode=json")
+        d = must_json(url := f"https://api.eu.lever.co/v0/postings/{s}?mode=json")
+    if not isinstance(d, list):
+        raise SourceDownError(url)
 
     def one(j: dict[str, Any]) -> Job:
         c = j.get("categories") or {}
@@ -462,12 +467,12 @@ def _lever(s: str) -> list[Job]:
             based=[j.get("country") or "", c.get("department") or ""],
         )
 
-    return read_each(d if isinstance(d, list) else [], one)
+    return read_each(d, one)
 
 
 def _workable(s: str) -> list[Job]:
     """A Workable account's widget API."""
-    d = must_json(f"https://apply.workable.com/api/v1/widget/accounts/{s}?details=true") or {}
+    d = must_list(f"https://apply.workable.com/api/v1/widget/accounts/{s}?details=true", "jobs")
 
     def one(j: dict[str, Any]) -> Job:
         return job(
@@ -486,7 +491,7 @@ def _workable(s: str) -> list[Job]:
 
 def _recruitee(s: str) -> list[Job]:
     """A Recruitee careers site's offers API."""
-    d = must_json(f"https://{s}.recruitee.com/api/offers/") or {}
+    d = must_list(f"https://{s}.recruitee.com/api/offers/", "offers")
 
     def one(j: dict[str, Any]) -> Job:
         return job(
@@ -505,7 +510,7 @@ def _recruitee(s: str) -> list[Job]:
 
 def _pinpoint(s: str) -> list[Job]:
     """A Pinpoint careers site's postings feed."""
-    d = must_json(f"https://{s}.pinpointhq.com/postings.json") or {}
+    d = must_list(f"https://{s}.pinpointhq.com/postings.json", "data")
 
     def one(j: dict[str, Any]) -> Job:
         comp = ""
@@ -530,7 +535,7 @@ def _pinpoint(s: str) -> list[Job]:
 
 def _smartrecruiters(s: str) -> list[Job]:
     """SmartRecruiters' postings API, reading the advert only for titles that could pass the gate."""
-    d = must_json(f"https://api.smartrecruiters.com/v1/companies/{s}/postings?limit=100") or {}
+    d = must_list(f"https://api.smartrecruiters.com/v1/companies/{s}/postings?limit=100", "content")
 
     def one(j: dict[str, Any]) -> Job | None:
         if not title_ok(j.get("name") or ""):
@@ -607,53 +612,56 @@ def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
     )
 
 
+def must_xml(url: str, root: str) -> ElementTree.Element:
+    """An answer that is XML under `root`. Anything else is unread, as for `must_list`."""
+    try:
+        found = ElementTree.fromstring(must(url))  # noqa: S314 - see the import
+    except ElementTree.ParseError as e:
+        raise SourceDownError(url) from e
+    if found.tag != root:
+        raise SourceDownError(url)
+    return found
+
+
 def _teamtailor(s: str) -> list[Job]:
     """A Teamtailor careers site's RSS feed."""
     out = []
-    body = must(f"https://{s}.teamtailor.com/jobs.rss")
-    try:
-        for it in ElementTree.fromstring(body or "").iter("item"):  # noqa: S314 - see the import
-            parts = [x.text for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus"))]
-            loc = " ".join(p.strip() for p in parts if p and p.strip())
-            out.append(
-                job(
-                    "teamtailor",
-                    s,
-                    it.findtext("title"),
-                    loc,
-                    it.findtext("pubDate"),
-                    it.findtext("link"),
-                    text=it.findtext("description"),
-                )
+    for it in must_xml(f"https://{s}.teamtailor.com/jobs.rss", "rss").iter("item"):
+        parts = [x.text for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus"))]
+        loc = " ".join(p.strip() for p in parts if p and p.strip())
+        out.append(
+            job(
+                "teamtailor",
+                s,
+                it.findtext("title"),
+                loc,
+                it.findtext("pubDate"),
+                it.findtext("link"),
+                text=it.findtext("description"),
             )
-    except ElementTree.ParseError:
-        pass
+        )
     return out
 
 
 def _personio(s: str) -> list[Job]:
     """A Personio careers site's XML feed."""
     out = []
-    body = must(f"https://{s}.jobs.personio.de/xml?language=en")
-    try:
-        for p in ElementTree.fromstring(body or "").iter("position"):  # noqa: S314 - see the import
-            combined = p.find("jobDescriptionCombined")
-            parts = combined.itertext() if combined is not None else (t for d in p.iter("value") for t in d.itertext())
-            text = " ".join(parts) + f"\nYears of experience: {p.findtext('yearsOfExperience') or ''}"
-            out.append(
-                job(
-                    "personio",
-                    s,
-                    p.findtext("name"),
-                    p.findtext("office"),
-                    p.findtext("createdAt"),
-                    f"https://{s}.jobs.personio.de/job/{p.findtext('id')}",
-                    employment=f"{p.findtext('employmentType') or ''} {p.findtext('schedule') or ''}".strip(),
-                    text=text,
-                )
+    for p in must_xml(f"https://{s}.jobs.personio.de/xml?language=en", "workzag-jobs").iter("position"):
+        combined = p.find("jobDescriptionCombined")
+        parts = combined.itertext() if combined is not None else (t for d in p.iter("value") for t in d.itertext())
+        text = " ".join(parts) + f"\nYears of experience: {p.findtext('yearsOfExperience') or ''}"
+        out.append(
+            job(
+                "personio",
+                s,
+                p.findtext("name"),
+                p.findtext("office"),
+                p.findtext("createdAt"),
+                f"https://{s}.jobs.personio.de/job/{p.findtext('id')}",
+                employment=f"{p.findtext('employmentType') or ''} {p.findtext('schedule') or ''}".strip(),
+                text=text,
             )
-    except ElementTree.ParseError:
-        pass
+        )
     return out
 
 
@@ -661,7 +669,7 @@ def _hibob(s: str) -> list[Job]:
     """A HiBob careers site, from the endpoint its pages load their jobs from."""
     # HiBob careers sites (slug.careers.hibob.com) load their jobs from this endpoint.
     d = get_json(f"https://{s}.careers.hibob.com/api/job-ad", headers={"companyIdentifier": s})
-    if d is None:
+    if not isinstance(d, dict) or "jobAdDetails" not in d:  # it can be null for a company with no open jobs
         raise SourceDownError(f"https://{s}.careers.hibob.com")
 
     def one(j: dict[str, Any]) -> Job:
@@ -685,7 +693,9 @@ def _hibob(s: str) -> list[Job]:
 
 def _breezy(s: str) -> list[Job]:
     """A Breezy HR careers site's JSON feed."""
-    d = must_json(f"https://{s}.breezy.hr/json")
+    d = must_json(url := f"https://{s}.breezy.hr/json")
+    if not isinstance(d, list):
+        raise SourceDownError(url)
 
     def one(j: dict[str, Any]) -> Job:
         loc = j.get("location") or {}
@@ -700,7 +710,7 @@ def _breezy(s: str) -> list[Job]:
             (j.get("type") or {}).get("name", ""),
         )
 
-    return read_each(d if isinstance(d, list) else [], one)
+    return read_each(d, one)
 
 
 # The reader for each ATS a company board can be on; careers pages are read by careers_page.
@@ -843,9 +853,8 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
         if not allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
             continue
         found = fetch(link)
-        if found.refused in (Refusal.ROBOTS, Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY) and (
-            closed not in common.FOR_NOW  # one that passes is worth a second try, whatever the others say
-        ):
+        # One that passes is worth a second try, whatever the others say
+        if found.refused in {Refusal.ROBOTS, *common.FOR_NOW} and closed not in common.FOR_NOW:
             closed = found.refused
         jobs += read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
     if closed:
@@ -1128,6 +1137,7 @@ REFUSED = {
     common.Refusal.BUSY: Outcome.NO_ANSWER,
     common.Refusal.GONE: Outcome.NO_ANSWER,
     common.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
+    common.Refusal.ODD: Outcome.NO_ANSWER,
     common.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome
 }
 
@@ -1472,12 +1482,14 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
 
     def run(t: Task) -> Read:
         _unread.count = 0
-        common.refused_by()  # what an earlier source on this thread left there
+        common.refused_by(), common.had_no_turn()  # what an earlier source on this thread left there
         ok, why = True, ""
         try:
             out = t[0](t[1])
         except SourceDownError as e:
             out, ok, why = e.jobs, False, str(e.why)  # the pages read before it stopped are kept
+            if e.why == Refusal.ODD:
+                log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
             refused_by[name(t)] = common.refused_by() | {up.urlsplit(str(e)).netloc.lower()}
             if not got_through(str(e)):
                 unreached.add(name(t))
@@ -1486,6 +1498,8 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
             out, ok = [], False
         whole = [j for j in out if j["url"] and j["title"]]
         found = {"count": len(out), "ok": ok} | ({"why": why} if why else {})
+        if common.had_no_turn():
+            found["cut"] = True  # by the end of the second try (ask_again)
         if left_out := _unread.count + len(out) - len(whole):
             log.warning(
                 "left out %d advert%s from %s: the title, the link or another part was missing or in an odd form",
@@ -1504,8 +1518,6 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
     boards = [t for t in tasks if isinstance(t[1], dict)]
     if again := to_ask_again(boards, {n: found for n, (_, _, found) in results.items()}, name):
         results |= ask_again(again, results, run, set().union(*(refused_by[name(t)] for t in again)))
-        missed = sum(results[name(t)][2].get("why") in common.FOR_NOW for t in again)
-        log.info("read %s of those %s on the second try", f"{len(again) - missed:,}", f"{len(again):,}")
     health = {n: found for n, _, found in results.values()}
     if with_feeds and unreached.issuperset(n for n in health if n.split(":")[0] in JOB_FEEDS):
         save_state("feeds.json", last_read)  # no feed was asked, so the run after this one reads them
@@ -1570,13 +1582,16 @@ def ask_again(
     second = {}
     with common.second_try(SECOND_TRY_SECONDS) as ends:
         for n, out, found in read_all(list(lanes.values()), run, threads=6, ends=ends):
+            cut = found.pop("cut", False) or time.monotonic() >= ends
             if not found["ok"]:  # what either try gave
                 read = {j["url"] for j in out}
                 out.extend(j for j in first[n][1] if j["url"] not in read)
                 found["count"] = len(out)
-                if time.monotonic() >= ends:  # cut off by our own limit, so the first reason is the site's
+                if cut:  # by our own limit, so the first reason is the site's
                     found["why"] = first[n][2]["why"]
             second[n] = n, out, found
+    answered = sum(found.get("why") not in common.FOR_NOW for _, _, found in second.values())
+    log.info("read %s of those %s on the second try", f"{answered:,}", f"{len(again):,}")
     return second
 
 

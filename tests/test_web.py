@@ -270,11 +270,13 @@ class OneSite(unittest.TestCase):
     def test_nothing_is_asked_after_the_second_try_has_ended(self) -> None:
         with self.second_try():
             self.assertEqual(self.ask("acme.recruitee.com"), ["page"])
-            self.clock.now += 1199
+            self.assertFalse(common.had_no_turn())
+            self.clock.now += 1198.5  # the end is still to come, and no turn before it
             self.assertEqual(self.ask("bolt.recruitee.com"), [None])  # its robots.txt, and then no turn is left
             self.sent.clear()
             self.assertEqual(self.ask("core.recruitee.com", "acme.recruitee.com"), [None, None])
             self.assertEqual(self.sent, [])
+            self.assertEqual((common.had_no_turn(), common.had_no_turn()), (True, False))
         # What had no turn is not taken for closed by what the run still asks, such as whether a role is open.
         self.assertEqual(self.ask("core.recruitee.com", "acme.recruitee.com", "bolt.recruitee.com"), ["page"] * 3)
 

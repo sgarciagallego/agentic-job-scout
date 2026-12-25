@@ -55,7 +55,7 @@ SAVE_EVERY = 60  # seconds: how much of a sweep is lost when it is cut off
 REFUSED_IN_A_ROW = 3
 # This many boards in a row with no answer at all is a fault of the network or the platform, not of each board
 SILENT_IN_A_ROW = 25
-SILENT = (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES)
+SILENT = (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES, Refusal.ODD)
 LOOK_FOR_A_RUN = 5  # seconds between two looks for a run that has started
 
 

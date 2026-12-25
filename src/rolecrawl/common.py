@@ -666,6 +666,7 @@ _next_slot: dict[str, float] = {}  # by site (site_of), so all the addresses of 
 _slowed: set[str] = set()  # the sites that second_try lets a run ask once more, at SLOWER times their gap
 _all_slowed = False  # during second_try, every site
 _closes = math.inf  # during second_try, when it ends, by time.monotonic
+_out_of_time = False  # whether an address had no turn left before then
 SLOWER = 4
 _least_gap = 0.0  # seconds: what unhurried() sets for the whole process
 # What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
@@ -921,6 +922,13 @@ def refused_by() -> set[str]:
     return hosts
 
 
+def had_no_turn() -> bool:
+    """Whether this thread went without a turn since it last asked, as the second try was about to end."""
+    missed = bool(getattr(_last_fetch, "no_turn", False))
+    _last_fetch.no_turn = False
+    return missed
+
+
 def _note_refused_by(host: str) -> None:
     _last_fetch.refused_by = {*getattr(_last_fetch, "refused_by", ()), host}
 
@@ -943,22 +951,21 @@ def second_try(seconds: float) -> Iterator[float]:
     Every request inside keeps SLOWER times the usual gap, and a site that was left alone keeps it from then on. One
     that asked for a time still to come stays left alone. After `seconds`, no request has a turn.
     """
-    global _all_slowed, _closes
+    global _all_slowed, _closes, _out_of_time
     with _pace_lock:
         now = time.monotonic()
         for host in [h for h in _left if _not_before.get(h, now) <= now]:
             _ask_anew(host)
             _slowed.add(site_of(host))
         _refused_in_a_row.clear()
-        _all_slowed, _closes = True, now + seconds
+        _all_slowed, _closes, _out_of_time = True, now + seconds, False
     _forget_closed_robots()
     try:
         yield _closes
     finally:
         with _pace_lock:
-            late = time.monotonic() >= _closes
             _all_slowed, _closes = False, math.inf
-        if late:  # a robots.txt that had no turn is not one the site could not give
+        if _out_of_time:  # a robots.txt that had no turn is not one the site could not give
             _forget_closed_robots()
 
 
@@ -1032,6 +1039,7 @@ def _take_turn(host: str, gap: float) -> bool:
 
     False too when the turn would come after the end of a second try.
     """
+    global _out_of_time  # noqa: PLW0603 - it says something of the whole second try
     site = site_of(host)
     while True:
         with _pace_lock:
@@ -1041,6 +1049,7 @@ def _take_turn(host: str, gap: float) -> bool:
             pause = _paused.get(host, now) - now
             slot = max(now, _next_slot.get(site, now))
             if max(slot, now + pause) >= _closes:
+                _last_fetch.no_turn = _out_of_time = True
                 return False
             if pause <= 0:
                 _next_slot[site] = slot + gap
@@ -1137,10 +1146,11 @@ class Refusal(StrEnum):
     BUSY = "asked for fewer requests"  # so it is left alone for now (note_refusal)
     GONE = "not there"  # 404 or 410: a job board that was closed or renamed
     NO_ANSWER = "no answer"  # an error status, no answer in time, a refused redirect or a body over MAX_BODY
+    ODD = "an answer rolecrawl cannot read"  # such as a maintenance page in place of a list of jobs
 
 
 # The reasons that can be over an hour later, or tomorrow. The others are the site's answer.
-FOR_NOW = frozenset({Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY, Refusal.NO_ANSWER})
+FOR_NOW = frozenset({Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY, Refusal.NO_ANSWER, Refusal.ODD})
 
 
 @dataclass(frozen=True)
@@ -1179,7 +1189,7 @@ _last_fetch = threading.local()
 def why_no_answer() -> Refusal:
     """Why this thread's last fetch gave nothing to read, for callers of `get`, which only have None."""
     refused: Refusal = getattr(_last_fetch, "refused", Refusal.NONE)
-    return refused or Refusal.NO_ANSWER  # it answered, with something that cannot be read
+    return refused or Refusal.ODD
 
 
 def fetch(

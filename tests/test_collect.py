@@ -390,18 +390,43 @@ class BoardReaders(unittest.TestCase):
                 board(ats, {})
             self.assertEqual(down.exception.args, (first,))
 
-    def test_answers_in_an_unexpected_shape_give_no_listings(self) -> None:
+    def test_an_answer_in_an_unexpected_shape_is_never_an_empty_board(self) -> None:
+        """Else a maintenance page, two runs in a row, would close the roles you track there."""
         cases: dict[str, dict[str, Any]] = {
             "lever": {"https://api.lever.co/v0/postings/acme?mode=json": {"not": "a list"}},
             "breezy": {"https://acme.breezy.hr/json": {"not": "a list"}},
             "teamtailor": {"https://acme.teamtailor.com/jobs.rss": "<rss><unclosed>"},
-            "personio": {"https://acme.jobs.personio.de/xml?language=en": "not xml at all <"},
-            "greenhouse": {next(iter(BOARDS["greenhouse"])): {}},
-            "hibob": {"https://acme.careers.hibob.com/api/job-ad": {"jobAdDetails": None}},
+            "personio": {"https://acme.jobs.personio.de/xml?language=en": "<html><body>Back soon</body></html>"},
+            "hibob": {"https://acme.careers.hibob.com/api/job-ad": {"error": "busy"}},
+            **{
+                ats: {next(iter(BOARDS[ats])): {}}
+                for ats in ("greenhouse", "ashby", "workable", "recruitee", "pinpoint", "smartrecruiters")
+            },
         }
+        self.assertEqual({*cases, "workday"}, set(collect.READERS))
         for ats, pages in cases.items():
+            with self.subTest(ats), self.assertRaises(collect.SourceDownError):
+                board(ats, pages)
+        with mock.patch.object(collect, "get_json", return_value={}), self.assertRaises(collect.SourceDownError):
+            collect.board({"ats": "workday", "slug": "acme/wd5/Careers"})
+        with mock.patch.object(common, "_last_fetch", threading.local()):
+            self.assertEqual(common.why_no_answer(), common.Refusal.ODD)  # the site answered, so the reason is that
+
+    def test_a_company_with_no_open_jobs_is_an_empty_board(self) -> None:
+        """As each platform answers for one, checked against real job boards in December 2026."""
+        cases: dict[str, tuple[str, Any]] = {
+            "greenhouse": (next(iter(BOARDS["greenhouse"])), {"jobs": [], "meta": {"total": 0}}),
+            "ashby": (next(iter(BOARDS["ashby"])), {"jobs": [], "apiVersion": "1"}),
+            "lever": ("https://api.lever.co/v0/postings/acme?mode=json", []),
+            "workable": (next(iter(BOARDS["workable"])), {"name": "Acme", "jobs": []}),
+            "recruitee": (next(iter(BOARDS["recruitee"])), {"offers": []}),
+            "teamtailor": ("https://acme.teamtailor.com/jobs.rss", "<rss><channel><title>Acme</title></channel></rss>"),
+            "personio": ("https://acme.jobs.personio.de/xml?language=en", "<workzag-jobs/>"),
+            "hibob": ("https://acme.careers.hibob.com/api/job-ad", {"jobAdDetails": None}),
+        }
+        for ats, (url, page) in cases.items():
             with self.subTest(ats):
-                self.assertEqual(board(ats, pages)[0], [])
+                self.assertEqual(board(ats, {url: page})[0], [])
 
     def test_an_unknown_board_type_gives_no_listings_and_asks_for_nothing(self) -> None:
         self.assertEqual(board("nosuchboard", {}), ([], []))
@@ -1736,6 +1761,22 @@ class SecondTry(unittest.TestCase):
                 second = collect.ask_again(again, first, run, set())
                 self.assertEqual(second[name][2]["why"], why)
 
+    def test_a_board_with_no_turn_left_keeps_its_first_reason(self) -> None:
+        """A turn after the end is refused before the end, when the queue of its site is long."""
+        why = [common.Refusal.NO_ANSWER, common.Refusal.BUSY]
+
+        def board(_entry: dict[str, str]) -> list[Job]:
+            common._last_fetch.no_turn = len(why) == 1
+            raise collect.SourceDownError("https://acme.example", why=why.pop(0))
+
+        with (
+            mock.patch.object(collect, "board", board),
+            mock.patch.object(collect, "load_companies", return_value=[{"ats": "ashby", "slug": "acme"}]),
+            mock.patch.object(collect, "to_ask_again", side_effect=lambda boards, *_: boards),
+        ):
+            _, health = collect.collect(feeds=False)
+        self.assertEqual(health["ashby:acme"], {"count": 0, "ok": False, "why": common.Refusal.NO_ANSWER})
+
     def test_a_search_for_new_companies_sees_every_reading_of_the_boards(self) -> None:
         """A preview of a run and the collect command take no other mark."""
         going: list[bool] = []
@@ -1941,7 +1982,7 @@ class OddAdverts(unittest.TestCase):
     def test_an_answer_in_an_unknown_form_names_its_board(self) -> None:
         url = next(iter(BOARDS["greenhouse"]))
         jobs, health, said = self.collected("greenhouse", {url: [1, 2]})
-        self.assertEqual((jobs, health), ([], {"count": 0, "ok": False}))
+        self.assertEqual((jobs, health), ([], {"count": 0, "ok": False, "why": common.Refusal.ODD}))
         self.assertEqual(said, ["could not read greenhouse:acme: its answer was in a form rolecrawl does not know"])
 
     def test_a_careers_page_keeps_its_other_adverts(self) -> None:

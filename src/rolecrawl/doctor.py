@@ -379,10 +379,10 @@ def the_board(cfg: Config, vault: status.Vault) -> list[Check]:
             checks.append(Check(WRONG, "the disk with your vault is full", p.fix, mid(p.what)))
     if checks:
         return checks
-    base, snippet, _ = tracker.paths(cfg)
+    base, snippet, types = tracker.paths(cfg)
     if not base.is_file():
         checks.append(Check(WRONG, "the board's file is missing", f"{files.program()} tracker writes it again."))
-    if snippet.is_file() and not switched_on(snippet):
+    if snippet.is_file() and not switched_on(snippet, types):
         fix = (
             f"To turn them on, open Settings, Appearance in Obsidian, and switch on {snippet.stem} under CSS snippets."
         )
@@ -390,12 +390,16 @@ def the_board(cfg: Config, vault: status.Vault) -> list[Check]:
     return [Check(FINE, "your vault is there, and can be written to"), *checks]
 
 
-def switched_on(snippet: Path) -> bool:
-    """Whether Obsidian has the snippet on, by its own file. True when that cannot be read."""
-    look = snippet.parent.parent / "appearance.json"
+def switched_on(snippet: Path, types: Path) -> bool:
+    """Whether Obsidian has the snippet on, by its own file. True when that cannot be told.
+
+    So it is where Obsidian keeps no file of its own, as on a server that gets your notes and not its settings. `types`
+    is there all the same, as rolecrawl writes it.
+    """
+    look = types.with_name("appearance.json")
     with suppress(OSError, ValueError, AttributeError):
         return snippet.stem in (json.loads(look.read_text(encoding="utf-8")).get("enabledCssSnippets") or [])
-    return look.is_file()
+    return look.is_file() or not [f for f in types.parent.glob("*.json") if f != types]
 
 
 def every_day(cfg: Config, vault: status.Vault, system: status.System, twice: bool, stopped: bool) -> list[Check]:

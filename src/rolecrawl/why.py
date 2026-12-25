@@ -20,6 +20,7 @@ from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import date
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any
 from urllib import parse
@@ -83,13 +84,27 @@ class Asked:
         """
         if self.link:
             return max((same_page(self.link, link) for link in links if link), default=0)
-        if squashed(company).startswith(squashed(self.text)) or starts_a_word(self.text, company):
-            return BY_COMPANY
-        apart = re.sub(r"(?<=[^\W\d])(?=\d)", " ", company)  # "trading212" has the words of "Trading 212"
-        fits = all(starts_a_word(w, f"{company} {apart} {title}") for w in self.text.replace(",", " ").split())
-        return BY_WORDS if fits else 0
+        return in_words(self.text, company, title)
+
+    def fits_job(self, j: Job) -> int:
+        """How well a saved advert fits, by the name of its company as collected and as the AI's review gives it."""
+        companies = {j.get("co") or "", *([publish.company_of(j)] if j.get("verdict") else [])}
+        return max(self.fits(co, j.get("title") or "", links_of(j)) for co in companies)
 
 
+# Each day's files name most of the adverts of the day before again, up to 85,000 of them, so what is worked out of a
+# name or a link is kept.
+@cache
+def in_words(asked: str, company: str, title: str) -> int:
+    """BY_COMPANY when a company's name starts with what you asked about, BY_WORDS when it and the title have it, or 0."""
+    if squashed(company).startswith(squashed(asked)) or starts_a_word(asked, company):
+        return BY_COMPANY
+    apart = re.sub(r"(?<=[^\W\d])(?=\d)", " ", company)  # "trading212" has the words of "Trading 212"
+    fits = all(starts_a_word(w, f"{company} {apart} {title}") for w in asked.replace(",", " ").split())
+    return BY_WORDS if fits else 0
+
+
+@cache
 def address(link: str) -> tuple[str, str]:
     """A link's page and its query, without what only says where you came from. The query can be what names the job."""
     try:
@@ -100,6 +115,7 @@ def address(link: str) -> tuple[str, str]:
     return page.partition("://")[2], parse.urlencode(sorted(query))
 
 
+@cache
 def same_page(one: str, other: str) -> int:
     """BY_LINK for the same address, BY_COMPANY for one that seems to name the same job, or 0.
 
@@ -121,8 +137,11 @@ def same_page(one: str, other: str) -> int:
 PLAIN = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "æ": "ae", "œ": "oe"})
 
 
+@lru_cache(4096)
 def plain(text: str) -> str:
     """Text without capitals and accents, as a job board writes a name in its address."""
+    if text.isascii():
+        return text.lower()
     apart = unicodedata.normalize("NFKD", text.casefold().translate(PLAIN))
     return "".join(c for c in apart if not unicodedata.combining(c))
 
@@ -346,13 +365,9 @@ class Days:
         """Each advert that the AI judged, that your rules dropped or that was collected, by the last word on it."""
         found: dict[tuple[str, str, str], tuple[int, Saved]] = {}
 
-        def fits(j: Job) -> int:
-            companies = {j.get("co") or "", publish.company_of(j) if j.get("verdict") else ""}
-            return max(asked.fits(co, j.get("title") or "", links_of(j)) for co in companies)
-
         def take(day: str, j: Job, **what: Any) -> None:
             earlier = found.get(which(j))
-            if (n := fits(j)) and (not earlier or day > earlier[1].day):
+            if (n := asked.fits_job(j)) and (not earlier or day > earlier[1].day):
                 found[which(j)] = (n, Saved(day, j, **what))
 
         for day, path in self.reviews.items():
@@ -360,7 +375,9 @@ class Days:
                 take(day, j, verdict=j.get("verdict") or {})
         judged = {link for _, s in found.values() for link in links_of(s.job)}
         for day, path in self.discards.items():
-            for line in filter(fits, read_drops(path)):
+            for line in filter(asked.fits_job, read_drops(path)):
+                if which(line) in found and found[which(line)][1].day > day:
+                    continue  # a later day has a word on it, and to look up the listing kept reads a whole day's file
                 if not (kept := self.itself(day, line)):
                     take(day, line, drop=line)
                 elif kept["url"] not in judged:

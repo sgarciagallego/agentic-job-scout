@@ -533,9 +533,15 @@ class SeeThem(Fixture):
     def test_colours_that_are_off_say_where_to_turn_them_on_and_are_no_problem(self) -> None:
         self.obsidian_has("another")
         self.assertIn("switch on job-tracker under CSS snippets", self.the_one(ASIDE).fix)
-        (self.vault / ".obsidian" / "appearance.json").unlink()  # as in a vault that is new
+        (self.vault / ".obsidian" / "appearance.json").unlink()
+        files.write_text(self.vault / ".obsidian" / "app.json", "{}")  # as in a vault that is new
         self.assertEqual(self.the_one(ASIDE).text, "the board's colours are off")
         self.snippet.unlink()  # you did not want them
+        self.assertEqual([c for c in self.checks() if c.mark != FINE], [])
+
+    def test_where_obsidian_keeps_no_settings_nothing_is_said_of_the_colours(self) -> None:
+        (self.vault / ".obsidian" / "appearance.json").unlink()  # as on a server, which gets the notes alone
+        files.write_text(tracker.paths(self.cfg)[2], "{}")  # rolecrawl's own
         self.assertEqual([c for c in self.checks() if c.mark != FINE], [])
 
     def test_a_vault_that_cannot_be_written_to_is_a_failure(self) -> None:

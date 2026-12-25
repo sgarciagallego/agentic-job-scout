@@ -4,6 +4,14 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.15.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.15.0...v5.15.1) (2026-12-25)
+
+
+### Fixed
+
+* **init:** say that a damaged Word CV is damaged, not that Word files cannot be read ([cbbb71a](https://github.com/sgarciagallego/rolecrawl/commit/cbbb71ac48ecdbfd767a211466809b2cc1cbafac)), refs [#422](https://github.com/sgarciagallego/rolecrawl/issues/422)
+* **messages:** say "into To draft" where messages said "to To draft" ([cbbb71a](https://github.com/sgarciagallego/rolecrawl/commit/cbbb71ac48ecdbfd767a211466809b2cc1cbafac)), refs [#425](https://github.com/sgarciagallego/rolecrawl/issues/425)
+
 ## [5.15.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.14.0...v5.15.0) (2026-12-25)
 
 

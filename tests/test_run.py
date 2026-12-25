@@ -1133,6 +1133,14 @@ class Output(unittest.TestCase):
         self.assertTrue(all("Acme" in line for line in lines[1:]))
         self.assertIn("The AI would review", err)
 
+    def test_two_options_that_ask_for_opposite_things_are_refused(self) -> None:
+        said = io.StringIO()
+        argv = mock.patch("sys.argv", ["rolecrawl run", "--discover", "--no-discover"])
+        with argv, contextlib.redirect_stderr(said), self.assertRaises(SystemExit) as stop:
+            run.options()
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn("--discover and --no-discover ask for opposite things", said.getvalue())
+
     def test_a_limit_under_one_is_refused_before_anything_is_read(self) -> None:
         for limit in ("0", "-5", "many"):
             err = io.StringIO()

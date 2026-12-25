@@ -28,6 +28,7 @@ the top of the Application note's "Reasons to want this job" for you to check.
 
 from __future__ import annotations
 
+import errno
 import html
 import logging
 import re
@@ -61,7 +62,7 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import Config, config, end_work, keeps_settings, note_lock, start_work, write_note
+from .common import Config, config, disk_full, end_work, keeps_settings, note_lock, start_work, write_note
 from .liveness import frontmatter, set_field
 from .publish import Role
 from .verify_claims import names_a_tool, text_of
@@ -232,8 +233,13 @@ UNFILLED = "[Your name]"  # in the template of a master CV, until you replace it
 def master_parts(cfg: Config) -> tuple[str, str]:
     """The master CV split at its first section: (everything up to it, with the name and contact details; the rest)."""
     path = cfg.get("master_cv_path")
-    if not path or not Path(path).is_file():
+    if not path:
         raise DraftError("A CV is tailored from your master CV: set master_cv in config.toml to its HTML file.")
+    if not Path(path).is_file():
+        raise DraftError(
+            f"Your master CV is not at {ui.short(Path(path))}, where master_cv in config.toml says it is. Put it back, "
+            f"or run {files.program()} init for a new page to fill in."
+        )
     text = files.own_text(Path(path))
     m = re.search(r"(?i)<h2\b", text)
     if not m:
@@ -701,6 +707,14 @@ def said(e: BaseException) -> str:
         return str(e)
     if isinstance(e, FileNotFoundError) and e.filename:
         return f"{e.filename} is missing or not installed, and a draft needs it."
+    if disk_full(e):  # a write that finds no room can name no file
+        return "the disk is full. Free some space first."
+    if isinstance(e, OSError) and e.filename and e.strerror:
+        where = ui.short(Path(e.filename).parent)
+        check = (
+            " Check that you may write to that folder." if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS) else ""
+        )
+        return f"A file in {where} could not be read or saved: {e.strerror}.{check}"
     logger.exception("the draft stopped unexpectedly")
     return "something unexpected went wrong. The log has the details, so this can be reported as a bug."
 
@@ -1141,11 +1155,12 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
         if gone := no_note_left(cfg, folder):
             return gone
-        out = Outcome(bad=[said(e)])
+        why = said(e)  # once, as an error that nobody foresaw is logged there
+        out = Outcome(bad=[why])
         log(
             cfg,
             folder,
-            f"the draft stopped: {said(e).rstrip('.')}. Move the card into {names.TO_DRAFT} to try again."
+            f"the draft stopped: {why.rstrip('.')}. Move the card into {names.TO_DRAFT} to try again."
             f"{still_there(cfg, folder, before)}",
         )
     else:

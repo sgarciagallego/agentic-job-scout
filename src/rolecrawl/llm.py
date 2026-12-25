@@ -425,9 +425,19 @@ def count_call() -> bool:
         return False
     except ValueError as e:  # usage.json is not JSON
         raise unreadable(e) from e
-    except BaseException:  # nothing was saved: the calls taken are still owed
+    except BaseException as e:  # nothing was saved: the calls taken are still owed
         with _uncounted_lock:
             _uncounted["calls"] += taken[0]
+        if isinstance(e, OSError):
+            short = "rolecrawl cannot save in its state folder. Check that it may write there."
+            raise UnavailableError(
+                names.Reason(
+                    f"usage.json in the state folder cannot be saved ({e.strerror or type(e).__name__}), so calls to "
+                    "the AI cannot be counted. Check that rolecrawl may write to that folder, and that the disk has "
+                    "room.",
+                    common.DISK_FULL.short if common.disk_full(e) else short,
+                )
+            ) from e
         raise
     return True
 

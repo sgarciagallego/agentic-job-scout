@@ -373,7 +373,8 @@ class DemoFolder(unittest.TestCase):
         with in_the_container(), shared, mock.patch.dict(files.ON_SERVER, {top: "the data folder"}):
             self.assertIn(f"On the server, {top} is the data folder.", self.last_words())
         with in_the_container():  # started with docker run, and no folder given to it
-            self.assertEqual(demo.options().folder, demo.FOLDER)
+            with mock.patch.object(sys, "argv", ["rolecrawl demo"]):
+                self.assertEqual(demo.options().folder, demo.FOLDER)
             self.assertIn("These files go with this container, as it has no folder of yours.", self.last_words())
 
     def test_it_never_runs_once_your_own_folders_were_looked_up(self) -> None:

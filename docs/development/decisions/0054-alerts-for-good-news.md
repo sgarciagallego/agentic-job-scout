@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-24. It changes a rule in the [board, notes and alerts checklist](../checklists/board.md): "An alert is sent only when someone has to act".
+Accepted, 2026-12-24. Changed in part by [0059](0059-short-alerts-with-the-next-step.md), which gives every alert shorter words, the desktop notification after a run too. It changes a rule in the [board, notes and alerts checklist](../checklists/board.md): "An alert is sent only when someone has to act".
 
 ## 🧩 Context
 

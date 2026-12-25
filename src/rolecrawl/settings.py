@@ -375,11 +375,14 @@ RENAMED = {
 OLD = {*RENAMED, "fx_to_gbp", "roles_folder", "runs_folder", "career_dir", "applications_folder"}
 
 
+NAMED_IN_ALERT = 2  # settings with a mistake that an alert names. It counts the rest
+
+
 class ConfigError(SystemExit):
     """config.toml has mistakes; the message lists every one.
 
     The message can quote what you typed, which is fine on your own screen. `summary` names
-    only the settings and where to look, for a log, the journal, an alert or heartbeat_url.
+    only the settings and where to look, for a log, the journal or heartbeat_url, and its short form is for an alert.
     """
 
     def __init__(self, message: str, summary: str = "") -> None:
@@ -1008,12 +1011,17 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
         named = sorted({k for k in [*SETTINGS, *raw, *OLD] if any(p.startswith(f"{k}:") for p in found)})
         if any(k in OLD for k in raw):
             named.append("old setting names")
+        more = f" and {len(named) - NAMED_IN_ALERT} more" if len(named) > NAMED_IN_ALERT else ""
         raise ConfigError(
             f"{where} needs fixing before the pipeline can run:\n"
             + "\n".join(f"  - {p}" for p in found)
             + f"\nEvery setting is described in {ui.page('configuration.md')}.",
-            summary=f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
-            f"Run {files.program()} init at a terminal to see what is wrong with each.",
+            summary=names.Reason(
+                f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
+                f"Run {files.program()} init at a terminal to see what is wrong with each.",
+                f"Your last change to config.toml has a mistake, in: {', '.join(named[:NAMED_IN_ALERT]) or 'its settings'}{more}. "
+                f"No run starts until it is right. {files.program()} init says what is wrong.",
+            ),
         )
     c = resolve(with_defaults(keep_old_tracker(raw)))
     # Until the file has employment_types, its own words on employment go to Claude alone (review.employment_terms).

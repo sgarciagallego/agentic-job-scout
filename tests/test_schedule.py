@@ -702,7 +702,7 @@ class NoticeOfAFailedRun(unittest.TestCase):
 
         for status in ("1", ""):  # systemd gives the status from version 251 only
             self.assertIn("rolecrawl: the run stopped\n", told(status))
-            self.assertIn("See Status.md beside the tracker", told(status))
+            self.assertIn("It could not say why here. Status.md may, and the end of", told(status))
         self.assertIn((code / "rolecrawl/images/icon.svg").as_uri(), told("1"))
         gone = told("203")  # its Python is gone, as after an update of the system's
         self.assertEqual(told("127"), gone)  # and as env says it

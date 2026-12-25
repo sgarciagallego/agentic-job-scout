@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import difflib
 from dataclasses import dataclass
+from typing import Self
 
 
 @dataclass(frozen=True)
@@ -143,7 +144,7 @@ WATCHED = (TO_ADD, SHORTLISTED, TO_DRAFT, APPLIED, NOT_APPLYING)
 
 ALERT = "rolecrawl: "
 RUN_STOPPED = "the run stopped"
-DRAFT_NEEDS_YOU = "a draft needs you"
+A_DRAFT_FAILED = "a draft failed"  # the name of its column
 WAITING = "drafting and adding are waiting"  # the AI is out of reach. Status.md has a line of each of these names
 DRAFT_WAITING = "drafting is waiting"  # it is for drafting alone, as at the limit of the model that drafts
 ADD_WAITING = "adding is waiting"  # it is for adding alone, or a check before work stops adding
@@ -158,7 +159,7 @@ NOTE_KEPT = "a note could not be finished"  # cut off by a stop, and changed or 
 DRAFT_READY = "draft ready"  # one, by its role's name. More make "3 drafts ready" (notify.drafts_ready)
 ALERTS = (
     RUN_STOPPED,
-    DRAFT_NEEDS_YOU,
+    A_DRAFT_FAILED,
     WAITING,
     DRAFT_WAITING,
     COULD_NOT_ADD,
@@ -177,6 +178,29 @@ PROBLEMS = "problems"
 NEW_ROLES = "new roles"
 DRAFTS = "drafts"
 NOTIFY_ABOUT = (PROBLEMS, NEW_ROLES, DRAFTS)
+ONCE_FIXED = "Once that is fixed, the next run catches up."
+
+
+class Reason(str):
+    """Why something stopped or waits, as the terminal, a log and a note say it, with `short`, as an alert says it.
+
+    An alert is read on a lock screen, so `short` is what happened in a few words, and one next step when there is one
+    (decision 0059). It holds no text from the settings, no path to the vault and none of an AI's own words. An f-string,
+    a str method and JSON give back the long text alone. So make what is built from a reason a Reason again, and save
+    `short` beside a text that an alert may need later.
+    """
+
+    short: str
+
+    def __new__(cls, text: str, short: str = "") -> Self:
+        self = super().__new__(cls, text)
+        self.short = short
+        return self
+
+
+def short(why: object, otherwise: str = "") -> str:
+    """What an alert says of a reason or an error: its short form, or `otherwise`, or, with neither, its own text."""
+    return str(getattr(why, "short", "") or otherwise or why)
 
 
 # ---------- The Names section of docs/reference.md ----------

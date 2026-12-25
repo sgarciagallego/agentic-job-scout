@@ -203,14 +203,16 @@ def network_problem(patient: bool) -> str:
         return ""
     host = NETWORK_PROBE[0]
     fix = "Check your network connection, then run again. Nothing was changed."
+    told = "No internet connection. The next run catches up once it is back."
     if not patient:
-        return f"No network: {host} gave no answer. {fix}"
+        return names.Reason(f"No network: {host} gave no answer. {fix}", told)
     if no_connection_to_wait_for():
-        return f"No network: {host} gave no answer, and this computer has no network connection to wait for. {fix}"
+        why = f"No network: {host} gave no answer, and this computer has no network connection to wait for. {fix}"
+        return names.Reason(why, told)
     log.info("waiting up to %d minutes for the network: %s gives no answer yet", NETWORK_WAIT_SECONDS // 60, host)
     if wait_for_network():
         return ""
-    return f"No network after {NETWORK_WAIT_SECONDS // 60} minutes: {host} gave no answer. {fix}"
+    return names.Reason(f"No network after {NETWORK_WAIT_SECONDS // 60} minutes: {host} gave no answer. {fix}", told)
 
 
 def watchlist_boards(cfg: Config) -> list[dict[str, str]]:
@@ -297,9 +299,13 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
     log.info("reading today's job boards and feeds")  # before the slow part, so the run never looks stuck
     jobs, health = collect(tracked_boards(cfg) + watchlist_boards(cfg))
     if why := network_fault(jobs, health):
-        sys.exit(f"{why} Nothing was changed.")
+        sys.exit(names.Reason(f"{why} Nothing was changed.", names.short(why)))
     if not jobs:
-        sys.exit("No advert came in, though every job board and feed answered. Nothing was changed. Try again later.")
+        why = names.Reason(
+            "No advert came in, though every job board and feed answered. Nothing was changed. Try again later.",
+            "No job board had an advert, which is unusual. The next run tries again.",
+        )
+        sys.exit(why)
     files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))
     return jobs, health
 
@@ -356,6 +362,9 @@ def leave_for_next(job: Job, unwritten: list[Job]) -> None:
     """Keep a role that could not be written out of the adverts remembered, so the next run reviews it again."""
     job["verdict"]["decision"] = "error"
     unwritten.append(job)
+
+
+NO_NOTE = "This run has no note."
 
 
 def no_run_note(added: int) -> str:
@@ -427,9 +436,10 @@ def none_reviewed(failed: list[Job], cfg: Config) -> str:
     elif not fix and used.status_page:
         fix = f"{used.status_page} says whether the AI has a fault."
     because = f": {why}" if times == len(failed) else f", {times} of them because {why}"
-    return (
-        f"None of the {len(failed)} adverts could be reviewed{because}. No role was added, and the next run tries "
-        f"them again. {fix.format(program=files.program())}"
+    none = f"None of the {len(failed)} adverts could be reviewed{because}."
+    return names.Reason(
+        f"{none} No role was added, and the next run tries them again. {fix.format(program=files.program())}",
+        f"{none}{' Status.md says what to check.' if fix else ''} The next run tries again.",
     )
 
 
@@ -437,9 +447,11 @@ def unfilled_evidence(cfg: Config) -> list[str]:
     """The template's [placeholders] still in the evidence file: with these left in, every review judges nothing."""
     evidence = Path(cfg["evidence_file"])
     if not evidence.is_file():
-        sys.exit(
-            f"evidence_file in config.toml names {ui.short(evidence)}, and there's no file there. {files.program()} init creates one to fill in."
+        why = names.Reason(
+            f"evidence_file in config.toml names {ui.short(evidence)}, and there's no file there. {files.program()} init creates one to fill in.",
+            f"Your evidence file is not where config.toml says. {files.program()} init makes a new one.",
         )
+        sys.exit(why)
     template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text(encoding="utf-8")))
     return sorted(p for p in template if p in files.read_text(evidence))
 
@@ -470,11 +482,15 @@ def main() -> None:
         raise
     except StateBusyError as e:
         if not preview:
-            report_stop(str(e))
+            told = "Another part of rolecrawl was busy for too long. The next run tries again."
+            report_stop(names.Reason(str(e), told))
         raise
     except Exception as e:
         if not preview:
-            unexpected = f"something unexpected went wrong. The log has the details: {ui.short(LOGS / 'pipeline.log')}"
+            unexpected = names.Reason(
+                f"something unexpected went wrong. The log has the details: {ui.short(LOGS / 'pipeline.log')}",
+                "Something unexpected went wrong. The end of pipeline.log says what.",
+            )
             report_stop(DISK_FULL if disk_full(e) else unexpected)
         raise
 
@@ -500,8 +516,14 @@ def tell_of_stop(cfg: Config, why: str) -> None:
         alerts.leave_word()
 
 
+STATUS_SAYS = "Something has to be put right first. Status.md says what."
+
+
 def report_stop(why: str) -> None:
     """Say that a run stopped and why, every way that's set up. Never raises: the stop itself is what matters.
+
+    An alert has the short form of the reason (names.Reason). A stop that has none is a check before work, which can
+    quote a path, so the alert sends you to Status.md, which has the reason in full.
 
     A run you started at a terminal has already told you on screen, so only an unattended one
     (the timer, the watcher, cron) writes Status.md and sends alerts. Each is tried whatever became of the others,
@@ -522,7 +544,7 @@ def report_stop(why: str) -> None:
         return
     when, first = datetime.now().strftime("%Y-%m-%d %H:%M"), why.splitlines()[0]
     ways: dict[str, Callable[[], object]] = {
-        "an alert": lambda: tell_of_stop(cfg, first),
+        "an alert": lambda: tell_of_stop(cfg, names.short(why, STATUS_SAYS)),
         "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=why),
         "Status.md": lambda: write_status(cfg, when, problem=first),
     }
@@ -606,7 +628,8 @@ def whole_run(args: argparse.Namespace) -> None:
             remember_reviewed(batch, fingerprints)
             changes.save(fingerprints, loaded)
         if isinstance(e, roles.VaultAwayError):
-            raise roles.VaultAwayStop(e, roles_kept_back(len(unwritten))) from e
+            then = names.ONCE_FIXED if unwritten else NO_NOTE
+            raise roles.VaultAwayStop(e, roles_kept_back(len(unwritten)), then) from e
         raise
     remember_reviewed(batch, fingerprints)
     changed = changes.mark_tracked(cfg, jobs, fingerprints) if not args.source else []
@@ -653,7 +676,9 @@ def finish(
     except roles.VaultAwayError as e:
         if none or partway:
             log.error("%s", none or partway)
-        raise roles.VaultAwayStop(e, no_run_note(len(added))) from e
+        roles_are = "1 new role is" if len(added) == 1 else f"{len(added)} new roles are"
+        then = f"{roles_are} in {names.SHORTLISTED}, and this run has no note." if added else NO_NOTE
+        raise roles.VaultAwayStop(e, no_run_note(len(added)), then) from e
     if none:
         sys.exit(none)
     if partway:
@@ -669,7 +694,7 @@ def make_ready(cfg: Config, args: argparse.Namespace) -> None:
         files.make_dir(folder)
     stop_for_flat_notes(cfg)
     if not args.no_review:
-        stop_for_unfilled_evidence(cfg)
+        stop_for_unfilled_evidence(cfg, then=names.ONCE_FIXED)
         llm.stop_if_signed_out(cfg, "review")
     if not args.source:
         network_then_discovery(cfg, args)
@@ -707,21 +732,26 @@ def stop_for_flat_notes(cfg: Config) -> None:
     """Stop while role notes use the older one-file layout."""
     if flat := roles.flat_notes(cfg):
         # Unmoved notes are invisible to the pipeline, so a run would add every one of those roles again.
-        sys.exit(
+        why = names.Reason(
             f"{len(flat)} role notes in {cfg['roles_dir']} use the older one-file layout. Move them into "
-            f"folders first: {files.program()} migrate (to preview), then add --apply. Nothing was changed."
+            f"folders first: {files.program()} migrate (to preview), then add --apply. Nothing was changed.",
+            f"{len(flat)} role note{'s use' if len(flat) != 1 else ' uses'} the older layout. "
+            f"Run {files.program()} migrate to see the move, then add --apply.",
         )
+        sys.exit(why)
 
 
-def stop_for_unfilled_evidence(cfg: Config) -> None:
-    """Stop while the evidence file still has three or more of the template's placeholders."""
+def stop_for_unfilled_evidence(cfg: Config, then: str = "") -> None:
+    """Stop while the evidence file still has three or more of the template's placeholders. `then` ends the alert."""
     if (left := unfilled_evidence(cfg)) and len(left) >= 3:
-        sys.exit(
+        why = names.Reason(
             f"{ui.short(Path(cfg['evidence_file']))} still has {len(left)} of the template's placeholders in "
             f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Every advert is rated against this file, so "
             "replace them with your own facts first. While the file is still the template, "
-            f"{files.program()} init --from <your CV> starts it from your CV. Nothing was changed."
+            f"{files.program()} init --from <your CV> starts it from your CV. Nothing was changed.",
+            f"Your evidence file still has {len(left)} placeholders. Replace them with your own facts. {then}".strip(),
         )
+        sys.exit(why)
 
 
 def network_then_discovery(cfg: Config, args: argparse.Namespace) -> None:
@@ -774,8 +804,9 @@ def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> tuple[list
     except llm.UnavailableError as e:
         batch = [j for j in batch if j.get("verdict")]
         if not any(decision(j) != "error" for j in batch):
-            sys.exit(f"Stopped before any role was added: {e}")
-        stopped = str(e)
+            told = f"{names.short(e.why)} {e.next_run()}".strip()
+            sys.exit(names.Reason(f"Stopped before any role was added: {e}", told))
+        stopped = names.Reason(str(e), f"{names.short(e.why)} {e.next_run(partway=True)}".strip())
     for j in batch:
         if decision(j) == "include":
             j["pay_info"] = pay(j, jobs, cfg)
@@ -785,9 +816,11 @@ def review_and_pay(batch: list[Job], jobs: list[Job], cfg: Config) -> tuple[list
 def stopped_partway(batch: list[Job], asked: int, added: int, why: str) -> str:
     """What a run says when Claude went out of reach after some of its adverts were reviewed."""
     done = sum(decision(j) != "error" for j in batch)
-    return (
-        f"Stopped partway: {done} of {asked} adverts {'was' if done == 1 else 'were'} reviewed, and {added} "
-        f"role{'s' if added != 1 else ''} added. The next run reviews the rest. {why[:1].upper()}{why[1:]}"
+    reviewed = f"{done} of {asked} adverts {'was' if done == 1 else 'were'} reviewed"
+    return names.Reason(
+        f"Stopped partway: {reviewed}, and {added} role{'s' if added != 1 else ''} added. The next run reviews the "
+        f"rest. {why[:1].upper()}{why[1:]}",
+        f"{reviewed}. {names.short(why)}",
     )
 
 

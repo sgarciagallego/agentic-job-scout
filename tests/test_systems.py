@@ -183,7 +183,7 @@ def held_for_good(platform: str) -> str:
             clock[0] += watch.HELD_LIMIT
         w.pool.shutdown()
     titles = [c.args[1] for c in alert.call_args_list]
-    if [c.args[2] for c in alert.call_args_list] == [watch.held_for_good("Acme")]:
+    if [c.args[2] for c in alert.call_args_list] == [watch.held_for_good("Acme").short]:
         return "One alert naming the folder, and it is still tried at every look"
     if titles[:1] == ["rolecrawl: a card is being skipped"] and "rolecrawl: a card cannot be archived" not in titles:
         return "Never: a refused move is reported as an error at once"
@@ -205,7 +205,7 @@ def desktop_alerts(platform: str) -> str:
         mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}"),
         mock.patch("subprocess.run") as shown,
     ):
-        notify.desktop("rolecrawl: a draft needs you", "Acme")
+        notify.desktop("rolecrawl: a draft failed", "Acme")
     if not shown.called:
         return "None: alerts go to `notify_url`"
     program = Path(shown.call_args.args[0][0]).name

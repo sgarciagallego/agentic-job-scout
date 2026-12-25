@@ -169,6 +169,8 @@ WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation)
 | Nielsen Norman Group, recognition and recall | None found: HTML only | <https://www.nngroup.com/articles/recognition-and-recall/> | 2026-12-23 |
 | Nielsen Norman Group, progressive disclosure | None found: HTML only | <https://www.nngroup.com/articles/progressive-disclosure/> | 2026-12-23 |
 | Nielsen Norman Group, the Pareto principle | None found: HTML only | <https://www.nngroup.com/articles/pareto-principle/> | 2026-12-23 |
+| Nielsen Norman Group, indicators, validations and notifications | Not looked for: the ordinary page was read | <https://www.nngroup.com/articles/indicators-validations-notifications/> | 2026-12-25 |
+| Nielsen Norman Group, error-message guidelines | Not looked for: the ordinary page was read | <https://www.nngroup.com/articles/error-message-guidelines/> | 2026-12-25 |
 | Obsidian help, Kanban view | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Layouts/Kanban%20view.md> | <https://obsidian.md/help/bases/views/kanban> | 2026-12-23 |
 | Obsidian help, Bases functions | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Bases/Functions.md> | <https://obsidian.md/help/bases/functions> | 2026-12-23 |
 | Obsidian help, Mobile app | <https://raw.githubusercontent.com/obsidianmd/obsidian-help/master/en/Getting%20started/Mobile%20app.md> | <https://obsidian.md/help/mobile> | 2026-12-23 |
@@ -358,6 +360,12 @@ Where files live, scheduling, printing, encoding and the other differences betwe
 | mako, how it reads an alert's icon | <https://raw.githubusercontent.com/emersion/mako/master/icon.c> | <https://github.com/emersion/mako/blob/master/icon.c> | 2026-12-24 |
 | Apple, `osascript(1)` (arguments to the run handler, `-e`) | <https://keith.github.io/xcode-man-pages/osascript.1.html>, a copy of the manual page Xcode installs | `man 1 osascript` on a Mac | 2026-12-22 |
 | Apple, Mac Automation Scripting Guide, displaying notifications | None found: HTML only | <https://developer.apple.com/library/archive/documentation/LanguagesUtilities/Conceptual/MacAutomationScriptingGuide/DisplayNotifications.html> | 2026-12-21 |
+| GNOME Human Interface Guidelines, notifications | Not looked for: the ordinary page was read | <https://developer.gnome.org/hig/patterns/feedback/notifications.html> | 2026-12-25 |
+| KDE Human Interface Guidelines, communicating status changes | Not looked for: the ordinary page was read | <https://develop.kde.org/hig/status_changes/> | 2026-12-25 |
+| Apple Human Interface Guidelines, notifications | <https://developer.apple.com/design/human-interface-guidelines/notifications.md> | <https://developer.apple.com/design/human-interface-guidelines/notifications> | 2026-12-25 |
+| Android, notifications on the home and lock screens | Not looked for: the ordinary page was read | <https://developer.android.com/design/ui/mobile/guides/home-screen/notifications> | 2026-12-25 |
+| Microsoft, notifications in the Windows 7 user experience guidelines (how long a title and a message may be) | Not looked for: the ordinary page was read | <https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-notif> | 2026-12-25 |
+| Google, Site Reliability Engineering, monitoring distributed systems (every page should be actionable) | Not looked for: the ordinary page was read | <https://sre.google/sre-book/monitoring-distributed-systems/> | 2026-12-25 |
 | Microsoft, toast notifications from desktop apps (`CreateToastNotifier`) | <https://raw.githubusercontent.com/MicrosoftDocs/winrt-api/docs/windows.ui.notifications/toastnotificationmanager_createtoastnotifier_163337301.md> | <https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.toastnotificationmanager.createtoastnotifier> | 2026-12-21 |
 | PEP 686 and PEP 597 (UTF-8 by default, `EncodingWarning`) | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0686.rst>, and `pep-0597.rst` | <https://peps.python.org/pep-0686/> | 2026-12-21 |
 | PEP 528 (Windows console in UTF-8) | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0528.rst> | <https://peps.python.org/pep-0528/> | 2026-12-21 |

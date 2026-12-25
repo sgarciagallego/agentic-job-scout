@@ -1163,14 +1163,22 @@ class ACardThatMovesMeanwhile(Board):
 
 
 class ResearchedAgain(Board):
+    def test_a_reason_that_an_earlier_rolecrawl_kept_has_no_short_form_and_is_told_as_it_is(self) -> None:
+        index = self.role("Adding", documents=False)
+        kept = {"stays": "The AI's research failed.", "in_full": "The AI's research failed."}
+        ended = undo._filed(self.cfg, index.parent, index, kept)
+        self.assertEqual((ended.how, names.short(ended.why)), (undo.KEPT, "The AI's research failed."))
+
     def test_an_advert_that_is_gone_or_cannot_be_read_keeps_the_old_research_and_says_why(self) -> None:
-        for outcome, said in (
-            (collect.Outcome.NO_POSTING, "no advert on it matched the link"),
-            (collect.Outcome.NO_ANSWER, "gave no answer, or an error"),
-            (collect.Outcome.NEVER_READ, "its terms ban automated reading"),
+        gone, unread = "its advert may have closed.", "its advert's page could not be read."
+        for outcome, said, told in (
+            (collect.Outcome.NO_POSTING, "no advert on it matched the link", gone),
+            (collect.Outcome.NO_ANSWER, "gave no answer, or an error", gone),
+            (collect.Outcome.NEVER_READ, "its terms ban automated reading", unread),
             (
                 collect.Outcome.UNREACHED,
                 "could not be reached. Check your internet connection and the link. Move the card to To add to try again.",
+                unread,
             ),
         ):
             with self.subTest(outcome):
@@ -1186,7 +1194,9 @@ class ResearchedAgain(Board):
                 self.assertIn("the research from before stays", self.log_of(index))
                 self.assertIn(said, self.log_of(index))
                 self.alert.assert_called_once()
-                self.assertIn(said, self.alert.call_args.args[2])
+                self.assertEqual(
+                    self.alert.call_args.args[2], f"{index.parent.name}: {told} The earlier research stays."
+                )
         self.claude.assert_not_called()
 
     def test_the_employer_s_own_page_is_read_where_the_note_has_one(self) -> None:

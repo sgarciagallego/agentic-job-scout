@@ -150,6 +150,10 @@ class Provider:
     key_page: str = ""  # where to make a key, to follow "at"
     sign_in: str = ""  # how to sign in again, to follow "To fix it,"
     look: str = ""  # where to see why an account or a way in is not accepted
+    sign_in_short: str = ""  # sign_in for an alert, as a sentence. "" when a key that works is all it takes
+    look_short: str = "Status.md says where to look."  # look for an alert, as a sentence
+    renewed: str = ""  # the variable with what its program uses ahead of a sign-in, and that you renew
+    renew_short: str = ""  # sign_in_short while that is set, as signing in again changes nothing then
     money_page: str = ""  # where to add credit or raise a limit, to follow "at"
     status_page: str = ""  # where its maker says whether it has a fault
     first_know: str = ""  # what someone could regret not knowing before they choose it, in a sentence or two
@@ -181,6 +185,10 @@ PROVIDERS = {
             sign_in="run `claude` where rolecrawl runs and sign in, or renew CLAUDE_CODE_OAUTH_TOKEN with "
             "`claude setup-token`",
             look="Run `claude` where rolecrawl runs to see why, or sign in there with another account.",
+            sign_in_short="Run claude on the computer with rolecrawl, and sign in.",
+            look_short="Run claude on the computer with rolecrawl to see why.",
+            renewed="CLAUDE_CODE_OAUTH_TOKEN",
+            renew_short="Renew CLAUDE_CODE_OAUTH_TOKEN with claude setup-token.",
             money_page="https://claude.ai/settings/usage, or at https://platform.claude.com/spending/billing if you pay "
             "by use",
             status_page="https://status.claude.com",
@@ -256,6 +264,7 @@ PROVIDERS = {
             on_windows="Install Codex with its Windows installer, which gives codex.exe: "
             "irm https://chatgpt.com/codex/install.ps1 | iex",
             sign_in="run `codex login` where rolecrawl runs",
+            sign_in_short="Run codex login on the computer with rolecrawl.",
             look="Look at your plan at https://chatgpt.com/#settings, or ask the person who looks after your "
             "organisation's. It may not include Codex, or not in the country you are in.",
             money_page="https://chatgpt.com/settings/usage",

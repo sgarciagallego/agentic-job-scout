@@ -549,13 +549,21 @@ def card_problems(cards: Board) -> list[Problem]:
     return found
 
 
-def no_column_why(status: str) -> str:
+def no_column_why(status: str) -> names.Reason:
     """Why a card with this status is on no column, and the status that was probably meant."""
     if not status:
-        return f"its status is empty. With {names.SHORTLISTED}, it is back on the board"
-    said = f'its status is "{status[:40]}"'
-    meant = names.meant(status)
-    return f"{said}. Did you mean {meant}?" if meant else f"{said}, which is none of the board's"
+        return names.Reason(
+            f"its status is empty. With {names.SHORTLISTED}, it is back on the board",
+            f"its status is empty. Set it to {names.SHORTLISTED} to bring the card back.",
+        )
+    said = f'"{status[:40]}"'
+    if meant := names.meant(status):
+        why = f"its status is {said}. Did you mean {meant}?"
+        return names.Reason(why)
+    return names.Reason(
+        f"its status is {said}, which is none of the board's",
+        f"its status, {said}, is none of the board's. If you meant it, leave it.",
+    )
 
 
 def cloud(n: int) -> tuple[str, str]:

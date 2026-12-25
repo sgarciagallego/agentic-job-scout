@@ -108,6 +108,7 @@ from .common import (
     write_note,
 )
 from .liveness import frontmatter, set_field
+from .names import Reason, short
 from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import day_list, slots
 from .status import no_column_why
@@ -149,21 +150,31 @@ SHOWN_LEFT = 5  # cards that --once names of those it left, so its line stays sh
 INIT_EVERY = 60.0
 TO_ADD, ADDING, ADD_FAILED, ADDED = names.TO_ADD, names.ADDING, names.ADD_FAILED, names.ADDED
 # Where the cards of each alert stay
-STAY = {names.WAITING: f"{TO_DRAFT} and {TO_ADD}", names.DRAFT_WAITING: TO_DRAFT, names.ADD_WAITING: TO_ADD}
+STAY = {names.DRAFT_WAITING: TO_DRAFT, names.ADD_WAITING: TO_ADD}
 SHORTLISTED = names.SHORTLISTED
 
 # What a stub's why_failed says, in fixed words that quote nothing from the advert or from Claude.
-NO_LINK = f"Paste the advert's link into {names.ADVERT.label}. Paste its text below if the page cannot be read."
-UNEXPECTED = undo.UNEXPECTED
-CHECK_STOPPED = f"A check stopped it three times in a row. {undo.TO_MEND} move the card back to {TO_ADD}."
-TOO_LONG = (
+# The short form of each is what an alert says after the card's name.
+NO_LINK = Reason(
+    f"Paste the advert's link into {names.ADVERT.label}. Paste its text below if the page cannot be read.",
+    f"it has no link. Paste the advert's address into {names.ADVERT.label}, then move the card back to {TO_ADD}.",
+)
+UNEXPECTED = Reason(undo.UNEXPECTED, f"something in rolecrawl went wrong. Move the card back to {TO_ADD} to try again.")
+CHECK_STOPPED = Reason(
+    f"A check stopped it three times in a row. {undo.TO_MEND} move the card back to {TO_ADD}.",
+    "a check stopped it three times. The end of the watcher's log says which.",
+)
+TOO_LONG = Reason(
     "The role's folder would have a path too long for Windows. Move the vault to a shorter path, or turn on long "
-    f"paths. Then move the card back to {TO_ADD}. The watcher's log has the path."
+    f"paths. Then move the card back to {TO_ADD}. The watcher's log has the path.",
+    "its folder's path is too long for Windows. The card says what to do.",
 )
-INTERRUPTED = (
+INTERRUPTED = Reason(
     "The watcher stopped after the AI's review and before the role was added. If the role is not on your board, "
-    f"move the card back to {TO_ADD} to have it reviewed again."
+    f"move the card back to {TO_ADD} to have it reviewed again.",
+    f"rolecrawl stopped halfway. If the role is not on your board, move the card back to {TO_ADD}.",
 )
+CARD_SAYS = "the card says why."  # of a reason that watch.json has from a rolecrawl that saved no short form of it
 PASTE = f" Paste the advert's text below the properties, then move the card back to {TO_ADD}."
 ONCE_REACHED = f" Then move the card back to {TO_ADD}."
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
@@ -173,21 +184,23 @@ BUSY_LIMIT = 3
 # or a folder Windows refuses for a lasting reason. One alert names it. Two hours, so a
 # PDF left open over lunch never alerts; the watcher keeps trying after it.
 HELD_LIMIT = 2 * 60 * 60
-VAULT_WENT = (
+VAULT_WENT = Reason(
     "The vault went away three times in a row while this was added, and each try can cost a review. Check its drive or "
-    f"its sync tool. Then move the card back to {TO_ADD}."
+    f"its sync tool. Then move the card back to {TO_ADD}.",
+    f"your vault kept going away. Check its drive or its sync tool, then move the card back to {TO_ADD}.",
 )
 # A run the watcher started is stopped after this long, or one that never ends would hold up every later one. The
 # same limit as TimeoutStartSec in systemd/rolecrawl.service.
 RUN_LIMIT = HUNG_AFTER
 AHEAD = 60.0  # a file's time further ahead of the clock than this was set by a clock that was wrong
-BUSY_TOO_LONG = (
+BUSY_TOO_LONG = Reason(
     "Another rolecrawl process held the shared files for too long, three times in a row. Check for a run that "
-    f"has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to {TO_ADD}."
+    f"has hung, and that the state folder is on a local disk, not a network drive. Then move the card back to {TO_ADD}.",
+    "another part of rolecrawl was busy for too long. The card says what to check.",
 )
 
 
-# What a failed draft's log line and alert say. Never the failures themselves, which can quote your
+# What a failed draft's log line says. Neither it nor the alert has the failures themselves, which can quote your
 # letter or CV: a log or an alert sent to notify_url is no place for them. The role's Application
 # note, in your own vault, has them in full, and this log the traceback of a draft that stopped first.
 FAILED = "the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what to fix"
@@ -197,6 +210,13 @@ def failed(out: draft.Outcome) -> str:
     """FAILED, and the first failure when it was built as Plain: fixed text and numbers, quoting nothing of yours."""
     first = out.bad[0] if out.bad else None
     return f"{FAILED}. The first: {first}" if isinstance(first, Plain) else FAILED
+
+
+def failed_in_short(out: draft.Outcome) -> str:
+    """What an alert says of a failed draft after the role's name: its first failure too, when that is Plain."""
+    first = out.bad[0] if out.bad else None
+    note_says = "its Application note says what to fix."
+    return short(first, note_says) if isinstance(first, Plain) else note_says
 
 
 @dataclass
@@ -384,15 +404,17 @@ class Watcher:
                 name = roles.name_of(index)
                 if name not in self.unreadable:
                     self.unreadable.add(name)
-                    log.exception("cannot act on %s", name)
                     why = (
                         e.summary
                         if isinstance(e, files.NotTextError)  # it names the note, which can be another than Index
-                        else f"rolecrawl cannot read the properties of {name}/Index.md. Open the note and check the lines "
-                        "between the --- at the top, the status line above all."
+                        else Reason(
+                            f"rolecrawl cannot read the properties of {name}/Index.md. Open the note and check the lines "
+                            "between the --- at the top, the status line above all.",
+                            f"rolecrawl cannot read {name}/Index.md. Check the lines between the --- at its top.",
+                        )
                     )
-                    more = "Every other card is still being handled."
-                    notify.send(self.cfg, names.ALERT + names.SKIPPING, f"{why} {more}")
+                    log.exception("cannot act on %s, and every other card is still handled. %s", name, why)
+                    notify.send(self.cfg, names.ALERT + names.SKIPPING, short(why))
         on_board = {roles.name_of(index) for index in roles.index_notes(self.cfg)}
         for name in set(self.held) - on_board:  # gone from Roles/ some other way: a new role of its name waits afresh
             self.let_go(name)
@@ -426,7 +448,9 @@ class Watcher:
         self.told_waiting = slot
         then = ". If it is back today, the run starts then. If not, the next run is the next one due"
         why = away.says("the run that is due has not started", then, paths=False)
-        notify.send(self.cfg, names.ALERT + names.RUN_STOPPED, why)
+        log.warning("%s", why)
+        told = f"It is waiting. {short(away)} Fix that today, and the run still starts."
+        notify.send(self.cfg, names.ALERT + names.RUN_STOPPED, told)
         notify.heartbeat(self.cfg, ok=False, detail=why)
 
     def work_ended(self) -> None:
@@ -466,7 +490,7 @@ class Watcher:
             cfg = read_config()
         except (OSError, ValueError, SystemExit) as e:
             self.settings.taken()
-            self.tell_settings_wrong(str(getattr(e, "summary", e)))  # which quotes nothing of yours
+            self.tell_settings_wrong(getattr(e, "summary", str(e)))  # which quotes nothing of yours
             return
         if self.drafting or self.adding or self.again:
             if not self.settings.said_wait:
@@ -522,7 +546,10 @@ class Watcher:
         )
         log.warning("%s", self.settings.wrong)
         if first:
-            notify.send(self.cfg, names.ALERT + names.SETTINGS_WRONG, self.settings.wrong)
+            other = (
+                "Your last change to config.toml cannot be used. No run starts until it is right. Status.md says why."
+            )
+            notify.send(self.cfg, names.ALERT + names.SETTINGS_WRONG, short(why, other))
 
     def show(self) -> None:
         """Keep Status.md saying what is being drafted, and that the watcher is alive.
@@ -787,7 +814,7 @@ class Watcher:
             return
         self.worked(AGAIN)
         if ended.how == undo.KEPT:
-            self.tell_not_again(name, f"{ended.why} The research from before stays.")
+            self.tell_not_again(name, Reason(f"{ended.why} The research from before stays.", short(ended.why)))
         elif ended.how == undo.WAITS:
             if name not in self.again_at:  # said once
                 log.warning("the new research of %s is not in its notes yet; trying again: %s", name, ended.why)
@@ -801,7 +828,7 @@ class Watcher:
     def tell_not_again(self, name: str, why: str) -> None:
         """One alert for a role whose research stays as it was, in fixed words that quote nothing."""
         log.warning("%s was not researched again: %s", name, why)
-        notify.send(self.cfg, names.ALERT + names.NOT_AGAIN, f"{name}: {why}")
+        notify.send(self.cfg, names.ALERT + names.NOT_AGAIN, f"{name}: {short(why)}")
 
     def forget_gone(self) -> None:
         """Forget what is known of the cards of roles that are gone from Roles/ and Archive/, once a day.
@@ -873,12 +900,11 @@ class Watcher:
         about = f"{name}: {status}" if names.meant(status) or not status else status
         if about in self.no_column.told:
             return
-        why = f"{name} is on no column: {no_column_why(status)}"
+        said = no_column_why(status)
+        why = f"{name} is on no column: {said}"
         why += "" if why.endswith("?") else "."
         log.warning("%s", why)
-        if status:
-            why += " If it is a status of your own, leave it: this is said once."
-        notify.send(self.cfg, names.ALERT + names.NO_COLUMN, why)
+        notify.send(self.cfg, names.ALERT + names.NO_COLUMN, f"{name}: {short(said)}")
         self.keep_told(self.no_column.told | {about})
 
     def on_a_column(self, name: str) -> None:
@@ -950,7 +976,8 @@ class Watcher:
             forget_work(draft.work_name(index.parent))
             with suppress(OSError, ValueError):
                 draft.log(self.cfg, index.parent, f"{why}.")
-            notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {why}.")
+            told = f"{name}: it was cut off twice. Move the card to {TO_DRAFT} to try again."
+            notify.send(self.cfg, names.ALERT + names.A_DRAFT_FAILED, told)
         self.count_cut(name, False)
 
     def count_cut(self, name: str, cut: bool) -> None:
@@ -1094,8 +1121,9 @@ class Watcher:
                 log.warning("cannot archive %s yet: a file in it is open in another program; trying again", name)
             elif self.clock() - self.held[name] >= HELD_LIMIT and name not in self.held_alerted:
                 self.held_alerted.add(name)
-                log.error("cannot archive %s after %d hours; still trying", name, HELD_LIMIT // 3600)
-                notify.send(self.cfg, names.ALERT + names.CANNOT_ARCHIVE, held_for_good(name))
+                why = held_for_good(name)
+                log.error("%s", why)
+                notify.send(self.cfg, names.ALERT + names.CANNOT_ARCHIVE, short(why))
             return
         if called != name:  # an older role has the name there, and what is kept is about this one
             cards.carry(name, called)
@@ -1148,7 +1176,10 @@ class Watcher:
                 out = future.result()
             except BaseException:
                 log.exception("the draft of %s ended without a result", name)
-                why = Plain("the draft ended without finishing, and only the watcher's log says why")
+                why = Plain(
+                    "the draft ended without finishing, and only the watcher's log says why",
+                    "it stopped before it finished. The end of the watcher's log says why.",
+                )
                 failed_so = draft.Outcome(bad=[why])
                 out = draft.no_note_left(self.cfg, folder) or failed_so
                 if out is failed_so and not self.to_draft_failed(name, folder):
@@ -1176,7 +1207,7 @@ class Watcher:
                 self.keep_ready([*dict.fromkeys([*self.ready, name])])  # once, also when it was drafted twice
             else:
                 log.warning("draft failed for %s: %s", name, failed(out))
-                notify.send(self.cfg, names.ALERT + names.DRAFT_NEEDS_YOU, f"{name}: {failed(out)}.")
+                notify.send(self.cfg, names.ALERT + names.A_DRAFT_FAILED, f"{name}: {failed_in_short(out)}")
 
     def tell_ready(self) -> None:
         """One alert for the drafts that are ready, once no other is being written or waits for its turn.
@@ -1233,12 +1264,9 @@ class Watcher:
             return
         what = names.WAITING if for_the_day else names.DRAFT_WAITING if kind in (DRAFTS, FIRST) else names.ADD_WAITING
         log.warning("%s for %d minutes: %s", what, minutes, why)
-        notify.send(
-            self.cfg,
-            names.ALERT + what,
-            f"{why} Cards in {STAY[what]}{' that are not researched yet' if kind == FIRST and not for_the_day else ''} "
-            "stay there and are handled once that's fixed.",
-        )
+        waiting = "Cards that are not researched yet" if kind == FIRST else "Your cards"
+        then = "Your cards wait until midnight." if for_the_day else f"{waiting} wait in {STAY[what]}."
+        notify.send(self.cfg, names.ALERT + what, f"{short(why, llm.COULD_NOT)} {then}")
 
     def held_back(self) -> tuple[str, str]:
         """Which work waits for Claude, in the words of its alert, and why. The reason is empty while none does."""
@@ -1278,7 +1306,7 @@ class Watcher:
                 continue
             stop, wait.asked = wait.asked.result(), None
             if stop is not None:
-                self.wait_for_claude(kind, str(stop), isinstance(stop, llm.CallLimitError))
+                self.wait_for_claude(kind, stop.why, isinstance(stop, llm.CallLimitError))
                 continue
             log.info("The AI answers again, so %s starts again", kind)
             wait.why = ""
@@ -1414,7 +1442,8 @@ class Watcher:
             log.info("%s is at %s now, as its work ended before its note was written", stub.name, owed["status"])
             self.owe(name, None)
             if owed["status"] == ADD_FAILED and not owed["told"]:  # it was renamed, so no alert has named it
-                self.tell_failed(stub, str(owed["fields"].get(names.WHY_FAILED.key, UNEXPECTED)))
+                why = str(owed["fields"].get(names.WHY_FAILED.key, UNEXPECTED))
+                self.tell_failed(stub, Reason(why, str(owed.get("short") or CARD_SAYS)))
 
     def debt_of(self, stub: Path, advert: str) -> str:
         """The name a card's owed status is kept under: its own, or the one it had before it was renamed; or ""."""
@@ -1461,7 +1490,7 @@ class Watcher:
             run.stop_for_flat_notes(self.cfg)
             run.stop_for_unfilled_evidence(self.cfg)
         except SystemExit as e:
-            self.wait_to_add(str(e.code))
+            self.wait_to_add(e.code)
             return
         said = spent.said(text)
         clear = {k: "" for k in (names.WHY_FAILED.key, names.ADDED_LINK.key) if frontmatter(text, k)}
@@ -1482,7 +1511,7 @@ class Watcher:
         )
         log.info("adding %s", stub.name)
         self.adding_advert = advert
-        paid = {"advert": advert, "status": ADD_FAILED, "fields": {names.WHY_FAILED.key: INTERRUPTED}, "told": False}
+        paid = due_as(ADD_FAILED, INTERRUPTED, {names.WHY_FAILED.key: INTERRUPTED}) | {"advert": advert, "told": False}
         self.adding = (
             stub,
             self.add_pool.submit(
@@ -1496,23 +1525,20 @@ class Watcher:
             ),
         )
 
-    def wait_to_add(self, why: str) -> None:
+    def wait_to_add(self, why: object) -> None:
         """Hold adding for PAUSE, as a check before work stopped it. Said once in an alert, not once a look."""
         if time.time() >= self.add_paused_until:
             log.warning("adding paused for %d minutes: %s", PAUSE // 60, why)
-            notify.send(
-                self.cfg,
-                names.ALERT + names.ADD_WAITING,
-                f"{why} Cards in {TO_ADD} stay there and are added once that is fixed.",
-            )
+            told = short(why, "A check stopped it. The end of the watcher's log says which.")
+            notify.send(self.cfg, names.ALERT + names.ADD_WAITING, f"{told} Your cards wait in {TO_ADD}.")
         self.add_paused_until = time.time() + PAUSE
 
     def tell_failed(self, stub: Path, problem: str) -> None:
-        """Say in the log that a stub went to Add failed, with the fixed reason, and keep it for the next alert."""
+        """Say in the log that a stub went to Add failed, with the fixed reason, and keep its short form for the alert."""
         log.warning("%s could not be added: %s", stub.name, problem)
         if not self.not_added:
             self.not_added_since = self.clock()
-        self.keep_not_added({**self.not_added, stub.stem: problem})
+        self.keep_not_added({**self.not_added, stub.stem: short(problem)})
 
     def tell_not_added(self) -> None:
         """One alert for the cards that went to Add failed, once no other can be added now, or after TELL_BY.
@@ -1665,7 +1691,8 @@ class Watcher:
             "adverts it did not finish. pipeline.log shows how far it came."
         )
         log.error("%s", why)
-        notify.send(self.cfg, names.ALERT + names.RUN_STOPPED, why)
+        told = f"It was still going after {RUN_LIMIT // 60} minutes. The next run reads what it missed."
+        notify.send(self.cfg, names.ALERT + names.RUN_STOPPED, told)
         notify.heartbeat(self.cfg, ok=False, detail=why)
         try:
             write_status(self.cfg, datetime.now().strftime("%Y-%m-%d %H:%M"), problem=why)
@@ -1815,6 +1842,7 @@ def is_due(entry: Any) -> bool:
         and isinstance(entry.get("fields"), dict)
         and all(isinstance(v, str) for v in entry["fields"].values())
         and isinstance(entry.get("told"), bool)
+        and isinstance(entry.get("short", ""), str)  # which an entry from an earlier rolecrawl has not
     )
 
 
@@ -1823,12 +1851,13 @@ def advert_of(text: str) -> str:
     return frontmatter(text, names.ADVERT.key).strip().strip("'").strip()
 
 
-def held_for_good(name: str) -> str:
-    """The alert for a role whose folder Windows has refused to move for HELD_LIMIT, naming the folder."""
-    return (
+def held_for_good(name: str) -> Reason:
+    """What to say of a role whose folder Windows has refused to move for HELD_LIMIT, naming the folder."""
+    return Reason(
         f"{name} has waited in {NOT_APPLYING} for {HELD_LIMIT // 3600} hours: Windows still refuses to move its folder "
         "to Archive. A file in it may be open in another program, or the folder may be read-only. Close the file, "
-        "or check the folder's permissions. The watcher keeps trying."
+        "or check the folder's permissions. The watcher keeps trying.",
+        f"{name}: Windows refuses to move its folder. Close any of its files that are open. rolecrawl keeps trying.",
     )
 
 
@@ -1931,7 +1960,7 @@ def add_card(
         else:
             r = add.add_advert(cfg, card.advert, card.text, card.company, card.draft_when_added, reviewed=reviewed)
     except llm.UnavailableError as e:
-        back = back_to_to_add(stub, PAUSED, str(e))
+        back = back_to_to_add(stub, PAUSED, e.why)
         back.for_the_day = isinstance(e, llm.CallLimitError)
         return back
     except (StateBusyError, roles.VaultAwayError) as e:
@@ -1943,22 +1972,22 @@ def add_card(
         if busy_before + 1 >= BUSY_LIMIT:  # it may come after the review, so it is not tried without end
             log.error("adding %s stopped %d times in a row: %s", stub.name, BUSY_LIMIT, e.code)
             return end(stub, ADD_FAILED, CHECK_STOPPED)
-        return back_to_to_add(stub, STOPPED, str(e.code))
+        return back_to_to_add(stub, STOPPED, e.code if isinstance(e.code, str) else str(e.code))
     except Exception:
         log.exception("adding %s stopped", stub.name)
         return end(stub, ADD_FAILED, UNEXPECTED)
     if r.outcome in (add.ADDED, add.TRACKED) and r.index is not None:
         link = roles.index_link(cfg, r.index)
         if r.problem:  # it may be about another job, so the card stays on the board and says what to do
-            why = f"{r.problem} The link in {names.ADDED_LINK.key} opens the role it has."
+            why = Reason(f"{r.problem} The link in {names.ADDED_LINK.key} opens the role it has.", short(r.problem))
             return end(stub, ADD_FAILED, why, {names.ADDED_LINK.key: link})
         spend(r.index)
         return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {names.ADDED_LINK.key: link})
     problem = r.problem or UNEXPECTED
     if text_helps(r.read) and not card.text:
-        problem += PASTE  # the page could not be read: the text pasted into the card is the way round
+        problem = Reason(problem + PASTE, short(problem))  # pasting the text of a page nobody could read gets round it
     elif r.read == Outcome.UNREACHED:
-        problem += ONCE_REACHED
+        problem = Reason(problem + ONCE_REACHED, short(problem))
     return end(stub, ADD_FAILED, problem)
 
 
@@ -1970,9 +1999,14 @@ def try_again(stub: Path, e: StateBusyError | roles.VaultAwayError, last: bool) 
         return back_to_to_add(stub, BUSY, "the state lock stayed busy")
     if last:
         # Its note cannot be written now, so the status is owed to it, and left_in_adding writes it and tells you.
-        return AddEnded(MOVED, VAULT_WENT, due={"status": ADD_FAILED, "fields": {names.WHY_FAILED.key: VAULT_WENT}})
+        return AddEnded(MOVED, VAULT_WENT, due=due_as(ADD_FAILED, VAULT_WENT, {names.WHY_FAILED.key: VAULT_WENT}))
     # The card cannot be moved now either. A look finds it in Adding once the vault is back, and puts it in To add.
     return AddEnded(AWAY, e.says("it was not added", f". The card then goes back to {TO_ADD}"))
+
+
+def due_as(status: str, why: str, fields: Mapping[str, str | bool] | None) -> dict[str, Any]:
+    """The status and fields a card is still to be given, for watch.json, with the short form of why for the alert."""
+    return {"status": status, "fields": dict(fields or {}), "short": short(why)}
 
 
 def end(stub: Path, status: str, why: str, fields: Mapping[str, str | bool] | None = None) -> AddEnded:
@@ -1984,7 +2018,7 @@ def end(stub: Path, status: str, why: str, fields: Mapping[str, str | bool] | No
     if status == ADD_FAILED:
         fields = {**(fields or {}), names.WHY_FAILED.key: why}
     moved = AddEnded(MOVED, f"moved or renamed while it was added, so it was left as it is ({status} was due)")
-    due = {"status": status, "fields": dict(fields or {})}
+    due = due_as(status, why, fields)
     try:
         return AddEnded(status, why) if draft.set_status(stub, status, only_from=ADDING, fields=fields) else moved
     except FileNotFoundError:

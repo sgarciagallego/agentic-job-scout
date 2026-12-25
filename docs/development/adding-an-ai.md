@@ -47,6 +47,7 @@ Add a `Provider` to `PROVIDERS` in `ai.py`. The comment beside each field there 
 | `name` | What people write in `config.toml`. Lower case with hyphens, and never renamed afterwards |
 | `label` | The name in a sentence, such as "Claude is signed out." |
 | `keys` | The variables its maker names, best one first. A program's row has none, as no program is given a key |
+| `sign_in_short`, `look_short` | What an alert says to do about a refused sign-in or account, each as one short sentence. Leave out the first when a new key is all it takes, and the second when `Status.md` is the place to look |
 | `billed` | True when each call costs money. `monthly_budget` applies then, and it needs prices |
 | `pick` | The model used while no setting names one. Leave it empty when there is no sound choice, and the settings ask for one |
 | `models_start` | How the names of its models start. It lets rolecrawl notice a model left behind after a switch. Leave it empty for a server that can hold any model |

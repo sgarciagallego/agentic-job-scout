@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import sys
 import threading
@@ -38,7 +39,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import ai, ai_claude_code, common, files, ui
+from . import ai, ai_claude_code, common, files, names, ui
 from .common import Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
@@ -49,16 +50,28 @@ MOST_REQUESTS = 12  # in one research call: each time the AI pauses and goes on,
 saved: Callable[[ai.Ask], str] | None = None
 
 
+# What an alert says when there is no shorter form of the reason, which Status.md has in full
+COULD_NOT = "The AI could not be used. Status.md says why."
+
+
 class ClaudeError(RuntimeError):
     """A call that came back without a usable answer. Its text is rolecrawl's own, so a note, an alert or a log can hold it.
 
     `fault` is what went wrong. `said` is what the AI said of it, which can quote what it was sent, a key or a path:
-    only the day's file in reviews/ and the file `keep` writes have it.
+    only the day's file in reviews/ and the file `keep` writes have it. `why` is the text with its short form for an
+    alert, which str() of an error drops.
     """
 
     def __init__(self, words: str, fault: ai.Fault = ai.Fault.BROKEN, said: str = "") -> None:
         super().__init__(words)
         self.fault, self.said = fault, said
+        self.why = names.Reason(words, names.short(words, COULD_NOT))
+
+    def next_run(self, partway: bool = False) -> str:
+        """How the alert of a run that this stopped ends. It promises the next run only when nothing is needed first."""
+        if self.fault in PASSES:  # and it may not have passed by then, as with a limit for the week
+            return f"The next run tries {'the rest' if partway else 'again'}."
+        return f"Once that is fixed, the next run {DOES[partway]}."
 
 
 class UnavailableError(ClaudeError):
@@ -77,10 +90,21 @@ class CallLimitError(BudgetError):
     """No more calls today: the day's count of calls has reached max_calls_per_day."""
 
     def __init__(self, limit: int) -> None:
-        super().__init__(
+        words = (
             f"today's limit of {limit} calls to the AI is reached. Calls start again at midnight, local time, "
             "or raise max_calls_per_day in config.toml."
         )
+        super().__init__(names.Reason(words, f"Today's limit of {limit} calls to the AI is reached."))
+
+    def next_run(self, partway: bool = False) -> str:
+        return f"The first run after midnight {DOES[partway]}."
+
+
+class MonthError(BudgetError):
+    """No more calls this month: the month's total has reached monthly_budget. Its words say what to do or wait for."""
+
+    def next_run(self, partway: bool = False) -> str:  # noqa: ARG002 - the same call as for any other stop
+        return ""
 
 
 class SignInError(UnavailableError):
@@ -92,6 +116,8 @@ class LimitError(UnavailableError):
 
 
 Fault = ai.Fault
+PASSES = frozenset({Fault.LIMIT, Fault.BUSY, Fault.TOO_MANY})  # these pass by themselves. Any other waits for you
+DOES = {False: "catches up", True: "does the rest"}  # what a run does after one that stopped, or that stopped partway
 # The stop each fault is. Any other is an UnavailableError, or a ClaudeError when it is about one question alone.
 KINDS_OF_STOP: dict[ai.Fault, type[ClaudeError]] = {
     Fault.MISSING: SignInError,
@@ -138,6 +164,22 @@ WORDS: dict[ai.Fault, str] = {
     "away.",
     Fault.BROKEN: "{ai} reported an error that rolecrawl does not know. What it said is in {file}.",
 }
+# The same for an alert (names.Reason): what happened, and one next step when there is one. Whoever sends it says what
+# comes of it (ClaudeError.next_run). It never names your model, which can hold the number of an account.
+# A fault that is not here, or is about one question alone, has the words of COULD_NOT.
+SHORT: dict[ai.Fault, str] = {
+    Fault.NO_KEY: "{key} is not set. Status.md says where to make a key and where to put it.",
+    Fault.UNREACHED: "{ai} cannot be reached. Check your internet connection.",
+    Fault.SIGNED_OUT: "{ai} is signed out. {again}",
+    Fault.WAY_IN: "{ai} refused your sign-in or key. {row.look_short}",
+    Fault.NOT_ALLOWED: "{ai} does not accept your account for now. {row.look_short}",
+    Fault.NO_CREDIT: "Your {ai} account is out of credit. Add some at {money}.",
+    Fault.SPENT: "{ai} stopped at a limit on spending. Raise it at {money}.",
+    Fault.LIMIT: "{ai}'s usage limit is reached{when}.",
+    Fault.BUSY: "{ai}'s servers are busy. This is not your plan's limit.",
+    Fault.TOO_MANY: "{ai} takes no more requests for now.",
+    Fault.NO_MODEL: "{ai} has no model of that name. {correct}",
+}
 # When a limit resets, as an AI says it: "resets 3:45pm", "resets Mon 12:00am". Nothing else of its words is kept.
 RESETS = re.compile(r"\bresets(?:,? (?:at|on|[A-Z][a-z]{2}|\d{1,4}(?::\d\d)?(?:[ap]m)?)(?![\w/]))+")
 
@@ -147,14 +189,18 @@ def wrong_with(failed: ai.Failed) -> str:
     return failed.wrong if isinstance(failed, Misfit) else "it was empty, or not whole"
 
 
-def correct_model(provider: ai.Provider, model: str) -> str:
+def correct_model(provider: ai.Provider, model: str) -> names.Reason:
     """Where to correct the name of a model that an AI does not have."""
     cfg = config()
     if named := [key for _, key in ai.STEPS.values() if cfg.get(key) == model]:
         lines = "those lines" if len(named) > 1 else "that line"
-        return f"Correct {' and '.join(named)} in config.toml, or remove {lines} to use the default."
+        here = f"Correct {' and '.join(named)} in config.toml"
+        return names.Reason(f"{here}, or remove {lines} to use the default.", f"{here}.")
     steps = [step for step in ai.STEPS if chosen(cfg, step).provider.name == provider.name]
-    return f"Set {ai.model_named(cfg, steps[0] if steps else 'review')[0]} in config.toml to a model that it has."
+    setting = ai.model_named(cfg, steps[0] if steps else "review")[0]
+    return names.Reason(
+        f"Set {setting} in config.toml to a model that it has.", f"Name one that it has in {setting} in config.toml."
+    )
 
 
 def explained(provider: ai.Provider, failed: ai.Failed, question: ai.Ask) -> ClaudeError:
@@ -162,6 +208,7 @@ def explained(provider: ai.Provider, failed: ai.Failed, question: ai.Ask) -> Cla
     said = failed.said
     when = RESETS.search(said)
     file = ui.short(keep(provider, said))
+    correct = correct_model(provider, question.model) if failed.fault is Fault.NO_MODEL else ""
     words = WORDS[failed.fault].format(
         ai=provider.label,
         row=provider,
@@ -171,7 +218,7 @@ def explained(provider: ai.Provider, failed: ai.Failed, question: ai.Ask) -> Cla
         else "",
         when=f" ({when[0]})" if when else "",
         model=question.model,
-        correct=correct_model(provider, question.model) if failed.fault is Fault.NO_MODEL else "",
+        correct=correct,
         key=next(iter(provider.keys), "its key"),
         env=ui.short(files.env_file()),
         wrong=wrong_with(failed),
@@ -179,7 +226,19 @@ def explained(provider: ai.Provider, failed: ai.Failed, question: ai.Ask) -> Cla
         file=file,
     )
     ordinary = ClaudeError if failed.fault in ai.ONE_QUESTION else UnavailableError
-    return KINDS_OF_STOP.get(failed.fault, ordinary)(words, failed.fault, said)
+    why = names.Reason(words, in_short(provider, failed.fault, f" ({when[0]})" if when else "", names.short(correct)))
+    return KINDS_OF_STOP.get(failed.fault, ordinary)(why, failed.fault, said)
+
+
+def in_short(provider: ai.Provider, fault: ai.Fault, when: str, correct: str) -> str:
+    """The words of SHORT for a fault, or "" when it has none, or when the AI has no such page or key to name."""
+    key, money = next(iter(provider.keys), ""), provider.money_page.partition(",")[0].removeprefix("https://")
+    again = provider.sign_in_short or (key and f"Put a key that works in {key}.")
+    if provider.renewed and os.environ.get(provider.renewed):
+        again = provider.renew_short
+    named = {Fault.NO_KEY: key, Fault.SIGNED_OUT: again, Fault.NO_CREDIT: money, Fault.SPENT: money}
+    words = SHORT.get(fault, "") if named.get(fault, "nothing to name") else ""
+    return words.format(ai=provider.label, row=provider, key=key, again=again, money=money, when=when, correct=correct)
 
 
 def keep(provider: ai.Provider, said: str) -> Path:
@@ -559,10 +618,12 @@ def within_budget() -> None:
     """Refuse a request that would be billed once the month's total has reached monthly_budget."""
     budget = float(config().get("monthly_budget") or 0)
     if budget and spent() >= budget:
-        raise BudgetError(
+        words = (
             f"this month's API use has reached monthly_budget (${budget:.2f}). Calls start again next month, "
             "or raise monthly_budget in config.toml."
         )
+        told = f"This month's budget of ${budget:.2f} is spent. Raise monthly_budget, or wait for next month."
+        raise MonthError(names.Reason(words, told))
 
 
 def _ask(provider: ai.Provider, question: ai.Ask) -> Any:
@@ -703,8 +764,8 @@ def signed_out(cfg: Config, steps: Iterable[str]) -> UnavailableError | None:
 
 def stop_if_signed_out(cfg: Config, *steps: str) -> None:
     """Stop a command that needs the AI before it fetches or changes anything, when the AI cannot be reached as you."""
-    if why := signed_out(cfg, steps):
-        sys.exit(f"{why} Nothing was changed.")
+    if stop := signed_out(cfg, steps):
+        sys.exit(names.Reason(f"{stop} Nothing was changed.", f"{names.short(stop.why)} {stop.next_run()}".strip()))
 
 
 SHORT_QUESTION = ("Answer with the word OK, and nothing else.", "Do you answer?")

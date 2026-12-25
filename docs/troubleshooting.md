@@ -145,7 +145,7 @@ A run that added no role sends nothing to `notify_url`, so silence can be good n
 | "… uses …, which are missing from [placeholders]", or "lists …, which the code never fills in" | Your own copy of a prompt has a mistake. See [Prompts](customising.md#prompts) |
 | "Left out …: its Index note could not be read", or "left … out of the CSV copy" | That role's note is not UTF-8 text, or could not be opened. The other roles were exported. Open the note in Obsidian and save it again |
 | "… is not UTF-8 text, so links in it were left as they are", in `init` | The links in every other note were corrected. Save that note again as UTF-8, then correct its links to renamed roles by hand |
-| "A note could not be finished", in an alert | rolecrawl was stopped while it wrote that note, and you have changed or moved it since. Its whole text is in the file the alert names. Copy what your note is missing, then delete that file |
+| "A note could not be finished", in an alert | rolecrawl was stopped while it wrote that note, and you have changed or moved it since. Its whole text is in the folder the alert names, in a file with the role's name, the date and the time. Copy what your note is missing, then delete that file |
 
 <a id="the-ai"></a>
 
@@ -173,7 +173,7 @@ A run that added no role sends nothing to `notify_url`, so silence can be good n
 | You moved a card back by mistake, and its CV and cover letter are gone | They are in the bin for 30 days: see [Putting something back](applications.md#putting-something-back). Then move the card to Ready to apply |
 | You moved a card back to Shortlisted, and its CV and cover letter are still there | See [When a card moves back and nothing goes](applications.md#when-a-card-moves-back-and-nothing-goes) |
 | The Log says "….html changed after you moved the card back" | You saved the draft after you moved its card, so it stays. To have it taken away, move the card to Ready to apply, wait ten seconds, and move it back |
-| "A company was not researched again … The advert may have closed" | Open the advert's page. If the advert is there, try again later. If that does not help, set `source` to `pasted` in the role's `Ad` note. rolecrawl then goes by the text in that note. If the link is wrong, correct `advert` in the role's `Index` |
+| "A company was not researched again … its advert may have closed" | Open the advert's page. If the advert is there, try again later. If that does not help, set `source` to `pasted` in the role's `Ad` note. rolecrawl then goes by the text in that note. If the link is wrong, correct `advert` in the role's `Index` |
 | "… was moved or archived while …" | The role left `Roles/` before the work ended, so its notes were left as they are. Restore it with `./rolecrawl restore "<Company>"`, and run the command again |
 | A card in Applied has no date | See [When the date stays empty](applications.md#when-the-date-stays-empty), or type it in `applied` yourself |
 | A role's `Application` note lists none of its documents | Run `./rolecrawl check "<Company>"`, which lists them again. If you set `documents_dir`, check that it names the right folder. The folder in it must have the same name as the role's folder in the vault |

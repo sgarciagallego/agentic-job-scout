@@ -281,19 +281,24 @@ def archive_dir(cfg: Config) -> Path:
     return Path(cfg["roles_dir"]).parent / "Archive"
 
 
+CONNECT = "Connect its drive or let it sync"  # what an alert says to do about a vault that is not there
+
+
 class VaultAwayError(OSError):
     """The vault, or the folder of roles in it, is not there or cannot be used, so nothing may be written.
 
-    `what` names it by its path and `plain` without one, for an alert. `check` is what to look at first, `moved` the
-    setting to correct when it is somewhere else, and `also` the one other cause. `is_new` says that rolecrawl has never
-    used it, so there is nothing to lose by making it. `there` says that it is in its place and cannot be used.
+    `what` names it by its path and `plain` without one, for a log or heartbeat_url. `check` is what to look at first,
+    `moved` the setting to correct when it is somewhere else, and `also` the one other cause. `short` is all of it for an
+    alert (names.Reason). `is_new` says that rolecrawl has never used it, so there is nothing to lose by making it.
+    `there` says that it is in its place and cannot be used.
     """
 
     is_new = there = False
 
-    def __init__(self, what: str, plain: str, check: str, moved: str = "", also: str = ""):
+    def __init__(self, what: str, plain: str, check: str, moved: str = "", also: str = "", short: str = ""):
         super().__init__(what)
         self.what, self.plain, self.check, self.moved, self.also = what, plain, check, moved, also
+        self.short = short or f"{plain}. {check}."
 
     def says(self, so: str, then: str = ", then run this again", *, paths: bool = True) -> str:
         """What is wrong and what to do about it: `so` is what came of it, and `then` what follows the check."""
@@ -303,11 +308,14 @@ class VaultAwayError(OSError):
 
 
 class VaultAwayStop(SystemExit):
-    """A command's stop because the vault is away. `summary` has no path in it: an alert goes to another service."""
+    """A command's stop because the vault is away. `summary` has no path in it, as heartbeat_url is another service.
 
-    def __init__(self, away: VaultAwayError, so: str = "nothing was done") -> None:
+    `then` ends the alert, for a run that has something else to say than that the next one makes up for it.
+    """
+
+    def __init__(self, away: VaultAwayError, so: str = "nothing was done", then: str = names.ONCE_FIXED) -> None:
         super().__init__(away.says(so))
-        self.summary = away.says(so, paths=False)
+        self.summary = names.Reason(away.says(so, paths=False), f"{away.short} {then}")
 
 
 def board_is_there(cfg: Config) -> bool:
@@ -341,6 +349,7 @@ def board_is_there(cfg: Config) -> bool:
             connect,
             "If you moved it, change `vault`",
             f" If you have none yet, {files.program()} init makes it." if is_new else "",
+            f"Your vault is not where config.toml says. {CONNECT}. If you moved it, correct vault there.",
         )
         away.is_new = is_new
         raise away from e
@@ -353,6 +362,7 @@ def board_is_there(cfg: Config) -> bool:
             "If your vault is on a drive or a synced folder, connect it or let it finish syncing",
             "If you renamed the tracker's folder, change `tracker_folder`",
             f" If you took the folder away yourself, {files.program()} init makes it again.",
+            f"The folder of your roles is not in your vault. {CONNECT}. If you renamed it, correct tracker_folder.",
         )
     return False
 
@@ -366,7 +376,10 @@ def _cannot_be_used(vault: Path, how: str, e: OSError | None = None) -> VaultAwa
         else "Check that its drive is not read-only and that the folder is yours"
     )
     away = VaultAwayError(
-        f"Your vault at {ui.short(vault)} cannot be {how}{why}", f"Your vault cannot be {how}{why}", check
+        f"Your vault at {ui.short(vault)} cannot be {how}{why}",
+        f"Your vault cannot be {how}{why}",
+        check,
+        short=f"Your vault cannot be {how}. {check}.",
     )
     away.there = True
     return away

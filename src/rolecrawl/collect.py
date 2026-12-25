@@ -31,7 +31,7 @@ from typing import Any
 # ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import changes, common, files, places, ui
+from . import changes, common, files, names, places, ui
 from .common import (
     Config,
     Job,
@@ -1457,9 +1457,8 @@ def network_fault(jobs: list[Job], health: dict[str, dict[str, Any]]) -> str:
         return ""
     came = f"Only {len(jobs):,} advert{'s' if len(jobs) != 1 else ''} came in" if jobs else "No advert came in"
     boards = "job boards and feeds" if any(name.split(":")[0] in JOB_FEEDS for name in health) else "job boards"
-    return (
-        f"{came}: {down:,} of {asked:,} {boards} gave no answer. Check your internet connection, then run this again."
-    )
+    none = f"{down:,} of {asked:,} {boards} gave no answer. Check your internet connection"
+    return names.Reason(f"{came}: {none}, then run this again.", f"{none}. The next run tries again.")
 
 
 def main() -> None:

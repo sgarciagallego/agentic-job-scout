@@ -30,6 +30,7 @@ from .add import READ_PROBLEMS
 from .collect import Outcome
 from .common import Config, Job, note_lock
 from .liveness import employer_page, frontmatter
+from .names import Reason
 
 log = logging.getLogger("watch")
 UNDO_AFTER = 60.0  # seconds a card stays where it was moved back to before anything is undone, so a slip can be mended
@@ -38,27 +39,43 @@ PASTED = "pasted"  # an Ad note's `source` when you gave the advert's text yours
 STAYS = (names.SHORTLISTED, *cards.DRAFTED, *binned.SENT)
 NOT_CERTAIN = "rolecrawl was not certain that you moved it"
 
-# Why a company was not researched again, in fixed words, as they go in an alert too.
-MAY_HAVE_CLOSED = "The advert may have closed. "
-NO_ADVERT = "The role has no advert to read: its Index note has no link."
+# Why a company was not researched again, in fixed words, each with what an alert says after the role's name.
+STAYED = "The earlier research stays."
+MAY_HAVE_CLOSED = Reason("The advert may have closed. ", f"its advert may have closed. {STAYED}")
+NOT_READ = f"its advert's page could not be read. {STAYED}"
+NOT_TEXT = "{} is not UTF-8 text. Save it again as UTF-8."
+NO_ADVERT = Reason(
+    "The role has no advert to read: its Index note has no link.",
+    f"its Index note has no link to the advert. {STAYED}",
+)
 ONCE_MORE = f"Move the card to {names.TO_ADD} to try again."
-FAILED = f"The AI's research failed. {ONCE_MORE}"
-UNEXPECTED = (
+FAILED = Reason(f"The AI's research failed. {ONCE_MORE}", f"the AI's research failed. {ONCE_MORE}")
+UNEXPECTED = Reason(
     f"Something in rolecrawl went wrong. {ONCE_MORE} If it fails again, report it as a bug: the end of the watcher's log "
-    "says what happened."
+    "says what happened.",
+    f"something in rolecrawl went wrong. {ONCE_MORE}",
 )
 # A check before work, such as one of a setting or a prompt, is yours to mend, and no fault of rolecrawl's.
 TO_MEND = "The end of the watcher's log says which, and what to do. Once that is mended,"
-CHECK_STOPPED = f"A check stopped it. {TO_MEND} move the card to {names.TO_ADD} to try again."
-NOT_YET = "Something in rolecrawl went wrong, and the end of the watcher's log says what."  # and it is tried again
-CUT_OFF = f"rolecrawl stopped while the AI was at work on it. {ONCE_MORE}"
-NOT_SAVED = "rolecrawl could not save that it asks the AI, so it did not. Check that the disk is not full."
-NO_BIN = "The bin cannot be used. The Log in the role's Application note says why."
-# What an alert says of new research that has waited long for its notes. The reason can name files, so it is in the logs.
-STILL_WAITS = (
-    "what came of researching its company again cannot be written to its notes yet. Close them in other programs, and "
-    "check that the disk is not full. rolecrawl keeps trying, and the watcher's log says why."
+CHECK_STOPPED = Reason(
+    f"A check stopped it. {TO_MEND} move the card to {names.TO_ADD} to try again.",
+    "a check stopped it. The end of the watcher's log says which.",
 )
+NOT_YET = "Something in rolecrawl went wrong, and the end of the watcher's log says what."  # and it is tried again
+CUT_OFF = Reason(
+    f"rolecrawl stopped while the AI was at work on it. {ONCE_MORE}", f"rolecrawl stopped halfway. {ONCE_MORE}"
+)
+NOT_SAVED = Reason(
+    "rolecrawl could not save that it asks the AI, so it did not. Check that the disk is not full.",
+    "rolecrawl could not save its work. Check that the disk is not full.",
+)
+NO_BIN = Reason(
+    "The bin cannot be used. The Log in the role's Application note says why.",
+    "the bin cannot be used. The Log in its Application note says why.",
+)
+# What an alert says of new research that has waited long for its notes. The reason can name files: the role's Log and the
+# watcher's log have it.
+STILL_WAITS = "close its notes in other programs, and check that the disk is not full. rolecrawl keeps trying."
 
 
 # ---------- the CV and cover letter ----------
@@ -124,7 +141,7 @@ def send_back(cfg: Config, index: Path, status: str, back: cards.Back | None) ->
         f"researched again, move it to {names.TO_ADD} once more."
     )
     _log(cfg, index.parent, line)
-    return line
+    return Reason(line, f"{NOT_CERTAIN}. If you did, move it to {names.TO_ADD} once more.")
 
 
 def cannot_take(cfg: Config, folder: Path, why: str) -> None:
@@ -207,7 +224,7 @@ def research_again(cfg: Config, folder: Path) -> Ended:
         cards.ended(name)  # first, as it was never asked
         with suppress(OSError, ValueError):  # a note that is held or gone: the card is at Adding, and starts again
             draft.set_status(index, names.TO_ADD, only_from=names.ADDING)
-        return Ended(PAUSED, str(e), isinstance(e, llm.CallLimitError))
+        return Ended(PAUSED, e.why, isinstance(e, llm.CallLimitError))
     except SystemExit as e:
         log.error("%s could not be researched again: %s", name, e.code)
         answer = _stays(CHECK_STOPPED)
@@ -274,8 +291,11 @@ def _why(e: BaseException) -> str:
 
 
 def _stays(why: str, in_full: str = "") -> dict[str, Any]:
-    """What came of it when the old research stays, with the reason `in_full` when an alert is no place for it."""
-    return {"stays": why, "in_full": in_full or why}
+    """What came of it when the old research stays: why, the same for an alert, and `in_full` for the role's Log.
+
+    Each is a text of its own, as cards.json keeps them until the notes and the alert have them (names.Reason).
+    """
+    return {"stays": why, "short": names.short(why), "in_full": in_full or why}
 
 
 def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
@@ -290,7 +310,7 @@ def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
         files.stop_if_too_long(binned.paths(cfg, folder, binned.RESEARCH, called), binned.to_shorten(cfg))
         binned.stop_if_refused(cfg, folder, to_bin=True, to_keep=False)
     except files.NotTextError as e:
-        return _stays(e.summary, str(e))
+        return _stays(Reason(e.summary, NOT_TEXT.format(e.note)), str(e))
     except (binned.BinError, files.PathTooLong) as e:
         return _stays(NO_BIN, str(e))
     if why := ai.no_web(cfg):
@@ -328,7 +348,7 @@ def _filed(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
         _write(cfg, folder, index, answer)
     for was in (names.ADDING, names.TO_ADD):  # To add: dragged there again meanwhile, which asks for nothing new
         draft.set_status(index, names.SHORTLISTED, only_from=was)
-    return Ended(KEPT, str(why)) if why else Ended(DONE)
+    return Ended(KEPT, Reason(str(why), str(answer.get("short") or ""))) if why else Ended(DONE)
 
 
 def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
@@ -349,7 +369,8 @@ def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
     if found.outcome != Outcome.FOUND or found.job is None:
         gone = found.outcome in (Outcome.NO_POSTING, Outcome.NO_ANSWER)
         again = f" {ONCE_MORE}" if found.outcome == Outcome.UNREACHED else ""
-        return None, (MAY_HAVE_CLOSED if gone else "") + READ_PROBLEMS[found.outcome] + again
+        why = f"{MAY_HAVE_CLOSED if gone else ''}{READ_PROBLEMS[found.outcome]}{again}"
+        return None, Reason(why, names.short(MAY_HAVE_CLOSED) if gone else NOT_READ)
     return job | {"src": found.job["src"], "text": found.job.get("text") or ""}, ""
 
 

@@ -71,18 +71,26 @@ Job = dict[str, Any]
 Config = dict[str, Any]
 
 
-class Plain(str):
+class Plain(names.Reason):
     """A check's failure built only from fixed text and numbers, by `plain`: safe for a log or an alert.
 
     It quotes nothing from your letter, CV, evidence or settings, so a draft alert can show it.
     """
 
 
-def plain(label: Literal["CV", "Cover letter"], template: LiteralString, *numbers: int) -> Plain:
-    """A failure such as "CV: 3 pages, expected at most 2". The template must be a literal, and only numbers fill it."""
+def plain(
+    label: Literal["CV", "Cover letter"], template: LiteralString, *numbers: int, short: LiteralString = ""
+) -> Plain:
+    """A failure such as "CV: 3 pages, expected at most 2". The templates must be literals, and only numbers fill them.
+
+    `short` is what the alert of a failed draft says of it, and is needed only for what can fail one: "the CV has 3
+    pages, and may have 2".
+    """
     if not all(type(n) is int for n in numbers):
         raise TypeError("only whole numbers can fill a plain failure")
-    return Plain(f"{label}: " + template.format(*numbers))
+    what = "the CV" if label == "CV" else "the cover letter"
+    told = f"{short.format(*numbers, what=what)}. Its Application note says what to fix." if short else ""
+    return Plain(f"{label}: " + template.format(*numbers), told)
 
 
 def config_path() -> Path:
@@ -963,7 +971,10 @@ def get_json(url: str, **kw: Any) -> Any:
         return None
 
 
-DISK_FULL = "The disk is full, so this stopped. Free some space, then run it again."
+DISK_FULL = names.Reason(
+    "The disk is full, so this stopped. Free some space, then run it again.",
+    "The disk is full. Free some space, and the next run catches up.",
+)
 
 
 def disk_full(e: BaseException) -> bool:
@@ -1350,10 +1361,13 @@ def hung_run() -> tuple[str, bool]:
             files.write_whole(told, run)
     except OSError:
         return "", False
-    return (
-        f"A run started at {datetime.fromtimestamp(began):%Y-%m-%d %H:%M} {STILL_GOING}. "
-        f"If it hangs, end process {number}, or restart the computer. The next run then starts as usual."
-    ), first
+    start = datetime.fromtimestamp(began)
+    why = names.Reason(
+        f"A run started at {start:%Y-%m-%d %H:%M} {STILL_GOING}. "
+        f"If it hangs, end process {number}, or restart the computer. The next run then starts as usual.",
+        f"The run from {start:%H:%M} is still going, so no other can start. If it hangs, restart the computer.",
+    )
+    return why, first
 
 
 def forget_work(name: str) -> None:
@@ -1485,7 +1499,7 @@ def finish_writes() -> None:
 
     for text in told:  # after the lock, as an alert can wait for the network
         _tell(ui.warn, logging.WARNING, text)
-        notify.send(cfg, names.ALERT + names.NOTE_KEPT, text)
+        notify.send(cfg, names.ALERT + names.NOTE_KEPT, names.short(text))
 
 
 def _saved_texts() -> list[Path]:
@@ -1540,15 +1554,14 @@ def _finish(copy: Path, vault: Path) -> str:
         return ""
     target = note.resolve()  # so a link that leads out of the vault is never written through
     if not target.is_relative_to(vault.resolve()):
-        return _keep(copy, saved, f"{name} was being written when rolecrawl stopped, and is not in your vault now")
+        return _keep(copy, saved, "is not in your vault now")
     try:
         now = target.read_bytes()
     except (FileNotFoundError, NotADirectoryError):  # deleted or moved since, or stopped before it was made
-        return _keep(copy, saved, f"{name} was being written when rolecrawl stopped, and is not there now")
+        return _keep(copy, saved, "is not there now")
     if now not in (saved.old, saved.new):
         if not saved.cut(now):
-            why = f"{name} was being written when rolecrawl stopped, and has changed since, so it was left as it is"
-            return _keep(copy, saved, why)
+            return _keep(copy, saved, "has changed since", ", so it was left as it is")
         files.write_text(target, saved.new.decode("utf-8"), flush=True)
         text = "was being written when rolecrawl stopped, and has its full text now"
         if now.strip(b"\0"):
@@ -1558,8 +1571,8 @@ def _finish(copy: Path, vault: Path) -> str:
     return ""
 
 
-def _keep(copy: Path, saved: _Saved, why: str) -> str:
-    """Move a saved text to the backups folder, and say why and where."""
+def _keep(copy: Path, saved: _Saved, now: str, so: str = "") -> names.Reason:
+    """Move a saved text to the backups folder, and say where, and what the note is `now`."""
     note, stamp = saved.note, f"{datetime.now():%Y-%m-%d-%H%M%S}"
     name, n = f"{note.parent.name}, {note.stem}"[:90], 0
     while (
@@ -1568,7 +1581,11 @@ def _keep(copy: Path, saved: _Saved, why: str) -> str:
         n -= 1
     files.write_private(kept, saved.new.decode("utf-8"))
     copy.unlink(missing_ok=True)
-    return f"{why}. The full text is in {ui.short(kept)}"
+    called = f"{note.parent.name}/{note.name}"
+    return names.Reason(
+        f"{called} was being written when rolecrawl stopped, and {now}{so}. The full text is in {ui.short(kept)}",
+        f"{called} was cut short, and {now}. Its full text is in {ui.short(kept.parent)}/",
+    )
 
 
 def holding_lock() -> bool:

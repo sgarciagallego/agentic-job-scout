@@ -8,6 +8,7 @@ tests/pinned/. A deliberate change to one of them updates its pinned copy in the
 from __future__ import annotations
 
 import contextlib
+import copy
 import importlib
 import io
 import json
@@ -22,7 +23,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, cli, draft, files, names, notify, publish, run, settings, tracker, ui, watch
+from rolecrawl import add, ai, cli, draft, files, llm, names, notify, publish, run, settings, tracker, ui, watch
+from rolecrawl.common import plain
 
 from .support import CFG
 from .test_documentation import outside_code, shipped_messages
@@ -82,17 +84,23 @@ def alerts(roles: Path) -> list[list[str]]:
     with mock.patch.object(notify, "post", lambda _cfg, title, message: sent.append([title, message])):
         w = watch.Watcher(cfg)
         try:
-            for kind in (watch.DRAFTS, watch.ADDS):
-                w.wait_for_claude(kind, f"Claude cannot be reached for {kind}.")
-            w.wait_for_claude(watch.DRAFTS, "Claude cannot be reached.", for_the_day=True)
-            w.wait_to_add("Fill in Evidence.md first.")
-            for name in ("Acme", "Bolt"):  # one by itself, then two
-                w.tell_failed(roles / f"{name}.md", watch.NO_LINK)
+            for kind, fault in ((watch.DRAFTS, ai.Fault.LIMIT), (watch.ADDS, ai.Fault.SIGNED_OUT)):
+                ask = ai.Ask(rules="", prompt="", model="opus")
+                failed = ai.Failed(fault, "You've hit your limit · resets 3:45pm")
+                w.wait_for_claude(kind, llm.explained(ai.PROVIDERS["claude-code"], failed, ask).why)
+            w.wait_for_claude(watch.DRAFTS, llm.CallLimitError(200).why, for_the_day=True)
+            w.wait_to_add("research.md has a mistake in its front matter.")
+            for why in (watch.NO_LINK, add.REVIEW_FAILED):  # each by itself, then two with one reason
+                w.tell_failed(roles / "Acme.md", why)
                 w.tell_not_added()
-            w.not_added = {"Acme": watch.NO_LINK, "Bolt": watch.NO_LINK}
+            w.keep_not_added(dict.fromkeys(("Acme", "Bolt"), names.short(watch.NO_LINK)))
             w.tell_not_added()
             ended: Future[draft.Outcome] = Future()
-            ended.set_result(draft.Outcome(bad=["Cover letter: 2 pages, expected at most 1"]))
+            ended.set_result(
+                draft.Outcome(
+                    bad=[plain("Cover letter", "{} pages", 2, 1, short="{what} has {} pages, and may have {}")]
+                )
+            )
             w.drafting["Acme, Engineer"] = ended
             w.finished()
             index = roles / "Bolt, Engineer" / "Index.md"
@@ -111,7 +119,9 @@ def alerts(roles: Path) -> list[list[str]]:
         mock.patch.object(notify, "heartbeat"),
         mock.patch.object(notify, "post", lambda _cfg, title, message: sent.append([title, message])),
     ):
-        run.report_stop("the network is down.\nmore detail")
+        run.report_stop("research.md has a mistake in its front matter.\nmore detail")
+        with mock.patch("socket.create_connection", side_effect=OSError):
+            run.report_stop(run.network_problem(patient=False))
         notify.new_roles(cfg, 4, 2)
         notify.drafts_ready(cfg, ["Acme, Engineer"])
         notify.drafts_ready(cfg, ["Acme, Engineer", "Bolt, Engineer"])
@@ -157,6 +167,20 @@ def pin() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         text = json.dumps(everything(Path(tmp)), indent=2, ensure_ascii=False)
     (PINNED / "what-a-user-sees.json").write_text(text + "\n", encoding="utf-8")
+
+
+class Reasons(unittest.TestCase):
+    """The one way to give a reason a short form for an alert (decision 0059)."""
+
+    def test_a_reason_reads_as_its_long_text_everywhere_and_an_alert_asks_for_the_short_one(self) -> None:
+        why = names.Reason("The disk is full, so this stopped.", "The disk is full.")
+        self.assertEqual((why, f"{why}", json.loads(json.dumps(why))), ("The disk is full, so this stopped.",) * 3)
+        self.assertEqual(names.short(why), "The disk is full.")
+        self.assertEqual(names.short(copy.deepcopy(why)), "The disk is full.")
+
+    def test_without_a_short_form_an_alert_has_the_words_given_instead_or_the_text_itself(self) -> None:
+        for why in ("It stopped.", names.Reason("It stopped."), f"{names.Reason('It stopped.', 'No.')}"):
+            self.assertEqual((names.short(why, "See the log."), names.short(why)), ("See the log.", "It stopped."))
 
 
 class WhatAUserSees(unittest.TestCase):

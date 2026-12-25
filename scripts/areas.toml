@@ -223,6 +223,7 @@ paths = [
 ]
 calls = ["notify.send", "alerts.send"]
 defines = [
+    "names.A_DRAFT_FAILED",
     "names.ADD*",
     "names.ALERT*",
     "names.APPLIED",
@@ -230,7 +231,6 @@ defines = [
     "names.COULD_NOT_ADD",
     "names.DRAFTING",
     "names.DRAFT_FAILED",
-    "names.DRAFT_NEEDS_YOU",
     "names.INTERVIEWING",
     "names.NOTE_KEPT",
     "names.NOT_AGAIN",

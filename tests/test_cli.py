@@ -89,8 +89,14 @@ class AVaultThatCannotBeRead(unittest.TestCase):
             mock.patch.object(notify, "heartbeat") as heartbeat,
         ):
             self.stop("run")
-        self.assertIn("Your vault cannot be read (Permission denied), so nothing was done.", alert.call_args.args[2])
+        self.assertEqual(
+            alert.call_args.args[2],
+            "Your vault cannot be read. Check its drive or its sync tool. Once that is fixed, the next run catches up.",
+        )
         self.assertFalse(heartbeat.call_args.kwargs["ok"])
+        self.assertIn(
+            "Your vault cannot be read (Permission denied), so nothing was done.", heartbeat.call_args.kwargs["detail"]
+        )
 
 
 class AFolderItCannotWriteTo(unittest.TestCase):

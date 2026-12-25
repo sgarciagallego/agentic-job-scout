@@ -161,12 +161,8 @@ class MovedCards(RoleBoard):
             w.finished()
         send.assert_called_once()
         title, message = send.call_args.args[1:]
-        self.assertEqual(title, "rolecrawl: a draft needs you")
-        self.assertEqual(
-            message,
-            "Acme: the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what "
-            "to fix.",
-        )
+        self.assertEqual(title, "rolecrawl: a draft failed")
+        self.assertEqual(message, "Acme: its Application note says what to fix.")
         self.assertNotIn("Leeds", "\n".join(logs.output))
 
     def test_a_failed_draft_alert_names_a_first_failure_built_only_from_fixed_text_and_numbers(self) -> None:
@@ -174,7 +170,8 @@ class MovedCards(RoleBoard):
 
         self.role("Acme", "To draft")
         quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'
-        failed = draft.Outcome(bad=[plain("CV", "{} pages, expected at most {}", 3, 2), quote])
+        few = "{what} has {} pages, and may have {}"
+        failed = draft.Outcome(bad=[plain("CV", "{} pages, expected at most {}", 3, 2, short=few), quote])
         with (
             mock.patch.object(draft, "generate", return_value=failed),
             mock.patch.object(notify, "send") as send,
@@ -185,7 +182,7 @@ class MovedCards(RoleBoard):
             w.pool.shutdown(wait=True)
             w.finished()
         message = send.call_args.args[2]
-        self.assertTrue(message.endswith("The first: CV: 3 pages, expected at most 2."), message)
+        self.assertEqual(message, "Acme: the CV has 3 pages, and may have 2. Its Application note says what to fix.")
         self.assertNotIn("Leeds", message + "\n".join(logs.output))
         self.assertIn("CV: 3 pages, expected at most 2", "\n".join(logs.output))
 
@@ -219,7 +216,9 @@ class MovedCards(RoleBoard):
             self.assertFalse(w.look())
         self.assertTrue((self.roles.parent / "Archive" / "Bolt").exists())
         send.assert_called_once()
-        self.assertIn("cannot read the properties of Acme/Index.md", send.call_args.args[2])
+        self.assertEqual(
+            send.call_args.args[2], "rolecrawl cannot read Acme/Index.md. Check the lines between the --- at its top."
+        )
 
     def test_a_role_archived_while_it_was_drafted_is_logged_without_an_alert(self) -> None:
         self.role("Acme", "To draft")
@@ -406,10 +405,10 @@ class ClaudeOutOfReach(RoleBoard):
         self.stop = llm.LimitError(self.LATER)
         self.pass_time(w, 2)
         self.assertEqual(len(self.alerts()), 1)
-        self.stop = llm.SignInError("Claude is signed out.")
+        self.stop = llm.SignInError(names.Reason("Claude is signed out. Sign in.", "Claude is signed out."))
         self.pass_time(w, 2)
         self.assertEqual(len(self.alerts()), 2)
-        self.assertIn("signed out", self.alerts()[1])
+        self.assertEqual(self.alerts()[1], "Claude is signed out. Your cards wait in To draft.")
 
     def test_the_same_reason_is_told_again_after_a_draft_has_worked(self) -> None:
         self.ends = self.now + 3600
@@ -688,6 +687,8 @@ class DraftsReady(RoleBoard):
             w.drafting[name].result(20)
         w.look()
 
+    READ_THEM = "They are in Ready to apply. Read each one before you send it."
+
     def told(self) -> list[tuple[str, str]]:
         return [c.args[1:3] for c in self.send.call_args_list]
 
@@ -701,7 +702,7 @@ class DraftsReady(RoleBoard):
         self.assertEqual(self.told(), [])
         self.end(w, "Crux")
         w.look()
-        self.assertEqual(self.told(), [("rolecrawl: 3 drafts ready", "Read each one before you send it.")])
+        self.assertEqual(self.told(), [("rolecrawl: 3 drafts ready", self.READ_THEM)])
 
     def test_one_that_failed_among_three_has_its_own_alert_and_the_others_make_one(self) -> None:
         for name in self.ends:
@@ -713,8 +714,8 @@ class DraftsReady(RoleBoard):
         self.assertEqual(
             self.told(),
             [
-                ("rolecrawl: a draft needs you", f"Bolt: {watch.failed(self.outcomes['Bolt'])}."),
-                ("rolecrawl: 2 drafts ready", "Read each one before you send it."),
+                ("rolecrawl: a draft failed", "Bolt: its Application note says what to fix."),
+                ("rolecrawl: 2 drafts ready", self.READ_THEM),
             ],
         )
 
@@ -763,7 +764,7 @@ class DraftsReady(RoleBoard):
         again.look()
         self.assertEqual(self.told(), [])
         self.end(again, "Bolt")
-        self.assertEqual(self.told(), [("rolecrawl: 2 drafts ready", "Read each one before you send it.")])
+        self.assertEqual(self.told(), [("rolecrawl: 2 drafts ready", self.READ_THEM)])
         self.watcher().look()
         self.assertEqual(len(self.told()), 1)
 
@@ -1310,9 +1311,15 @@ class TheLoop(Board):
         title, said = self.alert.call_args.args[1:]
         self.assertEqual(title, "rolecrawl: the run stopped")
         self.assertIn("Your vault cannot be read", said)
-        self.assertIn("so the run that is due has not started.", said)
-        self.assertNotIn(str(self.cfg["vault"]), said)
-        beat.assert_called_once_with(self.cfg, ok=False, detail=said)
+        self.assertEqual(
+            said,
+            "It is waiting. Your vault cannot be read. Check its drive or its sync tool. Fix that today, and the run "
+            "still starts.",
+        )
+        beat.assert_called_once()
+        in_full = beat.call_args.kwargs["detail"]
+        self.assertIn("so the run that is due has not started.", in_full)
+        self.assertNotIn(str(self.cfg["vault"]), in_full)
 
     @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "needs a folder that this user cannot list")
     def test_a_roles_folder_that_really_cannot_be_listed_fails_the_look(self) -> None:
@@ -1401,7 +1408,7 @@ class TheLoop(Board):
             goes()
             self.watcher.look()
         self.assertEqual(self.watcher.drafting, {})
-        self.assertIn(names.DRAFT_NEEDS_YOU, self.alert.call_args.args[1])
+        self.assertIn(names.A_DRAFT_FAILED, self.alert.call_args.args[1])
 
     def test_a_stop_meant_for_a_command_never_ends_the_watcher(self) -> None:
         index = self.role("Not applying", documents=False)
@@ -1572,11 +1579,14 @@ class SettingsThatChange(Board):
         self.assertEqual(self.watcher.cfg["draft_workers"], 2)
         self.assertEqual(common.config()["draft_workers"], 2)  # what a draft reads for itself
         (said,) = self.told(names.SETTINGS_WRONG)
-        self.assertIn("Your last change is not in use", said)
-        self.assertIn("The runs stop until it is put right.", said)
-        self.assertIn("draft_workers", said)
-        self.assertNotIn("Brightwell", said)
+        self.assertEqual(
+            said,
+            "Your last change to config.toml has a mistake, in: draft_workers. No run starts until it is right. "
+            "./rolecrawl init says what is wrong.",
+        )
         self.assertIn("- **Settings:** Your last change is not in use", self.status_note())
+        self.assertIn("The runs stop until it is put right.", self.status_note())
+        self.assertNotIn("Brightwell", self.status_note())
         self.change("draft_workers = 4")
         self.looks()
         self.assertEqual(self.watcher.cfg["draft_workers"], 4)
@@ -1776,12 +1786,8 @@ class CardsOnNoColumn(Board):
         self.looks(40)
         self.looks(600)
         why = 'Brightwell is on no column: its status is "Aplied". Did you mean Applied?'
-        self.assertEqual(len(self.told()), 1)
-        self.assertEqual(self.told()[0], f"{why} If it is a status of your own, leave it: this is said once.")
-        self.assertIn(
-            '- **On no column:** Brightwell is on no column: its status is "Aplied". Did you mean Applied?',
-            self.status_note(),
-        )
+        self.assertEqual(self.told(), ['Brightwell: its status is "Aplied". Did you mean Applied?'])
+        self.assertIn(f"- **On no column:** {why}", self.status_note())
         self.assertIn("status: Aplied", self.index.read_text(encoding="utf-8"))  # never corrected
         self.looks(120, self.start())  # nor said again after a restart
         self.assertEqual(len(self.told()), 1)
@@ -1804,8 +1810,7 @@ class CardsOnNoColumn(Board):
         self.says("On hold", other)
         self.looks(90)
         (said,) = self.told()
-        self.assertIn('"On hold", which is none of the board\'s', said)
-        self.assertNotIn("Did you mean", said)
+        self.assertEqual(said, 'Brightwell: its status, "On hold", is none of the board\'s. If you meant it, leave it.')
 
     def test_an_empty_status_is_told_and_a_card_that_goes_leaves_no_line(self) -> None:
         self.says("")
@@ -1817,14 +1822,16 @@ class CardsOnNoColumn(Board):
 
     def test_a_card_you_add_with_a_misspelt_status_is_told_too(self) -> None:
         card = self.cfg["roles_dir"] / "Kelp.md"
-        for status, meant in (("To ad", " Did you mean To add?"), ("someday", "")):
+        for status, meant, says in (
+            ("To ad", True, 'its status is "To ad". Did you mean To add?'),
+            ("someday", False, 'its status, "someday", is none of the board\'s. If you meant it, leave it.'),
+        ):
             with self.subTest(status):
                 files.write_text(card, f"---\nstatus: {status}\nadvert: https://jobs.example.com/kelp/1\n---\n")
                 self.dated(card, 0)
                 self.looks(90)
-                self.assertIn(f'Kelp.md is on no column: its status is "{status}"', self.told()[-1])
-                self.assertIn(meant, self.told()[-1])
-                self.assertEqual("Kelp.md" in self.status_note(), bool(meant))  # another word may be your own
+                self.assertEqual(self.told()[-1], f"Kelp.md: {says}")
+                self.assertEqual("Kelp.md" in self.status_note(), meant)  # another word may be your own
         self.assertEqual(len(self.told()), 2)
         card.unlink()
         self.looks(10)
@@ -3114,8 +3121,14 @@ class HeldForGood(RoleBoard):
             w.look()
             self.t += watch.HELD_LIMIT
             w.look()
-        self.assertEqual(self.held_alerts(alert), [watch.held_for_good("Acme")])
-        self.assertIn("Acme has waited in Not applying for 2 hours", self.held_alerts(alert)[0])
+        self.assertEqual(
+            self.held_alerts(alert),
+            [
+                "Acme: Windows refuses to move its folder. Close any of its files that are open. rolecrawl keeps trying.",
+            ],
+        )
+        self.assertIn(watch.held_for_good("Acme"), logs.output[1])  # which says how long, and what else it can be
+        self.assertIn("Acme has waited in Not applying for 2 hours", logs.output[1])
         self.assertEqual(alert.call_count, 1)  # and never the alert for a note it cannot read
         self.assertEqual(archive.call_count, 4)
         self.assertEqual(len(logs.output), 2)  # the first refusal, then the alert's line
@@ -3362,7 +3375,7 @@ class OneKindOfWorkWaits(StubBoard):
         w.look()
         self.assertEqual(self.titles(), ["drafting is waiting"])
         self.assertEqual(
-            self.send.call_args.args[2], f"{self.OPUS} Cards in To draft stay there and are handled once that's fixed."
+            self.send.call_args.args[2], "The AI could not be used. Status.md says why. Your cards wait in To draft."
         )
         self.stub()
         self.pass_time(w, 24)
@@ -3379,7 +3392,7 @@ class OneKindOfWorkWaits(StubBoard):
         w = self.watcher()
         w.look()
         self.assertEqual(self.titles(), ["drafting is waiting"])
-        self.assertIn("Cards in To draft that are not researched yet stay there", self.send.call_args.args[2])
+        self.assertIn("Cards that are not researched yet wait in To draft.", self.send.call_args.args[2])
         researched, waits = self.to_draft("Acme, Engineer"), self.to_draft("Crane, Engineer")
         self.pass_time(w, 5)
         self.assertNotIn(watch.TO_DRAFT, researched.read_text(encoding="utf-8"))
@@ -3648,7 +3661,11 @@ class StubCards(StubBoard):
             watch.NO_LINK,
             "Paste the advert's link into Advert link. Paste its text below if the page cannot be read.",
         )
-        self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", f"Acme: {watch.NO_LINK}")
+        self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", self.HAS_NO_LINK)
+
+    HAS_NO_LINK = (
+        "Acme: it has no link. Paste the advert's address into Advert link, then move the card back to To add."
+    )
 
     def test_five_cards_that_meet_one_outage_make_one_alert_with_how_many_and_why(self) -> None:
         for n in range(5):
@@ -3664,7 +3681,10 @@ class StubCards(StubBoard):
         self.assertEqual(adding.call_count, 5)
         self.send.assert_called_once()
         self.assertEqual(self.send.call_args.args[1], "rolecrawl: 5 adverts could not be added")
-        self.assertIn("The site could not be reached.", self.send.call_args.args[2])
+        self.assertEqual(
+            self.send.call_args.args[2],
+            "For each: the site could not be reached. Check the link, then move the card back to To add.",
+        )
 
     def test_a_card_that_failed_is_told_within_ten_minutes_while_others_are_still_added(self) -> None:
         self.stub("Acme", advert="")
@@ -3676,7 +3696,7 @@ class StubCards(StubBoard):
         self.send.assert_not_called()  # Bolt is being added
         self.t += watch.TELL_BY
         w.look()
-        self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", f"Acme: {watch.NO_LINK}")
+        self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", self.HAS_NO_LINK)
         self.done(w)
         self.send.assert_called_once()
 
@@ -3701,7 +3721,8 @@ class StubCards(StubBoard):
         stub = self.stub()
         before = stub.read_text(encoding="utf-8")
         adding = self.add_advert()
-        stop = SystemExit("Evidence.md still has 3 of the template's placeholders in square brackets.")
+        still = "Your evidence file still has 3 placeholders. Replace them with your own facts."
+        stop = SystemExit(names.Reason("Evidence.md still has 3 of the template's placeholders.", still))
         with mock.patch("rolecrawl.run.stop_for_unfilled_evidence", side_effect=stop):
             w = self.watcher()
             self.settled(w)
@@ -3712,7 +3733,7 @@ class StubCards(StubBoard):
         self.send.assert_called_once()
         title, message = self.send.call_args.args[1:]
         self.assertEqual(title, "rolecrawl: adding is waiting")
-        self.assertTrue(message.startswith("Evidence.md still has 3"))
+        self.assertEqual(message, f"{still} Your cards wait in To add.")
         self.assertGreater(w.add_paused_until, time.time())
 
     def test_old_layout_notes_stop_adding_and_a_stub_is_never_taken_for_one(self) -> None:
@@ -3722,7 +3743,11 @@ class StubCards(StubBoard):
         w = self.watcher()
         self.settled(w)
         adding.assert_not_called()
-        self.assertIn("1 role notes", self.send.call_args.args[2])
+        self.assertEqual(
+            self.send.call_args.args[2],
+            "1 role note uses the older layout. Run ./rolecrawl migrate to see the move, then add --apply. "
+            "Your cards wait in To add.",
+        )
         self.assertIn("status: To add\n", stub.read_text(encoding="utf-8"))
 
     # Adding -> Add failed
@@ -3737,7 +3762,12 @@ class StubCards(StubBoard):
         want = problem + watch.PASTE
         self.assertIn(f'why_failed: "{want}"', stub.read_text(encoding="utf-8"))
         self.assertEqual(self.status_calls(stub)[-1], ("Add failed", "Adding", {"why_failed": want}))
-        self.send.assert_called_once_with(self.cfg, "rolecrawl: an advert could not be added", f"Acme: {want}")
+        self.send.assert_called_once_with(
+            self.cfg,
+            "rolecrawl: an advert could not be added",
+            "Acme: rolecrawl may not read this page. Paste the advert's text into the card, then move it back to "
+            "To add.",
+        )
 
     def test_a_site_that_could_not_be_reached_asks_for_the_card_again_and_not_for_its_text(self) -> None:
         stub = self.stub()
@@ -3933,10 +3963,11 @@ class StubCards(StubBoard):
         self.done(w)
         self.assertIn('status: "To add"', stub.read_text(encoding="utf-8"))
         self.assertEqual({wait.until for wait in w.waits.values()}, {midnight})
-        self.assertIn("today's limit of 400 calls", self.send.call_args.args[2])
-        w.wait_for_claude(
-            watch.DRAFTS, str(llm.CallLimitError(400)), for_the_day=True
-        )  # a draft that met it too: no second alert
+        self.assertEqual(
+            self.send.call_args.args[2],
+            "Today's limit of 400 calls to the AI is reached. Your cards wait until midnight.",
+        )
+        w.wait_for_claude(watch.DRAFTS, llm.CallLimitError(400).why, for_the_day=True)  # a draft too: no second alert
         self.t += 10 * watch.STUB_SETTLE
         w.look()
         self.assertEqual(adding.call_count, 1)
@@ -4211,6 +4242,17 @@ class UnwrittenCards(StubBoard):
                 text = stub.read_text(encoding="utf-8")
                 self.assertIn(f'why_failed: "{watch.INTERRUPTED}"' if paid else 'status: "To add"', text)
                 self.assertEqual(self.send.call_count, int(paid))
+                if paid:
+                    self.assertEqual(self.send.call_args.args[2], f"Acme: {watch.INTERRUPTED.short}")
+
+    def test_a_card_whose_reason_an_earlier_rolecrawl_saved_is_told_without_its_short_form(self) -> None:
+        self.stub(status="Adding")
+        due = {"status": "Add failed", "fields": {"why_failed": "It is gone, and here is all of it."}, "told": False}
+        common.save_state("watch.json", {"owed": {"Acme.md": due | {"advert": "https://jobs.example.com/a/1"}}})
+        w = self.watcher()
+        w.recover()
+        w.tell_not_added()
+        self.assertEqual(self.send.call_args.args[2], "Acme: the card says why.")
 
     def test_a_damaged_watch_json_stops_neither_the_watcher_nor_an_alert(self) -> None:
         good = {"advert": "x", "status": "Added", "fields": {"added": "[[y]]"}, "told": False}
@@ -4220,6 +4262,7 @@ class UnwrittenCards(StubBoard):
             {},
             good | {"status": "Applied"},
             good | {"fields": {"added": ["z"]}},
+            good | {"short": 3},
             {k: v for k, v in good.items() if k != "told"},
         ]
         damaged = [json.dumps({"owed": {"good": good} | {str(n): b for n, b in enumerate(bad)}, "from_old": {"A": 1}})]
@@ -4275,7 +4318,9 @@ class BusyLocks(StubBoard):
         self.assertIn(f'why_failed: "{watch.BUSY_TOO_LONG}"', stub.read_text(encoding="utf-8"))
         self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
         self.send.assert_called_once_with(
-            self.cfg, "rolecrawl: an advert could not be added", f"Acme: {watch.BUSY_TOO_LONG}"
+            self.cfg,
+            "rolecrawl: an advert could not be added",
+            "Acme: another part of rolecrawl was busy for too long. The card says what to check.",
         )
         self.assertEqual(w.busy, {})
         self.t += 10 * watch.STUB_SETTLE
@@ -4355,7 +4400,10 @@ class BusyLocks(StubBoard):
                 self.settled(w)
         self.assertEqual(adding.call_count, 3)
         self.assertIn(f'why_failed: "{watch.CHECK_STOPPED}"', stub.read_text(encoding="utf-8"))
-        self.assertIn(watch.CHECK_STOPPED, self.send.call_args.args[2])
+        self.assertEqual(
+            self.send.call_args.args[2],
+            "Acme: a check stopped it three times. The end of the watcher's log says which.",
+        )
         self.assertNotIn("bug", watch.CHECK_STOPPED)  # it is yours to mend
         self.assertEqual(w.busy, {})
 

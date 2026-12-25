@@ -1120,17 +1120,25 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
 
     def test_the_desktop_message_tells_failed_reviews_from_quiet_sources(self) -> None:
         cases: tuple[tuple[dict[str, Any], str], ...] = (
-            ({"failed": [{}]}, "No new roles today. 1 review failed: see the run note"),
-            ({"failed": [{}, {}]}, "No new roles today. 2 reviews failed: see the run note"),
-            ({"health": {"went_empty": ["x"]}}, "No new roles today. Some sources gave no adverts: see the run note"),
-            ({"health": {"feeds_down": ["x"]}}, "No new roles today. Some sources gave no adverts: see the run note"),
-            ({"unwritten": [{}]}, "No new roles today. Some roles could not be written: see the run note"),
-            ({}, "No new roles today"),
+            ({"failed": [{}]}, "The run finished. 1 review failed: the run note says more."),
+            ({"failed": [{}, {}]}, "The run finished. 2 reviews failed: the run note says more."),
+            (
+                {"health": {"went_empty": ["x"]}},
+                "The run finished. Some sources gave no adverts: the run note says more.",
+            ),
+            (
+                {"health": {"feeds_down": ["x"]}},
+                "The run finished. Some sources gave no adverts: the run note says more.",
+            ),
+            ({"unwritten": [{}]}, "The run finished. Some roles could not be written: the run note says more."),
+            ({"live": (9, [Path("a")])}, "The run finished. 1 role you track has closed."),
+            ({"live": (9, [Path("a"), Path("b")])}, "The run finished. 2 roles you track have closed."),
+            ({}, "The run finished."),
         )
         for stats, said in cases:
             with self.subTest(said), mock.patch.object(publish, "desktop") as told:
                 publish.notify(CFG, [], stats)
-                self.assertEqual(told.call_args.args[1], said)
+                self.assertEqual(told.call_args.args, ("rolecrawl: No new roles today", said))
 
     def told_of(self, *skills: str, watched: bool = False, **settings: Any) -> tuple[list[str], list[str]]:
         """What reaches notify_url and the desktop when a run ends that added roles with these skills ratings."""
@@ -1147,21 +1155,17 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
             os.environ.pop("ROLECRAWL_NO_ALERTS", None)
             publish.notify(CFG | {"notify_url": "https://example.org/hook", **settings}, added, watched=watched)
         return [json.loads(c.kwargs["data"])["text"] for c in post.call_args_list], [
-            c.args[1] for c in shown.call_args_list
+            ": ".join(c.args) for c in shown.call_args_list
         ]
 
     def test_a_run_that_added_roles_tells_your_address_how_many_and_how_many_are_high(self) -> None:
-        self.assertEqual(
-            self.told_of("High", "Medium", "High"),
-            (
-                ["rolecrawl: 3 new roles: 2 are rated High. Open your board to decide."],
-                ["3 new roles in your tracker"],
-            ),
-        )
+        said = "rolecrawl: 3 new roles, 2 rated High: They are in Shortlisted on your board."
+        self.assertEqual(self.told_of("High", "Medium", "High"), ([said], [said]))
 
     def test_a_run_that_added_none_or_that_you_watched_sends_your_address_nothing(self) -> None:
-        self.assertEqual(self.told_of(), ([], ["No new roles today"]))
-        self.assertEqual(self.told_of("High", watched=True), ([], ["1 new role in your tracker"]))
+        self.assertEqual(self.told_of(), ([], ["rolecrawl: No new roles today: The run finished."]))
+        said = "rolecrawl: 1 new role, rated High: It is in Shortlisted on your board."
+        self.assertEqual(self.told_of("High", watched=True), ([], [said]))
 
     def test_without_new_roles_in_notify_about_neither_is_sent(self) -> None:
         self.assertEqual(self.told_of("High", notify_about=["problems", "drafts"]), ([], []))

@@ -695,6 +695,7 @@ rolecrawl/                 a clone of the repository
     check_docs.py     stage 8; verify_claims.py is its claim check
     look.py           a page in rolecrawl's own styles, set tighter when it runs over
     check_look.py     what did not load in a printed page; fonts.py reads which fonts it asks for and got
+    read_back.py      whether a program could read a printed page back
     notify.py         failure alerts
     migrate.py        one-file role notes into folders
     llm.py            Claude, through Claude Code or the API, and what the API calls cost

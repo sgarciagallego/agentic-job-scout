@@ -2,8 +2,8 @@
 
 A browser prints what it can and says nothing about the rest. A font it does not find, a style sheet from
 another site or a picture that is not there only changes how the page looks. So each print is compared with its
-page: what was left out of it, and which fonts it was printed in. The letter is also checked for your contact
-details, which it takes from the top of your master CV.
+page: what was left out of it, which fonts it was printed in, and whether a program could read it back
+(read_back.py). The letter is also checked for your contact details, which it takes from the top of your master CV.
 
 These come with every draft, so nothing is said where the page may well look as you meant it to. All of it comes
 from your master CV, so another draft cannot mend it. So these are warnings that say what to
@@ -19,7 +19,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import files, fonts, render, safe_html, scratch, ui
+from . import files, fonts, read_back, render, safe_html, scratch, ui
 from .common import Config
 
 FONT_TYPES = tuple(kind for kind, media in render.MEDIA.items() if media.startswith("font/"))
@@ -258,7 +258,8 @@ def check(pages: dict[str, Path], cfg: Config) -> list[str]:
     for label, page in pages.items():
         if page.is_file():
             text = page.read_text(encoding="utf-8", errors="replace")
-            for warning in looks(text, page.with_suffix(".pdf"), cfg):
+            pdf = page.with_suffix(".pdf")
+            for warning in looks(text, pdf, cfg) + read_back.faults(text, pdf):
                 found.setdefault(warning, []).append(label)
     both = "CV and cover letter"
     out = [f"{both if len(labels) > 1 else labels[0]}: {warning}" for warning, labels in found.items()]
@@ -319,7 +320,10 @@ def before_drafting(cfg: Config, head: str, body: str) -> tuple[str, list[str]]:
         as_drafted, alone = work / "as-drafted.html", work / "alone.html"
         files.write_text(as_drafted, head + safe_html.cleaned(body, master) + "\n</body>\n</html>\n")
         render.to_pdf(as_drafted, cfg)
-        warnings = looks(head + body, as_drafted.with_suffix(".pdf"), cfg)
+        page, pdf = as_drafted.read_text(encoding="utf-8"), as_drafted.with_suffix(".pdf")
+        who = Path(cfg["master_cv_path"]).name
+        warnings = looks(head + body, pdf, cfg)
+        warnings += [read_back.Fault(f"{who}: {f}", f"{who}: {f.plain}") for f in read_back.faults(page, pdf)]
         if not (box := box_around(master)):
             return "", warnings
         files.write_text(alone, master)
@@ -327,7 +331,6 @@ def before_drafting(cfg: Config, head: str, body: str) -> tuple[str, list[str]]:
         inside, by_itself = (page_count(p.with_suffix(".pdf")) for p in (as_drafted, alone))
     if not inside or not by_itself or inside <= by_itself:
         return "", warnings
-    who = Path(cfg["master_cv_path"]).name
     cure = "Close the box above the first <h2>."
     if box != "header":
         cure = "A CV here has one column. Close the box above the first <h2>, and take its column out of the styles."

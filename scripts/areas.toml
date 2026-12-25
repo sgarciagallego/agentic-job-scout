@@ -250,11 +250,13 @@ paths = [
     "src/rolecrawl/check_look.py",
     "src/rolecrawl/fonts.py",
     "src/rolecrawl/look.py",
+    "src/rolecrawl/read_back.py",
     "src/rolecrawl/safe_html.py",
     "src/rolecrawl/verify_claims.py",
     "src/rolecrawl/prompts/draft-*.md",
     "src/rolecrawl/templates/Evidence.md",
     "src/rolecrawl/templates/master-cv.html",
+    "tests/masters/*.html",
     "tests/pdfs/*.pdf",
 ]
 

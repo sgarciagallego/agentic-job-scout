@@ -83,7 +83,7 @@ rolecrawl runs on Windows, but developing it there is not supported. Install it 
    winget install Google.Chrome
    ```
 
-   poppler is optional: `scoop install poppler`, or `conda install -c conda-forge poppler`. Without it, the checks read the HTML ([Where the text comes from](application-rules.md#where-the-text-comes-from)).
+   poppler is optional: `scoop install poppler`, or `conda install -c conda-forge poppler`. Without it, the checks read the HTML, and whether a program could read your CV is not checked ([Where the text comes from](application-rules.md#where-the-text-comes-from)).
 6. Run the setup, then carry on from step 3 of the README's [quick start](../README.md#quick-start), typing `rolecrawl` for `./rolecrawl`:
 
    ```powershell
@@ -984,7 +984,7 @@ Search this page for a few words of the message you see. Where a message names a
 | A draft is ready but warns that the CV "may leave out your right to work" | Look for it on the CV. If it is there in other words, there is nothing to do. To stop the warning, copy that line into `right_to_work` word for word. Or use one of [the terms the check knows](application-rules.md#what-the-checks-test) in both. If it is missing, add it to the contact details in your master CV, which each draft copies, and to this CV's HTML |
 | A draft is ready but warns "the last page is only 14% full" | A few lines run on to a last page. Cut that much from the HTML and save it, or leave it: the draft passes |
 | "cannot count the pages of the PDF: re-render it, or install poppler for pdfinfo" | rolecrawl could not read the PDF's page count. This happens with a PDF cut short, or one made by another program in a newer layout. A draft fails without being written again. Print it again from the HTML, or install poppler, whose `pdfinfo` counts what rolecrawl cannot |
-| "pdftotext (poppler) is missing or failed, so doc_bans, the letter's logistics questions and right_to_work were checked against the HTML" | A warning. The checks read the HTML, so text a style hides counts, and a failure from it ends with "(in the HTML)". Install poppler with the command the warning gives for the PDFs' own text ([Where the text comes from](application-rules.md#where-the-text-comes-from)) |
+| "pdftotext (poppler) is missing or failed, so doc_bans, the letter's logistics questions and right_to_work were checked against the HTML" | A warning. The checks read the HTML, so text a style hides counts, and a failure from it ends with "(in the HTML)". Whether a program could read the PDFs is not checked. Install poppler with the command the warning gives ([Where the text comes from](application-rules.md#where-the-text-comes-from)) |
 | `./rolecrawl draft` or `./rolecrawl restore` stops with "changed while" | The role's `Index` note changed as the command started, perhaps from a sync or your own move. Check the card is where you want it, then run the command again |
 | "The cover letter's prose check gave no answer in 60 seconds" | `./rolecrawl check`, or a draft, stopped the prose check because it hung. Check again. If it happens each time, the script the message names is at fault |
 | `./rolecrawl check`, or a draft, stops saying it needs Node.js | The cover letter's prose check uses Node.js. Install it with the command the message gives for your system. A Node that nvm installed is found too. Then check again, or move the card back to To draft |

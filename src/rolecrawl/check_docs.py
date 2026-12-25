@@ -268,8 +268,8 @@ def from_html_warning() -> str:
     return (
         "pdftotext (poppler) is missing or failed, so doc_bans, the letter's logistics questions and right_to_work "
         "were checked against the HTML. That includes any text a style hides, marked (in the HTML) when it "
-        "fails, and leaves out what secrets_file fills in. For the PDFs' own text, install poppler "
-        f"({hint('poppler')}) and check again."
+        "fails, and leaves out what secrets_file fills in. Whether a program would read the PDFs as they are written "
+        f"was not checked. For both, install poppler ({hint('poppler')}) and check again."
     )
 
 

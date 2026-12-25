@@ -15,7 +15,12 @@ from . import files, fonts, render, scratch
 from .common import Config
 
 # The style blocks that templates/master-cv.html has shipped with, today's too (a test checks), as style_key gives them.
-SHIPPED_STYLES = frozenset(("8029fe67e1f0bf997b97c75838f07bceaa0bfdd68193340258d3065e8ab71be9",))
+SHIPPED_STYLES = frozenset(
+    (
+        "8029fe67e1f0bf997b97c75838f07bceaa0bfdd68193340258d3065e8ab71be9",  # up to 5.14.0
+        "8e9fc730e7cf0e0914bf338a6ca69a9366b2f9ed22af179a474b77c62a66cc4b",
+    )
+)
 STYLE = re.compile(r"(?is)<style\b[^>]*>(.*?)</style\s*>")
 FITTED = re.compile(r"\n/\* Fitted to (\d+) pages? with ([a-z ]+)\. \*/\n.*?(?=</style)", re.DOTALL)
 # What sets a page in the shipped styles tighter, first tried first. Body text is never under 10 points.

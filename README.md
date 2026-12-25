@@ -58,7 +58,7 @@ What you need depends on how far you take it:
 
 **On Ubuntu, install [Google Chrome](https://www.google.com/chrome/) instead of `chromium`.** There, the `chromium` package [installs a snap](https://ubuntu.com/blog/chromium-in-ubuntu-deb-to-snap-transition), and a snap [has a `/tmp` of its own](https://snapcraft.io/docs/explanation/security/security-policies/). rolecrawl puts the page to print in `/tmp`, so a snap browser should not find it. This comes from those pages, not from a test on Ubuntu. If you have both, set `CHROME_PATH` to `/usr/bin/google-chrome` ([Finding the browser](docs/applications.md#finding-the-browser)).
 
-Python must be 3.12 or later: check with `python3 --version`, or `py --version` on Windows. Debian 12 and Ubuntu 22.04 install an older one, so you need a later release of either.
+Python must be 3.12 or later: check with `python3 --version`, or `py --version` on Windows. Debian 12 and Ubuntu 22.04 install an older one, and the one that comes with macOS may be older too. The simplest way round that is [uv](https://docs.astral.sh/uv/getting-started/installation/). Install it, then run `uv tool install rolecrawl`: it brings a Python of its own and leaves yours as it is. Then type `rolecrawl` wherever these pages say `./rolecrawl`.
 
 Claude, one of two ways:
 

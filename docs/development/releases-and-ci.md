@@ -85,7 +85,7 @@ release-please looks for the commit of the last release on `main`. When that com
 
 - **Two Pythons on macOS and Windows.** They are the oldest and the newest supported. The versions between them behave like their neighbours there, and Linux tests them.
 - **How an unnamed encoding becomes an error.** The macOS and Windows jobs set `PYTHONWARNDEFAULTENCODING=1` and `PYTHONWARNINGS=error::EncodingWarning`. From Python 3.15, UTF-8 is the default and the warning cannot fire. So the jobs on the oldest Python carry this check. Once that is 3.15 or later, the check proves nothing.
-- **Three time limits on macOS and Windows.** The tests stop themselves after 15 minutes and name the one that was running. Should that fail, the step stops after 20 minutes and the job after 25. GitHub shows the job as failed after either of the first two, and as cancelled after the third. The first limit is about twice the slowest run, because the same code can take half as long again on one runner as on another. When a run that passes takes more than ten minutes, look for what is slow, or raise all three and `OPTIONAL_MINUTES` in `scripts/audit.py`. A test keeps the first at 10 minutes or more, and each limit well below the next.
+- **Three time limits on macOS and Windows.** The tests stop themselves after 25 minutes and name the one that was running. Should that fail, the step stops after 30 minutes and the job after 35. GitHub shows the job as failed after either of the first two, and as cancelled after the third. The first limit is about twice the slowest run, because the same code can take half as long again on one runner as on another. When a run that passes takes more than 15 minutes, look for what is slow, or raise all three and `OPTIONAL_MINUTES` in `scripts/audit.py`. A test keeps the first at 10 minutes or more, and each limit well below the next.
 - **A new system.** Add its runner to `ci.yml` and its `Operating System` classifier to `pyproject.toml` together. A test checks that they match.
 - **Only standard runners.** "The use of standard GitHub-hosted runners is free" in a public repository ([billing](https://docs.github.com/api/article/body?pathname=/en/billing/concepts/product-billing/github-actions)).
 
@@ -109,7 +109,7 @@ Most tests that fail only on macOS or Windows expect something that Linux alone 
 | Is still queued | No Mac is free yet | Merge without it |
 | Was cancelled, and has no steps | No Mac came free | Merge without it. To try again, re-run that job from the run's page, "up to 30 days after its initial run" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)) |
 | Was cancelled after its first step, by a newer push | Nothing about the code | Look at the newer run |
-| Failed, or was cancelled at its limit of 25 minutes | The tests fail or hang on macOS | Read its log, and fix the cause in the same pull request. If `main` fails there too, open an issue, or use the audit's |
+| Failed, or was cancelled at its limit of 35 minutes | The tests fail or hang on macOS | Read its log, and fix the cause in the same pull request. If `main` fails there too, open an issue, or use the audit's |
 
 After a merge, the weekly [repository audit](#what-counts-as-a-finding) reads the last macOS results on `main`. It keeps a failure in its issue until a later run passes. A release does not wait for macOS either. So before merging a release pull request, look at the last macOS result on `main`:
 

@@ -645,15 +645,35 @@ def _teamtailor(s: str) -> list[Job]:
     return out
 
 
+def personio_text(position: ElementTree.Element) -> str:
+    """The words of one Personio advert, or "" when it has none in the language the feed was asked for."""
+    combined = position.find("jobDescriptionCombined")
+    parts = combined.itertext() if combined is not None else (t for d in position.iter("value") for t in d.itertext())
+    if not (text := " ".join(parts).strip()):  # a line of ours would pass for the advert's own words
+        return ""
+    return f"{text}\nYears of experience: {position.findtext('yearsOfExperience') or ''}"
+
+
+def personio_feed(s: str, language: str = "") -> list[ElementTree.Element]:
+    """Each position in a Personio careers site's XML feed, with its words in `language`, or in the company's own."""
+    asked = f"?language={language}" if language else ""
+    return list(must_xml(f"https://{s}.jobs.personio.de/xml{asked}", "workzag-jobs").iter("position"))
+
+
 def _personio(s: str) -> list[Job]:
-    """A Personio careers site's XML feed."""
+    """A Personio careers site, read in English, and in the company's own language when an advert has no English words.
+
+    Raises SourceDownError with the adverts that have their words when the second answer fails for a reason that passes.
+    """
+    positions, own = personio_feed(s, "en"), {}
+    failed: SourceDownError | None = None
+    if not all(map(personio_text, positions)):
+        try:
+            own = {p.findtext("id"): personio_text(p) for p in personio_feed(s)}
+        except SourceDownError as e:
+            failed = e
     out = []
-    for p in must_xml(f"https://{s}.jobs.personio.de/xml?language=en", "workzag-jobs").iter("position"):
-        combined = p.find("jobDescriptionCombined")
-        parts = combined.itertext() if combined is not None else (t for d in p.iter("value") for t in d.itertext())
-        text = " ".join(parts).strip()
-        if text:  # without the advert's own words, a line of ours would pass for them
-            text += f"\nYears of experience: {p.findtext('yearsOfExperience') or ''}"
+    for p in positions:
         number = p.findtext("id")
         out.append(
             job(
@@ -664,9 +684,11 @@ def _personio(s: str) -> list[Job]:
                 p.findtext("createdAt"),
                 f"https://{s}.jobs.personio.de/job/{number}" if number else "",
                 employment=f"{p.findtext('employmentType') or ''} {p.findtext('schedule') or ''}".strip(),
-                text=text,
+                text=personio_text(p) or own.get(number, ""),
             )
         )
+    if failed and failed.why in common.FOR_NOW:
+        raise SourceDownError(str(failed), [j for j in out if j["text"]], failed.why)
     return out
 
 
@@ -1592,6 +1614,8 @@ def ask_again(
                 read = {j["url"] for j in out}
                 out.extend(j for j in first[n][1] if j["url"] not in read)
                 found["count"] = len(out)
+                if "usable" in found:
+                    found["usable"] = len(out)
                 if cut:  # by our own limit, so the first reason is the site's
                     found["why"] = first[n][2]["why"]
             second[n] = n, out, found

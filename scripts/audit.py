@@ -1632,6 +1632,8 @@ def in_counts(health: dict[str, dict[str, Any]]) -> str:
     said = Counter(
         "answered with adverts it could not read"
         if mostly_left_out(h)
+        else f"answered in part, then {h['why']}"
+        if whole(h) and h.get("why")
         else "answered with adverts"
         if whole(h)
         else "answered with no advert"
@@ -1658,6 +1660,15 @@ def platform_findings(ctx: Context, reading: Reading, platform: str) -> list[Fin
     gave = [h for h in boards.values() if whole(h) or h.get("left_out")]
     if most_boards(sum(map(mostly_left_out, gave)), len(gave)):
         return [left_out_finding("platform-left-out", platform, boards)]
+    cut = sum(bool(whole(h) and h.get("why")) for h in boards.values())
+    if platform not in REFUSES_GITHUB and most_boards(cut, len(boards)):
+        return [
+            Finding(
+                key("platform-cut", platform),
+                f"Most job boards on {code(platform)} stop before every advert is read: {in_counts(boards)}. Its reader "
+                "in `src/rolecrawl/collect.py` asks for something more after the first answer. Compare that answer.",
+            )
+        ]
     if not adverts:
         return [
             Finding(

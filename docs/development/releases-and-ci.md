@@ -372,6 +372,7 @@ The table of audits says what each one checks. These rules settle the less obvio
 - **It reads as a run does:** the same readers, robots.txt, pauses and second try, in an empty home with the tests' made-up person ([decision 0066](decisions/0066-a-daily-check-of-every-job-board-platform.md)).
 - **Six job boards on each platform a day,** and others the next day, so no company is asked daily. Pinpoint has 15, as about half its companies turn readers away. The registry lists none on HiBob, so the two known ones there are asked every day.
 - **One job board that fails is not a finding.** A platform or a feed with no advert at all is one. So is a part, such as the date, that most of a platform's job boards no longer give.
+- **Most of a platform's job boards that stop partway are a finding.** The adverts that did come in would hide it.
 - **A platform is listed in the log, and is not a finding, when nothing can be said of it.** Either none of its job boards is known, or the few that are known have no advert now.
 - **With the network out, it could not run.** It says so and exits 2, as any audit does.
 - **A platform in `CLOSED` is one that turns every reader away.** It is a finding when one of its job boards answers again, so that the guides can say so.

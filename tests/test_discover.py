@@ -109,6 +109,13 @@ class Registry(unittest.TestCase):
 
 
 class OddBoards(unittest.TestCase):
+    def test_a_personio_board_is_asked_once_as_titles_and_places_need_no_text(self) -> None:
+        feed = "<workzag-jobs><position><id>1</id><name>Web Developer</name><office>Leeds</office></position>"
+        with mock.patch.object(collect, "get", return_value=f"{feed}</workzag-jobs>") as get:
+            found = discover.light({"ats": "personio", "slug": "acme"}, CFG)
+        self.assertEqual([(j["title"], j["loc"]) for j in found], [("Web Developer", "Leeds")])
+        get.assert_called_once_with("https://acme.jobs.personio.de/xml?language=en")
+
     def test_a_board_with_an_odd_advert_keeps_the_others_and_an_odd_answer_is_no_answer(self) -> None:
         good = {"title": "Engineer", "location": {"name": "Leeds"}, "locationsText": "Leeds"}
         odd: list[Any] = [None, 1, "x", {}, good | {"title": ["x"]}, good | {"location": "Leeds", "title": 7}]

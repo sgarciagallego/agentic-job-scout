@@ -39,5 +39,6 @@ This is an Ask change: it adds a workflow job and an audit. It was checked again
 - A platform that stops working is known within a day, by an issue that says what to check.
 - GitHub's network is not a user's. The first run from there read Breezy, which refuses some home networks. Workday refused it, and answers some home networks. `REFUSES_GITHUB` lists such platforms, and they need a reading from a person's own machine.
 - It cannot see that a site refuses one user's address. Each run says that itself, in its note, `Status.md` and the alert ([decision 0065](0065-no-job-board-is-lost-to-a-busy-site.md)).
+- It finds what no user would report. Its first readings found Personio adverts with no text. On 24 job boards, 249 of 354 had none, as rolecrawl asked for English and they were written in German.
 - A fault that passes within the day can open an issue that the next run closes.
 - A user has nothing to do.

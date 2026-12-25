@@ -1527,6 +1527,17 @@ class PlatformsAudit(unittest.TestCase):
         self.assertIn("1 of 1 `not there`", found["platform:ashby"])
         self.assertIn("6 of 6 `answered with no advert`", found["platform:lever"])
 
+    def test_job_boards_that_stop_partway_are_a_finding_when_most_do(self) -> None:
+        """As when a second answer that a reader needs is gone: the adverts that did come in would hide it."""
+        cut = {"count": 4, "ok": False, "usable": 4, "why": "an answer rolecrawl cannot read"}
+        fine = {"count": 9, "ok": True, "usable": 9}
+        adverts = [advert("personio")]
+        found = self.found(adverts, {"personio:a": cut, "personio:b": cut, "personio:c": fine})
+        self.assertEqual(list(found), ["platform-cut:personio"])
+        self.assertIn("2 of 3 `answered in part, then an answer rolecrawl cannot read`", found["platform-cut:personio"])
+        self.assertEqual(self.found(adverts, {"personio:a": cut, "personio:b": fine, "personio:c": fine}), {})
+        self.assertEqual(self.found([advert("workday")], {"workday:a": cut, "workday:b": cut}), {})
+
     def test_a_part_that_most_job_boards_no_longer_give_is_a_finding(self) -> None:
         """One company that leaves a part out, however many adverts it has, is not the platform's fault."""
         for without, reported in ((1, []), (2, []), (3, ["platform-part:ashby:date"])):

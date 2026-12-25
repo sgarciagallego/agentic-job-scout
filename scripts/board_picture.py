@@ -126,7 +126,7 @@ DRAWN = """(() => {
 })()"""
 # What the line says at each step, with a column's name in bold. The README's alt text tells the same story.
 FOUND = f"rolecrawl reads the job boards, and the jobs that fit you are added into **{names.SHORTLISTED}**\u2026"
-PICKED = f"The jobs you'd like to apply for are then moved to **{names.TO_DRAFT}**\u2026"
+PICKED = f"The jobs you'd like to apply for are then moved into the **{names.TO_DRAFT}** column\u2026"
 WRITING = "rolecrawl reads up on the company, and writes a CV and a cover letter"
 READY = (
     f"A few minutes later, once your AI assistant has drafted documents, they will move to **{names.READY_TO_APPLY}**"

@@ -6,9 +6,9 @@
 
 rolecrawl looks for software jobs that fit you, from your own computer. It reads the adverts on more than 1,300 company job boards, and drops the ones that break your rules. An AI then compares the rest with your experience.
 
-The matches appear as cards on your board. Move a card to **To draft**, and rolecrawl writes a CV and a cover letter for that job. You read them and apply. rolecrawl never applies for you.
+The matches appear as cards on your board. Move a card into the **To draft** column, and rolecrawl writes a CV and a cover letter for that job. You read them and apply. rolecrawl never applies for you.
 
-![A recording of the board. Jobs that fit arrive in Shortlisted, and one is dragged to To draft. It moves to Drafting by itself, and then to Ready to apply. Then its CV and its cover letter are shown. Each card shows how well the job fits the person's skills and values, where it is, what it pays, and its advert.](docs/images/board.gif)
+![A recording of the board. Jobs that fit arrive in Shortlisted, and one is dragged into the To draft column. It moves to Drafting by itself, and then to Ready to apply. Then its CV and its cover letter are shown. Each card shows how well the job fits the person's skills and values, where it is, what it pays, and its advert.](docs/images/board.gif)
 
 *The board, with made-up jobs, in [Obsidian](https://obsidian.md), a free app for notes. The minutes that a draft takes are cut out. Here is [a still picture](docs/images/board.png).*
 
@@ -100,7 +100,7 @@ These steps end with your first matches on the board. They take about half an ho
    rolecrawl schedule
    ```
 
-3. **Move a card to To draft,** by dragging it or [from the keyboard](docs/applications.md#move-a-card-without-dragging). The AI reads up on the company, writes both documents and checks them against your experience. That usually takes 5 to 15 minutes. Then the card is in **Ready to apply**.
+3. **Move a card into the To draft column,** by dragging it or [from the keyboard](docs/applications.md#move-a-card-without-dragging). The AI reads up on the company, writes both documents and checks them against your experience. That usually takes 5 to 15 minutes. Then the card is in **Ready to apply**.
 4. **Read both documents.** The role's `Application` note links them, and [says what to check](docs/applications.md#drafting). Then apply on the company's own site.
 
 <a id="learn-more"></a>

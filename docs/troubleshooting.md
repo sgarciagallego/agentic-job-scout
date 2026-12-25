@@ -297,7 +297,7 @@ A line that only warns leaves the card in Ready to apply.
 | "… pages, expected at most …" | Cut some of the HTML, or raise `cv_pages` or `letter_pages` in `config.toml` |
 | "Coverage check: …" | A second reading gave no answer. Read the letter yourself, then save its HTML to run the other checks |
 | `"Swift" is a tool your evidence never mentions, or an ordinary word here`, a warning | Do nothing if you meant the word. If it claims the tool, rewrite it, or add the tool to `Evidence.md` |
-| "gives React … years, and your evidence …", a warning | Do nothing if the years are true. A line such as `- React: nine years` in `Evidence.md` stops the warning |
+| "gives React … years, and your evidence …", a warning | If they are true, do nothing, or add `- React: nine years` to `Evidence.md`. If not, reword the sentence |
 | "may leave out your right to work", a warning | Look for it on the CV. If it is there, copy that line into `right_to_work` word for word |
 | A file "is open in another program", or "The files stayed where they were" | Close the file. After a draft, ask for another. For a card you moved, rolecrawl tries again by itself |
 

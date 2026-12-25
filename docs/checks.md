@@ -122,6 +122,7 @@ Numbers are read as the document's language writes them: "1.000" in a German CV 
 
 - **A tool whose name is a common word,** such as Swift, may only warn at the start of a sentence in the letter.
 - **A sentence that says you have not used a tool** claims nothing, so it passes. The employer's own name passes too.
+- **Years the AI gives a tool** send a new draft back once, before it is saved. A document you edited only gets the warning.
 - **To stop a warning about years that are true,** give the skill a line of its own in `Evidence.md`, such as `- React: six years`.
 - **The tools** are in a list that [you can add to](customising.md#reference-lists).
 

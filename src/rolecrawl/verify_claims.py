@@ -162,9 +162,14 @@ def text_of(path: Path) -> list[str]:
     """Visible text of an HTML file, one sentence or list item per entry."""
     h = path.read_text(encoding="utf-8")
     h = re.sub(r"(?is)<(style|script|head)\b.*?</\1>", " ", h)
-    h = re.sub(r'(?is)<span class="todo">.*?</span>', " ", h)
     if "Cover letter" in path.name:
         h = theme.OPENING.sub(" ", h, count=1)
+    return sentences(h)
+
+
+def sentences(h: str) -> list[str]:
+    """The text of some HTML, one sentence or list item per entry."""
+    h = re.sub(r'(?is)<span class="todo">.*?</span>', " ", h)
     h = re.sub(r"(?i)</(p|li|h\d|dd|dt|div|tr)>|<br[^>]*>", "\n", h)
     t = html.unescape(re.sub(r"<[^>]+>", " ", h))
     out = []
@@ -687,6 +692,21 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
                 )
             warns.append(f'gives {name} {words} years, and {has}: "{s[:110]}"')
     return warns
+
+
+def years_to_mend(markup: str, supported: str, cv: bool) -> list[str]:
+    """What to tell an AI of each sentence in its HTML that gives a tool or skill more years than your evidence does."""
+    skills, found = skill_years(supported), []
+    for s in sentences(markup):
+        warnings = years_warnings(without_contacts(s), supported, skills, cv)
+        # What follows the years in a warning is advice for you, on what to add to Evidence.md.
+        if gives := " and ".join(w.partition(" years, and ")[0] + " years" for w in warnings):
+            found.append(
+                f'"{s}" {gives}, and the evidence does not seem to. Give the count to the career, as in "six years of '
+                'experience, including work with React", or leave it out. If the evidence does give that tool or skill '
+                "that many years, leave the sentence as it is."
+            )
+    return found
 
 
 # A letter that says what its writer lacks: a few plain forms, in the first person. It has no exceptions, since it only

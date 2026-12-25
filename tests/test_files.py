@@ -1363,20 +1363,24 @@ class Encoding(unittest.TestCase):
 class PagesNamed(unittest.TestCase):
     """A page in docs/ that the package names is there, and holds what it is named for."""
 
+    # A page by its path or its web address, and one that code gives to ui.page() or joins to ui.PAGES
+    NAMED = re.compile(r"""(?:\bdocs/|\bpage\(f?["']|PAGES\}|PAGES \+ ")([\w/-]+\.md)(?:#([\w-]+))?""")
+
     def test_every_page_the_package_names_exists_with_the_section_it_links(self) -> None:
-        shipped = [p for p in files.SHIPPED.rglob("*") if p.suffix in (".py", ".md", ".toml", ".json", ".service")]
-        gone = []
-        for path in shipped:
-            for page, anchor in re.findall(
-                r"(?<!com/)\bdocs/([\w/-]+\.md)(?:#([\w-]+))?", path.read_text(encoding="utf-8")
-            ):
+        from .test_documentation import anchors
+
+        named = set()
+        for path in files.SHIPPED.rglob("*"):
+            if path.suffix in (".py", ".md", ".toml", ".json", ".service"):
+                text = re.sub(r"https://code\.claude\.com/\S+", "", path.read_text(encoding="utf-8"))  # not our docs/
+                named |= {(path.name, page, section) for page, section in self.NAMED.findall(text)}
+        self.assertLessEqual({("ui.py", "troubleshooting.md", ""), ("cli.py", "deployment.md", "folders")}, named)
+        for where, page, section in sorted(named):
+            with self.subTest(where, page=page, section=section):
                 doc = common.ROOT / "docs" / page
-                titles = re.findall(r"(?m)^#+ (.+)$", doc.read_text(encoding="utf-8")) if doc.is_file() else []
-                if not titles or (
-                    anchor and anchor not in [re.sub(r"[^\w-]", "", t.lower().replace(" ", "-")) for t in titles]
-                ):
-                    gone.append(f"{path.name}: docs/{page}#{anchor}")
-        self.assertEqual(gone, [])
+                self.assertTrue(doc.is_file())
+                if section:
+                    self.assertIn(section, anchors(doc.read_text(encoding="utf-8")))
 
     def test_the_page_named_for_the_alert_recipes_has_them(self) -> None:
         named = re.search(r"docs/([\w-]+\.md) has the recipes", notify.__doc__ or "")

@@ -22,7 +22,8 @@
 # - Platforms such as iOS and Windows: a letter names them as what the employer's product runs on.
 # - A second name for an entry already here, such as "Google Cloud" for GCP or "Transact-SQL" for SQL Server.
 # - Package managers, general editors and office software.
-# Mobile and testing are short as neither source lists more at that level: docs/customising.md says how to add yours.
+# Mobile and testing are short as neither source lists more at that level: to add yours, see
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/customising.md#reference-lists
 
 tools = [
   # Web: frameworks and libraries

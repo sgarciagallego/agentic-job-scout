@@ -37,7 +37,8 @@ CI works out which this change touches, and names the lines it needs (docs/devel
 
 - [ ] `pre-commit run --all-files` passes
 - [ ] Tests cover the change, without the network, Claude or anyone's own folders (Show, Ask)
-- [ ] Every new or changed command, option, setting, status, role property, file location and error message has its reference entry (Show, Ask)
+- [ ] Every new or changed command, option, setting, status, role property and file location has its reference entry (Show, Ask)
+- [ ] Every new error message says what to do (Show, Ask)
 - [ ] Every new task has a how-to (Show, Ask)
 - [ ] The reviewer subagent, or another independent reading, checked it against the issue's acceptance criteria, and what it found is fixed or answered here (Show, Ask)
 - [ ] The title is a Conventional Commit, with a `feat` or `fix` summary written for someone using the tool

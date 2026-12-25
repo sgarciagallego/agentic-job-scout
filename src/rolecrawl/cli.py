@@ -208,8 +208,7 @@ def usage() -> str:
         f"{commands}"
         f"{ui.paint('options for every command:', ui.BOLD)}\n{ui.listing(options)}\n\n"
         f"{ui.beside('', more)}\n"
-        f"docs: {ui.DOCS}\n"
-        f"report a problem: {ISSUES}"
+        f"{ui.MORE}"
     )
 
 

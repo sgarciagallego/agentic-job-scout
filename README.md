@@ -83,11 +83,11 @@ These steps end with your first matches on the board. They take about half an ho
 
    It asks six or seven questions, starting with your CV. Enter takes the answer in brackets, and you can stop and go on later. Then it offers to look for jobs. That takes several minutes and downloads about 350 MB. The AI rates ten adverts, and the good ones go on the board.
 
-5. **Open the board.** In Obsidian, choose **Open folder as vault** and pick `Notes` in your home folder, or the folder you named. Then open `Tracker` in the folder `Job search`. For colour, turn on `job-tracker` in Settings, Appearance, CSS snippets.
+5. **Open the board.** In Obsidian, choose **Open folder as vault** and pick `Notes` in your home folder, or the folder you named. Then open `Tracker` in `Job search`. For colour, turn on `job-tracker` in Settings, Appearance, CSS snippets.
 
-6. **Read `Evidence.md`,** in the folder `Career` in your home folder. Setup wrote it from your CV, and every rating and letter rests on it. Add what is missing, and list what you have never used under "Known gaps".
+6. **Read `Evidence.md`,** in `Career` in your home folder. Setup wrote it from your CV, and every rating and letter rests on it. Add what is missing, and list what you have never used under "Known gaps".
 
-If a step stops, its message says what to do. `rolecrawl status` says at any time what needs you. [Fixing it](docs/operations.md#fixing-it) has more.
+`rolecrawl status` says at any time what needs you. [Fixing problems](docs/troubleshooting.md) has more.
 
 <a id="draft-your-first-application"></a>
 
@@ -110,7 +110,7 @@ If a step stops, its message says what to do. `rolecrawl status` says at any tim
 | To | Read |
 |---|---|
 | Work through your matches | <a id="daily-use"></a><a id="the-run-note"></a>[Daily use](docs/daily-use.md) |
-| Fix something that went wrong | [Fixing it](docs/operations.md#fixing-it) |
+| Fix something that went wrong | [Fixing problems](docs/troubleshooting.md) |
 | Change what it looks for | [Configuration](docs/configuration.md) and [Customising](docs/customising.md) |
 | Edit and send an application | [Drafting and checking](docs/applications.md), and [its rules](docs/application-rules.md) |
 | Upgrade, back up or uninstall | [Running it](docs/operations.md) |

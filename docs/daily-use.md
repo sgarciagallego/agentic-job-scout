@@ -56,7 +56,7 @@ On the board, click the plus on the To add column, type the company as the title
 
 ## 💓 See that it still runs
 
-`Status.md`, beside the tracker, says when the last run finished. A date there that is days old means the runs have stopped. [Fixing it](operations.md#fixing-it) says what to look at.
+Run `./rolecrawl status`. It says what needs you, when the last and the next run are, and whether the watcher is at work. `Status.md`, beside the tracker, opens with the same, for when you are at another device. A next run there that is in the past means the runs have stopped. [The daily run did not happen](troubleshooting.md#the-daily-run-did-not-happen) says what to look at.
 
 <a id="the-run-note"></a>
 
@@ -87,7 +87,6 @@ A section with nothing to say is left out.
 
 ## 📚 More things to do
 
-- See whether everything works, with `./rolecrawl status`. It says what needs you, when the last and the next run are, and whether the watcher is at work. `Status.md`, beside the tracker, opens with the same.
 - [See every role in a spreadsheet](operations.md#export-your-roles-to-a-spreadsheet), with `./rolecrawl export --output ~/Documents/roles.csv`.
 - [Have a role reviewed again](operations.md#review-a-role-again), after its advert or your evidence changed.
 - [See how its ratings compare with your decisions](how-it-works.md#calibration), with `./rolecrawl calibrate`, once you have turned some roles down.

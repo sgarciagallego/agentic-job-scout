@@ -22,7 +22,7 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 - [ ] **A cached robots.txt is used for no more than 24 hours** (`ROBOTS_DAYS` in `common.py`), on disk and in memory.
   Source: RFC 9309 section 2.4, "Crawlers SHOULD NOT use the cached version for more than 24 hours, unless the robots.txt file is unreachable" ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.txt)).
 - [ ] **Requests to one site are spaced out, by the gaps in `data/hosts.toml` or the site's own Crawl-delay, whichever is longer.** A Crawl-delay counts up to `max_gap` seconds, in the same file. A site that answers "too many requests" gets the time it asks for, once, from every thread, whether it gives seconds or a date. It is left for the rest of the run after a second such answer. The same goes for one that asks for over a minute, or names no time. The watcher leaves it for an hour (`common.note_refusal`).
-  Source: project rule, the README's [Data sources and terms](../../../README.md#data-sources-and-terms).
+  Source: project rule, [Data sources and terms](../../data-sources.md#how-it-reads-a-site).
 - [ ] **A fetch of another site connects only to public addresses, over `http` or `https`.** `common.OPENER` and `common.NO_REDIRECT_OPENER` check every address a host resolves to when connecting, and after every redirect. They use no proxy from the environment. In `src/rolecrawl/`, never open another site with `urllib.request.urlopen` or `build_opener`. Python's own opener also reads local files, FTP and `data:` addresses.
   Source: OWASP, Server-Side Request Forgery Prevention Cheat Sheet, "A second, unchecked DNS lookup between validation and connection can bypass these checks" ([OWASP](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)); [Threat model](../threat-model.md#server-side-request-forgery).
 
@@ -31,11 +31,11 @@ Use this for a new job source, a change to how a site is read, or any new outbou
 ## 📡 Which sites
 
 - [ ] **Public APIs and feeds only.** LinkedIn, Indeed, Glassdoor and Levels.fyi are never read, because their terms ban bots. They are listed in `common.NEVER_READ`, with their short links, and every AI that researches takes its blocked sites from it (`ai_claude_code.CC_BLOCKED`, `ai_anthropic.web_tools`, `ai_responses.request`). A country site of LinkedIn, Indeed or Glassdoor is known by its name (`NEVER_READ_NAMES`). The API takes no wildcard, so its list names each Glassdoor site. The list stays in the code. A user's copy of `data/hosts.toml` replaces the shipped one whole, so a list kept there could be lost. Check an address you were given against `common.never_read()` before fetching it.
-  Source: project rule, the README's Data sources and terms.
-- [ ] **Before a new source is added, its terms and robots.txt are read.** The README's Data sources and terms then says how it is read, under what licence, and what credit it asks for. A source whose robots.txt turns automated readers away is skipped.
-  Source: project rule, the README's Data sources and terms, which records this for each source.
-- [ ] **An address a source never published as an API is named as unofficial in the README,** because it can change without notice.
-  Source: project rule, the README's Data sources and terms (Workday and Workable).
+  Source: project rule, [Data sources and terms](../../data-sources.md).
+- [ ] **Before a new source is added, its terms and robots.txt are read.** [Data sources and terms](../../data-sources.md) then says how it is read, under what licence, and what credit it asks for. A source whose robots.txt turns automated readers away is skipped.
+  Source: project rule, [Data sources and terms](../../data-sources.md), which records this for each source.
+- [ ] **An address a source never published as an API is named as unofficial in [Data sources and terms](../../data-sources.md#what-it-reads),** because it can change without notice.
+  Source: project rule, [Data sources and terms](../../data-sources.md#what-it-reads) (Workday and Workable).
 
 <a id="what-comes-back"></a>
 

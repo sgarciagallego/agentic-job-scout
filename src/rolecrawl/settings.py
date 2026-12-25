@@ -234,8 +234,8 @@ SETTINGS: dict[str, Setting] = {
     "prose_check": S(
         "path",
         "",
-        "optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter; see "
-        "docs/configuration.md. Empty looks for the copy Claude Code installed",
+        "optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter. "
+        "Empty looks for the copy Claude Code installed",
     ),
     "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check leaves them alone"),
     "doc_bans": S("rules", [], "things a CV or letter must never contain"),
@@ -335,7 +335,7 @@ SECTIONS: dict[str, tuple[str, str]] = {
         (
             'Word lists: case is ignored, "part time" also matches part-time and parttime, engineer* matches '
             'engineers and engineering, and "a or b" counts as one entry. An entry starting re: is a regular '
-            "expression. See docs/configuration.md."
+            f"expression. More: {ui.PAGES}configuration.md#word-lists"
         ),
     ),
     "strengths": ("How Claude reviews", "How Claude rates each advert against your Evidence.md."),
@@ -350,12 +350,13 @@ SECTIONS: dict[str, tuple[str, str]] = {
         "Checks on your CV and cover letter",
         (
             "What the check command tests before you send an application. Each rule is { words = [...] } or "
-            "{ pattern = '...' }, with a message; see docs/configuration.md for the optional fields."
+            "{ pattern = '...' }, with a message. The optional fields: "
+            f"{ui.PAGES}configuration.md#checks-on-your-cv-and-cover-letter"
         ),
     ),
     "theme": (
         "How your CV and letter look",
-        "These shape both, unless your master CV has styles of its own, which win. See docs/your-cv.md.",
+        f"These shape both, unless your master CV has styles of its own, which win. More: {ui.PAGES}your-cv.md",
     ),
     "watchlist": (
         "Extra sources",
@@ -1044,8 +1045,8 @@ def sentence(text: str) -> str:
 
 
 def comment(text: str) -> list[str]:
-    """Text as TOML comment lines."""
-    return [f"# {line}" for line in textwrap.wrap(text, 98)] if text else []
+    """Text as TOML comment lines. A web address is never cut, so that it can be opened or copied from the file."""
+    return [f"# {line}" for line in textwrap.wrap(text, 98, break_long_words=False, break_on_hyphens=False)]
 
 
 def to_toml(c: dict[str, Any], schema: str = "") -> str:
@@ -1058,8 +1059,9 @@ def to_toml(c: dict[str, Any], schema: str = "") -> str:
     lines = [f"#:schema {schema}", ""] if schema else []
     lines += [
         "# Settings for rolecrawl. Edit freely: every run checks this file first and says what",
-        "# to fix. docs/configuration.md explains each setting. A line starting with # is a comment;",
-        "# remove the # in front of a setting to change it from its default.",
+        "# to fix. A line starting with # is a comment; remove the # in front of a setting to change it",
+        "# from its default. Each setting is explained here:",
+        f"# {ui.PAGES}configuration.md",
     ]
     for k, s in SETTINGS.items():
         if k in SECTIONS:

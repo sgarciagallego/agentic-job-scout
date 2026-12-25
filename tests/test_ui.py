@@ -677,6 +677,7 @@ class Help(unittest.TestCase):
         self.assertIn("commands to start with:", out)
         self.assertIn("--no-input", out)
         self.assertIn("report a problem: https://github.com/", out)
+        self.assertRegex(out, r"fix a problem: https://github\.com/\S+/docs/troubleshooting\.md\n")
 
     def test_help_with_a_command_shows_that_command_s_help(self) -> None:
         from rolecrawl import cli
@@ -787,6 +788,7 @@ class Help(unittest.TestCase):
         shown = parser.format_help()
         self.assertLess(shown.index("examples:"), shown.index("--dry-run  "))
         self.assertIn(f"docs: {ui.DOCS}", shown)
+        self.assertIn(f"fix a problem: {ui.PAGES}troubleshooting.md", shown)
 
     def test_a_crash_points_at_a_bug_form_with_the_version_filled_in(self) -> None:
         from urllib.parse import parse_qs, urlparse

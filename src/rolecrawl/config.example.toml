@@ -1,8 +1,9 @@
 #:schema ./config.schema.json
 
 # Settings for rolecrawl. Edit freely: every run checks this file first and says what
-# to fix. docs/configuration.md explains each setting. A line starting with # is a comment;
-# remove the # in front of a setting to change it from its default.
+# to fix. A line starting with # is a comment; remove the # in front of a setting to change it
+# from its default. Each setting is explained here:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/configuration.md
 
 
 # ---- About you ----
@@ -87,7 +88,8 @@ employment = ""
 
 # Word lists: case is ignored, "part time" also matches part-time and parttime, engineer* matches
 # engineers and engineering, and "a or b" counts as one entry. An entry starting re: is a regular
-# expression. See docs/configuration.md.
+# expression. More:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/configuration.md#word-lists
 
 # A job title must contain one of these.
 job_titles = ["[A job title you want, such as: software engineer]"]
@@ -260,7 +262,8 @@ evidence_file = "~/Career/Evidence.md"
 # ---- Checks on your CV and cover letter ----
 
 # What the check command tests before you send an application. Each rule is { words = [...] } or {
-# pattern = '...' }, with a message; see docs/configuration.md for the optional fields.
+# pattern = '...' }, with a message. The optional fields:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/configuration.md#checks-on-your-cv-and-cover-letter
 
 # The most pages a CV may have.
 # cv_pages = 2
@@ -272,8 +275,8 @@ evidence_file = "~/Career/Evidence.md"
 # master CV's language.
 # locale = "en-GB"
 
-# Optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter;
-# see docs/configuration.md. Empty looks for the copy Claude Code installed.
+# Optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter.
+# Empty looks for the copy Claude Code installed.
 # prose_check = ""
 
 # Phrases you use on purpose, so the prose check leaves them alone.
@@ -290,7 +293,8 @@ doc_bans = [
 
 # ---- How your CV and letter look ----
 
-# These shape both, unless your master CV has styles of its own, which win. See docs/your-cv.md.
+# These shape both, unless your master CV has styles of its own, which win. More:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/your-cv.md
 
 # The look of your CV and letters: clear, classic or banner.
 # theme = "clear"

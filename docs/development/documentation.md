@@ -12,13 +12,13 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 | Kind | The reader wants | Diátaxis says | Pages here |
 |---|---|---|---|
 | Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
-| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start and daily use, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `applications.md`, `development/workflow.md` |
-| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `reference.md`, `configuration.md`, `application-rules.md`, `development/` pages other than the workflow |
+| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `daily-use.md`, `troubleshooting.md`, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `applications.md`, `development/workflow.md` |
+| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `reference.md`, `configuration.md`, `application-rules.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |
 
 - **Each page in `docs/` says which kind it is,** in a comment on its first line: `<!-- Diátaxis: reference -->`. Readers never see it. A test checks every page has one, naming one of `tutorial`, `how-to`, `reference` or `explanation`.
 - **Keep the kinds apart.** "Crossing or blurring the boundaries described in the map is at the heart of a vast number of problems in documentation" ([Diátaxis](https://diataxis.fr/_sources/start-here.rst.txt)). A how-to links to the reference for every option rather than listing them, and to the explanation for why.
-- **The README is the front door,** so it holds a little of each kind. It says what rolecrawl does and why, and holds the quick start, daily use and links to the rest.
+- **The README is the front door,** so it holds a little of each kind. It says what rolecrawl does, whom it suits, what it costs and what leaves the computer. Then come the quick start and links to the rest. It stays under 1,000 words without its code blocks.
 
 <a id="what-every-change-owes"></a>
 
@@ -26,9 +26,11 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 
 This is part of the definition of done for Show and Ask changes ([Workflow](workflow.md#definitions-of-done)):
 
-- **Everything new or changed that a user can meet has its reference entry,** in the page for its kind. That means each command, option, setting, status, role property, file location and error message. Commands, statuses, role properties and files go in [Reference](../reference.md), settings in [Configuration](../configuration.md), and errors in [Running and fixing it](../operations.md#fixing-it) or their area's page.
-- **Every new task a user can do has a how-to,** step by step, in the page for its area. A task that is part of every day goes in the README's daily use too.
-- **The README's overview and daily use are still true.**
+- **Everything new or changed that a user can meet has its reference entry,** in the page for its kind. That means each command, option, setting, status, role property and file location. Settings go in [Configuration](../configuration.md), and the rest in [Reference](../reference.md).
+- **An error message says by itself what to do.** It gets an entry in [Fixing problems](../troubleshooting.md) only when a person needs more than it can hold, such as steps to find the cause. A page that repeats a message hides the entries that help.
+- **A message or `--help` that sends the reader to a page uses `ui.page()` or the page's web address.** An installed copy has no `docs/`. A test checks.
+- **Every new task a user can do has a how-to,** step by step, in the page for its area. A task that is part of every day goes in [Daily use](../daily-use.md) too.
+- **The README and [Daily use](../daily-use.md) are still true.**
 - **The pull request names the pages it changed, and the kind of any new page.**
 
 [Where a change goes](#where-a-change-goes) says how to fit it into those pages. Tests built from the code's own tables fail when they disagree with the docs (see [Checks](#checks)).

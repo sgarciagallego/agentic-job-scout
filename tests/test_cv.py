@@ -202,8 +202,8 @@ class HostileFiles(Files):
         png = b"\x89PNG\r\n\x1a\n" + b"\0" * 50
         for name, data, said in (
             ("half.docx", whole[: len(whole) // 2], cv.DAMAGED),
-            ("empty.zip.docx", b"PK\x05\x06" + b"\0" * 18, "cannot read .docx files"),
-            ("CV.docx", sheet, "cannot read .docx files"),
+            ("empty.zip.docx", b"PK\x05\x06" + b"\0" * 18, "is damaged, or is not what its name says"),
+            ("CV.docx", sheet, "is damaged, or is not what its name says"),
             ("CV.xlsx", sheet, "cannot read .xlsx files"),
             ("CV.docx", pages, "cannot read Pages files"),
             ("CV.pages", pages, "cannot read Pages files"),
@@ -220,6 +220,18 @@ class HostileFiles(Files):
         ):
             with self.subTest(name, data=data[:12]):
                 self.assertIn(said, self.refused(self.file(name, data)))
+
+    def test_a_word_file_that_lacks_its_parts_is_called_damaged_and_never_unreadable_by_kind(self) -> None:
+        for name in ("CV.docx", "CV.odt"):
+            with self.subTest(name):
+                self.assertEqual(self.refused(self.zipped(name, {"word/document.xml": "<w/>"})), cv.DAMAGED)
+        bare = {"mimetype": "application/vnd.oasis.opendocument.text"}  # what an .odt says it is, without its text
+        self.assertEqual(self.refused(self.zipped("CV.odt", bare)), cv.DAMAGED)
+        for data in (b"\0" * 600, b"\xff\xf0\x9f" * 200):  # a disk's empty blocks, and bytes that are no text
+            for name in ("CV.docx", "CV.odt"):
+                with self.subTest(name, data=data[:3]):
+                    self.assertEqual(self.refused(self.file(name, data)), cv.DAMAGED)
+        self.assertIn("cannot read .zip files", self.refused(self.zipped("CV.zip", {"notes.txt": "x"})))
 
     def test_a_password_is_named_whichever_way_the_file_keeps_it(self) -> None:
         manifest = "<manifest><encryption-data/></manifest>"

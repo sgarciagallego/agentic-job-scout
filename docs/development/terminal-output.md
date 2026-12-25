@@ -10,7 +10,7 @@ Read this before changing what a command prints or asks. Everything a person rea
 clig.dev's basics: "The primary output for your command should go to `stdout`" and "Log messages, errors, and so on should all be sent to `stderr`" ([clig.dev](https://clig.dev/#the-basics)).
 
 - **Every `ui` helper writes to stderr,** apart from a question at a terminal ([Questions](#questions)). Progress, headings, confirmations, hints, warnings and errors are messages.
-- **A command's result goes to stdout:** the report it was asked for, a list, a path, lines to copy. Write it inside `with ui.result():`, where the same helpers write to stdout, or one plain line at a time with `ui.out(text)`. [Reference](../reference.md#output-and-exit-codes) lists each command's result. A list puts one record on each line, so another program can read it.
+- **A command's result goes to stdout:** the report it was asked for, a list, a path, lines to copy. Write it inside `with ui.result():`, where the same helpers write to stdout, or one plain line at a time with `ui.out(text)`. [Commands](../commands.md#output-and-exit-codes) lists each command's result. A list puts one record on each line, so another program can read it.
 - **A command whose job is to change something has no result:** what it did is a message. `git` does the same: "Switched to branch" is on stderr.
 - **Logs** (`logging`) go to stderr. In a terminal a line is just the message, with `!` for a warning and `✗` for an error. It has no time or level ("Don't treat `stderr` like a log file"). Off a terminal each line has the date, level and module, as it does in `pipeline.log` and `watch.log`.
 - **No log line is written twice.** `run` and `watch` also write their own log file, unless stderr already goes to it (`common.same_file`). So a Windows task, which redirects nothing, still leaves a log.
@@ -46,7 +46,7 @@ These follow the [Command Line Interface Guidelines](https://clig.dev/#output):
 - **Say what changed.** When a command writes a file, it says which one, by its short path.
 - **Brief on success.** One line per thing done; detail only when something needs fixing.
 - **Say what to do next.** Setup and errors name the command to run. `schedule --show` and `Status.md` show how things stand.
-- **Say something at once.** Before anything slow (the network, Claude, a long wait), say what's happening. A wait of minutes shows progress, a line at a time and never an animation. clig.dev: "Responsive is more important than fast" ([clig.dev](https://clig.dev/#robustness-guidelines)).
+- **Say something at once.** Before anything slow (the network, the AI, a long wait), say what's happening. A wait of minutes shows progress, a line at a time and never an animation. clig.dev: "Responsive is more important than fast" ([clig.dev](https://clig.dev/#robustness-guidelines)).
 
 <a id="errors-and-exit-codes"></a>
 
@@ -65,7 +65,7 @@ A crash is a fault in rolecrawl. Its traceback goes to a file, which the message
 | 2 | The command line was wrong, such as an unknown command (as argparse does) |
 | 130 | Stopped with Ctrl+C or Ctrl+D, with no traceback (128 plus SIGINT's number, as shells report it) |
 
-A new code goes here and in [Reference](../reference.md#output-and-exit-codes), which is for whoever writes a script.
+A new code goes here and in [Commands](../commands.md#output-and-exit-codes), which is for whoever writes a script.
 
 Write every message as the [documentation standard](documentation.md#style) asks, with no negative contractions: "cannot", "never" or "no file there", not "can't" or "isn't". A test reads every string in the code, so a message that uses one fails it (`Messages` in `tests/test_documentation.py`).
 
@@ -80,7 +80,7 @@ Name the program with `files.program()`, never by typing `./rolecrawl` into a me
 | A setting's help, which `config.example.toml` and `config.schema.json` are built from | In words, such as "the schedule command", as a generated file cannot know how you installed it |
 | The systemd units and the cron line | Never: they start `python3 -m rolecrawl`, which works for both |
 
-Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../reference.md#commands) says.
+Docstrings, comments and the docs keep `./rolecrawl`, as [Commands](../commands.md) says.
 
 `-h`, `--help`, `help <command>`, `-V`, `--version` and `version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then the web addresses of the docs, of [Fixing problems](../troubleshooting.md) and of the issues. `./rolecrawl` alone lists the commands in groups, by when someone needs them, with `demo`, `init` and `run` first and the same three addresses last. A new command joins a group in `GROUPS`, below `COMMANDS` in `cli.py`. A command in no group is not listed, and a test fails.
 
@@ -117,7 +117,7 @@ A new option every command needs goes in `GLOBAL_OPTIONS`, not in each parser, a
    | `NO_SHORT` | A `--no-…` option, with the reason it has no letter |
    | `NAMES` or `COMMAND_LINE_ONLY` | A row in `NAMES` when the board does the same thing, or else the option under its command |
 
-4. **Document it** in the [Commands](../reference.md#commands) table of Reference, by its full name. Examples, scripts and cron lines use full names too. Then run `python3 scripts/build_reference.py`, which writes the letter into [Short options](../reference.md#short-options).
+4. **Document it** in [Commands](../commands.md), by its full name. Examples, scripts and cron lines use full names too. Then run `python3 scripts/build_reference.py`, which writes the letter into [Short options](../commands.md#short-options).
 5. **Run the tests.** `LongAndShortOptions` in `tests/test_documentation.py` fails when a name, a letter or a table entry is missing, or when a letter has two meanings. `CommandsInReference` fails when Reference leaves the option out.
 
 `ui.Parser` refuses a full name typed with one hyphen, and suggests the right one. Without that, `-company=Acme` would be `-c` with a value of "ompany=Acme". Code that looks for an option in text someone typed elsewhere, as `schedule` does with your crontab, reads letters with `names.split_letters`. A command asks its parser, never `sys.argv`.
@@ -146,10 +146,10 @@ A command or option a user may have typed into a script is an interface. Renamin
 1. **Add the new name in a minor release,** doing exactly what the old one did. The old name keeps working as an alias.
 2. **Warn on each use of the old name,** as clig.dev asks: "when they pass the flag you're looking to deprecate, tell them it's going to change soon", and "tell them how to do it". The `feat` commit that adds the new name says so, and release-please puts it in the changelog. The warning is one line on stderr, through `ui.warn`, which writes every message there. It says what to type instead and the release that removes it, always in the form "Deprecated: use … instead. … is removed in …" (`cli.deprecation`). Nothing on stdout changes, so a script reading the result sees no difference. Logs and journals get the line too, as stderr is where a script's warnings are read.
 3. **Stop warning once they use the new name.** The new name prints no warning, as clig.dev asks.
-4. **Hide the old name, but document it.** It is left off the list `./rolecrawl` shows. Its `--help` gives the same line under its usage line, and prints no warning on stderr as well. [Reference](../reference.md#deprecated-commands) lists it once, under Deprecated commands, with what replaces it and when it goes.
+4. **Hide the old name, but document it.** It is left off the list `./rolecrawl` shows. Its `--help` gives the same line under its usage line, and prints no warning on stderr as well. [Commands](../commands.md#deprecated-commands) lists it once, under Deprecated commands, with what replaces it and when it goes.
 5. **Remove it in the next major release,** as [Releases and CI](releases-and-ci.md#versions) asks for a change of name. Typing the old name then gets the error for an unknown command, which suggests the new name. A command's name must match exactly: a shortened one is never accepted.
 
-For a command, add it to `DEPRECATED` in `cli.py`, with what to type instead and the release that removes it. `cli.py` prints the warning, and `cli.deprecation(name)` gives the line for its `--help`. A test holds each entry to its row in Reference. To remove one, move it from `DEPRECATED` to `REMOVED`, with what to type instead, and say so in Reference. For example, `claims` became `check --claims` in 5.0.0.
+For a command, add it to `DEPRECATED` in `cli.py`, with what to type instead and the release that removes it. `cli.py` prints the warning, and `cli.deprecation(name)` gives the line for its `--help`. A test holds each entry to its row in Commands. To remove one, move it from `DEPRECATED` to `REMOVED`, with what to type instead, and say so in Reference. For example, `claims` became `check --claims` in 5.0.0.
 
 <a id="questions"></a>
 
@@ -229,7 +229,7 @@ The exceptions, with the reason for each:
 | Standard names for options | `migrate --apply` and `init --defaults` keep their own | A new name would break the scripts that use them |
 | No shortened names | An option may be cut short while it is clear, such as `--no-rev`. A command may not | clig.dev's rule is about commands. Python accepts the short options, and refusing them would break whoever types them |
 | `DEBUG` | `ROLECRAWL_DEBUG` | Other tools read `DEBUG` in their own ways. clig.dev also says "Avoid commandeering widely used names" ([clig.dev](https://clig.dev/#environment-variables)) |
-| No secrets in environment variables | `ANTHROPIC_API_KEY` and the two tokens are read from there, or from [the key file](../reference.md#the-key-file) | Anthropic's own library and Claude Code read them there, and a container is set up that way |
+| No secrets in environment variables | The key or token of your AI, such as `OPENAI_API_KEY`, is read from there, or from [the key file](../files.md#the-key-file) | Anthropic's own library and Claude Code read them there, and a container is set up that way |
 | A single binary | A Python package and a container image | It needs Python anyway |
 
 Two of its other points have no test. No command depends on a server this project runs, so an old version keeps working. Output for people may change in any release, as long as it stays on its stream.

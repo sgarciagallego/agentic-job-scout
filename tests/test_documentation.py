@@ -15,6 +15,8 @@ import pkgutil
 import re
 import unicodedata
 import unittest
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
@@ -627,6 +629,115 @@ class Guides(unittest.TestCase):
         self.assertNotIn("[!", (ROOT / "README.md").read_text(encoding="utf-8"))
 
 
+# What a person can scan (documentation.md, "Pages that people can scan"). A page to look things up in may be longer.
+PAGE_WORDS = {"tutorial": 1200, "how-to": 1200, "explanation": 1500}
+PART_WORDS = 150  # between two headings, without the tables of a page to look things up in
+LIST_ITEMS = 7
+PIECES = {"paragraph": (50, 3), "list item": (25, None), "table cell": (20, None)}  # the most words and sentences
+LIST_ITEM = re.compile(r"( *)(?:[-*]|\d+\.) +")
+
+
+def pieces(markdown: str) -> Iterator[tuple[str, str, int]]:
+    """What a page is made of, in its order: headings, paragraphs, list items and table cells, each with its indent.
+
+    Code blocks, comments and pictures are left out, and so is the line that says where the page is.
+    """
+    text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "\n", markdown)
+    text = re.sub(r"(?m)^\[Guides\]\(.*$|!\[[^\]]*\]\([^)]*\)|<!--.*?-->|\[!\w+\]|^> ?", "", text)
+    # A line goes on with the one before it, unless it starts something of its own.
+    text = re.sub(r"\n(?! *(?:[-*]|\d+\.) | *\||#| *\n|<)", " ", text)
+    for line in filter(str.strip, text.splitlines()):
+        said = line.strip()
+        indent = len(line) - len(line.lstrip())
+        if said.startswith("|"):
+            yield from (("table cell", cell.strip(), indent) for cell in said.strip("|").split("|"))
+        elif item := LIST_ITEM.match(line):
+            yield "list item", line[item.end() :], indent
+        else:
+            yield "heading" if said.startswith("#") else "paragraph", said.lstrip("# "), indent
+
+
+def scan_problems(markdown: str) -> list[str]:
+    """What nobody can take in at a glance: too long a page, part, paragraph, list or table cell."""
+    problems = []
+    found = re.match(r"<!-- Diátaxis: ([a-z-]+) -->", markdown)
+    kind = found[1] if found else ""
+    total, part, heading = 0, 0, "the top"
+    items: Counter[int] = Counter()  # how many items each open list has, by its indent
+    for what, said, indent in [*pieces(markdown), ("heading", "", 0)]:
+        count = sum(words(s) for s in sentences(said))
+        total += count
+        if what == "heading":
+            if part > PART_WORDS:
+                problems.append(f"the part under {heading} has {part} words, over {PART_WORDS}")
+            part, heading = 0, said
+            items.clear()
+            continue
+        if (kind, what) != ("reference", "table cell"):  # you find your row there, and read no other
+            part += count
+        # An item ends the lists inside the one before it, and anything else ends the lists that are not around it.
+        items = Counter({deep: n for deep, n in items.items() if deep < indent + (what == "list item")})
+        if what == "list item":
+            items[indent] += 1
+            if items[indent] == LIST_ITEMS + 1:
+                problems.append(f"a list under {heading} has over {LIST_ITEMS} items")
+        most, most_sentences = PIECES[what]
+        if count > most:
+            problems.append(f'the {what} "{said[:40]}" has {count} words, over {most}')
+        if most_sentences and len(sentences(said)) > most_sentences:
+            problems.append(f'the {what} "{said[:40]}" has {len(sentences(said))} sentences, over {most_sentences}')
+    most = PAGE_WORDS.get(kind, total)
+    return problems + ([f"the page has {total} words, over {most}"] if total > most else [])
+
+
+class Scannable(unittest.TestCase):
+    """Someone with one question can find its answer in a guide without reading the rest."""
+
+    def test_every_guide_keeps_to_the_limits_or_is_still_on_the_list(self) -> None:
+        for page in [DOCS / "README.md", *guides()]:
+            with self.subTest(page.name):
+                problems = scan_problems(page.read_text(encoding="utf-8"))
+                self.assertEqual(problems, [])
+
+    def test_a_card_moves_into_to_draft_and_never_to_to_draft(self) -> None:
+        twice = re.compile(r"\bto \W*To (?:add|draft)\b")
+        for bad in ("Move it to **To draft**.", "from Shortlisted to To add"):
+            self.assertRegex(bad, twice)
+        self.assertNotRegex("Move it into **To draft**. It is in To draft. You want to draft.", twice)
+        for page in guides():
+            with self.subTest(page.name):
+                self.assertNotRegex(page.read_text(encoding="utf-8"), twice)
+
+    def test_the_check_finds_what_is_too_long(self) -> None:
+        top = "<!-- Diátaxis: how-to -->\n[Guides](README.md) › [A](README.md#a) · 1 minutes to read\n\n# Page\n\n"
+        fine = top + "One. Two. Three.\n\n```sh\n" + "word " * 200 + "\n```\n\n| A | B |\n|---|---|\n| c | d |\n"
+        self.assertEqual(scan_problems(fine), [])
+        parts = "".join(f"## Part {n}\n\n" + "- word word word word\n" * 7 + "\n" for n in range(45))
+        loose = "1. Do it.\n\n   ```sh\n   run\n   ```\n\n" * 8
+        nested = "- One:\n" + "  - deep\n" * 7 + "- Two:\n" + "  - deep\n" * 7
+        self.assertEqual(scan_problems(top + nested), [])
+        for bad, said in (
+            (parts, "the page has"),
+            ("\n\n".join(["Word word word word word."] * 31), "the part under Page has 155 words"),
+            ("One. Two. Three. Four.", "has 4 sentences"),
+            ("Word,\n" * 51, 'the paragraph "Word'),
+            ("> [!NOTE]\n> One. Two. Three. Four.", "has 4 sentences"),
+            ("- " + "word " * 26, 'the list item "word'),
+            ("- one\n" * 8, "a list under Page has over 7 items"),
+            (loose, "has over 7 items"),
+            ("| A |\n|---|\n| " + "word " * 21 + "|", 'the table cell "word'),
+        ):
+            with self.subTest(said):
+                self.assertIn(said, "\n".join(scan_problems(top + bad)))
+        self.assertNotIn("the page", "".join(scan_problems(top.replace("how-to", "reference") + parts)))
+
+    def test_a_long_table_is_fine_only_where_you_look_things_up(self) -> None:
+        for kind, said in (("how-to", ["the part under Page has 181 words, over 150"]), ("reference", [])):
+            page = f"<!-- Diátaxis: {kind} -->\n# Page\n\n| A |\n|---|\n" + "| word word word word word word |\n" * 30
+            with self.subTest(kind):
+                self.assertEqual(scan_problems(page), said)
+
+
 class _Parsed(BaseException):
     """Raised in place of parsing, so a command's main() stops before it does anything."""
 
@@ -675,14 +786,17 @@ def command_options() -> dict[str, set[str]]:
     }
 
 
-def reference_commands(deprecated: bool = False) -> dict[str, set[str]]:
-    """Each command docs/reference.md's Commands table names, with the options its rows give.
+COMMANDS_PAGE = DOCS / "commands.md"
 
-    With `deprecated`, the commands in its "Deprecated commands" table instead, which the Commands table leaves out.
+
+def documented_commands(deprecated: bool = False) -> dict[str, set[str]]:
+    """Each command that a row of docs/commands.md starts with, with the options its rows give.
+
+    With `deprecated`, the commands in its section "Deprecated commands" instead, which the others leave out.
     """
-    text = (DOCS / "reference.md").read_text(encoding="utf-8")
-    parts = section(text, "Commands").split("\n### ")
-    table = "\n".join(p for p in parts if p.startswith("Deprecated commands") == deprecated)
+    table = section(COMMANDS_PAGE.read_text(encoding="utf-8"), "Deprecated commands")
+    if not deprecated:
+        table = COMMANDS_PAGE.read_text(encoding="utf-8").replace(table, "")
     out: dict[str, set[str]] = {}
     for row in table.splitlines():
         if m := re.match(r"\|\s*`\./rolecrawl (\w+)", row):
@@ -692,15 +806,15 @@ def reference_commands(deprecated: bool = False) -> dict[str, set[str]]:
 
 
 class CommandsInReference(unittest.TestCase):
-    """Every command and option in --help appears in docs/reference.md, and every one there exists."""
+    """Every command and option in --help appears in docs/commands.md, and every one there exists."""
 
     def test_every_command_has_a_row_and_every_row_names_a_command(self) -> None:
         from rolecrawl.cli import DEPRECATED
 
-        self.assertEqual(sorted(reference_commands()), sorted(command_options().keys() - DEPRECATED.keys()))
+        self.assertEqual(sorted(documented_commands()), sorted(command_options().keys() - DEPRECATED.keys()))
 
     def test_every_option_is_documented_and_every_documented_option_exists(self) -> None:
-        documented, actual = reference_commands() | reference_commands(deprecated=True), command_options()
+        documented, actual = documented_commands() | documented_commands(deprecated=True), command_options()
         for name, options in actual.items():
             with self.subTest(command=name):
                 self.assertEqual(sorted(documented.get(name, set()) - {"--no-color"}), sorted(options))
@@ -709,8 +823,8 @@ class CommandsInReference(unittest.TestCase):
         # clig.dev, Future-proofing: say what to type instead. Releases and CI: the next major release removes it.
         from rolecrawl.cli import COMMANDS, DEPRECATED, version
 
-        self.assertEqual(sorted(reference_commands(deprecated=True)), sorted(DEPRECATED))
-        table = reference_section("Commands").split("\n### Deprecated commands", 1)[-1].split("\n### ", 1)[0]
+        self.assertEqual(sorted(documented_commands(deprecated=True)), sorted(DEPRECATED))
+        table = section(COMMANDS_PAGE.read_text(encoding="utf-8"), "Deprecated commands")
         options = command_options()
         for name, (instead, removed) in DEPRECATED.items():
             with self.subTest(command=name):
@@ -726,7 +840,7 @@ class CommandsInReference(unittest.TestCase):
     def test_every_removed_command_is_gone_and_reference_says_what_replaced_it(self) -> None:
         from rolecrawl.cli import COMMANDS, REMOVED
 
-        table = reference_section("Commands").split("\n### Deprecated commands", 1)[-1].split("\n### ", 1)[0]
+        table = section(COMMANDS_PAGE.read_text(encoding="utf-8"), "Deprecated commands")
         options = command_options()
         for name, instead in REMOVED.items():
             with self.subTest(command=name):
@@ -948,10 +1062,10 @@ class OneNameForEachAction(unittest.TestCase):
                 self.assertIn(verb, cli.COMMANDS)
                 self.assertTrue(any(s.lower().startswith(verb) for s in names.STATUSES), names.STATUSES)
 
-    def test_the_names_and_systems_sections_of_reference_are_written_from_their_tables(self) -> None:
+    def test_the_names_and_systems_sections_are_written_from_their_tables(self) -> None:
         build = build_reference()
-        reference = (DOCS / "reference.md").read_text(encoding="utf-8")
-        self.assertEqual(reference, build.reference_text(), "run python3 scripts/build_reference.py")
+        for page, text in ((COMMANDS_PAGE, build.commands_text()), (DOCS / "files.md", build.files_text())):
+            self.assertEqual(page.read_text(encoding="utf-8"), text, "run python3 scripts/build_reference.py")
         for option in (*build.names.SHORT, *build.names.NO_SHORT):
             self.assertTrue(build.commands_with(option), option)
         for row in build.names.NAMES:
@@ -960,15 +1074,16 @@ class OneNameForEachAction(unittest.TestCase):
     def test_every_label_result_word_and_alert_is_in_reference_in_that_form(self) -> None:
         from rolecrawl import names
 
-        reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+        commands = COMMANDS_PAGE.read_text(encoding="utf-8")
         for field in (names.ADVERT, names.DRAFT_WHEN_ADDED):
-            self.assertIn(f'"{field.label}"', reference)
+            self.assertIn(f'"{field.label}"', board_section("Cards you add"))
         for key in (f.key for f in (names.ADVERT, names.DRAFT_WHEN_ADDED, names.WHY_FAILED, names.ADDED_LINK)):
-            self.assertIn(f"`{key}`", reference_section("Cards you add"))
+            self.assertIn(f"`{key}`", board_section("Cards you add"))
         for word in names.RESULTS:
-            self.assertIn(f"`{word}`", reference_section("Commands"))
+            self.assertIn(f"`{word}`", section(commands, "Commands for every day"))
+        alerts = section((DOCS / "alerts.md").read_text(encoding="utf-8"), "Every alert")
         for alert in names.ALERTS:
-            self.assertIn(f'"{alert[0].upper()}{alert[1:]}"', reference_section("Alerts"))
+            self.assertIn(f'"{alert[0].upper()}{alert[1:]}"', alerts)
 
     def test_the_css_classes_are_the_statuses_in_lower_case_with_hyphens(self) -> None:
         from rolecrawl import names, tracker
@@ -1149,8 +1264,8 @@ class SettingsInConfiguration(unittest.TestCase):
         self.assertEqual(sorted(keys - set(SETTINGS)), [], "entries in docs/configuration.md for no setting")
 
 
-def reference_section(heading: str) -> str:
-    return section((DOCS / "reference.md").read_text(encoding="utf-8"), heading)
+def board_section(heading: str) -> str:
+    return section((DOCS / "board-reference.md").read_text(encoding="utf-8"), heading)
 
 
 class CountriesInReadme(unittest.TestCase):
@@ -1164,19 +1279,19 @@ class CountriesInReadme(unittest.TestCase):
 
 
 class BoardInReference(unittest.TestCase):
-    """The board's statuses and every role property have their entries in docs/reference.md."""
+    """The board's statuses and every role property have their entries in docs/board-reference.md."""
 
     def test_every_status_is_listed_in_order(self) -> None:
         from rolecrawl.tracker import STATUSES
 
-        listed = re.findall(r"^\|\s*([A-Z][A-Za-z ]+?)\s*\|", reference_section("Statuses"), re.M)
+        listed = re.findall(r"^\|\s*([A-Z][A-Za-z ]+?)\s*\|", board_section("Statuses"), re.M)
         self.assertEqual([s for s in listed if s != "Status"], STATUSES)
 
     def test_every_role_property_is_listed_in_order_and_nothing_else(self) -> None:
         from rolecrawl.publish import PROPERTIES
 
         listed = []
-        for row in reference_section("Role properties").splitlines():
+        for row in board_section("Role properties").splitlines():
             cells = row.split("|")
             if row.startswith("|") and len(cells) > 3 and not set(cells[2].strip()) <= set("-"):
                 listed += re.findall(r"`([a-z_]+)`", cells[2])  # the Property column, not the Values

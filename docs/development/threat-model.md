@@ -11,11 +11,11 @@ It describes the current code. Each mitigation names the function or file that d
 
 | Input | Trusted? | Why |
 |---|---|---|
-| Advert text, from a job board, a feed or a careers page | No | A stranger writes it, and it reaches Claude, your notes and your drafts |
+| Advert text, from a job board, a feed or a careers page | No | A stranger writes it, and it reaches the AI, your notes and your drafts |
 | Any page or feed a fetch returns | No | The site, or anything between, chooses what comes back |
 | A redirect, a link on a page, a JobPosting `url`, SmartRecruiters' `ref` | No | Each is an address a site chose |
 | The career-ops registry of employers' job boards, which `discover` reads | No | Anyone can propose a row, and its slugs become addresses |
-| Claude's answers | No | An advert can steer them |
+| The AI's answers | No | An advert can steer them |
 | Notes in the vault that start work | Partly | You write them, but so can any device or sync server with access to the vault |
 | The CV file you give `init` | Partly | You chose it, but it can be damaged, renamed, or made by a program nobody knows |
 | Obsidian's own list of vaults, `obsidian.json` | Partly | Another program writes it. `init` reads the folders named in it, to offer them, and never writes it (`questions.vaults`) |
@@ -44,20 +44,20 @@ It describes the current code. Each mitigation names the function or file that d
 
 ### Prompt injection (LLM01)
 
-An advert can carry instructions for Claude, hidden or plain.
+An advert can carry instructions for the AI, hidden or plain.
 
 | Mitigation | Where |
 |---|---|
 | Text hidden from readers is removed: invisible styles, scripts and zero-width characters | `common.clean` (`HIDDEN`, `INVISIBLE_CHARS`) |
 | The advert goes in a block it cannot close, followed by a line saying it is data | `files.as_data` and `files.DATA`, in `review.advert_block`, `research.light`, `research.deep` and `draft.brief` |
-| Claude answers in a schema, and the code reads only its fields | `review.SCHEMA`, `research.LIGHT_SCHEMA`, the schemas in `draft.py` |
-| The review holds Claude to its own answer on location | `review.settle_location` |
+| The AI answers in a schema, and the code reads only its fields | `review.SCHEMA`, `research.LIGHT_SCHEMA`, the schemas in `draft.py` |
+| The review holds the AI to its own answer on location | `review.settle_location` |
 | The drafting prompts say everything given is data | `prompts/draft-cv.md`, `prompts/draft-letter.md` |
 | A draft's advert, prepared sections, company profile and other openings each go in a block they cannot close. So do the coverage reading's wants, letter, CV, evidence and notes. None can open another, such as `<my_notes>`, or a part of the letter's instructions, such as `<rules>`, nor can a failed check a retry quotes | `draft.outside` and `draft.unblocked` (`BLOCKS`), in `draft.brief`, `draft.draft` and `draft.read_coverage` |
-| Text above `Index`'s "My notes" heading cannot pass for your notes, which the letter prompt follows | `draft.my_notes`, read from the last line with that heading; `roles.inert` escapes a `##` line from Claude |
+| Text above `Index`'s "My notes" heading cannot pass for your notes, which the letter prompt follows | `draft.my_notes`, read from the last line with that heading; `roles.inert` escapes a `##` line from the AI |
 | Your `motivation` cannot close or open a block of a prompt, and the board never reads it, or an advert's pay, as HTML | `draft.motivation` puts it on one line through `draft.unblocked`; `tracker.FORMULAS` shows it as plain text, and pay through `escapeHTML` |
 
-Open: a page Claude read can shape a draft ([Known gaps](#known-gaps)).
+Open: a page the AI read can shape a draft ([Known gaps](#known-gaps)).
 
 ### Sensitive information disclosure (LLM02)
 
@@ -105,7 +105,7 @@ What these mitigations leave in place:
 - **A folder below your home folder.** On Windows, each call's temporary folder is inside your profile. The same is true wherever `TMPDIR` is inside your home folder. The environment variables and the `managed-only` setting still keep your CLAUDE.md, AGENTS.md and rule files out. Python 3.12.4 and later make the folder readable by you alone. A folder outside the profile, such as under `C:\ProgramData`, would be readable by other users, and they could plant instruction files above it.
 - **Mods.** Claude Code's documentation does not say whether `disableAllHooks` stops the code of a mod, which a plugin can carry. Plugins themselves are off.
 
-The switches keep your own instructions out of a call. That is checked by hand on Claude Code 2.1.353, the version the `Dockerfile` pins. No test calls Claude, so check again when that version moves.
+The switches keep your own instructions out of a call. That is checked by hand on Claude Code 2.1.353, the version the `Dockerfile` pins. No test calls an AI, so check again when that version moves.
 
 ### Supply chain (LLM03)
 
@@ -123,7 +123,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 
 | Mitigation | Where |
 |---|---|
-| What Claude wrote in a draft is read by a parser and written again. An element, an attribute or an address is kept only when a list allows it, or when it stands in your master CV. Nothing that loads, runs, submits or moves the page is on the lists, in CSS and SVG too | `safe_html.cleaned`, in `draft.cv_html` and `render.safe_page` |
+| What the AI wrote in a draft is read by a parser and written again. An element, an attribute or an address is kept only when a list allows it, or when it stands in your master CV. Nothing that loads, runs, submits or moves the page is on the lists, in CSS and SVG too | `safe_html.cleaned`, in `draft.cv_html` and `render.safe_page` |
 | Your master CV's head is trusted, and still loses scripts, frames, `<base>` and any `<meta>` that acts on the page | `render.parts`, `render.clean_head` |
 | A private value is filled in as text only. In an attribute it is left as its placeholder, and the draft fails its check. The one exception is an attribute your master CV has, word for word | `render.safe_page`, `safe_html.in_attributes`, `render.misplaced`, `check_docs.check` |
 | A private value is filled in only when a file that only you write asks for it by name. Those are your master CV, your writing guides, your own words in `config.toml`, and a line you added to a drafting prompt. Your evidence and a role's notes never count. Any other known name in a draft fails its check | `render.asked_for`, `render.fillable`, `render.unasked`, `check_docs.placeholder_fails` |
@@ -135,7 +135,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A company or a title in an alert reaches a desktop notification as an argument only, never inside a script or a shell command. On macOS the AppleScript is fixed and reads the title and message from its arguments | `notify.desktop` (`APPLESCRIPT`) |
 | The page being printed carries a policy that lets it run and load nothing. The saved HTML does not | `render.safe_page` (`CSP`) |
 | The browser is started by its full path, with a list of arguments and no shell. The options are the same on Linux, macOS and Windows | `render.browser`, `render.to_pdf` |
-| In a container, or when run as root, the browser starts with more options, `--no-sandbox` among them. Its own sandbox needs what a container lacks. In a container, the boundary is the container: its user, and the folders you mount in it. `deploy/compose.yaml` takes away its capabilities and limits its processes ([Folders](../deployment.md#folders)). As root outside a container, nothing replaces the sandbox | `render.to_pdf`, `Dockerfile`, `deploy/compose.yaml` |
+| In a container, or when run as root, the browser starts with more options, `--no-sandbox` among them. Its own sandbox needs what a container lacks. In a container, the boundary is the container: its user, and the folders you mount in it. `deploy/compose.yaml` takes away its capabilities and limits its processes ([What the container may do](container.md#what-the-container-may-do)). As root outside a container, nothing replaces the sandbox | `render.to_pdf`, `Dockerfile`, `deploy/compose.yaml` |
 | A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `check_docs.page_count` (`MAX_PDF`, `MAX_TABLES`) |
 | The documents server sends its own policy with each draft's HTML. It allows no script and no form, and loads nothing from another site | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
@@ -144,9 +144,9 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |
 | Every answer is held to the schema it was asked for. One that does not fit is asked for once more, then given up | `llm.usable`, `llm.fitted`, in `llm._ask` |
 | The AI's own words about a failure can quote what it was sent. So they never reach a note, an alert, a log or the terminal. Each fault has fixed words. What the AI said goes to a file in the logs folder, and to the day's reviews file | `llm.WORDS`, `llm.explained`, `llm.keep`, `publish.REVIEW_FAILURES` |
-| Advert text and Claude's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first. That is [OWASP's list](https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md) in full | `export.safe_cell` (`FORMULA_STARTS`) |
-| Advert text and Claude's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
-| An advert cannot vouch for a claim about you, as a stranger wrote it. A number found only in the advert fails on a CV, and in a sentence of the letter about you. Elsewhere it is a warning, and so is a short decimal such as "1,5" in a language that writes a comma there. A tool named only in the advert fails | `verify_claims.number_problems`, `verify_claims.py` ([What the checks test](../application-rules.md#what-the-checks-test)) |
+| Advert text and the AI's answers in a CSV cannot start a formula. A cell starting with `=`, `+`, `-`, `@`, a tab, a line break or their full-width forms gets a `'` first. That is [OWASP's list](https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md) in full | `export.safe_cell` (`FORMULA_STARTS`) |
+| Advert text and the AI's answers reach a role's notes with images, embeds, HTML, non-web links, code block languages, Dataview queries and Templater commands escaped | `roles.inert` and `roles.inline`, in `roles.ad_note`, `roles.company_note`, `roles.light_sections`, `roles.log_line`, `publish.index_body`, `publish.write_note`, `publish.write_run_note`, `research.deep` and `draft.record`. Templater's `<%` is broken up in properties too, in `publish.frontmatter_block` and `publish.md_text` |
+| An advert cannot vouch for a claim about you, as a stranger wrote it. A number found only in the advert fails on a CV, and in a sentence of the letter about you. Elsewhere it is a warning, and so is a short decimal such as "1,5" in a language that writes a comma there. A tool named only in the advert fails | `verify_claims.number_problems`, `verify_claims.py` ([What the checks test](drafting.md#how-each-check-decides)) |
 
 ### Excessive agency (LLM06)
 
@@ -159,7 +159,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Codex is made to run commands and change files, so each tool it has is turned off by name. It stops at a name it does not know, before it asks anything. A Codex older than the first one this was tried on is not started | `ai_codex.BAN`, `ai_program.check_version`, `ai_program.changed` |
 | Whatever its tools are called, Codex is given no place to run a command or change a file | `ai_codex.NOWHERE` |
 | An answer from Codex that came with the use of any tool is thrown away. rolecrawl asks it for no research, as it cannot be told which sites to leave alone | `ai_codex.read_answer`, `web` in `ai.PROVIDERS` |
-| Claude's answer never names a file, a command or an address the code then uses | The [prompts checklist](checklists/prompts.md) |
+| The AI's answer never names a file, a command or an address the code then uses | The [prompts checklist](checklists/prompts.md) |
 
 ### Misinformation (LLM09)
 
@@ -180,7 +180,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | What may have been billed without an answer is counted, at the least it can have cost. After a fault of the AI's server a question is sent once more at most, and research never | `ai_http.known`, `ai_http.send` |
 | Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
-| Drafting, adding and new research each pause when Claude is out of reach for them, and all until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
+| Drafting, adding and new research each pause when the AI is out of reach for them. All pause until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
 | Requests to a site are paced | `common.wait_turn`, `data/hosts.toml` |
 | A body is read at most 64 KB at a time, and one over 50 MB is no answer | `common.read_capped` (`MAX_BODY`), in `common.get` |
 | A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it, and the lines around the parts of a body sent in chunks, have only the limit on each read. The 150 minutes that a run started by the watcher may take cover them | `common.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
@@ -223,20 +223,20 @@ Outside the public-address rule, on purpose:
 
 ### Notes that start work
 
-Moving a card to To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and Claude's review, light research and pay. Then the card itself goes to the bin. Moving a card back puts its CV and cover letter in the bin, or has its company researched again. Anything that can write the vault can do all of these.
+Moving a card into To draft starts a draft, and to Not applying moves a folder. A card you add in To add starts a fetch and the AI's review, light research and pay. Then the card itself goes to the bin. Moving a card back puts its CV and cover letter in the bin, or has its company researched again. Anything that can write the vault can do all of these.
 
 | Mitigation | Where |
 |---|---|
 | A status changes only if it is still what the work expected | `draft.set_status` with `only_from` |
 | A note still syncing is left alone | `SETTLE` in `watch.py` |
 | A card you add is acted on only once it has been unchanged for 30 seconds, by the watcher's own clock | `STUB_SETTLE`, `watch.Watcher.stub_card` (in the code, `stub`) |
-| One card is added at a time, in its own thread, and adding pauses when Claude is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
+| One card is added at a time, in its own thread, and adding pauses when the AI is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
 | A card that meets a busy lock or a stop three times in a row fails, so its review is never repeated without end | `watch.BUSY_LIMIT`, `watch.Watcher.busy` |
-| A card's advert link goes through the public-address rule and robots.txt like any fetch. Text pasted into it reaches Claude only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
+| A card's advert link goes through the public-address rule and robots.txt like any fetch. Text pasted into it reaches the AI only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
 | Only a card that the watcher wrote down as added goes to the bin, unchanged since it was taken and with its role there. The role has to have all that was typed in it. So a note that something else sets to Added stays | `spent.take`, `watch.Watcher.spend` |
 | A card that a sync tool brings back is not added, and paid for, again. Its link is known, and when its role is gone the card asks you first | `add.added_before`, `added` in `watch.json` ([decision 0048](decisions/0048-a-spent-card-goes-to-the-bin.md)) |
 | An added advert puts a job board on the list that later runs read only if the board is on a supported ATS | `common.add_companies` |
-| Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and Claude's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `files.UNSAFE`, the check in `draft.set_status` |
+| Only fixed words are written back into a card you add, and a link to the role. The link's folder name comes from the advert and the AI's review, with the characters that could break a link or a property removed. Nothing can break its properties | `add.READ_PROBLEMS`, `watch.NO_LINK`, `watch.UNEXPECTED`, `watch.BUSY_TOO_LONG`, `files.UNSAFE`, the check in `draft.set_status` |
 | A card you add is never taken for an old one-file role note, so it cannot stop every command | `roles.is_role_note`, `roles.is_stub` |
 | A card that a sync tool, an old copy or rolecrawl itself moved back loses nothing. Two cases pass for you, and then the bin has what was taken away. A device can write the status alone, with a new time. Or a device that was offline took the card to Applied and back, and syncs within two minutes of the last move. Then the documents an employer may have go to the bin too | `cards.moved_back`, `cards.told` in `draft.set_status`, the marks of `binned.was_sent` ([decision 0042](decisions/0042-a-card-moved-back-undoes-the-work.md)) |
 | Nothing in the vault is deleted, but for what waits in the bin once its days there are over | `roles.archive` moves; `roles.restore` brings back; `binned.put` moves an earlier draft or a card you added to the bin, or copies research there |
@@ -250,11 +250,11 @@ Almost all of rolecrawl is written by AI agents.
 | Mitigation | Where |
 |---|---|
 | Every change has a tier, and a risky one needs an accepted design note | `scripts/check_change.py`, [Workflow](workflow.md) |
-| A call to Claude never starts the checks, which would start more calls. Hooks are off in every call. The hook that runs the checks also exits when rolecrawl started the call. With `ROLECRAWL_NO_AI` set, as the tests set it, no call is made at all | `disableAllHooks` in `ai_claude_code.CC_SETTINGS`; `ROLECRAWL_HEADLESS` in `ai_program.ENV`, `ai_program.switched_off`, `.claude/hooks/check-before-stop.sh` |
+| A call to an AI never starts the checks, which would start more calls. Hooks are off in every call. The hook that runs the checks also exits when rolecrawl started the call. With `ROLECRAWL_NO_AI` set, as the tests set it, no call is made at all | `disableAllHooks` in `ai_claude_code.CC_SETTINGS`; `ROLECRAWL_HEADLESS` in `ai_program.ENV`, `ai_program.switched_off`, `.claude/hooks/check-before-stop.sh` |
 | The verifier can run only the sandbox script | `.claude/hooks/only-the-sandbox.py` |
 | Generated files cannot be edited by hand | `.claude/hooks/refuse-generated-edits.py` |
-| Tests never use the network, Claude or your folders | `tests/__init__.py` |
-| No agent runs in GitHub Actions. It would read untrusted pages with the repository's token in reach | Project rule: no workflow in `.github/workflows/` starts Claude |
+| Tests never use the network, an AI or your folders | `tests/__init__.py` |
+| No agent runs in GitHub Actions. It would read untrusted pages with the repository's token in reach | Project rule: no workflow in `.github/workflows/` starts one |
 | The scheduled audits read outside pages, and their token can write issues. It can change no code. Text from outside reaches an issue only as a code span, on one line | `permissions` in `.github/workflows/audit.yml`, `code` in `scripts/audit.py` |
 
 ### State shared between processes
@@ -278,12 +278,12 @@ These are open. Nothing in the code prevents them.
 
 | Gap | Risk | What limits it |
 |---|---|---|
-| A hostile advert could ask Claude to fetch an address, or make a web search, that holds what the research was sent. That is the advert's link, the job title, the employer's name and some or all of the advert's text. It is also the language your `locale` names and, in light research, your `country` and `personal_values` | Disclosure | Your evidence and about-you text are never sent to research that can read the web (`research.find_out`, `research.write_up`). Only the never-read sites are blocked (`common.NEVER_READ`) |
+| A hostile advert could ask the AI to fetch an address, or make a web search, that holds what the research was sent. That is the advert's link, the job title, the employer's name and some or all of the advert's text. It is also the language your `locale` names and, in light research, your `country` and `personal_values` | Disclosure | Your evidence and about-you text are never sent to research that can read the web (`research.find_out`, `research.write_up`). Only the never-read sites are blocked (`common.NEVER_READ`) |
 | On a claude.ai sign-in, Claude Code adds your account's email address to every `claude -p`, research that reads the web included. It goes in a block tagged `userEmail`. This was observed on 2.1.353, and is not documented | Disclosure | No documented setting removes it without signing you out. The Anthropic API is sent only what `ai_anthropic.send` is given. Whether a call signed in with `CLAUDE_CODE_OAUTH_TOKEN` carries it is not known |
-| The company research Claude wrote goes back into the draft's prompt. So a page Claude read can steer a draft | A stranger's page shapes a letter | The research stays inside a block it cannot close (`draft.outside`). Running the research in two steps narrows this and cannot remove it, as a letter draws on the company's profile |
+| The company research the AI wrote goes back into the draft's prompt. So a page the AI read can steer a draft | A stranger's page shapes a letter | The research stays inside a block it cannot close (`draft.outside`). Running the research in two steps narrows this and cannot remove it, as a letter draws on the company's profile |
 | Each program that a command starts is passed the API key or token. Among them are the browser that prints PDFs, `git`, `pdftotext` and the notification program (`notify.desktop`). The `env` file reaches every command (`files.load_env`) | Disclosure | Only the names in the table of AIs are taken from the file, with Claude Code's token, and an exported value wins. Claude Code is given `CLAUDE_CODE_OAUTH_TOKEN` alone (`ai_claude_code.claude_env`). No AI's program is given the key of any AI (`ai_program.run`), and the prose check's Node is given none (`ai_program.environment`) |
 | A private value your own files ask for can stand elsewhere in a draft's text, or in a style that is hard to see | A value goes where you did not mean it to | Only values your files ask for are filled in, and only as text (`render.fillable`). No check compares the place with where you use it. Keep in `secrets_file` only what an employer may see |
-| A device or a sync server that can write the vault can use up the day's calls to Claude, for your own runs as well | Spend, and runs that stop | The day's limit stops every further call (`llm.count_call`). One card you add is handled at a time (`watch.Watcher.add_pool`) |
+| A device or a sync server that can write the vault can use up the day's calls to the AI. Your own runs then have none left | Spend, and runs that stop | The day's limit stops every further call (`llm.count_call`). One card you add is handled at a time (`watch.Watcher.add_pool`) |
 | Settings that an administrator put on the computer for Codex (`/etc/codex/`) still apply. An MCP server or a hook named there would start | A program that an advert might reach | They are your organisation's to set, and rolecrawl passes over none of them. An answer that came with a tool is thrown away (`ai_codex.read_answer`) |
 | Two rolecrawl commands at the same moment, such as a run and the watcher, could both renew your sign-in to Codex | You are signed out of Codex | Inside one command, the first call goes alone (`ai_program.first_alone`). Nothing does that between two commands. In a trial with a stand-in for OpenAI, the new sign-in was saved all the same. What OpenAI does when it sees the old one twice is not known. It advises an API key for work done at the same time ([OpenAI](https://learn.chatgpt.com/docs/auth/ci-cd-auth)) |
 | An answer from `claude` is read into memory with no limit on its size | The memory of the computer | It takes a `claude` command that is itself broken. Nothing you wrote is lost |

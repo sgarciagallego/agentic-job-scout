@@ -673,6 +673,18 @@ class ComesBack(SpentBoard):
         self.assertEqual(self.adding.call_count, 2)
         self.assertIn('status: "Added"', stub.read_text(encoding="utf-8"))
 
+    def test_a_card_that_failed_before_an_upgrade_is_still_taken_for_your_yes(self) -> None:
+        w = self.watcher()
+        self.spent_one(w)
+        shutil.rmtree(self.index.parent)
+        self.stub(
+            why_failed='"An advert with this link was added before, and its role is no longer in the tracker. If a sync '
+            'tool brought this card back, delete it. To add the advert again, move the card back to To add."'
+        )
+        self.adding.return_value = self.add.Result(self.add.ADDED, self.role(ROLE))
+        self.looks(w, 2)
+        self.assertEqual(self.adding.call_count, 2)
+
     def test_a_card_that_failed_once_before_it_was_added_is_not_taken_for_your_yes(self) -> None:
         w = self.watcher()
         self.spent_one(w)

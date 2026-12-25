@@ -527,7 +527,7 @@ def card_problems(cards: Board) -> list[Problem]:
             Problem(
                 names.DRAFT_FAILED,
                 f"{counted(len(failed), 'draft')} failed: {listed(failed)}.",
-                f"The Application note says why. Put that right, then move the card to {names.TO_DRAFT} again.",
+                f"The Application note says why. Put that right, then move the card into {names.TO_DRAFT} again.",
             )
         )
     if failed := cards.named.get(names.ADD_FAILED):
@@ -535,7 +535,7 @@ def card_problems(cards: Board) -> list[Problem]:
             Problem(
                 names.ADD_FAILED,
                 f"{counted(len(failed), 'advert')} could not be added: {listed(failed)}.",
-                f"The card says why. Put that right, then move it to {names.TO_ADD} again.",
+                f"The card says why. Put that right, then move it into {names.TO_ADD} again.",
             )
         )
     slips = {name: status for name, status in cards.slips.items() if names.meant(status) or not status}

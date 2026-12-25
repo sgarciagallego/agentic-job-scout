@@ -1481,7 +1481,7 @@ def next_steps(cfg: dict[str, Any], looked: bool = False) -> None:
     )
     steps += [
         f"{cvs}{'fill in' if cvs else 'Fill in'} {letters}. {ui.page('configuration.md')} describes every setting.",
-        f"Move a card to {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
+        f"Move a card into {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
         + (
             "docker compose up -d starts the daily run and the watcher."
             if schedule.in_image()

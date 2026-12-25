@@ -138,8 +138,10 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 # How much the company's mission and values count.
 # mission_rule = "Mission only decides between roles that already fit. Never include a role for its mission alone."
 
-# The AI that does the work: "claude-code" uses your Claude plan, and "anthropic" is Claude paid by
-# use, with a key; empty means "claude-code".
+# The AI that does the work: "claude-code" uses your Claude plan and "codex" your ChatGPT plan;
+# "anthropic", "openai", "gemini" and others take a key; "ollama" and others run on your own
+# computer; empty means "claude-code"; every name is at
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/choosing-an-ai.md.
 # ai_provider = ""
 
 # The older name of ai_provider, which still works: "api" there is "anthropic" here; leave it empty.
@@ -194,7 +196,7 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 
 # ---- Drafting ----
 
-# The CV and cover letter written when you move a card to To draft, or run the draft command.
+# The CV and cover letter written when you move a card into To draft, or run the draft command.
 
 # The AI that writes your CVs, your letters and your notes on a role; empty means ai_provider.
 # draft_provider = ""
@@ -209,7 +211,7 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 # Files that say how you write (a voice profile, samples, rules), given to the AI with every draft.
 # writing_guides = []
 
-# Roles drafted at the same time when you move several cards to To draft.
+# Roles drafted at the same time when you move several cards into To draft.
 # draft_workers = 3
 
 

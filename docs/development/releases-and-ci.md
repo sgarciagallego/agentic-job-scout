@@ -42,6 +42,20 @@ Merging the release pull request bumps `pyproject.toml` and `.release-please-man
 
 The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for this repository only (Contents and Pull requests: read and write). A pull request opened with the default token starts no workflows, so without it CI would never run on the release pull request.
 
+### When one pull request holds several changes
+
+A squash merge makes one commit, so release-please writes one line in the changelog, from the pull request's title. To give each change its own line in the changelog, put this at the end of the pull request's body ([release-please](https://github.com/googleapis/release-please#how-can-i-fix-release-notes)):
+
+```
+BEGIN_COMMIT_OVERRIDE
+fix(gate): keep an advert whose pay notice is for one place
+
+feat(preview): show the letter beside the CV
+END_COMMIT_OVERRIDE
+```
+
+It is read from the body, so it can also be added after the merge. The release pull request takes it in at the next push to `main`.
+
 ### When it lists changes that are already released
 
 release-please looks for the commit of the last release on `main`. When that commit is not there, it takes every commit since the first, and proposes a version that is far too high. That happens after the history of `main` is rewritten, since each rewritten commit gets a new ID ([decision 0056](decisions/0056-tell-release-please-where-the-last-release-is.md)).
@@ -74,6 +88,17 @@ release-please looks for the commit of the last release on `main`. When that com
 - **Three time limits on macOS and Windows.** The tests stop themselves after 15 minutes and name the one that was running. Should that fail, the step stops after 20 minutes and the job after 25. GitHub shows the job as failed after either of the first two, and as cancelled after the third. The first limit is about twice the slowest run, because the same code can take half as long again on one runner as on another. When a run that passes takes more than ten minutes, look for what is slow, or raise all three and `OPTIONAL_MINUTES` in `scripts/audit.py`. A test keeps the first at 10 minutes or more, and each limit well below the next.
 - **A new system.** Add its runner to `ci.yml` and its `Operating System` classifier to `pyproject.toml` together. A test checks that they match.
 - **Only standard runners.** "The use of standard GitHub-hosted runners is free" in a public repository ([billing](https://docs.github.com/api/article/body?pathname=/en/billing/concepts/product-billing/github-actions)).
+
+### See a failure of another system on Linux
+
+Most tests that fail only on macOS or Windows expect something that Linux alone does. Each of these makes Linux behave like the other, for one test:
+
+| What differs | Try it with |
+|---|---|
+| Windows runs a clone as `python rolecrawl` | `ROLECRAWL_PROGRAM="python rolecrawl" python3 -m unittest <test>` |
+| macOS keeps its temporary folder behind a link | `ln -s "$(mktemp -d)" /tmp/linked`, then `TMPDIR=/tmp/linked python3 -m unittest <test>` |
+| A new computer has no nvm | `NVM_DIR="$(mktemp -d)" python3 -m unittest <test>` |
+| An encoding that is not named is an error, before Python 3.15 | `PYTHONWARNDEFAULTENCODING=1 PYTHONWARNINGS=error::EncodingWarning python3.12 -m unittest <test>` |
 
 ### When the tests fail on macOS
 
@@ -132,7 +157,7 @@ Two things are not pinned:
 - **pip itself.** `actions/setup-python` provides it, and that action is pinned by SHA. In the image, it comes with the base image, and is removed after the install.
 - **The image's Debian packages,** such as git and Chromium. The `Dockerfile` installs Debian's current version at each build, so a rebuild picks up security fixes.
 
-The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence, and other software under its own ([Licences in the image](../deployment.md#licences-in-the-image)). So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
+The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT licence, and other software under its own ([Licences in the image](container.md#licences-in-the-image)). So `--check` also reads each one's licence from PyPI's JSON API, and stops on one that cannot ship beside it. No audit looks for a changed licence, because the licence of a published version never changes. The other files hold CI's own tools, which nobody receives, so they are not checked.
 
 | Rule | What the script does |
 |---|---|
@@ -142,6 +167,42 @@ The image ships the packages in `requirements/image.txt` beside rolecrawl's MIT 
 | More than one classifier | A choice: one allowed classifier passes |
 
 Anything else stops the check, naming the package, so read that package's licence by hand. The allowed licences are `ALLOWED` and `CLASSIFIERS` in the script, and changing the script is Ask tier.
+
+<a id="tested-on-macos-and-windows"></a>
+
+## 🧪 Tested on macOS and Windows
+
+Linux is tested in CI on every change, and by hand. macOS and Windows are tested in CI only. CI is the project's set of automatic checks. GitHub often has no Mac free, so a change may merge before its tests have run there. This is what CI proves, and what is still to be tried on a real machine. If you use rolecrawl on a Mac or a Windows machine, please [report](https://github.com/sgarciagallego/rolecrawl/issues) what works and what fails. When someone confirms an item on a real machine, it leaves the last column. It goes in the list under the table, with who tried it and when.
+
+What CI runs for real on macOS and Windows:
+
+- the whole test suite, on GitHub's macOS and Windows runners, on Python 3.12 and 3.15. On 3.12, any text read or written without naming UTF-8 fails
+- the built package, installed on Windows and run as `rolecrawl.exe --help`, with its prompts, templates, lists and settings files read from it
+- one page printed to PDF by the runner's own browser, and its pages counted, on both
+- two processes sharing the lock, a file held open while it is moved, and a file made for every name Windows reserves, on both
+- the LaunchAgent's file, checked with Apple's `plutil -lint`, on macOS
+- the Windows task as `schedule` writes it, registered with `schtasks`, read back and deleted, on Windows. CI's account is an administrator, and the task is registered turned off, so it never starts there
+- Windows' own long-paths setting, read from the registry, and its console asked whether it takes colour, on Windows. CI's output is no console, so no colour was seen
+
+The rest of the tests fake what each system's own programs would answer.
+
+| Part | Tested in CI | Not yet tried on a real Mac or Windows machine |
+|---|---|---|
+| Installing | The package on Windows, from its wheel. How a clone names its command on each system, faked | `pipx install rolecrawl` on a Mac or Windows machine. `python rolecrawl <command>` from a clone on a real Windows machine. Where only the `py` launcher is on `PATH`, a message's `python rolecrawl` would not run as printed |
+| Folders, encoding, line endings | Where each kind of file goes, and UTF-8 with LF line endings, on each runner | |
+| File names and long paths | Names Windows reserves, made as real files | A deep vault with Windows' long paths off |
+| Files another program holds | Two processes, and a file held open, on each runner | Obsidian, OneDrive or antivirus really holding a file. A role's folder really held for two hours, and the alert that follows |
+| Finding a browser and printing | One page printed and counted with the runner's browser | A browser installed for one user only. Whether the Windows task sees a `CHROME_PATH` set with `setx`. Edge printing a CV that matches the Linux PDF. Chrome on a Mac printing without a keychain prompt |
+| Claude Code | That `claude.exe` is found, and `claude.cmd` refused, with the program faked | A real draft through `claude.exe` on Windows. Whether an npm install there gives `claude.cmd` |
+| The key file and logs | Reading the key file, and writing `watch.log` and `pipeline.log`, in the suite on each runner | The watcher's log when Task Scheduler starts it under `pythonw.exe` |
+| Scheduling on macOS | The LaunchAgent's file, accepted by `plutil -lint`, and the `launchctl` calls, faked | The LaunchAgent starting at login and starting again after a crash. A run starting after the Mac wakes. The Login Items notice. `launchctl bootstrap` straight after `bootout` |
+| Scheduling on Windows | The task's file accepted by `schtasks` and deleted again, as an administrator. Its other `schtasks` calls, faked | Registering the task from a standard account. The task starting at logon, running past 72 hours and starting again after a crash. No console window showing, for the watcher or for a program a run starts |
+| Desktop alerts on macOS | That `osascript` is called with the right arguments, faked | The banner showing, under which app's name, and whether macOS asks permission first |
+| The terminal | That Windows' console is asked for colour, for real, though CI has no console to show it | Colour in the classic Windows console and in Windows Terminal. Line editing at `init`'s questions on a Mac, where Python may use libedit |
+| Notes only in the cloud | That a note marked as a placeholder is left unread, faked | That the watcher leaves a real iCloud Drive or OneDrive placeholder in the cloud, and the marks a real one carries |
+| The container | | Docker Desktop on a Mac or Windows machine |
+
+Tried on a real Mac or Windows machine: nothing yet.
 
 <a id="what-a-release-publishes"></a>
 
@@ -160,12 +221,12 @@ The images:
 
 | Image | For |
 |---|---|
-| `ghcr.io/sgarciagallego/rolecrawl:<version>` | The Anthropic API |
-| `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude subscription: the same image with the Claude Code CLI (`CLAUDE_CODE=1`), installed from its pinned npm package and checked against a pinned SHA-512 |
+| `ghcr.io/sgarciagallego/rolecrawl:<version>` | Any AI with a key, or a server of your own |
+| `ghcr.io/sgarciagallego/rolecrawl:<version>-claude-code` | A Claude plan as well. It is the same image with the Claude Code CLI (`CLAUDE_CODE=1`), installed from its pinned npm package and checked against a pinned SHA-512 |
 
 The Claude Code CLI's version and both hashes are `ARG` lines in the `Dockerfile`, which Dependabot cannot see. So the weekly dependencies audit compares the pin with npm's `time` field. It reports a pin published over 30 days before the newest version that is at least 7 days old, on both architectures. The 7 days match [Dependabot's cooldown](#workflow-security). To move it, follow the `Dockerfile`'s comment.
 
-Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It runs as the image's own user, with no network and no Claude, and fails unless:
+Each also gets `<major>.<minor>`, `<major>` and `latest` tags, for amd64 and arm64. Before anything is pushed, `scripts/check_image.sh` runs the image ([decision 0017](decisions/0017-git-in-the-image-and-a-check-that-it-runs.md)). It runs as the image's own user, with no network and no AI, and fails unless:
 
 - each digest pinned in the `Dockerfile` and `deploy/compose.yaml` is an index, which lists every architecture
 - `python3`, `git`, `node` and Claude Code are built for the image's own architecture
@@ -200,7 +261,7 @@ Set up once for the repository:
 
 - **PyPI:** on pypi.org, open your account, then Publishing, and add a pending publisher. Give the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
 - **The image's visibility:** GitHub makes a new package private. After the first release, open it under the repository's Packages and set its visibility to public, or `docker pull` asks for a login.
-- **The card for a link to the repository:** GitHub takes a PNG under 1 MB, and only by hand ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)). Make it from the drawing with Chrome or Chromium, from the project root. In place of `chromium`, put the name your browser has ([the names to try](../applications.md#finding-the-browser)):
+- **The card for a link to the repository:** GitHub takes a PNG under 1 MB, and only by hand ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)). Make it from the drawing with Chrome or Chromium, from the project root. In place of `chromium`, put the name your browser has ([the names to try](../install.md#finding-the-browser)):
 
   ```sh
   chromium --headless --hide-scrollbars --window-size=1280,640 --screenshot="$HOME/social-preview.png" "file://$PWD/docs/images/social-preview.svg"
@@ -222,7 +283,7 @@ What a rename costs depends on where the name is stored:
 | A command or an option | The user's scripts, timers and habits | The new name comes with the old one [deprecated](terminal-output.md#deprecating-a-command-or-option). A major release removes the old one |
 | A label, a view's name, help text or a message | The tracker file and the code | Any minor release |
 
-- **A status is an interface,** because [Reference](../reference.md#statuses) documents it. A view the user made that filters on the old name stops matching, even once `init` has rewritten the notes.
+- **A status is an interface,** because [The board and its notes](../board-reference.md#statuses) documents it. A view the user made that filters on the old name stops matching, even once `init` has rewritten the notes.
 - **A renamed status goes in `names.RENAMED`,** with its new name and, in a comment, the release that renamed it.
 - **A new label reaches a user only when they rewrite the tracker's views.** They run `./rolecrawl tracker`, or accept the offer in `init`. So the summary of such a change says to.
 - **An earlier name that rolecrawl still finds is supported until a major release drops it.** `tracker.EARLIER_BASE`, the tracker file's, is one, and `names.WHY_NOT`, a property's, is another.
@@ -240,7 +301,7 @@ What a rename costs depends on where the name is stored:
 | `scorecard.yml` | Every push to `main`, and weekly | [OpenSSF Scorecard](https://scorecard.dev), published so anyone can read the result |
 | `audit.yml` | Weekly, monthly or quarterly, depending on the audit, and by hand | The [scheduled audits](#scheduled-audits): what drifts from these rules with no commit |
 
-The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The monthly ratchets audit measures it on Python 3.15, the one version that both `requirements/lint.txt` and `requirements/test.txt` are locked for. When the total is 2 points or more over the floor, it asks for the floor at the total less 1. The 1-point margin covers small differences between Pythons. It is this project's choice, not a published standard. The modules with least coverage are the ones that talk to the network or to Claude (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
+The coverage floor only goes up: raise `fail_under` in `pyproject.toml` when tests raise the figure. The monthly ratchets audit measures it on Python 3.15, the one version that both `requirements/lint.txt` and `requirements/test.txt` are locked for. When the total is 2 points or more over the floor, it asks for the floor at the total less 1. The 1-point margin covers small differences between Pythons. It is this project's choice, not a published standard. The modules with least coverage talk to the network or to the AI (`discover.py`, `run.py`, `research.py`), where tests fake the other side.
 
 <a id="scheduled-audits"></a>
 
@@ -267,7 +328,7 @@ Each audit is a subcommand, a job and a line of the schedule. The rules, such as
 | Forks | Every job has `if: github.repository == 'sgarciagallego/rolecrawl'`, so none runs in a fork |
 | Permissions | None at the top of the workflow. Each job has `contents: read` and `issues: write`, and any other read it needs, with the reason beside it |
 | Secrets | None but the job's own `GITHUB_TOKEN` |
-| Claude | Never called, and no agent runs from CI. The maintainer runs the golden cases, and may give the quarterly review's reading to an agent session of their own ([Workflow](workflow.md#keeping-the-standard)) |
+| An AI | Never called, and no agent runs from CI. The maintainer runs the golden cases, and may give the quarterly review's reading to an agent session of their own ([Workflow](workflow.md#keeping-the-standard)) |
 | Text from outside | A fetched page is only compared, never run |
 | Two runs at once | One concurrency group for each audit, with `cancel-in-progress: false`. A run that has started finishes |
 | Time | 30 minutes for each job |

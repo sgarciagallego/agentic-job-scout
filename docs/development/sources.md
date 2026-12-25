@@ -137,9 +137,12 @@ For a source not listed here, look for a readable form before falling back to HT
 | How GitHub makes a heading's address, html-pipeline 2.14.3 | <https://raw.githubusercontent.com/gjtorikian/html-pipeline/v2.14.3/lib/html/pipeline/toc_filter.rb> | <https://github.com/gjtorikian/html-pipeline> | 2026-12-22 |
 | Diátaxis | <https://diataxis.fr/_sources/index.rst.txt>, and per page, such as `_sources/compass.rst.txt`, `_sources/reference.rst.txt` | <https://diataxis.fr/> | 2026-12-21 |
 | GOV.UK, writing to GOV.UK standards (content design) | None found: HTML only, and the content API now returns only a redirect | <https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/> | 2026-12-21 |
-| GOV.UK, use clear language | None found: HTML only | <https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/> | 2026-12-21 |
+| GOV.UK, use clear language | None found: HTML only | <https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/> | 2026-12-25 |
 | GOV.UK, add links | None found: HTML only | <https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/add-links/> | 2026-12-21 |
 | GOV.UK, A to Z style guide | None found: HTML only | <https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/> | 2026-12-21 |
+| Nielsen Norman Group, how users read on the web | None found: HTML only | <https://www.nngroup.com/articles/how-users-read-on-the-web/> | 2026-12-25 |
+| Microsoft Writing Style Guide, scannable content | <https://raw.githubusercontent.com/MicrosoftDocs/microsoft-style-guide/main/styleguide/scannable-content/index.md> | <https://learn.microsoft.com/en-us/style-guide/scannable-content/> | 2026-12-25 |
+| US government, plain language guidelines, write short paragraphs | <https://raw.githubusercontent.com/GSA/plainlanguage.gov/main/_pages/guidelines/concise/write-short-paragraphs.md> | <https://github.com/GSA/plainlanguage.gov> | 2026-12-25 |
 | Google developer documentation style guide | Add `.md.txt` to a page: <https://developers.google.com/style/highlights.md.txt>, `/style/code-in-text.md.txt`, `/style/placeholders.md.txt`, `/style/cross-references.md.txt`, `/style/timeless-documentation.md.txt` | <https://developers.google.com/style> | 2026-12-23 |
 | Write the Docs, documentation principles | <https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst> | <https://www.writethedocs.org/guide/writing/docs-principles/> | 2026-12-23 |
 | GitHub, about READMEs | <https://docs.github.com/api/article/body?pathname=/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes> | <https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes> | 2026-12-21 |
@@ -501,6 +504,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 | Anthropic, model deprecations | <https://platform.claude.com/docs/en/about-claude/model-deprecations.md> | <https://platform.claude.com/docs/en/about-claude/model-deprecations> | 2026-12-22 |
 | Trivy action, inputs | <https://raw.githubusercontent.com/aquasecurity/trivy-action/master/README.md> | <https://github.com/aquasecurity/trivy-action> | 2026-12-22 |
 | release-please, `Release-As` | <https://raw.githubusercontent.com/googleapis/release-please/main/README.md> | <https://github.com/googleapis/release-please> | 2026-12-22 |
+| release-please, several changes in one pull request | <https://raw.githubusercontent.com/googleapis/release-please/main/README.md> | <https://github.com/googleapis/release-please#how-can-i-fix-release-notes> | 2026-12-25 |
 | release-please, `last-release-sha` | <https://raw.githubusercontent.com/googleapis/release-please/main/docs/manifest-releaser.md> | <https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md> | 2026-12-24 |
 | Python, `urllib.robotparser` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/urllib.robotparser.rst> | <https://docs.python.org/3/library/urllib.robotparser.html> | 2026-12-22 |
 | mutmut, README | <https://raw.githubusercontent.com/boxed/mutmut/main/README.rst> | <https://github.com/boxed/mutmut> | 2026-12-22 |
@@ -534,7 +538,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 
 ## 💌 Cover letters
 
-Some of the sources for the shape of the letter and the CV. The table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from) links the others.
+Some of the sources for the shape of the letter and the CV. The table in [Where the letter's shape comes from](drafting.md#where-the-letters-shape-comes-from) links the others.
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
@@ -568,7 +572,7 @@ Some of the sources for the shape of the letter and the CV. The table in [Where 
 | Apple, notifications from `osascript` and any permission they need | Apple's scripting guide mentions only scripts and Script Editor |
 | Microsoft, Edge's `--print-to-pdf` and `--no-pdf-header-footer` | Microsoft Learn, MicrosoftDocs/edge-developer and Edge-Enterprise: no page documents them |
 | Microsoft, Windows Terminal turning on virtual-terminal processing by itself | Only a user's post in microsoft/terminal discussion 14802 |
-| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Open an export there to check. If the mark shows as a character, say so in [Export your roles to a spreadsheet](../operations.md#export-your-roles-to-a-spreadsheet) |
+| Google Sheets, how it reads a UTF-8 CSV and whether a byte order mark matters | Google's import help (`support.google.com/docs/answer/40608`) says nothing about encoding. Open an export there to check. If the mark shows as a character, say so in [Export your roles to a spreadsheet](../look-back.md#export-your-roles-to-a-spreadsheet) |
 | LibreOffice, how its Text Import treats a byte order mark | Its Text Import help page names the character set only. Check it in the same way |
 | Microsoft Excel, how it reads a UTF-8 CSV with a byte order mark | Microsoft's page says that it opens normally. Nobody has checked it in Excel for this project |
 | Obsidian, what an open tab does when its file is renamed | No page was found. Check it by hand in Obsidian |

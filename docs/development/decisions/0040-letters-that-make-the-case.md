@@ -82,7 +82,7 @@ This was checked against the [prompts](../checklists/prompts.md), [CVs and cover
 - Nothing is breaking, and there is no new setting, call or dependency.
 - The letter prompt is about 540 words longer, or a quarter. The whole letters are the largest part.
 - **An invented reason is still the weak part.** The separate reading that each draft already has is the place to catch the next one. It compares the letter with the evidence, but only for limits given there. Asking it for reasons too would need no new call.
-- The same reading found the reason for applying would fit another company in 3 of 6 new letters and 2 of 6 old ones. Such a draft is written again, unless the reason is [the person's own](../../applications.md#a-reason-that-would-fit-another-company). Three letters for people who gave their own reason all used it, unembellished. Both came from the earlier wording.
+- The same reading found the reason for applying would fit another company in 3 of 6 new letters and 2 of 6 old ones. Such a draft is written again, unless the reason is [the person's own](../../application-rules.md#a-reason-that-would-fit-another-company). Three letters for people who gave their own reason all used it, unembellished. Both came from the earlier wording.
 - **Claude uses some of an example's words unprompted.** "Be glad to talk about" stood in 31 of 174 letters written before any example closed one. Once an example held it, the check refused each such letter. The [prompts checklist](../checklists/prompts.md#how-it-is-written) says how an example closes.
 - A person who wants a letter without the address has to edit it, as "My notes" does not lift the rule.
 - The check for what a letter says you lack reads English only, and only plain wording.

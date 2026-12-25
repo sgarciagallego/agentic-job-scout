@@ -229,11 +229,11 @@ class DemoRun(unittest.TestCase):
     def test_the_tutorial_shows_what_it_prints_and_what_its_notes_say(self) -> None:
         page = (files.ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8")
         printed = self.ran.printed.splitlines()
-        shown = page.partition("They start like this:\n\n   ```\n")[2].partition("   ```\n")[0]
+        shown = page.partition("They start like this:\n\n```\n")[2].partition("```\n")[0]
         self.assertGreater(shown.count("\n"), 5)
         for line in shown.splitlines():
             if line.strip() != "...":
-                self.assertIn(line.removeprefix("   "), printed)
+                self.assertIn(line, printed)
         for pattern, says in {
             "Roles/Fennelbridge*/Index.md": ("## Fit", "**Gap:** No work in health or social care", "|Application]]"),
             "Roles/Fennelbridge*/Application.md": ("## What they want most", "## Documents", "64%"),

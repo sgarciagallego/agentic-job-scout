@@ -35,7 +35,7 @@ body:
       placeholder: |
         - [ ] ./rolecrawl add <link> puts the advert on the board under Shortlisted
         - [ ] An advert already tracked is reported, not treated as an error
-        - [ ] docs/reference.md lists the command and its options
+        - [ ] docs/commands.md lists the command and its options
     validations:
       required: true
   - type: input

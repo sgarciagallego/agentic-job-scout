@@ -15,7 +15,7 @@ rolecrawl only reads public job boards and feeds, within their terms. A change t
 
 ## 🔭 rolecrawl overview
 
-rolecrawl is a job search pipeline you run for yourself. It collects adverts, drops the ones that break your rules, has Claude review the rest, and tracks them in Obsidian. The [README](README.md) says what it does and how to use it.
+rolecrawl is a job search pipeline you run for yourself. It collects adverts, drops the ones that break your rules, has an AI review the rest, and tracks them in Obsidian. The [README](README.md) says what it does and how to use it.
 
 It's written in Python, standard library only, and almost all of it is written by AI coding agents. That's why every rule a change must follow is written down, and checked by a test where it can be.
 
@@ -45,7 +45,7 @@ You need:
 - Linux or macOS. rolecrawl runs on Windows too. But its commit hooks call `python3`, the agents' hooks run through bash, and the capped test command uses systemd. So developing it is supported on Linux and macOS only. On Windows, WSL gives you a Linux system; it is untested.
 - Python 3.12 or later, and Git
 - a GitHub account, to open issues and pull requests
-- for most code changes, nothing else: the tests mock Claude and need no network
+- for most code changes, nothing else: the tests mock the AI and need no network
 
 You only need Claude Code or an API key to run the golden review cases, after changing the review prompt or a model.
 
@@ -82,10 +82,10 @@ You only need Claude Code or an API key to run the golden review cases, after ch
    pre-commit run --all-files
    ```
 
-Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the import path. `.venv/` is untracked, and nothing you or the pipeline write lives in the project. Your settings and data are in the folders described under [Where your files live](docs/reference.md#where-your-files-live), and tests save to a temporary folder.
+Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the import path. `.venv/` is untracked, and nothing you or the pipeline write lives in the project. Your settings and data are in the folders described under [Where your files live](docs/files.md#where-your-files-live), and tests save to a temporary folder.
 
 - **VS Code:** open the folder and accept the recommended extensions (Python, Ruff, Mypy Type Checker and Even Better TOML). `.vscode/settings.json` turns off Pylance's own type checks. So the editor reports exactly what Ruff and mypy report, and formats with Ruff on save.
-- **Trying a command safely,** on Linux only, since it needs `unshare`: `scripts/sandboxed.sh <command>` runs it in a throwaway home, with no network and no Claude. It uses the fictional user in `tests/config.toml` and lists the files the command wrote.
+- **Trying a command safely,** on Linux only, since it needs `unshare`: `scripts/sandboxed.sh <command>` runs it in a throwaway home, with no network and no AI. It uses the fictional user in `tests/config.toml` and lists the files the command wrote.
 
 ### Troubleshoot
 
@@ -106,13 +106,13 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 - **Checks:** mypy runs in strict mode, so every function needs type hints. Ruff adds rules for security, unused arguments, blind `except Exception` and `subprocess` calls without `check`. Where a rule is broken on purpose, the line says why in its `noqa` comment.
 - **Style:** PEP 8 with lines wrapped at 120 characters, a docstring on every module, and type hints on every function ([Standards](docs/development/standards.md)). Use `logging` for diagnostics, and `ui.py` for what a person reads ([Terminal output and prompts](docs/development/terminal-output.md)). Ruff's and mypy's settings are in `pyproject.toml`.
 - **Tests use their own settings** (`tests/config.toml`, a frontend engineer in the UK, with the evidence in `tests/evidence.md`) and the shipped prompts and lists. They never read your own, so they give the same results on any machine. The golden review cases are judged against that evidence too.
-- **After adding or changing a setting** in `settings.py`, a name in `names.py`, a difference between systems in `systems.py` or an area in `scripts/areas.toml`, run `python3 scripts/build_reference.py`. It rebuilds `config.example.toml`, `config.schema.json`, and the sections Names, Short options and "Linux, macOS and Windows" of `docs/reference.md`. It also rebuilds the Checklists section of the workflow page ([For contributors](docs/customising.md#for-contributors)).
+- **After adding or changing a setting** in `settings.py`, a name in `names.py`, a difference between systems in `systems.py` or an area in `scripts/areas.toml`, run `python3 scripts/build_reference.py`. It rebuilds `config.example.toml`, `config.schema.json`, the sections Names and Short options of `docs/commands.md`, and "Linux, macOS and Windows" of `docs/files.md`. It also rebuilds the Checklists section of the workflow page ([For contributors](docs/customising.md#for-contributors)).
 - **To build the wheel as a release does,** install `requirements/build.txt` in a virtual environment. Then run `python -m build --no-isolation` with its Python. The files go in `dist/`, which Git ignores.
 - **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit:
 
   ```sh
-  python3 -m unittest                    # every test, with no network and no Claude
-  ROLECRAWL_REVIEW=1 python3 -m unittest # also Claude's verdicts on the golden cases (a minute, uses your login)
+  python3 -m unittest                    # every test, with no network and no AI
+  ROLECRAWL_REVIEW=1 python3 -m unittest # also the AI's verdicts on the golden cases (a minute, uses your login)
   ```
 
 - **When the pipeline gets a role wrong,** add the advert to `tests/golden.json`, with `expect_gate` and `expect_review`. Take it from `~/.cache/rolecrawl/listings/<date>_listings.json`.
@@ -141,11 +141,21 @@ Every change follows [the workflow](docs/development/workflow.md). In short:
 
 ### Report a bug
 
-Open an issue with the **Bug report** form. Give what you ran, what you expected and what happened, and the output of `./rolecrawl --version`. Add the relevant lines from `pipeline.log` in your logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. Say which system you ran it on. If the command said "That's a bug", attach the crash report it named ([Read a crash report](docs/operations.md#read-a-crash-report)).
+Open an issue with the **Bug report** form. Give what you ran, what you expected and what happened, and the output of `./rolecrawl --version`. Add the relevant lines from `pipeline.log` in your logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. Say which system you ran it on. If the command said "That's a bug", attach the crash report it named.
+
+### Read a crash report
+
+When a command stops with "That's a bug, not something you did", it has written a crash report. The message names the file, `~/.local/state/rolecrawl/logs/crash-<date>-<time>.log`.
+
+1. Open the file. The first line is the command and the version. The rest is the traceback: the chain of calls that led to the fault, with the last line naming it.
+2. Check it for anything personal, such as a file path with your name, and replace that with `<removed>`.
+3. Paste what is left in the issue.
+
+To see the traceback on screen instead of in a file, run the command again with `ROLECRAWL_DEBUG=1` in front: `ROLECRAWL_DEBUG=1 ./rolecrawl run`.
 
 ### Tests
 
-Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, Claude or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
+Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, an AI or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
 
 CI runs the tests on macOS and Windows too ([decision 0012](docs/development/decisions/0012-linux-macos-and-windows.md)). So a test builds paths with `Path`, compares `Path` objects, and names `encoding="utf-8"` on every read and write. Mark a test that can only work on Linux and macOS with `posix_only("why")` from `tests/support.py`, and one for Windows alone with `windows_only("why")`.
 

@@ -141,7 +141,7 @@ class WhatDidNotLoad(LookCase):
             with self.subTest(head):
                 found = self.warnings(head, fonts="LiberationSerif")
                 self.assertEqual(len(found), 1, found)
-                self.assertTrue(found[0].endswith("applications.md#its-fonts-images-and-layout."), found)
+                self.assertTrue(found[0].endswith("your-own-css.md#its-fonts-images-and-layout."), found)
 
     def face(self, name: str) -> str:
         return f'<style>@font-face {{ font-family: "Brand"; src: url("{name}") }} h1 {{ font-family: Brand }}</style>'
@@ -356,7 +356,7 @@ class HowToReply(LookCase):
         self.assertEqual(len(found), 1, found)
         self.assertTrue(found[0].startswith("Cover letter: it has no email address or phone number."), found)
         self.assertIn("above the first <h2> of Master CV.html", found[0])
-        self.assertTrue(found[0].endswith("applications.md#its-fonts-images-and-layout."), found)
+        self.assertTrue(found[0].endswith("your-own-css.md#its-fonts-images-and-layout."), found)
 
     def test_a_phone_number_is_enough_and_a_master_cv_with_neither_is_left_alone(self) -> None:
         phone = "<h1>Alex</h1>\n<p>0113 496 0142</p>\n<h2>Contact</h2>\n<p>alex@example.org</p>\n"
@@ -408,7 +408,7 @@ class ABoxAroundTheCv(LookCase):
         stop, _ = self.before({"as-drafted": 3, "alone": 2})
         self.assertIn("Master CV.html opens a box (<aside>) above its first section", stop)
         self.assertIn("3 pages in place of 2", stop)
-        self.assertTrue(stop.endswith("applications.md#its-fonts-images-and-layout."), stop)
+        self.assertTrue(stop.endswith("your-own-css.md#its-fonts-images-and-layout."), stop)
 
     def test_a_box_that_a_draft_may_still_fit_in_is_a_warning_and_stops_nothing(self) -> None:
         self.cfg["cv_pages"] = 2

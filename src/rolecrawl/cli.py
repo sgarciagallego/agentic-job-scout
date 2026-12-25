@@ -86,7 +86,7 @@ REMOVED: dict[str, str] = {
 # for a command would only confuse (clig.dev, Subcommands), so none of these is one. A word that becomes a command
 # leaves this table. In an answer, {me} is what to type to run rolecrawl, and places() gives it and the other names.
 GUESSES: dict[tuple[str, ...], str] = {
-    ("update", "upgrade"): "To update, {update} and then run {me} init. {docs}operations.md#upgrade has the rest.",
+    ("update", "upgrade"): "To update, {update} and then run {me} init. {docs}upgrading.md#upgrade has the rest.",
     ("config", "settings", "edit"): "Your settings are in {settings}. After a change, {me} init checks them.",
     ("why",): "The rule that dropped an advert is in {listings}, in the day's _discards.jsonl. The AI's reason for "
     "one it turned down is in {reviews}, in the day's _reviewed.json.",
@@ -122,9 +122,9 @@ GUESSES: dict[tuple[str, ...], str] = {
     ("cost", "usage", "spend"): "Only an AI that you reach with a key charges by use. {me} status shows this "
     "month's cost, and today's calls to any AI. {docs}how-it-works.md#spend has the rest.",
     ("model",): "The AI model for each job is set by review_model, research_model and draft_model in {settings}. "
-    "The last two, left empty, follow the first. {docs}configuration.md#how-claude-reviews lists the values.",
+    "The last two, left empty, follow the first. {docs}configuration.md#how-the-ai-reviews lists the values.",
     ("ai", "login"): "Which AI rolecrawl uses, and how it signs in, is set by ai_provider in {settings}. "
-    "{docs}operations.md#switch-to-another-ai has the steps.",
+    "{docs}choosing-an-ai.md#switch-to-another-ai has the steps.",
     (
         "uninstall",
     ): "{me} schedule --off turns off the runs and the watcher. {docs}operations.md#uninstall has the other "
@@ -376,7 +376,7 @@ def replace_missing() -> None:
     """Give a missing stdout or stderr a place to go, so print, ui and logging never meet None.
 
     Under pythonw.exe, as a Windows task runs the watcher, there is no console and both are None
-    (operations.md, Schedule it on Windows). What would have gone there is lost; the log file keeps the log lines.
+    (docs/development/board-and-watcher.md). What would have gone there is lost; the log file keeps the log lines.
     """
     for name in ("stdout", "stderr"):
         if getattr(sys, name) is None:

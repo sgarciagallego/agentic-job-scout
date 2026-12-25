@@ -48,7 +48,7 @@ from . import names
 WIDTH = 88  # the longest line prose is wrapped to, however wide the terminal
 BOLD, DIM, RED, GREEN, YELLOW, CYAN = "1", "2", "31", "32", "33", "36"
 COLOURS = {RED, GREEN, YELLOW, CYAN}
-DOCS = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/reference.md#commands"
+DOCS = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/commands.md"
 ISSUES = "https://github.com/sgarciagallego/rolecrawl/issues"
 PAGES = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/"
 MORE = f"docs: {DOCS}\nfix a problem: {PAGES}troubleshooting.md\nreport a problem: {ISSUES}"  # every --help ends so

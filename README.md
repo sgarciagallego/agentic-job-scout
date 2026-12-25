@@ -48,7 +48,7 @@ uvx rolecrawl demo
 
 - **Apply for you.** You send every application yourself.
 - **Be right every time.** Read every review, CV and letter before you rely on it, as what you send is your own statement.
-- **Read LinkedIn, Indeed or Glassdoor.** Their terms ban bots. You can [give it an advert from there](docs/operations.md#add-an-advert-from-the-command-line) yourself.
+- **Read LinkedIn, Indeed or Glassdoor.** Their terms ban bots. You can [give it an advert from there](docs/add-an-advert.md#from-the-command-line) yourself.
 
 <a id="what-leaves-your-computer"></a>
 <a id="using-it-securely"></a>
@@ -69,7 +69,7 @@ Your files stay on it, and rolecrawl collects nothing about how you use it. It s
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg"><img src="docs/images/how-it-works-light.svg" alt="Six steps in two rows. Every day, by itself: rolecrawl reads adverts, your rules filter them, and the AI rates the rest. When you decide: you choose a card, the AI drafts a CV and a letter, and you apply." width="540"></picture></p>
 
-[How the pipeline works](docs/how-it-works.md) explains each step.
+[How it works](docs/how-it-works.md) explains each step.
 
 <a id="who-it-is-for"></a>
 
@@ -119,7 +119,7 @@ In about half an hour, your first matches are on the board.
 
    If your terminal cannot find it afterwards, run `uv tool update-shell` and open a new one.
 
-3. **Get your AI ready.** For Claude, [install Claude Code](https://code.claude.com/docs/en/setup), run `claude` once and sign in. For another, follow [its section](docs/choosing-an-ai.md#the-ais-one-by-one).
+3. **Get your AI ready.** For Claude, [install Claude Code](https://code.claude.com/docs/en/setup), run `claude` once and sign in. For another, follow [its section](docs/ais.md).
 
 4. **Set it up:**
 
@@ -146,7 +146,7 @@ In about half an hour, your first matches are on the board.
    rolecrawl schedule
    ```
 
-3. **Move a card into To draft,** by dragging it or [from the keyboard](docs/applications.md#move-a-card-without-dragging). The AI writes both documents, usually in 5 to 15 minutes, and [some AIs](docs/choosing-an-ai.md) read up on the company first. When both are done, the card is in **Ready to apply**.
+3. **Move a card into To draft,** by dragging it or [from the keyboard](docs/daily-use.md#move-a-card-without-dragging). The AI writes both documents, usually in 5 to 15 minutes, and [some AIs](docs/choosing-an-ai.md) read up on the company first. When both are done, the card is in **Ready to apply**.
 4. **Read both documents.** The role's `Application` note links them, and [says what to check](docs/applications.md#drafting). Then apply on the company's own site.
 
 <a id="learn-more"></a>

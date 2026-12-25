@@ -1,8 +1,8 @@
 # AGENTS.md
 
-rolecrawl is a job search pipeline you run for yourself. It collects adverts, filters them by rule, has Claude review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md). This file holds only what an agent needs and the README leaves out.
+rolecrawl is a job search pipeline you run for yourself. It collects adverts, filters them by rule, has an AI review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md). This file holds only what an agent needs and the README leaves out.
 
-**Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system's packages, or from pipx where one is missing or differs, so there's no virtual environment ([CONTRIBUTING.md](CONTRIBUTING.md)). Claude is reached through the Claude Code CLI, or the optional `anthropic` package for the Anthropic API. The tracker is Obsidian Bases over Markdown notes.
+**Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system's packages, or from pipx where one is missing or differs, so there's no virtual environment ([CONTRIBUTING.md](CONTRIBUTING.md)). The AI is reached over HTTP, through its own program (Claude Code or Codex), or through the optional `anthropic` package. `ai.py` has the table of them. The tracker is Obsidian Bases over Markdown notes.
 
 ## 💻 Commands
 
@@ -16,11 +16,11 @@ Run these from the project root. Everything runs from a clone, with nothing to i
 | One test class | `python3 -m unittest tests.test_gate.GateRules` |
 | Lint and format | `ruff check --fix . && ruff format .` |
 | Type check | `mypy` |
-| Rebuild the settings template, the schema, reference's Names, Short options and systems sections and the workflow's Checklists table | `python3 scripts/build_reference.py` |
-| Golden review cases (real Claude calls, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
+| Rebuild the settings template, the schema, the Names, Short options and systems sections of the reference and the workflow's Checklists table | `python3 scripts/build_reference.py` |
+| Golden review cases (real calls to the AI in `tests/config.toml`, about a minute, on the user's plan) | `ROLECRAWL_REVIEW=1 python3 -m unittest` |
 | Any command | `./rolecrawl <command>`; `./rolecrawl` lists them |
 | The tier of this branch, and what it still owes | `PR_TITLE="fix(gate): …" PR_BODY="Tier: Show" python3 scripts/check_change.py --base origin/main --head HEAD` |
-| Try a command in a throwaway home, offline, without Claude (Linux only: it needs `unshare`) | `scripts/sandboxed.sh <command>` |
+| Try a command in a throwaway home, offline, without an AI (Linux only: it needs `unshare`) | `scripts/sandboxed.sh <command>` |
 
 ## 🚦 Every change has a tier
 
@@ -30,7 +30,7 @@ Find it before you start; CI works it out too and fails a pull request that owes
 |---|---|---|
 | Ship | `docs`, `chore` or `style` that changes no Python in `src/rolecrawl/`, and no Ask rule applies | Checks pass |
 | Show | A `fix`, a `refactor`, a small `feat` in one module | An issue with acceptance criteria, tests, docs, the checklists, an independent review |
-| Ask | A new command or setting, a prompt or a schema Claude answers in, a status or role property, or a feat that fetches. Also a dependency, a workflow or check, a breaking change or a convention: what `scripts/check_change.py` makes Ask. Raise a change to Ask yourself when it handles personal data in a new way | All of Show, and a design note in `docs/development/decisions/` the maintainer accepts before any code |
+| Ask | A new command or setting, a prompt or a schema the AI answers in, a status or role property, or a feat that fetches. Also a dependency, a workflow or check, a breaking change or a convention: what `scripts/check_change.py` makes Ask. Raise a change to Ask yourself when it handles personal data in a new way | All of Show, and a design note in `docs/development/decisions/` the maintainer accepts before any code |
 
 For each area a change touches, go through its checklist in [docs/development/checklists/](docs/development/workflow.md#checklists). Tick it in the pull request, or say there why it does not apply. CI fails one left empty. In Codex, Copilot and Claude Code each is also a skill in `.agents/skills/`. For Show and Ask, have the `reviewer` subagent read the diff against the acceptance criteria, and the `verifier` run any changed command (`.claude/agents/`).
 
@@ -46,13 +46,15 @@ Read the page for the area first. Each one gives the standard it follows and its
 | Commits, releases, workflows, Dependabot, the repository's settings | [docs/development/releases-and-ci.md](docs/development/releases-and-ci.md) |
 | Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
 | A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
-| Prompts, reference lists | [docs/customising.md](docs/customising.md) |
-| An AI: adding one, or what one is asked, given or paid | [docs/development/adding-an-ai.md](docs/development/adding-an-ai.md) |
-| Where files live, environment variables | [docs/reference.md](docs/reference.md#where-your-files-live) |
-| A pipeline stage (discover, collect, gate, review, pay, publish), the board, the watcher, role notes | [docs/how-it-works.md](docs/how-it-works.md), [docs/reference.md](docs/reference.md) |
+| Prompts, reference lists | [docs/development/prompts-and-lists.md](docs/development/prompts-and-lists.md), [docs/customising.md](docs/customising.md) |
+| An AI: adding one, or what one is asked, given or paid | [docs/development/adding-an-ai.md](docs/development/adding-an-ai.md), [docs/development/ai-calls.md](docs/development/ai-calls.md) |
+| Where files live, environment variables | [docs/files.md](docs/files.md#where-your-files-live), [docs/commands.md](docs/commands.md#environment-variables) |
+| A pipeline stage (discover, collect, gate, review, pay, publish) | [docs/development/pipeline.md](docs/development/pipeline.md) |
+| The board, the watcher, role notes, the bin | [docs/development/board-and-watcher.md](docs/development/board-and-watcher.md), [docs/board-reference.md](docs/board-reference.md) |
+| The lock, or a file that a run and the watcher both save | [docs/development/shared-files.md](docs/development/shared-files.md) |
 | A command, the README, or what a user reads to set up and run it | [docs/operations.md](docs/operations.md), and the README's quick start |
-| CV and cover letter drafting or checks | [docs/applications.md](docs/applications.md), [docs/application-rules.md](docs/application-rules.md) |
-| The container image or running on a server | [docs/deployment.md](docs/deployment.md), [docs/vault-sync.md](docs/vault-sync.md) |
+| CV and cover letter drafting or checks | [docs/development/drafting.md](docs/development/drafting.md), [docs/application-rules.md](docs/application-rules.md) |
+| The container image or running on a server | [docs/development/container.md](docs/development/container.md), [docs/deployment.md](docs/deployment.md), [docs/vault-sync.md](docs/vault-sync.md) |
 | Notifications and the status note | [docs/alerts.md](docs/alerts.md) |
 
 ## 🚧 Boundaries
@@ -62,9 +64,9 @@ Read the page for the area first. Each one gives the standard it follows and its
 - Follow the recognised standard for whatever you touch: `scripts/areas.toml` maps every file to its area, standard and checklist. When none fits, as for a new kind of file or tool, find the recognised one and read it at its source. Add it to the map before you write the code ([When no standard fits](docs/development/workflow.md#when-no-standard-fits)).
 - Finish with `pre-commit run --all-files` passing, and show its output. In Claude Code, a Stop hook (`.claude/hooks/check-before-stop.sh`) runs it on uncommitted work and sends back any failure.
 - Make anything specific to one person (names, places, skills, rules, preferences) a setting. Add it to `SETTINGS` in `settings.py` and to `docs/configuration.md`, then rebuild the template and schema. Say where `./rolecrawl init` asks for it too: in `questions.py` or `parts.py`, or `questions.BY_HAND` when nothing does ([Which question asks for a setting](docs/development/terminal-output.md#which-question-asks-for-a-setting)).
-- Save runtime files through `common.py`: `load_state` and `save_state`, and `files.make_dir` for folders. They go in the XDG folders described under [Where your files live](docs/reference.md#where-your-files-live).
+- Save runtime files through `common.py`: `load_state` and `save_state`, and `files.make_dir` for folders. They go in the XDG folders described under [Where your files live](docs/files.md#where-your-files-live).
 - Read shipped prompts, lists and templates through `files.find()`, `files.prompt()` or `files.reference()`, so a user's copy in `~/.config/rolecrawl/` wins.
-- Update the README and `docs/` in the same change, in British English, plainly, with short sections and tables, no em dashes and no negative contractions. Write for a reader who has only the repository: no conversation, private plan or one-off event. Give each `##` heading an emoji, and an anchor except in a design note ([Emojis in headings](docs/development/documentation.md#emojis-in-headings)). Leave `CHANGELOG.md` alone: release-please writes it from `feat` and `fix` commit summaries, so write those for a user.
+- Update the README and `docs/` in the same change, in British English, plainly, with no em dashes and no negative contractions. Keep each guide within [the limits](docs/development/documentation.md#pages-that-people-can-scan), so that people can scan it. Write for a reader who has only the repository: no conversation, private plan or one-off event. Give each `##` heading an emoji, and an anchor except in a design note ([Emojis in headings](docs/development/documentation.md#emojis-in-headings)). Leave `CHANGELOG.md` alone: release-please writes it from `feat` and `fix` commit summaries, so write those for a user.
 - Follow the rules for CVs and cover letters in [docs/application-rules.md](docs/application-rules.md).
 - Give every user-facing change what [documentation.md](docs/development/documentation.md#what-every-change-owes) says it owes. That's a reference entry for each new or changed command, option, setting, status, role property and file location. An error message says by itself what to do. It's also a how-to for each new task, and a README that is still true. Write each into the page and section where a reader would look for it, never as a "new feature" note at the end. Then read the whole page again ([Where a change goes](docs/development/documentation.md#where-a-change-goes)).
 
@@ -80,7 +82,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 - Write into the project folder at runtime.
 - Hard-code anything specific to one person.
 - Edit `config.example.toml` or `config.schema.json` by hand: they're generated from `SETTINGS`.
-- Let a test read the user's folders, use the network or call Claude. Mock `rolecrawl.llm`.
+- Let a test read the user's folders, use the network or call an AI. Mock `rolecrawl.llm`.
 - Commit personal data. `tests/config.toml`, `tests/evidence.md` and `tests/golden.json` hold a fictional user and public adverts only.
 - Silence Ruff or mypy without a comment saying why.
 
@@ -117,15 +119,17 @@ floor = 60000
 
 - `config()` returns the settings plus derived paths (`tracker_dir`, `roles_dir`, `runs_dir`, `apps_dir`). Check raw settings with `settings.problems()` on the file's contents, not on `config()`'s result, or the derived paths are reported as unknown settings.
 - Every command except `./rolecrawl init` and `./rolecrawl status` stops while the project still has an old `state/` or `runs/` folder, until init moves it. That's deliberate: a run from empty folders would review every advert again.
-- In `prompts/review.md`, the field names Claude is asked for are fixed by `SCHEMA` in `review.py`. For research it's `LIGHT_SCHEMA` in `research.py`, and for drafting the schemas in `draft.py`. Rename one in both places, or the answer fails to parse; tests compare each schema with its prompt. The `##` headings in `prompts/research-web.md` and `prompts/research-writing.md` are fixed the same way, by `WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`. Those split `COMPANY_SECTIONS` and `PREPARED` from `roles.py`, and a test compares them.
+- In `prompts/review.md`, the field names the AI is asked for are fixed by `SCHEMA` in `review.py`. For research it's `LIGHT_SCHEMA` in `research.py`, and for drafting the schemas in `draft.py`. Rename one in both places, or the answer fails to parse; tests compare each schema with its prompt. The `##` headings in `prompts/research-web.md` and `prompts/research-writing.md` are fixed the same way, by `WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`. Those split `COMPANY_SECTIONS` and `PREPARED` from `roles.py`, and a test compares them.
 - A role's notes are rewritten whole only when they're created. After that, change `Index` with `set_field` and `Application` through `roles.application_note(existing=...)`, and write with `research.write_if_changed`. Any other file in the vault goes through `common.write_note`, so a full disk or a stop loses nothing (a test checks). What rolecrawl takes away is never deleted there: `binned.put` moves it to the bin. Every write is a sync revision, and the user may be editing the same note on another device.
 - Change a role's `status` with `draft.set_status(..., only_from=...)`, which reads the note again first, so a card the user moved meanwhile stays where they put it.
-- Nothing in the default test run may reach Claude. `tests/__init__.py` sets `ROLECRAWL_NO_AI`, so no AI's module makes a call. The golden cases, and a test that puts a stand-in in Claude's place, take it off with `ai_allowed()`. `GoldenReview` (`tests/test_review.py`) is skipped unless `ROLECRAWL_REVIEW` is set. `ai_program.py` sets `ROLECRAWL_HEADLESS=1` on every program it starts, which makes the Stop hook exit at once. rolecrawl's own calls turn hooks off as well, so the variable is a second guard. Without either, a headless run fires the hook, and the hook runs the tests. If a test reached Claude, each run would start more, until the machine is out of memory. Keep a class's decorators with it when moving tests.
+- Nothing in the default test run may reach an AI. `tests/__init__.py` sets `ROLECRAWL_NO_AI`, so no AI's module makes a call. The golden cases, and a test that puts a stand-in in an AI's place, take it off with `ai_allowed()`. `GoldenReview` (`tests/test_review.py`) is skipped unless `ROLECRAWL_REVIEW` is set. `ai_program.py` sets `ROLECRAWL_HEADLESS=1` on every program it starts, which makes the Stop hook exit at once. rolecrawl's own calls turn hooks off as well, so the variable is a second guard. Without either, a headless run fires the hook, and the hook runs the tests. If a test reached an AI, each run would start more, until the machine is out of memory. Keep a class's decorators with it when moving tests.
 - `tests/__init__.py` sets `ROLECRAWL_CONFIG`, `ROLECRAWL_HOME` (standing in for the XDG config folder) and the XDG data, state and cache variables. So run tests through `python3 -m unittest`, never by running a test file with `python3` directly. It also sets `ROLECRAWL_NO_ALERTS`, which mutes `notify.py`: a test about alerts unsets it and fakes the sending. `tests/support.py` moves every home path in `CFG` into the tests' temporary folder, so use `CFG`, never `config()`, for anything a test writes.
 - TOML format-on-save is off in `.vscode/settings.json`: the formatter's layout differs from `build_reference.py`'s, and a test compares them.
 
 ## 🧹 Keeping this file useful
 
-Add a line when an agent makes the same mistake twice, and remove one when a tool starts enforcing it. A rule that must never be broken belongs in a check (a test, a Ruff rule or a hook), not only here.
+What you learn that the next person would need goes in the page for its area under `docs/development/`, in the same change. An agent's own memory is not enough, as nobody else can read it.
+
+Add a line here when an agent makes the same mistake twice, and remove one when a tool starts enforcing it. A rule that must never be broken belongs in a check (a test, a Ruff rule or a hook), not only here.
 
 Keep this file to what's needed in every session, under 200 lines. Every line is read on every task, and longer files are followed less closely ([Claude Code](https://code.claude.com/docs/en/memory)). Detail for one area goes in its page under `docs/development/`, linked from the table above, so it's read only when that area changes. That works in every agent. `@` imports load everything at once, and nested AGENTS.md files load differently from tool to tool ([AGENTS.md](https://agents.md/), [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md)).

@@ -1,6 +1,6 @@
 ---
 name: personal-data-checklist
-description: Checks a rolecrawl change that reads, stores, logs or sends anything about the user or people named in an advert. Use for changes to settings, logging, tests' fixtures or anything sent to Claude.
+description: Checks a rolecrawl change that reads, stores, logs or sends anything about the user or people named in an advert. Use for changes to settings, logging, tests' fixtures or anything sent to an AI.
 license: MIT
 ---
 

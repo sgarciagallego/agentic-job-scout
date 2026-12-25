@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
     env_file: .env
     # No more rights than it needs: no capabilities, none gained by a program it starts, and a limit on processes.
-    # docs/deployment.md, Folders, says how the limit was chosen and when to raise it.
+    # docs/development/container.md says how the limit was chosen and when to raise it.
     init: true # clears away the processes each printed PDF leaves, or they add up until the limit stops the next one
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -41,8 +41,9 @@ services:
     container_name: rolecrawl-documents
     restart: unless-stopped
     ports:
-      # This machine only by default. To open it to your private network, set DOCUMENTS_BIND=0.0.0.0
-      # in .env, and never forward the port from your router: the documents hold your contact details.
+      # This machine only by default. To open it to others, set DOCUMENTS_BIND in .env to the server's address in your
+      # VPN, or to 0.0.0.0 on a server at home. On a rented server that is the whole internet, and the documents hold
+      # your contact details. Never forward the port from your router either.
       - "${DOCUMENTS_BIND:-127.0.0.1}:${DOCUMENTS_PORT:-8085}:80"
     volumes:
       - ${DOCUMENTS_DIR:-./documents}:/usr/share/nginx/html:ro

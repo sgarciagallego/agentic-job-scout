@@ -47,7 +47,7 @@ Each part of the project follows an established standard. This page lists them, 
 
 ## 🌍 Linux, macOS and Windows
 
-[Decision 0012](decisions/0012-linux-macos-and-windows.md) says why. [Reference](../reference.md#linux-macos-and-windows) lists what differs for a user.
+[Decision 0012](decisions/0012-linux-macos-and-windows.md) says why. [Files and folders](../files.md#linux-macos-and-windows) lists what differs for a user.
 
 | Area | Standard | Enforced by |
 |---|---|---|
@@ -99,7 +99,7 @@ The details are in [Commits, releases and CI](releases-and-ci.md).
 
 | Area | Standard | Enforced by |
 |---|---|---|
-| Docs and messages | Plain British English after the [GOV.UK style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/), with no negative contractions. Code and placeholders follow the [Google developer documentation style guide](https://developers.google.com/style/highlights.md.txt). Short sections and tables, and no em dashes ([Documentation](documentation.md)) | `Writing` in `tests/test_documentation.py` checks spelling, em dashes, negative contractions and sentence length. The reviewer subagent and the maintainer check the rest |
+| Docs and messages | Plain British English after the [GOV.UK style guide](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/style-guides/a-to-z-style-guide/), with no negative contractions. Code and placeholders follow the [Google developer documentation style guide](https://developers.google.com/style/highlights.md.txt). Pages that people can scan, and no em dashes ([Documentation](documentation.md#pages-that-people-can-scan)) | `Writing` in `tests/test_documentation.py` checks spelling, em dashes, negative contractions and sentence length. `Scannable` counts the words of each guide. The reviewer subagent and the maintainer check the rest |
 | Kinds of page | [Diátaxis](https://diataxis.fr/_sources/index.rst.txt): each page in `docs/` is a tutorial, how-to, reference or explanation, and says which | `Kinds` in `tests/test_documentation.py` |
 | Where something new is written | In the page and section where a reader would look for it, in the page's order, with each fact stated once. After Write the Docs' [documentation principles](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst) and Google's [timeless documentation](https://developers.google.com/style/timeless-documentation.md.txt) ([Where a change goes](documentation.md#where-a-change-goes)) | `scripts/check_change.py` fails a `feat` that changes no page. The [documentation checklist](checklists/documentation.md#each-page), the reviewer subagent and the maintainer for the rest |
 | Reference that matches the code | [OpenSSF Best Practices](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md) `documentation_interface`, and [clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)'s help and documentation sections | `CommandsInReference`, `SettingsInConfiguration` and `BoardInReference` in `tests/test_documentation.py`; `scripts/check_change.py` in CI for new entries |

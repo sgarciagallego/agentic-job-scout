@@ -11,7 +11,7 @@ Use this for any change to what someone sees outside the terminal. That is the b
   Source: Nielsen, 1: "The design should always keep users informed about what is going on, through appropriate feedback within a reasonable amount of time" ([Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)).
 - [ ] **It uses the words a job seeker uses,** and the same word for a thing everywhere. The name comes from `names.py`.
   Source: Nielsen, 2 and 4: "Users should not have to wonder whether different words, situations, or actions mean the same thing" ([Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)).
-- [ ] **There is a way back.** What a moved card starts can be stopped or undone, and [Reference](../../reference.md#statuses) says how.
+- [ ] **There is a way back.** What a moved card starts can be stopped or undone, and [The board and its notes](../../board-reference.md#statuses) says how.
   Source: Nielsen, 3: 'They need a clearly marked "emergency exit" to leave the unwanted action without having to go through an extended process' ([Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)).
 - [ ] **What is needed to act is there:** the link, the reason or the next step. Nobody has to remember it from another note.
   Source: Nielsen, 6: "The user should not have to remember information from one part of the interface to another" ([Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)).

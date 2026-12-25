@@ -131,7 +131,14 @@ def _zipped(path: Path) -> list[str]:
                 raise UnreadableError(PAGES_FILE)
     except (zipfile.BadZipFile, zlib.error, EOFError, OSError, RuntimeError, NotImplementedError, ET.ParseError) as e:
         raise UnreadableError(DAMAGED) from e  # RuntimeError covers a tree nested too deep to walk
-    raise UnreadableError(f"rolecrawl cannot read {path.suffix or 'this kind of'} files. {GIVE}")
+    raise _not_read(path)
+
+
+def _not_read(path: Path) -> UnreadableError:
+    """The refusal of a file that holds nothing rolecrawl reads. A .docx or .odt is damaged: its kind is one it reads."""
+    if path.suffix.lower() in (".docx", ".odt"):
+        return UnreadableError(DAMAGED)
+    return UnreadableError(f"rolecrawl cannot read {path.suffix or 'this kind of'} files. {GIVE}")
 
 
 def _part(archive: zipfile.ZipFile, name: str) -> bytes:
@@ -284,6 +291,8 @@ def _open_document(z: zipfile.ZipFile) -> list[str]:
     """The lines of an .odt: its header, its text and its footer."""
     if b"encryption-data" in (_part(z, "META-INF/manifest.xml") if "META-INF/manifest.xml" in z.namelist() else b""):
         raise UnreadableError(PASSWORD)
+    if "content.xml" not in z.namelist():
+        raise UnreadableError(DAMAGED)
     content = _xml(z, "content.xml")
     parents = {_attribute(s, "name"): _attribute(s, "parent-style-name") for s in content.iter() if _name(s) == "style"}
     # A paragraph's own style has a name such as P1, and points to the one it was made from: Heading_20_1.
@@ -398,7 +407,7 @@ def _text(path: Path) -> list[str]:
     """The lines of a text or Markdown file."""
     text = _decoded(path)
     if "\0" in text:
-        raise UnreadableError(f"rolecrawl cannot read {path.suffix or 'this kind of'} files. {GIVE}")
+        raise _not_read(path)
     return text.splitlines()
 
 
@@ -412,8 +421,8 @@ def _decoded(path: Path) -> str:
             return data.decode(encoding)
         except (UnicodeDecodeError, LookupError):
             continue
-    if b"\0" in data:
-        raise UnreadableError(f"rolecrawl cannot read {path.suffix or 'this kind of'} files. {GIVE}")
+    if b"\0" in data or path.suffix.lower() in (".docx", ".odt"):
+        raise _not_read(path)
     raise UnreadableError(
         "This file is saved in another encoding. Save it again as UTF-8, or give the Word file or the PDF."
     )

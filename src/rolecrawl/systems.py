@@ -1,8 +1,8 @@
-"""What differs between Linux, macOS and Windows, typed once: the rows of docs/reference.md's section on them.
+"""What differs between Linux, macOS and Windows, typed once: the rows of docs/files.md's section on them.
 
 rolecrawl runs on all three (decision 0012). A change that makes a system behave differently adds or
 changes a row here, then runs scripts/build_reference.py,
-which writes the section "Linux, macOS and Windows" of docs/reference.md from DIFFERENCES.
+which writes the section "Linux, macOS and Windows" of docs/files.md from DIFFERENCES.
 
 Each row has a `key`, and tests/test_systems.py holds a check for every key that compares the row with what
 the code does on each system, faked on Linux. A row with no check fails the tests, so a row is added with

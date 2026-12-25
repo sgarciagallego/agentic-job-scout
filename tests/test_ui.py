@@ -1138,7 +1138,7 @@ class OnEverySystem(unittest.TestCase):
         ):
             with mock.patch.object(ui, "readline", mock.Mock(backend="readline")):  # GNU readline, as on Linux
                 self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)
-            # macOS's Python. No real one has been tried (operations.md, Tested on).
+            # macOS's Python. No real one has been tried (releases-and-ci.md, Tested on macOS and Windows).
             libedit = mock.Mock(backend="editline")
             with mock.patch.object(ui, "readline", libedit):
                 self.assertEqual(ui.paint("Go on?", ui.BOLD, prompt=True), marked)

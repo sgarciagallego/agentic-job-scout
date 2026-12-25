@@ -138,11 +138,11 @@ class NoSettings(unittest.TestCase):
 
 
 class SavedFiles(unittest.TestCase):
-    def test_every_file_with_a_folder_of_its_own_is_listed_in_reference(self) -> None:
-        reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text(encoding="utf-8")
+    def test_every_file_with_a_folder_of_its_own_is_listed_in_files_and_folders(self) -> None:
+        page = (Path(__file__).parent.parent / "docs" / "files.md").read_text(encoding="utf-8")
         for name in common.SAVED_IN:
             with self.subTest(name):
-                self.assertIn(f"| `{name}` |", reference)
+                self.assertIn(f"| `{name}` |", page)
 
 
 class PlainFailures(unittest.TestCase):
@@ -548,10 +548,10 @@ class SharedStateFiles(unittest.TestCase):
         [(function, call)] = save_state_calls(bad)
         self.assertEqual((function, call.args[0].value), ("remember", "seen.json"))  # type: ignore[attr-defined]
 
-    def test_the_lock_file_is_listed_in_reference_with_a_local_disk(self) -> None:
-        reference = (Path(__file__).parent.parent / "docs" / "reference.md").read_text(encoding="utf-8")
-        self.assertIn(f"| `{common.LOCK_FILE}` |", reference)
-        self.assertIn("local disk", reference)
+    def test_the_lock_file_is_listed_in_files_and_folders_with_a_local_disk(self) -> None:
+        page = (Path(__file__).parent.parent / "docs" / "files.md").read_text(encoding="utf-8")
+        self.assertIn(f"| `{common.LOCK_FILE}` |", page)
+        self.assertIn("local disk", page)
 
 
 class NeverRead(unittest.TestCase):

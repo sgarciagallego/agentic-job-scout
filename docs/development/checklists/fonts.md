@@ -36,6 +36,6 @@ Use this for a change to a font that ships with rolecrawl (`templates/fonts/`), 
 ## 🧪 Testing it
 
 - [ ] **Each theme's PDF still reads back,** and is printed in the font that its theme names. Look at a printed page as well, at full size.
-  Source: project rule, [What a program reads](../../application-rules.md#what-a-program-reads).
+  Source: project rule, [What a program reads](../drafting.md#what-a-program-reads).
 - [ ] **A test makes the font files it needs.** Nobody's own fonts are read or committed.
   Source: project rule, AGENTS.md's Never list.

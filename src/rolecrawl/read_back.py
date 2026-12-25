@@ -271,7 +271,7 @@ def unread(share: float) -> Fault:
 
 def guide() -> str:
     """Where to read what the styles may be, for a message that asks for a change to them."""
-    return f"See {ui.page('application-rules.md#what-a-program-reads')}."
+    return f"See {ui.page('checks.md#what-a-program-reads')}."
 
 
 def faults(page: str, pdf: Path) -> list[Fault]:

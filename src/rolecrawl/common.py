@@ -38,7 +38,7 @@ from . import files, names, robots, settings, ui
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
 # macOS, Microsoft's known folders on Windows. So deleting or updating the project never touches it
-# (see docs/reference.md, "Where your files live"). On Linux and macOS:
+# (see docs/files.md, "Where your files live"). On Linux and macOS:
 #   files.user_dir()  ~/.config/rolecrawl       your settings and your copies of shipped files
 #   DATA              ~/.local/share/rolecrawl  what's worth backing up: your boards, the AI's verdicts
 #   STATE             ~/.local/state/rolecrawl  history between runs: seen adverts, fingerprints, logs

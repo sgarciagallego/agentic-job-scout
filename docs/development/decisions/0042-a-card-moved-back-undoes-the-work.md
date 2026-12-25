@@ -21,7 +21,7 @@ Being able to undo what a drag did is a basic of good interfaces ([Nielsen Norma
 
 It waits a minute, as Not applying does, so a slip can be dragged back. What an employer may have stays, by the test of 0041.
 
-**When the watcher is not certain that you moved the card, nothing is taken away.** `cards.json` keeps what is known of each card, and [How it works](../../how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back) has the conditions. They rest on two facts:
+**When the watcher is not certain that you moved the card, nothing is taken away.** `cards.json` keeps what is known of each card, and [The board and the watcher](../board-and-watcher.md#how-the-watcher-tells-that-you-moved-a-card-back) has the conditions. They rest on two facts:
 
 - A drag changes the status and nothing else. We tested it on Obsidian 1.16.2.
 - Sync tools keep the time a note was saved. Syncthing lists it among what is "*always* synchronized" ([Syncthing](https://raw.githubusercontent.com/syncthing/docs/main/users/faq-parts/general.rst)). LiveSync Bridge gives each file it writes the time it came with ([its code](https://raw.githubusercontent.com/vrtmrz/livesync-bridge/main/PeerStorage.ts)).
@@ -49,7 +49,7 @@ This was checked against the [code](../checklists/code.md), [vault writes](../ch
 ## 📈 Consequences
 
 - The watcher sometimes keeps what you wanted gone. Moving the card forward and back once more, while it runs, takes it away.
-- [Two cases can still pass for your move](../../how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back), and then only the bin helps.
+- [Two cases can still pass for your move](../board-and-watcher.md#how-the-watcher-tells-that-you-moved-a-card-back), and then only the bin helps.
 - `./rolecrawl watch --once` undoes nothing, as it never waits the minute.
 - A plugin that writes to `Index` on every save makes the watcher uncertain. One that writes only a date or a time, in a property of its own, does not.
 - Research done again costs one call to Claude, and the next draft pays for the research in depth again.

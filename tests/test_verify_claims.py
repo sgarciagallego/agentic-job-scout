@@ -670,7 +670,7 @@ class NumbersInOtherLanguages(unittest.TestCase):
                 self.assertEqual(len(self.check(text, evidence, lang)), 1)
 
     def test_a_true_number_that_still_fails_passes_once_the_evidence_writes_it_as_the_draft_does(self) -> None:
-        """The kinds that docs/application-rules.md names, with what it says to do."""
+        """Numbers written in a way the check does not know, with what docs/checks.md says to do."""
         for text, evidence, lang in (
             ("I sorted 1,000 parts a day.", "1.000 Teile am Tag sortiert.", "en"),
             ("J'ai trié 1 000 pièces par jour.", "sorted 1,000 parts a day", "fr"),

@@ -7,7 +7,7 @@
 # are off the hour, as GitHub advises, in UTC.
 #
 # It never runs on a fork (`if: github.repository == ...`), uses no secret beyond the job's own
-# token, calls no Claude and checks out only this repository. Nothing from an event
+# token, calls no AI and checks out only this repository. Nothing from an event
 # reaches a run: script; the script reads GITHUB_REPOSITORY and GITHUB_TOKEN from the environment.
 name: audit
 

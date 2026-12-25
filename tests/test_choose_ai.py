@@ -84,8 +84,8 @@ class Choosing(unittest.TestCase):
                 )
                 cells = [cell.strip() for cell in line.strip("|").split("|")]
                 if not row.program_name and not row.own_server:
-                    self.assertRegex(cells[3], rf"^About {re.escape(row.a_day)}(?!\.?\d)")
-                self.assertEqual(cells[4] == "Yes", row.web)
+                    self.assertRegex(cells[2], rf"^About {re.escape(row.a_day)}(?!\.?\d)")
+                self.assertEqual(cells[3] == "Yes", row.web)
                 self.assertEqual(cells[-1] == "Yes", row.checked)
 
     def test_a_key_is_tried_before_it_is_saved_and_goes_only_into_the_key_file(self) -> None:

@@ -271,7 +271,7 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
 
 
 class NoConsole(unittest.TestCase):
-    """Under pythonw.exe there is no console: stdout and stderr are None (operations.md, Schedule it on Windows)."""
+    """Under pythonw.exe there is no console: stdout and stderr are None (docs/development/board-and-watcher.md)."""
 
     def test_a_missing_stdout_and_stderr_are_replaced_so_nothing_raises(self) -> None:
         with mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None):
@@ -413,7 +413,7 @@ class GuessedCommand(unittest.TestCase):
 
     # What someone typed, and what its answer must hold, on the tests' own settings and installed with pip.
     ANSWERED: ClassVar[dict[tuple[str, ...], tuple[str, ...]]] = {
-        ("update", "upgrade"): ("-m pip install --upgrade rolecrawl", "rolecrawl init", "operations.md#upgrade"),
+        ("update", "upgrade"): ("-m pip install --upgrade rolecrawl", "rolecrawl init", "upgrading.md#upgrade"),
         ("config", "settings", "edit"): (ui.short(common.config_path()), "rolecrawl init"),
         ("why",): (ui.short(common.LISTINGS), "_discards.jsonl", ui.short(common.REVIEWS), "_reviewed.json"),
         ("log", "logs"): (ui.short(common.LOGS), "pipeline.log", "watch.log"),
@@ -443,9 +443,9 @@ class GuessedCommand(unittest.TestCase):
         ("model",): (
             "review_model, research_model and draft_model",
             ui.short(common.config_path()),
-            "configuration.md#how-claude-reviews",
+            "configuration.md#how-the-ai-reviews",
         ),
-        ("ai", "login"): ("ai_provider", "operations.md#switch-to-another-ai"),
+        ("ai", "login"): ("ai_provider", "choosing-an-ai.md#switch-to-another-ai"),
         ("uninstall",): ("rolecrawl schedule --off", "operations.md#uninstall"),
         ("https://jobs.example.com/acme/1?a=1&b=2",): ('rolecrawl add "<link>"',),
     }

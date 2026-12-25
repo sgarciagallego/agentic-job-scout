@@ -115,7 +115,7 @@ class WhoseStyles(ThemeCase):
         cfg = self.cfg(OWN, theme="banner", paper="letter", accent="#1F5673", heading_font="Lora", logo="logo.svg")
         nothing, colour, font = theme.idle(cfg, OWN)
         self.assertIn("Master CV.html has styles of its own, so theme and paper do nothing. To use a theme, ", nothing)
-        self.assertTrue(nothing.endswith("your-cv.md#write-your-own-css."), nothing)
+        self.assertTrue(nothing.endswith("your-own-css.md#write-your-own-css."), nothing)
         self.assertIn("accent does nothing until a style in Master CV.html says var(--accent).", colour)
         self.assertIn("heading_font does nothing until", font)
         uses = OWN.replace("#222", "var(--accent-text)").replace("Example Sans", "Lora")

@@ -309,10 +309,10 @@ class WhatEachTierOwes(unittest.TestCase):
 
     def test_a_new_command_must_appear_in_the_reference(self) -> None:
         tables: dict[str, tuple[dict[str, str], dict[str, str]]] = {"COMMANDS": ({}, {"add": "x"})}
-        missing = change("feat(cli): x", "docs/reference.md", body=ASK_BODY, tables=tables)
+        missing = change("feat(cli): x", "docs/commands.md", body=ASK_BODY, tables=tables)
         self.assertIn("COMMANDS gains 'add'", errors(missing))
         there = change(
-            "feat(cli): x", "docs/reference.md", body=ASK_BODY, tables=tables, head_file=lambda _p: ACCEPTED + "add"
+            "feat(cli): x", "docs/commands.md", body=ASK_BODY, tables=tables, head_file=lambda _p: ACCEPTED + "add"
         )
         self.assertNotIn("COMMANDS gains", errors(there))
 
@@ -898,7 +898,7 @@ EXAMPLES: dict[str, list[Any]] = {
         change("feat(cli): x", tables={"COMMANDS": ({}, {"add": "x"})}),
         change("fix: x", tables={"SETTINGS": ({}, {"b": "x"})}),
     ],
-    "a prompt or a schema claude answers in": [
+    "a prompt or a schema the ai answers in": [
         change("fix: x", "src/rolecrawl/prompts/review.md"),
         change("fix: x", schemas={"SCHEMA": ("a", "b")}),
     ],

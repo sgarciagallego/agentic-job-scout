@@ -291,7 +291,7 @@ class WhatAMoveBackUndoes(Board):
         self.moved_back(index, "Shortlisted")
         self.assertRegex(
             self.log_of(index),
-            r"- you moved the card back to Shortlisted, so its CV and cover letter are in the bin, "
+            r"- you moved the card back into Shortlisted, so its CV and cover letter are in the bin, "
             r"`Job search/\.bin/Acme, Engineer - UK/\S+ CV and cover letter`\. They go for good after \d+ \w+ \d{4}\.$",
         )
         sections = roles.sections(self.note(index))[1]
@@ -300,7 +300,7 @@ class WhatAMoveBackUndoes(Board):
         self.assertIn("They map hospitals", sections[roles.EARLIER])  # you may have changed the list, so it is kept
         [item] = (self.root / ".bin" / ROLE).iterdir()
         about = (item / binned.ABOUT).read_text(encoding="utf-8")
-        self.assertIn("You moved the card back to Shortlisted.", about)
+        self.assertIn("You moved the card back into Shortlisted.", about)
 
     def test_from_shortlisted_to_to_add_the_research_goes_to_the_bin_and_is_done_again(self) -> None:
         index = self.role("Shortlisted", documents=False)
@@ -1177,7 +1177,7 @@ class ResearchedAgain(Board):
             (collect.Outcome.NEVER_READ, "its terms ban automated reading", unread),
             (
                 collect.Outcome.UNREACHED,
-                "could not be reached. Check your internet connection and the link. Move the card to To add to try again.",
+                "could not be reached. Check your internet connection and the link. Move the card into To add to try again.",
                 unread,
             ),
         ):

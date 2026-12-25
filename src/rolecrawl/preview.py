@@ -230,11 +230,11 @@ def after(cfg: Config, why: str, name: str, every: bool, own: bool) -> list[str]
             lines.insert(
                 0,
                 f"{who} has styles of its own, which win over any theme. They were left out here, to show you the "
-                f"theme. To use one, delete the <style> block too. {theme.guide('write-your-own-css')}",
+                f"theme. To use one, delete the <style> block too. {theme.css_guide()}",
             )
         return lines
     if not why and theme.has_own_styles(cfg):
-        return [f"The look comes from the styles in {who}. {theme.guide('write-your-own-css')}"]
+        return [f"The look comes from the styles in {who}. {theme.css_guide()}"]
     return [f"To change the look, set a theme, your colour or your font in {config}. {theme.guide('pick-a-theme')}"]
 
 

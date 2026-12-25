@@ -28,7 +28,7 @@ It may research companies only if it can be kept off every site in `common.NEVER
 | Speaks a protocol that a module here already speaks | [A row](#the-row), and [prices](#the-prices) if it is paid by use |
 | Speaks another one, or is a program | The same, and [a module](#the-module) with one function, `ask` |
 
-The row alone puts the AI in the choices of `ai_provider`, `research_provider` and `draft_provider`, and its keys in [the key file](../reference.md#the-key-file). It also gives setup and every message the right words. Nothing in `llm.py`, `review.py`, `research.py` or `draft.py` changes. If something there has to, put the difference in the row or the module instead.
+The row alone puts the AI in the choices of `ai_provider`, `research_provider` and `draft_provider`, and its keys in [the key file](../files.md#the-key-file). It also gives setup and every message the right words. Nothing in `llm.py`, `review.py`, `research.py` or `draft.py` changes. If something there has to, put the difference in the row or the module instead.
 
 `llm.py` does the following for every AI, so no module repeats it:
 
@@ -124,7 +124,7 @@ No test starts an AI or reaches the network. `ROLECRAWL_NO_AI` is set for every 
 ## ✅ Finish it
 
 1. Run `python3 scripts/build_reference.py`, which puts the new choice in the settings template and its schema.
-2. Add the AI to `ai_provider` in [Configuration](../configuration.md#how-claude-reviews), and its keys to [Environment variables](../reference.md#environment-variables).
-3. Say in [Switch to another AI](../operations.md#switch-to-another-ai) how to set it up, and what its maker does with what it is sent.
+2. Add the AI to `ai_provider` in [Configuration](../configuration.md#how-the-ai-reviews), and its keys to [Environment variables](../commands.md#environment-variables).
+3. Give it a part in [The AIs, one by one](../ais.md), with the same lines as the others. Give it a row in [the table that compares them](../choosing-an-ai.md#choose-in-a-minute) too.
 4. Add its limits to the [threat model](threat-model.md).
-5. Run the golden cases with it. Until all nine come out right three times in a row, the pages call it "Not yet checked against rolecrawl's own test adverts". The result counts for that model alone. Then set `checked` in its row.
+5. Run the golden cases with it. Until all nine come out right three times in a row, both pages say "no" under "Checked". The result counts for that model alone. Then set `checked` in its row.

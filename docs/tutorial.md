@@ -3,90 +3,106 @@
 
 # Try rolecrawl on made-up adverts
 
-In this tutorial you run rolecrawl's demo and look round what it leaves. That is the board, with four jobs on it, and a CV and a cover letter for one of them. It takes about 10 minutes and costs nothing.
+Run the demo, and look round what it leaves: the board, with four jobs, and a CV and a cover letter for one. It takes about 10 minutes, costs nothing, and never reads your own files.
 
-By the end, you'll be able to:
-
-- say why each advert was kept or left out
-- read what rolecrawl writes about a job
-- move a card, which is how you tell rolecrawl what you decided
-
-It's for anyone deciding whether rolecrawl suits them, before setting it up with their own details. The demo needs no setup, and never reads your own files.
+You will see why each advert was kept or left out, what rolecrawl writes about a job, and how you tell it what you decided.
 
 <a id="background"></a>
+<a id="who-the-demo-is-about"></a>
 
-## 💡 Background
+## 💡 Who the demo is about
 
-rolecrawl works in stages. It collects adverts and leaves out the ones that break your rules. An AI rates the rest, and the good ones go on the board, which you open in Obsidian. When you pick one, the AI writes a CV and a letter for it. [How the pipeline works](how-it-works.md) explains each stage.
+Robin Example is a made-up learning designer in Cork. The employers and their adverts are made up too, but the rules, the notes, the board and the checks are the real ones.
 
-The demo takes Robin Example, a made-up learning designer in Cork, through all of them. The rules, the notes, the board and the checks are the real ones. What an AI would answer was saved beforehand, so none is asked. The employers and their adverts are made up too.
+No AI is asked anything. What your AI assistant would answer was saved beforehand. [How it works](how-it-works.md) explains each step.
 
 <a id="before-you-begin"></a>
 
 ## 📦 Before you begin
 
-- Linux, macOS or Windows, with [uv](https://docs.astral.sh/uv/getting-started/installation/). It runs rolecrawl without installing it
-- [Obsidian](https://obsidian.md) 1.14 or later, which is free, to see the board
-- Optional: Chrome or Chromium, or Edge on macOS and Windows. With one of them, the CV and the letter are PDFs. Without, they are web pages
+You need:
+
+- **Linux, macOS or Windows,** with [uv](https://docs.astral.sh/uv/getting-started/installation/), which runs rolecrawl without installing it.
+- **[Obsidian](https://obsidian.md) 1.14 or later,** which is free and shows the board.
+- **Chrome or Chromium,** for the CV and the letter as PDFs. On macOS and Windows, Edge does too. Without one, they are web pages.
 
 <a id="steps"></a>
 
 ## 👣 Steps
 
-1. **Run the demo.** Type this in a terminal:
+### 1. Run the demo
 
-   ```sh
-   uvx rolecrawl demo
-   ```
+Type this in a terminal:
 
-   If you have pipx, `pipx run rolecrawl demo` does the same. In a clone, it is `./rolecrawl demo`.
+```sh
+uvx rolecrawl demo
+```
 
-   After a few seconds, it has gone through five steps: read, filter, rate, track and draft. They start like this:
+If you have pipx, `pipx run rolecrawl demo` does the same. In a clone, it is `./rolecrawl demo`.
 
-   ```
-   1. Read     8 adverts from 5 job boards
-   2. Filter   3 break a rule Robin set, so no AI reads them
-               Cinderfold Outfitters: only open to people in the United States
-               Pebblecross Hotels: pays at most €39,000, and Robin asks for €48,000
-               Hexfen Simulations: needs Unity and C#, which Robin has never used
-   3. Rate     5 rated by an AI against what Robin has done
-               High    Fennelbridge: Learning Designer
-                       It turns a classroom induction into short lessons on a phone, and
-                       Robin has done that for warehouse staff.
-   ...
-   ```
+After a few seconds, it has gone through five steps: read, filter, rate, track and draft. They start like this:
 
-   All it made is in one new folder, `rolecrawl-demo`, in your home folder.
+```
+1. Read     8 adverts from 5 job boards
+2. Filter   3 break a rule Robin set, so no AI reads them
+            Cinderfold Outfitters: only open to people in the United States
+            Pebblecross Hotels: pays at most €39,000, and Robin asks for €48,000
+            Hexfen Simulations: needs Unity and C#, which Robin has never used
+3. Rate     5 rated by an AI against what Robin has done
+            High    Fennelbridge: Learning Designer
+                    It turns a classroom induction into short lessons on a phone, and
+                    Robin has done that for warehouse staff.
+...
+```
 
-2. **Open the board.** In Obsidian, [open the folder as a vault](https://obsidian.md/help/manage-vaults): choose **Open folder as vault**, and pick `rolecrawl-demo`. Then click **Tracker** in the list of files.
+All it made is in one new folder in your home folder, `rolecrawl-demo`.
 
-   The first three columns are for adverts that you add yourself, so they are empty. Scroll right. Three cards are in **Shortlisted**, and one is in **Ready to apply**.
+### 2. Open the board
 
-3. **Read why a job was kept.** In **Ready to apply**, click the card's title: Fennelbridge, Learning Designer. Scroll down past the properties to **Fit**.
+1. In Obsidian, choose **Open folder as vault**, and pick `rolecrawl-demo` ([how vaults work](https://obsidian.md/help/manage-vaults)).
+2. Click **Tracker** in the list of files.
+3. Scroll right.
 
-   It gives a rating for Robin's skills and one for Robin's values, each with its reason. **Gap** says what Robin lacks: work in health or social care.
+Three cards are in **Shortlisted**, and one is in **Ready to apply**. The first three columns are for adverts that you add yourself, so they are empty.
 
-4. **Read the letter.** At the top of the same note, click **Application**. The first table sets what the employer wants most beside what Robin has done.
+### 3. Read why a job was kept
 
-   Scroll down to **Documents**, and open the cover letter. Then look for one of its numbers, such as 64%, in the note `Evidence` in the folder `About Robin`. rolecrawl checked each number in this way before the card reached **Ready to apply**.
+In **Ready to apply**, click the title of the card: Fennelbridge, Learning Designer. Scroll down past the properties to **Fit**.
 
-5. **Read why the others were left out.** Open the note in the folder `Runs`.
+You see a rating for Robin's skills and one for Robin's values, each with its reason. **Gap** says what Robin lacks: work in health or social care.
 
-   **Check the rules** names two jobs with titles like the ones Robin looks for, and the setting that left each one out. For Pebblecross Hotels it is `salary_floor`, the least pay Robin accepts. **Reviewed but left out** has the job the AI rated Low.
+### 4. Read the letter
 
-6. **Move a card.** Go back to **Tracker**. Drag Larkwater Ferries from **Shortlisted** to **To draft**, the next column. You can also [move it without dragging](applications.md#move-a-card-without-dragging).
+1. At the top of the same note, click **Application**. The first table sets what the employer wants most beside what Robin has done.
+2. Scroll down to **Documents**, and open the cover letter.
+3. Look for one of its numbers, such as 64%, in the note `Evidence` in the folder `About Robin`.
 
-   Click its title. At the top, `status` says To draft. With your own details, that asks for a CV and a letter, and they are there a few minutes later. In the demo nothing is running, so the card only moves.
+rolecrawl checked each number in this way before the card got to **Ready to apply**.
 
-7. **Clean up.** Close the vault in Obsidian, then delete the folder `rolecrawl-demo`. rolecrawl wrote nothing anywhere else.
+### 5. Read why the others were left out
 
-   The programs that ran it may have. uv keeps a copy of rolecrawl in its cache, which `uv cache clean rolecrawl` deletes. The browser that made the PDFs may keep a few files where it always does.
+Open the note in the folder `Runs`.
+
+- **Check the rules** names two jobs that a rule left out, and the setting behind it, such as `salary_floor`, the least pay Robin accepts.
+- **Reviewed but left out** has the job that the AI rated Low.
+
+### 6. Move a card
+
+Go back to **Tracker**. Drag Larkwater Ferries from **Shortlisted** into **To draft**, the next column, or [move it without dragging](daily-use.md#move-a-card-without-dragging).
+
+Click its title, and `status` at the top says To draft. With your own details, that asks for a CV and a letter, which are there some minutes later. In the demo nothing is running, so the card only moves.
+
+### 7. Clean up
+
+Close the vault in Obsidian, then delete the folder `rolecrawl-demo`. rolecrawl wrote nothing anywhere else.
+
+uv keeps a copy of rolecrawl, which `uv cache clean rolecrawl` deletes. The browser that made the PDFs may keep a few files where it always does.
 
 <a id="summary"></a>
 
 ## 🏁 Summary
 
-You saw a whole run. Of eight adverts, a rule left out three. The AI rated five, and four of those went on the board. You read why, and moved a card to ask for a CV and a letter.
+You saw a whole run. Of eight adverts, a rule left out three. The AI rated five, and four of those went on the board.
 
 Robin would now read the CV and the letter, change them and send them. rolecrawl never applies for anyone.
 
@@ -94,9 +110,9 @@ Robin would now read the CV and the letter, change them and send them. rolecrawl
 
 ## 📚 Next steps
 
-- [Quick start](../README.md#quick-start): set rolecrawl up with your own details. Your ratings will depend on what you have done, and on the AI that reads it.
-- [Configuration](configuration.md): every setting, with the rules that leave an advert out.
-- [How the pipeline works](how-it-works.md): each stage in full.
+- **[Quick start](../README.md#quick-start):** set rolecrawl up for yourself. Your ratings depend on what you have done, and on the AI.
+- **[Configuration](configuration.md):** find every setting, and the rules that leave an advert out.
+- **[How it works](how-it-works.md):** see what happens to an advert, and to your CV.
 
 ---
 

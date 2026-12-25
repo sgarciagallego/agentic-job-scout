@@ -10,13 +10,13 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change `Application` through `roles.application_note(existing=...)`, and write through `research.write_if_changed`. Deep research is the exception: it writes the whole `Company` note again. Text it replaces there and in `Application` is kept under "Earlier research". Research done again after a card was moved back (`undo.py`) takes text out of both notes, and first puts copies of them in the bin.
   Source: project rule, AGENTS.md's Gotchas: the user may be editing the same note on another device.
 - [ ] **A new note is written once, with everything it needs.** It is never written and then updated seconds later. Research runs before a role's notes are saved for this reason.
-  Source: project rule, [How it works](../../how-it-works.md#company-research). Two writes to one note within seconds can leave a sync tool with a conflict.
-- [ ] **A note read before a long wait (Claude, the network) is read again just before it is written.** Only the fields the work owns are changed in that fresh text. A change to many notes at once does the same for each one.
+  Source: project rule, [The pipeline](../pipeline.md#company-research). Two writes to one note within seconds can leave a sync tool with a conflict.
+- [ ] **A note read before a long wait (the AI, the network) is read again just before it is written.** Only the fields the work owns are changed in that fresh text. A change to many notes at once does the same for each one.
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md). Research can take 25 minutes. Writing back a note read before it would undo a card moved meanwhile.
 - [ ] **A note is written only when its text has changed** (`research.write_if_changed`).
   Source: project rule, the docstring of `write_if_changed`: every write is a new revision for a sync tool.
 - [ ] **What the user typed is never lost.** A draft writes new files and its own `Application` note, and never rewrites an `Index` body. "My notes" in `Index` is the user's: nothing writes below that heading. Where research replaces text, it keeps the old text.
-  Source: project rule, [How it works](../../how-it-works.md#the-watcher).
+  Source: project rule, [The board and the watcher](../board-and-watcher.md#the-watcher).
 - [ ] **Every file in the vault is written with `common.write_note`,** which saves its text in the state folder first. So a full disk or a stopped program loses nothing. The steps of `init` go through it too. A test in `tests/test_files.py` fails on any other write that is not in its list. That holds places outside the vault, and the bin, whose copies are no live notes.
   Source: project rule, [decision 0023](../decisions/0023-a-note-is-never-lost-to-a-cut-write.md).
 - [ ] **The text given to `write_note` is built from the note as it is now,** with every line the user typed. A note that was cut off is finished with that text, however much later.
@@ -28,19 +28,19 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **Line endings are LF on every system,** which `files.write_text` sees to. Otherwise a note synced between Windows and Linux would change in its line endings alone, one more revision.
   Source: project rule, the docstring of `files.write_text`.
 - [ ] **A file or folder name built from an advert or a setting goes through `files.safe_name`,** so every system can hold it.
-  Source: project rule, [Reference](../../reference.md#in-your-vault).
+  Source: project rule, [Files and folders](../../files.md#in-your-vault).
 - [ ] **Every path of a set is checked with `files.stop_if_too_long` before the first is written,** so Windows never leaves half a role.
   Source: project rule, because Windows refuses a path over 260 characters while long paths are off.
 - [ ] **Before any read of a note on the watcher's path, `files.placeholder` or `files.in_cloud` is asked.** That covers its start and each look at the board. Reading a note that is only in the cloud would download it behind the user's back. Adding a card and drafting one may download what they need, as the user asked for them.
   Source: project rule, [Syncing your vault](../../vault-sync.md#a-vault-in-icloud-drive-or-onedrive).
 - [ ] **A new kind of note has no title heading, and no code depends on one.** Obsidian shows the file's name as the title. Notes are split at their `##` headings (`roles.sections`). A title made up while converting an older note is left out too.
-  Source: project rule, [How it works](../../how-it-works.md#role-folders).
+  Source: project rule, [The board and the watcher](../board-and-watcher.md#role-folders).
 - [ ] **A change to a note's template applies to new notes only.** An existing `Application` note keeps everything above its first `##` heading. Otherwise the first run after an update would rewrite every role, unasked.
   Source: project rule, the docstring of `roles.application_note`.
 - [ ] **A new property with a type has a specific key,** such as `draft_when_added`. Obsidian keeps one type for a key across the whole vault, and the user may have a `draft` of their own.
   Source: project rule, [decision 0009](../decisions/0009-one-vocabulary.md).
 - [ ] **The board's file is found with `tracker.base_path`,** whatever reads, writes, backs up or prints its name. It may still have an earlier name.
-  Source: project rule, [Rename the board](../../operations.md#rename-the-board).
+  Source: project rule, [Rename the board](../../upgrading.md#rename-the-board).
 - [ ] **A change puts no interface for other destinations between the pipeline and the notes.** The vault is read back and acted on, which no copy such as a CSV can be.
   Source: project rule, [decision 0014](../decisions/0014-tracker-interface-and-csv-export.md).
 
@@ -49,7 +49,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 ## 🚦 Changing a status
 
 - [ ] **A status changes only through `draft.set_status(..., only_from=...)`,** which reads the note again and changes it only if it still has the status the work started from. A card the user moved meanwhile stays where they put it. `only_from` is required, and a test in `tests/test_draft.py` fails if anything else calls `set_field` on `status`.
-  Source: project rule, AGENTS.md's Gotchas and [How it works](../../how-it-works.md#the-watcher).
+  Source: project rule, AGENTS.md's Gotchas and [The board and the watcher](../board-and-watcher.md#the-watcher).
 - [ ] **A status and the properties that go with it are written in one write,** through the `fields` of `draft.set_status`. That is one revision for a sync tool. Their text is fixed words, with no quotation mark, backslash or line break.
   Source: project rule, the docstring of `draft.set_status`.
 - [ ] **A write of an `Index` note's status that is not the user's is told to `cards.told`,** as `draft.set_status` and `publish.write_note` do. Otherwise the watcher takes it for a move of the user's.
@@ -59,13 +59,13 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **In `draft.set_status`, nothing slow comes between reading the note and writing it,** and both stay inside `common.note_lock`. That lock holds off rolecrawl's own programs only. No lock exists that Obsidian or a sync tool would respect, so a move made in that instant can still be lost.
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md).
 - [ ] **A note changed in the last three seconds is left for the next look** (`SETTLE` in `watch.py`), so a sync tool has finished writing it.
-  Source: project rule, [How it works](../../how-it-works.md#the-watcher).
+  Source: project rule, [The board and the watcher](../board-and-watcher.md#the-watcher).
 
 <a id="moving-and-deleting"></a>
 
 ## 🚚 Moving and deleting
 
-- [ ] **Nothing in the vault is deleted, except from the bin.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored. Anything else that rolecrawl takes away goes to [the bin](../../applications.md#the-bin) with `binned.put`, and a line in the role's Log says so. A note that keeps some of its text stays, and a copy goes (`copies=True`).
+- [ ] **Nothing in the vault is deleted, except from the bin.** A role the user passes on is moved to `Archive/`, in the same layout, and can be restored. Anything else that rolecrawl takes away goes to [the bin](../../undo.md#the-bin) with `binned.put`, and a line in the role's Log says so. A note that keeps some of its text stays, and a copy goes (`copies=True`).
   Source: project rule; [Syncing your vault](../../vault-sync.md) warns that "deletions sync too". A note deleted here while it is edited elsewhere can come back as a conflict.
 - [ ] **What never goes in the bin:** a document of a role the user applied for (`binned.was_sent`), "My notes", `motivation` and an archived role. Nor does a file with a name no draft gives (`binned.drafts_among`).
   Where one of these cannot be read, the answer is that it stays. The mark that says a role may have been applied for stands beside its documents or its notes (`binned.mark`), so it moves with them. Write it before a card leaves Applied, or a role leaves `Archive/`.
@@ -76,7 +76,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
 - [ ] **A search through every note of the tracker folder leaves out what is in the bin** (`binned.NAME`). The bin has copies of notes, and nothing may take one for a live note.
   Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
-- [ ] **What replaces a file is ready before that file moves.** A draft holds both documents that Claude wrote, and only then calls `binned.put`. So work that stops leaves the user what they had. Whether the files can be moved is tried before Claude is paid (`draft.stop_if_stuck`).
+- [ ] **What replaces a file is ready before that file moves.** A draft holds both documents that the AI wrote, and only then calls `binned.put`. So work that stops leaves the user what they had. Whether the files can be moved is tried before the AI is paid (`draft.stop_if_stuck`).
   Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md).
 - [ ] **When a change to `binned.empty` cannot tell whose a file is, the file stays.** It deletes each file by a name rolecrawl wrote down, never a folder with all it holds, and never through a link. A new case gets its own test in `tests/test_binned.py`.
   Source: project rule, [decision 0041](../decisions/0041-a-bin-that-empties-after-30-days.md). The Trash specification warns that people "sometimes store important documents in the Trash can, and lose them when it gets cleaned!" ([FreeDesktop.org](https://specifications.freedesktop.org/trash/1.0/)).
@@ -87,7 +87,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 - [ ] **Files are looked for by name with `files.named`,** never with a pattern made from a raw name. A `[` in a company's name would be read as a pattern.
   Source: project rule, the docstring of `files.named`.
 - [ ] **rolecrawl never renames the board's file.** The user renames it in Obsidian, which updates their links to it.
-  Source: project rule, [Rename the board](../../operations.md#rename-the-board).
+  Source: project rule, [Rename the board](../../upgrading.md#rename-the-board).
 - [ ] **A change that moves many notes at once (a layout change) is a breaking change.** It is done by `./rolecrawl init` after a backup, with the user asked first (see the [settings checklist](settings.md#a-breaking-change)). A change that moves nothing, is optional and that no command waits for is not one, such as taking the titles out of older notes. Nor is renaming a property while its earlier name is still read ([decision 0044](../decisions/0044-properties-with-clear-names.md)).
   Source: project rule, AGENTS.md's Ask first list.
 

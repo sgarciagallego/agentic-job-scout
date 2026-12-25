@@ -1,8 +1,8 @@
 # Builds the container image for each release and publishes it to GitHub's registry, so a server
 # install can pull it instead of building from a clone (docs/deployment.md). Two images per version:
 #
-#   ghcr.io/<owner>/rolecrawl:<version>              for the Anthropic API
-#   ghcr.io/<owner>/rolecrawl:<version>-claude-code  with the Claude Code CLI, for a Claude subscription
+#   ghcr.io/<owner>/rolecrawl:<version>              for an AI with a key, or a server of your own
+#   ghcr.io/<owner>/rolecrawl:<version>-claude-code  the same, with the Claude Code CLI, for a Claude plan
 #
 # plus <major>.<minor>, <major> and latest of each, for amd64 and arm64. Each is run by
 # scripts/check_image.sh and scanned for known vulnerabilities before it's pushed, each architecture

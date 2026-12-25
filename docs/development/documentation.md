@@ -12,8 +12,8 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 | Kind | The reader wants | Diátaxis says | Pages here |
 |---|---|---|---|
 | Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
-| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `daily-use.md`, `troubleshooting.md`, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `applications.md`, `development/workflow.md` |
-| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `reference.md`, `configuration.md`, `application-rules.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
+| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `choosing-an-ai.md`, `daily-use.md`, `applications.md`, `add-an-advert.md`, `undo.md`, `look-back.md`, `your-cv.md`, `your-own-css.md`, `what-it-looks-for.md`, `operations.md`, `upgrading.md`, `customising.md`, `deployment.md`, `server-extras.md`, `vault-sync.md`, `livesync.md`, `livesync-move.md`, `development/workflow.md` |
+| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `troubleshooting.md`, `alerts.md`, `reference.md`, `commands.md`, `board-reference.md`, `files.md`, `ais.md`, `configuration.md`, `application-rules.md`, `checks.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |
 
 - **Each page in `docs/` says which kind it is,** in a comment on its first line: `<!-- Diátaxis: reference -->`. Readers never see it. A test checks every page has one, naming one of `tutorial`, `how-to`, `reference` or `explanation`.
@@ -69,9 +69,41 @@ Write after the GOV.UK content design guidance and style guide, which set plain 
 | A command that a reader types goes in a block marked `sh`. The test of example commands reads only those | Project rule |
 | A placeholder as `<name>` in angle brackets, the same way everywhere, explained where it's used | Google, [placeholders](https://developers.google.com/style/placeholders.md.txt), which prefers `UPPER_CASE` but allows another form if it is "internally consistent". The docs use `<date>` and `<Company>` |
 | No em dashes. Use a colon, a comma, brackets or a new sentence | Project rule. GOV.UK only rules them out in ranges ("use 'to' in date ranges and not hyphens, en rules or em dashes") |
-| Short sections, and tables where the content is a table | Project rule, AGENTS.md |
+| A table where the content is a table | Project rule |
 
-These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. A design note in `development/decisions/` follows them too, and an accepted one may be shortened ([Design notes](workflow.md#design-notes)). The contraction and sentence tests leave the design notes out, so check those by hand. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The prompts are instructions to Claude, so these rules leave them alone. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
+These rules cover the README, every page in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md`, the skills, the subagents and GitHub's templates. A design note in `development/decisions/` follows them too, and an accepted one may be shortened ([Design notes](workflow.md#design-notes)). The contraction and sentence tests leave the design notes out, so check those by hand. Text the program shows a person follows the contraction rule too. That means messages, `--help`, log lines, alerts, notes it writes in the vault and the templates you fill in. The prompts are instructions to the AI, so these rules leave them alone. The 25-word limit is a guide for messages, not a test. A message's length depends on the paths, names and errors filled into it, which a test cannot count.
+
+<a id="pages-that-people-can-scan"></a>
+
+## 🔎 Pages that people can scan
+
+Someone opens a guide with one question, and looks for the answer without reading the rest. So a guide has only what a person wants to do or to know. [Decision 0062](decisions/0062-guides-that-people-can-scan.md) says why.
+
+| What | At most |
+|---|---|
+| A page you follow, or learn by | 1,200 words |
+| A page that explains | 1,500 words |
+| A page to look things up in | As long as it must be, when each part can be found from its top |
+| What stands between two headings | 150 words, without the tables of a page to look things up in |
+| A paragraph | 3 sentences, and 50 words |
+| A list | 7 items, of 25 words each |
+| A table cell | 20 words |
+
+A code block does not count, and a code span is one word. The figures are our own. Those we read agree on the direction, and give looser ones or none:
+
+- Nielsen Norman Group: "79 percent of our test users always scanned any new page they came across" ([how users read on the web](https://www.nngroup.com/articles/how-users-read-on-the-web/)).
+- GOV.UK: "Paragraphs should have no more than 5 sentences each" ([use clear language](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/clear-language/)).
+- The US government's guide: "no more than 150 words in three to eight sentences" ([write short paragraphs](https://raw.githubusercontent.com/GSA/plainlanguage.gov/main/_pages/guidelines/concise/write-short-paragraphs.md)).
+- Microsoft: "Long spans of dense text are daunting and unapproachable to readers" ([scannable content](https://raw.githubusercontent.com/MicrosoftDocs/microsoft-style-guide/main/styleguide/scannable-content/index.md)).
+
+No test can judge these:
+
+- **The first sentence of a page, and of a part, gives the answer.** The most common case comes first.
+- **A rare case is folded, or on another page.** The line that opens it is the reader's own question.
+- **How the program works inside is for contributors.** It goes on a page here in `development/`, or nowhere when the code says it. These pages need only headings that can be found.
+- **The AI is "your AI assistant" the first time on a page, then "the AI".** Write "Claude", "Claude Code" or "Anthropic" only where it is true of Claude alone, such as its sign-in or its price. A part about one AI names it in the heading. Where others have an equal, it stands beside it.
+
+A test counts the words of each guide. No page is let off. When one grows past the limits, take something out or give it a page of its own.
 
 <a id="how-the-pages-look"></a>
 
@@ -82,6 +114,7 @@ The pages that people read look like one set, so a reader finds the same thing i
 ### The README
 
 - **It opens in the centre:** the wordmark, the slogan, a line of links and the recording with its caption. Then it says what rolecrawl is, and gives two ways to go on. Everything after that is at the left.
+- **The slogan is "Job hunting made simple",** word for word and with no full stop. No sentence beside it explains it. The link card and the repository's description say the same words.
 - **Then its order is the reader's:** try it, what it does for you, what it will not do, what leaves your computer, how it works. Who it is for and what you need come next, right before the quick start.
 - **A list starts each item with the reader's own question or worry,** in bold.
 - **Use HTML only where Markdown cannot do it:** to centre something, and to give a picture for a dark page. Write relative addresses in it too. `setup.py` gives `href`, `src` and `srcset` the full address that PyPI needs.
@@ -116,7 +149,7 @@ What the page is for.
 
 ### Folded parts and callouts
 
-- **Fold a part that is long and rarely needed** into `<details>`, with a `<summary>` that says what is inside. Never fold a warning, a step, a cost or a credit. Never fold a heading or an anchor either: a link to it could land on nothing.
+- **Fold a rare case** into `<details>`, with the reader's own question as its `<summary>`. Never fold a warning, a step, a cost or a credit. Never fold a heading or an anchor either: a link to it could land on nothing.
 - **Use GitHub's callouts for what costs a reader something when they miss it,** two on a page at most: `[!NOTE]`, `[!IMPORTANT]` or `[!WARNING]`. GitHub says to "limit them to one or two per article" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax)). The README has none.
 
 <a id="accessibility"></a>
@@ -141,7 +174,7 @@ Each `##` heading has one emoji before its words, and no other heading has any. 
 ```
 
 - **Link to the plain address,** `#quick-start`. GitHub deletes the emoji but keeps the space after it, so the heading's own address is `#-quick-start` ([its filter](https://raw.githubusercontent.com/gjtorikian/html-pipeline/v2.14.3/lib/html/pipeline/toc_filter.rb)).
-- **Never remove an anchor.** Released versions print some of these addresses, such as `docs/reference.md#commands`.
+- **Never remove an anchor.** Released versions print some of these addresses, such as `docs/commands.md`.
 - **Use a single character that is drawn as an emoji by default.** Some emojis are several characters, and leave an invisible one in the address. The README may use five of them, because the anchor above each one keeps its links working.
 - **One meaning, one emoji,** the same one on every page where it can be.
 - **`AGENTS.md` and the design notes have no anchors.** Link to the whole file.
@@ -153,7 +186,7 @@ A test asks this form of every page. [Decision 0019](decisions/0019-documentatio
 
 ## 🔤 Names
 
-Give one thing one name: on the board, on the command line, in messages and in the docs. `names.py` holds each name used in more than one place, once. That is its status, property key, label, command, option, result word and alert. A name with one use stays where it is used. Build the tracker file, the help, the messages and [Names](../reference.md#names) in the reference from it, or test them against it.
+Give one thing one name: on the board, on the command line, in messages and in the docs. `names.py` holds each name used in more than one place, once. That is its status, property key, label, command, option, result word and alert. A name with one use stays where it is used. Build the tracker file, the help, the messages and [Names](../commands.md#names) in the reference from it, or test them against it.
 
 The tests cover the names in `names.py`. Check other text against this section yourself.
 
@@ -178,7 +211,7 @@ The tests cover the names in `names.py`. Check other text against this section y
 - **Name a command with a verb.** Heroku: "Generally topics are plural nouns and commands are verbs" ([Heroku](https://devcenter.heroku.com/articles/cli-style-guide)). `tracker` is an exception. So are the names that other tools have taught, such as `status`: `git status` and `systemctl status` say how things stand.
 - **Take the verb that other tools use.** `add` is the verb for an advert you bring, because it goes into something that exists. PowerShell: "Use the `Add` to add something to an existing container" ([approved verbs](https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/docs-conceptual/developer/cmdlet/approved-verbs-for-windows-powershell-commands.md)).
 - **A status says where a card is.** It never reads as an instruction. "Using a verb might make a user think that clicking on them will do something" ([GOV.UK, tag](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md)).
-- **A column that asks for work is "To" and the verb:** To add, To draft.
+- **A column that asks for work is "To" and the verb:** To add, To draft. A card goes into **To draft**, and is in **To draft**. Never write that it moves "to To draft", as the two trip a reader. A test holds the guides that are not in `HARD_TO_SCAN` to this.
 - **An action that is over is in the past tense:** Added, Add failed, `skipped`. Atlassian: "Past tense can be used to communicate a completed action" ([language and grammar](https://atlassian.design/foundations/content/language-and-grammar)).
 - **Work in progress ends in "-ing":** Adding, Drafting. Atlassian advises against that form in the same guide. These two are kept: they match each other, and Drafting is saved in users' notes.
 - **Labels, columns and alerts are in sentence case,** as headings are.
@@ -210,7 +243,7 @@ rolecrawl's mark is a heron: the bird that lets nearly everything pass, and wait
 | `docs/images/wordmark-light.svg` and `wordmark-dark.svg` | The orange heron beside the name, for a light page and a dark one | The top of the README, so also PyPI and the container registry |
 | `docs/images/how-it-works-light.svg` and `how-it-works-dark.svg` | The six steps of rolecrawl, with the heron where you choose | The README, How it works |
 | `src/rolecrawl/images/icon.svg` | A white heron on an orange square | Desktop alerts on Linux |
-| `docs/images/social-preview.svg` | The white heron above the name and the slogan, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
+| `docs/images/social-preview.svg` | The white heron at the left, and the name above the slogan at its right, on orange | The card for a link to the repository, once it is [uploaded](releases-and-ci.md#what-a-release-publishes) |
 
 - **`logo.svg` holds the drawing,** and the others repeat it. To change it, change its `d` and its orange in all of them. A test names a file that differs. Then upload the card again.
 - **The orange heron needs a contrast of 3 to 1 with what is behind it.** Where that is unknown, as in an alert, use the square. The number is WCAG's for graphics, 1.4.11 Non-text Contrast. WCAG leaves logos out of that rule ([Understanding 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)), so holding the mark to it is a project rule.
@@ -246,7 +279,7 @@ It needs Obsidian 1.14 or later, at the path you give, and ffmpeg 5.1 or later f
 
 ## 💻 Command help
 
-Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md) and documentation sections. It gives a one-line description, then examples first among the details. It shows the same commands and options as [Reference](../reference.md#commands), which is the web version. An example that names a file uses a path outside the clone, such as `~/Documents/roles.csv`. A test checks every command and option in `--help` appears in Reference, and every one Reference names exists.
+Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md) and documentation sections. It gives a one-line description, then examples first among the details. It shows the same commands and options as [Commands](../commands.md), which is the web version. An example that names a file uses a path outside the clone, such as `~/Documents/roles.csv`. A test checks every command and option in `--help` appears on that page, and every one it names exists.
 
 <a id="checks"></a>
 
@@ -264,20 +297,21 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Every link and picture in the README has a full address on PyPI, in Markdown and in HTML | `tests/test_packaging.py`, `DescriptionOnPyPI` |
 | The README is under 1,000 words that a reader sees | `tests/test_documentation.py`, `Writing` |
 | Every guide has the frame and is in the contents. Nothing folded holds a heading or an anchor, and no page has more than two callouts | `tests/test_documentation.py`, `Guides` |
+| A guide keeps to the limits for a page, a part, a paragraph, a list and a table cell | `tests/test_documentation.py`, `Scannable` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |
 | Every setting matches Configuration | `tests/test_documentation.py`, `SettingsInConfiguration` |
 | The README names every country in `data/places.toml`, and no other | `tests/test_documentation.py`, `CountriesInReadme` |
-| Every status and role property is in Reference | `tests/test_documentation.py`, `BoardInReference` |
+| Every status and role property is in The board and its notes | `tests/test_documentation.py`, `BoardInReference` |
 | `AGENTS.md` is under 200 lines and 32 KiB, and every command and file it names exists | `tests/test_documentation.py`, `AgentInstructions` |
 | Every example command in a `sh` block names a command and options that exist, by their full names | `tests/test_documentation.py`, `ExampleCommands` |
 | Every option has a full name, and a letter or a reason for none. No letter means two things | `tests/test_documentation.py`, `LongAndShortOptions` |
 | Every `module.name` in code font in the threat model, Standards, `SECURITY.md` and the checklists is defined in that module. That means at its top level, or in a class as `module.Class.name`. A name it only imports does not count | `tests/test_documentation.py`, `NamesInTheRules` |
-| Each option with a card field uses the word of its label, and an option that starts work uses its command's verb. The Names table is written from `names.py`. The labels of the fields you fill in, the result words and the alerts are in Reference | `tests/test_documentation.py`, `OneNameForEachAction` |
+| Each option with a card field uses the word of its label, and an option that starts work uses its command's verb. The Names table is written from `names.py`. The labels of the fields you fill in, the result words and the alerts are in the reference pages | `tests/test_documentation.py`, `OneNameForEachAction` |
 | The tracker file, the help, result words and alerts are as pinned, so a changed name shows in the diff | `tests/test_names.py`, `WhatAUserSees` |
 | No name in the list `RETIRED` is in a page or a message. The design notes are left out | `tests/test_documentation.py`, `RetiredNames` |
 | "Board" alone always means the tracker's, never a job site | `tests/test_documentation.py`, `OneNameForEachAction` |
-| Reference's section "Linux, macOS and Windows" is written from `systems.DIFFERENCES`, and each row says what the code does on each system. A change that makes a system behave differently adds its row, with a check in `CHECKS` | `tests/test_systems.py`, `DifferencesBetweenSystems`, and `tests/test_documentation.py` |
+| The section "Linux, macOS and Windows" of Files and folders is written from `systems.DIFFERENCES`, and each row says what the code does on each system. A change that makes a system behave differently adds its row, with a check in `CHECKS` | `tests/test_systems.py`, `DifferencesBetweenSystems`, and `tests/test_documentation.py` |
 | A `feat` changes `docs/` or the README, and a design note alone does not count. A new command, setting or status appears in the docs in the same pull request | `scripts/check_change.py`, in CI |
 | Clarity, order, and whether a newcomer can follow the tutorial and the quick start | A person: the maintainer, in the quarterly review that `scripts/audit.py` opens as an issue ([Scheduled audits](releases-and-ci.md#scheduled-audits)) |
 

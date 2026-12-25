@@ -28,7 +28,7 @@ A change is Ask tier when:
 
   A `*` stands for one file or folder name, and `/**` for everything under a folder. A design note in `docs/development/decisions/` is not Ask tier on its own: it is how an Ask change starts
 - it deletes a file in `tests/`
-- it changes a schema Claude answers in: `SCHEMA` (`review.py`), `LIGHT_SCHEMA` (`research.py`), or `LETTER_SCHEMA`, `CV_SCHEMA` or `COVERAGE_SCHEMA` (`draft.py`)
+- it changes a schema the AI answers in: `SCHEMA` (`review.py`), `LIGHT_SCHEMA` (`research.py`), or `LETTER_SCHEMA`, `CV_SCHEMA` or `COVERAGE_SCHEMA` (`draft.py`)
 - it adds, removes or changes an entry in `COMMANDS` (`cli.py`), `SETTINGS` (`settings.py`), `STATUSES` (`names.py`) or `PROPERTIES` (`publish.py`); a reworded description does not count
 - it changes anything in `pyproject.toml` but the version. That's the `[project]` table, which holds the dependencies, and `[build-system]`. It's also a `[tool.*]` table, which holds the checks' settings and the coverage floor
 - it is a `feat` that touches more than one module in `src/rolecrawl/`, or `init.py`, which asks the user
@@ -64,7 +64,7 @@ A definition of done is "a formal description of the state of the Increment when
 Everything in Ship, and:
 
 - [ ] An issue with acceptance criteria exists, opened with the "Planned change" form, and the pull request closes it with `Closes #123`, `Fixes #123` or `Resolves #123`. CI checks for a closing keyword and the number of an issue in this repository, other than the pull request's own. It cannot check the issue's criteria.
-- [ ] Tests cover the change, in `tests/test_<module>.py`, without the network, Claude or anyone's own folders. A `feat` or `fix` that changes code in `src/` changes `tests/` too; CI checks.
+- [ ] Tests cover the change, in `tests/test_<module>.py`, without the network, an AI or anyone's own folders. A `feat` or `fix` that changes code in `src/` changes `tests/` too; CI checks.
 - [ ] Every new or changed command, option, setting, status, role property and file location a user can meet has its reference entry. Every error message says what to do. Every new task a user can do has a how-to. The README and Daily use are still true ([Documentation](documentation.md#what-every-change-owes)). A `feat` changes `docs/` or the README, besides its design note; CI checks.
 - [ ] What is new is [part of the pages where a reader would look for it](documentation.md#where-a-change-goes). Each changed page has been read from top to bottom.
 - [ ] An independent review has been done against the issue's acceptance criteria (see [Review](#review)), and what it found is fixed or answered in the pull request.
@@ -129,7 +129,7 @@ CI finds the areas of the changed files, and fails until the box of each one is 
 A short reason is enough when it is true. "N/A" or "does not apply" alone gives none, so CI refuses it. A name may be in bold or code font, but one struck through does not count.
 
 - **To see which you owe,** run `scripts/check_change.py` as [Which tier](#which-tier) shows. It names each area, what touched it and the line to tick.
-- **A path does not show everything.** So a changed sentence in the code counts as terminal output too, since someone reads it. A call that fetches, writes to the vault or asks Claude counts in any module. So does a change to the code that defines what an area protects, such as `common.write_note`. Text that is only moved does not.
+- **A path does not show everything.** So a changed sentence in the code counts as terminal output too, since someone reads it. A call that fetches, writes to the vault or asks the AI counts in any module. So does a change to the code that defines what an area protects, such as `common.write_note`. Text that is only moved does not.
 - **You answer for what a script cannot see.** Personal data handled in a new way is one example. A label of one word is another. Tick those boxes too.
 - **Tick a box only after going through its list.** The [reviewer](#review) checks the change, not the box.
 - **release-please's and Dependabot's pull requests are exempt.** Nobody writes their text.
@@ -158,7 +158,7 @@ A test fails when a tracked file has no area. When the file is of a kind the pro
 The author of a change cannot be its reviewer. An agent's review of an agent's work is a second reading, not an independent one, so the maintainer still reads every Ask change.
 
 - **The reviewer** (`.claude/agents/reviewer.md`) is a subagent with read-only tools and a context of its own. Give it the issue's acceptance criteria and the diff (`git diff origin/main...HEAD`). It reports gaps that affect correctness. It also opens the checklist of each area and confirms that the change keeps the standard, with the file and line that shows it. It reads each changed page whole. A ticked box is what the author says, never proof. It checks each reason given for an empty box, and looks for areas a script cannot see. It skips style. Claude Code's best practices recommend this shape: review "against SPEC.md, check every requirement is implemented and the listed edge cases have tests, report gaps that affect correctness and skip style" ([Claude Code](https://code.claude.com/docs/en/best-practices.md)).
-- **The verifier** (`.claude/agents/verifier.md`) runs the changed command through `scripts/sandboxed.sh`, in a temporary home with no network and no Claude. It reports what it printed and wrote, in that home and in the project folder. A hook in its front matter refuses any other shell command ([Claude Code](https://code.claude.com/docs/en/sub-agents.md)). Claude Code runs a project subagent's hooks only once you have accepted the workspace trust dialog.
+- **The verifier** (`.claude/agents/verifier.md`) runs the changed command through `scripts/sandboxed.sh`, in a temporary home with no network and no AI. It reports what it printed and wrote, in that home and in the project folder. A hook in its front matter refuses any other shell command ([Claude Code](https://code.claude.com/docs/en/sub-agents.md)). Claude Code runs a project subagent's hooks only once you have accepted the workspace trust dialog.
 - **In another agent,** give a fresh session the same instructions: the files are plain Markdown.
 
 <a id="design-notes"></a>

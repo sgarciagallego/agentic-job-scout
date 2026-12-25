@@ -106,7 +106,7 @@ You can change `status` in a note's properties too. That is the way for [a card 
 
 ## 💡 Say why you want the job
 
-One rough sentence of your own does more for a letter than anything Claude can infer. It goes in the role's `motivation` property.
+One rough sentence of your own does more for a letter than anything the AI can infer. It goes in the role's `motivation` property.
 
 1. Open the card. On a phone, tap it.
 2. Read the facts under Summary. They are what the research found about the company, for you to react to. A role with none was not researched, or nothing was found.
@@ -122,7 +122,7 @@ A role added before this property existed has no `motivation` line. Add it in on
 
 Obsidian writes your sentence in a form rolecrawl can read. If you edit the note's source instead, the sentence may wrap when each further line is indented. What cannot be read for certain is never taken for empty: the Log says "Motivation could not be read". Write it on one line, between double quotes, and draft again.
 
-You can leave it empty. The draft goes on, and the role's Log and "Reasons to want this job" say that the reason was Claude's, not yours. A reason you wrote under "My notes" still counts. Keep "My notes" for instructions, such as a point to make or to leave out.
+You can leave it empty. The draft goes on, and the role's Log and "Reasons to want this job" say that the reason was the AI's, not yours. A reason you wrote under "My notes" still counts. Keep "My notes" for instructions, such as a point to make or to leave out.
 
 ### A reason that would fit another company
 
@@ -151,14 +151,14 @@ Move a role's card to **To draft** on the board, or run `./rolecrawl draft "<Com
 | 6 | Passed | Ready to apply |
 | 6 | Still failing, or something stopped it | Draft failed |
 
-One role usually takes 5 to 15 minutes, most of it Claude's reading and writing. The first time, with the deep research still to do, it can take longer. Several cards moved together are drafted at the same time, up to `draft_workers`. The others wait at To draft until one of those is done.
+One role usually takes 5 to 15 minutes, most of it the AI's reading and writing. The first time, with the deep research still to do, it can take longer. Several cards moved together are drafted at the same time, up to `draft_workers`. The others wait at To draft until one of those is done.
 
 Then, with the card in **Ready to apply**:
 
 1. Open the role's `Application` note. Its Documents section links the PDFs, and its Log says what was checked and what to reread.
    A number that "comes only from the advert" is one of the employer's figures in the letter. Check its sentence claims nothing for you.
    A line that "may go beyond your evidence" quotes your own limit beside it. Reword the sentence if a reader would believe more than is true.
-2. Read "Used in the letter" at the top of "Reasons to want this job". Its heading says whether the letter had your motivation. Without one, the reasons are Claude's, inferred from your settings and the research. Keep only the ones true for you, and edit the letter's HTML.
+2. Read "Used in the letter" at the top of "Reasons to want this job". Its heading says whether the letter had your motivation. Without one, the reasons are the AI's, inferred from your settings and the research. Keep only the ones true for you, and edit the letter's HTML.
 3. Read "Gaps for the letter" in the same note. The letter does not say what you lack, so have the answers there ready for an interview.
 4. Read both documents and change anything you would never say yourself.
 
@@ -195,7 +195,7 @@ The value is filled in as text only. In a link's address or another attribute it
 
 Without the watcher, print the PDF yourself after an edit, from your browser's print dialogue. Then run `./rolecrawl check "<Company>"`. It lists what to fix and what to reread, and ends with how many of each, or with "Ready to send".
 
-If Claude is out of reach, the card goes back to **To draft** and waits. That happens when Claude is signed out, your plan's usage limit is reached, the month's budget is spent, or the day's `max_calls_per_day` is reached. You get one [alert](alerts.md) saying why, and the role is drafted once that's fixed.
+If the AI is out of reach, the card goes back to **To draft** and waits. That happens when the AI is signed out, your plan's usage limit is reached, the month's budget is spent, or the day's `max_calls_per_day` is reached. You get one [alert](alerts.md) saying why, and the role is drafted once that's fixed.
 
 A card in **Draft failed** has the reason at the end of its `Application` note's Log. The drafts are kept. Fix them by hand, as in the table above, or move the card back to To draft to start again.
 
@@ -252,7 +252,7 @@ A card you move to To add from any other column has its company researched again
 
 You can drag the card, or [move it without dragging](#move-a-card-without-dragging). The Log in the role's `Application` note says what was done.
 
-New research is one call to Claude. The role's next draft researches it in depth again too, as its first draft did.
+New research is one call to the AI. The role's next draft researches it in depth again too, as its first draft did.
 
 For another draft in place of one you do not like, there is no need to move the card back first. Move it to To draft, as in [Changing a draft](#changing-a-draft).
 
@@ -289,7 +289,7 @@ For research, move the card to To add once more.
 
 What rolecrawl takes away waits in a bin for 30 days. Then it is deleted for good. The Log in the role's `Application` note says where it is, and after which day it goes. Four things put something there:
 
-- **You have a role drafted again.** Its earlier draft goes to the bin once Claude has written both the new CV and the new letter. If the draft stops before that, the earlier one is still in its place, and the Log says so.
+- **You have a role drafted again.** Its earlier draft goes to the bin once the AI has written both the new CV and the new letter. If the draft stops before that, the earlier one is still in its place, and the Log says so.
 - **You [move a card back](#moving-a-card-back).** Its CV and cover letter go, or its research once the new research is there.
 - **You [add an advert from the board](operations.md#add-an-advert-from-the-board).** The card you made goes a minute after its role is there ([which cards stay](how-it-works.md#a-card-once-its-role-is-there)).
 - **You say yes when `./rolecrawl init` offers it.** It does after an update from a version without the bin, for the drafts that version had set aside.
@@ -375,7 +375,7 @@ If you did not apply, move the card back, clear `applied`, and then delete `.app
 A letter that is well tailored and nothing more could have been written for any applicant with a similar CV. To give the drafts what only you could have written:
 
 1. Write `elevator_pitch`, `personal_values` and `personal_interests` in `config.toml` yourself. Setup does not ask for them. The research uses them to find what you share with a company.
-2. Point `writing_guides` at a voice profile and samples of your own writing. They are given to Claude with every draft.
+2. Point `writing_guides` at a voice profile and samples of your own writing. They are given to the AI with every draft.
 3. Give `Evidence.md` a line on what each project changed, even in words ("the monthly report now takes an hour, not two days"). A letter can only give a result your evidence has. Without one, it falls back on describing how the work was done.
    Say what limits it in the same line: not in use yet, shared, your own estimate. The drafts [keep to those limits](application-rules.md#the-limits-your-evidence-gives).
 4. Mention an interest only where it connects to the company or the work. One true line is enough.

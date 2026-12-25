@@ -1,5 +1,5 @@
 +++
-description = "The rules for drafting a cover letter. Claude returns the fields in draft.py's LETTER_SCHEMA, so keep those field names. The tags mark its parts, and the examples are of invented people. Your writing guides (writing_guides in config.toml) are added after this."
+description = "The rules for drafting a cover letter. The AI returns the fields in draft.py's LETTER_SCHEMA, so keep those field names. The tags mark its parts, and the examples are of invented people. Your writing guides (writing_guides in config.toml) are added after this."
 used_by = "draft.py, for ./rolecrawl draft and for a role moved to To draft"
 
 [placeholders]

@@ -734,6 +734,14 @@ class SettingPlacement(unittest.TestCase):
                     files.set_toml(kept_heading, {k: self.raw[k] for k in keys}, settings.place), self.full
                 )
 
+    def test_a_group_under_the_heading_of_an_older_version_gets_no_second_one(self) -> None:
+        for group, before in settings.EARLIER_HEADINGS.items():
+            keys = [k for k in settings.SETTINGS if settings._section_of(k) == group and k in self.raw]
+            older = self.without(self.full, keys).replace(settings.SECTIONS[group][0], before)
+            self.assertIn(f"# ---- {before} ----", older)
+            out = files.set_toml(older, {k: self.raw[k] for k in keys}, settings.place)
+            self.assertEqual(out, self.full.replace(settings.SECTIONS[group][0], before))
+
 
 class TrackerFolder(unittest.TestCase):
     def test_an_existing_tracker_under_the_old_default_stays_where_it_is(self) -> None:

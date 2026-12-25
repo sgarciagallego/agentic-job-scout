@@ -423,7 +423,7 @@ class PipelineSteps(unittest.TestCase):
                 "call collect_listings",
                 *GATE,
                 collected(5, "would review 5"),
-                "print Claude would review these 5, best match first:",
+                "print The AI would review these 5, best match first:",
                 (
                     "out   Match  Company                  Role                                                 Days open  "
                     "Skills you lack"
@@ -436,7 +436,7 @@ class PipelineSteps(unittest.TestCase):
                 "out       3  Core                     Frontend Engineer                                            2  ",
                 "out       3  Dyno                     Frontend Engineer                                            2  ",
                 "out       3  Echo                     Frontend Engineer                                            2  ",
-                "print   Match counts your boost_keywords in the advert. Run without --no-review to have Claude",
+                "print   Match counts your boost_keywords in the advert. Run without --no-review to have the AI",
                 "print   review them.",
             ],
         )
@@ -1126,7 +1126,7 @@ class Output(unittest.TestCase):
         self.assertTrue(lines, err)
         self.assertIn("Company", lines[0])
         self.assertTrue(all("Acme" in line for line in lines[1:]))
-        self.assertIn("Claude would review", err)
+        self.assertIn("The AI would review", err)
 
     def test_a_limit_under_one_is_refused_before_anything_is_read(self) -> None:
         for limit in ("0", "-5", "many"):

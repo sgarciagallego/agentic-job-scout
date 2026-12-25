@@ -161,7 +161,7 @@ TOO_LONG = (
     f"paths. Then move the card back to {TO_ADD}. The watcher's log has the path."
 )
 INTERRUPTED = (
-    "The watcher stopped after Claude's review and before the role was added. If the role is not on your board, "
+    "The watcher stopped after the AI's review and before the role was added. If the role is not on your board, "
     f"move the card back to {TO_ADD} to have it reviewed again."
 )
 PASTE = f" Paste the advert's text below the properties, then move the card back to {TO_ADD}."
@@ -1229,7 +1229,7 @@ class Watcher:
         for held in self.waits if for_the_day else (kind,):
             self.waits[held] = Wait(until, for_the_day, why, told=reason)
         if known:
-            log.info("Claude is still out of reach for %s: asked again in %d minutes", kind, minutes)
+            log.info("The AI is still out of reach for %s: asked again in %d minutes", kind, minutes)
             return
         what = names.WAITING if for_the_day else names.DRAFT_WAITING if kind in (DRAFTS, FIRST) else names.ADD_WAITING
         log.warning("%s for %d minutes: %s", what, minutes, why)
@@ -1280,7 +1280,7 @@ class Watcher:
             if stop is not None:
                 self.wait_for_claude(kind, str(stop), isinstance(stop, llm.CallLimitError))
                 continue
-            log.info("Claude answers again, so %s starts again", kind)
+            log.info("The AI answers again, so %s starts again", kind)
             wait.why = ""
 
     def worked(self, kind: str) -> None:

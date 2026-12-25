@@ -75,7 +75,7 @@ A part a source leaves out, such as a city, a work setup or a currency, is left 
 
 Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note gives no posting date.
 
-Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. A redirect also follows the robots.txt and the pause of the site it leads to. An answer over 50 MB, or one that takes over two minutes to arrive, is cut off. A proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review. The first 200,000 characters of an advert's text are kept, over ten times what Claude is shown.
+Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. A redirect also follows the robots.txt and the pause of the site it leads to. An answer over 50 MB, or one that takes over two minutes to arrive, is cut off. A proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review. The first 200,000 characters of an advert's text are kept, over ten times what the AI is shown.
 
 An advert with no title or no link is left out. So is one with a part in a form rolecrawl cannot read. The log says how many were left out and from which source, and the rest are kept. A role you track on that job board is not marked closed that day, as the advert left out may be its own. Control characters are removed from every advert, as a note or a terminal could read them as commands. Text in any language stays, and so do emoji. The one loss is in the advert's own text. Two characters no one can see are removed there, U+200C and U+200D, as hidden text can use them. Persian and some Indian languages spell words with them, and a joined emoji can come apart.
 
@@ -112,7 +112,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - "EU" counts only for countries in the EU, so it fails for the UK.
    - If you set `locations_ok`, it replaces the list: a remote advert is then dropped when its location names any place outside yours.
 5. **Not remote:** "Hybrid" or "On-site" in the location drops it, unless the advert plainly says the role is remote ("This role is remote", "fully remote", "remote within" your country). Outside the remote-only feeds, "remote" must appear somewhere. "Work from home", "WFH", "Homeoffice" and "Télétravail" in the location say the same.
-6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and Claude judges it.
+6. **Employment type:** the advert surely names a kind of employment, and none of your `employment_types`. Anything less sure passes, and the AI judges it.
    - The job board's own field is read first. "Contract or permanent" passes if you accept either.
    - "Perm", "unlimited", "indefinite" and "open-ended" in the field mean permanent. "Full-time, Contract" can be either, so the field alone never drops it. "Full-time contract" is a contract.
    - The text is read only when the field leaves it open. Two kinds of wording count. One is the kind just before "role", "position", "contract", "basis" or "engagement", as in "contract role". The other is "inside IR35" or "outside IR35", the UK's tax terms for contract work.
@@ -121,7 +121,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
    - "This is not a contract role" is ignored. If you accept permanent work, a text that says "permanent" passes.
    - An advert that says "full-time" too is never dropped for "part-time" in its text.
    - Pay by the day or the hour never drops an advert here.
-   - The title is not read for this. "Contract Automation" can be what the job is about, so Claude decides.
+   - The title is not read for this. "Contract Automation" can be what the job is about, so the AI decides.
 7. **Restricted elsewhere:** the advert limits the role to somewhere that leaves you out, whatever its location says.
    - That covers residence, right to work, citizenship or a "Remote (US)" label.
    - A notice for the people of one place is no limit, such as "If you are based in New York, the salary range is ...".
@@ -144,7 +144,7 @@ It also skips anything already reviewed (unless the advert has changed since) or
 
 ## 🤖 3. Review
 
-Claude reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` in a run. The AI is the one in `ai_provider`, and the model is `review_model`, Claude Sonnet by default. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. Claude is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
+The AI reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` in a run. The AI is the one in `ai_provider`, and the model is `review_model`, Claude Sonnet by default. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. The AI is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
 
 By default it goes through your Claude Code login (`claude -p`). With `ai_provider` set to `anthropic`, it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `ai_anthropic.py`). It answers two separate questions.
 
@@ -164,7 +164,7 @@ By default it goes through your Claude Code login (`claude -p`). With `ai_provid
   - four or more must-haves that are gaps of any kind, soft skills included, as the job is then not centred on your strengths
   - work that is mostly outside your `field`, or more than 1 year short overall
 
-When Claude is unsure, it rates the gap soft. So the role reaches you, with what would change its mind under "Before you apply", instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
+When the AI is unsure, it rates the gap soft. So the role reaches you, with what would change its mind under "Before you apply", instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
 
 The review is tested on saved adverts with known verdicts, all for web jobs. So it is less tested for other kinds of work.
 
@@ -178,7 +178,7 @@ A role is eligible when all of these hold:
 
 A role is included when it's eligible and High or Medium.
 
-Claude also answers whether the role is open to someone living in your country, and quotes the advert's words for it:
+The AI also answers whether the role is open to someone living in your country, and quotes the advert's words for it:
 
 | Answer | What happens |
 |---|---|
@@ -186,17 +186,17 @@ Claude also answers whether the role is open to someone living in your country, 
 | No | The role is left out, with the quoted words as the reason |
 | Not stated | The role is kept. Its location usually reads "country not stated", and "Before you apply" asks you to confirm it |
 
-The review prompt tells Claude the same: a Not stated role is still eligible on location, and never left out for that alone. Working hours in another time zone can make it a No. That is only when the advert names neither your country, nor its region, nor anywhere in the world. Otherwise they are a note on the role. An advert whose only location is the word "Remote", with no such hours, is Not stated. So is a hybrid or on-site role that names no place.
+The review prompt tells the AI the same: a Not stated role is still eligible on location, and never left out for that alone. Working hours in another time zone can make it a No. That is only when the advert names neither your country, nor its region, nor anywhere in the world. Otherwise they are a note on the role. An advert whose only location is the word "Remote", with no such hours, is Not stated. So is a hybrid or on-site role that names no place.
 
 "For that alone" keeps every other rule. A hybrid role still has to fit `office_days_max`. A hybrid or on-site role is still left out when your `work_setup` leaves that kind out.
 
 The employer's own address, and any doubt the rules passed on, are signs and not rules. A company based abroad that says nothing about where it hires is Not stated, never No.
 
-The program turns a No into an exclusion, but never turns an exclusion back. It cannot tell why Claude left a role out: the reason is a sentence, and the role may also fail on skills. So the prompt has to get this right in the answer itself.
+The program turns a No into an exclusion, but never turns an exclusion back. It cannot tell why the AI left a role out: the reason is a sentence, and the role may also fail on skills. So the prompt has to get this right in the answer itself.
 
 An advert that says nothing about countries is "Unclear", never "Worldwide".
 
-Claude also rates how well the employer matches your `personal_values`, as a tiebreaker only. It gives where the work is done and any closing date, and names the gaps. It also says how confident it is, and what would change its mind.
+The AI also rates how well the employer matches your `personal_values`, as a tiebreaker only. It gives where the work is done and any closing date, and names the gaps. It also says how confident it is, and what would change its mind.
 
 ### When a review fails
 
@@ -284,17 +284,17 @@ Every other role gets its own folder in `Roles/` (see [Role folders](#role-folde
    - **On any other page,** a single `JobPosting` is taken as it is. Among several, it is the one whose address matches your link.
    - **On a careers page that shows a Greenhouse advert** (its link holds `gh_jid`), the Greenhouse job board is tried first. That works only when the page names the job board.
 2. **Check the tracker.** A role already in `Roles/` or `Archive/` is reported as `already tracked`, and nothing is written. It is matched by its link, the link you typed, or its company and title. A role folder that already has the new role's name counts as tracked too. An advert a run reviewed and left out is added again.
-   - The link is the surest match. A job board often gives only a short ID for the company, while the note has the name Claude read in the advert. So the two names can differ for one role.
+   - The link is the surest match. A job board often gives only a short ID for the company, while the note has the name the AI read in the advert. So the two names can differ for one role.
    - A role can still appear twice when its advert is at two links and the names differ too. One case is a job board and an advert that never give the employer's name, when another site does.
    - When you pasted text without giving the employer's name, the advert is known by its link's host. So a different employer's advert from that site, with the same title, is refused as already tracked. rolecrawl says so. Give the employer's name, with `--company` or as the card's title, and add it again.
    - One link can hold several adverts, as a careers page does. So when you pasted text, it is compared with the `Ad` note of the role that has your link. When the words differ, rolecrawl says so and adds nothing. It cannot tell whether yours is another advert, or the same one with other words round it. For another advert, give its own link.
 3. **Your rules,** without dropping anything. Every rule it breaks is kept for the note, and calibration counts the first. When a job is listed once for each place, each entry is judged alone, as in a run. The role breaks a rule only when every entry does. The reason then comes from the first entry whose place passes, or from the first of all when none does. When the advert gives no location, the rules that read the location are skipped, where a run would drop it. The rule for an advert restricted elsewhere still applies, as it reads the text.
-4. **Claude's review, the pay and light research,** as for any role. The pay is looked for even when a run would leave the role out. The company's other adverts help only when rolecrawl read its whole job board in step 1. If the research fails, or Claude goes out of reach during it, the role is added without it.
+4. **The AI's review, the pay and light research,** as for any role. The pay is looked for even when a run would leave the role out. The company's other adverts help only when rolecrawl read its whole job board in step 1. If the research fails, or the AI goes out of reach during it, the role is added without it.
 5. **Its notes.** The role's folder is written once, at Shortlisted, or at To draft with `--draft`. Its `source` is `by hand`.
 
 On the board, a card you add does the same ([From the board](#from-the-board)).
 
-The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. The reason can be one of your rules, Claude's exclusion or a fit under `tracker_min_fit`. It can also be that research found the role closed to where you live. Each rule and threshold names the setting behind it, where there is one to change, and the entry of yours that matched. Claude's own words are quoted, so they never read as rolecrawl's. Claude's reason in the Fit section stays as Claude gave it.
+The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. The reason can be one of your rules, the AI's exclusion or a fit under `tracker_min_fit`. It can also be that research found the role closed to where you live. Each rule and threshold names the setting behind it, where there is one to change, and the entry of yours that matched. The AI's own words are quoted, so they never read as rolecrawl's. The AI's reason in the Fit section stays as the AI gave it.
 
 After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json` under three names: its address, the link you gave, and its company and title. Its fingerprint goes in `fingerprints.json`, and its verdict in the day's reviews file. Pasted text gets no fingerprint. Its words differ from the job board's, so the next run would take that for an edit. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. With pasted text nothing is opened, so Workable's short link adds no job board. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
@@ -310,9 +310,9 @@ The plus on the To add column makes a card you add: a note in `Roles/`, beside t
 4. **It records the result.** The card moves to Added, with a link to the role in `added`, or to Add failed, with the reason in `why_failed`.
 5. **It clears the card away.** Added is no column, so the card leaves the board at once. A minute later its note goes to [the bin](applications.md#the-bin) ([A card once its role is there](#a-card-once-its-role-is-there)).
 
-Each move is one write, through the same rule as every other status change: only if the card is still where the work expected. So a card you move meanwhile stays where you put it. The reason written into a card is always in fixed words, never words from the advert or from Claude. The body reaches Claude only as advert text, marked as data.
+Each move is one write, through the same rule as every other status change: only if the card is still where the work expected. So a card you move meanwhile stays where you put it. The reason written into a card is always in fixed words, never words from the advert or from the AI. The body reaches the AI only as advert text, marked as data.
 
-When Claude is out of reach, the card goes back to To add, and adding pauses for 30 minutes. For the day's limit of calls, adding and drafting pause until midnight. No card you add moves again until [Claude answers](#when-claude-is-out-of-reach). When the shared files stay busy, a card goes back to To add and is tried again at the next look. So does a card whose vault went away before the role was written, once the vault is back. The third such try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If Claude's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
+When the AI is out of reach, the card goes back to To add, and adding pauses for 30 minutes. For the day's limit of calls, adding and drafting pause until midnight. No card you add moves again until [the AI answers](#when-the-ai-is-out-of-reach). When the shared files stay busy, a card goes back to To add and is tried again at the next look. So does a card whose vault went away before the role was written, once the vault is back. The third such try in a row sends the card to Add failed. A card left in Adding by a stopped watcher goes back to To add when the watcher starts. If the AI's review was already paid for, it goes to Add failed instead, and you choose whether to add it again.
 
 A card's note may be impossible to write when the work ends, such as on a full disk. The watcher then keeps the result in `watch.json`, in your state folder, and writes it at a later look. If `watch.json` cannot be saved either, the result stays in memory, and each look tries again. So the finished work is not paid for again, but for the cases below.
 
@@ -336,21 +336,21 @@ When a card cannot be moved yet, it stays at Added, and the watcher tries again 
 
 **A card that comes back is not paid for again.** A sync tool can bring back a note that has moved, under its own name or as a copy in conflict. So `watch.json` keeps the link of every card that was added, with its role:
 
-- **A card at To add with such a link** goes to Added at once, also when you made a second one yourself. Nothing is fetched, and Claude is not asked. When the text in it differs from the role's advert, it goes to Add failed, and says what to do.
+- **A card at To add with such a link** goes to Added at once, also when you made a second one yourself. Nothing is fetched, and the AI is not asked. When the text in it differs from the role's advert, it goes to Add failed, and says what to do.
 - **When the role is gone,** the card goes to Add failed and says so. Move it to To add once more if you want the role again.
 - **A card that comes back at Added** stays there. So does one that comes back to To add within a day, once it is at Added again, when its text is the same. A sync tool and rolecrawl never pass a card back and forth.
 
 #### When a card can be paid for twice
 
-The watcher can still repeat Claude's work on a card by itself when:
+The watcher can still repeat the AI's work on a card by itself when:
 
-- it stops while Claude is reviewing the card
+- it stops while the AI is reviewing the card
 - it stops after the review, before `watch.json` could be saved
 - the shared files stay busy, a check stops the add, or the vault goes away before the role is written. Each try can repeat the review and research, up to three tries in a row
 - the card's entry in `watch.json` is damaged. The entry is dropped, and the card goes back to To add
 - `watch.json` was lost, you deleted the role, and a sync tool then brings its card back to To add
 - it stops during a draft, `./rolecrawl draft` is killed, or the vault goes away before the draft is recorded. The card goes back to To draft once, and is drafted again ([A draft that is cut off](#a-draft-that-is-cut-off))
-- Claude is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
+- the AI is out of reach, or a limit is met, partway through a draft. The card goes back to To draft, and is drafted from the start later
 
 <a id="role-folders"></a>
 
@@ -377,7 +377,7 @@ The tailored CV and cover letter are saved in the role's own folder, beside its 
 
 ### Nothing in a note loads or runs
 
-An advert's text and Claude's answers are written into the notes as Markdown. That covers the role's notes and the run note. A stranger wrote the advert, and it can steer what Claude writes. So anything Obsidian would load, embed or run is escaped first, and shows as the characters it is (`roles.inert`).
+An advert's text and the AI's answers are written into the notes as Markdown. That covers the role's notes and the run note. A stranger wrote the advert, and it can steer what the AI writes. So anything Obsidian would load, embed or run is escaped first, and shows as the characters it is (`roles.inert`).
 
 | In the advert or the answer | In the note |
 |---|---|
@@ -386,7 +386,7 @@ An advert's text and Claude's answers are written into the notes as Markdown. Th
 | A link to anything but a web page or an email address, such as `obsidian://` or `file:` | The link as text |
 | A code block, in a list or a quote too | The code, without its language, so no plugin such as Dataview runs it. A `<`, `!` or link in code shows a `\` before it |
 | A Dataview inline query, or a Templater command, in the text or a property | The query or command as text |
-| A heading of one or two levels, from Claude | The heading as text, so it cannot start a section of its own. The `Ad` note keeps the advert's headings |
+| A heading of one or two levels, from the AI | The heading as text, so it cannot start a section of its own. The `Ad` note keeps the advert's headings |
 | A title, a reason or a log entry over several lines | One line, so nothing in it can start a block |
 
 Links to web pages and email addresses are left as they are. So are lists, tables, bold and italic, callouts, footnotes and smaller headings. So an honest advert reads as it did. One with a picture shows a `!` and a link to the picture instead.
@@ -421,7 +421,7 @@ The board is a view of Obsidian Bases, and adding a card from it uses what Bases
 
 Job boards have no way to say what changed, and their dates reset when a job is reposted. So the pipeline stores a fingerprint of each advert it reviews: title, location, pay and text, in `fingerprints.json`, in your state folder.
 
-- **A reviewed advert that changes** goes back to Claude. If it now fits, its note says "Advert edited".
+- **A reviewed advert that changes** goes back to the AI. If it now fits, its note says "Advert edited".
 - **A tracked role whose advert changes** gets an `advert_changed` date and a purple "Advert changed" pill, and the run note lists it. Reread the advert before applying.
 
 The same advert can appear more than once in a run with slightly different text. It only counts as changed when none of the copies matches. An advert whose text failed to download is never counted as changed.
@@ -458,7 +458,7 @@ Research can be wrong: check anything you'll rely on.
 
 ### Deep research runs in two steps
 
-A web page or an advert can tell Claude to fetch an address built from what it knows about you. So the request that can read the web never holds your evidence, or anything else about you but the language your `locale` names.
+A web page or an advert can tell the AI to fetch an address built from what it knows about you. So the request that can read the web never holds your evidence, or anything else about you but the language your `locale` names.
 
 | Step | What it is sent | Tools | What it writes |
 |---|---|---|---|
@@ -476,7 +476,7 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 - The writing step cannot search for something it notices in your evidence. It works from what the web step found.
 - With Claude Code, your own Claude Code setup is left out of both steps, CLAUDE.md files and memory included ([What Claude Code is given](#what-claude-code-is-given)).
 
-Each deep research is two calls to Claude. `max_research_per_run` and `research_minutes` cap the light research in a run only.
+Each deep research is two calls to the AI. `max_research_per_run` and `research_minutes` cap the light research in a run only.
 
 <a id="the-watcher"></a>
 
@@ -510,9 +510,11 @@ With `--runs`, the watcher also starts the daily run at each of `run_times` on `
 
 macOS and Windows can also start a program at a set time, and rolecrawl does not use that. The LaunchAgent and the Task Scheduler task only start the watcher when you log in, and the watcher starts each run. So each system has one thing to install, and both share one rule for a missed run. Both are set to run only while you are logged in, so no run starts while you are logged out.
 
-### When Claude is out of reach
+<a id="when-claude-is-out-of-reach"></a>
 
-Claude is out of reach when no call would work, whatever it asked. You are signed out, a limit is reached, the account has no credit, the model does not exist or the computer is offline. A usage limit can last for days, and an account that is signed out stays so until you sign in. The first card that meets such a stop goes back to its column, and one alert says why. That kind of work then pauses for 30 minutes. For the day's limit of calls, all of it pauses until midnight.
+### When the AI is out of reach
+
+The AI is out of reach when no call would work, whatever it asked. You are signed out, a limit is reached, the account has no credit, the model does not exist or the computer is offline. A usage limit can last for days, and an account that is signed out stays so until you sign in. The first card that meets such a stop goes back to its column, and one alert says why. That kind of work then pauses for 30 minutes. For the day's limit of calls, all of it pauses until midnight.
 
 Drafting, adding and researching a company again pause apart, as each asks its own models. Claude's plans have limits for one family of models. So with Opus at its limit, a card you add is still reviewed by Sonnet.
 
@@ -523,7 +525,7 @@ Drafting, adding and researching a company again pause apart, as each asks its o
 | Adding a card | `review_model` |
 | Researching a company again | `research_model` |
 
-If a card needs Claude after the pause, the watcher first asks each of those models one short question, which holds nothing of yours. A long draft does not hold up the question for adding. The card moves once they have all answered. If one refuses, there is another pause. No note changes meanwhile, but for `Status.md`, which gives the reason. You get another alert only if the reason changes, if Claude has worked in between, or if the watcher was started again.
+If a card needs the AI after the pause, the watcher first asks each of those models one short question, which holds nothing of yours. A long draft does not hold up the question for adding. The card moves once they have all answered. If one refuses, there is another pause. No note changes meanwhile, but for `Status.md`, which gives the reason. You get another alert only if the reason changes, if the AI has worked in between, or if the watcher was started again.
 
 ### How the watcher tells that you moved a card back
 
@@ -547,7 +549,7 @@ The day that the watcher writes in `applied` rests on the same record ([After yo
 Research done again is paid for once, and nothing is lost on the way:
 
 1. The advert and the role's notes are read, and rolecrawl tries whether it can write to the bin. An advert whose text you pasted comes from the `Ad` note, as its page could not be read.
-2. Claude is asked. A watcher that stops during this does not ask again by itself, as the call may be paid for.
+2. The AI is asked. A watcher that stops during this does not ask again by itself, as the call may be paid for.
 3. The answer is saved in `cards.json`, or held in memory while the disk is full. It waits there while the notes cannot take it, such as a vault that is away or a file open in another program. After a stop, it goes on from the answer.
 4. Copies of the old notes go to the bin, and then the notes get the new research.
 
@@ -558,10 +560,10 @@ Research done again is paid for once, and nothing is lost on the way:
 See [Drafting and checking an application](applications.md) for the steps, and [The rules for CVs and cover letters](application-rules.md) for what goes in a letter. How it's built:
 
 - **One role at a time, from the whole advert.** Each draft is its own request. It's given the company, the job title, the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words and your `writing_guides`. Then comes what you wrote in the role's `Index`: your `motivation`, and anything under "My notes". What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own. So nothing in them can pass for your notes, your writing guides or part of the instructions. The coverage reading gets the wants, the letter, the CV, your evidence and your notes the same way.
-- **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header, with your CV's styles or theme (`theme.py`). So every letter looks like your CV, and no draft can break the layout. The date and the company's name above the greeting are written by code too.
-- **The CV is chosen from the master.** Its length follows the master too, up to `cv_pages` ([decision 0037](development/decisions/0037-short-summaries-and-a-page-limit.md)). Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
-- **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, reads it. It goes to `review_model`. With another AI in `draft_provider` it goes to that one, so your documents reach no AI but the one you chose for them. It says whether each of the top three wants is answered. One your evidence lacks may be left out. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check. The same request compares the letter and the CV with your evidence, and lists statements that go against a limit given there. Code then looks for both quotations, so a limit that Claude made up fails nothing. It costs no further call. It does send the evidence and the CV once more with each round of checks. That is about 4,300 tokens with 9 KB of evidence, and more with a longer file. The reading is not asked for work that your evidence never mentions. The claim check looks for that in numbers and tools, and your own reading does the rest.
-- **PDFs** are printed by headless Chrome, Chromium or Edge (`render.py`). What Claude wrote is first cleaned by a list of what a CV may hold (`safe_html.py`). Values in `secrets_file` are filled in on the way, as text only and when your own files ask for them, in a private temporary copy. The browser is started with no way to the network. `pdf_properties.py` then writes your name, the title and the address of each link into the PDF, and leaves out the browser's name. `check_docs.py` counts their pages itself, from the PDF's page tree, and reads their text with poppler's `pdftotext`, or the HTML without it. `check_look.py` compares the fonts, images and styles a page asks for with what was printed. `read_back.py` compares the page's words, and their order, with those that `pdftotext` reads.
+- **The letter is content, the page is code.** The AI returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header, with your CV's styles or theme (`theme.py`). So every letter looks like your CV, and no draft can break the layout. The date and the company's name above the greeting are written by code too.
+- **The CV is chosen from the master.** Its length follows the master too, up to `cv_pages` ([decision 0037](development/decisions/0037-short-summaries-and-a-page-limit.md)). The AI returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
+- **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, reads it. It goes to `review_model`. With another AI in `draft_provider` it goes to that one, so your documents reach no AI but the one you chose for them. It says whether each of the top three wants is answered. One your evidence lacks may be left out. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check. The same request compares the letter and the CV with your evidence, and lists statements that go against a limit given there. Code then looks for both quotations, so a limit that the AI made up fails nothing. It costs no further call. It does send the evidence and the CV once more with each round of checks. That is about 4,300 tokens with 9 KB of evidence, and more with a longer file. The reading is not asked for work that your evidence never mentions. The claim check looks for that in numbers and tools, and your own reading does the rest.
+- **PDFs** are printed by headless Chrome, Chromium or Edge (`render.py`). What the AI wrote is first cleaned by a list of what a CV may hold (`safe_html.py`). Values in `secrets_file` are filled in on the way, as text only and when your own files ask for them, in a private temporary copy. The browser is started with no way to the network. `pdf_properties.py` then writes your name, the title and the address of each link into the PDF, and leaves out the browser's name. `check_docs.py` counts their pages itself, from the PDF's page tree, and reads their text with poppler's `pdftotext`, or the HTML without it. `check_look.py` compares the fonts, images and styles a page asks for with what was printed. `read_back.py` compares the page's words, and their order, with those that `pdftotext` reads.
 
 ### Why the letter makes one case
 
@@ -602,13 +604,13 @@ Career advisers mostly agree on gaps too: lead with what you bring. One voice di
 
 A run and the watcher are separate programs, and both save some of the same files. They take turns through one lock on `state.lock`, in your state folder. The lock binds rolecrawl's own programs only. Obsidian and your sync tool neither take a lock on a note nor respect one. So [the watcher's own rules](#the-watcher) do that work. It waits until a note is still, and changes a status only if it is the one it expected.
 
-- A program holds the lock only while it reads and writes those files, which takes milliseconds. It never holds it while it waits for a website or for Claude.
+- A program holds the lock only while it reads and writes those files, which takes milliseconds. It never holds it while it waits for a website or for the AI.
 - Each change is made to the file as it is at that moment, never to a copy read earlier. So a run that reviews for ten minutes keeps what the watcher saved meanwhile.
 - A program that finds the lock taken tries again for up to a minute. Then that step stops with a message to try again in a minute. Nothing is half written.
 - Two saves only keep a copy to save time: robots.txt and salary figures. When the lock stays busy, the work carries on without that copy.
 - A change to a role's notes or a run note waits ten seconds at most, then goes ahead without the lock. So a run that hangs never stops a card or a finished draft.
-- An answer from Claude is kept even when the lock stays busy while its cost is recorded. The log says how much `usage.json` is missing.
-- A call to Claude goes ahead when the lock stays busy while it is counted, and is added to the next count. After three such calls, calls stop until one is counted.
+- An answer from the AI is kept even when the lock stays busy while its cost is recorded. The log says how much `usage.json` is missing.
+- A call to the AI goes ahead when the lock stays busy while it is counted, and is added to the next count. After three such calls, calls stop until one is counted.
 - If a program crashes or is stopped while it holds the lock, your computer releases it, and the next one carries on. On Windows that can take a moment: it ["depends upon available system resources"](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex).
 - rolecrawl never deletes `state.lock`, and neither should you while it runs. Two programs could then each lock a different file, and both would write.
 - Threads inside one program take turns too, so drafts the watcher writes at the same time never clash.
@@ -658,7 +660,7 @@ Notes are written with LF line endings on every system, Windows included. Obsidi
 
 ## 💰 Spend
 
-Each call to an AI counts towards the day's limit, `max_calls_per_day`, whichever AI it is. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-claude-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. Only [a second try](#when-a-review-fails), after an answer without the form that was asked for, counts as one more. A call is counted just before it is sent, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a question that is too long for the AI. The same goes for a call the AI refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
+Each call to an AI counts towards the day's limit, `max_calls_per_day`, whichever AI it is. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-the-ai-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. Only [a second try](#when-a-review-fails), after an answer without the form that was asked for, counts as one more. A call is counted just before it is sent, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a question that is too long for the AI. The same goes for a call the AI refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
 A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
 
@@ -692,7 +694,7 @@ With an AI paid by use, every answer's token counts are also priced from `data/m
 
 - The day's count of calls reaches `max_calls_per_day`, whichever AI does the work. Every further call is refused until midnight.
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
-- Claude answers that the account is out of credit, or that a limit on use or spending is reached.
+- The AI answers that the account is out of credit, or that a limit on use or spending is reached.
 
 So does anything else that would fail every advert, such as a sign-in that ran out or a computer that is offline.
 
@@ -721,7 +723,7 @@ Two things tell you when no alert can:
 
 `./rolecrawl calibrate` prints a report that compares the AI's ratings with what you did. It writes nothing to the vault:
 
-- **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`dealbreaker`). A role in To draft, Drafting or Draft failed counts as one you went ahead with, as you asked for its draft.
+- **Agreement:** how many pipeline-added roles you went ahead with, by the AI's confidence, and your reasons for passing (`dealbreaker`). A role in To draft, Drafting or Draft failed counts as one you went ahead with, as you asked for its draft.
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
 - **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.

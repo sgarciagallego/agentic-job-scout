@@ -53,7 +53,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
 
 6. **Choose when the first full run starts, then start the container.** If a time in `run_times` has already passed today, and today is one of your `run_days`, a full run starts at once. The run you tried by hand does not count as that day's.
 
-   The first full run is the largest. It looks for more companies for up to 40 minutes, then has Claude review up to 100 adverts (`max_reviews_per_run`). That is about 110 calls: on a subscription they come out of your plan's limits, and on the API [they cost money](how-it-works.md#what-the-api-costs).
+   The first full run is the largest. It looks for more companies for up to 40 minutes, then has the AI review up to 100 adverts (`max_reviews_per_run`). That is about 110 calls: on a subscription they come out of your plan's limits, and on the API [they cost money](how-it-works.md#what-the-api-costs).
 
    To wait for the next day, start the container before the first of today's `run_times`, or after midnight. You can also set `run_times` to a time still to come. For a smaller first run, set `max_reviews_per_run` lower.
 
@@ -184,7 +184,7 @@ That is about 900. A browser starts about one more thread for each extra core, w
 
 ## 💤 Pause the daily runs
 
-You can stop the scheduled runs and still move cards. The watcher goes on adding, drafting and archiving, and these still use Claude.
+You can stop the scheduled runs and still move cards. The watcher goes on adding, drafting and archiving, and these still use the AI.
 
 1. In `compose.yaml`, add a `command` line to the `rolecrawl` service:
 

@@ -176,7 +176,7 @@ def without_depth(text: str) -> str:
     first = re.search(r"(?m)^## ", below)
     top, sections = (below[: first.start()], below[first.start() :]) if first else (below, "")
     if said[2]:
-        top = top.replace(roles.EARLIER_RESEARCHED, roles.RESEARCHED[said[2]], 1)
+        top = top.replace(roles.EARLIER_RESEARCHED, roles.BY_CLAUDE[said[2]], 1)
     return _with(m, m[2][: said.start()] + m[2][said.end() :], top + sections)
 
 

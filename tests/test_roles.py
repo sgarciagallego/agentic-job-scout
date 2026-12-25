@@ -498,6 +498,21 @@ class SectionsAppearWithContent(unittest.TestCase):
         self.assertIn(said, roles.company_note({"Red flags": said}, "light"))
 
 
+class ResearchedByAnyAI(unittest.TestCase):
+    """The sentence that opens a Company note names no AI, and takes the place of the one that named Claude."""
+
+    def test_researching_again_leaves_one_opening_sentence(self) -> None:
+        for older in ("Researched", "Quick research", "Full research"):
+            with self.subTest(older):
+                note = (
+                    f"---\nresearched: 2026-12-18\n---\n\n{older} by Claude with web search. "
+                    "Check anything you'll rely on.\n\n## Mission\n\nMaps.\n"
+                )
+                again = roles.company_note({"Mission": "Widgets."}, "deep", existing=note)
+                self.assertEqual(again.count("with web search"), 1)
+                self.assertIn("\nFull research by the AI with web search. Check anything you'll rely on.\n", again)
+
+
 class FactsAboutTheCompany(unittest.TestCase):
     """Up to three things the light research found, under Summary, for you to react to."""
 

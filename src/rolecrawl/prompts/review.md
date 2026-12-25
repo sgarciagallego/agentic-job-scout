@@ -1,5 +1,5 @@
 +++
-description = "The instructions Claude follows to rate each advert's skills fit and eligibility. Claude returns the fields in review.py's SCHEMA, so keep those field names."
+description = "The instructions the AI follows to rate each advert's skills fit and eligibility. The AI returns the fields in review.py's SCHEMA, so keep those field names."
 used_by = "review.py, for every advert a run reviews"
 
 [placeholders]

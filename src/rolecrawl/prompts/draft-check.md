@@ -1,5 +1,5 @@
 +++
-description = "The instructions for checking that a drafted cover letter answers the advert, and that it and the CV keep to the limits in your evidence. Claude returns the fields in draft.py's COVERAGE_SCHEMA, so keep those field names."
+description = "The instructions for checking that a drafted cover letter answers the advert, and that it and the CV keep to the limits in your evidence. The AI returns the fields in draft.py's COVERAGE_SCHEMA, so keep those field names."
 used_by = "draft.py, after each cover letter is drafted"
 
 [placeholders]

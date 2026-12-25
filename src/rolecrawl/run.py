@@ -689,7 +689,7 @@ def options() -> argparse.Namespace:
         [
             f"{files.program()} run",
             f"{files.program()} run --no-discover --limit 10",
-            f"{files.program()} run --no-review          # what Claude would review, without asking it",
+            f"{files.program()} run --no-review          # what the AI would review, without asking it",
         ],
     )
     ap.add_argument(
@@ -742,12 +742,12 @@ def show_would_review(batch: list[Job]) -> None:
     if not batch:
         ui.say("No advert passed the rules today, so there's nothing to review.")
         return
-    ui.say(f"Claude would review these {len(batch)}, best match first:")
+    ui.say(f"The AI would review these {len(batch)}, best match first:")
     ui.out(f"  {'Match':>5}  {'Company':24} {'Role':52} {'Days open':>9}  Skills you lack")  # the result: stdout
     for j in batch:
         age = "" if j["age"] is None else str(j["age"])
         ui.out(f"  {j['score']:>5}  {j['co'][:24]:24} {j['title'][:52]:52} {age:>9}  {', '.join(j['off_stack'])}")
-    ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
+    ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have the AI review them.")
 
 
 @contextmanager

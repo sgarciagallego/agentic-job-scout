@@ -98,7 +98,7 @@ class NoteWithResearch(unittest.TestCase):
         self.assertIn("## Mission\n\nGood widgets.", company)
         self.assertNotIn("Red flags", company)  # nothing found, so no section
         self.assertIn("## Sources\n\n- https://example.org", company)
-        self.assertIn("\nQuick research by Claude with web search.", company)
+        self.assertIn("\nQuick research by the AI with web search.", company)
         # The research has read the company's own pages, so its values rating replaces the review's.
         self.assertIn('values: "High"', text)
         self.assertIn("- **Values (High):** Open source, which matters to you.", text)

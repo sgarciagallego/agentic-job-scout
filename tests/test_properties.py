@@ -242,7 +242,10 @@ class TheDepthOfTheResearch(unittest.TestCase):
                 with self.subTest(quoted):
                     note = OLDER["Company"].replace('"light"', quoted)
                     text = properties.without_depth(note)
-                    self.assertEqual(text, note.replace(f"depth: {quoted}\n", "").replace("Researched", said))
+                    self.assertEqual(
+                        text,
+                        note.replace(f"depth: {quoted}\n", "").replace("Researched", said),
+                    )
                     self.assertEqual(properties.without_depth(text), text)
 
     def test_a_company_that_is_not_researched_yet_loses_an_empty_one(self) -> None:
@@ -493,7 +496,8 @@ class WhatInitChanges(OlderVault):
         self.assertEqual(roles.refresh_documents(self.cfg), 0)
         self.assertEqual(self.hashes(), after)
         self.assertEqual(roles.application_note(self.cfg, self.acme.name), NEWER["Application"])
-        self.assertEqual(roles.company_note({"Mission": "Maps."}, "light", "2026-12-18"), NEWER["Company"])
+        new = NEWER["Company"].replace("by Claude", "by the AI")  # an older note goes on saying which AI it was
+        self.assertEqual(roles.company_note({"Mission": "Maps."}, "light", "2026-12-18"), new)
 
     def test_new_notes_give_it_nothing_to_do(self) -> None:
         path = publish.write_note(reviewed(research={"stands_for": "Maps."}), self.cfg)

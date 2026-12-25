@@ -42,7 +42,7 @@ NOT_CERTAIN = "rolecrawl was not certain that you moved it"
 MAY_HAVE_CLOSED = "The advert may have closed. "
 NO_ADVERT = "The role has no advert to read: its Index note has no link."
 ONCE_MORE = f"Move the card to {names.TO_ADD} to try again."
-FAILED = f"Claude's research failed. {ONCE_MORE}"
+FAILED = f"The AI's research failed. {ONCE_MORE}"
 UNEXPECTED = (
     f"Something in rolecrawl went wrong. {ONCE_MORE} If it fails again, report it as a bug: the end of the watcher's log "
     "says what happened."
@@ -51,8 +51,8 @@ UNEXPECTED = (
 TO_MEND = "The end of the watcher's log says which, and what to do. Once that is mended,"
 CHECK_STOPPED = f"A check stopped it. {TO_MEND} move the card to {names.TO_ADD} to try again."
 NOT_YET = "Something in rolecrawl went wrong, and the end of the watcher's log says what."  # and it is tried again
-CUT_OFF = f"rolecrawl stopped while Claude was at work on it. {ONCE_MORE}"
-NOT_SAVED = "rolecrawl could not save that it asks Claude, so it did not. Check that the disk is not full."
+CUT_OFF = f"rolecrawl stopped while the AI was at work on it. {ONCE_MORE}"
+NOT_SAVED = "rolecrawl could not save that it asks the AI, so it did not. Check that the disk is not full."
 NO_BIN = "The bin cannot be used. The Log in the role's Application note says why."
 # What an alert says of new research that has waited long for its notes. The reason can name files, so it is in the logs.
 STILL_WAITS = (

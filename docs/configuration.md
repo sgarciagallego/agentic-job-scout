@@ -212,7 +212,7 @@ When an entry goes against `employment_types`, such as `contract*` in `title_exc
 
 - **`./rolecrawl init --only skills`** asks for your strengths.
 - **A first `monthly_budget`** to try is `20` ([What it costs](how-it-works.md#spend)).
-- **A full run** takes about 110 of the 400 questions, and a draft at most 14. The right limit depends on your plan.
+- **A full run** takes about 110 of the 400 questions, and a draft at most 20. The right limit depends on your plan.
 - **`review_effort`** has no effect with Claude Code, and not every model takes every value.
 - **`ai_url`** starts with `https://`, so that your evidence never crosses the internet unencrypted. Your own computer or network may have `http://`.
 

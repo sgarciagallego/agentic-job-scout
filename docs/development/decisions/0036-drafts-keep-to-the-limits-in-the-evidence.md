@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-23. Changed in part by [0046](0046-numbers-as-the-language-writes-them.md), which no longer counts a career's total in a summary as years in a tool.
+Accepted, 2026-12-23. Changed in part by [0046](0046-numbers-as-the-language-writes-them.md), which no longer counts a career's total in a summary as years in a tool. Changed in part by [0068](0068-a-new-draft-is-asked-again-for-a-tools-years.md) too, which has the AI asked once more for such years.
 
 ## 🧩 Context
 

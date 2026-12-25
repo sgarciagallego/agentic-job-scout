@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import html
 import io
 import json
 import os
@@ -168,6 +169,8 @@ class DraftCase(unittest.TestCase):
         (self.folder / "Application.md").write_text(
             roles.application_note(self.cfg, self.folder.name, {roles.WANT: WANTS}), encoding="utf-8"
         )
+        for name, value in (("_cfg", self.cfg), ("EVIDENCE", root / "Evidence.md"), ("MASTER", root / "CV.html")):
+            self.enterContext(mock.patch.object(verify_claims, name, value))  # the claims check's own settings
         self.asked: list[str] = []
         self.reachable = self.enterContext(mock.patch.object(draft, "stop_if_unreachable"))  # so none need be installed
 
@@ -898,6 +901,93 @@ class WholeDraft(DraftCase):
         with mock.patch.object(research, "deep", side_effect=deep) as researched:
             self.assertTrue(self.run_draft([([], [])]).ok)
         researched.assert_called_once_with(self.folder.name)
+
+
+class YearsBesideTools(DraftCase):
+    """An AI that gives a tool the years of a whole career is asked again, before anything is saved."""
+
+    WRONG = "Frontend engineer with six years’ commercial experience in React and Vue."
+    RIGHT = "Frontend engineer with six years’ commercial experience, including work with React and Vue."
+
+    def setUp(self) -> None:
+        super().setUp()
+        evidence = Path(self.cfg["evidence_file"])  # the total is in the summary alone, with no line of its own
+        evidence.write_text(
+            "## Summary\n\nFrontend engineer with six years of commercial experience.\n\n"
+            "## Acme, Developer, May 2023 to June 2026\n\n- Rebuilt signup in React and Vue.\n",
+            encoding="utf-8",
+        )
+        self.letters: list[str | Exception] = [f"I'm a f{self.RIGHT[1:]}"]  # an answer for each time of asking
+        self.cvs: list[str | Exception] = [self.RIGHT]
+
+    def claude(self, _rules: str, prompt: str, schema: dict[str, Any], **_: Any) -> dict[str, Any]:
+        answer = super().claude(_rules, prompt, schema)
+        if schema not in (draft.LETTER_SCHEMA, draft.CV_SCHEMA):
+            return answer
+        words = (self.letters if schema is draft.LETTER_SCHEMA else self.cvs).pop(0)
+        if isinstance(words, Exception):
+            raise words
+        if "paragraphs" in answer:
+            return answer | {"paragraphs": [words]}
+        return {"body_html": f"<p>{words}</p>"}
+
+    def order(self) -> list[str]:
+        """What the AI was asked for, in order."""
+        return [a.split(":")[0] for a in self.asked]
+
+    def saved(self, document: int) -> str:
+        """The page of the CV (0) or the letter (1)."""
+        page: Path = draft.page_paths(self.cfg, self.folder, "Acme")[document]
+        return html.unescape(page.read_text(encoding="utf-8"))
+
+    def test_the_ai_mends_the_sentence_in_its_own_answer_before_it_is_saved(self) -> None:
+        self.letters = [f"I'm a f{self.WRONG[1:]}", *self.letters]
+        self.cvs = [self.WRONG, self.RIGHT]
+        self.assertTrue(self.run_draft([([], [])]).ok)
+        self.assertEqual(self.order(), ["letter", "letter", "cv", "cv", "coverage"])
+        told = self.asked[3]
+        self.assertIn(f'change only:\n- "{self.WRONG}" gives React six years and gives Vue six years, and', told)
+        self.assertIn(
+            "If the evidence does give that tool or skill that many years, leave the sentence as it is.", told
+        )
+        self.assertIn(json.dumps(f"<p>{self.WRONG}</p>", ensure_ascii=False), told)  # so the rest can stay as it was
+        for document in (0, 1):
+            self.assertIn("including work with React", self.saved(document))
+            self.assertNotIn("experience in React", self.saved(document))
+
+    def test_an_answer_with_no_such_years_is_asked_for_once(self) -> None:
+        self.assertTrue(self.run_draft([([], [])]).ok)
+        self.assertEqual(self.order(), ["letter", "cv", "coverage"])
+
+    def test_a_second_answer_is_kept_only_when_it_is_whole_and_better(self) -> None:
+        not_allowed = f"<style>p {{color: red}}</style>{self.RIGHT}"
+        for case, second in (
+            ("no better", self.WRONG.replace("Frontend", "Front-end")),
+            ("empty", ""),
+            ("a page it must not make", not_allowed),
+            ("no answer", llm.UnavailableError("no answer")),
+        ):
+            with self.subTest(case):
+                self.asked, self.letters, self.cvs = [], [self.RIGHT], [self.WRONG, second]
+                warned = isinstance(second, Exception) or second == not_allowed
+                with self.assertLogs("draft", "WARNING") if warned else contextlib.nullcontext():
+                    self.assertTrue(self.run_draft([([], [])]).ok)
+                self.assertEqual(self.order(), ["letter", "cv", "cv", "coverage"])
+                self.assertIn(self.WRONG, self.saved(0))
+                text = self.index.read_text(encoding="utf-8").replace("Ready to apply", "Drafting")
+                self.index.write_text(text, encoding="utf-8")
+
+    def test_a_tool_with_a_link_is_seen_as_it_is_on_the_page(self) -> None:
+        self.letters = ["I have six years' experience in [React](https://react.dev).", *self.letters]
+        self.assertTrue(self.run_draft([([], [])]).ok)
+        self.assertEqual(self.order(), ["letter", "letter", "cv", "coverage"])
+
+    def test_an_answer_after_a_failed_check_is_mended_too(self) -> None:
+        self.cvs = [self.RIGHT, self.WRONG, self.RIGHT]
+        self.assertTrue(self.run_draft([(["CV: 3 pages"], []), ([], [])]).ok)
+        self.assertEqual(self.order(), ["letter", "cv", "coverage", "cv", "cv", "coverage"])
+        self.assertIn("- CV: 3 pages", self.asked[3])
+        self.assertIn(self.RIGHT, self.saved(0))
 
 
 class DocumentsAlreadySent(DraftCase):

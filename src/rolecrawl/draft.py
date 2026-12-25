@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import errno
 import html
+import json
 import logging
 import re
 import sys
@@ -62,7 +63,7 @@ from . import (
 from .common import Config, NoteChangedError, change_note, config, disk_full, end_work, keeps_settings, start_work
 from .liveness import frontmatter, set_field
 from .publish import Role
-from .verify_claims import names_a_tool, text_of
+from .verify_claims import names_a_tool, sources, text_of, years_to_mend
 
 logger = logging.getLogger("draft")
 ATTEMPTS = 3  # the first draft, then up to two more with the failed checks listed
@@ -319,7 +320,7 @@ def brief(cfg: Config, folder: Path, index: str) -> tuple[str, str]:
 # in any spelling Claude could take for it, with a full-width less-than sign (U+FF1C) too.
 BLOCKS = re.compile(
     r"[<\uff1c](\s*/?\s*(?:about_them|evidence|master_cv|guide|advert|application_notes|company|my[\s_-]?notes"
-    r"|other_openings|wants|letter|cv|task|structure|gaps|examples?|rules|answer)\b)",
+    r"|other_openings|wants|letter|cv|task|structure|gaps|examples?|rules|answer|your_answer)\b)",
     re.I,
 )
 
@@ -902,6 +903,38 @@ def to_fix(failed: list[str]) -> str:
     )
 
 
+def years_in(answer: dict[str, Any], supported: str) -> list[str]:
+    """What to tell the AI of the years its letter or CV gives a tool beyond your evidence."""
+    cv = "body_html" in answer
+    markup = str(answer["body_html"]) if cv else "".join(f"<p>{linked(p)}</p>" for p in answer["paragraphs"])
+    return years_to_mend(markup, supported, cv)
+
+
+def written(
+    ask: Callable[[str], dict[str, Any]], page: Callable[[dict[str, Any]], str], failed: list[str], supported: str
+) -> tuple[dict[str, Any], str]:
+    """The AI's answer for one document, and its page. Years of a career given to a tool are sent back once to mend.
+
+    Nothing is saved yet, so a second answer that fails, cannot be used or is no better is left: the first is kept, and
+    the checks warn you of its years. Code can read your evidence wrongly, so years never fail a draft (decision 0036).
+    """
+    answer = ask(to_fix(failed))
+    first = page(answer)
+    if said := years_in(answer, supported):
+        lines = "\n".join(f"- {unblocked(s)}" for s in said)
+        mine = outside("your_answer", json.dumps(answer, ensure_ascii=False))
+        try:
+            again = ask(f"\n\nYou have answered this. Give the whole answer again, and change only:\n{lines}\n\n{mine}")
+            second = page(again)
+        except (llm.ClaudeError, DraftError) as e:
+            logger.warning("kept an answer that gives a tool too many years, as the second had a problem: %s", e)
+        else:  # one much shorter is no whole answer
+            whole = len(json.dumps(again)) > len(json.dumps(answer)) / 2
+            if whole and len(years_in(again, supported)) < len(said):
+                return again, second
+    return answer, first
+
+
 def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     """Draft, render and check the CV and cover letter for the role in `folder`.
 
@@ -933,35 +966,47 @@ def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     openings = other_openings(cfg, folder)
     avoid = "\n".join(f"- {o[:300]}" for o in openings[-12:]) or "None yet."
     out = Outcome(yours=whose_reason(index))
+    supported = sources(folder)[0]
+
+    def letter_from(note: str) -> dict[str, Any]:
+        return llm.verdict(
+            letter_rules,
+            f"{this}\n\n{outside('other_openings', avoid)}{note}\n\nWrite the letter and return the JSON.",
+            LETTER_SCHEMA,
+            by=by,
+            context=same,
+            effort=cfg.get("draft_effort"),
+            timeout=600,
+        )
+
+    def cv_from(note: str) -> dict[str, Any]:
+        return llm.verdict(
+            cv_rules,
+            f"{this}{note}\n\nTailor the CV and return the JSON.",
+            CV_SCHEMA,
+            by=by,
+            context=same,
+            effort=cfg.get("draft_effort"),
+            max_tokens=24000,
+            timeout=600,
+        )
+
     for attempt in range(ATTEMPTS):
         first = attempt == 0
         new: dict[Path, str] = {}  # what Claude writes, held until it has written all it was asked for
-        failed_letter = [b for b in content_failures(out.bad) if b.startswith("Cover letter")]
-        failed_cv = [b for b in content_failures(out.bad) if b.startswith("CV")]
-        if first or not letter_path.exists() or failed_letter:
-            letter = llm.verdict(
-                letter_rules,
-                f"{this}\n\n{outside('other_openings', avoid)}{to_fix(failed_letter)}\n\nWrite the letter and return the JSON.",
-                LETTER_SCHEMA,
-                by=by,
-                context=same,
-                effort=cfg.get("draft_effort"),
-                timeout=600,
+        failed = {name: [b for b in content_failures(out.bad) if b.startswith(name)] for name in ("Cover letter", "CV")}
+        if first or not letter_path.exists() or failed["Cover letter"]:
+            letter, new[letter_path] = written(
+                letter_from,
+                lambda said: letter_html(cfg, company, said, frontmatter(index, "role")),
+                failed["Cover letter"],
+                supported,
             )
-            new[letter_path] = letter_html(cfg, company, letter, frontmatter(index, "role"))
             out.reasons = [str(r) for r in letter.get("reasons_used") or []]
-        if first or not cv_path.exists() or failed_cv:
-            cv = llm.verdict(
-                cv_rules,
-                f"{this}{to_fix(failed_cv)}\n\nTailor the CV and return the JSON.",
-                CV_SCHEMA,
-                by=by,
-                context=same,
-                effort=cfg.get("draft_effort"),
-                max_tokens=24000,
-                timeout=600,
+        if first or not cv_path.exists() or failed["CV"]:
+            _, new[cv_path] = written(
+                cv_from, lambda said: cv_html(cfg, company, str(said["body_html"])), failed["CV"], supported
             )
-            new[cv_path] = cv_html(cfg, company, str(cv["body_html"]))
         if first:  # only now does the earlier draft leave its place
             set_aside(cfg, folder, company)
             cv_path.parent.mkdir(parents=True, exist_ok=True)

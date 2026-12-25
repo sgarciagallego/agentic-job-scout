@@ -7,7 +7,7 @@ For contributors: how a call to the AI is counted, paused and stopped, and what 
 
 ## 💰 Spend
 
-Each call to an AI counts towards the day's limit, `max_calls_per_day`, whichever AI it is. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](drafting.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-the-ai-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. Only [a second try](pipeline.md#when-a-review-fails), after an answer without the form that was asked for, counts as one more. A call is counted just before it is sent, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a question that is too long for the AI. The same goes for a call the AI refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
+Each call to an AI counts towards the day's limit, `max_calls_per_day`, whichever AI it is. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. A letter or CV sent back for [a tool's years](decisions/0068-a-new-draft-is-asked-again-for-a-tools-years.md) counts one more. So does [the separate reading of a letter](drafting.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-the-ai-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. Only [a second try](pipeline.md#when-a-review-fails), after an answer without the form that was asked for, counts as one more. A call is counted just before it is sent, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a question that is too long for the AI. The same goes for a call the AI refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
 A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On a plan, such as Claude's or ChatGPT's, nothing else stops calls but the plan's own limits. You share those with everything else you use that AI for.
 
@@ -18,7 +18,7 @@ There is one count for everything. So a flood of cards can use up the day, and t
 - The watcher puts the card back and pauses drafting and adding until midnight, with one alert. A watcher started at the limit waits until midnight too, with no alert. Raise the limit, and it starts again at its next look.
 - `rolecrawl add` lists the remaining links as `skipped`.
 
-A full run makes about 110 calls and a draft at most 14, without second tries. So the default of 400 leaves room for an ordinary day. `usage.json` keeps the days of the current month only.
+A full run makes about 110 calls and a draft at most 20, without second tries. So the default of 400 leaves room for an ordinary day. `usage.json` keeps the days of the current month only.
 
 If the state lock stays busy, a call goes ahead uncounted and is added to the next count. After three such calls, calls stop until one can be counted.
 

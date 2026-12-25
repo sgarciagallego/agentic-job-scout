@@ -566,7 +566,7 @@ def too_long(path: Path, move: str = "the vault") -> str | None:
     Only Windows has the limit, and only while long paths are off. Windows counts UTF-16 units, so an emoji
     counts as two. No name is shortened to fit: the message says to `move` (the vault, or documents_dir)
     somewhere shorter, or to turn long paths on. That takes the LongPathsEnabled registry value and a program marked
-    as aware of long paths, which python.exe is (operations.md, Fixing it).
+    as aware of long paths, which python.exe is.
     """
     length = len(str(path).encode("utf-16-le")) // 2
     if not on_windows() or length < MAX_PATH or long_paths():
@@ -793,7 +793,9 @@ def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     text = read_text(path)
     m = FRONT.match(text)
     if not m:
-        raise SystemExit(f"{ui.short(path)} should start with front matter between +++ lines (see docs/customising.md)")
+        raise SystemExit(
+            f"{ui.short(path)} should start with front matter between +++ lines (see {ui.page('customising.md#prompts')})"
+        )
     return parse_toml(path, m.group(1), above=1), text[m.end() :].strip() + "\n"
 
 

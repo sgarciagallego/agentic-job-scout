@@ -539,7 +539,7 @@
     },
     "prose_check": {
       "type": "string",
-      "description": "Optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter; see docs/configuration.md. Empty looks for the copy Claude Code installed.",
+      "description": "Optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter. Empty looks for the copy Claude Code installed.",
       "default": ""
     },
     "signature_phrases": {

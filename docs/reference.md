@@ -106,7 +106,7 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet, property types and `Status values.md`. `--dry-run` lists the files without writing them |
 | `./rolecrawl migrate` | Show how role notes in the older one-file layout would move into folders (`--dry-run` says the same); `--apply` moves them |
 
-A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
+A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. Most messages say what to do. [Fixing problems](troubleshooting.md) has the ones that need more.
 
 <a id="short-options"></a>
 
@@ -388,7 +388,7 @@ How the file is written:
 | Who can read it | On Linux and macOS, only you, even when others could read the file before, and even when its bytes are unchanged. On Windows it takes its folder's permissions |
 | A role's `Index` note cannot be read | That role is left out, with a warning naming its folder. The exit code is still 0 |
 | The `Roles/` folder is there, with no roles | The header is written alone, and the exit code is 0 |
-| There is no `Roles/` folder, or it cannot be read | It exits with code 1, and nothing is written. Before the first run, it says "No roles folder at" and the path. Later, it says that your vault or the folder of your roles [is not there or cannot be read](operations.md#fixing-it) |
+| There is no `Roles/` folder, or it cannot be read | It exits with code 1, and nothing is written. Before the first run, it says "No roles folder at" and the path. Later, it says that your vault or the folder of your roles is not there or cannot be read, and what to check |
 
 <a id="cards-you-add"></a>
 

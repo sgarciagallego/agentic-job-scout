@@ -12,7 +12,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from rolecrawl import common, files
+from rolecrawl import common, files, ui
 
 from .support import posix_only
 
@@ -63,6 +63,40 @@ class Packaging(unittest.TestCase):
         ]
         missing = [f for f in shipped if not any(fnmatch.fnmatch(f, pat) for pat in patterns["rolecrawl"])]
         self.assertEqual(missing, [])
+
+
+class AddressesOfTheDocs(unittest.TestCase):
+    """pip, pipx and uv install no docs/, so what a person reads gives a page's web address, or ui.page()."""
+
+    # A page of docs/ by its path alone. Its web address has the path too, after "blob/main/".
+    BARE = re.compile(r"(?<!blob/main/)\bdocs/[\w/-]+\.md")
+
+    def test_no_message_or_shipped_file_names_a_page_that_an_installed_copy_lacks(self) -> None:
+        from .test_documentation import shipped_messages
+
+        read = shipped_messages()
+        for path in sorted(files.SHIPPED.rglob("*")):  # the settings template, the schema and the lists you can copy
+            if path.suffix in (".toml", ".json", ".css"):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                read += [(path.relative_to(files.SHIPPED).as_posix(), n, text) for n, text in enumerate(lines, 1)]
+        self.assertIn("config.example.toml", {where for where, _, _ in read})
+        found = [(where, line, self.BARE.findall(text)) for where, line, text in read if self.BARE.search(text)]
+        self.assertEqual(found, [], "give its web address, or ui.page() in a message")
+
+    def test_each_web_address_in_the_settings_template_is_whole_and_on_one_line(self) -> None:
+        template = (files.SHIPPED / "config.example.toml").read_text(encoding="utf-8")
+        for address in (
+            "configuration.md",
+            "configuration.md#word-lists",
+            "configuration.md#checks-on-your-cv-and-cover-letter",
+            "your-cv.md",
+        ):
+            with self.subTest(address):
+                self.assertIn(f"# {ui.PAGES}{address}\n", template)
+
+    def test_the_check_finds_a_bare_page_and_spares_its_web_address(self) -> None:
+        self.assertTrue(self.BARE.search("See docs/configuration.md."))
+        self.assertFalse(self.BARE.search(f"See {ui.PAGES}configuration.md."))
 
 
 def description(readme: str, version: str = "1.2.3") -> str:

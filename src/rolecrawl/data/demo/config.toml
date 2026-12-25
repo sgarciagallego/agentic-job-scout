@@ -1,5 +1,5 @@
 # The settings of Robin Example, who is made up, for `rolecrawl demo`. Yours are made by `rolecrawl init`, and have
-# the same names. docs/configuration.md explains each one.
+# the same names, each with a comment that explains it.
 
 # Who Robin is
 applicant_name = "Robin Example"

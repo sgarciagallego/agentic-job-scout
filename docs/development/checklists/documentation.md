@@ -7,11 +7,11 @@ Use this for every change a user or contributor can see. The reasons and sources
 
 ## 🧾 What the change owes
 
-- [ ] **Everything new or changed that a user can meet has its reference entry.** That means each command, option, setting, status, role property, file location and error message. Commands, statuses, role properties and files go in [Reference](../../reference.md), settings in [Configuration](../../configuration.md), and errors in [Running and fixing it](../../operations.md#fixing-it) or their area's page.
+- [ ] **Everything new or changed that a user can meet has its reference entry.** That means each command, option, setting, status, role property and file location. Settings go in [Configuration](../../configuration.md), and the rest in [Reference](../../reference.md).
   Source: OpenSSF Best Practices `documentation_interface` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)); Diátaxis, reference "describes the machinery" ([Diátaxis](https://diataxis.fr/_sources/reference.rst.txt)).
 - [ ] **Every new task a user can do has a how-to, with numbered steps.**
   Source: Diátaxis, how-to guides ([Diátaxis](https://diataxis.fr/_sources/how-to-guides.rst.txt)); GOV.UK, A to Z style guide, "Use numbered steps instead of bullet points to guide a user through a process".
-- [ ] **The README's overview and daily use are still true.**
+- [ ] **The README and [Daily use](../../daily-use.md) are still true, and the README is under 1,000 words without its code blocks.**
   Source: GitHub, about READMEs ([GitHub](https://docs.github.com/api/article/body?pathname=/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes)).
 - [ ] **The docs change in the same pull request as the code.**
   Source: project rule, AGENTS.md's Always list.

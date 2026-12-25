@@ -51,6 +51,7 @@ COLOURS = {RED, GREEN, YELLOW, CYAN}
 DOCS = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/reference.md#commands"
 ISSUES = "https://github.com/sgarciagallego/rolecrawl/issues"
 PAGES = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/"
+MORE = f"docs: {DOCS}\nfix a problem: {PAGES}troubleshooting.md\nreport a problem: {ISSUES}"  # every --help ends so
 
 
 def page(name: str) -> str:
@@ -560,7 +561,7 @@ def parser(description: str, examples: list[str] | None = None) -> argparse.Argu
     built = Parser(
         prog=prog,
         description=shown,
-        epilog=f"docs: {DOCS}\nreport a problem: {ISSUES}",
+        epilog=MORE,
         formatter_class=HelpFormatter,
     )
     if no_colour() and hasattr(built, "color"):  # Python 3.14+ colours help itself and reads only NO_COLOR

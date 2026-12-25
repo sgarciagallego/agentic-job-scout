@@ -13,7 +13,7 @@ Use this for any change that reads, stores, logs or sends something about the pe
   Source: OpenSSF, Security-Focused Guide for AI Code Assistant Instructions, "Never include API keys, passwords, or secrets in code output, and use environment variables or secure vault references instead" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **Logs, alerts and error messages carry no personal details:** no CV text, evidence, salary floor or contact details. Name the file or the setting instead. A settings error has a `summary` without your values, which is what an alert and `Status.md` get.
   Source: OpenSSF guide, "Avoid logging sensitive information of PII" and "do not expose internal details or secrets in error messages" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
-- [ ] **Only what a step needs is sent to Claude or any other service,** and the README's [Data sources and terms](../../../README.md#data-sources-and-terms) says what Claude sees.
+- [ ] **Only what a step needs is sent to the AI or any other service,** and [What stays and what is sent](../../privacy.md#what-is-sent) says what that is.
   Source: OpenSSF guide, Data Protection, "always prioritize data minimization" ([OpenSSF guide](https://raw.githubusercontent.com/ossf/wg-best-practices-os-developers/main/docs/Security-Focused-Guide-for-AI-Code-Assistant-Instructions.md)).
 - [ ] **Nothing about how rolecrawl is used, or how it crashed, is sent anywhere without the user's consent.** It collects none of it: a crash report stays in a file, and the user chooses whether to report it. `notify_url` and `heartbeat_url` are the user's own addresses.
   Source: clig.dev, "Do not phone home usage or crash data without consent" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)).
@@ -35,5 +35,5 @@ Use this for any change that reads, stores, logs or sends something about the pe
 
 ## 📓 In the vault
 
-- [ ] **A role's notes hold only what the advert says about the people it names,** such as a recruiter's or hiring manager's name. The README's Disclaimer tells the user to keep their vault private. A change that would store more about a named person is Ask tier: raise it yourself, as the script cannot see it.
-  Source: project rule, the README's [Disclaimer](../../../README.md#disclaimer) ("Your notes hold other people's names").
+- [ ] **A role's notes hold only what the advert says about the people it names,** such as a recruiter's or hiring manager's name. The README's Disclaimer tells the user to keep role notes private. A change that would store more about a named person is Ask tier: raise it yourself, as the script cannot see it.
+  Source: project rule, the README's [Disclaimer](../../../README.md#disclaimer) ("Role notes can name other people").

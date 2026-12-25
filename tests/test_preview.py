@@ -23,6 +23,7 @@ from rolecrawl import (
     fonts,
     look,
     names,
+    pdf_properties,
     preview,
     read_back,
     render,
@@ -136,6 +137,7 @@ class WhatIsPrinted(PreviewCase):
                 self.assertNotIn("Your CV:", said)
                 for _, text in self.printed:
                     self.assertIn("Noor Haddad-Lane", text)
+                    self.assertTrue(pdf_properties.follows(text), "what it comes with is marked as accessible")
                     self.assertNotIn("Alex", text)
         self.assertIn("init sets up your own.", said)
 
@@ -211,6 +213,15 @@ class Themes(PreviewCase):
         self.assertIn("color: teal", self.printed[0][1])
         self.assertIn("The look comes from the styles in Master CV.html.", said)
 
+    def test_styles_of_your_own_are_left_out_of_every_theme_too(self) -> None:
+        self.master.write_text(OWN, encoding="utf-8")
+        _, said = self.run_it("--all")
+        self.assertEqual(len(self.printed), len(theme.THEMES), said)
+        for name, (_, text) in zip(theme.THEMES, self.printed, strict=True):
+            self.assertNotIn("color: teal", text)
+            self.assertIn(theme.MARK.format(name), text)
+        self.assertIn("Master CV.html has styles of its own, which win over any theme.", said)
+
 
 class Notes(PreviewCase):
     def test_what_you_may_not_expect_is_said_and_is_no_warning(self) -> None:
@@ -232,6 +243,26 @@ class Notes(PreviewCase):
                 self.settings(country=country)
                 out = " ".join(self.run_it()[1].split())
                 self.assertEqual("Your CV is on A4, and paper in United States is US Letter." in out, named, out)
+
+    def test_the_paper_you_set_is_never_called_the_paper_of_your_country(self) -> None:
+        self.master.write_text(OWN, encoding="utf-8")
+        for country, paper, named in (("United Kingdom", "letter", True), ("United States", "A4", False)):
+            with self.subTest(country=country, paper=paper):
+                self.settings(country=country, paper=paper)
+                code, said = self.run_it()
+                self.assertEqual(code, 0, said)
+                out = " ".join(said.split())
+                self.assertNotIn("paper in ", out)
+                self.assertEqual("Your CV is on A4, and your paper setting is US Letter." in out, named, out)
+
+    def test_a_variable_font_of_yours_is_named_and_a_static_one_is_not(self) -> None:
+        for weights, named in (((100, 900), True), ((), False)):
+            with self.subTest(weights=weights):
+                face = mock.Mock(weights=weights)
+                lora = theme.Font("body_font", "Lora", "Lora", (face,), yours=True)
+                with mock.patch.object(theme.Look, "fonts", (lora, lora)):
+                    said = preview.notes(preview.chosen()[0], PDF)
+                self.assertEqual([n.startswith("Lora is a variable font") for n in said], [True] * named)
 
 
 class Watching(PreviewCase):
@@ -261,6 +292,17 @@ class Watching(PreviewCase):
         self.assertIn("--accent: #224466;", self.printed[2][1])
         self.assertIn("Head of Engineering", self.printed[4][1])
 
+    def test_a_new_logo_or_photo_is_printed_too(self) -> None:
+        shutil.copyfile(files.SHIPPED / "images" / "icon.svg", self.profile / "me.svg")
+        for name in ("logo", "photo"):
+            with self.subTest(name):
+                self.printed.clear()
+                self.settings(**{name: "me.svg"})
+                _, said = self.watch(lambda: (self.profile / "me.svg").write_text("<svg/>\n", encoding="utf-8"))
+                self.assertEqual(said.count("Waiting for you to save a change."), 2, said)
+                self.assertEqual(len(self.printed), 4, said)
+                shutil.copyfile(files.SHIPPED / "images" / "icon.svg", self.profile / "me.svg")
+
     def test_a_look_at_files_that_are_as_they_were_prints_nothing(self) -> None:
         _, said = self.watch(lambda: None, lambda: None)
         self.assertEqual(len(self.printed), 2, said)
@@ -276,7 +318,7 @@ class Opening(PreviewCase):
             mock.patch.object(shutil, "which", return_value="/usr/bin/xdg-open"),
             mock.patch.object(sys, "platform", platform),
             mock.patch.object(os, "startfile", lambda pdf: started.append(f"start {pdf}"), create=True),
-            mock.patch.dict(os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": ""} | env),
+            mock.patch.dict(os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": "", "SSH_CONNECTION": ""} | env),
         ):
             self.run_it(*args)
         return started
@@ -287,8 +329,27 @@ class Opening(PreviewCase):
         self.assertEqual(self.opened(platform="darwin"), [f"open {cv}", f"open {letter}"])
         self.assertEqual(self.opened(platform="win32"), [f"start {cv}", f"start {letter}"])
         self.assertEqual(self.opened(), [], "no screen, as over SSH or in a container")
+        for platform in ("darwin", "win32"):
+            self.assertEqual(self.opened(platform=platform, SSH_CONNECTION="a 1 b 22"), [], platform)
+        self.assertEqual(self.opened(WAYLAND_DISPLAY="wayland-0"), [f"xdg-open {cv}", f"xdg-open {letter}"])
+        self.assertEqual(
+            self.opened(WAYLAND_DISPLAY="wayland-0", SSH_CONNECTION="a 1 b 22"), [], "the other computer's"
+        )
+        passed_on = self.opened(DISPLAY="localhost:10.0", SSH_CONNECTION="a 1 b 22")
+        self.assertEqual(passed_on, [f"xdg-open {cv}", f"xdg-open {letter}"], "a screen that SSH passes on is yours")
         self.assertEqual(self.opened("--no-open", DISPLAY=":0"), [])
         self.assertEqual(self.opened(someone=False, DISPLAY=":0"), [], "a script")
+
+    def test_a_computer_with_no_program_for_pdfs_still_has_their_paths(self) -> None:
+        with (
+            mock.patch.object(ui, "interactive", return_value=True),
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(os, "startfile", side_effect=OSError("no application is associated"), create=True),
+            mock.patch.dict(os.environ, {"SSH_CONNECTION": ""}),
+        ):
+            code, said = self.run_it()
+        self.assertEqual(code, 0, said)
+        self.assertIn("letter.pdf", said)
 
     def test_a_pdf_that_a_program_holds_is_named(self) -> None:
         with mock.patch.object(files, "replace", side_effect=PermissionError):

@@ -43,25 +43,31 @@ MARK = """
 <rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/">
 <pdfuaid:part>1</pdfuaid:part>
 </rdf:Description>"""
-# What a theme was not tried with, and a program cannot judge: a table's headings, and what a drawing shows.
-UNTRIED = frozenset(("table", "svg", "math", "video", "audio", "canvas"))
+# The elements of the pages whose prints a checker passed: the CVs and the letter it comes with, in each theme. Beside
+# them, those that only set words apart. Any other, such as a table, may need more than a program can judge.
+TRIED = frozenset((
+    "html", "head", "meta", "title", "style", "link", "body", "header", "div", "img", "h1", "h2", "h3", "p",
+    "ul", "li", "dl", "dt", "dd", "a", "br", "time", "span", "b", "em", "i", "small", "strong"
+))  # fmt: skip
+TITLED = re.compile(r"(?i)<title\b[^>]*>\s*[^\s<]")
 
 
 def follows(page: str) -> bool:
     """Whether a page may be marked as PDF/UA-1, which is a promise that a program checks only in part.
 
-    Only one in a theme, whose prints a checker passed. It has no element that the themes were not tried with, no
-    image but your logo and photo, and no heading that skips a level.
+    Only one in a theme, whose prints a checker passed. It says its language and its title, and has no element that
+    the themes were not tried with, no image but your logo and photo, and no heading that skips a level.
     """
-    if not theme.MARKED.search(page):
+    if not theme.MARKED.search(page) or not TITLED.search(page):
         return False
     elements = fonts.Page(page).elements
     levels = [int(e.tag[1]) for e in elements if re.fullmatch("h[1-6]", e.tag)]
     pictures = [e for e in elements if e.tag == "img"]
     return (
-        levels[:1] == [1]
+        any(e.tag == "html" and e.attributes.get("lang", "").strip() for e in elements)
+        and levels[:1] == [1]
         and all(below - above <= 1 for above, below in itertools.pairwise(levels))
-        and not any(e.tag in UNTRIED for e in elements)
+        and all(e.tag in TRIED for e in elements)
         and all({"logo", "photo"} & e.classes and e.attributes.get("alt") for e in pictures)
     )
 
@@ -124,7 +130,7 @@ def finished(data: bytes, author: str, accessible: bool = False) -> bytes:
     if author := UNREADABLE.sub("", author):
         objects[about] = _with(objects[about], b"/Author " + _string(author))
     for n, thing in objects.items():
-        if not LINK.match(thing) or b"/Contents" in thing:
+        if not LINK.match(thing) or b"/Contents" in ADDRESS.sub(b"", thing):  # an address may have that word in it
             continue
         if address := ADDRESS.search(thing):
             where = re.sub(r"(?i)^(?:mailto:|tel:|https?://)", "", unquote(_text(address[1]))).rstrip("/")

@@ -95,7 +95,7 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl preview --theme banner` | The same in one theme, whatever `config.toml` says. Styles of your own are left out, as they would win over it |
 | `./rolecrawl preview --all` | Your CV in every theme, without the letter |
 | `./rolecrawl preview --watch` | Print again each time you save a change to `config.toml`, your master CV, `fonts/`, the logo or the photo. Ctrl+C ends it |
-| `./rolecrawl preview --no-open` | Only print the paths. That is what happens without this option too when nobody is at a terminal, or there is no screen |
+| `./rolecrawl preview --no-open` | Only print the paths. That is what happens without this option too when nobody is at a terminal, or there is no screen, as over SSH |
 | `./rolecrawl restore "Acme"` | Bring a role you moved to Not applying back to the board, as Shortlisted |
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
@@ -643,7 +643,7 @@ A second watcher never starts because of it. Whether one is running goes by the 
 | `CACHEDIR.TAG` | Tells backup tools to skip this folder |
 | `listings/<date>_listings.json` | Every advert a run collected. Deleted after `keep_run_files_days` |
 | `listings/<date>_discards.jsonl` | Every advert your rules dropped. `rule` is the first one it broke, and `matched` has the settings behind that one, with what matched. A run reads no further. Deleted after `keep_run_files_days` |
-| `preview/` | The PDFs of your last `./rolecrawl preview`. They have your contact details, and no value from `secrets_file`. Each preview writes over them |
+| `preview/` | The PDFs that `./rolecrawl preview` made. They have your contact details, and no value from `secrets_file`. A preview writes over the last one of the same name, and a theme you tried keeps its own, such as `cv-banner.pdf` |
 | `registry.json` | The company registry discovery sweeps, downloaded again weekly |
 
 ### In your vault

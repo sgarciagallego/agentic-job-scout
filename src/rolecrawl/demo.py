@@ -55,13 +55,20 @@ def shipped(name: str) -> str:
 
 def options() -> argparse.Namespace:
     """The folder to write to, from the command line."""
+    folder = "/documents/rolecrawl-demo" if documents_stay() else FOLDER  # any other goes with the container
+    other = "/documents/demo" if files.in_image() else "~/Desktop/rolecrawl-demo"
     ap = ui.parser(
         "See what rolecrawl does: a made-up person and 8 made-up adverts, from the first rule to a finished CV and "
         "letter. It needs no setup, downloads nothing, asks no AI and reads none of your files.",
-        [f"{files.program()} demo", f"{files.program()} demo --folder ~/Desktop/rolecrawl-demo"],
+        [f"{files.program()} demo", f"{files.program()} demo --folder {other}"],
     )
-    ap.add_argument("--folder", metavar="FOLDER", default=FOLDER, help=f"a new folder to write to, instead of {FOLDER}")
+    ap.add_argument("--folder", metavar="FOLDER", default=folder, help=f"a new folder to write to, instead of {folder}")
     return ap.parse_args()
+
+
+def documents_stay() -> bool:
+    """Whether this is a container with a folder of the server's at /documents, as compose.yaml gives it."""
+    return files.in_image() and files.shared_with_server(Path("/documents"))
 
 
 def new_folder(typed: str) -> Path:
@@ -71,6 +78,8 @@ def new_folder(typed: str) -> Path:
     try:
         folder = Path(typed).expanduser().absolute()
         shown = ui.short(folder)
+        if documents_stay() and not files.shared_with_server(folder):
+            sys.exit(f"{shown} would be lost with the container. Give a folder in /documents, such as /documents/demo.")
         if files.own_folder(folder):
             sys.exit(f"{shown} is inside rolecrawl's own folder, which holds only its code. {another}")
         if earlier_demo(folder):
@@ -149,6 +158,7 @@ def told(step: str, text: str, hang: int = 0) -> None:
 def main() -> None:
     args = options()
     folder = new_folder(args.folder)
+    where = where_it_is(folder)
     keep_apart(folder)
     adverts = tomllib.loads(shipped("adverts.toml"))["advert"]
     with ui.result():
@@ -159,7 +169,20 @@ def main() -> None:
             report(cfg, adverts)
             draft_one(cfg)
         tidy(folder)
-        say_what_next(folder)
+        say_what_next(folder, where)
+
+
+def where_it_is(folder: Path) -> str:
+    """In a container, where the demo is on the server, or that it goes with the container. "" on your own computer.
+
+    Asked before keep_apart, which moves the state folder that a container is known by.
+    """
+    if files.in_image() and not files.shared_with_server(folder):
+        return (
+            "These files go with this container, as it has no folder of yours. To keep them, start it with one, as in "
+            "docker run -v <folder>:/documents."
+        )
+    return files.on_server(folder)
 
 
 def introduce(folder: Path, adverts: list[dict[str, Any]]) -> None:
@@ -317,7 +340,7 @@ def tidy(folder: Path) -> None:
     shutil.rmtree(folder / HIDDEN, ignore_errors=True)
 
 
-def say_what_next(folder: Path) -> None:
+def say_what_next(folder: Path, where: str) -> None:
     """What rolecrawl leaves to you, how to see the board, how to start for real and how to remove the demo."""
     ui.say()
     ui.say("rolecrawl never applies for you. You read the CV and the letter, change them, and send them yourself.")
@@ -326,6 +349,8 @@ def say_what_next(folder: Path) -> None:
         f"See the board in Obsidian (free, from obsidian.md): choose Open folder as vault, pick {ui.short(folder)}, "
         "and open Start here, which shows you round. Without Obsidian, every note is a text file in that folder."
     )
+    if where:
+        ui.say(where)
     ui.say()
     ui.say(
         "Set it up with your own CV and rules. Your ratings will depend on what you have done, and on the AI you "

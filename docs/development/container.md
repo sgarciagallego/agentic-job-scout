@@ -9,6 +9,32 @@ For contributors, and for anyone who runs it with Podman. It says what the conta
 
 Before a release is published, its images are built and started on Linux, for Intel and AMD (`amd64`) and for ARM (`arm64`). No automatic check uses Podman. It was tried by hand, on Fedora with SELinux on: see [Podman](#podman).
 
+<a id="try-a-change-in-it"></a>
+
+## 🔬 Try a change in it
+
+The tests run on a computer, and some of what rolecrawl says is wrong only in a container. So try a changed command, question or message in the image too. This puts your code over the image's, and keeps everything in one new folder:
+
+```sh
+mkdir -p /tmp/try/{config,profile,data,documents,vault}
+docker run --rm -it --user "$(id -u):$(id -g)" --network none \
+  -v "$PWD/src/rolecrawl:/usr/local/lib/python3.13/site-packages/rolecrawl:ro" \
+  -v /tmp/try/config:/config -v /tmp/try/profile:/profile -v /tmp/try/data:/data \
+  -v /tmp/try/documents:/documents -v /tmp/try/vault:/vault \
+  ghcr.io/sgarciagallego/rolecrawl:latest init
+```
+
+Try it on a setup from an older version as well, as most people who meet a change have one. In the container, look for these four:
+
+| Look for | In the code |
+|---|---|
+| A command that cannot be typed as it is printed | `files.program()` gives it, never a literal |
+| A file or folder that goes when the container does | `files.shared_with_server()` says which stay |
+| A path that means nothing on the server | `files.on_server()` says where it is there |
+| A step only a desktop has, such as dragging a file, signing in or installing | `files.in_image()` tells the two apart |
+
+In a test, `support.in_the_container()` stands in for all of this.
+
 <a id="podman"></a>
 
 ## 📦 Podman

@@ -832,6 +832,33 @@ class ByteOrderMark(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), f"#:schema {init.SCHEMA}\nsalary_floor = 1\n")
 
 
+class InTheContainer(unittest.TestCase):
+    """What is the server's there, and what goes with the container."""
+
+    MOUNTED = (
+        "700 650 0:61 / / rw - overlay overlay rw\n"
+        "701 700 0:62 / /proc rw - proc proc rw\n"
+        "702 700 0:61 /srv/data /data rw - overlay overlay rw\n"  # on the image's own disk, which ismount misses
+        "703 700 8:1 /home/jo/My\\040vault /vault/My\\040vault rw - ext4 /dev/sda1 rw\n"
+    )
+
+    @posix_only("the container is Linux, and its paths are")
+    def test_only_what_is_in_a_folder_of_the_server_stays(self) -> None:
+        with mock.patch.object(Path, "read_text", return_value=self.MOUNTED):
+            stays = {p: files.shared_with_server(Path(p)) for p in ("/data", "/data/a/b", "/vault/My vault/Work")}
+            goes = {
+                p: files.shared_with_server(Path(p)) for p in ("/", "/vault", "/home/rolecrawl", "/proc/1", "/database")
+            }
+        self.assertEqual(set(stays.values()), {True}, stays)
+        self.assertEqual(set(goes.values()), {False}, goes)
+
+    def test_without_linux_s_list_the_folders_are_those_of_compose_yaml(self) -> None:
+        with mock.patch.object(Path, "read_text", side_effect=FileNotFoundError):
+            self.assertEqual(files.mounts(), set(files.ON_SERVER))
+        text = (files.ROOT / "deploy" / "compose.yaml").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"(?m)^ +- .+:(/\w+)(?: #.*)?$", text)), set(files.ON_SERVER))
+
+
 class HeldFiles(unittest.TestCase):
     """A rename another program's open file refuses for a moment is tried again (decision 0012)."""
 

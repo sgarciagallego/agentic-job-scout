@@ -455,6 +455,7 @@ class InOnePiece(unittest.TestCase):
             "./rolecrawl run --no-discover --limit 10",
             './rolecrawl draft "Acme Front-end"',
             "docker compose up -d",
+            "docker compose run --rm rolecrawl run --no-discover --limit 10",
             '"/home/ada/My  tools/bin/python3" -m pip install --upgrade rolecrawl',
             "crontab -e",
             "--dry-run",
@@ -956,6 +957,18 @@ class CommandName(unittest.TestCase):
             mock.patch.dict(os.environ, clean, clear=True),
         ):
             self.assertEqual(files.program(), "rolecrawl")
+
+    def test_in_the_container_a_command_is_named_as_you_type_it_on_the_server(self) -> None:
+        clean = {k: v for k, v in os.environ.items() if k != "ROLECRAWL_PROGRAM"} | {"XDG_STATE_HOME": "/data/state"}
+        with (
+            mock.patch.object(Path, "exists", return_value=True),
+            mock.patch("sys.argv", ["/usr/local/bin/rolecrawl"]),
+            mock.patch.dict(os.environ, clean, clear=True),
+        ):
+            typed = files.program()
+        self.assertEqual(typed, "docker compose run --rm rolecrawl")
+        guide = (files.ROOT / "docs/deployment.md").read_text(encoding="utf-8")
+        self.assertIn(f"   {typed} init\n", guide)  # the guide and the messages name one command
 
     def test_a_clone_on_windows_is_named_as_python_runs_its_launcher(self) -> None:
         # Windows runs no shebang line, so ./rolecrawl does nothing there (decision 0012).

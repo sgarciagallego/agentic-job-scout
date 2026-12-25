@@ -15,7 +15,7 @@ from unittest import mock
 
 from rolecrawl import ai, ai_claude_code, ai_program, asking, choose_ai, files, llm, settings, ui
 
-from .support import CFG, TEST_CONFIG, posix_only
+from .support import CFG, TEST_CONFIG, in_the_container, posix_only
 
 ROOT = files.ROOT
 WHICH = "Which AI should do the work?"
@@ -162,6 +162,17 @@ class Choosing(unittest.TestCase):
         self.assertIn("Claude Code is not on this computer", self.choose("1", have={"ai_provider": ""})[1])
         self.tries.assert_not_called()
 
+    def test_in_the_container_a_plan_s_sign_in_is_a_token_and_nothing_is_installed(self) -> None:
+        self.enterContext(in_the_container())
+        with mock.patch.object(ai_program, "find"):
+            said = self.choose("1", have={"ai_provider": ""})[1]
+        self.assertIn("put the token in .env on the server as CLAUDE_CODE_OAUTH_TOKEN, and run docker compose", said)
+        for name, instead in (("claude-code", "Set CLAUDE_CODE=1 in .env, then run docker"), ("codex", "On a server")):
+            stop = ai_program.missing(ai.PROVIDERS[name])
+            with self.subTest(name):
+                self.assertIn(f"is not in this image. {instead}", stop.detail)
+                self.assertNotIn("Install", stop.detail)
+
     def test_one_on_your_own_computer_is_asked_for_its_address_and_model(self) -> None:
         own = ai.Provider(name="own", label="Ollama", adapter="ai_responses", own_server=True, key_optional=True)
         own = dataclasses.replace(own, url="http://localhost:11434/v1")
@@ -170,6 +181,15 @@ class Choosing(unittest.TestCase):
             now, _ = self.choose("ollama", "localhost", "", "big-model", have={"ai_provider": ""})
         self.assertEqual((now["ai_url"], now["review_model"]), ("http://localhost:11434/v1", "big-model"))
         self.assertEqual(self.tries.call_count, 1)
+
+    def test_in_the_container_the_address_offered_is_the_server_s_and_never_the_container_s_own(self) -> None:
+        with in_the_container(), mock.patch.object(settings, "load", return_value=CFG):
+            now, _ = self.choose("ollama", "", "big-model", have={"ai_provider": ""})
+            with self.assertRaisesRegex(ValueError, r"such as http://host\.docker\.internal:11434/v1"):
+                choose_ai.address("192.168.1.20")
+        self.assertEqual(now["ai_url"], "http://host.docker.internal:11434/v1")
+        compose = (ROOT / "deploy/compose.yaml").read_text(encoding="utf-8")
+        self.assertIn("- host.docker.internal:host-gateway", compose)
 
     def test_what_you_could_regret_not_knowing_is_said_before_the_key_is_asked_for(self) -> None:
         know = "It trains its models on what you send."

@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import asking, choose_ai, common, files, init, parts, questions, settings, ui
+from rolecrawl import asking, choose_ai, common, cv, files, init, parts, questions, settings, ui
 
-from .support import TEST_CONFIG, own_home, posix_only
+from .support import TEST_CONFIG, in_the_container, own_home, posix_only
 
 CV = "Marta Ruiz\nStaff Nurse, Hospital La Costa, Valencia, 2019 to now\n" + "Cared for two patients each shift.\n" * 5
 CHECK = "Is this right?"
@@ -155,6 +155,35 @@ class SixQuestions(Session):
         said = self.answer(self.ANSWERS | {"Where should your matches go?": ["9", "2"]})
         self.assertIn("9 is not on the list. Type a number from 1 to 3, or a folder.", said)
         self.assertEqual(Path(self.set()["vault"]).expanduser(), self.root / "Old")
+
+    @posix_only("the container is Linux, and its paths are")
+    def test_in_the_container_only_a_folder_of_the_server_is_taken_as_the_vault(self) -> None:
+        elsewhere = str(self.root / "Notes")
+        where = "Where should your matches go?"
+        with in_the_container("/vault"):
+            said = self.answer(self.ANSWERS | {where: [elsewhere, "/vault/Work"]})
+        self.assertIn("1. Your vault: /vault", said)
+        self.assertIn(f"Notes in {elsewhere} would be lost with the container. Your vault is /vault", said)
+        self.assertEqual(self.set()["vault"], "/vault/Work")
+        self.assertIn("Put it in the profile folder beside compose.yaml, then type its name here.", said)
+        self.assertNotIn("drag", said)
+
+    @posix_only("the container is Linux, and its paths are")
+    def test_in_the_container_with_no_vault_yet_it_says_how_to_give_it_one(self) -> None:
+        where = "Where should your matches go?"
+        with in_the_container():
+            said = self.answer(self.ANSWERS | {where: ["/vault"]}, stop_at=CHECK)
+        self.assertIn("No folder of the server's is at /vault yet. Press Ctrl+C, which keeps your answers.", said)
+        self.assertIn(f"as VAULT_DIR in .env, and run {files.IN_IMAGE} init again.", said)
+
+    def test_in_the_container_the_name_of_the_cv_is_enough(self) -> None:
+        with (
+            in_the_container("/profile", "/vault"),
+            mock.patch.object(cv, "place", side_effect=lambda typed: str(self.root / typed)) as place,
+        ):
+            self.answer(self.ANSWERS | {"Where is your CV?": [self.cv.name]})
+        place.assert_called_with(self.cv.name)
+        self.assertEqual(self.set()["applicant_name"], "Marta Ruiz")
 
     def test_a_cv_that_cannot_be_read_is_asked_for_again(self) -> None:
         said = self.answer(

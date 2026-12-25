@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import functools
+import io
 import json
 import os
 import re
@@ -18,7 +20,7 @@ from typing import Any, NamedTuple
 from unittest import mock
 
 from rolecrawl import ai, check_docs, cli, demo, draft, files, gate, names, places, render, research, review, settings
-from tests.support import FOLDER_VARIABLES
+from tests.support import FOLDER_VARIABLES, in_the_container, posix_only
 
 SHIPPED = files.SHIPPED / "data" / "demo"
 # Runs rolecrawl as its launcher does, with every file it opens and program or connection it starts noted down.
@@ -339,6 +341,40 @@ class DemoFolder(unittest.TestCase):
         self.assertEqual(ran.code, 1)
         self.assertIn("cannot be made", ran.said)
         self.assertIn("Choose another folder with --folder.", ran.said)
+
+    @posix_only("the container is Linux, and its paths are")
+    def test_in_the_container_it_goes_in_a_folder_of_the_server_and_nowhere_else(self) -> None:
+        with in_the_container("/documents"), mock.patch.object(sys, "argv", ["rolecrawl demo"]):
+            self.assertEqual(demo.options().folder, "/documents/rolecrawl-demo")
+            for folder in (str(self.home / "demo"), "/tmp/demo", "/opt/demo"):  # noqa: S108 - it is refused
+                with self.subTest(folder), self.assertRaises(SystemExit) as stop:
+                    demo.new_folder(folder)
+                self.assertIn("would be lost with the container. Give a folder in /documents", str(stop.exception))
+                self.assertFalse(Path(folder).exists())
+
+    def last_words(self) -> str:
+        """What the demo ends with in the container, which keep_apart hides from what comes after it."""
+        steps = ("introduce", "set_up", "answered", "run_it", "report", "draft_one", "tidy")
+        here: Any = files.in_image  # the stand-in of in_the_container
+        with (
+            mock.patch.multiple(demo, **dict.fromkeys(steps, mock.DEFAULT)),
+            mock.patch.object(demo, "options", return_value=mock.Mock(folder=str(self.home / "demo"))),
+            mock.patch.object(demo, "keep_apart", side_effect=lambda _: here.configure_mock(return_value=False)),
+            contextlib.redirect_stdout(io.StringIO()) as said,
+        ):
+            demo.main()
+        shutil.rmtree(self.home / "demo")
+        return " ".join(said.getvalue().split())
+
+    @posix_only("the container is Linux, and its paths are")
+    def test_in_the_container_it_ends_with_where_its_files_are_on_the_server(self) -> None:
+        top = f"/{self.home.parts[1]}"
+        shared = mock.patch.object(files, "shared_with_server", return_value=True)
+        with in_the_container(), shared, mock.patch.dict(files.ON_SERVER, {top: "the data folder"}):
+            self.assertIn(f"On the server, {top} is the data folder.", self.last_words())
+        with in_the_container():  # started with docker run, and no folder given to it
+            self.assertEqual(demo.options().folder, demo.FOLDER)
+            self.assertIn("These files go with this container, as it has no folder of yours.", self.last_words())
 
     def test_it_never_runs_once_your_own_folders_were_looked_up(self) -> None:
         with mock.patch.dict(os.environ), self.assertRaises(RuntimeError):  # the tests have loaded common

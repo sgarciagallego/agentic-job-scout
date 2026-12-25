@@ -405,7 +405,7 @@ def stop_if_researched_again(folder: Path) -> None:
     if any(cards.again(folder.name)):
         raise SystemExit(
             f"{folder.name} is being researched again, and its notes do not have that yet. Run this again once the Log "
-            f"in its Application note says how it ended. {files.program()} watch has to be running for that."
+            f"in its Application note says how it ended. The watcher does that, so keep it on: {files.keep_watching()}"
         )
 
 

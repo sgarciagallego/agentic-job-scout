@@ -73,6 +73,12 @@ def words(lines: Iterable[str]) -> int:
     return sum(bool(re.search(r"\w", word)) for line in lines for word in line.split())
 
 
+def place(typed: str) -> str:
+    """The path of the CV that was given. In the container, a name alone is one in /profile, where setup says to put it."""
+    name = typed.strip().strip("'\"")
+    return f"/profile/{name}" if files.in_image() and name and "/" not in name else typed
+
+
 def _reader(path: Path) -> Callable[[Path], Iterable[str]]:
     """What reads this file, by its first bytes, or UnreadableError."""
     if path.suffix.lower() == ".pages":  # a folder on some disks
@@ -80,9 +86,9 @@ def _reader(path: Path) -> Callable[[Path], Iterable[str]]:
     if path.is_dir():
         raise UnreadableError(f"{ui.short(path)} is a folder. Give the file of your CV.")
     if not path.is_file():
-        raise UnreadableError(
-            f"There is no file at {ui.short(path)}. Check the name, or drag the file onto this window."
-        )
+        put = "put it in the profile folder beside compose.yaml, and give its name, such as cv.docx"
+        how = put if files.in_image() else "drag the file onto this window"
+        raise UnreadableError(f"There is no file at {ui.short(path)}. Check the name, or {how}.")
     if path.stat().st_size > FILE_MOST:
         raise UnreadableError(TOO_MUCH)
     with path.open("rb") as f:

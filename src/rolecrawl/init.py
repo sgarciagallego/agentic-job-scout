@@ -108,7 +108,7 @@ def check_ai(cfg: Mapping[str, Any], row: ai.Provider, line: Callable[[bool, str
             ai_program.find(row)
             line(True, found, "")
             if ai.signed_out(row):
-                ui.warn(f"{row.program_name} is signed out", f"to fix it, {row.sign_in}")
+                ui.warn(f"{row.program_name} is signed out", f"to fix it, {ai.sign_in(row)}")
         except ai.Failed as e:
             line(False, found, e.detail)
             problems.append(row.program_name)
@@ -157,7 +157,7 @@ def check_tools(cfg: dict[str, Any]) -> list[str]:
         ),
         ("node", f"the cover letter prose check ({hint('node')})"),
     ]
-    if render.system() == "linux":  # desktop alerts and systemd are Linux's alone
+    if render.system() == "linux" and not schedule.in_image():  # Linux's alone, and a container has no use for them
         tools[1:1] = [("notify-send", "desktop alerts (libnotify)")]
         tools.append(("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)"))
     for tool, why in tools:
@@ -613,7 +613,8 @@ def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     if rename.pending(cfg):  # a card moved to an old name while this ran, from a device that had not synced yet
         ui.warn("A card reached an old status while this ran", f"run {files.program()} init again to rename it")
     else:
-        ui.hint(f"Run {files.program()} schedule next, so the watcher restarts on this version.")
+        step = "docker compose up -d" if schedule.in_image() else f"{files.program()} schedule"
+        ui.hint(f"Run {step} next, so the watcher restarts on this version.")
 
 
 def command(*args: str) -> tuple[list[str], dict[str, str]]:
@@ -809,7 +810,7 @@ def make_folders(cfg: dict[str, Any]) -> list[str]:
 
 def read_cv(source: str) -> questions.Given:
     """The CV in this file, or a stop that says what to give instead."""
-    path = Path(source).expanduser()
+    path = Path(cv.place(source)).expanduser()
     try:
         return questions.Given(path, cv.read(path))
     except cv.NoPopplerError:

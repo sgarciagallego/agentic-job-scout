@@ -160,7 +160,7 @@ def the_cv(s: Setup, answer: str) -> Given | None:
     """The CV at this path, or none when there is none yet."""
     if not answers.optional(answer):
         return None
-    path = answers.on_disk(answers.path(answer))
+    path = answers.on_disk(answers.path(cv.place(answer)))
     try:
         return Given(path, cv.read(path))
     except cv.NoPopplerError:
@@ -172,9 +172,12 @@ def the_cv(s: Setup, answer: str) -> Given | None:
 
 
 def ask_cv(s: Setup) -> None:
+    here, give = "on this computer", "You can drag the file onto this window."
+    if files.in_image():
+        here, give = "on this server", "Put it in the profile folder beside compose.yaml, then type its name here."
     asking.explain(
-        "rolecrawl reads your CV on this computer, and starts your evidence file from its own words. A Word file "
-        "(.docx) reads best, and PDF works too. You can drag the file onto this window."
+        f"rolecrawl reads your CV {here}, and starts your evidence file from its own words. A Word file (.docx) "
+        f"reads best, and PDF works too. {give}"
     )
     now = ui.short(s.cv.path) if s.cv else ""
     s.cv = asking.ask("Where is your CV?", now, partial(the_cv, s), "optional", told=lambda *_: "")
@@ -418,21 +421,34 @@ def ask_field(s: Setup) -> None:
 
 def ask_notes(s: Setup) -> None:
     now: str = s.have.get("vault", "")
-    new = "/vault" if schedule.in_image() else "~/Notes"
+    server = files.in_image()
+    new = "/vault" if server else "~/Notes"
+    last = f"{'Your vault' if server else 'A new folder'}: {new}"
     folders = [now] if now else [*map(ui.short, vaults()), new]
 
     def folder(answer: str) -> str:
         """The folder of this number on the list, or the one typed."""
         text = answer.strip().rstrip(".")
         if now or not text.isdecimal():
-            return answers.folder(answer)
+            path = answers.folder(answer)
+            if server and path != now and not files.shared_with_server(Path(path)):
+                if not files.shared_with_server(Path(new)):
+                    raise ValueError(
+                        f"No folder of the server's is at {new} yet. Press Ctrl+C, which keeps your answers. Name your "
+                        f"vault's folder as VAULT_DIR in .env, and run {files.program()} init again."
+                    )
+                raise ValueError(
+                    f"Notes in {path} would be lost with the container. Your vault is {new}, so give that, or a folder "
+                    "in it."
+                )
+            return path
         if not 1 <= int(text) <= len(folders):
             raise ValueError(f"{text} is not on the list. Type a number from 1 to {len(folders)}, or a folder.")
         return folders[int(text) - 1]
 
     asking.explain(
         "Each match is saved as a note. Obsidian, a free app, shows them as cards in columns.",
-        rows=() if now else (*(f"{Path(f).name}: {f}" for f in folders[:-1]), f"A new folder: {new}"),
+        rows=() if now else (*(f"{Path(f).name}: {f}" for f in folders[:-1]), last),
     )
     s.have["vault"] = asking.ask(
         "Where should your matches go?",

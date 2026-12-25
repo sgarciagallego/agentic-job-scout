@@ -149,6 +149,7 @@ class Provider:
     key_optional: bool = False  # it answers without a key, as a server of your own can
     key_page: str = ""  # where to make a key, to follow "at"
     sign_in: str = ""  # how to sign in again, to follow "To fix it,"
+    sign_in_server: str = ""  # sign_in in rolecrawl's container, where nobody can sign in to a program
     look: str = ""  # where to see why an account or a way in is not accepted
     sign_in_short: str = ""  # sign_in for an alert, as a sentence. "" when a key that works is all it takes
     look_short: str = "Status.md says where to look."  # look for an alert, as a sentence
@@ -165,6 +166,15 @@ class Provider:
     longest: int = 0  # the most bytes of a question that reach it whole. 0 when no limit is known
     a_day: str = ""  # what a full day costs when it is paid by use, to follow "about" (docs/choosing-an-ai.md)
     checked: bool = False  # it has rated rolecrawl's own test adverts, and well
+
+
+def sign_in(row: Provider) -> str:
+    """How to sign in to it again, to follow "To fix it,". In rolecrawl's container, a plan's sign-in is a token."""
+    from . import files  # it imports this module
+
+    if not (files.in_image() and row.sign_in_server):
+        return row.sign_in
+    return row.sign_in_server
 
 
 CLAUDE_MODELS = ("claude", "sonnet", "opus", "haiku", "fable")  # by their full names, and by Claude's short ones
@@ -184,6 +194,8 @@ PROVIDERS = {
             "irm https://claude.ai/install.ps1 | iex",
             sign_in="run `claude` where rolecrawl runs and sign in, or renew CLAUDE_CODE_OAUTH_TOKEN with "
             "`claude setup-token`",
+            sign_in_server="run `claude setup-token` on your own computer, put the token in .env on the server as "
+            "CLAUDE_CODE_OAUTH_TOKEN, and run docker compose up -d there",
             look="Run `claude` where rolecrawl runs to see why, or sign in there with another account.",
             sign_in_short="Run claude on the computer with rolecrawl, and sign in.",
             look_short="Run claude on the computer with rolecrawl to see why.",

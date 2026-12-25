@@ -82,6 +82,67 @@ def cmd_only(name: str, path: str | None = None) -> str:
     return ""
 
 
+def in_image() -> bool:
+    """Whether this is rolecrawl's own container, where watch --runs starts the runs and nothing can be installed.
+
+    Told by the state folder the Dockerfile sets, together with the file Docker or Podman leaves in a container.
+    """
+    marked = any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
+    return marked and os.environ.get("XDG_STATE_HOME") == "/data/state"
+
+
+IN_IMAGE = "docker compose run --rm rolecrawl"  # what you type on the server, beside compose.yaml
+# The folders of the container, as compose.yaml mounts them, and where each one is on the server.
+ON_SERVER = {
+    "/config": "the config folder beside compose.yaml",
+    "/profile": "the profile folder beside compose.yaml",
+    "/data": "the data folder beside compose.yaml",
+    "/documents": "the folder that DOCUMENTS_DIR names in .env, or documents beside compose.yaml",
+    "/vault": "the folder that VAULT_DIR names in .env",
+}
+
+
+def on_server(path: Path) -> str:
+    """Where a file of the container is on the server, as a sentence. "" anywhere else, where its path says it."""
+    top = "/".join(path.parts[:2]).replace("//", "/")
+    if not (in_image() and top in ON_SERVER and shared_with_server(path)):
+        return ""
+    return f"On the server, {top} is {ON_SERVER[top]}."
+
+
+def shared_with_server(path: Path) -> bool:
+    """Whether a path in the container is in a folder of the server's, so that what is written there stays."""
+    if path.parts[1:2] in (("dev",), ("proc",), ("run",), ("sys",), ("tmp",)):  # mounted too, by the container itself
+        return False
+    shared = mounts() - {"/"}
+    return any(folder.as_posix() in shared for folder in (path, *path.parents))
+
+
+def mounts() -> set[str]:
+    """Every folder that is mounted in the container, from Linux's own list.
+
+    os.path.ismount goes by the disk, so it misses a folder on the disk that the image is on too.
+    """
+    try:
+        lines = Path("/proc/self/mountinfo").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return set(ON_SERVER)  # as compose.yaml has them
+    return {re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split(" ")[4]) for line in lines}
+
+
+ROLES_CSV = "~/Documents/roles.csv"  # what the help gives as the file of `export --output`
+
+
+def roles_csv() -> str:
+    """A file to give export's --output. In the container, one in a folder of the server's."""
+    return "/documents/roles.csv" if in_image() else ROLES_CSV
+
+
+def keep_watching() -> str:
+    """What keeps the board watched, as a command to type. In the container, compose.yaml starts the watcher."""
+    return "docker compose up -d" if in_image() else f"{program()} watch"
+
+
 def program() -> str:
     """What to type to run rolecrawl: rolecrawl when installed with pip or pipx, ./rolecrawl from a clone.
 
@@ -90,10 +151,12 @@ def program() -> str:
     Started as python -m rolecrawl (by the systemd timer, or a cron line), it's a clone when
     the launcher sits beside src/. Windows runs no shebang line, so there a clone's launcher is
     started as python rolecrawl (decision 0012). This is text for a person:
-    command() is what starts another command.
+    command() is what starts another command. In rolecrawl's container, it is typed on the server, outside.
     """
     if known := os.environ.get("ROLECRAWL_PROGRAM"):  # worked out when the command started (see cli.run)
         return known
+    if in_image():
+        return IN_IMAGE
     started, launcher = Path(sys.argv[0]), ROOT / "rolecrawl"
     if started.name == "rolecrawl" and started.resolve() != launcher.resolve():
         return "rolecrawl"

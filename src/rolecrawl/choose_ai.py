@@ -45,9 +45,10 @@ def not_ready(row: ai.Provider) -> tuple[str, str]:
     if row.program_name:
         try:
             if ai.signed_out(row):
-                return f"{title(row)} is signed out", f"to fix it, {row.sign_in}"
+                return f"{title(row)} is signed out", f"to fix it, {ai.sign_in(row)}"
         except ai.Failed as e:
-            lacks = "is not on this computer" if e.fault is ai.Fault.MISSING else "cannot be used yet"
+            here = "cannot be used in the container" if files.in_image() else "is not on this computer"
+            lacks = here if e.fault is ai.Fault.MISSING else "cannot be used yet"
             return f"{title(row)} {lacks}", e.detail
     elif needs_key(row) and not has_key(row):
         return f"{title(row)} has no key yet", f"make one at {row.key_page}"
@@ -151,10 +152,14 @@ def use(have: dict[str, Any], row: ai.Provider) -> None:
         have["ai_url"] = ""
 
 
+SERVER = "host.docker.internal"  # the name compose.yaml gives the server, inside the container
+
+
 def address(typed: str) -> str:
     """Where a server of your own answers, whole."""
     if not typed.lower().startswith(("http://", "https://")):
-        raise ValueError("Give the whole address, such as http://localhost:11434/v1.")
+        host = SERVER if files.in_image() else "localhost"
+        raise ValueError(f"Give the whole address, such as http://{host}:11434/v1.")
     if settings.in_the_clear(typed):
         raise ValueError("Use https:// there, or your evidence would cross the internet unencrypted.")
     return typed
@@ -165,8 +170,14 @@ def ask_server(have: dict[str, Any], row: ai.Provider, same: bool) -> None:
 
     `same` says that it did the work before, so the settings hold its own address and model.
     """
-    now = have.get("ai_url") if same else ""
-    have["ai_url"] = asking.ask("At which address does it answer?", now or row.url, address)
+    now, usual, hint = have.get("ai_url") if same else "", row.url, ""
+    if files.in_image():
+        usual = usual.replace("localhost", SERVER)
+        hint = (
+            f"In a container, localhost is the container itself. {SERVER} is this server, and the AI on it has to "
+            "answer on more than its own localhost."
+        )
+    have["ai_url"] = asking.ask("At which address does it answer?", now or usual, address, hint=hint)
     if not row.pick:
         now = have.get("review_model") if same else ""
         have["review_model"] = asking.ask("Which of its models should it use?", now or "", answers.needed)

@@ -15,6 +15,8 @@ from xml.sax.saxutils import escape
 
 from rolecrawl import cv
 
+from .support import in_the_container
+
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 STRICT = 'xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"'
 MC = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"'
@@ -240,6 +242,17 @@ class HostileFiles(Files):
         for at in (locked.find(b"PK\x03\x04") + 6, locked.find(b"PK\x01\x02") + 8):
             locked[at] |= 1
         self.assertEqual(self.refused(self.file("CV.docx", bytes(locked))), cv.PASSWORD)
+
+    def test_in_the_container_the_cv_goes_in_the_profile_folder_and_its_name_is_enough(self) -> None:
+        self.assertIn("drag the file onto this window", self.refused(self.folder / "gone.docx"))
+        self.assertEqual(cv.place("cv.docx"), "cv.docx")
+        with in_the_container("/profile"):
+            said = self.refused(self.folder / "gone.docx")
+            for typed, path in (("cv.docx", "/profile/cv.docx"), ("'My CV.pdf' ", "/profile/My CV.pdf"), ("", "")):
+                self.assertEqual(cv.place(typed), path)
+            self.assertEqual(cv.place("/vault/cv.docx"), "/vault/cv.docx")
+        self.assertIn("put it in the profile folder beside compose.yaml, and give its name", said)
+        self.assertNotIn("drag", said)
 
     def test_a_folder_a_missing_file_and_a_book_are_refused(self) -> None:
         self.assertIn("is a folder", self.refused(self.folder))

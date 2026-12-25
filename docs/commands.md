@@ -41,7 +41,9 @@ Type `./rolecrawl <command>` in a clone's folder, or `rolecrawl <command>` in an
 
 ### More on demo
 
-It needs no setup and no AI, downloads nothing, and reads none of your files. What it makes goes into a new folder, `~/rolecrawl-demo`, and it stops if that is there already. [Try rolecrawl on made-up adverts](tutorial.md) goes through it with you.
+It needs no setup and no AI, downloads nothing, and reads none of your files. [Try rolecrawl on made-up adverts](tutorial.md) goes through it with you.
+
+What it makes goes into a new folder, `~/rolecrawl-demo`, or `/documents/rolecrawl-demo` in a container. It stops if that is there already.
 
 ### More on init
 
@@ -55,9 +57,11 @@ A key that you type for `--only ai` is hidden, and saved in [the key file](files
 
 ### More on init --from
 
-It reads a Word (`.docx`), OpenDocument (`.odt`), PDF, HTML or text file on your computer, without the AI. Word reads best. A PDF needs `pdftotext`, and one in two columns can come out in an odd order.
+It reads a Word (`.docx`), OpenDocument (`.odt`), PDF, HTML or text file, without the AI. Word reads best. A PDF needs `pdftotext`, and one in two columns can come out in an odd order.
 
 It leaves out what looks like your email address, phone number and street, so read the file before a run. An `Evidence.md` that you have filled in stays as it is, and the text goes to `Evidence from your CV.md` beside it. Once you are set up, `--from` does only this.
+
+In a container, put the file in `profile/` first, and give its name alone.
 
 ### More on init --defaults
 

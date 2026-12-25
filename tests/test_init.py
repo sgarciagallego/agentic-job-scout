@@ -230,6 +230,12 @@ class FromYourCv(unittest.TestCase):
                 self.assertFalse(cv.untouched(self.evidence))
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["Evidence.md", "Lena CV.txt", "config.toml"])
 
+    def test_in_the_container_the_name_of_the_cv_is_enough(self) -> None:
+        with in_the_container("/profile"), mock.patch.object(cv, "place", return_value=str(self.cv)) as place:
+            self.assertIsNone(self.run_init("--from", self.cv.name)[1])
+        place.assert_called_once_with(self.cv.name)
+        self.assertFalse(cv.untouched(self.evidence))
+
     def test_one_you_have_filled_in_stays_and_the_cv_goes_beside_it(self) -> None:
         self.evidence.write_text("# Evidence\n\nMine.\n", encoding="utf-8")
         for _ in range(2):

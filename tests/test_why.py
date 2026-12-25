@@ -204,6 +204,30 @@ class LeftOutByARule(Fixture):
                     self.assertNotIn("listed twice", said)
                     self.assertIn("not read by the AI yet", said)
 
+    def test_an_older_days_list_is_not_read_for_a_listing_that_a_later_day_speaks_of(self) -> None:
+        for day in (YESTERDAY, TODAY):  # each can be 500 MB, which takes seconds on a small server
+            self.run_of(self.advert(n=1), self.advert(n=2), day=day)
+        with mock.patch.object(why, "read_list", side_effect=why.read_list) as read:
+            self.assertIn("listed twice today", self.why("https://jobs.example.com/jura/000002"))
+        self.assertNotIn(self.listings / f"{YESTERDAY}_listings.json", [call.args[0] for call in read.call_args_list])
+
+    def test_a_place_that_only_an_older_day_kept_is_left_out_once_a_later_day_speaks_of_its_address(self) -> None:
+        here, other = self.advert(), self.advert(loc="Remote, United Kingdom")
+        self.run_of(here, other, day=YESTERDAY)
+        self.run_of(self.advert(n=2), other)
+        said = self.why("https://jobs.example.com/jura/000001")
+        self.assertIn("listed twice today", said)
+        self.assertNotIn("not read by the AI yet", said)
+
+    def test_what_several_days_name_is_worked_out_once(self) -> None:
+        for day in (YESTERDAY, TODAY):
+            self.run_of(*(self.advert(title=f"Junior Frontend Engineer {n}", n=n) for n in range(5)), day=day)
+        for asked, worked_out in (("Jura", why.in_words), ("https://jobs.example.com/jura/000001", why.same_page)):
+            with self.subTest(asked):
+                worked_out.cache_clear()
+                self.why(asked)
+                self.assertEqual(worked_out.cache_info().misses, 5)
+
     def test_the_last_day_counts(self) -> None:
         self.run_of(self.advert(title="Junior Frontend Engineer"), day=YESTERDAY)
         self.assertIn("left it out yesterday", self.why("Jura"))

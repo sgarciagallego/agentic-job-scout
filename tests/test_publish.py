@@ -98,7 +98,7 @@ class NoteWithResearch(unittest.TestCase):
         self.assertIn("## Mission\n\nGood widgets.", company)
         self.assertNotIn("Red flags", company)  # nothing found, so no section
         self.assertIn("## Sources\n\n- https://example.org", company)
-        self.assertIn("\nQuick research by Claude with web search.", company)
+        self.assertIn("\nQuick research by the AI with web search.", company)
         # The research has read the company's own pages, so its values rating replaces the review's.
         self.assertIn('values: "High"', text)
         self.assertIn("- **Values (High):** Open source, which matters to you.", text)
@@ -1050,7 +1050,7 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
         self.assertNotIn("next run", note)
         many = [twice | {"url": f"https://dyno.example/{n}"} for n in range(40)]
         lines = publish.not_reviewed_lines({"failed": many})
-        self.assertEqual(sum("https://dyno.example/" in line for line in lines), 40)  # nothing names them again
+        self.assertEqual(sum(line.startswith("- [Dyno, ") for line in lines), 40)  # nothing names them again
         once = not_reviewed(ai.Fault.REFUSED, co="Echo", url="https://echo.example/2") | {"times_declined": 1}
         note = self.note(reviewed=2, failed=[twice, once])
         self.assertIn(

@@ -2199,8 +2199,8 @@ class YourEditsAndNotes(WholeDraft):
                 self.assertTrue(self.run_draft([([], [])]).ok)
                 self.assertNotIn("<my_notes>", self.asked[0])
                 reasons, log = self.said()
-                self.assertIn("Each is Claude's, not yours, as Motivation was empty:**", reasons)
-                self.assertTrue(log.endswith("so the reason for wanting the job is Claude's, not yours."))
+                self.assertIn("Each is the AI's, not yours, as Motivation was empty:**", reasons)
+                self.assertTrue(log.endswith("so the reason for wanting the job is the AI's, not yours."))
 
     def test_a_reason_under_my_notes_still_counts(self) -> None:
         self.motivated("motivation:", "I want it because my sister reads braille.")

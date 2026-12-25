@@ -201,7 +201,10 @@ class FromYourCv(unittest.TestCase):
         return " ".join(said.getvalue().split()), code
 
     def test_it_starts_the_evidence_file_from_the_cv_and_asks_nothing(self) -> None:
-        for before in (None, "", (files.SHIPPED / "templates/Evidence.md").read_text(encoding="utf-8")):
+        template = (files.SHIPPED / "templates/Evidence.md").read_text(encoding="utf-8")
+        from_5_14_0 = template.replace("The AI rates each advert", "Claude rates each advert")
+        self.assertNotEqual(from_5_14_0, template)
+        for before in (None, "", template, from_5_14_0):
             with self.subTest(before=before and before[:20]):
                 self.evidence.unlink(missing_ok=True)
                 if before is not None:

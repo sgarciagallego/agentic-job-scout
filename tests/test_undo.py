@@ -1413,7 +1413,7 @@ class ResearchedAgain(Board):
             self.wait(MINUTE + 10)
         self.claude.assert_called_once()
         self.assertEqual(self.status(index), "Shortlisted")
-        self.assertIn("Claude's research failed", self.log_of(index))
+        self.assertIn("The AI's research failed", self.log_of(index))
         self.assertNotIn("rolecrawl stopped", self.log_of(index))
         self.alert.assert_called_once()
 
@@ -2050,7 +2050,7 @@ class ResearchedAgain(Board):
             self.moved_back(index, "To add")
         self.claude.assert_not_called()
         self.assertEqual(self.status(index), "Shortlisted")
-        self.assertIn("could not save that it asks Claude", self.log_of(index))
+        self.assertIn("could not save that it asks the AI", self.log_of(index))
 
     def test_a_card_dragged_to_adding_goes_back_to_shortlisted(self) -> None:
         index = self.role("Shortlisted", documents=False)
@@ -2075,7 +2075,7 @@ class ResearchedAgain(Board):
         self.assertEqual(self.status(index), "Shortlisted")
         self.claude.assert_not_called()
         self.assertIn(WANTED, self.note(index))
-        self.assertIn("stopped while Claude was at work on it", self.log_of(index))
+        self.assertIn("stopped while the AI was at work on it", self.log_of(index))
         self.moved_back(index, "To add")  # you ask for it again
         self.claude.assert_called_once()
 
@@ -2098,7 +2098,7 @@ class ResearchedAgain(Board):
         self.assertEqual(self.status(index), "Shortlisted")
         self.assertIn(WANTED, self.note(index))
         self.assertEqual(self.in_bin(), {})
-        self.assertIn("Claude's research failed", self.log_of(index))
+        self.assertIn("The AI's research failed", self.log_of(index))
         self.assertNotIn("secret words", self.log_of(index) + self.alert.call_args.args[2])
 
     def test_an_ai_that_does_no_research_on_the_web_ends_it_and_names_the_setting(self) -> None:

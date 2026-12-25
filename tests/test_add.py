@@ -318,7 +318,7 @@ class AlwaysPublished(Added):
         self.assertEqual(r.outcome, add.ADDED)
         self.assertEqual(
             self.before_you_apply(r)[0],
-            '- **Added by hand:** A run would have left this out: Claude\'s review excluded it: "Needs Go.".',
+            '- **Added by hand:** A run would have left this out: the AI\'s review excluded it: "Needs Go.".',
         )
         self.assertIn('status: "Shortlisted"', self.index_text(r))
         self.assertIn('source: "by hand"', self.index_text(r))

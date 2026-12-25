@@ -89,13 +89,21 @@ _NO_WEB = re.compile(
 )
 # The sentence that opens a Company note once it is researched: by the daily run, or before an application
 RESEARCHED = {
-    "light": "Quick research by Claude with web search. Check anything you'll rely on.",
-    "deep": "Full research by Claude with web search. Check anything you'll rely on.",
+    "light": "Quick research by the AI with web search. Check anything you'll rely on.",
+    "deep": "Full research by the AI with web search. Check anything you'll rely on.",
 }
 # The same before decision 0044, when a property said which of the two it was
 EARLIER_RESEARCHED = "Researched by Claude with web search. Check anything you'll rely on."
+# Both since then, while Claude was the only AI: a note keeps its sentence until the company is researched again
+BY_CLAUDE = {depth: said.replace("the AI", "Claude") for depth, said in RESEARCHED.items()}
 _OPENING = re.compile(
-    "|".join([_NO_RESEARCH.pattern, _NO_WEB.pattern, *map(re.escape, (EARLIER_RESEARCHED, *RESEARCHED.values()))])
+    "|".join(
+        [
+            _NO_RESEARCH.pattern,
+            _NO_WEB.pattern,
+            *map(re.escape, (EARLIER_RESEARCHED, *BY_CLAUDE.values(), *RESEARCHED.values())),
+        ]
+    )
 )
 # That property, when it says what rolecrawl wrote there and nothing else, in no line below it either
 DEPTH = re.compile(

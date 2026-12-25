@@ -123,7 +123,7 @@ The tests cover the names in `names.py`. Check other text against this section y
 | Pipeline | The whole process, from collecting adverts to the tracker | "the pipeline" |
 | Card you add | A card you make on the board for an advert you found | "a card you add", never `stub`, the code's word for it |
 | Status | The column a card is in | "status". `Status.md` is "the status note": when the last run finished, and what the watcher is doing |
-| Review | Claude's reading of an advert, as in `max_reviews_per_run` and `review_model` | "review" for that alone. Bringing in an advert by hand is "add" |
+| Review | The AI's reading of an advert, as in `max_reviews_per_run` and `review_model` | "review" for that alone. Bringing in an advert by hand is "add" |
 | Draft | Writing a CV and cover letter | "draft" for the command, the option, the label and the statuses |
 
 ### Choosing a name

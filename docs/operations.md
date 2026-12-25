@@ -505,7 +505,7 @@ If you named a model, check that the AI you move to has it. Both of these are Cl
 
 An older file says `claude_backend = "api"` in place of `ai_provider = "anthropic"`. It means the same, and you never have to change it.
 
-To go back, set `ai_provider = "claude-code"`. Run `claude` once and sign in, then run `./rolecrawl schedule`. The key can stay where it is, as rolecrawl never passes it to Claude Code. If `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` is set too, rolecrawl leaves those out as well. So remove the key if Claude Code should use that gateway. [The key file](reference.md#the-key-file) says what Claude Code then uses, and what this does not cover. `./rolecrawl init` reminds you that the key is set. [How Claude reviews](configuration.md#how-claude-reviews) has the settings, and [Spend](how-it-works.md#spend) how the budget works.
+To go back, set `ai_provider = "claude-code"`. Run `claude` once and sign in, then run `./rolecrawl schedule`. The key can stay where it is, as rolecrawl never passes it to Claude Code. If `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` is set too, rolecrawl leaves those out as well. So remove the key if Claude Code should use that gateway. [The key file](reference.md#the-key-file) says what Claude Code then uses, and what this does not cover. `./rolecrawl init` reminds you that the key is set. [How the AI reviews](configuration.md#how-claude-reviews) has the settings, and [Spend](how-it-works.md#spend) how the budget works.
 
 <a id="look-for-contract-part-time-or-internship-work"></a>
 
@@ -520,7 +520,7 @@ rolecrawl looks for permanent work until you say otherwise.
    ```
 
 2. Run `./rolecrawl init`. It names each entry that still leaves out a kind you accept, such as `contract*` in `title_exclude`. It offers to take the entry out when it says nothing else. Without a yes, the entry stays and still drops adverts.
-3. Run `./rolecrawl run`. Adverts a rule dropped before are read again if they are still open. One that Claude has already left out is reviewed again only if its text changes.
+3. Run `./rolecrawl run`. Adverts a rule dropped before are read again if they are still open. One that the AI has already left out is reviewed again only if its text changes.
 
 A day rate is shown as advertised, on the board and in the role's note. The note adds the most it can come to in a year. There is no market estimate beside it.
 
@@ -537,7 +537,7 @@ A day rate is shown as advertised, on the board and in the role's note. The note
 | Remote, but only for people living in the second country | Not possible. Most are dropped, as `country` says you do not live there. An advert from another country in your own region can go on to the review with that doubt |
 | A move to the second country | Set `country` to it. Adverts are then judged as if you live there already, and those open only to your present country are dropped |
 
-`locations_ok` is no way round this. It replaces the whole list of places instead of adding to it, and Claude is still told that you live in `country`.
+`locations_ok` is no way round this. It replaces the whole list of places instead of adding to it, and the AI is still told that you live in `country`.
 
 Whether you may work in the second country is for you to check. Put it in `right_to_work` if your CV should say so.
 
@@ -599,9 +599,9 @@ For these, save the advert's text to a file, with its title on the first line. L
 ./rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
 ```
 
-`--text -` reads the text from stdin instead. At a terminal, it says what to paste and how to end it. To see what a run's rules make of an advert first, without asking Claude, add `--dry-run`. To add several, list their links, or put them in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
+`--text -` reads the text from stdin instead. At a terminal, it says what to paste and how to end it. To see what a run's rules make of an advert first, without asking the AI, add `--dry-run`. To add several, list their links, or put them in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
 
-Each advert you add costs one review and one light research by Claude. `max_reviews_per_run` and `max_research_per_run` cap runs only, so they never stop an add. `max_calls_per_day` still applies, and with an AI paid by use `monthly_budget` too. The command's options and outcomes are in [Reference](reference.md#adding-an-advert-by-hand), and what it does in [How it works](how-it-works.md#adverts-you-add-by-hand).
+Each advert you add costs one review and one light research by the AI. `max_reviews_per_run` and `max_research_per_run` cap runs only, so they never stop an add. `max_calls_per_day` still applies, and with an AI paid by use `monthly_budget` too. The command's options and outcomes are in [Reference](reference.md#adding-an-advert-by-hand), and what it does in [How it works](how-it-works.md#adverts-you-add-by-hand).
 
 <a id="add-an-advert-from-the-board"></a>
 
@@ -625,7 +625,7 @@ Then the card moves to **Adding**, and the advert is read, reviewed, priced and 
 
 Some cards stay at Added in the tracker's `Roles/` folder, beside the role folders. An earlier version left every card there, and those are never moved. Nor is one that [you changed, or that is not certain to be done with](how-it-works.md#a-card-once-its-role-is-there). Delete them whenever you like. To find them, search the vault for `status: Added`.
 
-When Claude is out of reach, or a check before work stops, the card stays in To add and is tried again later. [What the watcher does](reference.md#what-the-watcher-does) lists each case.
+When the AI is out of reach, or a check before work stops, the card stays in To add and is tried again later. [What the watcher does](reference.md#what-the-watcher-does) lists each case.
 
 <a id="review-a-role-again"></a>
 

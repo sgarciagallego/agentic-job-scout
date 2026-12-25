@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rolecrawl"
 version = "5.14.0"
-description = "Personal job search pipeline: collect adverts, filter, review with Claude, track in Obsidian."
+description = "Personal job search pipeline: collect adverts, filter, review with an AI, track in Obsidian."
 dynamic = ["readme"]  # setup.py makes it from README.md, with links that work on PyPI
 requires-python = ">=3.12"
 # The code, then lists in data/ (README.md, Data sources and terms), then the fonts in templates/fonts/.

@@ -44,7 +44,7 @@
             "--dry-run"
           ],
           null,
-          "fetch and apply the rules only: nothing is sent to Claude or written",
+          "fetch and apply the rules only: nothing is sent to the AI or written",
           "0"
         ]
       ]

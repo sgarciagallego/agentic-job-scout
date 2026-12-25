@@ -69,9 +69,9 @@ Case never matters. Write a regular expression in 'single quotes', so its backsl
 |---|---|---|
 | `applicant_name` | required | Your full name, as on your CV. CV and cover letter file names start with it. |
 | `first_name` | first word of `applicant_name` | How the prompts address you. |
-| `candidate` | required | You in one line, for Claude: "a data engineer in Lyon". |
+| `candidate` | required | You in one line, for the AI: "a data engineer in Lyon". |
 | `field` | `software engineering` | The kind of work you do. A job whose core is something else is rated Low. |
-| `outside_field` | none | Disciplines outside your field, such as "embedded" if you build websites, or "front end" if you build data pipelines. A must-have in one of them is a hard gap, and `./rolecrawl calibrate` counts how often each comes up in adverts Claude left out. It looks for the words as you wrote them, so a short entry such as "backend" counts more adverts than "backend services". |
+| `outside_field` | none | Disciplines outside your field, such as "embedded" if you build websites, or "front end" if you build data pipelines. A must-have in one of them is a hard gap, and `./rolecrawl calibrate` counts how often each comes up in adverts the AI left out. It looks for the words as you wrote them, so a short entry such as "backend" counts more adverts than "backend services". |
 
 ### In your own words
 
@@ -94,12 +94,12 @@ These make your cover letters sound like you. Setup does not ask for them, so wr
 | `home` | empty | Where you live, as a town or area, such as `"Lyon"`. When you take hybrid or on-site work, setup puts the first of your `commutable` towns here. |
 | `work_setup` | `["remote"]` | The kinds of work you'd take: any of `"remote"`, `"hybrid"` and `"on-site"`. |
 | `commutable` | none | A word list of places you could reach for office days, such as `["Lyon", "Grenoble"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. A country puts every office in it within reach. One name of a town stands for the others `data/places.toml` lists, such as Bengaluru for Bangalore. For a suburb or any other name, add it here. |
-| `office_days_max` | `5` | For hybrid roles, the most office days a week you'd do, 1 to 5. A hybrid advert that asks for more ("3 days a week in the office") is dropped, and Claude is told the limit. |
+| `office_days_max` | `5` | For hybrid roles, the most office days a week you'd do, 1 to 5. A hybrid advert that asks for more ("3 days a week in the office") is dropped, and the AI is told the limit. |
 | `currency` | your country's own | The currency for pay, such as `GBP` or `EUR`. |
 | `salary_floor` | `0` (no floor) | Drops adverts whose stated pay tops out below this, a year, in your currency. Adverts with no pay pass. A figure that names no year is read as one only when it is worth 15,000 to 750,000 US dollars. In rupees that starts at ₹3 lakh. The lower end is about PLN 62,000 in Poland. Pay by the hour, day or month is under the floor only when [a full year of it](how-it-works.md#2-filter) is. A part-time salary given "pro rata" is compared as it is written, for full-time hours. Foreign pay is converted at rough built-in rates. |
 | `fx_to_usd` | built in | Overrides for those rates, in US dollars per unit: `{ GBP = 1.27 }`. |
-| `employment_types` | `["permanent"]` | The kinds of employment you'd take: any of `"permanent"`, `"fixed-term"`, `"contract"`, `"part-time"` and `"internship"`. An advert whose job board field or text surely names a kind, and none of yours, is dropped. Its title is not read for this. A doubtful one passes, and so does one that names none: Claude decides. `"contract"` covers freelance work, and `"fixed-term"` covers temporary work. With `"contract"` and no `"fixed-term"`, a fixed-term role passes, and Claude decides. `"part-time"` says the hours, so it needs a kind of contract beside it. |
-| `employment` | empty | Anything else about employment terms, in words, for Claude, such as "at least 30 hours a week". Claude is given your `employment_types` first, then these words. A file with no `employment_types` sends these words alone. |
+| `employment_types` | `["permanent"]` | The kinds of employment you'd take: any of `"permanent"`, `"fixed-term"`, `"contract"`, `"part-time"` and `"internship"`. An advert whose job board field or text surely names a kind, and none of yours, is dropped. Its title is not read for this. A doubtful one passes, and so does one that names none: the AI decides. `"contract"` covers freelance work, and `"fixed-term"` covers temporary work. With `"contract"` and no `"fixed-term"`, a fixed-term role passes, and the AI decides. `"part-time"` says the hours, so it needs a kind of contract beside it. |
+| `employment` | empty | Anything else about employment terms, in words, for the AI, such as "at least 30 hours a week". The AI is given your `employment_types` first, then these words. A file with no `employment_types` sends these words alone. |
 | `locations_ok`, `locations_blocked` | worked out from `country` | Places that count as reachable, and places that rule an advert out when they're the only ones named. Each replaces the built-in list; it does not add to it. With `locations_ok = ["Galway", "Remote"]`, "Remote" still passes. "Remote, Ireland" and "Dublin (Remote)" are dropped, and so is every other place you leave out. Leave them empty unless you want exactly that. With no list of yours, a town rolecrawl does not know goes on to the review with a doubt. |
 
 <a id="what-to-search-for"></a>
@@ -118,13 +118,14 @@ These make your cover letters sound like you. Setup does not ask for them, so wr
 | `off_stack_must_haves` | none | Skills you lack. These are matched exactly, capitals included, so "Go" is never found in "go deep". |
 | `max_off_stack_terms` | `1` | How many of those an advert's requirements may name before it's dropped. Only requirement lines count, not nice-to-haves. |
 | `max_age_days` | `180` | Adverts open longer than this go to the back of the review queue. |
-| `never` | none | Kinds of role Claude must always leave out, in words. |
+| `never` | none | Kinds of role the AI must always leave out, in words. |
 
 An entry in `title_exclude`, `core_title_exclude` or `never` can go against `employment_types`, such as `contract*` when you accept contract work. The entry still applies. Each command says which setting holds it, and `./rolecrawl init` offers to take it out when it says nothing else. Words in `employment` that disagree with the list are named too: "permanent only" when you accept contract work, or "permanent or contract" when the list leaves it out.
 
+<a id="how-the-ai-reviews"></a>
 <a id="how-claude-reviews"></a>
 
-## 🤖 How Claude reviews
+## 🤖 How the AI reviews
 
 | Key | Default | What it does |
 |---|---|---|
@@ -160,7 +161,7 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 |---|---|---|
 | `draft_provider` | `ai_provider` | The AI that writes your CVs, your cover letters and your notes on a role, by the names `ai_provider` takes. It is sent your evidence, and it also does the last reading of what it wrote. |
 | `draft_model`, `draft_effort` | review's | The model for drafting CVs and cover letters, and how much it thinks, as in `review_effort`. When `draft_provider` is another AI than the review's, an empty `draft_model` means rolecrawl's choice for that AI. |
-| `writing_guides` | none | Files that say how you write: a voice profile, samples of your own writing, your rules. Claude is given all of them with every draft, so they count for more than anything else in how a letter sounds. Paths can start with `~`. |
+| `writing_guides` | none | Files that say how you write: a voice profile, samples of your own writing, your rules. The AI is given all of them with every draft, so they count for more than anything else in how a letter sounds. Paths can start with `~`. |
 | `draft_workers` | `3` | Roles drafted at the same time when you move several cards to To draft. The others wait there. |
 
 <a id="files-and-folders"></a>
@@ -171,7 +172,7 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 |---|---|---|
 | `vault` | required | Your Obsidian vault, or any folder for the notes. |
 | `tracker_folder` | `Job search` | The tracker's folder inside the vault. When this is not set and the vault has a `Job Scout` folder, the default of older versions, that one is used. It holds the tracker, `Roles/`, `Archive/` and `Runs/`. Separate folders with `/`, as Obsidian does. On Windows a `\` separates them too; on Linux and macOS it is part of a folder's name. |
-| `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. `./rolecrawl init --from <your CV>` starts it from your CV. |
+| `evidence_file` | required | `Evidence.md`: what the AI checks your skills against, and what the claim check trusts. `./rolecrawl init --from <your CV>` starts it from your CV. |
 | `master_cv` | none | Your full master CV as an HTML file, which tailored CVs start from. Drafting needs it. The claim check trusts what's in it. Give its `<html>` tag the language it is in, such as `lang="de"`: [the check reads numbers by it](application-rules.md#the-claim-check). |
 | `secrets_file` | none | A private TOML file of values kept out of your HTML, such as `password = "..."`. When a PDF is made, each `[password]` in the HTML becomes that value, in the PDF only. One of your own files must ask for it ([What a draft may hold](applications.md#what-a-draft-may-hold)). Keep it readable by you alone: `chmod 600` on Linux and macOS, your own profile's folders on Windows. |
 | `documents_url` | none | The web address `documents_dir` is served at, when it's on a server with a web server in front of it. Each role's `Application` note then links its documents there, so any of your devices can open them. See [Running on a server](deployment.md#documents). |

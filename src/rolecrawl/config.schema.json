@@ -14,7 +14,7 @@
     },
     "candidate": {
       "type": "string",
-      "description": "You in a few words, for Claude, such as 'a data engineer in Lyon'."
+      "description": "You in a few words, for the AI, such as 'a data engineer in Lyon'."
     },
     "field": {
       "type": "string",
@@ -140,7 +140,7 @@
     },
     "employment": {
       "type": "string",
-      "description": "Anything else about employment terms, in words, for Claude; empty for nothing.",
+      "description": "Anything else about employment terms, in words, for the AI; empty for nothing.",
       "default": ""
     },
     "locations_ok": {
@@ -238,7 +238,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Kinds of role Claude must always leave out, in words.",
+      "description": "Kinds of role the AI must always leave out, in words.",
       "default": []
     },
     "strengths": {
@@ -316,7 +316,7 @@
     "max_reviews_per_run": {
       "type": "integer",
       "minimum": 0,
-      "description": "Adverts Claude reviews in one run.",
+      "description": "Adverts the AI reviews in one run.",
       "default": 100
     },
     "tracker_min_fit": {
@@ -430,7 +430,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Files that say how you write (a voice profile, samples, rules), given to Claude with every draft.",
+      "description": "Files that say how you write (a voice profile, samples, rules), given to the AI with every draft.",
       "default": []
     },
     "draft_workers": {
@@ -450,7 +450,7 @@
     },
     "evidence_file": {
       "type": "string",
-      "description": "Evidence.md: what Claude checks your skills against."
+      "description": "Evidence.md: what the AI checks your skills against."
     },
     "master_cv": {
       "type": "string",
@@ -534,7 +534,7 @@
     },
     "locale": {
       "type": "string",
-      "description": "The language and spelling Claude writes in, such as en-GB or en-US; a tailored CV keeps your master CV's language.",
+      "description": "The language and spelling the AI writes in, such as en-GB or en-US; a tailored CV keeps your master CV's language.",
       "default": "en-GB"
     },
     "prose_check": {

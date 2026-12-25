@@ -133,6 +133,11 @@ def registry() -> list[dict[str, str]]:
                 # Anyone can propose a row, and its slug becomes an address: one its ATS could never have is left out.
                 if row["ats"] in TYPES and slug_ok(row):
                     rows.append(row)
+    if not rows:  # said, and never saved as a registry with nothing in it
+        sys.exit(
+            "The registry that new companies are found in was downloaded, but rolecrawl knows none of its job boards. "
+            "It may have a new layout, so look for a newer rolecrawl. The companies you have are unchanged."
+        )
     return rows
 
 

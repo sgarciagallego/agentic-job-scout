@@ -33,16 +33,19 @@ from __future__ import annotations
 
 import argparse
 import codecs
+import hashlib
 import html
 import http.client
 import itertools
 import json
+import logging
 import os
 import re
 import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -50,12 +53,14 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
+from collections import Counter
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 API = "https://api.github.com"
@@ -95,7 +100,7 @@ OPTIONAL_RUNS = 100  # the most of CI's runs on main read for them; it stops onc
 SCHEDULED = (CI, "codeql.yml", "scorecard.yml")
 SCHEDULE_DAYS = 15
 AUDIT_WORKFLOW = "audit.yml"
-AUDIT_RUNS = 20
+AUDIT_RUNS = 100  # the most that GitHub lists at once: the platforms audit alone runs every day
 NOT_A_RESULT = ("cancelled", "skipped")  # a push to main cancels CI's scheduled run, and tests the same code
 PASSED = ("success", "neutral")
 DEPENDABOT = "dependabot[bot]"
@@ -406,6 +411,8 @@ class Context:
     links: Any = None  # the links audit's fetcher; tests give one with a fake opener
     output: Callable[[list[str]], tuple[int, str]] = field(default_factory=lambda: tool_output)  # defined below
     unchecked: list[str] = field(default_factory=list)  # what could not be checked: listed, not a finding
+    said: list[str] = field(default_factory=list)  # what the run's log shows whether or not there is a finding
+    read: Callable[[Context], Reading] = field(default_factory=lambda: read_for_real)  # defined below
 
     @property
     def owner(self) -> str:
@@ -734,6 +741,8 @@ def check_audit_runs(ctx: Context) -> list[Finding]:
     runs = [r for r in runs_of(ctx, AUDIT_WORKFLOW, per_page=AUDIT_RUNS) if r.get("status") == "completed"]
     runs.sort(key=lambda r: when(r["created_at"]), reverse=True)
     for run in runs[:AUDIT_RUNS]:
+        if len(latest) == len(AUDITS):
+            break
         for job in jobs_of(ctx, run):
             if job.get("conclusion") not in NOT_A_RESULT and job.get("name") not in latest:
                 latest[job["name"]] = (job.get("conclusion") or "", run["id"])
@@ -1475,6 +1484,242 @@ def links(ctx: Context) -> list[Finding]:
     return check_links(ctx)
 
 
+# The platforms audit
+
+BOARDS_A_DAY = 6  # job boards read on each platform
+# A platform whose companies each choose whether to let readers in: about half of them do, so more are asked.
+MORE_A_DAY = {"pinpoint": 15}
+# Platforms that turn every automated reader away. The guides say so, and an audit says when one lets readers in again.
+CLOSED = ("smartrecruiters",)
+# Platforms that turn away GitHub's network, and not every person's own: listed, not a finding.
+REFUSES_GITHUB = ("workday",)
+CHANGED = ("not there", "an answer rolecrawl cannot read")  # the reasons that no refusal explains (common.Refusal)
+# Public careers pages, for the platforms that the registry lists none of, or few. HiBob has only these.
+MORE_BOARDS = {"hibob": ("save-my-exams", "proveai"), "breezy": ("breezy", "testlio", "modus-create")}
+# What an advert should have besides its title and link. A run leaves out one without those, and counts it (left_out).
+ADVERT_PARTS = ("loc", "date", "text")
+NEVER_GIVEN = {"pinpoint": ("date",), "breezy": ("text",)}  # a reader leaves these out, as the platform does
+MOSTLY = 0.5  # a part that fewer of a job board's adverts have is a part that it no longer gives
+
+
+@dataclass
+class Reading:
+    """What one reading of the job boards and feeds gave, as `collect.collect` returns it."""
+
+    adverts: list[dict[str, Any]]
+    health: dict[str, dict[str, Any]]  # by source, such as "ashby:acme"
+    platforms: tuple[str, ...]
+    feeds: tuple[str, ...]
+    registry: str = ""  # why the registry of companies could not be read, or what it no longer lists
+
+
+def of_the_day(boards: list[str], day: str, count: int) -> list[str]:
+    """Other job boards each day, so no company is asked daily, and the same ones when an audit is run again."""
+    return sorted(set(boards), key=lambda b: hashlib.sha256(f"{day} {b}".encode()).digest())[:count]
+
+
+def boards_to_ask(listed: list[dict[str, str]], platforms: Iterable[str], day: str) -> list[dict[str, str]]:
+    """The day's job boards on each platform, from those `listed` and MORE_BOARDS."""
+    return [
+        {"ats": platform, "slug": slug}
+        for platform in platforms
+        for slug in of_the_day(
+            [*MORE_BOARDS.get(platform, ()), *(r["slug"] for r in listed if r["ats"] == platform)],
+            day,
+            MORE_A_DAY.get(platform, BOARDS_A_DAY),
+        )
+    ]
+
+
+class OneLine(logging.Formatter):
+    """Each message as one line. A redirect can put a line break in a site's name, and GitHub obeys a line of "::"."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return f"log: {clean(super().format(record))}"
+
+
+def known_boards() -> tuple[list[dict[str, str]], str]:
+    """The registry's job boards, and "". When it fails or has lost a platform: the shipped list's too, and why."""
+    from rolecrawl import common, discover
+
+    try:
+        listed = discover.registry()
+    except SystemExit as e:
+        return common.load_companies(), str(e.code)
+    if gone := set(discover.TYPES) - {row["ats"] for row in listed}:
+        return [*listed, *common.load_companies()], f"it lists no job board on {', '.join(sorted(gone))}"
+    return listed, ""
+
+
+def read_for_real(ctx: Context) -> Reading:
+    """Read the day's job boards and every feed as a run does, in a home of its own, with the tests' made-up person."""
+    with tempfile.TemporaryDirectory(prefix="rolecrawl-audit-") as home:
+        for name in [*SECRETS, *(n for n in os.environ if n.startswith("ROLECRAWL_"))]:
+            os.environ.pop(name, None)  # git and the readers need no token, and no folder or setting of a person's own
+        os.environ.update(
+            {f"XDG_{kind}_HOME": f"{home}/{kind.lower()}" for kind in ("CONFIG", "DATA", "STATE", "CACHE")}
+        )
+        os.environ.update({"ROLECRAWL_CONFIG": str(ctx.root / "tests" / "config.toml"), "ROLECRAWL_NO_AI": "1"})
+        sys.path.insert(0, str(ctx.root / "src"))
+        from rolecrawl import collect, common
+
+        log = logging.StreamHandler()
+        log.setFormatter(OneLine())
+        logging.getLogger().addHandler(log)
+        listed, failed = known_boards()
+        boards = boards_to_ask(listed, collect.READERS, ctx.now.strftime("%Y-%m-%d"))
+        with mock.patch.object(collect, "load_companies", return_value=boards):
+            adverts, health = collect.collect()
+        common.save_robots()  # now, while its folder is there
+        if offline := collect.network_fault(adverts, health):
+            raise AuditError(str(offline))
+        return Reading(adverts, health, tuple(collect.READERS), collect.JOB_FEEDS, failed)
+
+
+def check_platforms(ctx: Context) -> list[Finding]:
+    """Every platform and feed still gives adverts that rolecrawl can read, or is known to turn readers away."""
+    reading = ctx.read(ctx)
+    found = []
+    if reading.registry:
+        found.append(
+            Finding(
+                key("registry"),
+                f"The registry of companies could not be read whole: {code(reading.registry)}. A search for new "
+                "companies misses them until it can. Check `REPO` and `TYPES` in `src/rolecrawl/discover.py`.",
+            )
+        )
+    for platform in reading.platforms:
+        found += platform_findings(ctx, reading, platform)
+    for feed in reading.feeds:
+        parts = {n: h for n, h in reading.health.items() if n.split(":")[0] == feed}
+        lost = sum(h.get("left_out") or 0 for h in parts.values())
+        total = {"left_out": lost, "usable": sum(map(whole, parts.values()))}
+        ctx.said.append(f"{feed}: {whole(total):,} adverts ({in_counts(parts)})")
+        if mostly_left_out(total):
+            found.append(left_out_finding("feed-left-out", feed, parts))
+        elif not whole(total):
+            found.append(
+                Finding(
+                    key("feed", feed),
+                    f"The job feed {code(feed)} gave no advert: {in_counts(parts)}. Compare its answer with its reader "
+                    "in `src/rolecrawl/collect.py`, and its terms with `docs/data-sources.md`.",
+                )
+            )
+    return found
+
+
+def whole(health: dict[str, Any]) -> int:
+    """How many adverts of a source a run can use: those with a title and a link, in a form its reader knows."""
+    return int(health.get("usable", health.get("count")) or 0)
+
+
+def mostly_left_out(health: dict[str, Any]) -> bool:
+    """Whether a run leaves out most of a source's adverts, as it does when a title or a link changes its name."""
+    lost = health.get("left_out") or 0
+    return bool(lost) and lost >= MOSTLY * (whole(health) + lost)
+
+
+def left_out_finding(kind: str, name: str, health: dict[str, dict[str, Any]]) -> Finding:
+    return Finding(
+        key(kind, name),
+        f"Most adverts on {code(name)} are left out: {in_counts(health)}. Their title or link is gone, or a part has "
+        "a new form. Compare an answer with its reader in `src/rolecrawl/collect.py`.",
+    )
+
+
+def in_counts(health: dict[str, dict[str, Any]]) -> str:
+    """How its sources answered, in words: "2 of 6 answered with no advert, 4 of 6 no answer"."""
+    said = Counter(
+        "answered with adverts it could not read"
+        if mostly_left_out(h)
+        else "answered with adverts"
+        if whole(h)
+        else "answered with no advert"
+        if h.get("ok")
+        else str(h.get("why") or "an answer rolecrawl cannot read")
+        for h in health.values()
+    )
+    return ", ".join(f"{n} of {len(health)} {code(what)}" for what, n in said.most_common()) or "none was asked"
+
+
+def platform_findings(ctx: Context, reading: Reading, platform: str) -> list[Finding]:
+    """What is wrong with one platform's job boards."""
+    adverts = [a for a in reading.adverts if a.get("src") == platform]
+    boards = {n: h for n, h in reading.health.items() if n.split(":")[0] == platform}
+    ctx.said.append(f"{platform}: {len(adverts):,} adverts, {len(boards)} job boards ({in_counts(boards)})")
+    if platform in CLOSED:
+        if not any(h.get("ok") or h.get("count") for h in boards.values()):
+            return []
+        then = "Take it out of `CLOSED` in `scripts/audit.py`, and correct the guides that say it cannot be read."
+        return [Finding(key("platform-open", platform), f"{code(platform)} lets readers in again. {then}")]
+    if unchecked := why_unchecked(platform, adverts, boards):
+        ctx.unchecked.append(f"{platform}: {unchecked} ({in_counts(boards)})")
+        return []
+    gave = [h for h in boards.values() if whole(h) or h.get("left_out")]
+    if most_boards(sum(map(mostly_left_out, gave)), len(gave)):
+        return [left_out_finding("platform-left-out", platform, boards)]
+    if not adverts:
+        return [
+            Finding(
+                key("platform", platform),
+                f"No advert could be read on {code(platform)}: {in_counts(boards)}. Every user is missing its adverts, "
+                "unless it refuses this network alone. Read one of its job boards from another, such as your own "
+                "machine's. Then fix its reader in `src/rolecrawl/collect.py`, or add it to `CLOSED` or "
+                "`REFUSES_GITHUB` in `scripts/audit.py`.",
+            )
+        ]
+    return parts_lost(platform, adverts)
+
+
+def why_unchecked(platform: str, adverts: list[dict[str, Any]], boards: dict[str, dict[str, Any]]) -> str:
+    """Why a platform with no advert says nothing about its reader, or "" when it does."""
+    if not boards:
+        return "none of its job boards is known, as the registry could not be read whole"
+    if adverts or any(h.get("left_out") for h in boards.values()):
+        return ""
+    if platform in REFUSES_GITHUB and 2 * sum(h.get("why") in CHANGED for h in boards.values()) <= len(boards):
+        return "it can refuse GitHub's network, so read it from your own"
+    if len(boards) < BOARDS_A_DAY and any(h.get("ok") for h in boards.values()):
+        return "the few job boards known there have no advert now"
+    return ""
+
+
+def most_boards(lost: int, of: int) -> bool:
+    """Whether a fault is the platform's. One company can leave a part out, or have more adverts than the rest."""
+    return lost >= 2 and lost > MOSTLY * of
+
+
+def parts_lost(platform: str, adverts: list[dict[str, Any]]) -> list[Finding]:
+    """The parts that most of a platform's job boards no longer give."""
+    by_board: dict[str, list[dict[str, Any]]] = {}
+    for a in adverts:
+        by_board.setdefault(str(a.get("co")), []).append(a)
+    found = []
+    for part in ADVERT_PARTS:
+        if part in NEVER_GIVEN.get(platform, ()):
+            continue
+        lost = sum(sum(bool(a.get(part)) for a in some) < MOSTLY * len(some) for some in by_board.values())
+        if most_boards(lost, len(by_board)):
+            found.append(
+                Finding(
+                    key("platform-part", platform, part),
+                    f"Adverts on {code(platform)} have lost their {code(part)}: on {lost} of {len(by_board)} job "
+                    "boards, under half have one. Compare an answer with its reader in `src/rolecrawl/collect.py`.",
+                )
+            )
+    return found
+
+
+@audit(
+    "platforms",
+    "Audit: job boards and feeds",
+    "17 5 * * *",
+    "A few real job boards on every platform, every job feed, and the registry of companies, read as a run does.",
+)
+def platforms(ctx: Context) -> list[Finding]:
+    return check_platforms(ctx)
+
+
 # The ratchets audit
 
 
@@ -1795,6 +2040,8 @@ def run(args: argparse.Namespace, gh: Client, repo: str, now: datetime, out: Cal
             out(f"{name}={ref}")
         return 0
     findings = spec.check(ctx)
+    for said in ctx.said:
+        out(said)
     for skipped in ctx.skipped:
         out(f"Skipped: {skipped}.")
     for unchecked in ctx.unchecked:

@@ -11,15 +11,18 @@ import importlib.util
 import io
 import itertools
 import json
+import os
 import re
 import shutil
 import socket
 import ssl
+import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
 import urllib.error
+from collections import Counter
 from collections.abc import Callable
 from contextlib import redirect_stderr
 from dataclasses import replace
@@ -1485,6 +1488,185 @@ fail_under = 86
 """
 
 
+def advert(platform: str, **parts: str) -> dict[str, Any]:
+    whole = {"title": "Nurse", "url": "https://x.example/1", "loc": "Leeds", "date": "2026-12-01", "text": "Care."}
+    return {"src": platform, "co": "acme", **whole, **parts}
+
+
+class PlatformsAudit(unittest.TestCase):
+    """The platforms audit's rules (releases-and-ci.md, What counts as a finding), each shown with a planted fault."""
+
+    def found(self, adverts: list[dict[str, Any]], health: dict[str, dict[str, Any]], **more: Any) -> dict[str, str]:
+        """Each finding's key and text for one reading; self.ctx keeps the rest of what the audit says."""
+        platforms = tuple(dict.fromkeys(n.split(":")[0] for n in health if n != "remotive"))
+        reading = audit.Reading(adverts, health, platforms, tuple(n for n in health if n == "remotive"), **more)
+        self.ctx = audit.Context(REPO, FakeGitHub(), NOW, read=lambda _ctx: reading)
+        return {f.key: f.text for f in audit.platforms(self.ctx)}
+
+    def test_platforms_and_feeds_that_give_whole_adverts_give_no_findings(self) -> None:
+        busy = {"count": 0, "ok": False, "why": "asked for fewer requests"}
+        health: dict[str, dict[str, Any]] = {
+            "ashby:a": {"count": 1, "ok": True},
+            "ashby:b": busy,
+            "remotive": {"count": 2, "ok": True},
+        }
+        self.assertEqual(self.found([advert("ashby")], health), {})  # one job board that fails is not a finding
+        self.assertEqual(
+            self.ctx.said,
+            [
+                "ashby: 1 adverts, 2 job boards (1 of 2 `answered with adverts`, 1 of 2 `asked for fewer requests`)",
+                "remotive: 2 adverts (1 of 1 `answered with adverts`)",
+            ],
+        )
+
+    def test_a_platform_or_a_feed_with_no_advert_is_a_finding_with_the_reason(self) -> None:
+        gone = {"count": 0, "ok": False, "why": "not there"}
+        empty = {"count": 0, "ok": True}
+        found = self.found([], {"ashby:a": gone, **{f"lever:{n}": empty for n in range(6)}, "remotive": empty})
+        self.assertEqual(sorted(found), ["feed:remotive", "platform:ashby", "platform:lever"])
+        self.assertIn("1 of 1 `not there`", found["platform:ashby"])
+        self.assertIn("6 of 6 `answered with no advert`", found["platform:lever"])
+
+    def test_a_part_that_most_job_boards_no_longer_give_is_a_finding(self) -> None:
+        """One company that leaves a part out, however many adverts it has, is not the platform's fault."""
+        for without, reported in ((1, []), (2, []), (3, ["platform-part:ashby:date"])):
+            adverts = [advert("ashby", co=f"b{n}") for n in range(without, 4)]
+            adverts += [advert("ashby", co=f"b{n}", date="") for n in range(without) for _ in range(50)]
+            health = {f"ashby:b{n}": {"count": 50 if n < without else 1, "ok": True} for n in range(4)}
+            with self.subTest(without):
+                self.assertEqual(list(self.found(adverts, health)), reported)
+
+    def test_what_each_reader_gives_today_is_no_finding(self) -> None:
+        """Else a part that a platform never gave would be a finding every day."""
+        from tests.test_collect import BOARD_LISTINGS
+
+        for platform, listings in BOARD_LISTINGS.items():
+            boards = [f"b{n}" for n in range(3)]
+            dated = (
+                {"date": "2026-12-01"} if platform == "workday" else {}
+            )  # a real answer has a day, and the saved not
+            adverts = [{**listing, **dated, "co": b} for b in boards for listing in listings]
+            health = {f"{platform}:{b}": {"count": len(listings), "ok": True} for b in boards}
+            with self.subTest(platform):
+                expected = [f"platform-open:{platform}"] if platform in audit.CLOSED else []
+                self.assertEqual(list(self.found(adverts, health)), expected)
+
+    def test_adverts_that_a_run_leaves_out_are_a_finding_and_no_adverts(self) -> None:
+        """As when a platform or a feed gives the title or the link another name."""
+        lost = {"count": 0, "ok": False, "left_out": 40, "usable": 0}  # `count` leaves out one no reader could read
+        found = self.found([], {"ashby:a": lost, "ashby:b": lost, "remotive": lost})
+        self.assertEqual(sorted(found), ["feed-left-out:remotive", "platform-left-out:ashby"])
+        self.assertIn("2 of 2 `answered with adverts it could not read`", found["platform-left-out:ashby"])
+        self.assertIn("remotive: 0 adverts", self.ctx.said[-1])
+        some = {"count": 66, "ok": True, "left_out": 34, "usable": 66}
+        health = {"ashby:a": some, "ashby:b": lost, "ashby:c": some, "ashby:d": lost, "ashby:e": some}
+        self.assertEqual(self.found([advert("ashby")], {**health, "remotive": some}), {})
+        self.assertIn("remotive: 66 adverts", self.ctx.said[-1])
+
+    def test_a_closed_platform_is_a_finding_only_when_it_answers_again(self) -> None:
+        shut = {"smartrecruiters:a": {"count": 0, "ok": False, "why": "robots.txt says no"}}
+        self.assertEqual(self.found([], shut), {})
+        # Its reader gives only titles that fit the made-up person, so it can answer with none
+        found = self.found([], {**shut, "smartrecruiters:b": {"count": 0, "ok": True}})
+        self.assertEqual(list(found), ["platform-open:smartrecruiters"])
+
+    def test_a_platform_that_refuses_githubs_network_is_listed_unless_its_answer_changed(self) -> None:
+        refused = {"count": 0, "ok": False, "why": str(common.Refusal.BUSY)}
+        self.assertEqual(self.found([], {"workday:a": refused, "workday:b": {"count": 0, "ok": True}}), {})
+        self.assertIn("workday: it can refuse GitHub's network", self.ctx.unchecked[0])
+        self.assertEqual(audit.CHANGED, (common.Refusal.GONE, common.Refusal.ODD))
+        for why in audit.CHANGED:
+            changed = {"count": 0, "ok": False, "why": why}
+            with self.subTest(why):
+                found = self.found([], {"workday:a": changed, "workday:b": changed, "workday:c": refused})
+                self.assertEqual(list(found), ["platform:workday"])
+
+    def test_the_few_known_job_boards_of_a_platform_may_have_no_opening(self) -> None:
+        empty = {"count": 0, "ok": True}
+        self.assertEqual(self.found([], {"hibob:a": empty, "hibob:b": empty}), {})
+        self.assertIn("hibob: the few job boards known there have no advert now", self.ctx.unchecked[0])
+        silent = {"count": 0, "ok": False, "why": "no answer"}
+        self.assertEqual(self.found([], {"hibob:a": silent, "hibob:b": empty}), {})  # one answered: its form is known
+        self.assertEqual(list(self.found([], {"hibob:a": silent, "hibob:b": silent})), ["platform:hibob"])
+
+    def test_a_platform_with_no_known_job_board_is_listed_and_not_called_down(self) -> None:
+        reading = audit.Reading([], {}, ("pinpoint",), (), registry="it lists no job board on pinpoint")
+        ctx = audit.Context(REPO, FakeGitHub(), NOW, read=lambda _ctx: reading)
+        self.assertEqual([f.key for f in audit.platforms(ctx)], ["registry"])
+        self.assertIn("pinpoint: none of its job boards is known", ctx.unchecked[0])
+
+    def test_a_registry_that_cannot_be_read_is_a_finding_and_the_platforms_are_still_read(self) -> None:
+        found = self.found([advert("ashby")], {"ashby:a": {"count": 1, "ok": True}}, registry="no such repository")
+        self.assertEqual(list(found), ["registry"])
+
+    def test_other_job_boards_are_asked_each_day_and_the_same_ones_on_one_day(self) -> None:
+        boards = [f"b{n}" for n in range(100)]
+        monday = audit.of_the_day(boards, "2026-12-21", 6)
+        self.assertEqual(monday, audit.of_the_day([*reversed(boards), "b1"], "2026-12-21", 6))
+        self.assertEqual(len(set(monday)), 6)
+        self.assertNotEqual(set(monday), set(audit.of_the_day(boards, "2026-12-22", 6)))
+        listed = [{"ats": ats, "slug": b} for ats in ("ashby", "pinpoint", "careers") for b in boards]
+        asked = Counter(b["ats"] for b in audit.boards_to_ask(listed, ("ashby", "pinpoint", "hibob"), "2026-12-21"))
+        self.assertEqual(asked, {"ashby": 6, "pinpoint": 15, "hibob": 2})
+
+    def test_every_platform_has_a_job_board_to_ask_when_the_registry_is_read(self) -> None:
+        from rolecrawl import collect, discover
+
+        listed = {*discover.TYPES, *audit.MORE_BOARDS}
+        self.assertEqual(set(collect.READERS) - listed, set())
+        self.assertLessEqual({*audit.CLOSED, *audit.REFUSES_GITHUB, *audit.MORE_A_DAY}, set(collect.READERS))
+
+    def test_a_reading_leaves_the_persons_own_folders_and_settings_alone(self) -> None:
+        """It runs in a process of its own, as the job does, with no name that resolves and no git."""
+        script = f"""
+import json, logging, os, sys
+from datetime import UTC, datetime
+from unittest import mock
+
+sys.path.insert(0, {str(files.ROOT / "scripts")!r})
+import audit
+
+try:
+    with mock.patch("socket.getaddrinfo", side_effect=OSError("a test uses no network")):
+        audit.read_for_real(audit.Context("o/r", None, datetime(2026, 12, 21, tzinfo=UTC)))
+except audit.AuditError as e:
+    said = str(e)
+logging.getLogger("rolecrawl").warning("a redirect to %s", "x.example\\n::error::forged")
+print(json.dumps([said, [os.environ.get(name) for name in ("GITHUB_TOKEN", "ROLECRAWL_HOME")]]))
+"""
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "ROLECRAWL_"))}
+        with tempfile.TemporaryDirectory() as home:
+            done = subprocess.run(
+                [sys.executable, "-I", "-c", script],
+                env={**env, "HOME": home, "PATH": "", "GITHUB_TOKEN": "secret", "ROLECRAWL_HOME": f"{home}/own"},
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                timeout=60,
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(list(Path(home).iterdir()), [])
+        said, kept = json.loads(done.stdout.splitlines()[-1])
+        self.assertRegex(said, r"No advert came in: (\d+) of \1 job boards and feeds gave no answer")
+        self.assertEqual(kept, [None, None])
+        self.assertIn("log: a redirect to x.example ::error::forged", done.stderr.splitlines())
+
+    def test_a_registry_that_fails_or_lost_a_platform_is_said_and_the_shipped_list_is_asked(self) -> None:
+        from rolecrawl import discover
+
+        shipped = [{"ats": "ashby", "slug": "shipped"}]
+        whole = [{"ats": ats, "slug": "listed"} for ats in discover.TYPES]
+        with mock.patch.object(common, "load_companies", return_value=shipped):
+            for answer, said, listed in (
+                (whole, "", whole),
+                (whole[1:], f"it lists no job board on {whole[0]['ats']}", [*whole[1:], *shipped]),
+                (SystemExit("no git"), "no git", shipped),
+            ):
+                with self.subTest(said), mock.patch.object(discover, "registry", side_effect=[answer]):
+                    self.assertEqual(audit.known_boards(), (listed, said))
+
+
 class FakeTools:
     """Ruff and coverage, answered by rule: each limit's worst function, and a coverage total."""
 
@@ -1729,7 +1911,7 @@ class TheWorkflow(unittest.TestCase):
         for name in audit.AUDITS:
             with self.subTest(name):
                 block = job_block(name)
-                self.assertIn("timeout-minutes: 30\n", block)
+                self.assertIn(f"timeout-minutes: {60 if name == 'platforms' else 30}", block)
                 self.assertIn(f"group: audit-{name}\n      cancel-in-progress: false\n", block)
                 self.assertEqual(block.count("actions/checkout@"), block.count("persist-credentials: false"))
                 self.assertIn("GITHUB_TOKEN: ${{ github.token }}", block)

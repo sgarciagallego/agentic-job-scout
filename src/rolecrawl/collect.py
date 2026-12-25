@@ -651,7 +651,10 @@ def _personio(s: str) -> list[Job]:
     for p in must_xml(f"https://{s}.jobs.personio.de/xml?language=en", "workzag-jobs").iter("position"):
         combined = p.find("jobDescriptionCombined")
         parts = combined.itertext() if combined is not None else (t for d in p.iter("value") for t in d.itertext())
-        text = " ".join(parts) + f"\nYears of experience: {p.findtext('yearsOfExperience') or ''}"
+        text = " ".join(parts).strip()
+        if text:  # without the advert's own words, a line of ours would pass for them
+            text += f"\nYears of experience: {p.findtext('yearsOfExperience') or ''}"
+        number = p.findtext("id")
         out.append(
             job(
                 "personio",
@@ -659,7 +662,7 @@ def _personio(s: str) -> list[Job]:
                 p.findtext("name"),
                 p.findtext("office"),
                 p.findtext("createdAt"),
-                f"https://{s}.jobs.personio.de/job/{p.findtext('id')}",
+                f"https://{s}.jobs.personio.de/job/{number}" if number else "",
                 employment=f"{p.findtext('employmentType') or ''} {p.findtext('schedule') or ''}".strip(),
                 text=text,
             )
@@ -684,7 +687,7 @@ def _hibob(s: str) -> list[Job]:
             j.get("title"),
             f"{j.get('site') or ''} {j.get('workspaceType') or ''} {j.get('country') or ''}".strip(),
             j.get("publishedAt"),
-            f"https://{s}.careers.hibob.com/jobs/{j.get('id')}",
+            f"https://{s}.careers.hibob.com/jobs/{j['id']}" if j.get("id") else "",
             pay=pay,
             employment=j.get("employmentType") or "",
             text=text,
@@ -1510,7 +1513,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
                 name(t),
             )
             # With nothing readable, the source is as good as down. liveness.check never closes a role for one left out.
-            found |= {"ok": ok and bool(whole), "left_out": left_out}
+            found |= {"ok": ok and bool(whole), "left_out": left_out, "usable": len(whole)}
         return name(t), whole, found
 
     # What the last run could not read goes first, so a site that stops answering partway never leaves out the same ones

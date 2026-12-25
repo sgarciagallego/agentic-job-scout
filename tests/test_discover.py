@@ -54,6 +54,18 @@ class Registry(unittest.TestCase):
                 self.assertIsInstance(stop.exception.code, str)  # a message for you, not the crash report
                 self.assertIn("git", str(stop.exception.code))
 
+    def test_a_registry_with_no_job_board_it_knows_is_said_and_never_kept(self) -> None:
+        """As when the registry moves its files: an empty list would be kept for a week, and no search would find any."""
+        with (
+            mock.patch("shutil.which", return_value="/usr/bin/git"),
+            mock.patch("subprocess.run"),
+            mock.patch.object(discover, "save_state") as save,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            discover.cached_registry()
+        self.assertIn("rolecrawl knows none of its job boards", str(stop.exception.code))
+        save.assert_not_called()
+
     def test_a_missing_git_stops_with_how_to_install_it_and_starts_nothing(self) -> None:
         with (
             mock.patch("shutil.which", return_value=None),

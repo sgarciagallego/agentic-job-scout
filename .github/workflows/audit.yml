@@ -15,6 +15,7 @@ on:
   schedule:
     - cron: "23 7 * * 1" # repository, Mondays
     - cron: "37 7 * * 1" # dependencies, Mondays
+    - cron: "17 5 * * *" # platforms, every day
     - cron: "41 7 2 * *" # links, the 2nd of each month
     - cron: "47 7 2 * *" # ratchets, the 2nd of each month
     - cron: "53 7 3 1,4,7,10 *" # quarterly, the 3rd of January, April, July and October
@@ -23,7 +24,7 @@ on:
       audit:
         description: Which audit to run
         type: choice
-        options: [repository, dependencies, links, ratchets, quarterly, all]
+        options: [repository, dependencies, links, platforms, ratchets, quarterly, all]
         default: all
 
 permissions: {} # none by default (zizmor: excessive-permissions)
@@ -163,6 +164,33 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/audit.py links --issue
+
+  platforms:
+    name: Platforms audit
+    if: >-
+      github.repository == 'sgarciagallego/rolecrawl' &&
+      (github.event.schedule == '17 5 * * *' || inputs.audit == 'platforms' || inputs.audit == 'all')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # a site can ask for 15 minutes of rest, and the second try has up to 20
+    permissions:
+      contents: read # to check out the readers, which it runs
+      issues: write # to open, update and close the audit's issue, and create its label
+    concurrency:
+      group: audit-platforms
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Other people's job boards, read as a run reads them: robots.txt, the pauses in data/hosts.toml, one
+      # second try, and other companies each day. What comes back is only counted, never run or shown.
+      - name: Read job boards on every platform and report to its issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/audit.py platforms --issue
 
   ratchets:
     name: Ratchets audit

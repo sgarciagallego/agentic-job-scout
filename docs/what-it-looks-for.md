@@ -78,7 +78,7 @@ watchlist = [
 Then run `./rolecrawl init`, which names any mistake. rolecrawl can read a page on a job board it knows, or one with the hidden labels (`JobPosting`) made for search engines.
 
 - **A page with neither** goes in [`manual_check`](configuration.md#extra-sources), and the run note links it for you every day.
-- **A page on SmartRecruiters or Pinpoint** is skipped while those sites turn automated readers away.
+- **A page on SmartRecruiters** is skipped while that site turns automated readers away. So is one on Pinpoint, when the company does.
 - **A page on LinkedIn, Indeed, Glassdoor or Levels.fyi** is never read.
 
 <a id="add-a-job-board-by-its-name"></a>

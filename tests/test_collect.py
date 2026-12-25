@@ -412,6 +412,16 @@ class BoardReaders(unittest.TestCase):
         with mock.patch.object(common, "_last_fetch", threading.local()):
             self.assertEqual(common.why_no_answer(), common.Refusal.ODD)  # the site answered, so the reason is that
 
+    def test_an_advert_with_no_text_or_id_is_never_given_ones_of_our_own(self) -> None:
+        """Else nothing could tell that Personio or HiBob had renamed them."""
+        position = "<workzag-jobs><position><name>Engineer</name><yearsOfExperience>3</yearsOfExperience></position>"
+        found, _ = board("personio", {"https://acme.jobs.personio.de/xml?language=en": f"{position}</workzag-jobs>"})
+        self.assertEqual([(j["text"], j["url"]) for j in found], [("", "")])
+        found, _ = board(
+            "hibob", {"https://acme.careers.hibob.com/api/job-ad": {"jobAdDetails": [{"title": "Engineer"}]}}
+        )
+        self.assertEqual([j["url"] for j in found], [""])
+
     def test_a_company_with_no_open_jobs_is_an_empty_board(self) -> None:
         """As each platform answers for one, checked against real job boards in December 2026."""
         cases: dict[str, tuple[str, Any]] = {

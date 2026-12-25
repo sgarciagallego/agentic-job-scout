@@ -5,15 +5,20 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import math
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import discover, files
-from tests.support import CFG
+from rolecrawl import collect, common, discover, files
+from rolecrawl.collect import SourceDownError
+from rolecrawl.common import Refusal
+from tests.support import CFG, forget_sites, own_state_folder
 
 
 class ShippedJobBoards(unittest.TestCase):
@@ -79,13 +84,13 @@ class Registry(unittest.TestCase):
 
     def test_a_saved_row_with_a_bad_slug_is_never_fetched(self) -> None:
         with (
-            mock.patch.object(discover, "get_json") as get_json,
+            mock.patch.object(discover, "must_list") as get_json,
             mock.patch.object(discover, "board") as board,
             mock.patch.object(discover, "workday_search") as search,
         ):
             for entry in ({"ats": "greenhouse", "slug": "x/../y"}, {"ats": "recruitee", "slug": "x.example/?"}):
                 with self.subTest(entry=entry):
-                    self.assertIsNone(discover.light(entry, {"search_terms": ["engineer"]}))
+                    self.assertRaises(ValueError, discover.light, entry, {"search_terms": ["engineer"]})
         get_json.assert_not_called()
         board.assert_not_called()
         search.assert_not_called()
@@ -98,18 +103,277 @@ class OddBoards(unittest.TestCase):
         for ats, slug in (("greenhouse", "acme"), ("workday", "acme/wd5/Careers")):
             with (
                 self.subTest(ats),
-                mock.patch.object(discover, "get_json", return_value={"jobs": [*odd, good]}),
+                mock.patch.object(discover, "must_list", return_value={"jobs": [*odd, good]}),
                 mock.patch.object(discover, "workday_search", return_value=[*odd, good]),
             ):
                 found = discover.light({"ats": ats, "slug": slug}, {"search_terms": ["engineer"]})
-                assert found is not None
                 self.assertEqual([(j["title"], j["loc"]) for j in found if j["title"]], [("Engineer", "Leeds")])
+        sweep = discover.Sweep(CFG, {}, 0)
         for answer in ([1, 2], "x", 7, {"jobs": 7}, {"error": "x"}, None):
-            with self.subTest(answer=answer), mock.patch.object(discover, "get_json", return_value=answer):
-                self.assertIsNone(discover.light({"ats": "greenhouse", "slug": "acme"}, {}))
+            with (
+                self.subTest(answer=answer),
+                mock.patch.object(collect, "get_json", return_value=answer),
+                mock.patch.object(common, "_last_fetch", threading.local()),  # the site answered
+            ):
+                # Never "gone": else a bad day at Greenhouse would write its job boards off for a week
+                self.assertEqual(sweep.ask({"ats": "greenhouse", "slug": "acme"}), (Refusal.ODD, []))
+
+
+class Sweeps(unittest.TestCase):
+    """What one search for new companies asks, and what it writes down of each job board."""
+
+    def setUp(self) -> None:
+        own_state_folder(self)
+
+    def sweep(self, answers: dict[str, list[Any]], deadline: float = math.inf) -> tuple[dict[str, str], list[str]]:
+        """What each board is written down as, and those asked, when each platform's boards answer with `answers`.
+
+        An answer is a Refusal, or the titles that the board has.
+        """
+        asked: list[str] = []
+
+        def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            asked.append(f"{r['ats']}:{r['slug']}")
+            common._count_request()
+            said = answers[r["ats"]][int(r["slug"])]
+            if isinstance(said, Refusal):
+                raise SourceDownError("https://x.example", why=said)
+            return [{"title": title, "loc": "United Kingdom (Remote)"} for title in said]
+
+        rows = [{"ats": ats, "slug": str(n)} for ats, said in answers.items() for n in range(len(said))]
+        with (
+            mock.patch.object(discover, "light", light),
+            mock.patch.object(discover, "add_companies") as added,
+            self.assertLogs("rolecrawl.discover", "INFO"),
+        ):
+            discover.log.info("assertLogs fails when nothing is logged")
+            sweep = discover.Sweep(CFG, {}, deadline)
+            sweep.run(rows)
+        self.added = [e["slug"] for call in added.call_args_list for e in call.args[0]]
+        saved = common.load_state("registry_status.json", {})
+        return {name: s["s"] for name, s in saved.items()}, asked
+
+    def test_a_platform_that_refuses_is_left_after_three_and_the_rest_are_never_called_down(self) -> None:
+        busy, ok = [Refusal.BUSY] * 9, [["Frontend Engineer"], [], []]
+        said, asked = self.sweep({"workable": [[], *busy], "ashby": ok})
+        self.assertEqual(
+            said,
+            {"workable:0": "ok"}
+            | {f"workable:{n}": "busy" for n in (1, 2, 3)}
+            | {f"ashby:{n}": "ok" for n in range(3)},
+        )
+        self.assertEqual(len(asked), 7)
+        self.assertEqual(self.added, ["0"])
+
+    def test_one_company_that_refuses_does_not_end_its_platform(self) -> None:
+        said, _ = self.sweep({"personio": [Refusal.BUSY, Refusal.BUSY, [], Refusal.BUSY, Refusal.BUSY, []]})
+        self.assertEqual([said[f"personio:{n}"] for n in range(6)], ["busy", "busy", "ok", "busy", "busy", "ok"])
+
+    def test_a_workday_data_centre_that_refuses_does_not_end_the_search_of_the_others(self) -> None:
+        def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            common._count_request()
+            if "/wd5/" in r["slug"]:
+                raise SourceDownError("https://x.example", why=Refusal.BUSY)
+            return []
+
+        rows = [{"ats": "workday", "slug": f"acme{n}/{wd}/Jobs"} for n in range(6) for wd in ("wd5", "wd12")]
+        with mock.patch.object(discover, "light", light), self.assertLogs("rolecrawl.discover", "WARNING") as said:
+            sweep = discover.Sweep(CFG, {}, time.time() + 10)
+            sweep.run(rows)
+        self.assertEqual(sweep.asked, {"ok": 6, "busy": 3})
+        self.assertIn("workday wd5 asked for fewer requests", said.output[0])
+
+    def test_a_board_that_is_gone_or_closed_or_silent_waits_a_week_and_ends_nothing(self) -> None:
+        answers = [Refusal.GONE, Refusal.ROBOTS, Refusal.NO_ANSWER, Refusal.UNREACHED, []] * 12
+        said, asked = self.sweep({"breezy": answers})
+        self.assertEqual(len(asked), len(answers))
+        self.assertEqual(list(said.values()).count("down"), 48)
+
+    def test_boards_with_no_answer_at_the_end_are_not_taken_for_closed(self) -> None:
+        silent = [Refusal.NO_ANSWER] * 5
+        said, _ = self.sweep({"breezy": [Refusal.NO_ANSWER, [], *silent]})
+        self.assertEqual(list(said.values()), ["down", "ok", *["busy"] * 5])
+
+    def test_a_board_on_a_platform_that_is_closed_already_is_never_written_down(self) -> None:
+        for why in (Refusal.BUSY, Refusal.NO_RULES):
+
+            def light(r: dict[str, str], _cfg: Any, why: Refusal = why) -> list[dict[str, Any]]:
+                if r["slug"] == "0":  # the platform has one address, so its first refusal closes it for them all
+                    common._count_request()
+                raise SourceDownError("https://x.example", why=why)
+
+            rows = [{"ats": "ashby", "slug": str(n)} for n in range(40)]
+            with (
+                self.subTest(why),
+                mock.patch.object(discover, "light", light),
+                self.assertLogs("rolecrawl.discover", "WARNING"),
+            ):
+                sweep = discover.Sweep(CFG, {}, math.inf)
+                sweep.run(rows)
+            self.assertEqual({name: s["s"] for name, s in sweep.status.items()}, {"ashby:0": "busy"})
+
+    def test_one_company_that_is_closed_for_now_does_not_end_its_platform(self) -> None:
+        asked: set[str] = set()
+
+        def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            company = r["slug"].split("/")[0]
+            if company not in asked:  # the second careers site of one company has the same address
+                asked.add(company)
+                common._count_request()
+            if company == "busy":
+                raise SourceDownError("https://busy.wd5.example", why=Refusal.NO_RULES)
+            return []
+
+        rows = [{"ats": "workday", "slug": s} for s in ("busy/wd5/A", "busy/wd5/B", "fine/wd5/A")]
+        with mock.patch.object(discover, "light", light), self.assertLogs("rolecrawl.discover", "WARNING") as said:
+            sweep = discover.Sweep(CFG, {}, math.inf)
+            sweep.run(rows)
+        self.assertEqual(
+            {name.split(":")[1]: s["s"] for name, s in sweep.status.items()}, {"busy/wd5/a": "down", "fine/wd5/a": "ok"}
+        )
+        self.assertIn("workday wd5 could not be asked for now. Job boards left for the next search: 1", said.output[0])
+
+    def test_a_company_that_could_not_be_added_is_not_marked_as_checked(self) -> None:
+        common.save_state("registry_status.json", {})
+        sweep = discover.Sweep(CFG, {}, math.inf)
+        sweep.note([{"ats": "ashby", "slug": "acme"}], "ok", [{"title": "Frontend Engineer"}])
+        with (
+            mock.patch.object(discover, "add_companies", side_effect=common.StateBusyError("busy")),
+            self.assertRaises(common.StateBusyError),
+        ):
+            sweep.save()
+        self.assertEqual(common.load_state("registry_status.json", {}), {})
+        with mock.patch.object(discover, "add_companies") as added:
+            sweep.save()
+            sweep.save()
+        added.assert_called_once()
+
+    def test_a_search_stops_when_a_run_starts_and_never_starts_during_one(self) -> None:
+        def light(_r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            time.sleep(0.01)
+            return []
+
+        rows = [{"ats": "ashby", "slug": str(n)} for n in range(10_000)]
+        work = common.start_work("run")
+        assert work is not None
+        self.addCleanup(common.end_work, work)
+        with (
+            mock.patch.object(discover, "light", light),
+            mock.patch.object(discover, "LOOK_FOR_A_RUN", 0),
+            self.assertLogs("rolecrawl.discover", "INFO") as said,
+        ):
+            sweep = discover.Sweep(CFG, {}, time.time() + 10)
+            sweep.run(rows)
+        self.assertTrue(sweep.cut)
+        self.assertIn("a run has started", said.output[0])
+        self.assertLess(len(common.load_state("registry_status.json", {})), 1000)
+        with (
+            mock.patch.object(discover, "setup_logging"),
+            mock.patch("sys.argv", ["discover"]),
+            self.assertRaisesRegex(SystemExit, "A run is going on"),
+        ):
+            discover.main()
+
+    def test_a_search_that_a_run_cut_off_is_still_due(self) -> None:
+        for cut in (True, False):
+
+            def swept(sweep: discover.Sweep, _rows: list[Any], cut: bool = cut) -> None:
+                sweep.cut = cut
+
+            with (
+                self.subTest(cut),
+                mock.patch.object(discover, "config", return_value=CFG),
+                mock.patch.object(discover, "cached_registry", return_value=[]),
+                mock.patch.object(discover.Sweep, "run", swept),
+            ):
+                discover.search(dry=False)
+            self.assertEqual("date" in common.load_state("discover_last.json", {}), not cut)
+
+    def test_a_second_search_and_a_damaged_file_stop_before_any_board_is_asked(self) -> None:
+        with (
+            mock.patch.object(discover, "setup_logging"),
+            mock.patch.object(discover, "config", return_value=CFG),
+            mock.patch.object(discover, "cached_registry") as read,
+            mock.patch("sys.argv", ["discover"]),
+        ):
+            work = common.start_work("discover")
+            assert work is not None
+            with self.assertRaisesRegex(SystemExit, "Another search"):
+                discover.main()
+            common.end_work(work)
+            (common.STATE / "robots.json").write_text("{", encoding="utf-8")
+            with self.assertRaises(common.DamagedError):
+                discover.main()
+        read.assert_not_called()
+        self.assertEqual(common.work_on("discover"), "")
+
+    def test_a_lost_network_never_marks_the_registry_as_down(self) -> None:
+        for why in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES):
+            with self.subTest(why):
+                own_state_folder(self)
+                said, asked = self.sweep({"personio": [why] * 200, "ashby": [why] * 200})
+                self.assertEqual(len(asked), 2 * discover.SILENT_IN_A_ROW)
+                self.assertEqual(set(said.values()), {"busy"})
+
+    def test_a_slow_platform_holds_up_no_other(self) -> None:
+        ashby_done = threading.Event()
+
+        def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            if r["ats"] == "lever":
+                self.assertTrue(ashby_done.wait(5), "Ashby waited for Lever")
+            elif r["slug"] == "99":
+                ashby_done.set()
+            return []
+
+        rows = [{"ats": ats, "slug": str(n)} for ats in ("lever", "ashby") for n in range(100)]
+        with mock.patch.object(discover, "light", light):
+            sweep = discover.Sweep(CFG, {}, time.time() + 10)
+            sweep.run(rows)
+        self.assertEqual(sweep.asked, {"ok": 200})
+
+    def test_a_sweep_cut_off_keeps_what_it_found(self) -> None:
+        stop = threading.Event()
+        asked: list[str] = []
+
+        def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            asked.append(r["slug"])
+            if r["slug"] == "1":
+                stop.wait(20)
+            return [{"title": "Frontend Engineer", "loc": "United Kingdom (Remote)"}]
+
+        rows = [{"ats": "ashby", "slug": str(n)} for n in range(3)]
+        saves: list[Any] = []
+
+        def interrupted(entries: list[Any]) -> None:
+            saves.append([e["slug"] for e in entries])
+            if len(saves) == 1:
+                raise KeyboardInterrupt
+
+        with (
+            mock.patch.object(discover, "light", light),
+            mock.patch.object(discover, "SAVE_EVERY", 0),
+            mock.patch.object(discover, "add_companies", side_effect=interrupted),
+        ):
+            before = set(threading.enumerate())
+            with self.assertRaises(KeyboardInterrupt):
+                discover.Sweep(CFG, {}, time.time() + 10).run(rows)
+            stop.set()
+            for left in set(threading.enumerate()) - before:
+                left.join(5)
+        self.assertEqual(asked, ["0", "1"])  # the last board is never asked once the sweep is over
+        self.assertEqual(saves, [["0"], ["0"]])  # the save that was cut off, and the one at the end
+        self.assertEqual(list(common.load_state("registry_status.json", {})), ["ashby:0"])
+
+    def test_the_deadline_ends_it(self) -> None:
+        said, asked = self.sweep({"ashby": [[]] * 5}, deadline=0)
+        self.assertEqual((said, asked), ({}, []))
 
 
 class Preview(unittest.TestCase):
+    def setUp(self) -> None:
+        own_state_folder(self)
+        self.addCleanup(forget_sites)  # a search slows its whole process down
+
     def test_dry_run_lists_each_board_it_would_add_on_stdout_and_saves_nothing(self) -> None:
         rows = [{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "quiet"}]
         found = {"acme": [{"title": "Frontend Engineer", "loc": "United Kingdom (Remote)"}], "quiet": []}

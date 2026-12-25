@@ -18,7 +18,7 @@ Each part of the project follows an established standard. This page lists them, 
 | What no tool can judge | [PEP 20](https://peps.python.org/pep-0020/), and Google's guides to [Python](https://google.github.io/styleguide/pyguide.html), [shell](https://google.github.io/styleguide/shellguide.html) and [reviewing code](https://google.github.io/eng-practices/). They cover simple code, errors that show, comments that say why, and tests that fail without the change | The [code checklist](checklists/code.md); the reviewer subagent and the maintainer |
 | Refactors | A change that keeps behaviour starts with tests that pin what the code does. Those tests then pass unchanged | The reviewer subagent and the maintainer |
 | Dependencies | Standard library only; `anthropic` is optional for the Anthropic API. Every Python package in `requirements/image.txt` has a licence that can ship beside MIT. The Debian packages and Claude Code in the image keep their own licences, which this check does not read | AGENTS.md: ask before adding one. `scripts/lock_requirements.py --check` in CI reads each licence in `requirements/image.txt` |
-| Reading websites | [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html) for robots.txt, and [RFC 9110, section 10.2.3](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) for the wait a site asks for | `tests/test_robots.py`, and `RateLimits` in `tests/test_web.py` |
+| Reading websites | [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html) for robots.txt, and [RFC 9110, section 10.2.3](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) for the wait a site asks for | `tests/test_robots.py`, and `RateLimits` and `OneSite` in `tests/test_web.py` |
 
 <a id="files-and-settings"></a>
 

@@ -180,7 +180,7 @@ rolecrawl carries on by itself after each of these:
 
 | The line | Why |
 |---|---|
-| "asked for fewer requests, so it is left alone for now" | A site was busy. The next run reads it |
+| "asked for fewer requests, so it is left alone for now" | A site was busy. The run asks it once more, and the next run asks it first |
 | "Refused to connect to …", "Refused a redirect from …" or "A redirect from … leads to …" | A site led to a place rolecrawl never goes, such as an address on your own network |
 | "Stopped reading …" | An answer was too large or too slow. If every site is slow, check your own connection |
 | "could not be deleted from the bin today", "stays in the bin until it is downloaded" or "the bin was not emptied today" | It is tried again the next day |

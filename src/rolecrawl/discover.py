@@ -4,9 +4,9 @@
 The registry (github.com/career-ops-hq/career-ops, folder employers/) lists tens of
 thousands of company job boards on the ATS types this pipeline reads. This script checks
 each board not yet in either companies list (the shipped one and yours), titles and locations only, and adds any board with a
-role the gate's title and location rules would keep. run.py starts it before collecting,
-every `discover_every_days`, and then polls those boards in full. Boards that didn't answer are skipped for a week, and the
-registry itself is downloaded again once a week.
+role the gate's title and location rules would keep. run.py starts it once a run has ended,
+every `discover_every_days`, and the next run reads those boards in full. Boards that didn't answer are skipped for a
+week, and the registry itself is downloaded again once a week.
 
   ./rolecrawl discover              sweep the registry (stops after 40 minutes; the rest wait a day)
   ./rolecrawl discover --dry-run    sweep, but don't change your companies.json
@@ -26,18 +26,19 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import files, ui
-from .collect import board, job, read_each, title_ok, workday_search
+from . import common, files, ui
+from .collect import READING, SourceDownError, board, job, must_list, read_each, title_ok, workday_search
 from .common import (
     Config,
+    Refusal,
     add_companies,
     config,
-    get_json,
     load_companies,
     load_state,
     save_state,
@@ -49,6 +50,20 @@ from .gate import Rules
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this
 REFRESH_REGISTRY_DAYS = 7
 TIME_LIMIT = 40 * 60
+SAVE_EVERY = 60  # seconds: how much of a sweep is lost when it is cut off
+# This many refusals in a row, and a platform is asked nothing more today
+REFUSED_IN_A_ROW = 3
+# This many boards in a row with no answer at all is a fault of the network or the platform, not of each board
+SILENT_IN_A_ROW = 25
+SILENT = (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES, Refusal.ODD)
+LOOK_FOR_A_RUN = 5  # seconds between two looks for a run that has started
+
+
+def run_going() -> bool:
+    """Whether a run is going on, or another command that reads the job boards, such as a preview of a run."""
+    return any(common.work_on(name) == "going" for name in ("run", READING))
+
+
 GIT_SECONDS = 10 * 60  # for each git step of the registry download
 
 TYPES = [
@@ -131,55 +146,180 @@ def cached_registry() -> list[dict[str, str]]:
     return rows
 
 
-def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]] | None:
-    """Titles and locations only, or None when the board gives no answer. Greenhouse without content keeps each call small.
+def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]]:
+    """Titles and locations only. Greenhouse without content keeps each call small.
 
-    A row saved by an older version is checked again here, before its slug becomes an address.
+    A row saved by an older version is checked again here, before its slug becomes an address. Raises SourceDownError
+    when the board gives no answer, and another error when it gives one that cannot be read.
     """
     if not slug_ok(entry):
-        return None
-    try:
-        if entry["ats"] == "workday":
-            found = workday_search(entry["slug"], tuple(cfg["search_terms"][:4]))
-            return read_each(found, lambda j: job("", "", j["title"], j.get("locationsText"), "", ""))
-        if entry["ats"] == "greenhouse":
-            d = get_json(f"https://boards-api.greenhouse.io/v1/boards/{entry['slug']}/jobs")
-            return read_each(
-                d["jobs"], lambda j: job("", "", j["title"], (j.get("location") or {}).get("name"), "", "")
-            )
-        return board(entry)
-    except Exception:  # noqa: BLE001 - any failure means the board didn't answer; it's retried in a week
-        return None
+        raise ValueError("a name its ATS could never have")
+    if entry["ats"] == "workday":
+        found = workday_search(entry["slug"], tuple(cfg["search_terms"][:4]))
+        return read_each(found, lambda j: job("", "", j["title"], j.get("locationsText"), "", ""))
+    if entry["ats"] == "greenhouse":
+        d = must_list(f"https://boards-api.greenhouse.io/v1/boards/{entry['slug']}/jobs", "jobs")
+        return read_each(d["jobs"], lambda j: job("", "", j["title"], (j.get("location") or {}).get("name"), "", ""))
+    return board(entry)
+
+
+Row = dict[str, str]
+
+
+def name_of(r: Row) -> str:
+    """What a registry row is called in registry_status.json."""
+    return f"{r['ats']}:{r['slug'].lower()}"
+
+
+def place(r: Row) -> str:
+    """The platform of a board, with the data centre for Workday: "workday wd5"."""
+    return f"{r['ats']} {r['slug'].split('/')[1]}" if r["ats"] == "workday" else r["ats"]
+
+
+class Sweep:
+    """One look through the registry, with a thread for each platform, so each is asked at its own pace.
+
+    Workday has one for each of its data centres, as one can refuse while the others answer (common.place_of).
+
+    `status` has what each board said and when: "ok", "down" for one that is left for a week, or "busy" for one whose
+    platform had enough for the day. A board that was not asked gets no entry, so the next sweep begins with it.
+    """
+
+    def __init__(self, cfg: Config, status: dict[str, Any], deadline: float, dry: bool = False) -> None:
+        self.cfg, self.status, self.deadline, self.dry = cfg, status, deadline, dry
+        self.loc_ok = Rules(cfg).location_ok  # the same places the gate accepts, your own locations_ok included
+        self.found: list[dict[str, str]] = []
+        self.added = 0  # how many of `found` are in companies.json
+        self.asked: Counter[str] = Counter()  # by what they said
+        self.cut = False  # whether a run that started ended it
+        self.lock = threading.Lock()
+
+    def run(self, rows: list[Row]) -> None:
+        """Ask every board in `rows`, in their order on each platform, until the deadline."""
+        lanes: dict[str, list[Row]] = {}
+        for r in rows:
+            lanes.setdefault(place(r), []).append(r)
+        # Daemons, so a board that never answers cannot hold the process past its time
+        threads = [threading.Thread(target=self.lane, args=(lane,), daemon=True) for lane in lanes.values()]
+        for t in threads:
+            t.start()
+        saved = looked = time.time()
+        try:
+            while any(t.is_alive() for t in threads) and time.time() < self.deadline:
+                time.sleep(0.2)
+                if time.time() - looked >= LOOK_FOR_A_RUN:
+                    looked = time.time()
+                    if run_going():
+                        log.info("a run has started, and it reads the same sites, so the rest wait for the next search")
+                        self.cut = True
+                        break
+                if time.time() - saved >= SAVE_EVERY:
+                    self.save()
+                    saved = time.time()
+        finally:  # Ctrl+C too
+            self.deadline = 0  # so no thread asks another board
+            self.save()
+
+    def lane(self, rows: list[Row]) -> None:
+        """Ask one platform's boards, one after the other. It ends early when the platform refuses or goes silent."""
+        refused = waiting = 0
+        silent: list[Row] = []  # the last boards in a row with no answer: written down once another one answers
+        for r in rows:
+            if time.time() >= self.deadline:
+                break
+            sent = common.requests_sent()
+            said, hits = self.ask(r)
+            if said in common.FOR_NOW and common.requests_sent() == sent:  # closed by an earlier answer: not asked
+                waiting += 1
+                continue
+            if said in SILENT:
+                silent.append(r)
+                if len(silent) < SILENT_IN_A_ROW:
+                    continue
+                log.warning("%s gave no answer %d times in a row, so the rest wait", place(r), len(silent))
+                break
+            self.note(silent, "down")
+            silent = []
+            refused = refused + 1 if said == Refusal.BUSY else 0
+            self.note([r], "busy" if refused else "down" if said else "ok", hits)
+            if refused == REFUSED_IN_A_ROW:
+                log.warning("%s asked for fewer requests, so the rest wait for the next search", place(r))
+                break
+        if waiting:
+            log.warning("%s could not be asked for now. Job boards left for the next search: %d", place(r), waiting)
+        # No board answered after these, so the fault may be the platform's or the network's: they are not "down"
+        self.note(silent, "busy")
+
+    def ask(self, r: Row) -> tuple[Refusal, list[dict[str, Any]]]:
+        """Why a board gave no answer, or NONE with its roles that fit your title and place rules."""
+        try:
+            jobs = light(r, self.cfg)
+        except SourceDownError as e:
+            return e.why, []
+        except Exception:  # noqa: BLE001 - an odd answer costs one board, which is tried again in a week
+            return Refusal.GONE, []
+        return Refusal.NONE, [j for j in jobs if title_ok(j["title"]) and self.loc_ok.search(j.get("loc") or "")]
+
+    def note(self, rows: list[Row], said: str, hits: list[dict[str, Any]] | None = None) -> None:
+        """Write down what these boards said, and the one with `hits` as a company to add."""
+        with self.lock:
+            for r in rows:
+                self.status[name_of(r)] = {"s": said, "t": time.time()}
+                self.asked[said] += 1
+                if hits:
+                    why = "; ".join(sorted({h["title"] for h in hits}))[:200]
+                    self.found.append({"ats": r["ats"], "slug": r["slug"], "from": CREDIT, "why": why})
+
+    def save(self) -> None:
+        """Keep what was found so far. A preview changes nothing."""
+        if self.dry:
+            return
+        with self.lock:
+            status, new = dict(self.status), self.found[self.added :]
+        if new:  # first, or a stop between the two would leave a found company marked as checked
+            add_companies(new)
+            self.added += len(new)
+        save_state("registry_status.json", status)
 
 
 def main() -> None:
+    """One search, unless another is going on, or a run, which reads the same sites and comes first."""
     setup_logging()
     parser = ui.parser(
         __doc__.split("\n\n")[0], [f"{files.program()} discover --dry-run", f"{files.program()} discover"]
     )
     parser.add_argument("--dry-run", action="store_true", help="report what would be added, change nothing")
     dry = parser.parse_args().dry_run
+    if run_going():
+        sys.exit("A run is going on, and it reads the same job boards. Look for new companies when it has ended.")
+    if (work := common.start_work_soon("discover")) is None:
+        sys.exit("Another search for new companies is going on. Wait until it has ended.")
+    try:
+        search(dry)
+    finally:
+        common.end_work(work)
+
+
+def search(dry: bool) -> None:
+    """Look through the registry for TIME_LIMIT seconds, and add the companies with a role for you."""
     cfg, t0 = config(), time.time()
     log.info("looking for new companies; this stops itself after %d minutes", TIME_LIMIT // 60)
-    loc_ok = Rules(cfg).location_ok  # the same places the gate accepts, your own locations_ok included
-
-    def keeps(j: dict[str, Any]) -> bool:
-        return title_ok(j["title"]) and bool(loc_ok.search(j.get("loc") or ""))
-
+    common.unhurried(common.discover_gap())
     have = {(c["ats"], c["slug"].lower()) for c in load_companies()}
     status = load_state("registry_status.json", {})
+    load_state("robots.json", {})  # a damaged file stops the search here, or every board would look like a fault
     now = time.time()
 
-    def fresh_down(r: dict[str, Any]) -> bool:
+    def fresh_down(r: Row) -> bool:
         """Whether a board was down within the last RETRY_DOWN_DAYS, so it's skipped today."""
-        s = status.get(f"{r['ats']}:{r['slug'].lower()}")
+        s = status.get(name_of(r))
         return bool(s) and s["s"] == "down" and now - s["t"] < RETRY_DOWN_DAYS * 86400
 
     every = [r for r in cached_registry() if (r["ats"], r["slug"].lower()) not in have]
     rows = [r for r in every if not fresh_down(r)]
     # Never-checked boards first, then those checked longest ago, so a sweep cut short by the
     # time limit picks up where it stopped tomorrow instead of rechecking the same boards.
-    rows.sort(key=lambda r: (status.get(f"{r['ats']}:{r['slug'].lower()}") or {"t": 0})["t"])
+    rows.sort(key=lambda r: (status.get(name_of(r)) or {"t": 0})["t"])
     log.info(
         "%d registry job boards not in companies.json; checking %d (skipping %d that gave no answer this week) (%.0fs)",
         len(every),
@@ -187,40 +327,16 @@ def main() -> None:
         len(every) - len(rows),
         time.time() - t0,
     )
-
-    def check(r: dict[str, str]) -> tuple[dict[str, str], list[dict[str, Any]] | None, list[dict[str, Any]]]:
-        jobs = light(r, cfg)
-        return r, jobs, [j for j in jobs or [] if keeps(j)]
-
-    found, down, done = [], 0, 0
-    deadline = t0 + TIME_LIMIT  # stop at the limit and keep what was found
-    ex = ThreadPoolExecutor(16)  # modest concurrency: these are shared public APIs
-    futures = [ex.submit(check, r) for r in rows]
-    try:
-        for fut in as_completed(futures, timeout=max(1, deadline - time.time())):
-            r, jobs, hits = fut.result()
-            done += 1
-            down += jobs is None
-            status[f"{r['ats']}:{r['slug'].lower()}"] = {"s": "down" if jobs is None else "ok", "t": time.time()}
-            if hits:
-                found.append(
-                    {
-                        "ats": r["ats"],
-                        "slug": r["slug"],
-                        "from": CREDIT,
-                        "why": "; ".join(sorted({h["title"] for h in hits}))[:200],
-                    }
-                )
-            if done % 2000 == 0:
-                log.info("  %d/%d checked, %d kept (%.0fs)", done, len(rows), len(found), time.time() - t0)
-    except TimeoutError:
-        log.info("  stopped at the time limit after %d job boards; the rest are checked next time", done)
-    ex.shutdown(wait=False, cancel_futures=True)
+    sweep = Sweep(cfg, status, t0 + TIME_LIMIT, dry)
+    sweep.run(rows)
+    asked, found = sweep.asked.total(), sweep.found
+    if left := len(rows) - asked:
+        log.info("%d job boards were not asked, and come first in the next search", left)
     log.info(
         "checked %d of %d, %d gave no answer, %d have a matching role (%.0fs)",
-        done,
+        asked,
         len(rows),
-        down,
+        sweep.asked["down"] + sweep.asked["busy"],
         len(found),
         time.time() - t0,
     )
@@ -228,10 +344,10 @@ def main() -> None:
         for f in found:  # what would be added is the preview's result: one board a line, on stdout
             ui.out(f"{f['ats']}\t{f['slug']}\t{f['why']}")
         return
-    save_state("registry_status.json", status)
+    if sweep.cut:  # the run that cut it off looks again at its end, as this one was no whole search
+        return
     save_state("discover_last.json", {"date": time.strftime("%Y-%m-%d"), "checked": len(rows), "kept": found})
     if found:
-        add_companies(found)
         log.info(
             "your companies.json now has %d of the %d job boards",
             len(load_state("companies.json", [])),
@@ -242,6 +358,7 @@ def main() -> None:
 def cli() -> None:
     """main(), then exit at once: don't wait for any board still hanging past the time limit."""
     main()
+    common.save_robots()  # os._exit skips what a process does at its end
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(0)

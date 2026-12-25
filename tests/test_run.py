@@ -533,8 +533,35 @@ class PipelineSteps(unittest.TestCase):
         self.assertEqual(run_after_a_stop("--dry-run"), {"Zinc"})
         self.assertEqual(run_after_a_stop(refused="Echo"), {"Zinc", *VERDICTS})
 
-    def test_discovery_runs_first_only_when_due_or_asked_for(self) -> None:
-        cases = [
+    def looked(
+        self, *options: str, due: bool = True, ends: BaseException | None = None, attended: bool = False
+    ) -> list[str]:
+        """What `rolecrawl run` does around a run that ends as `ends`: the run itself, any report and the search."""
+        did: list[str] = []
+
+        def ran(_args: object) -> None:
+            did.append("run")
+            if ends:
+                raise ends
+
+        with (
+            mock.patch.object(run, "run", ran),
+            mock.patch.object(run, "report_stop", lambda _why: did.append("report")),
+            mock.patch.object(run, "report_other_run", lambda _why: did.append("report")),
+            mock.patch.object(run, "config", return_value=CFG),
+            mock.patch.object(run, "discovery_due", return_value=due),
+            mock.patch.object(run, "discover", lambda: did.append("look")),
+            mock.patch.object(run, "attended", return_value=attended),
+            contextlib.redirect_stderr(io.StringIO()),
+            mock.patch("sys.argv", ["rolecrawl run", *options]),
+            contextlib.suppress(SystemExit, KeyboardInterrupt, ValueError),
+        ):
+            run.main()
+        return did
+
+    def test_new_companies_are_looked_for_after_the_run_and_only_when_due_or_asked_for(self) -> None:
+        own_state_folder(self)
+        cases: list[tuple[tuple[str, ...], bool, bool]] = [
             ((), True, True),
             ((), False, False),
             (("--discover",), False, True),
@@ -543,14 +570,92 @@ class PipelineSteps(unittest.TestCase):
             (("--dry-run", "--discover"), True, False),
             (("--no-review",), True, False),
             (("--no-review", "--discover"), True, False),
+            (("--from", "saved.json", "--discover"), True, False),
         ]
-        for options, due, runs in cases:
+        for options, due, looks in cases:
             with self.subTest(options=options, due=due):
-                p, fakes = self.run_pipeline(*options, setup=lambda p, due=due: setattr(p, "due", due))
-                self.assertEqual(fakes["discover"].called, runs)
-                if runs:
-                    at = p.trace.events.index("call discover")
-                    self.assertEqual(p.trace.events[at + 1], "call collect_listings")
+                self.assertEqual(self.looked(*options, due=due), ["run", "look"] if looks else ["run"])
+
+    def test_new_companies_are_looked_for_when_the_ai_stopped_and_never_when_no_board_was_read(self) -> None:
+        own_state_folder(self)
+        for ends, did in (
+            (run.AIStopped("Stopped partway: 3 of 5 adverts were reviewed."), ["run", "report", "look"]),
+            (SystemExit("No network."), ["run", "report"]),
+            (run.AlreadyRunning("A run is going on already."), ["run", "report"]),
+            (ValueError("odd"), ["run", "report"]),
+            (KeyboardInterrupt(), ["run"]),
+        ):
+            with self.subTest(type(ends).__name__):
+                self.assertEqual(self.looked(ends=ends), did)
+        # A person at the terminal is told why it stopped at once, not when a search has ended.
+        self.assertEqual(self.looked(ends=run.AIStopped("Stopped."), attended=True), ["run", "report"])
+        self.assertEqual(self.looked(attended=True), ["run", "look"])
+
+    def test_a_run_that_took_long_leaves_the_search_to_the_next_one(self) -> None:
+        own_state_folder(self)
+        for minutes, looks in ((89, True), (91, False)):
+            with self.subTest(minutes), mock.patch("time.monotonic", side_effect=[0, minutes * 60]):
+                if looks:
+                    self.assertEqual(self.looked(), ["run", "look"])
+                else:
+                    with self.assertLogs("rolecrawl.run", "WARNING"):
+                        self.assertEqual(self.looked(), ["run"])
+
+    def test_a_run_has_ended_for_every_other_program_while_new_companies_are_looked_for(self) -> None:
+        own_state_folder(self)
+        going: list[str] = []
+
+        def look() -> None:
+            going.append(common.work_on("run"))
+            raise KeyboardInterrupt
+
+        with (
+            mock.patch.object(run, "whole_run"),
+            mock.patch.object(run, "setup_logging"),
+            mock.patch.object(run, "config", return_value=CFG),
+            mock.patch.object(run, "discover", look),
+            mock.patch.object(run, "attended", return_value=True),
+            mock.patch("sys.argv", ["rolecrawl run", "--discover"]),
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
+            run.main()  # Ctrl+C ends the search, and is no stop of the run
+        self.assertEqual(going, [""])
+        self.assertIn("Stopped looking for new companies.", said.getvalue())
+
+    def test_a_search_that_cannot_start_never_makes_a_finished_run_fail(self) -> None:
+        state = own_state_folder(self)
+        full = OSError(errno.ENOSPC, "No space left on device")
+        for saved, fails, why in (
+            ("{}", full, "No space left on device"),
+            ("{}", common.DamagedError(state / "companies.json"), "companies.json"),
+            ("{", None, "discover_last.json"),
+            ('{"date": "yesterday"}', None, "yesterday"),
+        ):
+            (state / "discover_last.json").write_text(saved, encoding="utf-8")
+            with (
+                self.subTest(why),
+                mock.patch.object(run, "run"),
+                mock.patch.object(run, "config", return_value=CFG | {"discover_every_days": 1}),
+                mock.patch.object(run, "discover", side_effect=fails),
+                mock.patch("sys.argv", ["rolecrawl run"]),
+                self.assertLogs("rolecrawl.run", "WARNING") as said,
+            ):
+                run.main()
+            self.assertIn("could not look for new companies", said.output[0])
+            self.assertIn(why, said.output[0])
+
+    def test_ctrl_c_gives_the_search_the_time_to_save_what_it_found(self) -> None:
+        search = mock.MagicMock()
+        search.__enter__.return_value = search
+        search.wait.side_effect = [KeyboardInterrupt, 130]
+        with (
+            tempfile.TemporaryDirectory() as logs,
+            mock.patch.object(run, "LOGS", Path(logs)),
+            mock.patch("subprocess.Popen", return_value=search),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            run.discover()
+        self.assertEqual(search.wait.call_args_list, [mock.call(run.DISCOVER_TIMEOUT), mock.call(run.SEARCH_SAVES_IN)])
 
     def test_discovery_s_two_streams_both_go_to_discover_log(self) -> None:
         import subprocess
@@ -558,9 +663,10 @@ class PipelineSteps(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as logs,
             mock.patch.object(run, "LOGS", Path(logs)),
-            mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)) as started,
+            mock.patch("subprocess.Popen") as started,
             mock.patch.dict(os.environ, {"ROLECRAWL_QUIET": "1"}),
         ):
+            started.return_value.__enter__.return_value.wait.return_value = 0
             run.discover()
         # Its log lines and anything it says are on stderr (decision 0003): the log keeps both.
         self.assertEqual(started.call_args.kwargs["stderr"], subprocess.STDOUT)
@@ -974,6 +1080,7 @@ class OneRunAtATime(unittest.TestCase):
         self.cfg = CFG | {"tracker_dir": self.state}
         self.enterContext(mock.patch.object(run, "setup_logging"))
         self.enterContext(mock.patch.object(run, "attended", return_value=False))
+        self.enterContext(mock.patch.object(run, "discovery_due", return_value=False))
         self.enterContext(mock.patch.object(run, "config", return_value=self.cfg))
         self.alert = self.enterContext(mock.patch.object(notify, "send"))
         self.enterContext(mock.patch.object(notify, "heartbeat"))
@@ -1432,6 +1539,7 @@ class SourceHealth(unittest.TestCase):
             found = run.source_health(health)
         self.assertEqual({n.split(":")[0] for n in found["feeds_down"]}, {"himalayas", "remotive", "wwr"})
         self.assertEqual(found["went_empty"], [])  # said once, as no answer
+        self.assertEqual(found["boards"], 2)  # a careers page of your watchlist is one of your job boards
         lines = publish.source_lines(found)
         self.assertIn("- wwr: 1 of 2 (devops-sysadmin)", lines)
         self.assertIn("- remotive: 1 of 1", lines)
@@ -1442,3 +1550,55 @@ class SourceHealth(unittest.TestCase):
         self.assertEqual(
             told.call_args.args[1], "The run finished. Some sources gave no adverts: the run note says more."
         )
+
+    def note(self, **boards: tuple[int, str]) -> tuple[dict[str, Any], str]:
+        """The health of a run, and its note's lines, with `boards`: for each platform 50, so many not read for a reason."""
+        health = {
+            f"{ats}:{n}": {"count": 0, "ok": False, "why": why} if n < unread else {"count": 1, "ok": True}
+            for ats, (unread, why) in boards.items()
+            for n in range(50)
+        }
+        with mock.patch.object(run, "load_state", return_value={}), mock.patch.object(run, "save_state"):
+            found = run.source_health(health)
+        return found, "\n".join([*publish.missed_lines(found), *publish.source_lines(found)])
+
+    def test_each_platform_says_how_many_boards_were_not_read_and_why(self) -> None:
+        found, note = self.note(
+            workday=(41, "asked for fewer requests"),
+            smartrecruiters=(50, "robots.txt says no"),
+            ashby=(10, "not there"),
+            lever=(4, "no answer"),
+        )
+        for line in (
+            "| Source | Checked | Adverts | Not read |",
+            "| workday | 50 | 9 | 41 |",
+            "- Workday, 41 of 50: the site asked for fewer requests. The next run asks these first.",
+            "- SmartRecruiters, 50 of 50: its robots.txt lets no automated reader in, so rolecrawl leaves it alone.",
+            "- Ashby, 10 of 50: the job board is not there. The company closed, moved or renamed it.",
+            "- Lever, 4 of 50: no answer. The next run asks these first.",
+        ):
+            self.assertIn(line, note.splitlines())
+        self.assertEqual(publish.missed_in_words(found), ["41 of the 50 Workday job boards could not be read"])
+
+    def test_a_platform_that_was_mostly_not_read_opens_the_note_and_is_in_the_alert(self) -> None:
+        found, note = self.note(workable=(50, "asked for fewer requests"), lever=(2, "no answer"))
+        self.assertTrue(
+            note.startswith("## Job boards that could not be read\n\n- **Workable:** 50 of its 50 job boards")
+        )
+        with mock.patch.object(publish, "desktop") as told:
+            publish.notify(CFG, [], {"health": found})
+        self.assertIn("Some job boards could not be read: the run note says more.", told.call_args.args[1])
+
+    def test_boards_that_are_gone_or_closed_to_every_reader_are_no_gap_of_a_run(self) -> None:
+        for why in ("robots.txt says no", "not there", ""):
+            with self.subTest(why):
+                found, note = self.note(smartrecruiters=(50, why))
+                self.assertEqual(publish.platforms_missed(found), [])
+                self.assertNotIn("could not be read", note)
+
+    def test_every_reason_and_every_platform_has_its_words(self) -> None:
+        from rolecrawl import collect, names
+
+        never = {common.Refusal.NONE, common.Refusal.NOT_WEB, common.Refusal.NOT_PUBLIC, common.Refusal.TOO_LONG}
+        self.assertEqual(set(publish.NOT_READ), set(common.Refusal) - never)
+        self.assertEqual(set(names.PLATFORMS), {*collect.READERS, "careers"})

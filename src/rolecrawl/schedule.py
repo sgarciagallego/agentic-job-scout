@@ -2,9 +2,9 @@
 """Run the pipeline on a schedule.
 
 Reads `run_days` and `run_times` from config.toml. On Linux it installs a systemd user timer that
-starts ./rolecrawl run at those times, and a service that watches the board. Each run looks for new
-companies first when discovery is due (`discover_every_days`), then collects and reviews straight
-after, so there's one timer, not two.
+starts ./rolecrawl run at those times, and a service that watches the board. Each run collects and
+reviews, then looks for new companies when discovery is due (`discover_every_days`), so there's one
+timer, not two.
 
 On macOS and Windows the watcher is the scheduler (decision 0012): a LaunchAgent, or
 a Task Scheduler task, starts `watch --runs` at login and starts it again if it stops, and the
@@ -20,6 +20,7 @@ systemd it prints a crontab line to add with `crontab -e` instead.
 
 from __future__ import annotations
 
+import functools
 import getpass
 import os
 import plistlib
@@ -47,8 +48,8 @@ WATCHER = "rolecrawl-watch.service"  # acts when you move a card; runs all the t
 SERVICES = ("rolecrawl.service", "rolecrawl-failed.service", WATCHER)
 # Units earlier versions installed, removed when these go in, and why.
 RETIRED = {
-    "agentic-job-scout-discover.timer": "discovery now runs at the start of each run",
-    "agentic-job-scout-discover.service": "discovery now runs at the start of each run",
+    "agentic-job-scout-discover.timer": "discovery now runs with each run",
+    "agentic-job-scout-discover.service": "discovery now runs with each run",
     "agentic-job-scout.timer": f"the project is called rolecrawl now: {TIMER} replaces it",
     "agentic-job-scout.service": "the project is called rolecrawl now: rolecrawl.service replaces it",
     "agentic-job-scout-failed.service": "the project is called rolecrawl now: rolecrawl-failed.service replaces it",
@@ -140,7 +141,7 @@ def describe(cfg: Config) -> str:
     disc = (
         "never looks for new companies"
         if not every
-        else "looks for new companies first" + ("" if every == 1 else f" every {every} days")
+        else "looks for new companies afterwards" + ("" if every == 1 else f", every {every} days")
     )
     return f"{when} at {' and '.join(cfg['run_times'])}; {disc}"
 
@@ -364,6 +365,16 @@ KEY_ONLY_FOR_THE_API = '# Only for claude_backend "api": a file with ANTHROPIC_A
 SERVICE_UNQUOTED = SERVICE_KEY_FOR_API_ONLY.replace(KEY_ONLY_FOR_THE_API, KEY_KEPT_FROM_CLAUDE_CODE)
 WATCH_UNQUOTED = WATCH_KEY_FOR_API_ONLY.replace(KEY_ONLY_FOR_THE_API, KEY_KEPT_FROM_CLAUDE_CODE)
 
+# What the run's unit said up to 5.16, when the search for new companies came first, beside what it says now
+SEARCH_FIRST = {
+    "collect, filter, review and add to the tracker, then look for new companies when due": (
+        "look for new companies when due, then collect, filter, review and add to the tracker"
+    ),
+    "# A run that has taken 90 minutes looks for no new companies, and a search is stopped after an hour.": (
+        "# Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more."
+    ),
+}
+
 # Unit files earlier versions wrote, so updating from one isn't taken for a hand edit. render_as_before fills them in.
 PREVIOUS: dict[str, tuple[str, ...]] = {
     "rolecrawl.service": (SERVICE_KEY_FOR_API_ONLY, SERVICE_UNQUOTED),
@@ -409,7 +420,9 @@ def generated(name: str, logs: Path = LOGS) -> set[str]:
     before = PREVIOUS.get(name, ())
     before += tuple(t.replace(KEY_KEPT_FROM_CLAUDE_CODE, KEY_BILLED_BY_CLAUDE_CODE) for t in before)
     templates = [(render_as_before, t) for t in before]
-    templates += [(render_unit, shipped.read_text(encoding="utf-8"))] if shipped.exists() else []
+    now = shipped.read_text(encoding="utf-8") if shipped.exists() else ""
+    was = functools.reduce(lambda unit, said: unit.replace(*said), SEARCH_FIRST.items(), now)
+    templates += [(render_unit, now), (render_unit, was)] if now else []
     # This clone, and where it was before the rename: a unit written there is still one of ours.
     clones = {(ROOT, files.SHIPPED.parent), (OLD_CLONE, OLD_CLONE / "src")}
     # The key file as it is now, and the fixed one units named before they followed ROLECRAWL_HOME.

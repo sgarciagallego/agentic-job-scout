@@ -42,14 +42,22 @@ Workday, HiBob and Workable's search are read through the addresses that their o
 
 ## 🤝 How it reads a site
 
-- **It follows robots.txt** ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309)), also where a redirect leads. When a site's robots.txt cannot be asked for, the run leaves the site alone.
-- **It spaces its requests out,** more where a site asks. Lever gets one a second.
-- **It waits when told to.** After "too many requests", nothing on that site is read until the time it asks for is over.
-- **It gives up politely.** A second such answer, or a wait of over a minute, ends that site's part of the run.
+- **It follows robots.txt** ([RFC 9309](https://www.rfc-editor.org/rfc/rfc9309)), also where a redirect leads.
+- **It spaces its requests out,** more where a site asks. Lever and Workday get one a second.
+- **It waits when told to.** After "too many requests", nothing at that address is read until the time it asks for is over.
+- **It gives up politely.** After a second such answer, or a wait of over a minute, it leaves the site alone.
 - **It reads public addresses only.** No link or redirect can lead it to a private one, such as your router's.
 - **It stops at a limit.** An answer over 50 MB, or one that takes over two minutes, counts as none.
 
 You can change the pauses in [your own copy](customising.md#what-you-can-change) of `data/hosts.toml`. A proxy in `http_proxy` or `https_proxy` is not used for these reads.
+
+### When a site is busy
+
+A company job board that could not be read gets a second try in the same run. After a refusal, that is at least five minutes later, at a quarter of the pace.
+
+A job site that gives each company its own address counts as one site, with one pace. When three companies there refuse in a row, the rest are left alone.
+
+A robots.txt read in the last 30 days still holds while the site cannot give a new one. With none, the run leaves the site alone.
 
 ### The terms
 

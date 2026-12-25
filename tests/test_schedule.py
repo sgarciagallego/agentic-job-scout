@@ -402,6 +402,15 @@ class KeyFileComment(unittest.TestCase):
                 self.assertIn('Only for claude_backend "api"', installed)
                 self.assertIn(installed, schedule.generated(name))
 
+    def test_a_unit_that_says_the_search_comes_first_is_still_rolecrawls_own(self) -> None:
+        before = (schedule.UNITS / "rolecrawl.service").read_text(encoding="utf-8")
+        for now, was in schedule.SEARCH_FIRST.items():
+            self.assertIn(now, before)
+            before = before.replace(now, was)
+        self.assertIn(
+            schedule.render_unit(before, common.ROOT, sys.executable), schedule.generated("rolecrawl.service")
+        )
+
     def test_installing_over_a_unit_with_the_old_comment_keeps_no_backup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

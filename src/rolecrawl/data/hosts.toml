@@ -1,11 +1,31 @@
 # How politely the pipeline reads each website. Every request identifies itself as rolecrawl with
 # a link to the project, follows the site's robots.txt (RFC 9309), and waits between requests to
 # the same site. A site that answers "too many requests" (429) or "unavailable" (503) is given the
-# time it asks for, once, by every request to it. After a second such answer it is left alone for the
-# rest of the run. So is a site that asks for over a minute, or answers 429 and names no time.
+# time it asks for, once, by every request to it. After a second such answer it is left alone. So is a
+# site that asks for over a minute, or answers 429 and names no time. Once a run has read the others, it asks
+# such a site once more, after five minutes or the time the site named, at a quarter of the pace.
 
 # The least time, in seconds, between two requests to the same site.
 default_gap = 0.25
+
+# The least time while rolecrawl looks for new companies. That asks thousands of job boards, and none of
+# them is urgent, so it goes at a quarter of the pace.
+discover_gap = 1.0
+
+# Job sites that give each company an address of its own, such as acme.recruitee.com. Each is one site to
+# the people who run it, so the gap is between any two requests to all of its addresses together. After three of
+# its companies in a row refuse, the rest are left alone as well (for Workday, those in the same data centre).
+one_site = [
+    "myworkdayjobs.com",
+    "recruitee.com",
+    "personio.de",
+    "personio.com",
+    "teamtailor.com",
+    "pinpointhq.com",
+    "breezy.hr",
+    "hibob.com",
+    "workable.com",
+]
 
 # Sites that ask for more. A Crawl-delay in a site's robots.txt is honoured too, up to max_gap.
 max_gap = 10
@@ -14,6 +34,8 @@ max_gap = 10
 # Lever's robots.txt asks for one request a second.
 "api.lever.co" = 1.0
 "api.eu.lever.co" = 1.0
+# Workday turns away an address that asks quickly, and each company's job board takes several requests.
+"myworkdayjobs.com" = 1.0
 
 # Job feeds that publish how often they may be read, in hours. A run more often than this leaves the
 # feed out and reads it next time. Remotive allows at most four calls a day; Jobicy one pass an hour;

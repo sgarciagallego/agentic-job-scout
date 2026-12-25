@@ -40,7 +40,7 @@ from rolecrawl import (
 )
 from rolecrawl.common import clean, key
 
-from .support import CFG, NOTHING_SET_UP, one_day, only_in_cloud, own_state_folder, posix_only, seconds
+from .support import CFG, NOTHING_SET_UP, forget_sites, one_day, only_in_cloud, own_state_folder, posix_only, seconds
 
 
 class CompanyLists(unittest.TestCase):
@@ -466,20 +466,42 @@ class RobotsCache(unittest.TestCase):
         def fetch(*_args: object, **_kwargs: object) -> object:
             held.append(common.holding_lock())
             # Another process caches another site meanwhile, as a run and an add both may.
-            common.update_state("robots.json", lambda now: now | {"https://other.example": {"fetched": 1.0}}, {})
+            common.update_state(
+                "robots.json", lambda now: now | {"https://other.example": {"fetched": time.time()}}, {}
+            )
             page = mock.MagicMock(status=200)
             page.read1.side_effect = [b"User-agent: *\nDisallow: /private\n", b""]
             page.__enter__.return_value = page
             return page
 
-        with contextlib.ExitStack() as stack:
-            stack.enter_context(mock.patch.dict(common._robots, clear=True))
-            stack.enter_context(mock.patch.object(common.OPENER, "open", side_effect=fetch))
+        forget_sites()
+        self.addCleanup(forget_sites)
+        with mock.patch.object(common.OPENER, "open", side_effect=fetch):
             self.assertFalse(common.allowed("https://site.example/private/x"))
         self.assertEqual(held, [False])
         self.assertEqual(
             sorted(common.load_state("robots.json", {})), ["https://other.example", "https://site.example"]
         )
+
+    def test_what_was_read_is_saved_now_and_then_and_at_the_end_and_a_copy_over_30_days_old_goes(self) -> None:
+        own_state_folder(self)
+        forget_sites()
+        self.addCleanup(forget_sites)
+        now = time.time()
+        old = {
+            f"https://{days}.example": {"text": "", "status": 404, "fetched": now - days * 86400} for days in (29, 31)
+        }
+        common.save_state("robots.json", {})
+        common.update_state("robots.json", lambda _: old, {})
+
+        def saved() -> list[str]:
+            return sorted(o.removeprefix("https://") for o in common.load_state("robots.json", {}))
+
+        for n in range(3):
+            common._keep_robots(f"https://new{n}.example", {"text": "", "status": 404, "fetched": now})
+        self.assertEqual(saved(), ["29.example", "new0.example"])  # one save for the three, within ten seconds
+        common.save_robots()
+        self.assertEqual(saved(), ["29.example", "new0.example", "new1.example", "new2.example"])
 
 
 class BusyCaches(unittest.TestCase):
@@ -488,8 +510,9 @@ class BusyCaches(unittest.TestCase):
         page = mock.MagicMock(status=200)
         page.read1.side_effect = [b"User-agent: *\nDisallow: /private\n", b""]
         page.__enter__.return_value = page
+        forget_sites()
+        self.addCleanup(forget_sites)
         with contextlib.ExitStack() as stack:
-            stack.enter_context(mock.patch.dict(common._robots, clear=True))
             stack.enter_context(mock.patch.object(common.OPENER, "open", return_value=page))
             stack.enter_context(mock.patch.object(common, "update_state", side_effect=common.busy()))
             stack.enter_context(self.assertLogs("rolecrawl.common", "WARNING"))

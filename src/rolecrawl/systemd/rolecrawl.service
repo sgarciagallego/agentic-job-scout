@@ -1,5 +1,5 @@
 [Unit]
-Description=rolecrawl: look for new companies when due, then collect, filter, review and add to the tracker
+Description=rolecrawl: collect, filter, review and add to the tracker, then look for new companies when due
 Wants=network-online.target
 After=network-online.target
 OnFailure=rolecrawl-failed.service
@@ -18,6 +18,6 @@ ExecStartPre=-/usr/bin/rm -f %t/rolecrawl-told
 ExecStart="/usr/bin/python3" -m rolecrawl run
 StandardOutput=append:%h/.local/state/rolecrawl/logs/pipeline.log
 StandardError=append:%h/.local/state/rolecrawl/logs/pipeline.log
-# Discovery stops itself after 40 minutes; collecting and reviewing take up to 45 more.
+# A run that has taken 90 minutes looks for no new companies, and a search is stopped after an hour.
 TimeoutStartSec=150min
 Nice=10

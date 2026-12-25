@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from .support import listing, one_day
+from .support import forget_sites, listing, one_day
 
 
 class DirectPostings(unittest.TestCase):
@@ -182,12 +182,12 @@ class DirectPostings(unittest.TestCase):
             mock.patch.object(collect, "allowed", side_effect=lambda u: "apply" not in u),
             mock.patch.object(collect, "fetch", side_effect=found.__getitem__),
         ):
-            for refused in (common.Refusal.ROBOTS, common.Refusal.UNREACHED):
+            for refused in (common.Refusal.ROBOTS, *common.FOR_NOW):
                 found["https://acme.test/jobs/engineer-2"] = common.Fetched(None, refused)
                 with self.subTest(refused), self.assertRaises(collect.SourceDownError) as down:
                     collect.careers_page("https://acme.test/careers", "Acme")
                 self.assertEqual([j["url"] for j in down.exception.jobs], ["https://acme.test/jobs/engineer-1"])
-            found["https://acme.test/jobs/engineer-2"] = common.Fetched(None, common.Refusal.NO_ANSWER)
+            found["https://acme.test/jobs/engineer-2"] = common.Fetched(None, common.Refusal.GONE)
             self.assertEqual(len(collect.careers_page("https://acme.test/careers", "Acme")), 1)  # one dead link
 
 
@@ -195,11 +195,8 @@ class StatusChecks(unittest.TestCase):
     """direct.status asks as politely as common.get: robots.txt, the site's gap, and a 429 waited out once."""
 
     def setUp(self) -> None:
-        from rolecrawl import common
-
-        for kept in (common._robots, common._next_slot, common._paused, common._left):
-            kept.clear()
-            self.addCleanup(kept.clear)
+        forget_sites()
+        self.addCleanup(forget_sites)
 
     @staticmethod
     def answer(status: int) -> Any:

@@ -71,7 +71,7 @@ _OPTION = r"--?[A-Za-z][\w-]*(?:[= ]\d+)?"
 _ARGUMENTS = rf"""(?: (?:{_OPTION}|"[^"]*"|<[^>]*>))*"""
 # What to type, as messages write it: a command of rolecrawl's, Docker's or pip's, or any word with the options after it.
 _COMMAND = re.compile(
-    rf"(?:python )?\S*\brolecrawl [a-z]+{_ARGUMENTS}|docker compose [a-z]+{_ARGUMENTS}"
+    rf"(?:python |docker compose run --rm )?\S*\brolecrawl (?:[a-z]+|--help){_ARGUMENTS}|docker compose [a-z]+{_ARGUMENTS}"
     rf"|(?:& )?\"[^\"]*\" -m pip install{_ARGUMENTS} [a-z]+|\S+(?: {_OPTION})+"
 )
 _HELD = "\0"  # stands for a space no line may end at, while text is wrapped

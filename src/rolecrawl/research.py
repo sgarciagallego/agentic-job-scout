@@ -270,7 +270,10 @@ def own_sections(md: str, wanted: tuple[str, ...], step: str) -> dict[str, str]:
     mine = {h: roles.inert(found[h]) for h in wanted if h in found}
     missing = [h for h in wanted if h not in mine]
     if len(missing) > len(mine):
-        raise ValueError(f"the {step} came back without its sections: {', '.join(missing[:4])}")
+        lost = ui.joined([f'"{h}"' for h in missing[:3]])
+        raise llm.ClaudeError(
+            f"the AI's {step} came back without most of its sections, such as {lost}.", ai.Fault.UNREADABLE
+        )
     return mine
 
 
@@ -405,7 +408,7 @@ def stop_if_researched_again(folder: Path) -> None:
     if any(cards.again(folder.name)):
         raise SystemExit(
             f"{folder.name} is being researched again, and its notes do not have that yet. Run this again once the Log "
-            f"in its Application note says how it ended. {files.program()} watch has to be running for that."
+            f"in its Application note says how it ended. The watcher does that, so keep it on: {files.keep_watching()}"
         )
 
 

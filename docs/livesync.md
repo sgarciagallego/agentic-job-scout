@@ -150,4 +150,4 @@ Afterwards, open one on another device. If its text is wrong or it is not there,
 
 ---
 
-**Next:** [Move LiveSync to your real database](livesync-move.md) · [All guides](README.md)
+[All guides](README.md)

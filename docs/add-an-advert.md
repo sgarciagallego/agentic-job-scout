@@ -99,4 +99,4 @@ If its page is closed or cannot be read, [give the advert's text](#when-the-page
 
 ---
 
-**Next:** [What rolecrawl looks for](what-it-looks-for.md) · [All guides](README.md)
+[All guides](README.md)

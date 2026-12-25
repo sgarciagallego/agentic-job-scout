@@ -133,4 +133,4 @@ A warning is only listed in the Log.
 
 ---
 
-**Next:** [What the checks look for](checks.md) · [All guides](README.md)
+[All guides](README.md)

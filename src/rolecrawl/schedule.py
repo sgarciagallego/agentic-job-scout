@@ -36,6 +36,7 @@ from pathlib import Path
 
 from . import ai, common, files, names, ui
 from .common import LOGS, ROOT, Config, config
+from .files import in_image as in_image
 
 UNITS = files.SHIPPED / "systemd"
 # Where systemd looks, whatever XDG_CONFIG_HOME your shell has: systemd may not have the same value.
@@ -791,15 +792,6 @@ def not_scheduled(cfg: Config) -> None:
 def watcher_is_scheduler() -> bool:
     """Whether the watcher starts the runs on this system, started at login, rather than a systemd timer or cron."""
     return sys.platform in ("darwin", "win32")
-
-
-def in_image() -> bool:
-    """Whether this is rolecrawl's own container, where watch --runs starts the runs and nothing can be installed.
-
-    Told by the state folder the Dockerfile sets, together with the file Docker or Podman leaves in a container.
-    """
-    marked = any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
-    return marked and os.environ.get("XDG_STATE_HOME") == "/data/state"
 
 
 IN_IMAGE = (

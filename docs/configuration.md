@@ -399,4 +399,4 @@ Version 1 kept its settings in `config.json`. [Upgrading](upgrading.md#upgrading
 
 ---
 
-**Next:** [Customising](customising.md) · [All guides](README.md)
+[All guides](README.md)

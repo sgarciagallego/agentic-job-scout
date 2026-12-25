@@ -78,4 +78,4 @@ Do the same for your `secrets_file`. On Windows, keep all three in `%APPDATA%\ro
 
 ---
 
-**Next:** [Data sources and terms](data-sources.md) · [All guides](README.md)
+[All guides](README.md)

@@ -110,10 +110,10 @@ Robin would now read the CV and the letter, change them and send them. rolecrawl
 
 ## 📚 Next steps
 
-- **[Quick start](../README.md#quick-start):** set rolecrawl up for yourself. Your ratings depend on what you have done, and on the AI.
+- **[Quick start](../README.md#quick-start):** set rolecrawl up for yourself. Your ratings depend on what you have done, and on [the AI you choose](choosing-an-ai.md).
 - **[Configuration](configuration.md):** find every setting, and the rules that leave an advert out.
 - **[How it works](how-it-works.md):** see what happens to an advert, and to your CV.
 
 ---
 
-**Next:** [Choosing an AI](choosing-an-ai.md) · [All guides](README.md)
+[All guides](README.md)

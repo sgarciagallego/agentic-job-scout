@@ -156,4 +156,4 @@ If your change would help others, edit the shipped file in a clone and open a pu
 
 ---
 
-**Next:** [How it works](how-it-works.md) · [All guides](README.md)
+[All guides](README.md)

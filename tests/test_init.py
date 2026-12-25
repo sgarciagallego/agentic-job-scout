@@ -37,7 +37,19 @@ from rolecrawl import (
     ui,
 )
 
-from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, held_files, index_note, listing, own_state_folder, posix_only
+from .support import (
+    CFG,
+    EXAMPLE,
+    TEST_CONFIG,
+    Trace,
+    held_files,
+    in_the_container,
+    index_note,
+    listing,
+    own_home,
+    own_state_folder,
+    posix_only,
+)
 
 
 class WhereYouWork(unittest.TestCase):
@@ -95,6 +107,7 @@ class SettingsStep(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = self.root / "config.toml"
+        self.enterContext(own_home(self.root / "home"))  # the page to check looks at the evidence file
 
     def run_setup(self, old: dict[str, Any], d: bool, answers: dict[str, str] | None = None) -> str:
         """init's settings step on this file, answering `answers` and taking the default elsewhere: what it said."""
@@ -215,8 +228,14 @@ class FromYourCv(unittest.TestCase):
                 self.assertIn("Lena Hartmann\nBerlin\nLed 4 people at Acme in Berlin.\n", text)
                 self.assertNotIn("lena@example.org", text)
                 self.assertIn("Left out what looks like your email and street. Read the file before you go on", said)
-                self.assertFalse(init.untouched(self.evidence))
+                self.assertFalse(cv.untouched(self.evidence))
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["Evidence.md", "Lena CV.txt", "config.toml"])
+
+    def test_in_the_container_the_name_of_the_cv_is_enough(self) -> None:
+        with in_the_container("/profile"), mock.patch.object(cv, "place", return_value=str(self.cv)) as place:
+            self.assertIsNone(self.run_init("--from", self.cv.name)[1])
+        place.assert_called_once_with(self.cv.name)
+        self.assertFalse(cv.untouched(self.evidence))
 
     def test_one_you_have_filled_in_stays_and_the_cv_goes_beside_it(self) -> None:
         self.evidence.write_text("# Evidence\n\nMine.\n", encoding="utf-8")
@@ -846,6 +865,7 @@ class SetupHarness:
             "convert_role_notes": (init, t.fake("convert_role_notes")),
             "rename_statuses": (init, t.fake("rename_statuses")),
             "check_tools": (init, t.fake("check_tools", list(self.problems))),
+            "offer_board": (init, t.fake("offer_board")),
             "check_own_files": (init, t.fake("check_own_files", [])),
             "yes": (init, mock.Mock(side_effect=yes)),
             "load": (settings, t.fake("settings.load", self.cfg)),
@@ -913,7 +933,7 @@ class FirstLook(unittest.TestCase):
     def look(self, *, signed_out: Any = None, filled: bool = True, yes: bool = True, code: int = 0) -> tuple[bool, str]:
         said = io.StringIO()
         with (
-            mock.patch.object(init, "untouched", return_value=not filled),
+            mock.patch.object(cv, "untouched", return_value=not filled),
             mock.patch.object(llm, "signed_out", return_value=signed_out),
             mock.patch.object(init, "yes", return_value=yes) as self.asked,
             mock.patch("subprocess.run", return_value=mock.Mock(returncode=code)) as self.ran,
@@ -1095,6 +1115,7 @@ class SetupSteps(unittest.TestCase):
                 *TOOLS,
                 *FOLDERS,
                 *CREATED,
+                "call offer_board",
                 *WHEN,
                 "print   ok Runs on a schedule  rolecrawl schedule --off stops it",
                 *NEXT,
@@ -1437,6 +1458,30 @@ class SetupSteps(unittest.TestCase):
             "print   4. Make the list yours once you have seen it: rolecrawl init --only jobs asks about",
             s.trace.events,
         )
+
+
+class NextSteps(unittest.TestCase):
+    """The list at the end of setup, for someone who has done some of it in an earlier setup."""
+
+    def said(self, page: str | None, **words: Any) -> str:
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as said:
+            master = Path(folder) / "my-cv.html"
+            if page is not None:
+                master.write_text(page, encoding="utf-8")
+            none = {"elevator_pitch": "", "personal_values": [], "personal_interests": []}
+            init.next_steps(CFG | none | {"master_cv_path": master} | words)
+        return " ".join(said.getvalue().split())
+
+    def test_only_what_is_not_filled_in_yet_is_asked_for(self) -> None:
+        blank, page = files.read_text(files.find("templates/master-cv.html")), "<h1>Alex Example</h1>"
+        for unfilled in (None, "", blank):
+            self.assertIn("my-cv.html, which each CV is chosen from. Also fill in elevator_pitch,", self.said(unfilled))
+        said = self.said(page, personal_values=["mentoring"])
+        self.assertNotIn("Before the first draft", said)
+        self.assertIn("5. Fill in elevator_pitch and personal_interests in config.toml, so that", said)
+        words = {"elevator_pitch": "I build things.", "personal_values": ["mentoring"], "personal_interests": ["chess"]}
+        self.assertIn("5. Move a card into To draft", self.said(page, **words))
+        self.assertIn("which each CV is chosen from. 6. Move a card", self.said(blank, **words))
 
 
 SETTINGS_STEPS = ["call move_renamed_folders", "call settings_file", "call settings.load", "call move_saved_files"]
@@ -2242,9 +2287,16 @@ class OutOfDateTrackerViews(unittest.TestCase):
                     self.tracker.misses_roles(text, self.cfg | {"roles_folder": "Job Search/Roles"}), missed
                 )
 
-    def test_no_base_file_means_no_offer(self) -> None:
-        yes = self.offer(True)
-        yes.assert_not_called()
+    def test_a_board_that_is_missing_is_offered_and_never_written_unasked(self) -> None:
+        from rolecrawl import init
+
+        with mock.patch.object(ui, "hint") as said:
+            self.offer(True, defaults=True).assert_not_called()
+        said.assert_called_once_with(f"Left as it is. {files.program()} tracker writes it whenever you are ready.")
+        self.offer(False).assert_called_once_with("Write it?", False, default=True)
+        init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
+        self.offer(True)
+        init.write_tracker_views.assert_called_once_with(self.cfg)  # type: ignore[attr-defined]
 
 
 class ForScripts(unittest.TestCase):
@@ -2587,6 +2639,38 @@ class InstallHints(unittest.TestCase):
                 self.assertEqual("notify-send" in out, linux)
                 self.assertEqual("systemctl" in out, linux)
                 self.assertIn("Chromium or Chrome" if linux else "Chrome, Chromium or Edge", out)
+
+    def test_in_the_container_no_program_is_listed_that_it_has_no_use_for(self) -> None:
+        from rolecrawl import init, render
+
+        said = io.StringIO()
+        with (
+            in_the_container(),
+            mock.patch.object(sys, "platform", "linux"),
+            mock.patch("shutil.which", return_value=None),
+            mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
+            contextlib.redirect_stderr(said),
+        ):
+            init.check_tools({})
+        self.assertNotIn("notify-send", said.getvalue())
+        self.assertNotIn("systemctl", said.getvalue())
+        self.assertIn("node (optional)", said.getvalue())
+
+    def test_settings_saved_in_another_encoding_are_left_as_they_are_with_how_to_save_them(self) -> None:
+        from rolecrawl import init
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_bytes('#:schema of-an-earlier-version.json\napplicant_name = "Zoë"\n'.encode("latin-1"))
+            before = path.read_bytes()
+            with (
+                mock.patch.object(common, "config_path", return_value=path),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                init.settings_file(True)
+            self.assertIn("UTF-8", str(stop.exception))
+            self.assertEqual(path.read_bytes(), before)
 
     def test_setup_says_what_is_wrong_with_a_chrome_path_that_is_no_file(self) -> None:
         from rolecrawl import init

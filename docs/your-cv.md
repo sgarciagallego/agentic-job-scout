@@ -150,4 +150,4 @@ If you know CSS, you can shape the whole page yourself, fonts, images and layout
 
 ---
 
-**Next:** [Configuration](configuration.md) · [All guides](README.md)
+[All guides](README.md)

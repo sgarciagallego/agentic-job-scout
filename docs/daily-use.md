@@ -116,4 +116,4 @@ Look at **Check the rules** now and then, even when all is well. The other parts
 
 ---
 
-**Next:** [Drafting and checking an application](applications.md) · [All guides](README.md)
+[All guides](README.md)

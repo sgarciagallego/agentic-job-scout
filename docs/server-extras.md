@@ -135,4 +135,4 @@ docker compose up -d
 
 ---
 
-**Next:** [Syncing your vault](vault-sync.md) · [All guides](README.md)
+[All guides](README.md)

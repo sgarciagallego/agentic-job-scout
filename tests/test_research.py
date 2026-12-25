@@ -598,11 +598,13 @@ class DeepResearchInTwoSteps(RoleFolder):
         before = self.notes()
         with (
             self.claude(web=lambda *_, **__: "I could not find this company.") as (_, writing_step),
-            self.assertRaises(ValueError) as stop,
+            self.assertRaises(llm.ClaudeError) as stop,
         ):
             research.deep("Acme")
         writing_step.assert_not_called()
-        self.assertIn("web step", str(stop.exception))
+        self.assertIn(
+            'the AI\'s web step came back without most of its sections, such as "Mission"', str(stop.exception)
+        )
         self.assertEqual(self.notes(), before)
 
     def test_your_own_copy_of_the_old_deep_prompt_is_never_sent_and_you_are_told(self) -> None:

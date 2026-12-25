@@ -669,6 +669,9 @@ def watcher(cards: Board, lines: dict[str, str], system: System, now: datetime) 
             UNKNOWN, "not known, as " + ("its lock cannot be opened" if going is None else "the system did not answer")
         )
     if system.watcher:
+        if schedule.in_image() and not (beat or said):  # a new container, set up and not started yet
+            what = "The watcher has not been started yet, so nothing acts on the cards you move."
+            return Watching(STOPPED, "not started yet", Problem("The watcher", what, steps().watcher))
         what = f"The watcher has stopped, so nothing acts on the cards you move.{looked}"
         return Watching(STOPPED, "stopped", Problem("The watcher", what, f"{steps().again} {log}"))
     problem = None

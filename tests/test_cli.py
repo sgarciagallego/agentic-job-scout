@@ -513,7 +513,7 @@ class GuessedCommand(unittest.TestCase):
             self.assertEqual((code, out), (0, f"{(home / 'Documents' / 'roles.csv').resolve()}\n"), err)
 
     def test_in_the_container_the_spreadsheet_goes_in_a_folder_of_the_server(self) -> None:
-        with mock.patch("rolecrawl.schedule.in_image", return_value=True):
+        with mock.patch("rolecrawl.files.in_image", return_value=True):
             offered = re.search(r"export --output (/\w+)/roles\.csv", self.typed("list")[2])
         assert offered
         mounts = re.findall(

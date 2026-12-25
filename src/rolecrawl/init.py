@@ -108,7 +108,7 @@ def check_ai(cfg: Mapping[str, Any], row: ai.Provider, line: Callable[[bool, str
             ai_program.find(row)
             line(True, found, "")
             if ai.signed_out(row):
-                ui.warn(f"{row.program_name} is signed out", f"to fix it, {row.sign_in}")
+                ui.warn(f"{row.program_name} is signed out", f"to fix it, {ai.sign_in(row)}")
         except ai.Failed as e:
             line(False, found, e.detail)
             problems.append(row.program_name)
@@ -157,7 +157,7 @@ def check_tools(cfg: dict[str, Any]) -> list[str]:
         ),
         ("node", f"the cover letter prose check ({hint('node')})"),
     ]
-    if render.system() == "linux":  # desktop alerts and systemd are Linux's alone
+    if render.system() == "linux" and not schedule.in_image():  # Linux's alone, and a container has no use for them
         tools[1:1] = [("notify-send", "desktop alerts (libnotify)")]
         tools.append(("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)"))
     for tool, why in tools:
@@ -367,8 +367,8 @@ def settings_file(d: bool, given: questions.Given | None = None) -> tuple[dict[s
             sys.exit(f"{LEGACY_CONFIG} has a mistake in its JSON: {e}. Fix it, then run {files.program()} init again.")
         held = {k: v for k, v in held.items() if not k.startswith("_")}  # its notes are comments in config.toml now
     else:
+        held = files.read_toml(path)  # first, as one that cannot be read is left as it is
         point_schema(path)
-        held = files.read_toml(path)
         if d:
             show_settings(held, path)
     raw, changes, whole = existing_config(held, d)
@@ -613,7 +613,8 @@ def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     if rename.pending(cfg):  # a card moved to an old name while this ran, from a device that had not synced yet
         ui.warn("A card reached an old status while this ran", f"run {files.program()} init again to rename it")
     else:
-        ui.hint(f"Run {files.program()} schedule next, so the watcher restarts on this version.")
+        step = "docker compose up -d" if schedule.in_image() else f"{files.program()} schedule"
+        ui.hint(f"Run {step} next, so the watcher restarts on this version.")
 
 
 def command(*args: str) -> tuple[list[str], dict[str, str]]:
@@ -809,7 +810,7 @@ def make_folders(cfg: dict[str, Any]) -> list[str]:
 
 def read_cv(source: str) -> questions.Given:
     """The CV in this file, or a stop that says what to give instead."""
-    path = Path(source).expanduser()
+    path = Path(cv.place(source)).expanduser()
     try:
         return questions.Given(path, cv.read(path))
     except cv.NoPopplerError:
@@ -836,7 +837,7 @@ def start_evidence(cfg: dict[str, Any], name: str, lines: list[str]) -> None:
     if not target.parent.is_dir():
         sys.exit(f"There is no folder at {ui.short(target.parent)}. {where}")
     ui.ok(f"Read {name}", f"{cv.words(lines):,} words")
-    if yours := not untouched(target):
+    if yours := not cv.untouched(target):
         ui.warn(f"{ui.short(target)} is filled in, so it stays as it is")
         beside, n = "Evidence from your CV", 2
         target = target.with_name(f"{beside}.md")
@@ -862,14 +863,6 @@ def start_evidence(cfg: dict[str, Any], name: str, lines: list[str]) -> None:
         ),
         indent="  ",
     )
-
-
-def untouched(evidence: Path) -> bool:
-    """Whether an Evidence.md is still the template, as this version or 5.14.0 copied it out, or empty."""
-    template = files.read_text(files.find("templates/Evidence.md"))
-    older = template.replace("The AI rates each advert", "Claude rates each advert")
-    blank: tuple[list[str], ...] = ([], template.split(), older.split())
-    return not evidence.exists() or files.read_text(evidence, errors="replace").split() in blank
 
 
 def copy_templates(cfg: dict[str, Any]) -> list[str]:
@@ -981,6 +974,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         return
     try:
         if not base.is_file():
+            offer_board(cfg, d)
             return
         text = base.read_text(encoding="utf-8")
         if tracker.same_views(text, cfg):
@@ -1026,6 +1020,17 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         if old.is_file():
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
+    write_tracker_views(cfg)
+
+
+def offer_board(cfg: dict[str, Any], d: bool) -> None:
+    """Offer to write the board when there is none, as every role is on it and the next steps say to open it."""
+    base = tracker.base_path(cfg)
+    ui.heading("Tracker views")
+    ui.say(f"There is no {base.name} in {ui.short(base.parent)}, so Obsidian cannot show your roles as cards.")
+    if d or not yes_to_the_note(cfg, "Write it?", default=True):
+        ui.hint(f"Left as it is. {files.program()} tracker writes it whenever you are ready.")
+        return
     write_tracker_views(cfg)
 
 
@@ -1428,7 +1433,7 @@ def first_look(cfg: dict[str, Any]) -> bool:
     The AI's sign-in is checked first, so nobody waits for a download that ends in nothing.
     """
     ui.heading("A first look")
-    if untouched(Path(cfg["evidence_file"])):
+    if cv.untouched(Path(cfg["evidence_file"])):
         ui.say("Adverts are rated against your evidence, so the first look waits until it is filled in.")
         return False
     if why := llm.signed_out(cfg, ("review",)):
@@ -1461,7 +1466,7 @@ def next_steps(cfg: dict[str, Any], looked: bool = False) -> None:
         steps.append(f"Keep rolecrawl, as this copy is temporary. {schedule.make_it_last()}. Your settings stay.")
     evidence = Path(cfg["evidence_file"])
     fill = f"Fill in {ui.short(evidence)}, or start it from your CV: {program} init --from <your CV>"
-    steps += [fill if untouched(evidence) else f"Read {ui.short(evidence)} once: every advert is rated against it."]
+    steps += [fill if cv.untouched(evidence) else f"Read {ui.short(evidence)} once: every advert is rated against it."]
     if not looked:
         steps.append(
             f"Try it with {program} run --no-discover --limit 10, which reviews 10 adverts and writes their notes."
@@ -1473,14 +1478,17 @@ def next_steps(cfg: dict[str, Any], looked: bool = False) -> None:
             f"{program} init --only skills about your skills."
         ),
     ]
-    letters = "elevator_pitch, personal_values and personal_interests in config.toml, so that a letter sounds like you"
-    cvs = (
-        f"Before the first draft, fill in {ui.short(Path(master))}, which each CV is chosen from. Also "
-        if master
-        else ""
-    )
+    # Only what is not filled in yet: someone who runs init again after an update has done most of this.
+    before = []
+    if master and not questions.master_filled_in(Path(master)):
+        before.append(f"Before the first draft, fill in {ui.short(Path(master))}, which each CV is chosen from.")
+    if missing := [k for k in ("elevator_pitch", "personal_values", "personal_interests") if not cfg.get(k)]:
+        before.append(
+            f"{'Also fill' if before else 'Fill'} in {ui.joined(missing)} in config.toml, so that a letter sounds like "
+            f"you. {ui.page('configuration.md')} describes every setting."
+        )
     steps += [
-        f"{cvs}{'fill in' if cvs else 'Fill in'} {letters}. {ui.page('configuration.md')} describes every setting.",
+        *([" ".join(before)] if before else []),
         f"Move a card into {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
         + (
             "docker compose up -d starts the daily run and the watcher."

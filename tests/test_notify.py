@@ -45,7 +45,7 @@ from rolecrawl import (
 from rolecrawl.common import Config
 from rolecrawl.names import Reason, short
 
-from .support import CFG, TEST_CONFIG, posix_only
+from .support import CFG, TEST_CONFIG, in_the_container, posix_only
 
 
 class Alerts(unittest.TestCase):
@@ -1081,6 +1081,9 @@ class EveryAlert(unittest.TestCase):
             with mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": token}):
                 why = llm.explained(ai.PROVIDERS["claude-code"], out, ask).why
             self.assertEqual(short(why), f"Claude is signed out. {step}")
+        with in_the_container(), mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": ""}):
+            why = llm.explained(ai.PROVIDERS["claude-code"], out, ask).why
+        self.assertEqual(short(why), "Claude is signed out. Put CLAUDE_CODE_OAUTH_TOKEN in .env on the server.")
 
     def test_when_every_review_failed_the_alert_says_where_the_thing_to_check_is(self) -> None:
         failed = [{"verdict": {"decision": "error", "fault": "REFUSED"}}] * 10

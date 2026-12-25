@@ -725,7 +725,10 @@ def options() -> argparse.Namespace:
     ap.add_argument("--limit", type=at_least_one, help="review at most this many adverts, 1 or more")
     ap.add_argument("--discover", action="store_true", help="look for new companies first, even if not due")
     ap.add_argument("--no-discover", action="store_true", help="skip looking for new companies this time")
-    return ap.parse_args()
+    args = ap.parse_args()
+    if args.discover and args.no_discover:
+        ap.error("--discover and --no-discover ask for opposite things: give one of them")
+    return args
 
 
 def stop_for_flat_notes(cfg: Config) -> None:

@@ -191,11 +191,13 @@ GLOBAL_OPTIONS: dict[str, tuple[str, str]] = {
 
 def usage() -> str:
     """The top-level help: commands, the options every command takes, and where the docs are."""
+    from . import files
+
     me = program()
     pad = max(map(len, COMMANDS))  # one width for every group, so the names and the texts each line up
     commands = "".join(
         f"{ui.beside('', ui.paint(f'{heading}:', ui.BOLD))}\n"
-        f"{ui.listing([(f'{name:<{pad}}', COMMANDS[name][2].format(program=me)) for name in group], ui.BOLD, ui.CYAN)}\n\n"
+        f"{ui.listing([(f'{name:<{pad}}', COMMANDS[name][2].format(program=me).replace(files.ROLES_CSV, files.roles_csv())) for name in group], ui.BOLD, ui.CYAN)}\n\n"
         for heading, group in GROUPS.items()
     )
     options = [(names.with_letter(f), about) for f, (_, about) in GLOBAL_OPTIONS.items()]
@@ -314,7 +316,7 @@ def take_global_options(args: list[str]) -> list[str]:
 
 def places() -> dict[str, Callable[[], str]]:
     """What the names in an answer stand for on this computer, each worked out only when an answer holds it."""
-    from . import common, export, files, schedule, settings, tracker
+    from . import common, files, settings, tracker
 
     def update() -> str:
         # The whole path in quotes, as ~ is no home folder there. PowerShell runs a path in quotes only after an &.
@@ -335,7 +337,7 @@ def places() -> dict[str, Callable[[], str]]:
         "listings": lambda: ui.short(common.LISTINGS),
         "reviews": lambda: ui.short(common.REVIEWS),
         # In the container, a folder of the server: a file written anywhere else goes with the container.
-        "csv": lambda: "/documents/roles.csv" if schedule.in_image() else export.EXAMPLE,
+        "csv": files.roles_csv,
     }
 
 

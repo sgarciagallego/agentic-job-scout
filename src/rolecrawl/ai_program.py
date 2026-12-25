@@ -99,7 +99,16 @@ def find(provider: Provider) -> str:
 
 
 def missing(provider: Provider) -> Failed:
-    """The stop for a program that is not here, with what to install."""
+    """The stop for a program that is not here, with what to install. In the container, what the image lacks."""
+    if files.in_image():
+        name = provider.program_name
+        instead = (
+            "Set CLAUDE_CODE=1 in .env, then run docker compose build and docker compose up -d. Or use the published "
+            "image whose tag ends in -claude-code, or an AI with a key"
+            if provider.name == "claude-code"
+            else "On a server, choose Claude Code or an AI with a key"
+        )
+        return Failed(Fault.MISSING, f"{name} is not in this image. {instead}.")
     if only := files.cmd_only(provider.program, ENV["PATH"]):
         return Failed(Fault.MISSING, f"{provider.program_name} here is an npm install. {only}{provider.on_windows}")
     return Failed(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import io
 import json
 import os
@@ -227,6 +228,26 @@ class TheCommandStops(DraftCase):
         self.assertEqual({p: p.read_bytes() for p in self.folder.iterdir()}, before)
         self.assertEqual(common.work_on(draft.work_name(self.folder)), "")  # nothing for the watcher to take up
 
+    def test_a_master_cv_that_is_not_where_it_is_said_to_be_is_named(self) -> None:
+        gone = Path(self.tmp.name) / "Gone.html"
+        self.cfg["master_cv_path"] = gone
+        self.stopped_before_it_started(
+            f"Your master CV is not at {ui.short(gone)}, where master_cv in config.toml says it is. Put it back, or run "
+            f"{files.program()} init for a new page to fill in."
+        )
+
+    def test_a_file_that_cannot_be_saved_and_an_answer_without_its_sections_are_no_bug(self) -> None:
+        kept = Path(self.tmp.name) / "state" / "usage.json"
+        with self.assertNoLogs(draft.logger):
+            refused = draft.said(PermissionError(errno.EACCES, "Permission denied", str(kept)))
+            full = draft.said(OSError(errno.ENOSPC, "No space left on device"))  # as a write gives it, with no file
+            with self.assertRaises(llm.ClaudeError) as stop:
+                research.own_sections("Nothing was found.", research.WEB_SECTIONS, "web step")
+            lacks = draft.said(stop.exception)
+        self.assertTrue(refused.endswith("saved: Permission denied. Check that you may write to that folder."), refused)
+        self.assertEqual(full, "the disk is full. Free some space first.")
+        self.assertIn("came back without most of its sections", lacks)
+
     def stopped_before_it_started(self, why: str) -> None:
         """The command says this, asks no AI, and leaves the card and the Log as they were."""
         before = {p: p.read_bytes() for p in self.folder.iterdir()}
@@ -353,6 +374,16 @@ class TheVaultGoes(DraftCase):
                 mock.patch.object(roles, "board_can_be_written", side_effect=shut),
             ):
                 self.assertIs(draft.generate(self.cfg, self.folder).away, shut)
+
+    def test_an_error_nobody_foresaw_is_in_the_log_once_with_its_cause(self) -> None:
+        with (
+            mock.patch.object(draft, "draft", side_effect=KeyError("a slip of ours")),
+            self.assertLogs(draft.logger) as logged,
+        ):
+            out = draft.generate(self.cfg, self.folder)
+        self.assertEqual(len(logged.records), 1)
+        self.assertIn("a slip of ours", logged.output[0])
+        self.assertIn("this can be reported as a bug", out.bad[0])
 
     def test_the_command_says_so_and_its_card_is_drafted_again_once_by_the_watcher(self) -> None:
         def command() -> None:

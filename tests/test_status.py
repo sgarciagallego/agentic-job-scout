@@ -20,7 +20,7 @@ from unittest import mock
 from rolecrawl import cards, cli, common, files, gate, llm, names, publish, relocate, schedule, status, ui
 
 from . import ASK_SYSTEM
-from .support import CFG, NOTHING_SET_UP, only_in_cloud, own_state_folder, posix_only
+from .support import CFG, NOTHING_SET_UP, in_the_container, only_in_cloud, own_state_folder, posix_only
 
 NOW = datetime(2026, 12, 24, 16, 50)  # a Thursday
 SIGNED_OUT = "Claude is signed out. Run `claude`, then /login."
@@ -398,6 +398,18 @@ class TheWatcher(Fixture):
                 mock.patch.object(schedule, "can_install", return_value=systemd),
             ):
                 self.assertIn(says, self.problem().fix)
+
+    def test_one_in_a_new_container_was_never_started_so_it_has_not_stopped(self) -> None:
+        self.stop_watcher()
+        (self.logs / "watch.alive").unlink()
+        self.lines.pop(status.WATCHER, None)
+        self.system = status.System(watcher=True, cron=[])
+        with in_the_container():
+            found = self.standing().watching
+        assert found.problem
+        self.assertEqual(found.words, "not started yet")
+        self.assertIn("has not been started yet", found.problem.what)
+        self.assertIn("docker compose up -d", found.problem.fix)
 
     def test_what_the_system_does_not_answer_is_not_known(self) -> None:
         self.stop_watcher(NOW - timedelta(hours=3))

@@ -183,4 +183,4 @@ schtasks /delete /tn rolecrawl\watch /f
 
 ---
 
-**Next:** [Upgrading](upgrading.md) · [All guides](README.md)
+[All guides](README.md)

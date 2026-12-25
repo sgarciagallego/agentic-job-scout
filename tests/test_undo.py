@@ -42,7 +42,7 @@ from rolecrawl import (
     yaml_text,
 )
 
-from .support import CFG, claude_answers, made_up_ai, one_day, own_state_folder
+from .support import CFG, claude_answers, in_the_container, made_up_ai, one_day, own_state_folder
 
 ROLE = "Acme, Engineer - UK"
 CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
@@ -1996,9 +1996,11 @@ class ResearchedAgain(Board):
                 mock.patch.object(draft, "config", return_value=self.cfg),
                 mock.patch("sys.argv", ["draft", ROLE]),
                 mock.patch.object(draft, "generate") as generate,
-                self.assertRaisesRegex(SystemExit, "is being researched again, and its notes do not have that yet"),
+                self.assertRaisesRegex(SystemExit, f"does that, so keep it on: {re.escape(files.program())} watch"),
             ):
                 draft.main()
+            with in_the_container(), self.assertRaisesRegex(SystemExit, "so keep it on: docker compose up -d"):
+                research.stop_if_researched_again(index.parent)
         generate.assert_not_called()
         self.assertEqual(self.status(index), "Shortlisted")
 

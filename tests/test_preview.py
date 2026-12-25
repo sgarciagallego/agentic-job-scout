@@ -32,7 +32,7 @@ from rolecrawl import (
     ui,
 )
 
-from .support import TEST_CONFIG, browser_or_skip
+from .support import TEST_CONFIG, browser_or_skip, in_the_container, posix_only
 
 HEAD = '<!doctype html>\n<html lang="en">\n<head>\n<title>CV</title>\n{}</head>\n<body>\n<h1>Alex Example</h1>\n'
 CONTACT = '<p class="contact"><a href="mailto:alex@example.org">alex@example.org</a></p>\n'
@@ -111,6 +111,14 @@ class WhatIsPrinted(PreviewCase):
         self.assertIn(theme.MARK.format("clear"), cv)
         self.assertIn("Your CV: 2 pages, A4, in Public Sans", said)
         self.assertEqual(sorted(p.name for p in self.saved.iterdir()), ["cv.pdf", "letter.pdf"])
+
+    @posix_only("the container is Linux, and its paths are")
+    def test_in_the_container_it_says_where_the_pdfs_are_on_the_server(self) -> None:
+        self.assertNotIn("On the server", self.run_it()[1])
+        top = f"/{self.home.parts[1]}"
+        self.enterContext(mock.patch.object(files, "shared_with_server", return_value=True))
+        with in_the_container(), mock.patch.dict(files.ON_SERVER, {top: "the data folder"}):
+            self.assertIn(f"On the server, {top} is the data folder.", self.run_it()[1])
 
     def test_nothing_of_yours_is_changed_and_no_private_value_reaches_the_cache(self) -> None:
         before = self.files_of_yours()

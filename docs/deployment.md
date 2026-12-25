@@ -16,7 +16,7 @@ One container does both jobs: it starts the runs, and acts when you move a card.
 - **Your AI assistant:** a key for [any of them](choosing-an-ai.md), a Claude plan, or a model of your own. A ChatGPT plan does not work here.
 - **Your vault as plain files on the server.** [How it gets there](server-extras.md#your-vault-on-the-server) depends on what you sync with.
 
-If you use rolecrawl on your own computer already, follow [Move from your own computer](server-extras.md#move-from-your-own-computer) instead of steps 3 and 4 below.
+If you use rolecrawl on your own computer already, follow [Move from your own computer](server-extras.md#move-from-your-own-computer) instead of steps 3 to 5 below.
 
 <a id="quick-start"></a>
 
@@ -35,7 +35,8 @@ If you use rolecrawl on your own computer already, follow [Move from your own co
    ```
 
 2. Fill in `.env`: your vault's folder, your [time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), such as `America/New_York`, and [your AI](#the-ai-on-a-server).
-3. Build the image, and answer the questions. In them, your notes are in `/vault`, and your evidence and master CV in `/profile`:
+3. To start from your CV, put the file in `profile/`. Setup asks for its name.
+4. Build the image, and answer the questions. In them, your notes are in `/vault`, and your evidence and master CV in `/profile`:
 
    ```sh
    docker compose build
@@ -43,8 +44,8 @@ If you use rolecrawl on your own computer already, follow [Move from your own co
    ```
 
    To download an image in place of building one, set `ROLECRAWL_IMAGE` in `.env`, and run `docker compose pull`.
-4. Fill in your evidence and master CV, which are now in `profile/`.
-5. Try it on ten adverts:
+5. Fill in your evidence and master CV, which are now in `profile/`.
+6. Try it on ten adverts:
 
    ```sh
    docker compose run --rm rolecrawl run --no-discover --limit 10
@@ -125,7 +126,7 @@ A change to `config.toml` counts a few seconds after you save it. After a change
 | A Claude plan | `ai_provider = "claude-code"` | `CLAUDE_CODE_OAUTH_TOKEN=...` and `CLAUDE_CODE=1` |
 | A model of your own | `ai_provider`, `review_model` and `ai_url` ([the steps](choosing-an-ai.md#use-a-model-on-your-own-computer)) | Its key, if it has one |
 
-For a model of your own, give the address of its computer: `localhost` would be the container itself.
+For a model of your own, give the address of its computer: `localhost` would be the container itself. That computer has to [answer others](ais.md#on-your-own-computer).
 
 When the AI cannot be reached, or a limit is used up, cards wait in **To draft** and you get one alert.
 
@@ -201,4 +202,4 @@ You can also [update from a script](server-extras.md#update-from-a-script).
 
 ---
 
-**Next:** [More for a server](server-extras.md) · [All guides](README.md)
+[All guides](README.md)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import errno
 import json
 import os
 import re
@@ -28,6 +29,7 @@ from rolecrawl import (
     draft,
     files,
     llm,
+    names,
     places,
     research,
     review,
@@ -2472,6 +2474,21 @@ class DailyCallLimit(unittest.TestCase):
             list(pool.map(lambda _: llm.verdict("r", "p", {"type": "object"}, by=ON_YOUR_PLAN), range(8)))
         self.assertEqual(self.counted(), 10)
         self.assertEqual(llm._uncounted["calls"], 0)
+
+    def test_a_count_that_cannot_be_saved_stops_calls_and_never_blames_the_ai(self) -> None:
+        for e, alert in (
+            (PermissionError(13, "Permission denied", "/home/jo/usage.json"), "rolecrawl cannot save in its state"),
+            (OSError(errno.ENOSPC, "No space left on device"), "The disk is full. Free some space"),
+        ):
+            with (
+                self.subTest(e.strerror),
+                mock.patch.object(llm, "update_state", side_effect=e),
+                self.assertRaises(llm.UnavailableError) as stop,
+            ):
+                llm.count_call()
+            self.assertIn(f"cannot be saved ({e.strerror}), so calls to the AI cannot be counted", str(stop.exception))
+            self.assertNotIn("jo", str(stop.exception))
+            self.assertTrue(names.short(stop.exception.why).startswith(alert), names.short(stop.exception.why))
 
     def test_a_busy_lock_lets_a_few_calls_through_uncounted_then_stops_them(self) -> None:
         from unittest import mock

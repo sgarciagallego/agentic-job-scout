@@ -19,7 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import answers, asking, choose_ai, common, cv, files, places, schedule, settings, ui
+from . import answers, asking, choose_ai, common, cv, draft, files, places, schedule, settings, ui
 from .verify_claims import TOOLS, tool_re
 
 COMMAS = "Separate several with commas."
@@ -143,12 +143,14 @@ class Step(NamedTuple):
     line: Callable[[Setup], str]
     lacks: Callable[[Setup], bool] = lambda _: False  # whether an older config.toml has to be asked for it
 
-    def ask(self, s: Setup) -> None:
+    def ask(self, s: Setup, first: int = 0) -> None:
+        """Ask its questions from this one on."""
+
         def one(ask: Callable[[Setup], None]) -> None:
             ask(s)
             s.keep()  # at once: when the terminal is closed, setup ends with no time to do it
 
-        asking.in_turn([partial(one, ask) for ask in self.asks])
+        asking.in_turn([partial(one, ask) for ask in self.asks], first)
         s.answered = [*dict.fromkeys([*s.answered, self.label])]
         s.keep()
 
@@ -160,7 +162,7 @@ def the_cv(s: Setup, answer: str) -> Given | None:
     """The CV at this path, or none when there is none yet."""
     if not answers.optional(answer):
         return None
-    path = answers.on_disk(answers.path(answer))
+    path = answers.on_disk(answers.path(cv.place(answer)))
     try:
         return Given(path, cv.read(path))
     except cv.NoPopplerError:
@@ -172,9 +174,12 @@ def the_cv(s: Setup, answer: str) -> Given | None:
 
 
 def ask_cv(s: Setup) -> None:
+    here, give = "on this computer", "You can drag the file onto this window."
+    if files.in_image():
+        here, give = "on this server", "Put it in the profile folder beside compose.yaml, then type its name here."
     asking.explain(
-        "rolecrawl reads your CV on this computer, and starts your evidence file from its own words. A Word file "
-        "(.docx) reads best, and PDF works too. You can drag the file onto this window."
+        f"rolecrawl reads your CV {here}, and starts your evidence file from its own words. A Word file (.docx) "
+        f"reads best, and PDF works too. {give}"
     )
     now = ui.short(s.cv.path) if s.cv else ""
     s.cv = asking.ask("Where is your CV?", now, partial(the_cv, s), "optional", told=lambda *_: "")
@@ -190,7 +195,11 @@ def ask_cv(s: Setup) -> None:
 
 def find_name(s: Setup) -> None:
     """Your name in a first setup, from the CV or from your account on this computer. It is asked when neither has one."""
-    if s.before or s.name_from == "you":
+    if s.before:
+        return
+    if s.name_from == "you":  # typed before, and "back" has returned to it
+        if not s.checking:
+            ask_name(s)
         return
     found = {"your CV": cv.name(s.cv.lines) if s.cv else "", "your account on this computer": account_name()}
     s.name_from = next((where for where, name in found.items() if name), "")
@@ -222,8 +231,30 @@ def account_name() -> str:
 
 
 def cv_line(s: Setup) -> str:
+    """The CV that setup was given. Without one, the files of an earlier setup that stand in for it."""
     known = s.cv.path if s.cv else remembered_cv() if s.before else None
-    return known.name if known else "none yet"
+    if known or not s.before:
+        return known.name if known else "none yet"
+    # Only these two are read: an answer that settings.load would refuse must not end the page where it is corrected.
+    evidence, master = (Path(settings.expand(s.have.get(k) or "")) for k in ("evidence_file", "master_cv"))
+    rated = has(evidence, lambda: not cv.untouched(evidence))
+    if master_filled_in(master):
+        return f"{master.name}, your master CV" + ("" if rated else f". {evidence.name} is not filled in yet")
+    return f"none needed, as {evidence.name} is filled in" if rated else "none yet"
+
+
+def master_filled_in(master: Path) -> bool:
+    """Whether a master CV is there, and is neither empty nor still the template."""
+    page = partial(files.read_text, master, errors="replace")
+    return has(master, lambda: bool(page().strip()) and draft.UNFILLED not in page())
+
+
+def has(path: Path, filled_in: Callable[[], bool]) -> bool:
+    """Whether a file of yours is there and filled in. One that cannot be read is named later, where it is needed."""
+    try:
+        return path.is_file() and filled_in()
+    except OSError:
+        return False
 
 
 def name_line(s: Setup) -> str:
@@ -396,21 +427,34 @@ def ask_field(s: Setup) -> None:
 
 def ask_notes(s: Setup) -> None:
     now: str = s.have.get("vault", "")
-    new = "/vault" if schedule.in_image() else "~/Notes"
+    server = files.in_image()
+    new = "/vault" if server else "~/Notes"
+    last = f"{'Your vault' if server else 'A new folder'}: {new}"
     folders = [now] if now else [*map(ui.short, vaults()), new]
 
     def folder(answer: str) -> str:
         """The folder of this number on the list, or the one typed."""
         text = answer.strip().rstrip(".")
         if now or not text.isdecimal():
-            return answers.folder(answer)
+            path = answers.folder(answer)
+            if server and path != now and not files.shared_with_server(Path(path)):
+                if not files.shared_with_server(Path(new)):
+                    raise ValueError(
+                        f"No folder of the server's is at {new} yet. Press Ctrl+C, which keeps your answers. Name your "
+                        f"vault's folder as VAULT_DIR in .env, and run {files.program()} init again."
+                    )
+                raise ValueError(
+                    f"Notes in {path} would be lost with the container. Your vault is {new}, so give that, or a folder "
+                    "in it."
+                )
+            return path
         if not 1 <= int(text) <= len(folders):
             raise ValueError(f"{text} is not on the list. Type a number from 1 to {len(folders)}, or a folder.")
         return folders[int(text) - 1]
 
     asking.explain(
         "Each match is saved as a note. Obsidian, a free app, shows them as cards in columns.",
-        rows=() if now else (*(f"{Path(f).name}: {f}" for f in folders[:-1]), f"A new folder: {new}"),
+        rows=() if now else (*(f"{Path(f).name}: {f}" for f in folders[:-1]), last),
     )
     s.have["vault"] = asking.ask(
         "Where should your matches go?",
@@ -506,20 +550,22 @@ def first_setup(s: Setup) -> None:
 def go_through(s: Setup, steps: list[Step]) -> None:
     """Ask each step that has no answer yet, under a heading that says how far along it is."""
 
-    def one(n: int) -> None:
-        ui.heading(f"{n} of {len(steps)}. {steps[n - 1].label}" if len(steps) > 1 else steps[0].label)
-        steps[n - 1].ask(s)
-
-    done = next((n for n, step in enumerate(steps) if step.label not in s.answered), len(steps))
+    done, first = next((n for n, step in enumerate(steps) if step.label not in s.answered), len(steps)), 0
     while done < len(steps):
+        step = steps[done]
+        ui.heading(f"{done + 1} of {len(steps)}. {step.label}" if len(steps) > 1 else step.label)
         try:
-            one(done + 1)
+            step.ask(s, first)
         except asking.BackError:
+            first = 0
             if done == 0:
                 ui.warn("This is the first question.")
-            done = max(done - 1, 0)
+                continue
+            done -= 1
+            if find_name in steps[done].asks and s.name_from == "you":  # the CV was the question before your name
+                first = 1
         else:
-            done += 1
+            done, first = done + 1, 0
 
 
 def check(s: Setup, steps: tuple[Step, ...], note: str, last: Step | None = None) -> None:

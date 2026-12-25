@@ -45,7 +45,6 @@ EXTRA = ("archived", "folder")
 # What a cell must not start with, by OWASP's list: a spreadsheet reads these as a formula, or after a tab or line break.
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uff0d", "\uff20")
 PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?", re.ASCII)
-EXAMPLE = "~/Documents/roles.csv"
 
 
 def safe_cell(text: str) -> str:
@@ -114,11 +113,13 @@ def target_of(output: Path) -> Path:
         raise ExportError(f"{ui.short(output)} could not be written: {e}.") from e
     shown = ui.short(path)
     if output.suffix.lower() != ".csv" or path.suffix.lower() != ".csv":
-        raise ExportError(f"{shown} is not a .csv file name. Give a name that ends in .csv, such as {EXAMPLE}.")
+        raise ExportError(
+            f"{shown} is not a .csv file name. Give a name that ends in .csv, such as {files.roles_csv()}."
+        )
     if files.own_folder(path):
         raise ExportError(
             f"{shown} is inside rolecrawl's own folder, which holds only its code. "
-            f"Give a path outside it, such as {EXAMPLE}."
+            f"Give a path outside it, such as {files.roles_csv()}."
         )
     if path.is_dir():
         raise ExportError(f"{shown} is a folder. Give a file name that ends in .csv.")
@@ -186,7 +187,7 @@ def export(cfg: Config, output: Path | None) -> Written:
 def main() -> None:
     parser = ui.parser(
         "Write every role in the tracker as a CSV file, for a spreadsheet. The vault is never changed.",
-        [f"{files.program()} export --output {EXAMPLE}", f"{files.program()} export | head"],
+        [f"{files.program()} export --output {files.roles_csv()}", f"{files.program()} export | head"],
     )
     parser.add_argument(
         "--output",

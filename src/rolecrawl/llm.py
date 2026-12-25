@@ -140,7 +140,7 @@ WORDS: dict[ai.Fault, str] = {
     Fault.BLOCKED: "{detail}",
     Fault.UNREACHED: "{ai} cannot be reached from this computer. Check that it is online, and that no firewall or proxy is "
     "in the way.",
-    Fault.SIGNED_OUT: "{ai} is signed out. To fix it, {row.sign_in}.{unused}",
+    Fault.SIGNED_OUT: "{ai} is signed out. To fix it, {sign_in}.{unused}",
     Fault.WAY_IN: "The sign-in or key that is set up for {ai} was refused. If a cloud provider, a gateway or your "
     "organisation gives it, the person who looks after that can help. {row.look}{unused}",
     Fault.NOT_ALLOWED: "{ai} does not accept your account for now. {row.look}",
@@ -212,6 +212,7 @@ def explained(provider: ai.Provider, failed: ai.Failed, question: ai.Ask) -> Cla
     words = WORDS[failed.fault].format(
         ai=provider.label,
         row=provider,
+        sign_in=ai.sign_in(provider),
         detail=failed.detail,
         unused=f" {ai_claude_code.KEY_UNUSED}"
         if provider.name == "claude-code" and ai_claude_code.key_unused(config())
@@ -236,6 +237,8 @@ def in_short(provider: ai.Provider, fault: ai.Fault, when: str, correct: str) ->
     again = provider.sign_in_short or (key and f"Put a key that works in {key}.")
     if provider.renewed and os.environ.get(provider.renewed):
         again = provider.renew_short
+    elif provider.renewed and files.in_image():  # nobody can sign in there: a token stands in for it
+        again = f"Put {provider.renewed} in .env on the server."
     named = {Fault.NO_KEY: key, Fault.SIGNED_OUT: again, Fault.NO_CREDIT: money, Fault.SPENT: money}
     words = SHORT.get(fault, "") if named.get(fault, "nothing to name") else ""
     return words.format(ai=provider.label, row=provider, key=key, again=again, money=money, when=when, correct=correct)
@@ -422,9 +425,19 @@ def count_call() -> bool:
         return False
     except ValueError as e:  # usage.json is not JSON
         raise unreadable(e) from e
-    except BaseException:  # nothing was saved: the calls taken are still owed
+    except BaseException as e:  # nothing was saved: the calls taken are still owed
         with _uncounted_lock:
             _uncounted["calls"] += taken[0]
+        if isinstance(e, OSError):
+            short = "rolecrawl cannot save in its state folder. Check that it may write there."
+            raise UnavailableError(
+                names.Reason(
+                    f"usage.json in the state folder cannot be saved ({e.strerror or type(e).__name__}), so calls to "
+                    "the AI cannot be counted. Check that rolecrawl may write to that folder, and that the disk has "
+                    "room.",
+                    common.DISK_FULL.short if common.disk_full(e) else short,
+                )
+            ) from e
         raise
     return True
 

@@ -199,7 +199,7 @@ The other steps are those of your system.
 
 ## 🌱 From a clone
 
-Any folder will do:
+This stands in for uv and `uv tool install`. Take the other steps for your system first, up to the setup. Any folder will do:
 
 ```sh
 git clone https://github.com/sgarciagallego/rolecrawl.git ~/Projects/rolecrawl
@@ -208,6 +208,8 @@ cd ~/Projects/rolecrawl
 ```
 
 Type each command in that folder, as `./rolecrawl <command>`. On Windows it is `python rolecrawl <command>`, or `py rolecrawl` when `python` is not found or opens the Microsoft Store.
+
+Then go on from [step 5 of the quick start](../README.md#quick-start), where you open the board.
 
 To change the code, go on with [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -278,4 +280,4 @@ On macOS, the watcher never sees `CHROME_PATH`, so put the browser in `/Applicat
 
 ---
 
-**Next:** [Daily use](daily-use.md) · [All guides](README.md)
+[All guides](README.md)

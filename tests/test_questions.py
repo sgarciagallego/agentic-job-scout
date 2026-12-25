@@ -9,13 +9,14 @@ import json
 import tempfile
 import unittest
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import asking, choose_ai, common, files, init, parts, questions, settings, ui
+from rolecrawl import asking, choose_ai, common, cv, files, init, parts, questions, settings, ui
 
-from .support import TEST_CONFIG, posix_only
+from .support import TEST_CONFIG, in_the_container, own_home, posix_only
 
 CV = "Marta Ruiz\nStaff Nurse, Hospital La Costa, Valencia, 2019 to now\n" + "Cared for two patients each shift.\n" * 5
 CHECK = "Is this right?"
@@ -39,6 +40,7 @@ class Session(unittest.TestCase):
         self.path = self.root / "settings" / "config.toml"
         self.enterContext(mock.patch.dict(common.SAVED_IN, {questions.STOPPED_FILE: self.root, "cv.json": self.root}))
         self.enterContext(mock.patch("rolecrawl.common.config_path", return_value=self.path))
+        self.enterContext(own_home(self.root / "home"))  # the page to check looks at the evidence file
         # Never the name on the account that runs the tests, the country its clock is set to, or its own vaults.
         self.account = self.enterContext(mock.patch.object(questions, "account_name", return_value="Sam Lee"))
         self.here = self.enterContext(mock.patch("rolecrawl.places.here", return_value="Ireland"))
@@ -154,6 +156,35 @@ class SixQuestions(Session):
         self.assertIn("9 is not on the list. Type a number from 1 to 3, or a folder.", said)
         self.assertEqual(Path(self.set()["vault"]).expanduser(), self.root / "Old")
 
+    @posix_only("the container is Linux, and its paths are")
+    def test_in_the_container_only_a_folder_of_the_server_is_taken_as_the_vault(self) -> None:
+        elsewhere = str(self.root / "Notes")
+        where = "Where should your matches go?"
+        with in_the_container("/vault"):
+            said = self.answer(self.ANSWERS | {where: [elsewhere, "/vault/Work"]})
+        self.assertIn("1. Your vault: /vault", said)
+        self.assertIn(f"Notes in {elsewhere} would be lost with the container. Your vault is /vault", said)
+        self.assertEqual(self.set()["vault"], "/vault/Work")
+        self.assertIn("Put it in the profile folder beside compose.yaml, then type its name here.", said)
+        self.assertNotIn("drag", said)
+
+    @posix_only("the container is Linux, and its paths are")
+    def test_in_the_container_with_no_vault_yet_it_says_how_to_give_it_one(self) -> None:
+        where = "Where should your matches go?"
+        with in_the_container():
+            said = self.answer(self.ANSWERS | {where: ["/vault"]}, stop_at=CHECK)
+        self.assertIn("No folder of the server's is at /vault yet. Press Ctrl+C, which keeps your answers.", said)
+        self.assertIn(f"as VAULT_DIR in .env, and run {files.IN_IMAGE} init again.", said)
+
+    def test_in_the_container_the_name_of_the_cv_is_enough(self) -> None:
+        with (
+            in_the_container("/profile", "/vault"),
+            mock.patch.object(cv, "place", side_effect=lambda typed: str(self.root / typed)) as place,
+        ):
+            self.answer(self.ANSWERS | {"Where is your CV?": [self.cv.name]})
+        place.assert_called_with(self.cv.name)
+        self.assertEqual(self.set()["applicant_name"], "Marta Ruiz")
+
     def test_a_cv_that_cannot_be_read_is_asked_for_again(self) -> None:
         said = self.answer(
             {"Where is your CV?": [str(self.root / "gone.docx"), str(self.cv)], "What's your field?": ["x"]}
@@ -186,6 +217,28 @@ class GoingBack(Session):
             [(COUNTRY, "Ireland"), (WAYS, "1"), (COUNTRY, "Spain"), (WAYS, "1")],
         )
         self.assertEqual(self.set()["country"], "Canada")
+
+    def test_back_at_the_country_returns_to_a_name_you_typed(self) -> None:
+        self.account.return_value = ""
+        name = "What's your full name?"
+        self.answer({name: ["Jo Le", "Jo Lee"], COUNTRY: ["back"], TITLES: ["data engineer"]})
+        self.assertEqual(
+            self.asked[:5],
+            [("Where is your CV?", ""), (name, ""), (COUNTRY, "Ireland"), (name, "Jo Le"), (COUNTRY, "Ireland")],
+        )
+        self.assertEqual(self.set()["applicant_name"], "Jo Lee")
+
+    def test_back_at_a_name_you_typed_returns_to_the_cv(self) -> None:
+        self.account.return_value = ""
+        name = "What's your full name?"
+        self.answer({name: ["Jo Le", "back", "Jo Lee"], COUNTRY: ["back"], TITLES: ["data engineer"]})
+        asked = ["Where is your CV?", name, COUNTRY, name, "Where is your CV?", name, COUNTRY]
+        self.assertEqual(self.questions()[:7], asked)
+
+    def test_a_job_title_in_square_brackets_is_asked_for_again(self) -> None:
+        said = self.answer({TITLES: ["[nurse]", "nurse"]})
+        self.assertIn("Leave the square brackets out.", said)
+        self.assertEqual(self.set()["job_titles"], ["nurse"])
 
     def test_back_at_the_first_question_says_that_it_is_the_first(self) -> None:
         said = self.answer({"Where is your CV?": ["back"], TITLES: ["data engineer"]})
@@ -238,6 +291,43 @@ class SetUpAlready(Session):
         self.assertEqual(self.questions(), [CHECK])
         self.assertIn("Every setting checks out", said)
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_the_files_of_an_earlier_setup_stand_in_for_a_cv_it_was_never_given(self) -> None:
+        evidence, master = self.root / "My evidence.md", self.root / "my-cv.html"
+        yours = {"evidence_file": str(evidence), "master_cv": str(master)}
+        self.path.write_text(files.set_toml(files.read_text(self.path), yours) or "", encoding="utf-8")
+        blank = [files.read_text(files.find(f"templates/{name}")) for name in ("Evidence.md", "master-cv.html")]
+        facts, page = "# Evidence\n\nLed 4 people.\n", "<html><body><h1>Alex Example</h1></body></html>"
+        for held, said in (
+            ((None, None), "none yet 2."),
+            ((blank[0], blank[1]), "none yet 2."),
+            ((blank[0], "\n"), "none yet 2."),
+            ((facts, blank[1]), "none needed, as My evidence.md is filled in 2."),
+            ((blank[0], page), "my-cv.html, your master CV. My evidence.md is not filled in yet 2."),
+            ((facts, page), "my-cv.html, your master CV 2."),
+        ):
+            with self.subTest(said):
+                for path, text in zip((evidence, master), held, strict=True):
+                    if text is not None:
+                        path.write_text(text, encoding="utf-8")
+                self.assertIn(f"1. Your CV: {said}", self.answer({}))
+        with mock.patch.object(files, "read_text", side_effect=self.refused(evidence, master)):
+            self.assertIn("1. Your CV: none yet 2.", self.answer({}))
+
+    def test_a_name_that_config_toml_cannot_hold_never_ends_the_page_where_it_is_corrected(self) -> None:
+        self.answer({CHECK: ["2", "2"], "What's your full name?": ["[my name]", "Alex Example"]})
+        self.assertEqual(self.set()["applicant_name"], "Alex Example")
+
+    def refused(self, *paths: Path) -> Callable[..., str]:
+        """files.read_text on a disk that refuses these files."""
+        read = files.read_text
+
+        def refuse(path: Path, *args: Any, **kwargs: Any) -> str:
+            if path in paths:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return read(path, *args, **kwargs)
+
+        return refuse
 
     def test_a_changed_line_leaves_every_other_setting_and_comment(self) -> None:
         self.answer({CHECK: ["6"], TITLES: ["platform engineer"]})

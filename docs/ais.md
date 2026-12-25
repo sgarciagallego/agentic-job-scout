@@ -259,11 +259,21 @@ When no such company runs a model, rolecrawl stops and says so. OpenRouter itsel
 
 These cost nothing, and what you send stays on the computer that runs the model. [Use a model on your own computer](choosing-an-ai.md#use-a-model-on-your-own-computer) has the steps, and says how large a model to take.
 
-If the model runs on another computer of yours, give its address in `ai_url`. In a container, `localhost` is the container itself, so give the computer's address there too:
+If the model runs on another computer of yours, give its address in `ai_url`. In a container, `localhost` is the container itself, so give the computer's address there too, or `host.docker.internal` for the server it runs on:
 
 ```toml
 ai_url = "http://192.168.1.20:11434/v1"
 ```
+
+These programs answer only their own computer until you say otherwise, and a container counts as another one:
+
+| Program | To let it answer other computers |
+|---|---|
+| llama.cpp | Start it with `--host 0.0.0.0` too |
+| LM Studio | Turn on **Serve on Local Network** in its [server settings](https://lmstudio.ai/docs/developer/core/server/serve-on-network) |
+| Ollama | Set `OLLAMA_HOST=0.0.0.0` where it starts ([how, on each system](https://docs.ollama.com/faq)) |
+
+Anyone on that network can then use the model, so do this only on a network that you trust.
 
 ### llama.cpp
 
@@ -336,4 +346,4 @@ Each AI is given its own key and no other's, and a key never chooses the AI: onl
 
 ---
 
-**Next:** [Choosing an AI](choosing-an-ai.md) · [All guides](README.md)
+[All guides](README.md)

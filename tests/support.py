@@ -38,7 +38,7 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render
+from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render, schedule
 from rolecrawl.common import config
 from rolecrawl.status import System
 
@@ -911,6 +911,23 @@ def claude_answers(test: unittest.TestCase) -> mock.Mock:
     asked: mock.Mock = patch.start()
     test.addCleanup(patch.stop)
     return asked
+
+
+@contextlib.contextmanager
+def in_the_container(*mounted: str) -> Iterator[None]:
+    """As rolecrawl's own image has it: these folders are the server's, and nothing written elsewhere stays."""
+    with (
+        mock.patch.object(files, "in_image", return_value=True),
+        mock.patch.object(schedule, "in_image", return_value=True),
+        mock.patch.object(files, "program", return_value=files.IN_IMAGE),
+        mock.patch.object(files, "mounts", return_value={"/", "/etc/hosts", *mounted}),
+    ):
+        yield
+
+
+def own_home(folder: Path) -> contextlib.AbstractContextManager[Any]:
+    """`folder` as the home folder, for code that opens a path with ~ from the settings, on every system."""
+    return mock.patch.dict(os.environ, {"HOME": str(folder), "USERPROFILE": str(folder)})
 
 
 def own_state_folder(test: unittest.TestCase) -> Path:

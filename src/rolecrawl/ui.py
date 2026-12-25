@@ -51,6 +51,7 @@ COLOURS = {RED, GREEN, YELLOW, CYAN}
 DOCS = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/reference.md#commands"
 ISSUES = "https://github.com/sgarciagallego/rolecrawl/issues"
 PAGES = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/"
+MORE = f"docs: {DOCS}\nfix a problem: {PAGES}troubleshooting.md\nreport a problem: {ISSUES}"  # every --help ends so
 
 
 def page(name: str) -> str:
@@ -373,6 +374,11 @@ def listing(rows: Sequence[tuple[str, str]], *codes: str) -> str:
     return "\n".join(beside(f"  {paint(name.ljust(pad), *codes)}  ", about) for name, about in rows)
 
 
+def say_listing(rows: Sequence[tuple[str, str]]) -> None:
+    """Names, dimmed, and what is beside each, wrapped under its own start."""
+    _emit(listing(rows, DIM))
+
+
 def step(number: int, text: str) -> None:
     """A numbered step, wrapped so later lines line up under the text."""
     lead = f"  {number}. "
@@ -555,7 +561,7 @@ def parser(description: str, examples: list[str] | None = None) -> argparse.Argu
     built = Parser(
         prog=prog,
         description=shown,
-        epilog=f"docs: {DOCS}\nreport a problem: {ISSUES}",
+        epilog=MORE,
         formatter_class=HelpFormatter,
     )
     if no_colour() and hasattr(built, "color"):  # Python 3.14+ colours help itself and reads only NO_COLOR

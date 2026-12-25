@@ -118,14 +118,12 @@ def alerts(roles: Path) -> list[list[str]]:
     return sent
 
 
-def watcher_line(tracker_dir: Path) -> str:
-    """The Watcher line of Status.md while drafting and adding wait."""
-    publish.write_watcher_status(
-        CFG | {"tracker_dir": tracker_dir}, "2026-12-21 10:00", [], "Claude cannot be reached."
+def waiting_line(tracker_dir: Path) -> str:
+    """The line of Status.md that says why drafting and adding wait."""
+    note = publish.write_watcher_status(
+        CFG | {"tracker_dir": tracker_dir / "waiting"}, "2026-12-21 10:00", [], "Claude cannot be reached."
     )
-    return next(
-        line for line in (tracker_dir / "Status.md").read_text(encoding="utf-8").splitlines() if "Watcher" in line
-    )
+    return next(line for line in note.read_text(encoding="utf-8").splitlines() if "waiting" in line)
 
 
 def fixed_words() -> dict[str, str]:
@@ -142,7 +140,7 @@ def everything(where: Path) -> dict[str, Any]:
         "help": helps(),
         "result lines": result_lines(),
         "alerts": sent,
-        "watcher line": watcher_line(where),
+        "waiting line": waiting_line(where),
         "fixed words": fixed_words(),
         "statuses": tracker.STATUSES,
     }

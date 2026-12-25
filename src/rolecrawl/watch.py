@@ -103,15 +103,16 @@ from .common import (
     save_state,
     setup_logging,
     start_work,
+    start_work_soon,
     work_on,
     write_note,
 )
 from .liveness import frontmatter, set_field
-from .publish import no_column_why, tell_hung_run, write_status, write_watcher_status
+from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import day_list, slots
+from .status import no_column_why
 
 log = logging.getLogger("watch")
-LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
 POLL = 2.0  # seconds between looks at the board
 MARK_AGAIN = 60.0  # seconds before it is tried again to mark the documents of a role you applied for
 UNDO_AGAIN = 60.0  # seconds before it is tried again to move what a card moved back takes away, such as a held file
@@ -160,7 +161,7 @@ TOO_LONG = (
     f"paths. Then move the card back to {TO_ADD}. The watcher's log has the path."
 )
 INTERRUPTED = (
-    "The watcher stopped after Claude's review and before the role was added. If the role is not on your board, "
+    "The watcher stopped after the AI's review and before the role was added. If the role is not on your board, "
     f"move the card back to {TO_ADD} to have it reviewed again."
 )
 PASTE = f" Paste the advert's text below the properties, then move the card back to {TO_ADD}."
@@ -542,16 +543,7 @@ class Watcher:
             self.shown, self.shown_at = now, time.time()
             when = datetime.now().strftime("%Y-%m-%d %H:%M")
             try:
-                write_watcher_status(
-                    self.cfg,
-                    when,
-                    list(now[0]),
-                    waiting,
-                    len(self.skipped),
-                    what,
-                    self.settings.wrong,
-                    self.no_column.cards,
-                )
+                write_watcher_status(self.cfg, when, list(now[0]), waiting, what, self.settings.wrong, self.runs)
                 self.status_refused = False
             except (OSError, ValueError, StateBusyError) as e:
                 if not self.status_refused:
@@ -1237,7 +1229,7 @@ class Watcher:
         for held in self.waits if for_the_day else (kind,):
             self.waits[held] = Wait(until, for_the_day, why, told=reason)
         if known:
-            log.info("Claude is still out of reach for %s: asked again in %d minutes", kind, minutes)
+            log.info("The AI is still out of reach for %s: asked again in %d minutes", kind, minutes)
             return
         what = names.WAITING if for_the_day else names.DRAFT_WAITING if kind in (DRAFTS, FIRST) else names.ADD_WAITING
         log.warning("%s for %d minutes: %s", what, minutes, why)
@@ -1288,7 +1280,7 @@ class Watcher:
             if stop is not None:
                 self.wait_for_claude(kind, str(stop), isinstance(stop, llm.CallLimitError))
                 continue
-            log.info("Claude answers again, so %s starts again", kind)
+            log.info("The AI answers again, so %s starts again", kind)
             wait.why = ""
 
     def worked(self, kind: str) -> None:
@@ -1590,7 +1582,7 @@ class Watcher:
             if passed and not self.owed_run:
                 self.save(last_run=max(passed[-1], last_run(watch_state(), now)))
         with suppress(OSError):  # at worst, a watcher started again today takes these for the ones it knew
-            self.save(plan=plan)
+            self.save(plan=plan | {"since": f"{now:%Y-%m-%d %H:%M}"})  # `status` calls no run before it missed
         self.plan = plan
 
     def due(self, now: datetime, plan: Config | None = None) -> str | None:
@@ -1702,6 +1694,7 @@ def saved_plan() -> Config:
     found = watch_state().get("plan")
     plan = found if isinstance(found, dict) else {}
     with suppress(KeyError, TypeError, ValueError, AttributeError):  # anyone can edit the file
+        datetime.fromisoformat(plan["since"])
         day_list(plan)
         for t in plan["run_times"]:
             datetime.strptime(t, "%H:%M")
@@ -2070,10 +2063,7 @@ def main() -> None:
     setup_logging(LOGS / "watch.log")
     read = SettingsFiles()
     cfg = config()
-    if (work := start_work("watcher")) is None:
-        time.sleep(LOOK_AGAIN)  # schedule --show may be looking, which takes the lock for a moment
-        work = start_work("watcher")
-    if work is None:
+    if (work := start_work_soon("watcher")) is None:
         sys.exit(
             f"The board is already being watched on this computer, by the watcher that {files.program()} schedule "
             "started or by one in another terminal. There is nothing to do: it acts on every card. To watch from here "

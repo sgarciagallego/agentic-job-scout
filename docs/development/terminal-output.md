@@ -82,7 +82,7 @@ Name the program with `files.program()`, never by typing `./rolecrawl` into a me
 
 Docstrings, comments and the docs keep `./rolecrawl`, as [Reference](../reference.md#commands) says.
 
-`-h`, `--help`, `help <command>`, `-V`, `--version` and `version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then where the docs are and how to report a problem. `./rolecrawl` alone lists the commands in groups, by when someone needs them, with `demo`, `init` and `run` first and the same two links last. A new command joins a group in `GROUPS`, below `COMMANDS` in `cli.py`. A command in no group is not listed, and a test fails.
+`-h`, `--help`, `help <command>`, `-V`, `--version` and `version` print to stdout and exit 0, as the [GNU coding standards](https://www.gnu.org/prep/standards/html_node/Command_002dLine-Interfaces.html) ask. A command's help leads with its examples, then its options, then the web addresses of the docs, of [Fixing problems](../troubleshooting.md) and of the issues. `./rolecrawl` alone lists the commands in groups, by when someone needs them, with `demo`, `init` and `run` first and the same three addresses last. A new command joins a group in `GROUPS`, below `COMMANDS` in `cli.py`. A command in no group is not listed, and a test fails.
 
 <a id="options-every-command-takes"></a>
 
@@ -219,7 +219,7 @@ The exceptions, with the reason for each:
 |---|---|---|
 | Man pages | None | A tool that makes them is a dependency, and a copy kept by hand drifts. `--help` and the docs say the same |
 | `--plain`, when output for people is hard for a program to read | None. The table of `run --no-review` cuts long names to fit | It would be a new option, so it needs a `feat` of its own |
-| `--json` | None | No script is known to need it |
+| `--json` on every command | `status` alone has it, as a monitor or an assistant reads how things stand. `export` writes CSV | No script is known to need it elsewhere |
 | A pager for a lot of text | None | No command prints more than a screen or two for a person to read. A longer result, such as `export`, is meant for a file or a pipe |
 | A dry run before a bulk change | None on `restore`, `draft`, `research` and `schedule` | Each is a small thing you asked for by name. clig.dev calls such a change mild: "You might want to prompt for confirmation, you might not" ([clig.dev](https://clig.dev/#arguments-and-flags)) |
 | A dry run that changes nothing and prints the result | `run --dry-run` reviews for real, so it uses your plan or your budget. It writes no notes and remembers no adverts, and reports on stderr | `run --no-review` is the preview on stdout |

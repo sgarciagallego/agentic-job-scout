@@ -35,6 +35,7 @@ from rolecrawl import (
     review,
     roles,
     run,
+    status,
     tracker,
 )
 from rolecrawl.pay import pay
@@ -42,6 +43,7 @@ from rolecrawl.publish import PROPERTIES, Role, frontmatter_block, write_note
 
 from .support import (
     CFG,
+    NOTHING_SET_UP,
     ai_allowed,
     fixture_vault,
     listing,
@@ -96,7 +98,7 @@ class NoteWithResearch(unittest.TestCase):
         self.assertIn("## Mission\n\nGood widgets.", company)
         self.assertNotIn("Red flags", company)  # nothing found, so no section
         self.assertIn("## Sources\n\n- https://example.org", company)
-        self.assertIn("\nQuick research by Claude with web search.", company)
+        self.assertIn("\nQuick research by the AI with web search.", company)
         # The research has read the company's own pages, so its values rating replaces the review's.
         self.assertIn('values: "High"', text)
         self.assertIn("- **Values (High):** Open source, which matters to you.", text)
@@ -542,11 +544,11 @@ class StatusNoteWriters(unittest.TestCase):
         self.assertIn("**Drafting now:** Acme.", text)
 
     def test_the_status_note_is_not_written_again_when_nothing_in_it_changed(self) -> None:
-        publish.save_status(self.cfg, {"Last run": "today"})
+        status.save_status(self.cfg, {"Last run": "today"}, NOTHING_SET_UP)
         with mock.patch("rolecrawl.files.write_text") as write:
-            publish.save_status(self.cfg, {"Last run": "today"})
+            status.save_status(self.cfg, {"Last run": "today"}, NOTHING_SET_UP)
             write.assert_not_called()
-            publish.save_status(self.cfg, {"Last run": "tomorrow"})
+            status.save_status(self.cfg, {"Last run": "tomorrow"}, NOTHING_SET_UP)
             write.assert_called_once()
 
     def test_a_run_write_between_the_watchers_read_and_write_is_kept(self) -> None:
@@ -1048,7 +1050,7 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
         self.assertNotIn("next run", note)
         many = [twice | {"url": f"https://dyno.example/{n}"} for n in range(40)]
         lines = publish.not_reviewed_lines({"failed": many})
-        self.assertEqual(sum("https://dyno.example/" in line for line in lines), 40)  # nothing names them again
+        self.assertEqual(sum(line.startswith("- [Dyno, ") for line in lines), 40)  # nothing names them again
         once = not_reviewed(ai.Fault.REFUSED, co="Echo", url="https://echo.example/2") | {"times_declined": 1}
         note = self.note(reviewed=2, failed=[twice, once])
         self.assertIn(

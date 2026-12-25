@@ -7,6 +7,7 @@ Each command is a module's main(), run with the rest of the arguments, so
 from __future__ import annotations
 
 import codecs
+import contextlib
 import errno
 import importlib
 import io
@@ -15,9 +16,12 @@ import string
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 from . import names, ui
+
+if TYPE_CHECKING:
+    from .common import Config  # never at the start, so --help never reads the settings
 
 # command: (module, function, what it does); {program} is what to type to run rolecrawl
 COMMANDS: dict[str, tuple[str, str, str]] = {
@@ -26,6 +30,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "run": ("run", "main", "a full run now: find new adverts, review them and add the good ones to your board"),
     "add": ("add", "main", "add an advert you found yourself: {program} add <link>"),
     "schedule": ("schedule", "main", "run on a schedule from run_days and run_times (--show, --off)"),
+    "status": ("status", "main", "how things stand: what needs you, the last and next run, the board (--json)"),
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),
     "collect": ("collect", "main", "download today's adverts and count them, nothing else"),
     "research": ("research", "main", 'deep company research before drafting: {program} research "Acme"'),
@@ -55,7 +60,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 # The command list, by when you need them. git and gh group theirs so, and clig.dev asks for the most common first.
 GROUPS: dict[str, tuple[str, ...]] = {
     "commands to start with": ("demo", "init", "run", "schedule"),
-    "commands for every day": ("add", "draft"),
+    "commands for every day": ("status", "add", "draft"),
     "commands for when you need them": ("preview", "check", "restore", "research", "export", "calibrate"),
     "commands that usually start by themselves": ("watch", "discover", "collect", "tracker", "migrate"),
 }
@@ -63,8 +68,8 @@ GROUPS: dict[str, tuple[str, ...]] = {
 # The commands that read none of your settings, data or notes. No key is loaded for them, and nothing of yours is
 # checked, moved or finished before they start: they work before a setup, and beside one that waits for init.
 ALONE = ("demo",)
-# The commands that neither read nor write your notes, and so start whatever state the vault is in.
-NO_NOTES = ("preview",)
+# The commands that change none of your notes, and so start whatever state the vault is in. `status` says what is left.
+CHANGE_NONE = ("preview", "status")
 
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
 # command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
@@ -83,7 +88,6 @@ REMOVED: dict[str, str] = {
 GUESSES: dict[tuple[str, ...], str] = {
     ("update", "upgrade"): "To update, {update} and then run {me} init. {docs}operations.md#upgrade has the rest.",
     ("config", "settings", "edit"): "Your settings are in {settings}. After a change, {me} init checks them.",
-    ("status",): "{status} says how the last run went. {me} schedule --show says when the next one is.",
     ("why",): "The rule that dropped an advert is in {listings}, in the day's _discards.jsonl. The AI's reason for "
     "one it turned down is in {reviews}, in the day's _reviewed.json.",
     ("log", "logs"): "The logs are in {logs}: pipeline.log for the runs, watch.log for the board.",
@@ -92,7 +96,12 @@ GUESSES: dict[tuple[str, ...], str] = {
         "stop",
         "pause",
     ): "{me} schedule --off turns off the scheduled runs and the watcher. {me} schedule sets them up again.",
-    ("doctor", "setup", "install", "test"): "{me} init checks your setup, and keeps the settings you have.",
+    (
+        "doctor",
+        "setup",
+        "install",
+        "test",
+    ): "{me} status says what needs you. {me} init checks your setup, and keeps the settings you have.",
     ("open", "board", "list", "ls", "show", "roles", "queue"): "Your roles are in {tracker}, which opens in Obsidian. "
     "{me} export --output {csv} writes them as a spreadsheet.",
     (
@@ -110,8 +119,8 @@ GUESSES: dict[tuple[str, ...], str] = {
     ("undo", "archive", "bin", "remove", "delete", "rm"): "Move the role's card on the board: back to "
     f"{names.SHORTLISTED} to undo a draft, or to {names.NOT_APPLYING} to archive the role. "
     '{me} restore "<Company>" brings an archived one back. {docs}applications.md#moving-a-card-back has the rest.',
-    ("cost", "usage", "spend"): "Only an AI that you reach with a key charges by use. This month's cost is in "
-    "{status}. For any AI, each day's calls are in {state}, in usage.json. {docs}how-it-works.md#spend has the rest.",
+    ("cost", "usage", "spend"): "Only an AI that you reach with a key charges by use. {me} status shows this "
+    "month's cost, and today's calls to any AI. {docs}how-it-works.md#spend has the rest.",
     ("model",): "The AI model for each job is set by review_model, research_model and draft_model in {settings}. "
     "The last two, left empty, follow the first. {docs}configuration.md#how-claude-reviews lists the values.",
     ("ai", "login"): "Which AI rolecrawl uses, and how it signs in, is set by ai_provider in {settings}. "
@@ -199,8 +208,7 @@ def usage() -> str:
         f"{commands}"
         f"{ui.paint('options for every command:', ui.BOLD)}\n{ui.listing(options)}\n\n"
         f"{ui.beside('', more)}\n"
-        f"docs: {ui.DOCS}\n"
-        f"report a problem: {ISSUES}"
+        f"{ui.MORE}"
     )
 
 
@@ -323,11 +331,9 @@ def places() -> dict[str, Callable[[], str]]:
         "update": update,
         "settings": lambda: ui.short(common.config_path()),
         "tracker": lambda: ui.short(tracker.base_path(cfg())),
-        "status": lambda: ui.short(cfg()["tracker_dir"] / "Status.md"),
         "logs": lambda: ui.short(common.LOGS),
         "listings": lambda: ui.short(common.LISTINGS),
         "reviews": lambda: ui.short(common.REVIEWS),
-        "state": lambda: ui.short(common.STATE),
         # In the container, a folder of the server: a file written anywhere else goes with the container.
         "csv": lambda: "/documents/roles.csv" if schedule.in_image() else export.EXAMPLE,
     }
@@ -343,7 +349,7 @@ def answer(word: str) -> str:
     said = next((said for table in tables for words, said in table.items() if word in words), "")
     held = [field for _, field, _, _ in string.Formatter().parse(said) if field]
     path = common.config_path()
-    if not path.is_file() and {"settings", "tracker", "status"}.intersection(held):
+    if not path.is_file() and {"settings", "tracker"}.intersection(held):
         return f"rolecrawl is not set up here yet. {program()} init does that."
     this = places()
     try:
@@ -440,7 +446,7 @@ def crash_report(command: str) -> Path:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first."""
-    if name not in (*ALONE, *NO_NOTES):
+    if name not in (*ALONE, *CHANGE_NONE):
         make_ready(name, rest)
     # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
     os.environ["ROLECRAWL_PROGRAM"] = program()
@@ -450,40 +456,77 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
     getattr(importlib.import_module(f"{__package__}.{module}"), function)()
 
 
-def make_ready(name: str, rest: list[str]) -> None:
-    """Finish what a stopped command left, and stop when older data still needs moving."""
-    from . import (  # here, not at the top, so --help never reads the settings
-        common,
-        files,
-        relocate,
-        rename,
-        restructure,
-        scratch,
+# Each step that only init can do after an update: what is in the way, and what to run. A command stops for it.
+def to_move() -> tuple[str, str] | None:
+    """Settings or data in the folders of an older version. A run now would start from empty ones: every advert
+    reviewed again, your boards forgotten."""
+    from . import files, relocate  # here and below, not at the top, so --help never reads the settings
+
+    if not relocate.pending():
+        return None
+    where = (
+        f"folders named {files.OLD_APP}"
+        if relocate.renamed()
+        else f"project's {relocate.OLD_STATE.name}/ and {relocate.OLD_RUNS.name}/ folders"
+    )
+    return (
+        f"Your settings or data are still in the {where}, from an older version.",
+        f"Run {program()} init to move them (it shows where first).",
     )
 
+
+def to_convert(cfg: Config | None = None) -> tuple[str, str] | None:
+    """Role notes in an older layout. A run now would write new roles beside ones that the tracker no longer reads."""
+    from . import restructure
+
+    if not (restructure.pending(cfg, skip_cloud=True) if cfg else restructure.pending_now()):
+        return None
+    return (
+        "Your role notes use an older layout, from before each role had Company and Application notes.",
+        f"Run {program()} init to convert them (it backs them up and asks first).",
+    )
+
+
+def to_rename(cfg: Config | None = None) -> tuple[str, str] | None:
+    """A vault not moved to 5.0.0 yet: its board and its cards still use a name this version has no column for."""
+    from . import rename
+
+    pending = rename.pending_step(cfg, skip_cloud=True) if cfg else rename.pending_now()
+    return ("Your vault still uses a status this version renamed.", rename.message()) if pending else None
+
+
+def init_step(cfg: Config) -> tuple[str, str] | None:
+    """The step that init has left in your vault, for a command that names it and goes on.
+
+    Looked for as the watcher does: a note only in the cloud is left there, and what cannot be read is passed over.
+    """
+    from . import files
+
+    for step in (to_convert, to_rename):
+        with contextlib.suppress(OSError, ValueError, files.InCloud):
+            if said := step(cfg):
+                return said
+    return None
+
+
+def stop_for(step: tuple[str, str] | None) -> None:
+    if step:
+        sys.exit(f"{step[0]}\n{step[1]} Nothing was changed.")
+
+
+def make_ready(name: str, rest: list[str]) -> None:
+    """Finish what a stopped command left, and stop when older data still needs moving."""
+    from . import common, rename, scratch  # here, not at the top, so --help never reads the settings
+
     scratch.sweep()  # what a print or a check that was killed left behind, a page with your private values above all
-    if name != "init" and relocate.pending():
-        # A run now would start from empty folders: every advert reviewed again, your boards forgotten.
-        where = (
-            f"folders named {files.OLD_APP}"
-            if relocate.renamed()
-            else f"project's {relocate.OLD_STATE.name}/ and {relocate.OLD_RUNS.name}/ folders"
-        )
-        sys.exit(
-            f"Your settings or data are still in the {where}, from an older version.\n"
-            f"Run {program()} init to move them (it shows where first). Nothing was changed."
-        )
+    if name != "init":
+        stop_for(to_move())
     if not asks_for_help(rest):
         common.finish_writes()  # before any note is read, so none is ever read while it is cut short
     # The watcher waits for init instead, saying so in its log and Status.md: a service would restart it in a loop.
-    if name not in ("init", "migrate", "watch") and restructure.pending_now():
-        # A run now would write new roles beside older ones the tracker no longer reads.
-        sys.exit(
-            "Your role notes use an older layout, from before each role had Company and Application notes.\n"
-            f"Run {program()} init to convert them (it backs them up and asks first). Nothing was changed."
-        )
+    if name not in ("init", "migrate", "watch"):
+        stop_for(to_convert())
     # migrate and tracker go ahead only when init starts them, as its steps; the watcher waits, as above.
     started_by_init = name in ("migrate", "tracker") and os.environ.get(rename.FROM_INIT)
-    if name not in ("init", "watch") and not started_by_init and rename.pending_now():
-        # A vault not moved to 5.0.0 yet: its board and its cards still use a name this version has no column for.
-        sys.exit(f"Your vault still uses a status this version renamed.\n{rename.message()} Nothing was changed.")
+    if name not in ("init", "watch") and not started_by_init:
+        stop_for(to_rename())

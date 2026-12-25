@@ -1,6 +1,6 @@
 Everything in this folder is made up: Robin Example, the adverts, the employers, the people and the links. The links end in `.example`, so none of them opens a page.
 
-rolecrawl ran its real rules over 8 adverts, and wrote these notes. What an AI would answer was saved beforehand: the ratings, the research, the CV and the letter. Nothing was downloaded, and no AI was asked. Where a note says that Claude did something, it means those saved answers.
+rolecrawl ran its real rules over 8 adverts, and wrote these notes. What an AI would answer was saved beforehand: the ratings, the research, the CV and the letter. Nothing was downloaded, and no AI was asked. Where a note says that the AI did something, it means those saved answers.
 
 ## Look around
 

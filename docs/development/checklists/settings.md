@@ -62,7 +62,7 @@ Use this for a new or changed setting, a change to a list in `src/rolecrawl/data
 - [ ] **`./rolecrawl init` moves the user's settings and data across.** It never writes over a file, keeps the original, and asks first. Every other command stops until it's done, as they do while an old `state/` or `runs/` folder exists.
   Source: project rule, AGENTS.md's Ask first list and Gotchas.
 - [ ] **While `init` has a step to do, the watcher waits and never exits.** systemd, launchd and Task Scheduler would start it again every 30 to 60 seconds. It looks again by itself, and carries on once `init` has run (`watch.Watcher.waiting_for_init`).
-  Source: project rule, [Running and fixing it](../../operations.md#upgrading-from-an-older-version).
+  Source: project rule, [Running rolecrawl](../../operations.md#upgrading-from-an-older-version).
 - [ ] **Moving a line of output between stdout and stderr is a breaking change too,** as a script would notice.
   Source: project rule, [Terminal output and prompts](../terminal-output.md#which-stream).
 - [ ] **The commit has `!` after its type or scope and a `BREAKING CHANGE:` footer saying what the user must run.**

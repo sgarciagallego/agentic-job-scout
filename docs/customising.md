@@ -1,7 +1,7 @@
 <!-- Diátaxis: how-to -->
 # Customising
 
-The parts of rolecrawl you're most likely to want to change are plain files, not code. They're what Claude is asked, the lists the checks rely on, and the files copied out for you. This page says how to change each one for yourself, and how to check the change worked. For your settings, see [Configuration](configuration.md).
+The parts of rolecrawl you're most likely to want to change are plain files, not code. They're what the AI is asked, the lists the checks rely on, and the files copied out for you. This page says how to change each one for yourself, and how to check the change worked. For your settings, see [Configuration](configuration.md).
 
 <a id="what-you-can-change"></a>
 
@@ -11,7 +11,7 @@ Each of these files ships inside the package: in `src/rolecrawl/` in a clone, or
 
 | File | What it controls | Format |
 |---|---|---|
-| `prompts/review.md` | How Claude rates each advert's skills fit and eligibility | Markdown with front matter |
+| `prompts/review.md` | How the AI rates each advert's skills fit and eligibility | Markdown with front matter |
 | `prompts/research.md` | The rules for all company research: sources, citations, tone | Markdown with front matter |
 | `prompts/research-web.md` | The web step of the deep research before an application: what it finds out about the employer | Markdown with front matter |
 | `prompts/research-writing.md` | The writing step of the deep research: the application's sections, from your evidence | Markdown with front matter |
@@ -78,17 +78,17 @@ candidate = "neutral words, never your settings: someone"
 You research an employer for {{name}}, {{candidate}} deciding whether to apply.
 ```
 
-A placeholder in double braces, such as `{{language}}`, is filled in when the prompt is sent, mostly from your settings. In a prompt that can read the web, `{{name}}` and `{{candidate}}` get neutral words instead. Claude never sees the front matter.
+A placeholder in double braces, such as `{{language}}`, is filled in when the prompt is sent, mostly from your settings. In a prompt that can read the web, `{{name}}` and `{{candidate}}` get neutral words instead. The AI never sees the front matter.
 
 To change a prompt:
 
 1. Copy it, as in [Change a file for yourself](#change-a-file-for-yourself).
 2. Reword anything you like, and move placeholders around.
-3. Keep every placeholder you use listed under `[placeholders]`, and list only placeholders the code fills in. Two mistakes stop the run with a message, so Claude never gets a broken prompt:
+3. Keep every placeholder you use listed under `[placeholders]`, and list only placeholders the code fills in. Two mistakes stop the run with a message, so the AI never gets a broken prompt:
    - a placeholder in the text that is missing from `[placeholders]`, usually a typo such as `{{nmae}}`
    - a placeholder listed there that the code leaves unfilled
-4. In `review.md`, keep the field names Claude is asked for (`skills_fit`, `decision`, `gaps` and the rest). The code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`. So do the drafting prompts, with the schemas at the top of `draft.py`.
-   In `draft-letter.md`, an example you write should be about an invented person. The prompt tells Claude to use nothing from the examples, and a fact of yours belongs in `Evidence.md`.
+4. In `review.md`, keep the field names the AI is asked for (`skills_fit`, `decision`, `gaps` and the rest). The code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`. So do the drafting prompts, with the schemas at the top of `draft.py`.
+   In `draft-letter.md`, an example you write should be about an invented person. The prompt tells the AI to use nothing from the examples, and a fact of yours belongs in `Evidence.md`.
 5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
 6. Run `./rolecrawl init`, which checks your prompts' placeholders.
 
@@ -99,13 +99,13 @@ A copy keeps working after an update, but can lack what the shipped prompt now h
 | Prompt | What a copy can lack | Without it | To add it |
 |---|---|---|---|
 | `review.md` and the research prompts | `{{language}}` | The copy keeps the language it names, whatever `locale` says | Put `{{language}}` where the copy names a language, and list it under `[placeholders]` |
-| `draft-letter.md` and `draft-cv.md` | `{{language}}` | A letter's language is left to Claude, whatever `locale` says | Copy the lines that hold `{{language}}` from the shipped prompt, its `[placeholders]` line included |
-| `review.md` | The sentence that starts "A role that is Not stated is still eligible on location" | Claude can leave out a role whose advert only says "Remote" | Copy the sentence in, after "A role that is No is not eligible." |
-| `review.md` | The sentence that starts "Working hours in another time zone are No only when" | Claude can leave out a role open to your country because of its hours | Copy the sentence in, and take working hours and "PST hours" out of the sentence before it |
-| `review.md` | When to give each kind of employment, such as "Contract" or "Part-time" | Claude still gets the kinds you accept, but a note may say "Not stated" | Replace the paragraph that starts `employment:` with the shipped one |
+| `draft-letter.md` and `draft-cv.md` | `{{language}}` | A letter's language is left to the AI, whatever `locale` says | Copy the lines that hold `{{language}}` from the shipped prompt, its `[placeholders]` line included |
+| `review.md` | The sentence that starts "A role that is Not stated is still eligible on location" | The AI can leave out a role whose advert only says "Remote" | Copy the sentence in, after "A role that is No is not eligible." |
+| `review.md` | The sentence that starts "Working hours in another time zone are No only when" | The AI can leave out a role open to your country because of its hours | Copy the sentence in, and take working hours and "PST hours" out of the sentence before it |
+| `review.md` | When to give each kind of employment, such as "Contract" or "Part-time" | The AI still gets the kinds you accept, but a note may say "Not stated" | Replace the paragraph that starts `employment:` with the shipped one |
 | `draft-letter.md` and `research-writing.md` | The sentences from "Give their total experience" or "It gives their total experience" to "than they are." | A letter can open with how long your last job lasted, and fail its check | Copy them in, in place of what the copy says about what you do now |
-| `draft-letter.md` | "A fact, such as years of experience, may be in every letter", and the sentence after it | Claude can leave your total out because your other letters give it | Copy the shipped rule that starts "You are told how other letters" over yours |
-| `draft-letter.md` | The `<examples>` part, with three short letters, and the tags around the other parts | Your copy works as before. Claude has your rules, with no examples of how much letters can differ | Copy the `<examples>` part in, above your rules. Or copy the shipped prompt again and make your changes in it |
+| `draft-letter.md` | "A fact, such as years of experience, may be in every letter", and the sentence after it | The AI can leave your total out because your other letters give it | Copy the shipped rule that starts "You are told how other letters" over yours |
+| `draft-letter.md` | The `<examples>` part, with three short letters, and the tags around the other parts | Your copy works as before. The AI has your rules, with no examples of how much letters can differ | Copy the `<examples>` part in, above your rules. Or copy the shipped prompt again and make your changes in it |
 | `draft-letter.md` and `draft-cv.md` | The three rules that start "Before you use a piece of work", "Give a count of years" and "Work done through an agency" | A draft can pass over a limit your evidence gives, and fail its check | Copy the three rules in |
 | `draft-letter.md` | The newer examples: two of the earlier ones closed with nearly the same words | A letter can close its opening with those words too | Copy the shipped `<examples>` part over yours |
 | `draft-cv.md` | The summary rule that says "two to four printed lines", and the rule that starts "It may have at most" | The copy still asks for a CV that fills every page, and a longer summary. A CV with fewer pages now passes | Copy both in, over the rules that start "Rewrite the summary" and "It must fill exactly" |
@@ -132,7 +132,7 @@ The deep research runs in two steps ([How it works](how-it-works.md#deep-researc
 
 Light research sends `research.md` alone, filled in the same way. With it go the advert's link, title, employer and first 1,000 characters, and your `country` and `personal_values`. When you pasted the advert's text, only its first line goes, as the title.
 
-These two prompts are sent where Claude can read and fetch any public page. So write nothing about yourself into your copies of `research.md` or `research-web.md`. Put it in `research-writing.md`, or in your settings.
+These two prompts are sent where the AI can read and fetch any public page. So write nothing about yourself into your copies of `research.md` or `research-web.md`. Put it in `research-writing.md`, or in your settings.
 
 A copy of `prompts/research-deep.md`, from an older version, is not read. Every deep research and `./rolecrawl init` say so until you delete it. To keep your changes:
 
@@ -188,7 +188,7 @@ python3 -m unittest
 
 They check that every TOML file parses, and that each country points at a real currency and region. They also check that each currency pattern is a valid regular expression, and that every prompt fills in completely. The tests ignore your copies in `~/.config` and check the shipped files.
 
-A prompt that parses can still change what Claude decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They're judged against the test user's evidence in `tests/evidence.md`, never your own. They cover web jobs only, so they cannot show how a change treats another field. They call Claude, take about a minute and use your Claude plan or API key:
+A prompt that parses can still change what the AI decides. After changing `review.md`, run the golden cases too: real adverts with known verdicts, in `tests/golden.json`. They're judged against the test user's evidence in `tests/evidence.md`, never your own. They cover web jobs only, so they cannot show how a change treats another field. They call Claude, take about a minute and use your Claude plan or API key:
 
 ```sh
 ROLECRAWL_REVIEW=1 python3 -m unittest

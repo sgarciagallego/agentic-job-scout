@@ -112,6 +112,15 @@ def next_slot(cfg: Config, now: datetime) -> datetime | None:
     return None
 
 
+def last_slot(cfg: Config, now: datetime) -> datetime | None:
+    """The last time before `now` that a run was due, within a week; None with no run_times."""
+    for back in range(8):
+        for slot in reversed(slots(cfg, now.date() - timedelta(days=back))):
+            if slot <= now:
+                return slot
+    return None
+
+
 def in_words(at: datetime) -> str:
     """A time as a person would say it: 'Sunday 20 December at 07:03'."""
     return f"{at:%A} {at.day} {at:%B} at {at:%H:%M}"
@@ -426,6 +435,60 @@ def is_on(timer: str = TIMER) -> bool:
     return systemctl("is-enabled", timer, quiet=True)
 
 
+def switched_on(unit: str, target: str) -> bool:
+    """Whether a systemd unit is switched on, by the link that `systemctl enable` makes.
+
+    Read from the disk, so it answers where systemctl does not: under su, from cron, or in a session with no bus.
+    """
+    return sys.platform not in ("darwin", "win32") and (USER_UNITS / f"{target}.wants" / unit).is_symlink()
+
+
+def timer_installed() -> bool:
+    """Whether a systemd timer starts the runs here."""
+    return switched_on(TIMER, "timers.target")
+
+
+def timer_off() -> bool:
+    """Whether a systemd timer is there and switched off."""
+    return (USER_UNITS / TIMER).is_file() and not timer_installed()
+
+
+def watcher_installed() -> bool | None:
+    """Whether the watcher starts by itself here: at login, or with the container. None when the system did not say."""
+    if in_image() or not watcher_is_scheduler():
+        return in_image() or switched_on(WATCHER, "default.target")
+    if sys.platform == "darwin" and not agent_file().is_file():
+        return False
+    ask = (
+        ("launchctl", "print", f"{domain()}/{LABEL}")
+        if sys.platform == "darwin"
+        else ("schtasks", "/query", "/tn", TASK)
+    )
+    code = tool(*ask, quiet=True, limit=ASK_WITHIN).returncode
+    return None if code in (TOO_LONG, NOT_STARTED) else code == 0
+
+
+def timer_times() -> Config | None:
+    """The run_days and run_times that the installed timer has, or None when it is not as timer_text writes it."""
+    try:
+        text = (USER_UNITS / TIMER).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return None
+    found = re.findall(r"^OnCalendar=(?:([A-Za-z,]+) )?\*-\*-\* (\d\d:\d\d):00$", text, re.M)
+    if not found or len(found) != text.count("OnCalendar="):
+        return None
+    days = found[0][0]
+    return {"run_days": days.split(",") if days else "daily", "run_times": [at for _, at in found]}
+
+
+def timer_set() -> datetime:
+    """When the timer was last written, as each `schedule` does."""
+    try:
+        return datetime.fromtimestamp((USER_UNITS / TIMER).stat().st_mtime)
+    except OSError:
+        return datetime.now()
+
+
 def was_on() -> bool:
     """Whether a timer from an earlier version is switched on."""
     return any(is_on(n) for n in retired() if n.endswith(".timer"))
@@ -609,7 +672,7 @@ def main() -> None:
 
 def show_linux(cfg: Config) -> None:
     """What starts the runs on Linux, as systemd and your crontab say now: the timer, cron lines, both or neither."""
-    cron = cron_runs()
+    cron = cron_runs() or []
     on = tool("systemctl", "--user", "is-enabled", TIMER, quiet=True) if shutil.which("systemctl") else None
     # With no answer at all, as under su, a timer file still says that it may be on.
     if on and (on.returncode == 0 or (not on.stdout.strip() and (USER_UNITS / TIMER).exists())):
@@ -858,11 +921,16 @@ def reason(r: subprocess.CompletedProcess[str]) -> str:
     return words or f"exit code {r.returncode}"
 
 
-def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProcess[str]:
+TOO_LONG, NOT_STARTED = 124, 127  # what tool gives for a program that did not answer, as a shell does
+ASK_WITHIN = 5.0  # seconds that a question about how things stand may take
+
+
+def tool(name: str, *args: str, quiet: bool = False, limit: float = 60) -> subprocess.CompletedProcess[str]:
     """Run a system program by the path files.program_path finds, with its arguments as a list, never through a shell.
 
     Only its exit code is read, but for crontab -l and systemctl show: the rest answer in the system's language. A
-    failure is shown as a warning unless `quiet`, for a step that may fail harmlessly.
+    failure is shown as a warning unless `quiet`, for a step that may fail harmlessly. A program that takes longer than
+    `limit` seconds is stopped.
     """
     program = files.program_path(name)
     cmd = [program or name, *args]
@@ -870,10 +938,11 @@ def tool(name: str, *args: str, quiet: bool = False) -> subprocess.CompletedProc
         if not program:  # never started by its bare name
             raise FileNotFoundError(f"{name} is missing")
         r = subprocess.run(
-            cmd, capture_output=True, text=True, check=False, encoding="utf-8", errors="replace", timeout=60
+            cmd, capture_output=True, text=True, check=False, encoding="utf-8", errors="replace", timeout=limit
         )
     except (OSError, subprocess.TimeoutExpired) as e:
-        r = subprocess.CompletedProcess(cmd, 1, "", str(e))
+        code = TOO_LONG if isinstance(e, subprocess.TimeoutExpired) else NOT_STARTED
+        r = subprocess.CompletedProcess(cmd, code, "", str(e))
     if r.returncode and not quiet:
         ui.warn(f"{name} {' '.join(args)} failed", reason(r))
     return r
@@ -1007,16 +1076,23 @@ def starts_runs(line: str) -> bool:
     return False
 
 
-def cron_runs() -> list[str]:
-    """The lines of your crontab that start the runs. It is read, never edited."""
-    r = tool("crontab", "-l", quiet=True)  # exit 1 with no crontab at all
+def cron_runs(limit: float = 60) -> list[str] | None:
+    """The lines of your crontab that start the runs, or None when it took too long. It is read, never edited."""
+    r = tool("crontab", "-l", quiet=True, limit=limit)  # exit 1 with no crontab at all
+    if r.returncode == TOO_LONG:
+        return None
     lines = r.stdout.splitlines() if r.returncode == 0 else []
     return [line.strip() for line in lines if starts_runs(line) and not line.lstrip().startswith("#")]
 
 
+def cron_times(lines: list[str]) -> list[list[str]]:
+    """The five fields of each of these lines that say when it runs."""
+    return sorted(line.split()[:5] for line in lines)
+
+
 def cron_warning() -> None:
     """Warn when your crontab runs rolecrawl too, from before, which would run each day twice."""
-    warn_of_two(cron_runs())
+    warn_of_two(cron_runs() or [])
 
 
 def warn_of_two(cron: list[str]) -> None:

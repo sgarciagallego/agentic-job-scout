@@ -241,6 +241,8 @@ def convert(folder: Path, cfg: Config) -> None:
     if not company_path.exists():
         earlier = company.pop(roles.EARLIER, "")
         note = roles.company_note(company, depth, when)
+        if depth:  # a note this old is from when Claude was the only AI
+            note = note.replace(roles.RESEARCHED[depth], roles.BY_CLAUDE[depth], 1)
         if earlier:
             note += f"\n## {roles.EARLIER}\n\nFrom before the company notes had fixed sections.\n\n{earlier}\n"
         write_note(company_path, note)

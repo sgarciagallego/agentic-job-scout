@@ -60,7 +60,7 @@ SETTINGS: dict[str, Setting] = {
     # About you
     "applicant_name": S("text", REQUIRED, "your full name, as on your CV; CV and letter file names start with it"),
     "first_name": S("text", "", "how the prompts address you; empty means the first word of applicant_name"),
-    "candidate": S("text", REQUIRED, "you in a few words, for Claude, such as 'a data engineer in Lyon'"),
+    "candidate": S("text", REQUIRED, "you in a few words, for the AI, such as 'a data engineer in Lyon'"),
     "field": S("text", "software engineering", "the kind of work you do, such as 'mobile development'"),
     "outside_field": S("list", [], "disciplines outside your field: a must-have in one of these is a hard gap"),
     # About you, in your own words: what makes a letter sound like you rather than anyone
@@ -93,7 +93,7 @@ SETTINGS: dict[str, Setting] = {
         ("permanent", "fixed-term", "contract", "part-time", "internship"),
         not_empty=True,
     ),
-    "employment": S("text", "", "anything else about employment terms, in words, for Claude; empty for nothing"),
+    "employment": S("text", "", "anything else about employment terms, in words, for the AI; empty for nothing"),
     "locations_ok": S("list", [], "places that count as reachable; empty means worked out from your country"),
     "locations_blocked": S("list", [], "places that rule an advert out; empty means worked out from your country"),
     # What to search for
@@ -107,7 +107,7 @@ SETTINGS: dict[str, Setting] = {
     "off_stack_must_haves": S("list", [], "skills you're missing: required in an advert, they're a hard gap"),
     "max_off_stack_terms": S("number", 1, "how many of those an advert may require before it's dropped"),
     "max_age_days": S("number", 180, "adverts open longer than this go to the back of the queue"),
-    "never": S("list", [], "kinds of role Claude must always leave out, in words"),
+    "never": S("list", [], "kinds of role the AI must always leave out, in words"),
     # How Claude reviews
     "strengths": S(
         "list", [], "your proven strengths: High fit means the job's core is these; empty means your job_titles"
@@ -145,7 +145,7 @@ SETTINGS: dict[str, Setting] = {
         "Code does not use it",
         EFFORTS,
     ),
-    "max_reviews_per_run": S("number", 100, "adverts Claude reviews in one run"),
+    "max_reviews_per_run": S("number", 100, "adverts the AI reviews in one run"),
     "tracker_min_fit": S("choice", "Medium", "the lowest skills fit added to the tracker", ("High", "Medium")),
     "monthly_budget": S(
         "number",
@@ -189,13 +189,13 @@ SETTINGS: dict[str, Setting] = {
     "writing_guides": S(
         "list",
         [],
-        "files that say how you write (a voice profile, samples, rules), given to Claude with every draft",
+        "files that say how you write (a voice profile, samples, rules), given to the AI with every draft",
     ),
     "draft_workers": S("number", 3, f"roles drafted at the same time when you move several cards to {names.TO_DRAFT}"),
     # Files and folders
     "vault": S("path", REQUIRED, "your Obsidian vault, or any folder for the notes"),
     "tracker_folder": S("text", "Job search", "the tracker's folder inside the vault: Roles/ and Runs/ go in it"),
-    "evidence_file": S("path", REQUIRED, "Evidence.md: what Claude checks your skills against"),
+    "evidence_file": S("path", REQUIRED, "Evidence.md: what the AI checks your skills against"),
     "master_cv": S("path", "", "your full master CV as an HTML file, which tailored CVs start from; drafting needs it"),
     "secrets_file": S(
         "path",
@@ -229,13 +229,13 @@ SETTINGS: dict[str, Setting] = {
     "locale": S(
         "text",
         "en-GB",
-        "the language and spelling Claude writes in, such as en-GB or en-US; a tailored CV keeps your master CV's language",
+        "the language and spelling the AI writes in, such as en-GB or en-US; a tailored CV keeps your master CV's language",
     ),
     "prose_check": S(
         "path",
         "",
-        "optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter; see "
-        "docs/configuration.md. Empty looks for the copy Claude Code installed",
+        "optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter. "
+        "Empty looks for the copy Claude Code installed",
     ),
     "signature_phrases": S("list", [], "phrases you use on purpose, so the prose check leaves them alone"),
     "doc_bans": S("rules", [], "things a CV or letter must never contain"),
@@ -315,11 +315,11 @@ LOOK = (
 
 # Where each group of settings starts in config.toml: its heading, and a note on the group.
 SECTIONS: dict[str, tuple[str, str]] = {
-    "applicant_name": ("About you", "Who you are, for your CV file names and for Claude."),
+    "applicant_name": ("About you", "Who you are, for your CV file names and for the AI."),
     "elevator_pitch": (
         "In your own words",
         (
-            "What makes a cover letter sound like you, so write these yourself. Claude uses them to find what you "
+            "What makes a cover letter sound like you, so write these yourself. The AI uses them to find what you "
             "share with a company, and the pitch as a sample of your voice. Any of them can stay empty."
         ),
     ),
@@ -335,10 +335,10 @@ SECTIONS: dict[str, tuple[str, str]] = {
         (
             'Word lists: case is ignored, "part time" also matches part-time and parttime, engineer* matches '
             'engineers and engineering, and "a or b" counts as one entry. An entry starting re: is a regular '
-            "expression. See docs/configuration.md."
+            f"expression. More: {ui.PAGES}configuration.md#word-lists"
         ),
     ),
-    "strengths": ("How Claude reviews", "How Claude rates each advert against your Evidence.md."),
+    "strengths": ("How the AI reviews", "How the AI rates each advert against your Evidence.md."),
     "max_research_per_run": ("Company research", "Light company research for each new role in the tracker."),
     "draft_provider": (
         "Drafting",
@@ -350,12 +350,13 @@ SECTIONS: dict[str, tuple[str, str]] = {
         "Checks on your CV and cover letter",
         (
             "What the check command tests before you send an application. Each rule is { words = [...] } or "
-            "{ pattern = '...' }, with a message; see docs/configuration.md for the optional fields."
+            "{ pattern = '...' }, with a message. The optional fields: "
+            f"{ui.PAGES}configuration.md#checks-on-your-cv-and-cover-letter"
         ),
     ),
     "theme": (
         "How your CV and letter look",
-        "These shape both, unless your master CV has styles of its own, which win. See docs/your-cv.md.",
+        f"These shape both, unless your master CV has styles of its own, which win. More: {ui.PAGES}your-cv.md",
     ),
     "watchlist": (
         "Extra sources",
@@ -1044,8 +1045,8 @@ def sentence(text: str) -> str:
 
 
 def comment(text: str) -> list[str]:
-    """Text as TOML comment lines."""
-    return [f"# {line}" for line in textwrap.wrap(text, 98)] if text else []
+    """Text as TOML comment lines. A web address is never cut, so that it can be opened or copied from the file."""
+    return [f"# {line}" for line in textwrap.wrap(text, 98, break_long_words=False, break_on_hyphens=False)]
 
 
 def to_toml(c: dict[str, Any], schema: str = "") -> str:
@@ -1058,8 +1059,9 @@ def to_toml(c: dict[str, Any], schema: str = "") -> str:
     lines = [f"#:schema {schema}", ""] if schema else []
     lines += [
         "# Settings for rolecrawl. Edit freely: every run checks this file first and says what",
-        "# to fix. docs/configuration.md explains each setting. A line starting with # is a comment;",
-        "# remove the # in front of a setting to change it from its default.",
+        "# to fix. A line starting with # is a comment; remove the # in front of a setting to change it",
+        "# from its default. Each setting is explained here:",
+        f"# {ui.PAGES}configuration.md",
     ]
     for k, s in SETTINGS.items():
         if k in SECTIONS:
@@ -1086,6 +1088,15 @@ def _section_of(key: str) -> str:
         if k == key:
             return group
     return ""
+
+
+EARLIER_HEADINGS = {"strengths": "How Claude reviews"}  # of a group, in a config.toml that an older version wrote
+
+
+def _headings(group: str) -> list[str]:
+    """The line that starts a group in config.toml, and the one an older version wrote for it."""
+    names = (SECTIONS[group][0], EARLIER_HEADINGS.get(group))
+    return [f"# ---- {name} ----" for name in names if name]
 
 
 def _heading(group: str) -> list[str]:
@@ -1119,8 +1130,9 @@ def place(lines: list[str], key: str, new: list[str]) -> bool:
                 i -= 1
             lines[i:i] = [*block[1:], ""] if i > 0 and not lines[i - 1].strip() else [*block, ""]
             return True
-    heading = f"# ---- {SECTIONS[group][0]} ----"
-    if heading in lines:  # the group is there but has none of its settings: under its heading and note
+    if heading := next(
+        (h for h in _headings(group) if h in lines), ""
+    ):  # the group is there but has none of its settings: under its heading and note
         i = lines.index(heading) + 1
         if i < len(lines) and not lines[i].strip() and SECTIONS[group][1]:
             i += 1
@@ -1128,7 +1140,7 @@ def place(lines: list[str], key: str, new: list[str]) -> bool:
                 i += 1
         lines[i:i] = block
         return True
-    later = [f"# ---- {SECTIONS[g][0]} ----" for g in list(SECTIONS)[list(SECTIONS).index(group) + 1 :]]
+    later = [h for g in list(SECTIONS)[list(SECTIONS).index(group) + 1 :] for h in _headings(g)]
     later.append("# ---- Not settings: the next check will name these ----")
     i = next((lines.index(h) for h in later if h in lines), len(lines))
     while i > 0 and not lines[i - 1].strip():

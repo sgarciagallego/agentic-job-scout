@@ -12,7 +12,8 @@ import json
 import logging
 import os
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -20,13 +21,14 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import ai, cards, common, files, gate, names, reasons, roles, settings, ui, yaml_text
+from . import ai, cards, common, files, gate, names, reasons, roles, settings, status, ui, yaml_text
 from . import notify as alerts
 from .changes import set_aside
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
 from .notify import desktop
 from .settings import matcher, title_matcher
+from .status import save_status, status_lines
 
 log = logging.getLogger(__name__)
 
@@ -949,95 +951,88 @@ def rules_broken(found: list[gate.Broken]) -> list[str]:
     return reasons.said(found, setting="`{}`".format, words=quoted)
 
 
-def schedule_words(cfg: Config) -> str:
-    """When runs are due, as a person would say it: "every day at 10:00", "on weekdays at 07:00 and 13:00"."""
-    days = cfg["run_days"]
-    when = "every day" if days == "daily" else ("on weekdays" if days == "weekdays" else "on " + ", ".join(days))
-    return f"{when} at {' and '.join(cfg['run_times'])}"
+def nothing_through(cfg: Config, stats: dict[str, Any]) -> str:
+    """What to say of a run whose adverts your rules left out, every one, or "" when no setting is to blame.
+
+    To blame is the setting that alone kept the most of them out. An advert that got through on an earlier day counts
+    as seen, so then your rules work.
+    """
+    if stats["gated"] or stats["dropped"].get("already seen") or len(stats["discards"]) < 20:
+        return ""
+    # The rule "title" stands for the titles you exclude too, and an advert that one of those kept out has a title of yours
+    titled = [
+        d
+        for d in stats["discards"]
+        if d["rule"] != "title" or any(b.setting != "job_titles" for b in reasons.saved(d)[:1])
+    ]
+    if not titled:
+        return (
+            f"None of the {stats['collected']:,} adverts collected has a title of yours. "
+            f"{files.program()} init asks for the titles you look for."
+        )
+    alone: Counter[str] = Counter()
+    for _, found in every_rule(cfg, titled[:RULES_READ], stats["adverts"]):
+        if found and len({b.rule for b in found}) == 1 and all(b.setting for b in found):
+            alone[reasons.both(list(dict.fromkeys(b.setting for b in found)))] += 1
+    setting, n = max(alone.items(), key=lambda x: x[1], default=("", 0))
+    if n < 3 or n * 2 <= alone.total():
+        return ""
+    return (
+        f"None of the {len(titled):,} adverts with a title of yours got through your rules. "
+        f"{'At least ' if len(titled) > RULES_READ else ''}{n} of them would have, but for {setting}. "
+        f"If that is wrong, {how_to_change(setting)}."
+    )
 
 
+def how_to_change(setting: str) -> str:
+    """How to change one of your rules: by the part of init that asks for it, or in config.toml when none does."""
+    if setting == "office_days_max":
+        return f"run {files.program()} init"
+    if setting in ("salary_floor", "title_exclude"):
+        return f"run {files.program()} init --only jobs"
+    return "change it in config.toml"
+
+
+RULES_READ = 300  # adverts read whole to find the setting that let nothing through: about two seconds of work
 DROPS_SHOWN, DROPS_READ = 25, 100  # in "Check the rules", and how many are read whole to find them: a few ms each
 PLACES_SHOWN = 10  # in "Check the rules": a list much longer than this is not read
-STATUS_LINES = (
-    "Last run",
-    "Last attempt",
-    "Claude API this month",
-    "Watcher",
-    "Settings",
-    "Drafting now",
-    "On no column",
-    "Only in the cloud",
-)
-
-
-def status_lines(path: Path) -> dict[str, str]:
-    """What Status.md says now, by label, so a run and the watcher each change their own lines only."""
-    found = {}
-    for line in files.note_text(path).splitlines() if path.exists() else []:
-        m = re.match(r"- \*\*(.+?):\*\* (.*)$", line)
-        if m and m.group(1) in STATUS_LINES:
-            found[m.group(1)] = m.group(2)
-    return found
-
-
-def save_status(cfg: Config, lines: dict[str, str]) -> Path:
-    """Write Status.md from its lines, in a fixed order, only when something in it changed, and never while the vault is away."""
-    path: Path = cfg["tracker_dir"] / "Status.md"
-    try:
-        roles.board_can_be_written(cfg)
-    except roles.VaultAwayError as e:
-        log.warning("Status.md was left as it was: %s", e.plain)
-        return path
-    out = [f"- **{label}:** {lines[label]}" for label in STATUS_LINES if lines.get(label)]
-    out += [
-        "",
-        (
-            f"Runs are due {schedule_words(cfg)}. If Last run is more than a day old and no Last attempt says why, "
-            "the runs have stopped. If Watcher is more than half an hour old, nothing is acting on the board. "
-            f"Either way, check that rolecrawl is still running: {files.program()} schedule --show on a computer, "
-            "docker compose ps on a server."
-        ),
-        "",
-    ]
-    text = "\n".join(out)
-    if not path.exists() or files.note_text(path) != text:  # every write is a revision for a sync tool
-        path.parent.mkdir(parents=True, exist_ok=True)
-        common.write_note(path, text)
-    return path
 
 
 def write_status(
     cfg: Config,
     when: str,
     added: int | None = None,
-    spent: float | None = None,
     problem: str = "",
     failed: int = 0,
     unresearched: Iterable[str] = (),
+    rules: str = "",
 ) -> Path:
     """Record a run in Status.md beside the tracker: one that finished, or an attempt that stopped and why.
 
     A notification can fail to arrive, so this is the health signal in the place you already
-    look. A run that stops says why here; a date that is days old says the runs themselves
-    have stopped. `spent` is the month's API use, on that backend, and `failed` how many reviews failed.
-    `unresearched` is why companies were not researched.
+    look. A run that stops says why here, and a next run in the past says that the runs themselves
+    have stopped. `failed` is how many reviews failed, `unresearched` why companies were not researched, and `rules`
+    what to say when your rules let nothing through.
     """
+    system, settings_right = status.ask_system(), False
+    with suppress(OSError, ValueError, SystemExit):
+        settings_right = bool(common.read_config())
     with locked():  # from reading its lines to writing them, so the watcher's lines are never lost
-        lines = status_lines(cfg["tracker_dir"] / "Status.md")
+        lines = status_lines(status.status_file(cfg))
+        if settings_right:  # what the watcher said of them is over
+            lines.pop(status.SETTINGS, None)
         if added is None:  # this attempt stopped: keep what the last finished run said
-            lines.setdefault("Last run", "none has finished yet")
+            lines.setdefault(status.LAST_RUN, "none has finished yet")
             stopped = problem.startswith("Stopped ")  # a problem can open with the word: said once
-            lines["Last attempt"] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
+            lines[status.LAST_ATTEMPT] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
         else:
-            lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
+            lines[status.LAST_RUN] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
                 f", {reviews_failed(failed)}" if failed else ""
             )
-            lines["Last run"] += "".join(f". {why[0].upper()}{why[1:].rstrip('.')}" for why in unresearched)
-            lines.pop("Last attempt", None)
-        if spent is not None:
-            budget = float(cfg.get("monthly_budget") or 0)
-            lines["Claude API this month"] = f"${spent:.2f}" + (f" of ${budget:.2f}" if budget else "")
-        return save_status(cfg, lines)
+            lines[status.LAST_RUN] += "".join(f". {why[0].upper()}{why[1:].rstrip('.')}" for why in unresearched)
+            lines.pop(status.LAST_ATTEMPT, None)
+            lines[status.RULES] = rules
+        return save_status(cfg, lines, system)
 
 
 def reviews_failed(n: int) -> str:
@@ -1063,54 +1058,31 @@ def write_watcher_status(
     when: str,
     drafting: list[str],
     waiting: str = "",
-    cloud: int = 0,
     what: str = names.WAITING,
     settings_wrong: str = "",
-    no_column: Mapping[str, str] | None = None,
+    runs: bool = False,
 ) -> Path:
     """Record in Status.md that the board is being watched, and what is being drafted or why work is waiting.
 
-    `what` says which work waits, in the words of its alert. `cloud` is how many notes the watcher left unread because
-    they are only in the cloud (decision 0012).
-    `settings_wrong` says why a change to config.toml is not in use, and `no_column` has the status of each card that
-    no column shows.
+    `what` says which work waits, in the words of its alert. `settings_wrong` says why a change to config.toml is not in
+    use, and `runs` whether this watcher starts the runs.
     """
+    system = status.ask_system(watched=True, runs=runs)
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
-        lines = status_lines(cfg["tracker_dir"] / "Status.md")
-        lines["Watcher"] = f"last checked the board at {when}" + (
-            f". {what[0].upper()}{what[1:]}: {waiting}" if waiting else ""
+        lines = status_lines(status.status_file(cfg))
+        lines[status.WATCHER] = f"last checked the board at {when}"
+        label = status.WAITS[what]
+        if (label, waiting) != status.waits(lines):  # the same reason keeps the time it was first seen
+            lines |= dict.fromkeys(status.WAITS.values(), "")
+            lines[label] = f"since {when}, {waiting}" if waiting else ""
+        lines[status.DRAFTING] = (
+            f"{', '.join(sorted(drafting))}. A draft usually takes {names.DRAFT_TAKES}." if drafting else ""
         )
-        if drafting:
-            lines["Drafting now"] = ", ".join(sorted(drafting)) + f". A draft usually takes {names.DRAFT_TAKES}."
-        else:
-            lines.pop("Drafting now", None)
-        if cloud:
-            lines["Only in the cloud"] = cloud_line(cloud)
-        else:
-            lines.pop("Only in the cloud", None)
-        lines["Settings"] = md_text(settings_wrong)
-        lines["On no column"] = "; ".join(
-            f"{md_text(name)}: {md_text(no_column_why(status))}" for name, status in sorted((no_column or {}).items())
-        )
-        return save_status(cfg, lines)
-
-
-def no_column_why(status: str) -> str:
-    """Why a card with this status is on no column, and the status that was probably meant."""
-    if not status:
-        return f"its status is empty. With {names.SHORTLISTED}, it is back on the board"
-    said = f'its status is "{status[:40]}"'
-    meant = names.meant(status)
-    return f"{said}. Did you mean {meant}?" if meant else f"{said}, which is none of the board's"
-
-
-def cloud_line(n: int) -> str:
-    """Status.md's line for the notes the watcher skips because they are only in the cloud, and how to fix it."""
-    notes = "1 note is" if n == 1 else f"{n} notes are"
-    return (
-        f"{notes} only in the cloud, so the watcher skips {'it' if n == 1 else 'them'}. "
-        f"Keep the vault downloaded: {files.IN_THE_CLOUD}."
-    )
+        lines[status.SETTINGS] = settings_wrong
+        written = save_status(cfg, lines, system, watched=True, runs=runs)
+        with suppress(OSError):  # only to tell it from the watcher of another computer later
+            common.save_state("status.json", {"watcher": when})
+        return written
 
 
 def rated_high(index: Path) -> bool:

@@ -101,6 +101,8 @@ Your own setup of the program is left out: its settings, instruction files, skil
    ./rolecrawl schedule
    ```
 
+`./rolecrawl status` then names the AI you chose, and shows what it has cost this month.
+
 A key never chooses the AI: only `ai_provider` does. Each AI is given its own key and no other's.
 
 <a id="use-a-model-on-your-own-computer"></a>
@@ -175,7 +177,7 @@ Claude, on a plan you pay for: Pro, Max or Team. It is what rolecrawl uses unles
 - **You need:** [Claude Code](https://code.claude.com/docs/en/setup), signed in.
 - **Cost:** nothing beyond your plan. The work counts towards your plan's limits, and `max_calls_per_day` keeps some of it for you.
 - **Research:** yes, and it is kept off the sites that rolecrawl never reads.
-- **Your data:** your own privacy settings at claude.ai decide whether it can be used to improve Anthropic's models ([data usage](https://code.claude.com/docs/en/data-usage)). It is kept for 30 days when it cannot, and for five years when it can. On a Team plan it is not used, and is kept for 30 days. [What Claude sees](../README.md#data-sources-and-terms) says what is sent.
+- **Your data:** your own privacy settings at claude.ai decide whether it can be used to improve Anthropic's models ([data usage](https://code.claude.com/docs/en/data-usage)). It is kept for 30 days when it cannot, and for five years when it can. On a Team plan it is not used, and is kept for 30 days. [What stays and what is sent](privacy.md#with-claude-code) says what it is sent.
 
 ### Codex
 

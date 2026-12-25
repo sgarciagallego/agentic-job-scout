@@ -128,16 +128,16 @@ UNREAD = "unread"  # Outcome.yours when `motivation` holds something in a form t
 # Above the reasons the letter used, in Application: whose they are, by what you had written (Outcome.yours).
 USED_FROM = {
     names.MOTIVATION.key: "**Used in the letter, which was given your motivation:**",
-    roles.MY_NOTES: "**Used in the letter. Each is Claude's unless you gave it under My notes:**",
-    "": f"**Used in the letter. Each is Claude's, not yours, as {names.MOTIVATION.label} was empty:**",
+    roles.MY_NOTES: "**Used in the letter. Each is the AI's unless you gave it under My notes:**",
+    "": f"**Used in the letter. Each is the AI's, not yours, as {names.MOTIVATION.label} was empty:**",
     UNREAD: f"**Used in the letter, which did not have your motivation, as {names.MOTIVATION.label} could not be read. "
-    "Each is Claude's unless you gave it under My notes:**",
+    "Each is the AI's unless you gave it under My notes:**",
 }
 LOGGED_FROM = {
     names.MOTIVATION.key: "",
-    roles.MY_NOTES: f" {names.MOTIVATION.label} was empty, so a reason for wanting the job is Claude's unless you gave "
+    roles.MY_NOTES: f" {names.MOTIVATION.label} was empty, so a reason for wanting the job is the AI's unless you gave "
     "it under My notes.",
-    "": f" {names.MOTIVATION.label} was empty, so the reason for wanting the job is Claude's, not yours.",
+    "": f" {names.MOTIVATION.label} was empty, so the reason for wanting the job is the AI's, not yours.",
     UNREAD: f" {names.MOTIVATION.label} could not be read, so the letter did not have it. Write it on one line, "
     "between double quotes, and draft again.",
 }

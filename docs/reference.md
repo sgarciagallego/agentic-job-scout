@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Reference
 
-This page lists the commands, the board, the notes each role gets, every file rolecrawl reads or writes, and the environment variables it reads. For what to do day to day, see the [README](../README.md). For why it works the way it does, see [How it works](how-it-works.md).
+This page lists the commands, the board, the notes each role gets, every file rolecrawl reads or writes, and the environment variables it reads. For what to do day to day, see [Daily use](daily-use.md). For why it works the way it does, see [How it works](how-it-works.md).
 
 <a id="commands"></a>
 
@@ -38,9 +38,10 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `check`, `check --claims`, `draft` | The report for each role |
 | `demo` | What each advert came to and why, the CV and the letter it made, and what to do next |
 | `collect` | How many adverts, and how many sources were down |
-| `run --no-review` | The table of adverts Claude would review. It cuts a company's name at 24 characters and a title at 52, and no option shows them in full |
+| `run --no-review` | The table of adverts the AI would review. It cuts a company's name at 24 characters and a title at 52, and no option shows them in full |
 | `schedule --show` | When it runs, or that the runs are paused, and whether the board is watched. On Linux, also a timer that is installed but not started, and any line in your crontab that starts the runs |
 | `schedule`, `init`, on Linux with no systemd | The cron lines to add |
+| `status`, `status --json` | How things stand, as text or as JSON |
 | `discover --dry-run` | Each job board it would add: its platform, name and matching roles, separated by tabs |
 | `migrate`, `tracker --dry-run` | What would change |
 | `research` | The path of the note written |
@@ -50,7 +51,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 
 | Exit code | Means |
 |---|---|
-| 0 | Done. For `check`, every document passed |
+| 0 | Done. For `check`, every document passed. For `status`, it could answer, even when something needs you: a script reads `ok` in its JSON |
 | 1 | Stopped with a message saying why. For `check`, a document needs fixing. For `add`, a link could not be added. For `export`, the program reading its result closed it early, as `head` does, and no message is shown |
 | 2 | The command line was wrong, such as an unknown command or option |
 | 130 | Stopped with Ctrl+C |
@@ -78,10 +79,12 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl add <link>` | Add an advert you found yourself, as a role under Shortlisted. It is fetched, held to the rules, reviewed, priced and researched, and always added. Give several links to add several ([Adding an advert by hand](#adding-an-advert-by-hand)) |
 | `./rolecrawl add --draft <link>` | The same, and the role is drafted once added. It is added at the status To draft, the column whose cards the watcher drafts. There is no Draft column |
 | `./rolecrawl add --text <file> --company <name> <link>` | Use the advert's text from `<file>`, or from stdin with `--text -`, when the page cannot be read. `--company` names the company where the page or text does not. Both take one link only |
-| `./rolecrawl add --dry-run <link>` | Fetch the advert and apply the rules only. Nothing is sent to Claude, and nothing is written but the robots.txt cache and its lock file, `state.lock` |
+| `./rolecrawl add --dry-run <link>` | Fetch the advert and apply the rules only. Nothing is sent to the AI, and nothing is written but the robots.txt cache and its lock file, `state.lock` |
 | `./rolecrawl add -` | Read the links from stdin, one a line. Blank lines and lines starting with `#` are skipped |
 | `./rolecrawl schedule` | Schedule the runs from `run_days` and `run_times`, and keep the watcher running; `--show` to see when, `--off` to stop. From a copy that will not last, such as one `uvx` started, it schedules nothing and says how to keep rolecrawl first. On Linux it writes a systemd timer and services. Without systemd it prints lines for `crontab -e` instead, and `--off` says to remove them. On macOS it writes a LaunchAgent that keeps the watcher going while you are logged in, and the watcher starts the runs. `--off` unloads it and deletes its file ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows it registers a Task Scheduler task that does the same at logon. `--off` ends it and deletes the task ([Schedule it on Windows](operations.md#schedule-it-on-windows)) |
-| `./rolecrawl run --no-review` | Collect and filter only, and list what Claude would review. It never looks for new companies, even with `--discover` |
+| `./rolecrawl status` | How things stand, in one screen. First what needs you, each with how to put it right, or that nothing does. Then the last and next run, the watcher, the cards on the board, the AI with its cost and calls, and where your files are. It changes nothing and makes no call to an AI. It asks the AI's own program whether you are signed in, or looks for its key. It says what went wrong last, which may work again by now. What it cannot read is "not known". A vault or a system program that takes over five seconds is left out, and the rest is still said. On Linux it goes by the timer's files, so it does not see a timer that is enabled but stopped |
+| `./rolecrawl status --json` | The same as JSON, for a script or a monitor ([Fields of the status as JSON](#fields-of-the-status-as-json)) |
+| `./rolecrawl run --no-review` | Collect and filter only, and list what the AI would review. It never looks for new companies, even with `--discover` |
 | `./rolecrawl run --dry-run --limit 5` | Review five, but write nothing. Like `--no-review`, it never looks for new companies. `--limit` takes a whole number of 1 or more |
 | `./rolecrawl run --from ~/.cache/rolecrawl/listings/<date>_listings.json` | Run again on saved adverts, without collecting. `--from -` reads them from stdin, and at a terminal says what to paste and how to end it. It skips the network check a run starts with, and never looks for new companies |
 | `./rolecrawl discover --dry-run` | See what discovery would add |
@@ -103,7 +106,7 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet, property types and `Status values.md`. `--dry-run` lists the files without writing them |
 | `./rolecrawl migrate` | Show how role notes in the older one-file layout would move into folders (`--dry-run` says the same); `--apply` moves them |
 
-A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. The messages and what to do about each are in [Running and fixing it](operations.md#fixing-it).
+A command that stops with a message exits with code 1. An unknown command exits with code 2, and Ctrl+C with 130. Most messages say what to do. [Fixing problems](troubleshooting.md) has the ones that need more.
 
 <a id="short-options"></a>
 
@@ -139,6 +142,7 @@ Every option can also be typed as one letter, except those that start with `--no
 | `--theme` | `-T` | `preview` |
 | `--all` | `-A` | `preview` |
 | `--watch` | `-w` | `preview` |
+| `--json` | `-j` | `status` |
 
 **Joining letters.** After the command, letters can share one hyphen: `run -nq` is `run --dry-run --quiet`. One that takes a value goes last, with its value after it: `run -nl 5` or `run -nl5`. Keep the equals sign for the full name: `--limit=5`. A full name with one hyphen, such as `-limit`, is refused, even when cut short.
 
@@ -151,6 +155,22 @@ These have no letter:
 | `--no-review` | `run` | The same. The obvious letter, `-n`, is `--dry-run`, which does review |
 | `--no-discover` | `run` | The same |
 | `--no-open` | `preview` | The same |
+
+### Fields of the status as JSON
+
+`./rolecrawl status --json` prints one object. Its fields stay from one minor version to the next. New ones may be added, so let a script skip what it does not know. A time has its offset from UTC, such as `2026-12-24T18:00:00+01:00`.
+
+| Field | What it holds |
+|---|---|
+| `ok` | `true` when nothing needs you |
+| `problems` | What needs you, as a list: `what` happened and the `fix` for it, each a string. A problem can name a role or a file |
+| `last_run` | When the last run finished, to the minute, or `null` when none has or `Status.md` cannot be read |
+| `next_run` | When the next run starts, or `null` when none is planned or it cannot be told |
+| `watcher` | `"running"`, `"stopped"`, `"not set up"`, or `null` when it cannot be told. A watcher on another computer that shares the vault counts too |
+| `board` | How many cards each status has, such as `{"Shortlisted": 4}`. A status with no card is left out. It is `null` when the vault cannot be read |
+| `ai` | `review`, `research` and `drafts`, each with the `provider` and the `model` that does it. `research` is `null` when its AI does none on the web. `calls_today` and `calls_limit` are today's calls and the most a day may have. `cost_this_month` and `monthly_budget` are in US dollars, and `null` for an AI that is not paid by use |
+
+Without settings, or with a mistake in them, `problems` says so, and every field after it is `null`.
 
 ### Deprecated commands
 
@@ -170,9 +190,9 @@ No command is deprecated at present.
 | `already tracked` | The tracker has this role already, in `Roles/` or `Archive/`. Nothing was written | The path of its `Index` note |
 | `would add` | A dry run found the advert and applied the rules | The link |
 | `failed` | It could not be added. The message on stderr says why | The link |
-| `skipped` | Claude was out of reach, so this link was never tried | The link |
+| `skipped` | The AI was out of reach, so this link was never tried | The link |
 
-Progress, warnings and errors go to stderr. It exits with code 0 when every link ends `added`, `already tracked` or `would add`. Otherwise it tries every link, then exits with code 1. When Claude is out of reach, it stops at once and marks the rest `skipped`. A mistake on the command line exits with code 2.
+Progress, warnings and errors go to stderr. It exits with code 0 when every link ends `added`, `already tracked` or `would add`. Otherwise it tries every link, then exits with code 1. When the AI is out of reach, it stops at once and marks the rest `skipped`. A mistake on the command line exits with code 2.
 
 The same link given twice is added the first time, and `already tracked` the second. Before it adds anything, the command stops if `Evidence.md` still has the template's placeholders. A dry run does not. It never asks anything, so it works the same from a script.
 
@@ -228,25 +248,25 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 |---|---|
 | To add, on a card you add unchanged for 30 seconds, with an advert link | Sets Adding and adds the advert, one card at a time, as `./rolecrawl add` does. Then sets Added, with `added` linking to the role, or Add failed, with the reason in `why_failed` |
 | To add, on a card you add unchanged for 30 seconds, with no advert link | Sets Add failed, with "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." |
-| To add, on a card you add with a link that was added before | Sets Added, with `added` linking to the role it became, and asks Claude nothing. When that role is gone, or the card's text differs from its advert, sets Add failed, and says what to do |
+| To add, on a card you add with a link that was added before | Sets Added, with `added` linking to the role it became, and asks the AI nothing. When that role is gone, or the card's text differs from its advert, sets Add failed, and says what to do |
 | Added, on a card you add whose role the watcher added or found | After a minute, puts the card's note in [the bin](applications.md#the-bin), under the role's name, and says so in the role's Log. When it cannot, tries again every minute. A card that is [not certain to be done with](how-it-works.md#a-card-once-its-role-is-there) stays |
 | To add, while a check before work stops (role notes in an older layout, an unfilled `Evidence.md`) | Leaves the card in To add, and holds adding for 30 minutes, with one alert giving the reason |
-| Adding, when Claude is out of reach | Sets To add again, and holds adding for 30 minutes. For the day's limit of calls, it holds drafting too, and until midnight. After that, no card you add moves until Claude has [answered a short question](how-it-works.md#when-claude-is-out-of-reach) |
-| Adding, when the shared files stay busy for a minute | Sets To add again, and tries it at the next look. The third try in a row that ends this way or at a check sets Add failed instead, with one alert. A success, any other failure or Claude being out of reach starts the count again. So does a restart of the watcher, or renaming the card |
+| Adding, when the AI is out of reach | Sets To add again, and holds adding for 30 minutes. For the day's limit of calls, it holds drafting too, and until midnight. After that, no card you add moves until the AI has [answered a short question](how-it-works.md#when-the-ai-is-out-of-reach) |
+| Adding, when the shared files stay busy for a minute | Sets To add again, and tries it at the next look. The third try in a row that ends this way or at a check sets Add failed instead, with one alert. A success, any other failure or the AI being out of reach starts the count again. So does a restart of the watcher, or renaming the card |
 | Adding, when a check stops it | Sets To add again, and holds adding for 30 minutes, with the alert "Adding is waiting". This counts towards the same three tries as busy files. The third in a row sets Add failed, with "A check stopped it three times in a row", and what to do. The log gives the check's message. That third stop sends "An advert could not be added", and does not hold adding |
-| Adding, when the vault goes away before the role is written | Once the vault is back, sets To add again and adds it. [Claude's review can be paid for again](how-it-works.md#when-a-card-can-be-paid-for-twice). This counts towards the same three tries as busy files. The third in a row sets Add failed, and says to check the vault's drive or sync tool |
+| Adding, when the vault goes away before the role is written | Once the vault is back, sets To add again and adds it. [The AI's review can be paid for again](how-it-works.md#when-a-card-can-be-paid-for-twice). This counts towards the same three tries as busy files. The third in a row sets Add failed, and says to check the vault's drive or sync tool |
 | Adding, on Windows, when the role's folder would have a path too long | Sets Add failed, and says to move the vault to a shorter path or turn on long paths |
 | Adding, when anything else stops it | Sets Add failed, with "Something in rolecrawl went wrong", and what to do |
 | Adding, when the card's note cannot be written once the work ends | Keeps the result, and writes it at a later look, even after a restart or under the card's new name. It is reviewed again only in [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
 | Adding, when it starts, or once nothing is being added | A stopped watcher, or a rename, left it there. Sets the result it kept for the card. If it kept none, sets To add again |
-| Adding, when the watcher stopped after Claude's review | Sets Add failed when it starts again, with "The watcher stopped after Claude's review and before the role was added." You choose whether to pay for another review, but for [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
+| Adding, when the watcher stopped after the AI's review | Sets Add failed when it starts again, with "The watcher stopped after the AI's review and before the role was added." You choose whether to pay for another review, but for [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
 | Shortlisted, on a role that was at Ready to apply or Draft failed | After a minute, puts its CV and cover letter in [the bin](applications.md#the-bin), and says so in its Log. They stay when an employer may have them, or when you changed them after the move. So they do when it is [not certain that you moved the card](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). The Log says which, except when rolecrawl [did not know where the card was](applications.md#when-a-card-moves-back-and-nothing-goes) |
 | To add, on a role | After a minute, does the same with its documents, if it was at Ready to apply or Draft failed. Then sets Adding, reads its advert and researches its company again, in turn with the cards you add. The old research goes to the bin once the new is ready. Then sets Shortlisted. A card you moved meanwhile stays where you put it, and gets the new research |
 | To add or Adding, on a role, when it is not certain that you moved the card | Sets Shortlisted, or the column it was in before both when that was Draft failed, Ready to apply or one after it. A role you move to Adding yourself always goes back so. It takes nothing away. The Log and the alert "A company was not researched again" say so |
-| Adding, on a role, when its advert has closed or cannot be read, or Claude's research fails | Sets Shortlisted, and keeps the old research. The Log and the same alert give the reason |
-| Adding, on a role, when Claude is out of reach | Sets To add again, and holds new research of a company, as adding is held for a card you add |
-| Adding, on a role, when it starts | A stopped watcher left it there. With Claude's answer kept, writes that into the notes. When it stopped while Claude was at work, sets Shortlisted, keeps the old research and sends the same alert |
-| Any status, on a role whose notes could not take its new research | Keeps Claude's answer, and tries every minute to write it. After 10 minutes, sends the alert "New research is waiting", once. The Log says so too, unless it is in the note that is held. A card at To draft waits for it |
+| Adding, on a role, when its advert has closed or cannot be read, or the AI's research fails | Sets Shortlisted, and keeps the old research. The Log and the same alert give the reason |
+| Adding, on a role, when the AI is out of reach | Sets To add again, and holds new research of a company, as adding is held for a card you add |
+| Adding, on a role, when it starts | A stopped watcher left it there. With the AI's answer kept, writes that into the notes. When it stopped while the AI was at work, sets Shortlisted, keeps the old research and sends the same alert |
+| Any status, on a role whose notes could not take its new research | Keeps the AI's answer, and tries every minute to write it. After 10 minutes, sends the alert "New research is waiting", once. The Log says so too, unless it is in the note that is held. A card at To draft waits for it |
 | To draft | Sets Drafting, then drafts the role ([Drafting](how-it-works.md#drafting)). Up to `draft_workers` roles at once: the other cards wait at To draft |
 | Not applying | After a minute, moves the role's folder to `Archive/`, beside `Roles/`. The minute lets you put right a slip. `./rolecrawl restore "<Company>"` brings it back, as Shortlisted. It writes `.applied` first, as you may have applied for the role |
 | Applied, on a role you moved there with no date in `applied` | After a minute, writes the day you moved the card in `applied`, and changes nothing else in the note. A note that cannot be written is tried again every minute. [After you apply](applications.md#after-you-apply) says which day it is, and when the date stays empty |
@@ -300,7 +320,7 @@ Every new `Index` note has the same properties in the same order, so the tracker
 | | `motivation` | One rough sentence on why you want the job. Empty until you write it. It may wrap over several lines ([Say why you want the job](applications.md#say-why-you-want-the-job)) |
 | | `dealbreaker` | Why you decided against the job. `./rolecrawl calibrate` counts it. In an older note it can be called [`why_not`](operations.md#give-older-notes-the-clearer-properties), which is read too |
 | | `applied` | The date you applied, as `YYYY-MM-DD`. The watcher [fills it in](applications.md#after-you-apply) when you move the card to Applied, and never changes one that is there |
-| The role | `company`, `role` | The company's name and the advert's title. The name is the one Claude's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host |
+| The role | `company`, `role` | The company's name and the advert's title. The name is the one the AI's review gives, when the advert, its link or its job board has it. Otherwise it is the name the advert was collected under, the one you typed, or the link's host |
 | | `location` | Where the work is done, in a few words: "Remote, UK", "Remote, country not stated", "Hybrid, Pune, 2 days a week" |
 | | `advert` | The advert's link |
 | Pay | `pay_min`, `pay_max` | A year, in your currency, as numbers. A single "up to" figure has no `pay_min`. Pay by the day or the hour leaves both empty |
@@ -354,7 +374,7 @@ The file follows [RFC 4180](https://www.rfc-editor.org/info/rfc4180/), in Python
 
 A file written with `--output` or by `tracker_csv_file` starts with the UTF-8 byte order mark, so Excel reads its accents and symbols right. Stdout never has one, as another program may not expect it.
 
-Advert text and Claude's answers are in the file, and a spreadsheet runs a cell that starts like a formula. So a value that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` in front. So do the full-width `＝`, `＋`, `－` and `＠`. A plain number such as `-5` or `2.5` is left as it is. A title such as `@Home Engineer` is written `'@Home Engineer`: a spreadsheet shows it as text, and a script reading the file sees the `'`.
+Advert text and the AI's answers are in the file, and a spreadsheet runs a cell that starts like a formula. So a value that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` in front. So do the full-width `＝`, `＋`, `－` and `＠`. A plain number such as `-5` or `2.5` is left as it is. A title such as `@Home Engineer` is written `'@Home Engineer`: a spreadsheet shows it as text, and a script reading the file sees the `'`.
 
 How the file is written:
 
@@ -368,7 +388,7 @@ How the file is written:
 | Who can read it | On Linux and macOS, only you, even when others could read the file before, and even when its bytes are unchanged. On Windows it takes its folder's permissions |
 | A role's `Index` note cannot be read | That role is left out, with a warning naming its folder. The exit code is still 0 |
 | The `Roles/` folder is there, with no roles | The header is written alone, and the exit code is 0 |
-| There is no `Roles/` folder, or it cannot be read | It exits with code 1, and nothing is written. Before the first run, it says "No roles folder at" and the path. Later, it says that your vault or the folder of your roles [is not there or cannot be read](operations.md#fixing-it) |
+| There is no `Roles/` folder, or it cannot be read | It exits with code 1, and nothing is written. Before the first run, it says "No roles folder at" and the path. Later, it says that your vault or the folder of your roles is not there or cannot be read, and what to check |
 
 <a id="cards-you-add"></a>
 
@@ -454,16 +474,16 @@ The other views are tables, of seven columns at most:
 
 | What happened | Alert | What the pipeline does |
 |---|---|---|
-| A run stopped (no network or vault, settings to fix, Claude out of reach, or [every review failed](how-it-works.md#when-a-review-fails)) | "The run stopped", with the reason | An advert that was not reviewed is not remembered as seen, so the next run covers it. Roles found before Claude went out of reach are added first |
+| A run stopped (no network or vault, settings to fix, the AI out of reach, or [every review failed](how-it-works.md#when-a-review-fails)) | "The run stopped", with the reason | An advert that was not reviewed is not remembered as seen, so the next run covers it. Roles found before the AI went out of reach are added first |
 | On Linux, systemd could not start a scheduled run: rolecrawl, or the Python it ran on, is no longer where the schedule looks | "The run could not start", with how to schedule it again and how to turn it off. On the desktop only | No run starts until you do one of the two |
 | `./rolecrawl watch --runs` stopped a run that was still going after 150 minutes | "The run stopped", with that reason | The next run reads the adverts it did not finish |
 | A run is due, and `./rolecrawl watch --runs` has found no vault for 10 minutes | "The run stopped", with where to look. Once for each run that is due | The run starts once the vault is back, if that is the same day. If not, the next run is the next one due |
 | A run that the watcher did not start is still going after 150 minutes, and a later run or the watcher finds it | "The run stopped", with when that run started and its process number. Once for each such run | No other run starts until it ends. End that process, or restart the computer |
 | A draft still failed its checks after being written three times, or stopped before it finished | "A draft needs you", naming the role. When the first failure quotes nothing of yours, such as a page count or a missing PDF, it names that too | The card moves to Draft failed; the role's `Application` note says why. A draft that stopped before writing there has the details in the watcher's log |
-| Claude is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting is waiting", "Adding is waiting" or, for the day's limit of calls, "Drafting and adding are waiting", once for each reason | The card goes back to To draft or To add. That kind of work pauses for 30 minutes, or until midnight for the day's limit. Then the watcher [asks Claude a short question](how-it-works.md#when-claude-is-out-of-reach), and pauses again until it is answered. `Status.md` says which work is waiting too, with the reason |
+| The AI is out of reach while drafting or adding: not signed in, a usage limit, the month's budget, the day's limit of calls | "Drafting is waiting", "Adding is waiting" or, for the day's limit of calls, "Drafting and adding are waiting", once for each reason | The card goes back to To draft or To add. That kind of work pauses for 30 minutes, or until midnight for the day's limit. Then the watcher [asks the AI a short question](how-it-works.md#when-the-ai-is-out-of-reach), and pauses again until it is answered. `Status.md` says which work is waiting too, with the reason |
 | A card you add went to Add failed | "An advert could not be added", naming the card and the reason in fixed words. When more than one fails before the last is tried, one alert says how many: "5 adverts could not be added". It comes at most 10 minutes after the first failed | The card waits in Add failed until you move it back to To add |
-| A role you moved back to To add keeps the research it had. Its advert has closed or cannot be read, a check stopped it, Claude's research failed, or it was not certain that you moved the card | "A company was not researched again", naming the role and the reason in fixed words | The card goes back to Shortlisted, or to where it was when the move was not certain. The Log in the role's `Application` note says the same |
-| For 10 minutes, a role's notes could not take what came of researching its company again. Another program has one open, or the disk is full | "New research is waiting", once, naming the role | The watcher keeps Claude's answer and tries again every minute, with no second call. The card waits in Adding or To draft meanwhile. A restarted watcher waits 10 minutes afresh |
+| A role you moved back to To add keeps the research it had. Its advert has closed or cannot be read, a check stopped it, the research failed, or it was not certain that you moved the card | "A company was not researched again", naming the role and the reason in fixed words | The card goes back to Shortlisted, or to where it was when the move was not certain. The Log in the role's `Application` note says the same |
+| For 10 minutes, a role's notes could not take what came of researching its company again. Another program has one open, or the disk is full | "New research is waiting", once, naming the role | The watcher keeps the AI's answer and tries again every minute, with no second call. The card waits in Adding or To draft meanwhile. A restarted watcher waits 10 minutes afresh |
 | A check before work stops adding: role notes in an older layout, an unfilled `Evidence.md` | "Adding is waiting" too, once, with the check's message | Cards stay in To add, and adding pauses for 30 minutes |
 | A role's `Index` is unreadable, or another of its notes is not UTF-8 text | "A card is being skipped", once for that card | Every other card carries on |
 | On Windows, a role's folder in Not applying has been refused a move to `Archive/` for 2 hours | "A card cannot be archived", once for that folder, naming it | The watcher tries again at every look. Once the folder moves, or its card leaves Not applying, a later refusal waits 2 hours afresh. So does a restarted watcher |
@@ -558,7 +578,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | File | What it is |
 |---|---|
 | `companies.json` | The job boards your runs found, added to the shipped list |
-| `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day, or the error of a review that failed. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it. `by` says which AI and model gave the verdict. An entry from before that was kept has none |
+| `reviews/<date>_reviewed.json` | The AI's verdict on every advert it reviewed that day, or the error of a review that failed. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it. `by` says which AI and model gave the verdict. An entry from before that was kept has none |
 | `reviews/<date>_reviewed.json.damaged` | A reviews file that could not be read, set aside as it was. The calibration report leaves its verdicts out. Delete it if you do not need them |
 | `market_pay.json` | Published salary figures, fetched at most once every 30 days |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
@@ -582,10 +602,11 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
 | `robots.json` | Each site's robots.txt, kept for a day |
 | `bin.json` | The day [the bin](applications.md#the-bin) was last looked at |
-| `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, Claude's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
+| `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, the AI's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours. A run that could reach none of them does not count |
 | `usage.json` | Spend and tokens by month, for an AI paid by use. For every AI, the count of calls for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given. For each card whose note still goes to the bin, its role, a fingerprint of its text and since when. For each link added from the board, the role it became, so that [a card that comes back](how-it-works.md#a-card-once-its-role-is-there) is not paid for again |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. The run days and times it goes by are here too, and since when. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given. For each card whose note still goes to the bin, its role, a fingerprint of its text and since when. For each link added from the board, the role it became, so that [a card that comes back](how-it-works.md#a-card-once-its-role-is-there) is not paid for again |
+| `status.json` | When the watcher of this computer last wrote in `Status.md`, to tell it from one on another computer that shares the vault |
 | `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
 | `init_answers.json` | Your answers so far in a setup that has not finished, your name and your CV's path included. It never holds a key. Only you can read it. The next `./rolecrawl init` goes on from them, and removes the file once your settings are written |
 | `cv.json` | Where the CV you gave last is, so `./rolecrawl init` can name it. It holds the path alone. Only you can read it |
@@ -631,7 +652,7 @@ A second watcher never starts because of it. Whether one is running goes by the 
 |---|---|
 | `<tracker_folder>/Tracker.base` | The tracker: Pipeline, Open roles, Applied and All roles. A tracker made before 5.1.0 has `Job search tracker.base`, which is used until you [rename it](operations.md#rename-the-board). With both, `Tracker.base` is used. Only `./rolecrawl tracker` and `./rolecrawl init` write this file: a run and the watcher never do |
 | `<tracker_folder>/Status values.md` | A note whose `status` lists every one, so that Obsidian offers them all when you type a status. It is not a role, and no view or count has it. Obsidian warns there that the property has another type, which is expected. `./rolecrawl init` offers to write it when it is missing or lacks a status. `./rolecrawl tracker` writes it too, with everything else of the board, over any view you changed. A note of your own with that name stays |
-| `<tracker_folder>/Status.md` | When the last run finished, the watcher, any drafting and the month's API spend. A mistake in your settings, cards on no column and notes only in the cloud are there too. A run that stops at a terminal does not write it, and nothing does while the vault is away |
+| `<tracker_folder>/Status.md` | What needs you, as `./rolecrawl status` says it, or that nothing does. Then the last and next run, the watcher, any drafting, and the AI with its cost and calls. A run that stops at a terminal does not write it, and nothing does while the vault is away |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). It goes to `.bin/` a minute after it is Added |
 | `<tracker_folder>/.bin/<role's folder>/<date>-<time> <what>/` | [The bin](applications.md#the-bin): earlier drafts, cards you added, and what you moved a card back from, for `keep_binned_days`. `About this.txt` in each folder says what is there and when it goes |
@@ -687,7 +708,7 @@ rolecrawl/                 a clone of the repository
   src/rolecrawl/      the code, one package (the src layout), and the files it ships with:
     config.example.toml   the settings template; yours is ~/.config/rolecrawl/config.toml
     config.schema.json    the settings' schema, for editors (both made from settings.py)
-    prompts/          what Claude is asked, one Markdown file each (see docs/customising.md)
+    prompts/          what the AI is asked, one Markdown file each (see docs/customising.md)
     data/             companies.json (the starting list of company job boards, the same for
                       everyone), and places.toml, tools.toml, gap-labels.toml, market-pay.toml,
                       models.toml and hosts.toml (see docs/customising.md); demo/ is the made-up
@@ -788,7 +809,7 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 | `ROLECRAWL_DEBUG` | Set to anything: a crash shows its full traceback on screen instead of writing a crash report |
 | `ROLECRAWL_NO_AI` | Set to anything: no AI is started or asked. A command that needs one stops and says so. The tests set it |
 | `ROLECRAWL_NO_ALERTS` | Set to anything: no desktop notification, nothing sent to `notify_url` and no `heartbeat_url` fetch. The tests set it |
-| `http_proxy`, `https_proxy` | Ignored, in either case, when rolecrawl reads job boards, feeds, careers pages and pay: those reads connect directly. `notify_url`, `heartbeat_url`, the registry download and Claude still use them |
+| `http_proxy`, `https_proxy` | Ignored, in either case, when rolecrawl reads job boards, feeds, careers pages and pay: those reads connect directly. `notify_url`, `heartbeat_url`, the registry download and the AI still use them |
 | `NO_COLOR`, `FORCE_COLOR` | Turn colour off, or keep it on when output goes somewhere other than a terminal ([Commands](#commands)) |
 | `ROLECRAWL_NO_COLOR` | Set to anything: no colour from rolecrawl, whatever other tools do ([Options for every command](#options-for-every-command)) |
 | `ROLECRAWL_NO_INPUT`, `ROLECRAWL_QUIET` | Set to anything: the same as `--no-input` and `--quiet`. Those options set them, so a command rolecrawl starts follows them too |

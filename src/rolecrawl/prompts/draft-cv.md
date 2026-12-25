@@ -1,5 +1,5 @@
 +++
-description = "The rules for tailoring the master CV to one job. Claude returns the field in draft.py's CV_SCHEMA, so keep its name. Your writing guides (writing_guides in config.toml) are added after this."
+description = "The rules for tailoring the master CV to one job. The AI returns the field in draft.py's CV_SCHEMA, so keep its name. Your writing guides (writing_guides in config.toml) are added after this."
 used_by = "draft.py, for ./rolecrawl draft and for a role moved to To draft"
 
 [placeholders]

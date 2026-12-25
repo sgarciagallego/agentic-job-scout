@@ -144,7 +144,7 @@ WATCHED = (TO_ADD, SHORTLISTED, TO_DRAFT, APPLIED, NOT_APPLYING)
 ALERT = "rolecrawl: "
 RUN_STOPPED = "the run stopped"
 DRAFT_NEEDS_YOU = "a draft needs you"
-WAITING = "drafting and adding are waiting"  # Claude is out of reach. Status.md's Watcher line says these three too
+WAITING = "drafting and adding are waiting"  # the AI is out of reach. Status.md has a line of each of these names
 DRAFT_WAITING = "drafting is waiting"  # it is for drafting alone, as at the limit of the model that drafts
 ADD_WAITING = "adding is waiting"  # it is for adding alone, or a check before work stops adding
 COULD_NOT_ADD = "an advert could not be added"
@@ -265,6 +265,7 @@ COMMAND_LINE_ONLY = {
     "tracker": ("--dry-run",),
     "export": ("--output",),
     "preview": ("--all", "--no-open", "--theme", "--watch"),
+    "status": ("--json",),
 }
 
 # The letter of each option, by its long name. ui.Parser adds it to every command that has the option, so one letter
@@ -294,6 +295,7 @@ SHORT: dict[str, str] = {
     "--theme": "-T",
     "--all": "-A",
     "--watch": "-w",
+    "--json": "-j",
 }
 
 # The options every command takes: --help from argparse, the rest from cli.GLOBAL_OPTIONS.

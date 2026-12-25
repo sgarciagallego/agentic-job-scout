@@ -1,5 +1,6 @@
 # What ./rolecrawl calibrate counts as the gaps that keep ruling roles out, besides the tools in tools.toml.
-# Each label is a word list, written like the word lists in config.toml (see docs/configuration.md).
+# Each label is a word list, written like the word lists in config.toml ("Word lists" there says how:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/configuration.md).
 # Only conditions an advert in any field can set belong here. What is a gap in your field alone comes from
 # outside_field in your settings, which the report counts too.
 

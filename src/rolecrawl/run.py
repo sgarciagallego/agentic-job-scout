@@ -37,6 +37,7 @@ from . import notify as alerts
 from .changes import set_aside
 from .collect import JOB_FEEDS, collect, network_fault
 from .common import (
+    ALREADY_GOING,
     DISK_FULL,
     LISTINGS,
     LOGS,
@@ -56,7 +57,7 @@ from .common import (
     save_state,
     setup_logging,
     slug_ok,
-    start_work,
+    start_work_soon,
     today,
     update_state,
 )
@@ -68,6 +69,7 @@ from .publish import (
     declined_twice,
     known_roles,
     note_name,
+    nothing_through,
     notify,
     publish,
     review_failure,
@@ -436,7 +438,7 @@ def unfilled_evidence(cfg: Config) -> list[str]:
     evidence = Path(cfg["evidence_file"])
     if not evidence.is_file():
         sys.exit(
-            f"evidence_file in config.toml names {evidence}, and there's no file there. {files.program()} init creates one to fill in."
+            f"evidence_file in config.toml names {ui.short(evidence)}, and there's no file there. {files.program()} init creates one to fill in."
         )
     template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text(encoding="utf-8")))
     return sorted(p for p in template if p in files.read_text(evidence))
@@ -522,7 +524,7 @@ def report_stop(why: str) -> None:
     ways: dict[str, Callable[[], object]] = {
         "an alert": lambda: tell_of_stop(cfg, first),
         "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=why),
-        "Status.md": lambda: write_status(cfg, when, spent=month_spent(cfg), problem=first),  # failed calls cost too
+        "Status.md": lambda: write_status(cfg, when, problem=first),
     }
     for way, tell in ways.items():
         try:
@@ -536,10 +538,8 @@ def run(args: argparse.Namespace) -> None:
     if args.no_review:  # it pays for nothing, so it holds up no run
         whole_run(args)
         return
-    if (work := start_work("run")) is None:  # both would review the same adverts, and pay for them
-        raise AlreadyRunning(
-            "A run is already going on this computer, so this one stopped. Try again when it has ended."
-        )
+    if (work := start_work_soon("run")) is None:  # both would review the same adverts, and pay for them
+        raise AlreadyRunning(f"{ALREADY_GOING}, so this one stopped. Try again when it has ended.")
     try:
         whole_run(args)
     finally:
@@ -689,7 +689,7 @@ def options() -> argparse.Namespace:
         [
             f"{files.program()} run",
             f"{files.program()} run --no-discover --limit 10",
-            f"{files.program()} run --no-review          # what Claude would review, without asking it",
+            f"{files.program()} run --no-review          # what the AI would review, without asking it",
         ],
     )
     ap.add_argument(
@@ -742,12 +742,12 @@ def show_would_review(batch: list[Job]) -> None:
     if not batch:
         ui.say("No advert passed the rules today, so there's nothing to review.")
         return
-    ui.say(f"Claude would review these {len(batch)}, best match first:")
+    ui.say(f"The AI would review these {len(batch)}, best match first:")
     ui.out(f"  {'Match':>5}  {'Company':24} {'Role':52} {'Days open':>9}  Skills you lack")  # the result: stdout
     for j in batch:
         age = "" if j["age"] is None else str(j["age"])
         ui.out(f"  {j['score']:>5}  {j['co'][:24]:24} {j['title'][:52]:52} {age:>9}  {', '.join(j['off_stack'])}")
-    ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have Claude review them.")
+    ui.hint("Match counts your boost_keywords in the advert. Run without --no-review to have the AI review them.")
 
 
 @contextmanager
@@ -878,13 +878,6 @@ def keep_csv_copy(cfg: Config) -> None:
         log.warning("left %s out of the CSV copy at %s: its Index note could not be read", folder, path)
 
 
-def month_spent(cfg: Config) -> float | None:
-    """This month's API use in US dollars, for Status.md: None when no AI in use is paid by use, or its record cannot be read."""
-    with suppress(OSError, ValueError, TypeError, AttributeError):  # damaged, it never keeps a stop out of Status.md
-        return llm.spent() if llm.billed(cfg) else None
-    return None
-
-
 def report_run(
     cfg: Config, stats: dict[str, Any], added: list[Any], left_out: list[Job], borderline: list[Job], t0: float
 ) -> None:
@@ -900,7 +893,12 @@ def report_run(
     notify(cfg, added, stats, watched=attended())
     when = datetime.now().strftime("%Y-%m-%d %H:%M")
     write_status(
-        cfg, when, len(added), month_spent(cfg), failed=len(stats["failed"]), unresearched=stats["unresearched"]
+        cfg,
+        when,
+        len(added),
+        failed=len(stats["failed"]),
+        unresearched=stats["unresearched"],
+        rules=nothing_through(cfg, stats),
     )
     if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop
         alerts.heartbeat(cfg, ok=True)

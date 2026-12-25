@@ -13,7 +13,7 @@ applicant_name = "Alex Example"
 # How the prompts address you; empty means the first word of applicant_name.
 first_name = "Alex"
 
-# You in a few words, for Claude, such as 'a frontend engineer in Leeds'.
+# You in a few words, for the AI, such as 'a frontend engineer in Leeds'.
 candidate = "a UK frontend engineer"
 
 # The kind of work you do, such as 'frontend web development'.
@@ -271,9 +271,9 @@ never = [
 ]
 
 
-# ---- How Claude reviews ----
+# ---- How the AI reviews ----
 
-# How Claude rates each advert against your Evidence.md.
+# How the AI rates each advert against your Evidence.md.
 
 # Your proven strengths: High fit means the job's core is these.
 strengths = [

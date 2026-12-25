@@ -22,10 +22,25 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, calibrate, common, draft, files, liveness, names, notify, publish, research, roles, run, ui
+from rolecrawl import (
+    add,
+    calibrate,
+    common,
+    draft,
+    files,
+    liveness,
+    names,
+    notify,
+    publish,
+    research,
+    roles,
+    run,
+    status,
+    ui,
+)
 from rolecrawl.common import clean, key
 
-from .support import CFG, one_day, only_in_cloud, own_state_folder, posix_only, seconds
+from .support import CFG, NOTHING_SET_UP, one_day, only_in_cloud, own_state_folder, posix_only, seconds
 
 
 class CompanyLists(unittest.TestCase):
@@ -940,7 +955,7 @@ class NotesAreWrittenWhole(VaultWrites):
         self.assertEqual(self.saved()[0].parent.stat().st_mode & 0o777, 0o700)
 
     def test_every_writer_of_a_note_leaves_it_as_it_was_on_a_full_disk(self) -> None:
-        from rolecrawl import draft, liveness, migrate, publish, research, restructure, roles, tracker
+        from rolecrawl import draft, liveness, migrate, research, restructure, roles, tracker
 
         cfg = CFG | {"vault": str(self.vault), "tracker_dir": self.vault, "roles_dir": self.vault / "Roles"}
         cfg |= {"roles_folder": "Roles", "apps_dir": None}
@@ -958,7 +973,7 @@ class NotesAreWrittenWhole(VaultWrites):
             "roles": lambda: roles.refresh_documents(cfg),
             "liveness": lambda: liveness.change_field(index, "listing", "Closed"),
             "draft": lambda: draft.set_status(index, "Drafting", only_from="To draft"),
-            "publish": lambda: publish.save_status(cfg, {"Last run": "today"}),
+            "publish": lambda: status.save_status(cfg, {"Last run": "today"}, NOTHING_SET_UP),
             "tracker": lambda: tracker.write(cfg),
             "init, links to older notes": lambda: restructure.relink(cfg),
             "init, links to moved notes": lambda: migrate.relink(self.vault, cfg, {"Acme": "Acme - UK"}, apply=True),

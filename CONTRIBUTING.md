@@ -162,7 +162,7 @@ What to know before you write one:
 
 ### Docs
 
-Update the docs in the same change, as [What every change owes](docs/development/documentation.md#what-every-change-owes) says. Give a reference entry for every new command, option, setting, status, role property, file location and error message, and a how-to for every new task. Write each into the page and section where a reader would look for it, then read the whole page again ([Where a change goes](docs/development/documentation.md#where-a-change-goes)). Leave [CHANGELOG.md](CHANGELOG.md) alone: it's written from commit messages when a release is made.
+Update the docs in the same change, as [What every change owes](docs/development/documentation.md#what-every-change-owes) says. Give a reference entry for every new command, option, setting, status, role property and file location, and a how-to for every new task. An error message says by itself what to do. Write each into the page and section where a reader would look for it, then read the whole page again ([Where a change goes](docs/development/documentation.md#where-a-change-goes)). Leave [CHANGELOG.md](CHANGELOG.md) alone: it's written from commit messages when a release is made.
 
 ### Commit messages
 

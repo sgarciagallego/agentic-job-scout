@@ -79,7 +79,7 @@ READ_PROBLEMS = {
     Outcome.NO_POSTING: "The page was read, and no advert on it matched the link.",
     Outcome.EMPTY_TEXT: "The text given holds no words. Give the advert's text, with its title on the first line.",
 }
-REVIEW_FAILED = "Claude's review of the advert failed. Try again later."
+REVIEW_FAILED = "The AI's review of the advert failed. Try again later."
 
 EXCLUDED, BELOW_FIT, CLOSED = "excluded by the review", "skills fit under tracker_min_fit", "closed to where you live"
 
@@ -273,7 +273,7 @@ def hold_to_thresholds(j: Job, cfg: Config) -> None:
     v = j["verdict"]
     if run.decision(j) == "exclude":
         j["would_drop"].append(EXCLUDED)
-        j["left_out_because"].append(f"Claude's review excluded it: {publish.quoted(v.get('reason'))}")
+        j["left_out_because"].append(f"the AI's review excluded it: {publish.quoted(v.get('reason'))}")
     floor = cfg["tracker_min_fit"]
     if run.FIT_RANK.get(v.get("skills_fit"), 0) < run.FIT_RANK[floor]:
         fit = v.get("skills_fit") if v.get("skills_fit") in run.FIT_RANK else "not rated"
@@ -345,7 +345,7 @@ def options() -> tuple[list[str], str, str, bool, bool]:
         names.COMPANY_OPTION, metavar="NAME", help="the company's name, where the page does not give it, for one link"
     )
     ap.add_argument(
-        names.DRY_RUN, action="store_true", help="fetch and apply the rules only: nothing is sent to Claude or written"
+        names.DRY_RUN, action="store_true", help="fetch and apply the rules only: nothing is sent to the AI or written"
     )
     args = ap.parse_args()
     if args.urls.count("-") > 1:
@@ -413,7 +413,7 @@ def tell(url: str, r: Result) -> None:
         where = "Its Index note says so too." if r.outcome == ADDED else "Nothing was written."
         log.warning("a run would have left %s out: %s. %s", url, "; ".join(r.because), where)
     elif r.outcome == WOULD_ADD:
-        log.info("%s would be added. Without %s, Claude reviews and researches it.", url, names.DRY_RUN)
+        log.info("%s would be added. Without %s, the AI reviews and researches it.", url, names.DRY_RUN)
 
 
 def board_hint(cfg: Config) -> None:
@@ -452,7 +452,7 @@ def main() -> None:
                 result_line(SKIPPED, rest)
             sys.exit(
                 f"Stopped: {str(e).rstrip('.')}. Nothing was remembered for {url}, and {len(urls) - n - 1} more "
-                f"{'link was' if len(urls) - n - 1 == 1 else 'links were'} skipped. Run the command again once Claude can be reached."
+                f"{'link was' if len(urls) - n - 1 == 1 else 'links were'} skipped. Run the command again once the AI can be reached."
             )
         except roles.VaultAwayError as e:
             raise roles.VaultAwayStop(e, f"nothing was added for {url} or any link after it") from e

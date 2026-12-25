@@ -40,6 +40,7 @@ from unittest import mock
 
 from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render
 from rolecrawl.common import config
+from rolecrawl.status import System
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
 
@@ -51,6 +52,9 @@ EVIDENCE = Path(__file__).parent / "evidence.md"
 
 
 EXAMPLE = files.SHIPPED / "config.example.toml"
+
+# What the system says when it starts neither the watcher nor a run.
+NOTHING_SET_UP = System(watcher=False, cron=[])
 
 
 def made_up_ai(**fields: Any) -> contextlib.AbstractContextManager[Any]:

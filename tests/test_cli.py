@@ -409,12 +409,11 @@ class GuessedCommand(unittest.TestCase):
     ANSWERED: ClassVar[dict[tuple[str, ...], tuple[str, ...]]] = {
         ("update", "upgrade"): ("-m pip install --upgrade rolecrawl", "rolecrawl init", "operations.md#upgrade"),
         ("config", "settings", "edit"): (ui.short(common.config_path()), "rolecrawl init"),
-        ("status",): (f"{Path('Job Search', 'Status.md')}", "rolecrawl schedule --show"),
         ("why",): (ui.short(common.LISTINGS), "_discards.jsonl", ui.short(common.REVIEWS), "_reviewed.json"),
         ("log", "logs"): (ui.short(common.LOGS), "pipeline.log", "watch.log"),
         ("start", "restart"): ("rolecrawl schedule sets up",),
         ("stop", "pause"): ("rolecrawl schedule --off turns off", "rolecrawl schedule sets them up again"),
-        ("doctor", "setup", "install", "test"): ("rolecrawl init", "keeps the settings you have"),
+        ("doctor", "setup", "install", "test"): ("rolecrawl status", "rolecrawl init", "keeps the settings you have"),
         ("open", "board", "list", "ls", "show", "roles", "queue"): (
             f"{Path('Job Search', 'Tracker.base')}",
             "rolecrawl export --output ~/Documents/roles.csv",
@@ -431,8 +430,8 @@ class GuessedCommand(unittest.TestCase):
         ),
         ("cost", "usage", "spend"): (
             "'. Only an AI that you reach with a key charges by use.",
-            f"{Path('Job Search', 'Status.md')}",
-            "usage.json",
+            "rolecrawl status shows this month's cost",
+            "today's calls to any AI",
             "how-it-works.md#spend",
         ),
         ("model",): (
@@ -565,7 +564,7 @@ class GuessedCommand(unittest.TestCase):
     def test_before_setup_an_answer_that_needs_your_settings_says_to_set_up(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             missing = Path(folder) / "config.toml"
-            for word in ("config", "status", "board", "cost"):
+            for word in ("config", "board"):
                 with self.subTest(word=word):
                     err = self.typed(word, cfg=missing)[2]
                     self.assertIn("rolecrawl is not set up here yet. rolecrawl init does that.", err)
@@ -591,7 +590,7 @@ class GuessedCommand(unittest.TestCase):
 
     def test_an_answer_writes_no_file(self) -> None:
         with mock.patch.object(files, "write_text") as wrote, mock.patch.object(files, "make_dir") as made:
-            for word in ("logs", "board", "status", "update"):
+            for word in ("logs", "board", "update"):
                 self.typed(word)
         wrote.assert_not_called()
         made.assert_not_called()

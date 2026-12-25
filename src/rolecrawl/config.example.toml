@@ -1,13 +1,14 @@
 #:schema ./config.schema.json
 
 # Settings for rolecrawl. Edit freely: every run checks this file first and says what
-# to fix. docs/configuration.md explains each setting. A line starting with # is a comment;
-# remove the # in front of a setting to change it from its default.
+# to fix. A line starting with # is a comment; remove the # in front of a setting to change it
+# from its default. Each setting is explained here:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/configuration.md
 
 
 # ---- About you ----
 
-# Who you are, for your CV file names and for Claude.
+# Who you are, for your CV file names and for the AI.
 
 # Your full name, as on your CV; CV and letter file names start with it.
 applicant_name = "[Your full name]"
@@ -15,7 +16,7 @@ applicant_name = "[Your full name]"
 # How the prompts address you; empty means the first word of applicant_name.
 # first_name = ""
 
-# You in a few words, for Claude, such as 'a data engineer in Lyon'.
+# You in a few words, for the AI, such as 'a data engineer in Lyon'.
 candidate = "[You in one line, such as: a data engineer in Lyon]"
 
 # The kind of work you do, such as 'mobile development'.
@@ -27,7 +28,7 @@ field = "[Your field, such as: mobile development]"
 
 # ---- In your own words ----
 
-# What makes a cover letter sound like you, so write these yourself. Claude uses them to find what
+# What makes a cover letter sound like you, so write these yourself. The AI uses them to find what
 # you share with a company, and the pitch as a sample of your voice. Any of them can stay empty.
 
 # Who you are in two or three sentences, as you'd say it; also a sample of your voice for letters.
@@ -73,7 +74,7 @@ field = "[Your field, such as: mobile development]"
 # internship.
 # employment_types = ["permanent"]
 
-# Anything else about employment terms, in words, for Claude; empty for nothing.
+# Anything else about employment terms, in words, for the AI; empty for nothing.
 employment = ""
 
 # Places that count as reachable; empty means worked out from your country.
@@ -87,7 +88,8 @@ employment = ""
 
 # Word lists: case is ignored, "part time" also matches part-time and parttime, engineer* matches
 # engineers and engineering, and "a or b" counts as one entry. An entry starting re: is a regular
-# expression. See docs/configuration.md.
+# expression. More:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/configuration.md#word-lists
 
 # A job title must contain one of these.
 job_titles = ["[A job title you want, such as: software engineer]"]
@@ -119,13 +121,13 @@ search_terms = ["[What to search job sites for, such as: software engineer]"]
 # Adverts open longer than this go to the back of the queue.
 # max_age_days = 180
 
-# Kinds of role Claude must always leave out, in words.
+# Kinds of role the AI must always leave out, in words.
 never = []
 
 
-# ---- How Claude reviews ----
+# ---- How the AI reviews ----
 
-# How Claude rates each advert against your Evidence.md.
+# How the AI rates each advert against your Evidence.md.
 
 # Your proven strengths: High fit means the job's core is these; empty means your job_titles.
 strengths = ["[Something you're proven at, such as: keeping data pipelines reliable]"]
@@ -154,7 +156,7 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 # default; Claude Code does not use it.
 # review_effort = ""
 
-# Adverts Claude reviews in one run.
+# Adverts the AI reviews in one run.
 # max_reviews_per_run = 100
 
 # The lowest skills fit added to the tracker.
@@ -204,7 +206,7 @@ strengths = ["[Something you're proven at, such as: keeping data pipelines relia
 # How much the AI thinks when it drafts, as review_effort.
 # draft_effort = ""
 
-# Files that say how you write (a voice profile, samples, rules), given to Claude with every draft.
+# Files that say how you write (a voice profile, samples, rules), given to the AI with every draft.
 # writing_guides = []
 
 # Roles drafted at the same time when you move several cards to To draft.
@@ -221,7 +223,7 @@ vault = "~/Notes"
 # The tracker's folder inside the vault: Roles/ and Runs/ go in it.
 # tracker_folder = "Job search"
 
-# Evidence.md: what Claude checks your skills against.
+# Evidence.md: what the AI checks your skills against.
 evidence_file = "~/Career/Evidence.md"
 
 # Your full master CV as an HTML file, which tailored CVs start from; drafting needs it.
@@ -260,7 +262,8 @@ evidence_file = "~/Career/Evidence.md"
 # ---- Checks on your CV and cover letter ----
 
 # What the check command tests before you send an application. Each rule is { words = [...] } or {
-# pattern = '...' }, with a message; see docs/configuration.md for the optional fields.
+# pattern = '...' }, with a message. The optional fields:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/configuration.md#checks-on-your-cv-and-cover-letter
 
 # The most pages a CV may have.
 # cv_pages = 2
@@ -268,12 +271,12 @@ evidence_file = "~/Career/Evidence.md"
 # The most pages a cover letter may have.
 # letter_pages = 1
 
-# The language and spelling Claude writes in, such as en-GB or en-US; a tailored CV keeps your
+# The language and spelling the AI writes in, such as en-GB or en-US; a tailored CV keeps your
 # master CV's language.
 # locale = "en-GB"
 
-# Optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter;
-# see docs/configuration.md. Empty looks for the copy Claude Code installed.
+# Optional: the path to prose-check.mjs, a script that looks for signs of AI writing in the letter.
+# Empty looks for the copy Claude Code installed.
 # prose_check = ""
 
 # Phrases you use on purpose, so the prose check leaves them alone.
@@ -290,7 +293,8 @@ doc_bans = [
 
 # ---- How your CV and letter look ----
 
-# These shape both, unless your master CV has styles of its own, which win. See docs/your-cv.md.
+# These shape both, unless your master CV has styles of its own, which win. More:
+# https://github.com/sgarciagallego/rolecrawl/blob/main/docs/your-cv.md
 
 # The look of your CV and letters: clear, classic or banner.
 # theme = "clear"

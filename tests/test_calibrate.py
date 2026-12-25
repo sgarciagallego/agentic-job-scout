@@ -51,7 +51,7 @@ class AddedByHand(unittest.TestCase):
                 text = calibrate.report(cfg)
         self.assertIn("Of the 1 role a run added that you have decided on, you went ahead with 0 of 1", text)
         self.assertIn("- 1 Medium-fit role added so far, 1 passed on.", text)
-        self.assertIn("Across 1 adverts Claude excluded", text)
+        self.assertIn("Across 1 adverts the AI excluded", text)
         section = text.split("## Roles you added by hand", 1)[1]
         self.assertIn("- 2 roles in the tracker you added yourself.", section)
         self.assertIn("- A run would have left out 1 of the 2 you added, for these reasons:", section)
@@ -175,7 +175,7 @@ REPORT = (
     "## Do you agree with the review?\n"
     "\n"
     "- Of the 1 role a run added that you have decided on, you went ahead with 1 of 1 (too few to call).\n"
-    "  - Claude medium confidence: went ahead with 1 of 1 (too few to call).\n"
+    "  - Medium confidence from the AI: went ahead with 1 of 1 (too few to call).\n"
     "\n"
     "## Is letting Medium fits through right?\n"
     "\n"
@@ -187,7 +187,7 @@ REPORT = (
     "\n"
     "## What keeps ruling roles out?\n"
     "\n"
-    "Across 0 adverts Claude excluded, these gaps came up most:\n"
+    "Across 0 adverts the AI excluded, these gaps came up most:\n"
     "\n"
     "- No exclusions yet.\n"
     "\n"

@@ -61,6 +61,8 @@ class Obsidian:
                 size = head[1] & 0x7F
                 if size == 126:
                     (size,) = struct.unpack("!H", read.read(2))
+                elif size == 127:
+                    (size,) = struct.unpack("!Q", read.read(8))
                 mask, text = read.read(4), read.read(size)
                 call = json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(text)))
                 self.asked.append(call)
@@ -85,6 +87,8 @@ class TalkingToObsidian(unittest.TestCase):
         self.assertEqual(self.page.call("Page.two", script="y" * 400)["of"], "Page.two")
         self.assertEqual([c["method"] for c in self.obsidian.asked], ["Page.one", "Page.two"])
         self.assertEqual(self.obsidian.asked[1]["params"], {"script": "y" * 400})
+        self.page.call("Page.three", font="z" * 70_000)
+        self.assertEqual(self.obsidian.asked[2]["params"], {"font": "z" * 70_000})
         self.assertTrue(self.obsidian.greeting.startswith(b"GET /devtools/page/1 HTTP/1.1\r\n"))
 
     def test_what_never_shows_stops_it_with_its_name(self) -> None:
@@ -170,6 +174,15 @@ class TheBoard(unittest.TestCase):
         tutorial = (files.ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8")
         self.assertIn(f"Drag {board_picture.MOVED} from **{names.SHORTLISTED}** to **{names.TO_DRAFT}**", tutorial)
 
+    def test_the_moving_one_starts_with_the_demo_s_drafted_job_shortlisted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CHROME_PATH": "no browser"}):
+            folder = Path(tmp) / "rolecrawl-demo"
+            board_picture.make_board(folder, moving=True)
+            index = board_picture.card(folder, board_picture.DRAFTED).read_text(encoding="utf-8")
+            others = board_picture.card(folder, board_picture.MOVED).read_text(encoding="utf-8")
+        for note in (index, others):
+            self.assertIn(f'status: "{names.SHORTLISTED}"', note)
+
     def test_a_demo_that_writes_something_else_stops_it(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             note = Path(tmp) / "Index.md"
@@ -181,11 +194,222 @@ class TheBoard(unittest.TestCase):
 
     def test_the_readme_says_which_columns_have_cards(self) -> None:
         readme = (files.ROOT / "README.md").read_text(encoding="utf-8")
-        found = re.search(r"!\[([^\]]+)\]\(docs/images/board\.png\)", readme)
+        found = re.search(r"!\[([^\]]+)\]\(docs/images/board\.gif\)", readme)
         assert found, "the README does not show the board"
-        for status in (names.SHORTLISTED, names.TO_DRAFT, names.READY_TO_APPLY):
+        for status in (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.READY_TO_APPLY):
             self.assertIn(status, board_picture.SHOWN)
             self.assertIn(status, found[1])
+        self.assertIn("(docs/images/board.png)", readme)  # the still one, for who wants nothing to move
+
+
+class Board:
+    """Stands in for Obsidian with the board open: a card is where its note says, and a drag that ends in a column
+    writes that column's status, when it began on the card and the left button was held on the way."""
+
+    WIDTH = 250
+
+    def __init__(self, folder: Path) -> None:
+        self.roles = folder / "Roles"
+        self.index = self.roles / "Fennelbridge, Designer" / "Index.md"
+        for name in ("Brindlecroft, Writer", "Fennelbridge, Designer"):
+            (folder / "Roles" / name).mkdir(parents=True)
+            (folder / "Roles" / name / "Index.md").write_text(self.note(names.SHORTLISTED), encoding="utf-8")
+        (self.index.parent / "Robin - Cover letter (Fennelbridge).html").write_text("Hi Femke,", encoding="utf-8")
+        (self.index.parent / "Robin - Fennelbridge.html").write_text("Nine years", encoding="utf-8")
+        self.held = 0  # moves with the button down, or none when the card was not gripped
+        self.gripped = False
+        self.drawn: list[str] = []  # what the page shows over the board, in no picture yet
+        self.story: list[str] = []
+        self.fonts: list[str] = []
+        self.refused = ""  # what the page says no to: a line of words with no room, or a font it cannot read
+
+    def note(self, status: str) -> str:
+        return f'---\nstatus: "{status}"\nskills: "High"\n---\n'
+
+    def column(self, status: str) -> dict[str, float]:
+        return {"x": 100.0 + self.WIDTH * names.STATUSES.index(status), "y": 100, "width": 240, "height": 500}
+
+    def card(self) -> dict[str, float]:
+        (status,) = re.findall(r'(?m)^status: "(.+)"$', self.index.read_text(encoding="utf-8"))
+        return {"x": self.column(status)["x"] + 8, "y": 400, "width": 220, "height": 300}
+
+    @staticmethod
+    def inside(at: dict[str, Any], box: dict[str, float]) -> bool:
+        across = box["x"] < at["x"] < box["x"] + box["width"]
+        return bool(across and box["y"] < at["y"] < box["y"] + box["height"])
+
+    def call(self, method: str, **params: Any) -> dict[str, str]:
+        if params.get("type") == "mousePressed":
+            self.gripped = params["button"] == "left" and self.inside(params, self.card())
+        if params.get("type") == "mouseMoved" and self.gripped:
+            self.held += params.get("buttons") == 1
+        if params.get("type") == "mouseReleased" and self.held > 5:
+            for status in names.STATUSES:
+                if self.inside(params, self.column(status)):
+                    self.index.write_text(self.note(status), encoding="utf-8")
+        if method == "Page.captureScreenshot":
+            jobs = f"{len(list(self.roles.iterdir()))} jobs"
+            where = names.STATUSES[round((self.card()["x"] - 108) / self.WIDTH)] if self.index.is_file() else ""
+            for what in (*self.drawn, jobs, where):
+                self.tell(what)
+            self.drawn.clear()
+        return {"data": "cGljdHVyZQ=="}
+
+    def run(self, script: str) -> bool:
+        if script.startswith("font("):
+            self.fonts.append(script[6 : script.index("'", 6)])
+        if script.startswith("say("):
+            self.drawn.append(json.loads(script[4 : script.index('"', 5) + 1]))
+        if script.startswith("paper("):
+            self.drawn.append("the letter" if "Hi Femke," in script else "the CV")
+        return script[: script.index("(")] not in self.refused if "(" in script else True
+
+    def tell(self, what: str) -> None:
+        if what and what not in self.story:
+            self.story.append(what)
+
+    def wait(self, script: str, what: str) -> Any:
+        if "bases-kanban-column-count" in script:
+            if f"=== '{len(list(self.roles.iterdir()))}'" not in script:
+                raise SystemExit(f"{what} did not show")
+            return True
+        if "bases-kanban-card" not in script:
+            (named,) = [status for status in names.STATUSES if f"=== {json.dumps(status)}" in script]
+            return self.column(named)
+        card, asked = self.card(), what.rpartition(" in ")[2]
+        if not self.inside({"x": card["x"], "y": 101}, self.column(asked)):
+            raise SystemExit(f"{what} did not show")
+        return card
+
+
+class Moving(unittest.TestCase):
+    """The recording: a drag with the mouse, the statuses that a draft writes, and what it wrote."""
+
+    def recorded(self, grip: float = 0, refused: str = "") -> tuple[Board, list[Any]]:
+        """The story that the pictures tell. `grip` makes the card narrower than the script takes it to be."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        board = Board(Path(tmp.name) / "demo")
+        board.refused = refused
+        fonts = [(Path(name), "YSBmb250") for name in ("words.woff2", "bold.woff2", "name.ttf")]
+        page = mock.Mock(call=board.call, run=board.run, wait=board.wait)
+        card = board.card
+        with (
+            mock.patch.object(board_picture.time, "sleep"),
+            mock.patch.object(
+                board_picture, "open_board", return_value={"x": 90, "y": 90, "width": 1298, "height": 534}
+            ),
+            mock.patch.object(board, "card", lambda: card() | {"width": grip or 220}),
+        ):
+            shots = board_picture.Recording(page, Path(tmp.name) / "demo", Path(tmp.name) / "aside", fonts).record()
+        return board, shots
+
+    def test_it_shows_a_card_dragged_drafted_and_what_came_back(self) -> None:
+        board, shots = self.recorded()
+        found, picked, writing, ready, yours = map(
+            board_picture.as_html,
+            (
+                board_picture.FOUND,
+                board_picture.PICKED,
+                board_picture.WRITING,
+                board_picture.READY,
+                board_picture.YOURS,
+            ),
+        )
+        told = [found, "0 jobs", "1 jobs", "2 jobs", names.SHORTLISTED, picked, names.TO_DRAFT]
+        told += [writing, names.DRAFTING, ready, names.READY_TO_APPLY, yours, "the CV", "the letter"]
+        self.assertEqual(board.story, told)
+        self.assertEqual(board.fonts, ["words", "strong", "name"])
+        self.assertIn('\nskills: "High"\n', board.index.read_text(encoding="utf-8"))
+        self.assertEqual({shot.png for shot in shots}, {b"picture"})
+        self.assertLess(sum(shot.stands for shot in shots), 30_000)
+
+    def test_a_line_has_its_columns_in_bold_and_the_name_in_a_font_of_its_own(self) -> None:
+        self.assertEqual(
+            board_picture.as_html("rolecrawl & you'd move it to **To draft**\u2026"),
+            "<i>rolecrawl</i> &amp; you'd move it to <b>To draft</b>\u2026",
+        )
+        for line, status in (
+            (board_picture.FOUND, names.SHORTLISTED),
+            (board_picture.PICKED, names.TO_DRAFT),
+            (board_picture.READY, names.READY_TO_APPLY),
+        ):
+            self.assertIn(f"**{status}**", line)
+
+    def test_a_line_with_no_room_stops_it(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.recorded(refused="say")
+        self.assertIn("too long for the picture", str(stop.exception))
+
+    def test_a_file_that_is_no_font_stops_it(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.recorded(refused="font")
+        self.assertEqual(str(stop.exception), "words.woff2 is not a font that Obsidian can read.")
+
+    def test_a_font_that_is_not_there_stops_it_before_it_opens_anything(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(files, "program_path", return_value="/usr/bin/ffmpeg"),
+            mock.patch.object(board_picture, "make_board") as make_board,
+            mock.patch.object(subprocess, "Popen") as opened,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            gone = str(Path(tmp) / "gone.woff2")
+            with mock.patch.object(sys, "argv", ["board_picture.py", "obsidian", "--moving", "--fonts", *[gone] * 3]):
+                board_picture.main()
+        self.assertIn(f"{gone} cannot be read", str(stop.exception))
+        make_board.assert_not_called()
+        opened.assert_not_called()
+
+    def test_a_drag_that_misses_the_card_stops_it(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            self.recorded(grip=50)
+        self.assertIn(f"Fennelbridge in {names.TO_DRAFT}", str(stop.exception))
+
+    def test_asked_to_move_it_records_the_board_made_for_that_beside_the_still_one(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(tempfile, "tempdir", tmp),
+            mock.patch.object(sys, "argv", ["board_picture.py", "obsidian", "--moving"]),
+            mock.patch.object(files, "program_path", return_value="/usr/bin/ffmpeg"),
+            mock.patch.object(board_picture, "MOVING", Path(tmp) / "board.gif"),
+            mock.patch.object(board_picture, "PICTURE", Path(tmp) / "board.png"),
+            mock.patch.object(board_picture, "make_board") as make_board,
+            mock.patch.object(board_picture, "connect"),
+            mock.patch.object(board_picture, "Recording"),
+            mock.patch.object(board_picture, "as_gif", return_value=b"a recording"),
+            mock.patch.object(subprocess, "Popen"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            board_picture.main()
+            self.assertEqual((Path(tmp) / "board.gif").read_bytes(), b"a recording")
+            self.assertFalse((Path(tmp) / "board.png").exists())
+        self.assertIs(make_board.call_args.args[1], True)
+
+    def test_ffmpeg_is_given_each_shot_with_how_long_it_stands(self) -> None:
+        def run(command: list[str], **_: Any) -> None:
+            Path(command[-1]).write_bytes(b"GIF89a")
+            commands.append(command)
+
+        commands: list[list[str]] = []
+        shots = [board_picture.Shot(b"one", 40), board_picture.Shot(b"two", 4000)]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(subprocess, "run", side_effect=run):
+            self.assertEqual(board_picture.as_gif(shots, "/usr/bin/ffmpeg", Path(tmp)), b"GIF89a")
+            listed = (Path(tmp) / "shots.txt").read_text(encoding="utf-8")
+            self.assertEqual((Path(tmp) / "1.png").read_bytes(), b"two")
+        self.assertEqual(listed, "file 0.png\nduration 0.04\nfile 1.png\nduration 4.0\n")
+        self.assertEqual(commands[0][commands[0].index("-final_delay") + 1], "400")
+
+    def test_without_ffmpeg_it_says_so_before_it_opens_anything(self) -> None:
+        with (
+            mock.patch.object(sys, "argv", ["board_picture.py", "obsidian", "--moving"]),
+            mock.patch.object(files, "program_path", return_value=None),
+            mock.patch.object(board_picture, "make_board") as make_board,
+            self.assertRaises(SystemExit) as stop,
+        ):
+            board_picture.main()
+        self.assertIn("needs ffmpeg", str(stop.exception))
+        make_board.assert_not_called()
 
 
 if __name__ == "__main__":

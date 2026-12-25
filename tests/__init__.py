@@ -38,6 +38,13 @@ for _kind in ("DATA", "STATE", "CACHE"):
 # then re-initialise this repository instead and set core.bare, which stops git working in the checkout.
 for _name in [n for n in os.environ if n.startswith("GIT_")]:
     del os.environ[_name]
+# Nor may one ask about your own schedule, from systemd's folder or the system's programs, such as crontab. ASK_SYSTEM is
+# the function that asks them, for its own tests.
+from rolecrawl import schedule, status  # noqa: E402 - once the folders above are set, as the package reads them when imported
+
+schedule.USER_UNITS = Path(_saved) / "units"
+ASK_SYSTEM = status.ask_system
+status.ask_system = lambda *_args, **_known: status.System(watcher=False, cron=[])
 # A test that hangs names itself: with ROLECRAWL_TEST_WATCHDOG set to some seconds, as CI sets it, a run still going
 # that long after this import prints every thread's stack and stops, so the log shows where it waited.
 if _watchdog := os.environ.get("ROLECRAWL_TEST_WATCHDOG"):

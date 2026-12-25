@@ -12,13 +12,13 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 | Kind | The reader wants | Diátaxis says | Pages here |
 |---|---|---|---|
 | Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
-| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start and daily use, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `applications.md`, `development/workflow.md` |
-| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `reference.md`, `configuration.md`, `application-rules.md`, `development/` pages other than the workflow |
+| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `daily-use.md`, `troubleshooting.md`, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `applications.md`, `development/workflow.md` |
+| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `reference.md`, `configuration.md`, `application-rules.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |
 
 - **Each page in `docs/` says which kind it is,** in a comment on its first line: `<!-- Diátaxis: reference -->`. Readers never see it. A test checks every page has one, naming one of `tutorial`, `how-to`, `reference` or `explanation`.
 - **Keep the kinds apart.** "Crossing or blurring the boundaries described in the map is at the heart of a vast number of problems in documentation" ([Diátaxis](https://diataxis.fr/_sources/start-here.rst.txt)). A how-to links to the reference for every option rather than listing them, and to the explanation for why.
-- **The README is the front door,** so it holds a little of each kind. It says what rolecrawl does and why, and holds the quick start, daily use and links to the rest.
+- **The README is the front door,** so it holds a little of each kind. It says what rolecrawl does, whom it suits, what it costs and what leaves the computer. Then come the quick start and links to the rest. It stays under 1,000 words without its code blocks.
 
 <a id="what-every-change-owes"></a>
 
@@ -26,9 +26,11 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 
 This is part of the definition of done for Show and Ask changes ([Workflow](workflow.md#definitions-of-done)):
 
-- **Everything new or changed that a user can meet has its reference entry,** in the page for its kind. That means each command, option, setting, status, role property, file location and error message. Commands, statuses, role properties and files go in [Reference](../reference.md), settings in [Configuration](../configuration.md), and errors in [Running and fixing it](../operations.md#fixing-it) or their area's page.
-- **Every new task a user can do has a how-to,** step by step, in the page for its area. A task that is part of every day goes in the README's daily use too.
-- **The README's overview and daily use are still true.**
+- **Everything new or changed that a user can meet has its reference entry,** in the page for its kind. That means each command, option, setting, status, role property and file location. Settings go in [Configuration](../configuration.md), and the rest in [Reference](../reference.md).
+- **An error message says by itself what to do.** It gets an entry in [Fixing problems](../troubleshooting.md) only when a person needs more than it can hold, such as steps to find the cause. A page that repeats a message hides the entries that help.
+- **A message or `--help` that sends the reader to a page uses `ui.page()` or the page's web address.** An installed copy has no `docs/`. A test checks.
+- **Every new task a user can do has a how-to,** step by step, in the page for its area. A task that is part of every day goes in [Daily use](../daily-use.md) too.
+- **The README and [Daily use](../daily-use.md) are still true.**
 - **The pull request names the pages it changed, and the kind of any new page.**
 
 [Where a change goes](#where-a-change-goes) says how to fit it into those pages. Tests built from the code's own tables fail when they disagree with the docs (see [Checks](#checks)).
@@ -121,13 +123,13 @@ The tests cover the names in `names.py`. Check other text against this section y
 | Pipeline | The whole process, from collecting adverts to the tracker | "the pipeline" |
 | Card you add | A card you make on the board for an advert you found | "a card you add", never `stub`, the code's word for it |
 | Status | The column a card is in | "status". `Status.md` is "the status note": when the last run finished, and what the watcher is doing |
-| Review | Claude's reading of an advert, as in `max_reviews_per_run` and `review_model` | "review" for that alone. Bringing in an advert by hand is "add" |
+| Review | The AI's reading of an advert, as in `max_reviews_per_run` and `review_model` | "review" for that alone. Bringing in an advert by hand is "add" |
 | Draft | Writing a CV and cover letter | "draft" for the command, the option, the label and the statuses |
 
 ### Choosing a name
 
 - **Use one verb for one action.** clig.dev: "Be consistent with the verbs you use across different types of objects" ([clig.dev](https://raw.githubusercontent.com/cli-guidelines/cli-guidelines/main/content/_index.md)). The option, command, label and statuses for an action share it.
-- **Name a command with a verb.** Heroku: "Generally topics are plural nouns and commands are verbs" ([Heroku](https://devcenter.heroku.com/articles/cli-style-guide)). `tracker` is the one exception.
+- **Name a command with a verb.** Heroku: "Generally topics are plural nouns and commands are verbs" ([Heroku](https://devcenter.heroku.com/articles/cli-style-guide)). `tracker` is an exception. So are the names that other tools have taught, such as `status`: `git status` and `systemctl status` say how things stand.
 - **Take the verb that other tools use.** `add` is the verb for an advert you bring, because it goes into something that exists. PowerShell: "Use the `Add` to add something to an existing container" ([approved verbs](https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/docs-conceptual/developer/cmdlet/approved-verbs-for-windows-powershell-commands.md)).
 - **A status says where a card is.** It never reads as an instruction. "Using a verb might make a user think that clicking on them will do something" ([GOV.UK, tag](https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md)).
 - **A column that asks for work is "To" and the verb:** To add, To draft.
@@ -169,20 +171,25 @@ rolecrawl's mark is a pointer: the gun dog that finds the bird, then stops and l
 - **It never goes in a CV, a letter or the vault.** Those belong to the user.
 
 <a id="the-picture-of-the-board"></a>
+<a id="the-pictures-of-the-board"></a>
 
-## 📸 The picture of the board
+## 📸 The pictures of the board
 
-`docs/images/board.png` is what a visitor to the README sees of rolecrawl. A script takes it, so that anyone can take it again when the cards, the columns or their colours change:
+`docs/images/board.gif` is what a visitor to the README sees of rolecrawl. Jobs arrive, one is dragged to To draft, and its CV and letter come back. `docs/images/board.png` is the still one, linked under it. A script takes both, so that anyone can take them again when the cards, the columns or their colours change:
 
 ```sh
+python3 scripts/board_picture.py /usr/bin/obsidian --moving --fonts wotfard-400.woff2 wotfard-500.woff2 Bricolage.ttf
 python3 scripts/board_picture.py /usr/bin/obsidian
 ```
 
-It needs Obsidian 1.14 or later, at the path you give. It runs `./rolecrawl demo` in a temporary folder and opens only that, with settings of its own, so it never touches your vault or your Obsidian.
+It needs Obsidian 1.14 or later, at the path you give, and ffmpeg 5.1 or later for the moving one. It runs `./rolecrawl demo` in a temporary folder and opens only that, with settings of its own, so it never touches your vault or your Obsidian.
 
 - **It shows only made-up people and employers,** because it is the board the demo makes. Never use a picture of your own.
 - **Look at it before you commit it,** at the width the README gives it, about 830 pixels. The words on the cards have to be readable there.
-- **Its alt text in the README says what it shows:** which columns have cards, and what a card says. Change it when the picture changes ([WCAG 2.2, 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)).
+- **The moving one is a recording, with the wait cut out.** The mouse drags the card, and Obsidian changes its note. Then the script writes the statuses that a draft writes, and lays the demo's CV and letter over the board. In Obsidian you open those two from the `Application` note. The README says that the minutes a draft takes are cut out.
+- **The words over the board are in Wotfard, and the name in Bricolage Grotesque,** as on the [link card](#the-mark). `--fonts` takes the files from wherever you keep them. Wotfard's never goes in the repository. Without `--fonts`, the words are in Obsidian's own font.
+- **Movement can be stopped on GitHub, and not on PyPI.** GitHub plays no animated image for someone whose system asks for less motion, and gives them [a play button](https://github.blog/changelog/2022-05-19-option-to-prevent-animated-images-from-playing-automatically/). PyPI has no such button, which [WCAG 2.2, 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide) asks for. The still picture, linked under it, is what we offer there ([decision 0058](decisions/0058-a-recording-at-the-top-of-the-readme.md)).
+- **Its alt text in the README says what it shows:** where the card goes, what comes back, and what a card says. Change it when the picture changes ([WCAG 2.2, 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)).
 
 <a id="command-help"></a>
 

@@ -75,7 +75,7 @@ def report(cfg: Config) -> str:
             grp = [n for n in decided if n["confidence"] == conf]
             if grp:
                 lines += [
-                    f"  - Claude {conf.lower()} confidence: went ahead with {rate(sum(n in agreed for n in grp), len(grp))}."
+                    f"  - {conf} confidence from the AI: went ahead with {rate(sum(n in agreed for n in grp), len(grp))}."
                 ]
         reasons = collections.Counter(
             n["dealbreaker"].strip() for n in decided if n["status"] == names.NOT_APPLYING and n["dealbreaker"].strip()
@@ -137,7 +137,7 @@ def blockers(verdicts: list[dict[str, Any]], outside_field: list[str]) -> list[s
     lines = [
         "## What keeps ruling roles out?",
         "",
-        f"Across {excluded} adverts Claude excluded, these gaps came up most:",
+        f"Across {excluded} adverts the AI excluded, these gaps came up most:",
         "",
     ]
     lines += [f"- {g}: {c}" for g, c in gaps.most_common(15)] or ["- No exclusions yet."]
@@ -193,7 +193,7 @@ def where_to_change_it(cfg: Config) -> list[str]:
     return [
         "## Where to change it",
         "",
-        f"- **Skills ratings:** `{ui.short(Path(cfg['evidence_file']))}`. Claude judges every advert against it.",
+        f"- **Skills ratings:** `{ui.short(Path(cfg['evidence_file']))}`. The AI judges every advert against it.",
         f"- **Values ratings:** `personal_values` in `{settings_file}`.",
         f"- **Which fits reach the board:** `tracker_min_fit` in `{settings_file}`.",
         "",

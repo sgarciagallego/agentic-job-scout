@@ -865,9 +865,11 @@ def start_evidence(cfg: dict[str, Any], name: str, lines: list[str]) -> None:
 
 
 def untouched(evidence: Path) -> bool:
-    """Whether an Evidence.md is still the template, or empty."""
+    """Whether an Evidence.md is still the template, as this version or 5.14.0 copied it out, or empty."""
     template = files.read_text(files.find("templates/Evidence.md"))
-    return not evidence.exists() or files.read_text(evidence, errors="replace").split() in ([], template.split())
+    older = template.replace("The AI rates each advert", "Claude rates each advert")
+    blank: tuple[list[str], ...] = ([], template.split(), older.split())
+    return not evidence.exists() or files.read_text(evidence, errors="replace").split() in blank
 
 
 def copy_templates(cfg: dict[str, Any]) -> list[str]:

@@ -46,6 +46,7 @@ from .common import (
     config,
     disk_full,
     end_work,
+    keeps_settings,
     key,
     load_state,
     locked,
@@ -184,7 +185,7 @@ def attended() -> bool:
 
     Judged by stderr alone, where every message goes: stdin may be a file, as with --from -.
     """
-    return sys.stderr.isatty()
+    return ui.watched(sys.stderr)
 
 
 def network_problem(patient: bool) -> str:
@@ -430,6 +431,7 @@ class AlreadyRunning(SystemExit):
     """A stop because another run is going on. It sends an alert only when that one has gone on for too long."""
 
 
+@keeps_settings
 def main() -> None:
     """A run, with any stop reported where you'll see it.
 
@@ -455,7 +457,7 @@ def main() -> None:
         raise
     except Exception as e:
         if not preview:
-            unexpected = f"something unexpected went wrong. The log has the details: {LOGS / 'pipeline.log'}"
+            unexpected = f"something unexpected went wrong. The log has the details: {ui.short(LOGS / 'pipeline.log')}"
             report_stop(DISK_FULL if disk_full(e) else unexpected)
         raise
 
@@ -848,7 +850,8 @@ def report_run(
     write_status(cfg, when, len(added), month_spent(cfg), failed=len(stats["failed"]))
     if "left_for_next" not in stats:  # a run that stopped partway is reported as a stop, by report_stop
         alerts.heartbeat(cfg, ok=True)
-    log.info("added %d role%s in %.0fs", len(added), "" if len(added) == 1 else "s", time.time() - t0)
+    where = f": now in {names.SHORTLISTED} on your board" if added else ""
+    log.info("added %d role%s in %.0fs%s", len(added), "" if len(added) == 1 else "s", time.time() - t0, where)
 
 
 if __name__ == "__main__":

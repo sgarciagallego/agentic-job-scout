@@ -260,9 +260,13 @@ def _fold(text: str, columns: int, lead: str = "") -> list[str]:
     return folded
 
 
-def _watched(stream: TextIO) -> bool:
-    """Whether a person reads `stream` at a terminal. A log or a program gets each line whole, to search or to read."""
-    return hasattr(stream, "isatty") and stream.isatty()
+def watched(stream: TextIO) -> bool:
+    """Whether a person reads `stream` at a terminal. A log or a program gets each line whole, to search or to read.
+
+    Windows says that NUL is a terminal. The watcher's messages go there when it runs without a window
+    (cli.replace_missing), so its name tells it apart.
+    """
+    return hasattr(stream, "isatty") and stream.isatty() and getattr(stream, "name", "") != os.devnull
 
 
 def short(path: Path | str) -> str:
@@ -302,7 +306,7 @@ def heading(text: str) -> None:
 def _status(mark: str, colour: str, text: str, detail: str = "", essential: bool = False) -> None:
     lead = f"  {paint(mark, colour, BOLD)} "
     line = lead + text + (paint(f"  {detail}", DIM) if detail else "")
-    if _watched(target()) and len(_CODES.sub("", line)) > width():
+    if watched(target()) and len(_CODES.sub("", line)) > width():
         under = " " * (len(mark) + 3)  # the detail starts a line of its own, so where it begins is plain without colour
         about = [under + paint(part.strip(), DIM) for part in _fold(detail, width(), under)] if detail else []
         line = "\n".join(_fold(text, width(), lead) + about)
@@ -328,7 +332,7 @@ def item(text: str) -> None:
     """A bullet in a list, indented and wrapped. A result read by a program, on a stdout that is no terminal,
     stays one line per item, so a long path is never split across lines (or at a space in it)."""
     mark = symbol("•", "-")
-    if _results and not _watched(sys.stdout):
+    if _results and not watched(sys.stdout):
         _emit(f"  {mark} {text}")
         return
     _emit(fill(text, f"  {mark} ", "    "))
@@ -351,7 +355,7 @@ def beside(lead: str, text: str) -> str:
 
     Whole where a program reads it, so grep finds a line with all it says.
     """
-    if not _watched(target()):
+    if not watched(target()):
         return lead + text
     return "\n".join(_fold(text, max(width(), len(_CODES.sub("", lead)) + 20), lead))
 
@@ -377,7 +381,7 @@ def error(text: str) -> None:
     """A message that stops a command, on stderr: ✗ text, the last thing on screen."""
     mark = paint(symbol("✗", "x", sys.stderr), RED, BOLD, stream=sys.stderr)
     sys.stdout.flush()  # anything already printed as a result comes first, so this stays last
-    lines = _fold(text, width(), f"{mark} ") if _watched(sys.stderr) else [f"{mark} {text}"]
+    lines = _fold(text, width(), f"{mark} ") if watched(sys.stderr) else [f"{mark} {text}"]
     print("\n".join(lines), file=sys.stderr)
 
 
@@ -412,10 +416,18 @@ def ask(question: str, default: str = "", note: str = "", hint: str = "") -> str
     return _prompt(question, f"[{default}]" if default else (f"({note})" if note else "")) or default
 
 
+YES = ("y", "yes", "yep", "yeah", "sure", "ok", "okay")
+NO = ("n", "no", "nope")
+
+
 def confirm(question: str, default: bool = False) -> bool:
-    """A yes or no question, shown [Y/n] or [y/N]: the capital is what Enter gives."""
-    answer = _prompt(question, "[Y/n]" if default else "[y/N]").lower()
-    return default if not answer else answer.startswith("y")
+    """A yes or no question, shown [Y/n] or [y/N]: the capital is what Enter gives. Any other answer is asked again."""
+    while typed := _prompt(question, "[Y/n]" if default else "[y/N]"):
+        answer = typed.lower().rstrip(".!")
+        if answer in YES + NO:
+            return answer in YES
+        warn("Type y for yes or n for no.")
+    return default
 
 
 def interactive() -> bool:
@@ -490,7 +502,16 @@ class Parser(argparse.ArgumentParser):
             print("\nexamples:\n" + "\n".join(f"  {e}" for e in self.examples), file=sys.stderr)
         hint = ""
         if message.startswith("unrecognized arguments:"):
-            for word in message.split(":", 1)[1].split():
+            words = message.split(":", 1)[1].split()
+            options = [w for w in given if w.startswith("-") and w != "-"]  # a "-" alone is a word, as in "Acme - UK"
+            one_name = [a.nargs for a in self._actions if not a.option_strings] == [None]
+            if unknown := [w for w in words if w in options]:
+                message = f"there is no option {unknown[0]}"
+            elif one_name and not options:
+                message = f'a name of more than one word goes in quotes: {self.prog} "{" ".join(given)}"'
+            else:
+                message = f'nothing here takes "{" ".join(words)}"'
+            for word in words:
                 meant = self.one_hyphen(word)
                 if hint := f" Did you mean {meant}?" if meant else suggest(word, self.full_names()):
                     break

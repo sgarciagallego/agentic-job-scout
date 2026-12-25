@@ -1984,6 +1984,8 @@ AI_ALLOWED = {
     ("llm.py", "explained", "program"),  # words the message
     ("ai_claude_code.py", "ask", "find"),
     ("init.py", "check_tools", "find"),  # only looks for it, never runs it
+    ("draft.py", "stop_if_unreachable", "find"),  # so does this, before a card moves
+    ("draft.py", "stop_if_unreachable", "sdk"),  # only checks that a client can be made, and sends nothing
     ("ai_program.py", "run", "start"),  # the one place that starts an AI's program
     ("ai_claude_code.py", "run", "sender"),  # inside ask, for its one more try
     ("ai_anthropic.py", "ask", "sender"),
@@ -1991,6 +1993,7 @@ AI_ALLOWED = {
     ("ai_anthropic.py", "send", "sdk"),  # the one place that sends a request to the API
     ("init.py", "check_tools", "sdk"),  # only checks the package imports
     ("llm.py", "_ask", "ask"),  # asks every question, inside counted_request
+    ("ai_anthropic.py", "forget_key", "sdk"),  # drops the client that has the old key, and asks nothing
 }
 # Each refuses first of all while calls are switched off. A module that can start or send something has one (a test).
 SENDERS = {"ai_program.py": "run", "ai_anthropic.py": "send"}

@@ -94,7 +94,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    ./rolecrawl init
    ```
 
-   It asks plain questions, with Enter for each default. An answer it cannot read is asked again. If you stop with Ctrl+C, it offers your answers the next time:
+   It asks plain questions, and Enter takes the answer in brackets. When it understood something other than what you typed, it says what. An answer it cannot read is asked again. If you stop halfway, it offers your answers the next time:
 
    - who you are, where you live and how you'd work (remote, hybrid, on-site)
    - the job titles you want, what you're best at and the skills you lack
@@ -125,7 +125,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    ./rolecrawl schedule
    ```
 
-8. **Draft one.** Drag a card to **To draft**, or [move it without dragging](docs/applications.md#move-a-card-without-dragging). Within a few seconds it moves to Drafting. A few minutes later it moves to Ready to apply, with the CV and cover letter linked from the role's `Application` note.
+8. **Draft one.** Drag a card to **To draft**, or [move it without dragging](docs/applications.md#move-a-card-without-dragging). Within a few seconds it moves to Drafting. Usually 5 to 15 minutes later, it moves to Ready to apply, with the CV and cover letter linked from the role's `Application` note.
 
 Read `config.toml` once along the way: every setting has a comment. A mistake stops the next run with the setting's name and how to fix it. All of them are in [Configuration](docs/configuration.md).
 

@@ -455,6 +455,34 @@ class NoWayOut(unittest.TestCase):
         self.assertEqual(asked, [])
 
 
+class NoPdf(unittest.TestCase):
+    def stop(self, stderr: str) -> str:
+        """What to_pdf says when the browser ends with no PDF, having said this."""
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
+            mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, "", stderr)),
+            self.assertRaises(render.RenderError) as stop,
+        ):
+            page = Path(tmp) / "Alex Example - Acme.html"
+            page.write_text("<p>Experience at Acme.</p>", encoding="utf-8")
+            render.to_pdf(page, {"master_cv_path": None, "secrets_file": ""})
+        return str(stop.exception)
+
+    def test_the_message_says_to_try_again_and_ends_with_the_browser_s_last_words(self) -> None:
+        self.assertEqual(
+            self.stop("the first of many lines\n" + "x" * 187 + "\ngpu: no screen\n"),
+            "the browser made no PDF of Alex Example - Acme.html. Try again. The last it said: "
+            + "x" * 185
+            + "\ngpu: no screen",
+        )
+
+    def test_a_browser_that_said_nothing_is_not_quoted(self) -> None:
+        self.assertEqual(
+            self.stop(" \n"), "the browser made no PDF of Alex Example - Acme.html. Try again. It did not say why."
+        )
+
+
 class PrintingForReal(unittest.TestCase):
     """The first real evidence on each system: the browser found prints a page, and its pages are counted."""
 

@@ -165,7 +165,7 @@ Ask with `ui.ask` and `ui.confirm` (in `init.py`, through its `ask` and `yes`). 
 
 - **The question is short and plain**, ending in a question mark: "Which town or area do you live in?", not "Where you live, as a town or area".
 - **Examples and rules go in the hint**, the dim line above it, after a blank line so it reads as part of this question: `hint="Such as gambling or defence."`. A list's hint ends "Separate several with commas."
-- **The default is in brackets**, and Enter takes it. With no default, the question says `(optional)`.
+- **The default is in brackets**, and Enter takes it. With no default, a question that can be skipped says `(optional)`. One that cannot says nothing, and Enter is answered with "This one needs an answer."
 - **Yes or no shows `[Y/n]` or `[y/N]`**, the capital being what Enter answers, and the question names its subject: "Move your data now?", not "Move it now?".
 - **Never require a prompt.** Without a terminal, or with `--no-input`, `ui.ask` and `ui.confirm` stop rather than wait. `./rolecrawl init` with `--no-input` takes every default, as `--defaults` does; without a terminal and without either, it stops and says to use `--defaults`.
 - **The question goes to the terminal.** At a terminal it is written to stdout, where Python's line editing works. When stdout is a file or a pipe it is written to stderr, so it never lands in the result. The hint is always on stderr.

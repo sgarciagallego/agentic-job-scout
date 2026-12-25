@@ -133,6 +133,11 @@ def client() -> Any:
         raise Failed(Fault.MISSING, str(e)[:300]) from e
 
 
+def forget_key() -> None:
+    """Make the next call read the key again, once the key file has another."""
+    client.cache_clear()
+
+
 def model_id(name: str) -> str:
     return ALIASES.get(name, name)
 

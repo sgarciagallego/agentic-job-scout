@@ -97,14 +97,15 @@ def registry() -> list[dict[str, str]]:
             sys.exit(missing)
         except subprocess.TimeoutExpired:
             sys.exit(
-                f"Could not download the employer registry with git: it took more than {GIT_SECONDS // 60} minutes. "
-                "Check the internet connection and try again; your companies are unchanged."
+                "The registry that new companies are found in could not be downloaded with git: it took more than "
+                f"{GIT_SECONDS // 60} minutes. Check your internet connection, then try again. The companies you have "
+                "are unchanged."
             )
         except subprocess.CalledProcessError as e:
             said = (e.stderr or b"").decode(errors="replace").strip().splitlines()[-1:] or ["no reason given"]
             sys.exit(
-                f"Could not download the employer registry with git ({said[0]}). "
-                "Check the internet connection and try again; your companies are unchanged."
+                f"The registry that new companies are found in could not be downloaded with git ({said[0]}). "
+                "Check your internet connection, then try again. The companies you have are unchanged."
             )
         rows = []
         for f in (tmp / "employers/boards").rglob("*.ndjson"):

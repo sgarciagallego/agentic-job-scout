@@ -268,7 +268,7 @@ FINISH = [
     "call llm.spent",
     "call write_status",
     "call alerts.heartbeat",
-    "info added 1 role in 0s",
+    "info added 1 role in 0s: now in Shortlisted on your board",
 ]
 
 
@@ -804,7 +804,7 @@ class PipelineSteps(unittest.TestCase):
             p.placeholders += ["[Company]", "[Your job title]"]
 
         p, _ = self.run_pipeline("--no-discover", setup=setup)
-        self.assertEqual(p.trace.events[-1], "info added 1 role in 0s")
+        self.assertEqual(p.trace.events[-1], "info added 1 role in 0s: now in Shortlisted on your board")
 
     def test_role_notes_in_the_old_layout_stop_the_run_before_anything_else(self) -> None:
         def setup(p: Pipeline) -> None:

@@ -625,6 +625,7 @@ def scheduling_on(
         mock.patch.object(schedule, "LAUNCH_AGENTS", root / "LaunchAgents"),
         mock.patch.object(schedule, "USER_UNITS", root / "units"),
         mock.patch.object(schedule, "LOGS", root / "logs"),
+        mock.patch.object(schedule, "temporary_copy", return_value=None),  # even when the clone is in /tmp
         mock.patch("pathlib.Path.home", return_value=home or root / "home"),
         mock.patch("shutil.which", side_effect=which),
         mock.patch("subprocess.run", side_effect=tools),

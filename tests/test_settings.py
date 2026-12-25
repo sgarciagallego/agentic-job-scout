@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import re
 import sys
 import tempfile
@@ -15,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import common, files, settings
 
-from .support import CFG, TEST_CONFIG, TOP
+from .support import CFG, TEST_CONFIG, TOP, own_state_folder
 
 CFG_RAW = files.read_toml(TEST_CONFIG)
 
@@ -511,6 +512,62 @@ class Settings(unittest.TestCase):
         self.assertEqual(len(logs.output), 1)
         self.assertIn("watchlist: entry 2 is skipped", logs.output[0])
         self.assertNotIn("Firm", logs.output[0])  # a log never quotes an entry
+
+    def test_one_run_day_is_asked_about_once_at_a_terminal_and_never_changed(self) -> None:
+        one = CFG_RAW | {"run_days": ["Mon"]}
+        own_state_folder(self)
+        with mock.patch("rolecrawl.ui.warn") as said, mock.patch("sys.stderr.isatty", create=True) as tty:
+            tty.return_value = False  # a scheduled run: it is no one to ask, and leaves the question for a person
+            common.say_one_day(one)
+            said.assert_not_called()
+            tty.return_value = True
+            for several in ("daily", "weekdays", ["Mon", "Thu"], ["Monday"]):  # "Monday" was written by hand
+                common.say_one_day(CFG_RAW | {"run_days": several})
+            said.assert_not_called()
+            common.say_one_day(one)
+            common.say_one_day(one)
+        said.assert_called_once()
+        self.assertIn("Runs start on Mon only", said.call_args.args[0])
+        self.assertIn('run_days = "weekdays"', said.call_args.args[1])
+        self.assertEqual(one["run_days"], ["Mon"])
+
+    def test_a_watcher_with_no_window_leaves_the_notice_of_one_run_day_for_a_person(self) -> None:
+        own_state_folder(self)
+        nowhere = mock.Mock(**{"isatty.return_value": True})  # what Windows says of NUL, where pythonw.exe writes
+        nowhere.name = os.devnull
+        with mock.patch("rolecrawl.ui.warn") as said:
+            with mock.patch("sys.stderr", nowhere):
+                common.say_one_day(CFG_RAW | {"run_days": ["Mon"]})
+            said.assert_not_called()
+            with mock.patch("sys.stderr.isatty", return_value=True, create=True):
+                common.say_one_day(CFG_RAW | {"run_days": ["Mon"]})
+        said.assert_called_once()
+
+    def test_the_notice_of_one_run_day_names_a_command_that_works_where_it_is_read(self) -> None:
+        for here, command, other in (
+            (True, "docker compose restart rolecrawl", "schedule"),
+            (False, "schedule", "docker"),
+        ):
+            own_state_folder(self)
+            with (
+                self.subTest(in_the_container=here),
+                mock.patch("rolecrawl.schedule.in_image", return_value=here),
+                mock.patch("sys.stderr.isatty", return_value=True, create=True),
+                mock.patch("rolecrawl.ui.warn") as said,
+            ):
+                common.say_one_day(CFG_RAW | {"run_days": ["Mon"]})
+                self.assertIn(command, said.call_args.args[1])
+                self.assertNotIn(other, said.call_args.args[1])
+
+    def test_a_folder_that_cannot_be_written_to_never_makes_the_question_come_back(self) -> None:
+        own_state_folder(self)
+        with (
+            mock.patch.object(common, "save_state", side_effect=PermissionError),
+            mock.patch("sys.stderr.isatty", return_value=True, create=True),
+            mock.patch("rolecrawl.ui.warn") as said,
+        ):
+            common.say_one_day(CFG_RAW | {"run_days": ["Mon"]})
+        said.assert_not_called()
 
     def test_only_titles_in_plain_words_are_offered_as_searches(self) -> None:
         for titles, plain in (

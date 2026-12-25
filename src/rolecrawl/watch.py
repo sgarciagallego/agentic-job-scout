@@ -40,6 +40,9 @@ a note written into a folder created a moment before, which event watchers are k
 A note is left alone until it has been still for a few seconds, so a sync tool has finished
 writing it. Your own moves always win: a status is only changed if it is still the one the
 work started from.
+
+When config.toml or the key file changes, it reads both again once no card is being worked on.
+While config.toml has a mistake it keeps the settings from before, and tells you.
 """
 
 from __future__ import annotations
@@ -51,10 +54,10 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -63,6 +66,8 @@ from . import (
     add,
     binned,
     cards,
+    check_docs,
+    collect,
     draft,
     files,
     llm,
@@ -75,6 +80,7 @@ from . import (
     spent,
     ui,
     undo,
+    verify_claims,
     yaml_text,
 )
 from .collect import Outcome, text_helps
@@ -85,12 +91,15 @@ from .common import (
     Plain,
     StateBusyError,
     config,
+    config_path,
     end_work,
     finish_writes,
     forget_closed_sites,
     forget_work,
+    keep_settings,
     load_state,
     note_lock,
+    read_config,
     save_state,
     setup_logging,
     start_work,
@@ -98,8 +107,8 @@ from .common import (
     write_note,
 )
 from .liveness import frontmatter, set_field
-from .publish import tell_hung_run, write_status, write_watcher_status
-from .schedule import slots
+from .publish import no_column_why, tell_hung_run, write_status, write_watcher_status
+from .schedule import day_list, slots
 
 log = logging.getLogger("watch")
 LOOK_AGAIN = 0.5  # seconds before a second try to be the watcher
@@ -110,7 +119,8 @@ SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held fil
 AWAY_FOR = 10 * 60.0  # seconds the vault is away before you are told that a run waits for it
 DATE_AGAIN = 60.0  # seconds before it is tried again to write the day you applied in a note
 KNOWN_WITHIN = 60 * 60.0  # seconds that forgetting the roles that are gone waits for a card nothing is known of
-SETTLE = 3.0  # a note changed more recently than this may still be syncing
+SETTLE = 3.0  # a note changed more recently than this may still be syncing, and config.toml may still be being saved
+NO_COLUMN_AFTER = 60.0  # seconds a card has a status that no column has before you are told, as you may be typing it
 ARCHIVE_AFTER = (
     60.0  # a card stays in Not applying this long before its role is archived, so a slip can be dragged back
 )
@@ -129,6 +139,7 @@ TO_DRAFT, DRAFTING, NOT_APPLYING = names.TO_DRAFT, names.DRAFTING, names.NOT_APP
 # A card you add unchanged this long, by the watcher's own clock, is one you have finished typing into. Measured
 # from when the watcher first saw it as it is now, as Obsidian keeps a file's modification time when it renames it.
 STUB_SETTLE = 30.0
+SHOWN_LEFT = 5  # cards that --once names of those it left, so its line stays short on a board where many wait
 # While init has notes to convert or statuses to rename, the watcher looks this often, by its own clock, to see
 # whether it has run. It acts on no card meanwhile, and never exits: a service manager would only start it again.
 INIT_EVERY = 60.0
@@ -139,7 +150,8 @@ SHORTLISTED = names.SHORTLISTED
 
 # What a stub's why_failed says, in fixed words that quote nothing from the advert or from Claude.
 NO_LINK = f"Paste the advert's link into {names.ADVERT.label}. Paste its text below if the page cannot be read."
-UNEXPECTED = "Something unexpected stopped it. The watcher's log has the details."
+UNEXPECTED = undo.UNEXPECTED
+CHECK_STOPPED = f"A check stopped it three times in a row. {undo.TO_MEND} move the card back to {TO_ADD}."
 TOO_LONG = (
     "The role's folder would have a path too long for Windows. Move the vault to a shorter path, or turn on long "
     f"paths. Then move the card back to {TO_ADD}. The watcher's log has the path."
@@ -174,7 +186,7 @@ BUSY_TOO_LONG = (
 # What a failed draft's log line and alert say. Never the failures themselves, which can quote your
 # letter or CV: a log or an alert sent to notify_url is no place for them. The role's Application
 # note, in your own vault, has them in full, and this log the traceback of a draft that stopped first.
-FAILED = "the draft failed its checks or stopped. The role's Application note says why, or the watcher's log"
+FAILED = "the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what to fix"
 
 
 def failed(out: draft.Outcome) -> str:
@@ -201,19 +213,22 @@ class Watcher:
     away_since: float | None = None  # since when, by self.clock, the vault has been away
     told_waiting = ""  # the run you were last told waits for the vault
 
-    def __init__(self, cfg: Config, runs: bool = False) -> None:
+    def __init__(self, cfg: Config, runs: bool = False, read: SettingsFiles | None = None) -> None:
         self.cfg, self.runs = cfg, runs
-        self.pool = ThreadPoolExecutor(max(1, int(cfg.get("draft_workers") or 1)), thread_name_prefix="draft")
+        self.pool = draft_pool(cfg)
         self.drafting: dict[str, Future[draft.Outcome]] = {}
         # Each edited draft tried, by its HTML's time, so one that can't be printed isn't retried forever.
         self.rechecked: dict[Path, float] = {}
         # Roles whose edited draft waits until config.toml has no mistake, logged once each.
         self.unchecked: set[str] = set()
         self.run: subprocess.Popen[bytes] | None = None
-        self.run_began = 0.0  # when it was started, by self.clock
-        self.other_run = False  # whether a run this watcher did not start was going on at the last look
+        # When it was started, by self.clock. Then whether a run this watcher did not start was going on at the last
+        # look, and whether that look left a card at To draft, as draft_workers roles were being drafted.
+        self.run_began, self.other_run, self.queued = 0.0, False, False
         # The slot of a run that was still going when an earlier watcher stopped, and so was cut off with it.
         self.cut_run = str(watch_state().get("run_started") or "")
+        # run_days and run_times as they were at the last look, and a run that was due by the ones before them
+        self.plan, self.owed_run = saved_plan(), ""
         # Roles whose draft was cut off once and queued again: a second time in a row, the card goes to Draft failed.
         cut = watch_state().get("cut_drafts")
         self.cut_drafts = {str(name) for name in cut} if isinstance(cut, list) else set()
@@ -227,12 +242,13 @@ class Watcher:
         # Files whose time is ahead of the clock, with that time and when each was first seen with it, by self.clock.
         self.ahead: dict[Path, tuple[int, float]] = {}
         # Notes only in the cloud, left unread so a look downloads nothing (decision 0012): each logged once,
-        # and those the last look skipped, for Status.md.
+        # and those the last look skipped, for Status.md. Then the role cards it left for --once to name: those that had
+        # changed a moment before, and those moved to Not applying less than a minute before.
         self.cloud: set[Path] = set()
-        self.skipped: set[Path] = set()
+        self.skipped, self.too_new, self.may_be_a_slip = set[Path](), set[str](), set[str]()
         self.unrecovered: set[Path] = set()  # notes recover() left unread, so put back in the queue once downloaded
         self.started = time.time()  # a Drafting written after this is a draft running elsewhere, never one to recover
-        self.shown: tuple[tuple[str, ...], str, int, str] | None = None  # what Status.md last said
+        self.shown: tuple[Any, ...] | None = None  # what Status.md last said
         # When that was last tried, and whether the log has said that it cannot be written
         self.shown_at, self.status_refused = 0.0, False
         # Cards you add are added one at a time, in a pool of their own, so drafting and the run never wait on them.
@@ -257,8 +273,8 @@ class Watcher:
         self.saving, self.owed_unsaved = threading.RLock(), False
         self.clock = time.monotonic  # the watcher's own clock, never a file's time, which a sync or a rename can keep
         self.recover_owed = False  # the first look that can does recover(): not while init has work, or with no Roles/
-        self.for_init = ""  # what init must do first, while the watcher waits for it (rename.py)
-        self.init_checked = float("-inf")  # when, by self.clock, the watcher last looked whether init has run
+        # What init must do first, while the watcher waits for it (rename.py), and when, by self.clock, it last looked
+        self.for_init, self.init_checked = "", float("-inf")
         # Roles whose card came at an old status name, and the status their draft ended at ("" until it has), so a
         # stale device writing the old name again never has a role drafted twice. Kept in watch.json across restarts.
         self.from_old: dict[str, str] = saved("from_old", is_text)
@@ -284,6 +300,8 @@ class Watcher:
         # written in yet.
         self.date_at: dict[str, float] = {}
         self.date_refused: set[str] = set()
+        # config.toml and the key file, to use them again once they change, and the cards whose status no column has
+        self.settings, self.no_column = read or SettingsFiles(), NoColumn()
 
     def recover(self) -> None:
         """Put back in the queue any role left in Drafting, and any stub left in Adding, by a stopped watcher.
@@ -325,6 +343,8 @@ class Watcher:
         Raises the VaultAwayError of a vault that is not there, or cannot be listed or written to. It would look like a
         board with no card, or each card would fail by itself.
         """
+        self.new_settings()  # first, as they may name another vault than one that cannot be listed
+        self.queued = False
         finish_writes()  # a note this watcher or another program left cut short is whole before it is read
         try:
             there = roles.board_can_be_written(self.cfg)  # each look changes notes: a read-only vault fails every card
@@ -342,7 +362,7 @@ class Watcher:
         now, clean = time.time(), True
         self.limit_raised(now)
         self.save_unmarked()
-        self.skipped = set()
+        self.skipped, self.too_new, self.may_be_a_slip = set(), set(), set()
         for index in roles.index_notes(self.cfg):
             try:
                 self.card(index, now)
@@ -366,7 +386,9 @@ class Watcher:
         on_board = {roles.name_of(index) for index in roles.index_notes(self.cfg)}
         for name in set(self.held) - on_board:  # gone from Roles/ some other way: a new role of its name waits afresh
             self.let_go(name)
-        self.stub_cards()
+        slips = self.stub_cards()
+        for name in set(self.no_column.cards) - on_board - slips:
+            self.on_a_column(name)
         self.answered()
         self.finished()
         self.finished_adding()
@@ -412,11 +434,85 @@ class Watcher:
             return
         self.emptied = day
         try:
-            days = config()["keep_binned_days"]
+            days = read_config()["keep_binned_days"]
         except (OSError, SystemExit):
             log.warning("the bin was not emptied today: config.toml cannot be read, or has a mistake")
             return
         binned.empty(self.cfg | {"keep_binned_days": days})
+
+    # ---------- your settings, when they change ----------
+
+    def new_settings(self) -> None:
+        """Use config.toml and the key file as they are now, once one has changed and no card is being worked on.
+
+        No other card is started while they wait, or it would be made with settings you have replaced. With a mistake
+        in config.toml the settings from before stay in use, which Status.md and one alert say.
+        """
+        if not self.settings.changed(self.clock()):
+            return
+        try:
+            cfg = read_config()
+        except (OSError, ValueError, SystemExit) as e:
+            self.settings.taken()
+            self.tell_settings_wrong(str(getattr(e, "summary", e)))  # which quotes nothing of yours
+            return
+        if self.drafting or self.adding or self.again:
+            if not self.settings.said_wait:
+                log.info(
+                    "your settings changed. They are used once the work in progress ends, and no other card is "
+                    "started until then"
+                )
+            self.settings.said_wait = True
+            return
+        self.settings.taken()
+        if self.settings.wrong:
+            log.info("config.toml has no mistake any more")
+            self.settings.wrong = ""
+        before, self.settings.keys = self.settings.keys, self.keys_now()
+        if cfg != self.cfg or self.settings.keys != before:
+            self.use(cfg)
+
+    def keys_now(self) -> dict[str, str]:
+        """Take the keys that the key file has now, and return them. Nothing that it holds is logged."""
+        now, warnings = files.load_env_again(self.settings.keys)
+        for warning in warnings:
+            log.warning("%s", warning)
+        if now != self.settings.keys:
+            llm.take_keys()
+        return now
+
+    def use(self, cfg: Config) -> None:
+        """Work with these settings from now on, as a watcher that is started again would."""
+        before, self.cfg = self.cfg, cfg
+        keep_settings(cfg)
+        for module in (collect, check_docs, verify_claims):
+            module.forget_settings()
+        log.info("Your settings changed, and are in use from now on.")
+        if cfg.get("draft_workers") != before.get("draft_workers"):
+            self.pool.shutdown(wait=False)  # it has no work
+            self.pool = draft_pool(cfg)
+        if cfg["roles_dir"] != before["roles_dir"]:
+            log.info("watching %s", cfg["roles_dir"])
+            self.recover_owed, self.init_checked = True, float("-inf")
+        if not self.runs and any(cfg.get(k) != before.get(k) for k in ("run_days", "run_times")):
+            log.warning("the runs keep their old times until you run %s schedule", files.program())
+        # What stopped the work may be what you have changed. A pause for the day's calls ends by itself (limit_raised).
+        self.add_paused_until = 0.0
+        self.waits = {kind: wait if wait.for_the_day else Wait() for kind, wait in self.waits.items()}
+        self.rechecked.clear()
+        self.unchecked.clear()
+        self.shown = None
+
+    def tell_settings_wrong(self, why: str) -> None:
+        """Say in the log, in Status.md and in one alert that config.toml cannot be used, in words that quote none of it."""
+        first = not self.settings.wrong
+        self.settings.wrong = (
+            "Your last change is not in use, and the settings from before still are. The runs stop until it is put "
+            f"right. {why}"
+        )
+        log.warning("%s", self.settings.wrong)
+        if first:
+            notify.send(self.cfg, names.ALERT + names.SETTINGS_WRONG, self.settings.wrong)
 
     def show(self) -> None:
         """Keep Status.md saying what is being drafted, and that the watcher is alive.
@@ -425,12 +521,28 @@ class Watcher:
         watcher shows as a time that has gone stale, without a write on every look.
         """
         what, waiting = (names.WAITING, self.for_init) if self.for_init else self.held_back()
-        now = (tuple(sorted(self.drafting)), waiting, len(self.skipped), what)
+        now = (
+            tuple(sorted(self.drafting)),
+            waiting,
+            what,
+            len(self.skipped),
+            self.settings.wrong,
+            tuple(sorted(self.no_column.cards.items())),
+        )
         if now != self.shown or time.time() - self.shown_at >= STATUS_EVERY:
             self.shown, self.shown_at = now, time.time()
             when = datetime.now().strftime("%Y-%m-%d %H:%M")
             try:
-                write_watcher_status(self.cfg, when, list(now[0]), waiting, cloud=len(self.skipped), what=what)
+                write_watcher_status(
+                    self.cfg,
+                    when,
+                    list(now[0]),
+                    waiting,
+                    len(self.skipped),
+                    what,
+                    self.settings.wrong,
+                    self.no_column.cards,
+                )
                 self.status_refused = False
             except (OSError, ValueError, StateBusyError) as e:
                 if not self.status_refused:
@@ -465,6 +577,7 @@ class Watcher:
         at_work = name in self.drafting or (self.again is not None and self.again[0] == name)
         if self.still(index, st, now) < SETTLE:
             if not at_work:
+                self.too_new.add(name)
                 self.read_early(index, name, st, now)
             return
         text = index.read_text(encoding="utf-8")
@@ -476,6 +589,7 @@ class Watcher:
             return
         back = self.moved_back(index, name, status, text, st, now)
         self.fill_in_applied(index, name, st, now)
+        self.check_column(index, name, status, st, now)
         if cards.again(name)[1] is not None:  # Claude has answered, and the notes do not have it yet
             self.research_again(index, name, status)
             # A held file holds up no other move than a draft, which would use the research from before
@@ -499,19 +613,24 @@ class Watcher:
         if status in names.RENAMED:
             self.repair(index, name, status)
         elif status == TO_DRAFT:
-            if name not in self.unmarked and not self.out_of_reach(DRAFTS):  # or the draft could bin what you sent
-                self.start_draft(index, name)
+            self.to_draft(index, name)
         elif status == DRAFTING:
             if work_on(draft.work_name(index.parent)) == "cut":
                 self.draft_again(index)
         elif status == NOT_APPLYING:
-            if self.still(index, index.stat(), now) >= ARCHIVE_AFTER:
-                self.archive(index.parent)
+            self.archive_later(index, name, now)
         elif back or status in (TO_ADD, ADDING):
             if self.still(index, st, now) >= undo.UNDO_AFTER or status == ADDING:
                 self.undo(index, name, status, back)
         else:
             self.edited_drafts(index.parent, now)
+
+    def archive_later(self, index: Path, name: str, now: float) -> None:
+        """Archive a role in Not applying, once its card has been there long enough not to be a slip."""
+        if self.still(index, index.stat(), now) >= ARCHIVE_AFTER:
+            self.archive(index.parent)
+        else:
+            self.may_be_a_slip.add(name)
 
     # ---------- cards moved back ----------
 
@@ -626,7 +745,7 @@ class Watcher:
         answered = cards.again(name)[1] is not None  # paid for already, so it waits for nothing but a held file
         if self.adding or self.again or self.clock() < self.again_at.get(name, 0.0):
             return
-        if not answered and (time.time() < self.add_paused_until or self.out_of_reach(AGAIN)):
+        if not answered and (self.settings.waiting or time.time() < self.add_paused_until or self.out_of_reach(AGAIN)):
             return
         if (work := start_work(draft.work_name(index.parent))) is None:
             return
@@ -658,7 +777,7 @@ class Watcher:
             ended = future.result()
         except BaseException:  # the next look goes on from what cards.json has of it
             log.exception("researching the company of %s again ended without a result", name)
-            ended = undo.Ended(undo.WAITS, undo.UNEXPECTED)
+            ended = undo.Ended(undo.WAITS, undo.NOT_YET)
         if ended.how != undo.WAITS:
             self.again_at.pop(name, None)
             self.again_since.pop(name, None)
@@ -736,6 +855,43 @@ class Watcher:
             cards.told(name, names.APPLIED, text)  # so a move you make next is not taken for a change of this text
         log.info("%s was moved to %s on %s, so its note has that date now", name, names.APPLIED, day)
 
+    # ---------- a status that no column has ----------
+
+    def check_column(self, index: Path, name: str, status: str, st: os.stat_result, now: float) -> None:
+        """Say that a card is on no column, once its status has been none of the board's for a minute.
+
+        Never corrected, as it can be a word of your own. You are told once of each card with a slip, and once of each
+        word that is close to none of the board's, across restarts too.
+        """
+        if status in names.STATUSES or status in names.RENAMED:
+            self.on_a_column(name)
+            return
+        if self.still(index, st, now) < NO_COLUMN_AFTER or self.no_column.cards.get(name) == status:
+            return
+        self.no_column.cards[name] = status
+        about = f"{name}: {status}" if names.meant(status) or not status else status
+        if about in self.no_column.told:
+            return
+        why = f"{name} is on no column: {no_column_why(status)}"
+        why += "" if why.endswith("?") else "."
+        log.warning("%s", why)
+        if status:
+            why += " If it is a status of your own, leave it: this is said once."
+        notify.send(self.cfg, names.ALERT + names.NO_COLUMN, why)
+        self.keep_told(self.no_column.told | {about})
+
+    def on_a_column(self, name: str) -> None:
+        """Forget that a card was on no column, so that you are told when it happens to it again."""
+        self.no_column.cards.pop(name, None)
+        self.keep_told({each for each in self.no_column.told if not each.startswith(f"{name}: ")})
+
+    def keep_told(self, told: set[str]) -> None:
+        """Keep in watch.json what you were told of. At worst, after a full disk, you are told again."""
+        if told != self.no_column.told:
+            self.no_column.told = told
+            with suppress(OSError):
+                self.save(no_column=dict.fromkeys(told, "told"))
+
     # ---------- what is kept about a card ----------
 
     def mark_sent(self, name: str, status: str) -> None:
@@ -806,6 +962,19 @@ class Watcher:
                 raise
             log.exception("cannot save that the draft of %s has ended", name)
         self.cut_drafts = names_cut
+
+    def to_draft(self, index: Path, name: str) -> None:
+        """Start a draft, or leave the card at To draft while drafts wait, or draft_workers of them are being made.
+
+        So a card that waits is drafted with the settings there are when it starts.
+        """
+        # Not one with documents still to be marked: the draft could bin what you sent
+        if self.settings.waiting or name in self.unmarked or self.out_of_reach(DRAFTS):
+            return
+        if len(self.drafting) >= workers(self.cfg):
+            self.queued = True
+            return
+        self.start_draft(index, name)
 
     def start_draft(self, index: Path, name: str) -> None:
         """Move a card to Drafting and draft it in the pool, unless ./rolecrawl draft is still at work on it."""
@@ -951,7 +1120,9 @@ class Watcher:
             out = draft.recheck(self.cfg, folder)
         except files.NotTextError:  # a stop too, but one of the role's notes: an alert names it, as for any other
             raise
-        except SystemExit as e:  # config.toml has a mistake: the edit is still to be printed, so each look tries again
+        except (
+            SystemExit
+        ) as e:  # a file the check needs has a mistake: the edit is still to be printed, so it tries again
             for p in pages:
                 del self.rechecked[p]
             if folder.name not in self.unchecked:
@@ -974,7 +1145,8 @@ class Watcher:
                 out = future.result()
             except BaseException:
                 log.exception("the draft of %s ended without a result", name)
-                failed_so = draft.Outcome(bad=["the draft ended without finishing. The watcher's log has the details."])
+                why = Plain("the draft ended without finishing, and only the watcher's log says why")
+                failed_so = draft.Outcome(bad=[why])
                 out = draft.no_note_left(self.cfg, folder) or failed_so
                 if out is failed_so and not self.to_draft_failed(name, folder):
                     continue
@@ -1087,16 +1259,18 @@ class Watcher:
 
     # ---------- cards you add ----------
 
-    def stub_cards(self) -> None:
+    def stub_cards(self) -> set[str]:
         """Act on each card you add that has settled: add it, fail it for want of a link, or put it back.
 
-        Each stub is handled on its own, so one that cannot be read never stops the others.
+        Each stub is handled on its own, so one that cannot be read never stops the others. Returns the files' names of
+        those at a status that no column has.
         """
         if self.owed_unsaved:
             self.save_owed()
         seen: dict[Path, tuple[tuple[int, int, str], float]] = {}
         cloud: list[Path] = []
-        for stub in roles.stubs(self.cfg, cloud):
+        slips: list[Path] = []
+        for stub in roles.stubs(self.cfg, cloud, slips):
             try:
                 self.stub_card(stub, seen)
                 self.unreadable.discard(stub.name)
@@ -1108,10 +1282,15 @@ class Watcher:
                     log.exception("cannot act on %s, a card you added", stub.name)
         for note in cloud:
             self.only_in_cloud(note)
+        for note in slips:
+            with suppress(OSError, ValueError):  # gone, or half written: read again at the next look
+                status = frontmatter(note.read_text(encoding="utf-8"), "status")
+                self.check_column(note, note.name, status, note.stat(), time.time())
         for name in list(self.spent):
             if self.clock() >= self.undo_again.get(name, 0.0):
                 self.spent_card(name, seen)
         self.stub_seen = seen
+        return {note.name for note in slips}
 
     def stub_card(self, stub: Path, seen: dict[Path, tuple[tuple[int, int, str], float]]) -> None:
         """Act on one card you add once it has been unchanged for long enough, by the watcher's own clock."""
@@ -1237,7 +1416,8 @@ class Watcher:
             if draft.set_status(stub, ADD_FAILED, only_from=TO_ADD, fields={names.WHY_FAILED.key: NO_LINK}):
                 self.tell_failed(stub, NO_LINK)
             return
-        if self.adding or self.again or time.time() < self.add_paused_until or self.out_of_reach(ADDS):
+        paused = self.settings.waiting or time.time() < self.add_paused_until
+        if self.adding or self.again or paused or self.out_of_reach(ADDS):
             return
         try:
             run.stop_for_flat_notes(self.cfg)
@@ -1323,23 +1503,44 @@ class Watcher:
         else:
             log.info("%s: %s", stub.name, out.why)
 
-    def due(self, now: datetime) -> str | None:
-        """The run slot ("2026-12-21 10:00") that is due and hasn't run, if there is one.
+    def meet_plan(self, now: datetime) -> None:
+        """Take new run_days or run_times: a slot of theirs that has passed today counts as done.
+
+        So changing the time of the runs never starts one. A run that was due by the ones before, and has not started,
+        stays due. They are kept in watch.json, as a watcher can be started again just after you change them.
+        """
+        plan = {name: self.cfg[name] for name in PLAN}
+        if plan == self.plan:
+            return
+        if self.plan:
+            self.owed_run = self.due(now, self.plan) or ""
+            passed = passed_slots(plan, now)
+            if passed and not self.owed_run:
+                self.save(last_run=max(passed[-1], last_run(watch_state(), now)))
+        with suppress(OSError):  # at worst, a watcher started again today takes these for the ones it knew
+            self.save(plan=plan)
+        self.plan = plan
+
+    def due(self, now: datetime, plan: Config | None = None) -> str | None:
+        """The run slot ("2026-12-21 10:00") that is due and hasn't run, if there is one, by `plan` or your settings.
 
         A slot missed while this wasn't running is caught up once, the same day only. So is a run that was cut off
         with an earlier watcher, at most once a day, so a run that brings the computer down is not repeated without
         end. The slots are schedule.slots, which schedule --show reads too, through schedule.next_slot.
         """
-        passed = [f"{slot:%Y-%m-%d %H:%M}" for slot in slots(self.cfg, now.date()) if slot <= now]
+        passed, state, today = passed_slots(plan or self.cfg, now), watch_state(), f"{now:%Y-%m-%d}"
+        if passed and passed[-1] > last_run(state, now):
+            return passed[-1]
+        if self.owed_run.startswith(today):
+            return self.owed_run
         if not passed:
             return None
-        state, today = watch_state(), f"{now:%Y-%m-%d}"
-        if passed[-1] > last_run(state, now):
-            return passed[-1]
         return passed[-1] if self.cut_run.startswith(today) and state.get("run_repeated") != today else None
 
     def daily_run(self) -> None:
         """Start the daily run when one is due. The run reports its own failure (see run.py), so this only logs."""
+        now = datetime.now()
+        self.meet_plan(now)  # also during a run, or a slot that passes before it ends would count as done
         if not self.run_ended():
             return
         if work_on("run") == "going":  # yours, or one that outlived its watcher: a second would stop at once
@@ -1351,15 +1552,16 @@ class Watcher:
         self.other_run = False
         if self.cut_run and work_on("run") != "cut":
             self.cut_run = ""  # it outlived its watcher and ended by itself, so there is nothing to start again
-        # Not while init has work: the run would stop at once, and the day's slot would count as run.
-        now = datetime.now()
+        # Not while init has work, or your settings a mistake: the run would stop at once, and the slot count as run.
+        if self.settings.wrong or self.settings.settling(self.clock()):
+            return
         if (slot := self.due(now)) and not init_first(self.cfg):
             done = last_run(watch_state(), now)
             again = {} if slot > done else {"run_repeated": slot[:10]}  # saved before it starts, so it is never a loop
             self.save(last_run=max(slot, done), run_started=slot, **again)
             if again:
                 log.warning("the run for %s was cut off when the watcher stopped, so it is started again", self.cut_run)
-            self.cut_run = ""
+            self.cut_run = self.owed_run = ""
             cmd, env = files.command("run")
             env.pop("ROLECRAWL_QUIET", None)  # pipeline.log is a record: -q on the watcher never thins it
             log.info("starting the run for %s", slot)
@@ -1406,9 +1608,102 @@ class Watcher:
         except (OSError, ValueError, StateBusyError):
             log.exception("cannot write in the status note that the run was stopped")
 
+    def in_their_minute(self) -> set[str]:
+        """The cards whose move back, day applied or place in the bin waits for a minute by this watcher's own clock."""
+        now = self.clock()
+        waits = {name for due_at in (self.undo_at, self.date_at) for name, due in due_at.items() if now < due}
+        added = {
+            stub.name for stub, ((_, _, text), _) in self.stub_seen.items() if frontmatter(text, "status") == ADDED
+        }
+        return waits | {Path(name).stem for name in added & set(self.spent)}
+
     def idle(self) -> bool:
-        at_work = self.drafting or self.run or self.adding or self.again
-        return not at_work and not any(wait.asked for wait in self.waits.values())
+        at_work = self.drafting or self.run is not None or self.adding is not None or self.again is not None
+        return not at_work and not self.queued and not any(wait.asked for wait in self.waits.values())
+
+
+PLAN = ("run_days", "run_times")
+
+
+def saved_plan() -> Config:
+    """run_days and run_times as watch.json has them, or nothing when it has none that can be used."""
+    found = watch_state().get("plan")
+    plan = found if isinstance(found, dict) else {}
+    with suppress(KeyError, TypeError, ValueError, AttributeError):  # anyone can edit the file
+        day_list(plan)
+        for t in plan["run_times"]:
+            datetime.strptime(t, "%H:%M")
+        return {name: plan[name] for name in PLAN}
+    return {}
+
+
+def passed_slots(plan: Config, now: datetime) -> list[str]:
+    """The run slots of today that have come, as "2026-12-21 10:00", the first one first."""
+    return [f"{slot:%Y-%m-%d %H:%M}" for slot in slots(plan, now.date()) if slot <= now]
+
+
+def workers(cfg: Config) -> int:
+    """How many roles are drafted at once."""
+    return max(1, int(cfg.get("draft_workers") or 1))
+
+
+def draft_pool(cfg: Config) -> ThreadPoolExecutor:
+    """Where drafts are made, draft_workers at once."""
+    return ThreadPoolExecutor(workers(cfg), thread_name_prefix="draft")
+
+
+class SettingsFiles:
+    """config.toml and the key file as the watcher last read them, to see when one has changed.
+
+    Made before config.toml is first read, so a change made while the watcher starts is seen.
+    """
+
+    def __init__(self) -> None:
+        self.read = self.last = self.stamps()  # when the settings were taken from them, and at the last look
+        self.since = 0.0  # when, by the watcher's clock, they were first seen as they were at the last look
+        self.keys = files.read_env(files.env_file())[0] or {}  # what the key file held
+        self.said_wait = False  # whether the log says that this change waits for the work in progress
+        self.wrong = ""  # why config.toml as it is now cannot be used, for Status.md
+
+    @staticmethod
+    def stamps() -> list[tuple[int, int] | None]:
+        """The time and size of each, or None for one that is not there."""
+        found: list[tuple[int, int] | None] = []
+        for path in (config_path(), files.env_file()):
+            try:
+                st = path.stat()
+            except OSError:
+                found.append(None)
+            else:
+                found.append((st.st_mtime_ns, st.st_size))
+        return found
+
+    @property
+    def waiting(self) -> bool:
+        """Whether a change is not in use yet, so no other card is to start."""
+        return self.last != self.read
+
+    def changed(self, clock: float) -> bool:
+        """Whether one has changed since it was read, and both have been still for SETTLE: one may be half saved."""
+        if (now := self.stamps()) != self.last:
+            self.last, self.since = now, clock
+        return self.waiting and clock - self.since >= SETTLE
+
+    def settling(self, clock: float) -> bool:
+        """Whether one changed a moment ago, and may be half saved."""
+        return self.waiting and clock - self.since < SETTLE
+
+    def taken(self) -> None:
+        """Note that they were read as they are, so that they are not read again until the next change."""
+        self.read, self.said_wait = self.last, False
+
+
+@dataclass
+class NoColumn:
+    """The status of each card that no column shows, for Status.md, and what you were told of, kept in watch.json."""
+
+    cards: dict[str, str] = field(default_factory=dict)
+    told: set[str] = field(default_factory=lambda: set(saved("no_column", is_text)))
 
 
 def watch_state() -> dict[str, Any]:
@@ -1576,7 +1871,7 @@ def add_card(
     except SystemExit as e:  # a check before work made again, or a stop after Claude's review
         if busy_before + 1 >= BUSY_LIMIT:  # it may come after the review, so it is not tried without end
             log.error("adding %s stopped %d times in a row: %s", stub.name, BUSY_LIMIT, e.code)
-            return end(stub, ADD_FAILED, UNEXPECTED)
+            return end(stub, ADD_FAILED, CHECK_STOPPED)
         return back_to_to_add(stub, STOPPED, str(e.code))
     except Exception:
         log.exception("adding %s stopped", stub.name)
@@ -1695,39 +1990,73 @@ def main() -> None:
     ap.add_argument("--once", action="store_true", help="look once, wait for the work that starts, then stop")
     args = ap.parse_args()
     setup_logging(LOGS / "watch.log")
+    read = SettingsFiles()
     cfg = config()
     if (work := start_work("watcher")) is None:
         time.sleep(LOOK_AGAIN)  # schedule --show may be looking, which takes the lock for a moment
         work = start_work("watcher")
     if work is None:
         sys.exit(
-            "A watcher is already running on this computer, so this one stopped. The other one acts on every card. "
-            "To start this one instead, stop the other first."
+            f"The board is already being watched on this computer, by the watcher that {files.program()} schedule "
+            "started or by one in another terminal. There is nothing to do: it acts on every card. To watch from here "
+            "instead, stop that one first."
         )
+    keep_settings(cfg)
     try:
-        watch(cfg, args.runs, args.once)
+        watch(cfg, args.runs, args.once, read)
     finally:
+        keep_settings(None)
         end_work(work)
 
 
-def watch(cfg: Config, runs: bool, once: bool) -> None:
+def cards_left(names: Collection[str], why: str) -> str:
+    """Which cards one look left and why, as "2 cards changed a moment ago: Acme; Bolt": five of them by name."""
+    listed = "; ".join(sorted(names)[:SHOWN_LEFT])
+    if len(names) > SHOWN_LEFT:
+        listed += f"; and {len(names) - SHOWN_LEFT} more"
+    return f"{len(names)} card{'' if len(names) == 1 else 's'} {why}: {listed}"
+
+
+def say_left(watcher: Watcher, too_new: set[str]) -> None:
+    """With --once, say which cards were left and what acts on them, so that a look never ends in silence."""
+    texts = {stub.stem: text for stub, ((_, _, text), _) in watcher.stub_seen.items()}
+    to_add = [name for name, text in texts.items() if frontmatter(text, "status") == TO_ADD]
+    keep_on = f"Leave {files.program()} watch running for that"
+    for names_left, why, then in (
+        (too_new, "changed a moment ago, so left alone", "Run this again in a few seconds"),
+        (
+            watcher.may_be_a_slip,
+            f"moved to {NOT_APPLYING} in the last minute, so left alone",
+            "Run this again in a minute",
+        ),
+        (watcher.in_their_minute(), "left alone, as what comes next waits for a minute and one look does not", keep_on),
+        (to_add, f"in {TO_ADD} left alone, as one look never adds a card", keep_on),
+    ):
+        if names_left:
+            log.info("%s. %s", cards_left(names_left, why), then)
+
+
+def watch(cfg: Config, runs: bool, once: bool, read: SettingsFiles | None = None) -> None:
     """Look at the board every POLL seconds, for good, or with `once` until the work that starts has ended."""
     files.make_dir(LOGS)
-    watcher = Watcher(cfg, runs=runs)
+    watcher = Watcher(cfg, runs=runs, read=read)
     watcher.recover_owed = True
-    log.info("watching %s", cfg["roles_dir"])
+    stop = "" if once or not sys.stderr.isatty() else ". Press Ctrl+C to stop"
+    log.info("watching your board in %s%s", ui.short(cfg["tracker_dir"]), stop)
+    too_new: set[str] | None = None
     last_beat, beat_refused, failed_with = 0.0, False, ""
     away: roles.VaultAwayError | None = None
     while True:
         try:
             clean = watcher.look()
+            too_new = watcher.too_new if too_new is None else too_new & watcher.too_new
             if away:
                 log.info("the vault is back, so the board is watched again")
             failed_with, away = "", None
         except roles.VaultAwayError as e:
             if once and watcher.idle():
                 raise roles.VaultAwayStop(e) from e
-            why = e.says("no card is acted on until it is back", "", once_moved=", then restart the watcher")
+            why = e.says("no card is acted on until it is back", "")
             if why != failed_with:
                 log.error("%s", why)
             clean, failed_with, away = False, why, e
@@ -1740,6 +2069,7 @@ def watch(cfg: Config, runs: bool, once: bool) -> None:
                 sys.exit(watcher.for_init)
             if failed_with:
                 sys.exit("The look at the board failed. The lines above say why.")
+            say_left(watcher, too_new or set())
             return
         # Alive means the board is being read: a watcher that fails every look must show as unhealthy.
         if clean and time.time() - last_beat > 30:

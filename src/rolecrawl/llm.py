@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
@@ -34,7 +35,7 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from . import ai, ai_claude_code, files
+from . import ai, ai_anthropic, ai_claude_code, ai_program, files
 from .common import Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
@@ -352,6 +353,18 @@ def counted_request() -> Iterator[None]:
             if inside:
                 _scope.counted = False
         raise
+
+
+def take_keys() -> None:
+    """Make the calls still to come use the keys that os.environ has now, in place of those the watcher started with."""
+    for name in files.ENV_NAMES:
+        ai_program.ENV.pop(name, None)
+        if name in os.environ:
+            ai_program.ENV[name] = os.environ[name]
+    kept = ai_claude_code.claude_env(ai_program.ENV)
+    ai_claude_code.CC_ENV.clear()
+    ai_claude_code.CC_ENV.update(kept)
+    ai_anthropic.forget_key()
 
 
 def backend() -> str:

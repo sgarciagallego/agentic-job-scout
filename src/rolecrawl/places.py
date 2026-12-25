@@ -11,8 +11,11 @@ any of them with `fx_to_usd` in config.toml (units of US dollars per unit of the
 
 from __future__ import annotations
 
+import os
 import re
+import zoneinfo
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from . import files
@@ -65,6 +68,64 @@ def find_country(answer: str) -> str | None:
         if a in (name.lower(), c["short"].lower(), c["code"].lower()):
             return name
     return None
+
+
+# Names among a country's `places` for all of it or for one of its parts, where the others are towns.
+NO_TOWN = (
+    "Britain", "Great Britain", "England", "Scotland", "Wales", "Northern Ireland", "Deutschland", "España", "Holland",
+    "USA", "U.S.",
+)  # fmt: skip
+PARTS = ("England", "Scotland", "Wales", "Northern Ireland")  # of the United Kingdom, as a state is of its country
+# Names of a state or country that are a town's too, so that after another town they could be either.
+TOWN_TOO = ("New York", "Washington", "Quebec", "Québec", "Singapore", "Luxembourg", "Monaco", "Hong Kong", "Macau")
+
+
+def area(name: str) -> tuple[set[str], bool]:
+    """The countries `name` can stand in when it is a country, a state or its code, and whether it is a whole country.
+
+    WA is a state's code in two of them, and CA is Canada as well as California. No country at all for a town.
+    """
+    text = name.strip().lower()
+    text = text.removeprefix("the ")
+    whole = {n for n in COUNTRIES if n == find_country(text)} | {n for n in ELSEWHERE if n.lower() == text}
+    if text in {n.lower() for n in NO_TOWN}:
+        whole |= {n for n, entry in COUNTRIES.items() if text in {p.lower() for p in entry["places"]}}
+    is_part = text in {n.lower() for n in PARTS}
+    states = {n for n, listed in STATES.items() if text in {s.lower() for s in listed}}
+    states |= {n for n, codes in STATE_CODES.items() if text.upper() in codes}
+    return whole | states, bool(whole) and not is_part
+
+
+def homes_of(town: str) -> set[str]:
+    """The countries this file puts a town in; none for the many towns it does not name."""
+    listed = {n for n, entry in COUNTRIES.items() if town.lower() in {p.lower() for p in every_name(entry["places"])}}
+    return listed | {home for name, homes in SHARED.items() if name.lower() == town.lower() for home in homes}
+
+
+CLOCK = Path("/etc/localtime")  # a link to the time zone's file (localtime(5)), on macOS too; Windows has none
+
+
+def here() -> str:
+    """The country this computer's time zone is in, or "" when it names none of COUNTRIES. Nothing is looked up online.
+
+    TZ wins over the clock's own link, as it does for the time. The system's zone.tab gives each zone's country.
+    """
+    zone = os.environ.get("TZ", "").removeprefix(":")
+    file = CLOCK
+    # One link at a time: where two zones keep the same time, a system can link one to the other, in another country.
+    for _ in range(0 if zone else 5):
+        if not file.is_symlink():
+            break
+        file = file.parent / file.readlink()
+        if found := re.search(r"/zoneinfo/(.+)", file.as_posix()):
+            zone = found[1]
+            break
+    for folder in zoneinfo.TZPATH if zone else ():
+        table = Path(folder, "zone.tab")  # code, coordinates, zone, comments
+        if table.is_file():
+            rows = (line.split("\t") for line in table.read_text(encoding="utf-8").splitlines() if line[:1] != "#")
+            return next((find_country(row[0]) or "" for row in rows if row[2:3] == [zone]), "")
+    return ""
 
 
 def floor(cfg: dict[str, Any]) -> int:

@@ -4,8 +4,9 @@
   ./rolecrawl calibrate          print the report
 
 It writes nothing: what you change is Evidence.md and config.toml (decision 0018). It answers:
-1. Do you agree with the review? Of the roles it put in the tracker, how many did you move to
-   Ready to apply or Applied, and how many to Not applying (and why, from `dealbreaker`)?
+1. Do you agree with the review? Of the roles it put in the tracker, how many did you go ahead
+   with, and how many did you move to Not applying (and why, from `dealbreaker`)? A role in
+   To draft, Drafting or Draft failed counts as one you went ahead with, as you asked for its draft.
 2. Is the cut-off right? If you pass on most of the Medium roles a run added, `tracker_min_fit`
    may be too low.
 3. Do higher ratings get more interviews? Applied roles that reached Interviewing or Offer,
@@ -41,7 +42,9 @@ SAME_TOOL: dict[str, str] = _LABELS["same_tool"]
 
 EARLIER_NOTE = "Calibration.md"  # what runs wrote beside the board before 5.1.0: never read, changed or deleted now
 MIN = 5
-CHOSE = (names.READY_TO_APPLY, names.APPLIED, names.INTERVIEWING, names.OFFER, names.REJECTED)
+# Asking for a draft is a choice too, whatever became of the draft.
+DRAFTS = (names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
+CHOSE = (*DRAFTS, names.APPLIED, names.INTERVIEWING, names.OFFER, names.REJECTED)
 WON = (names.INTERVIEWING, names.OFFER)
 
 
@@ -66,9 +69,8 @@ def report(cfg: Config) -> str:
     agreed = [n for n in decided if n["status"] in CHOSE]
     lines += ["## Do you agree with the review?", ""]
     if decided:
-        lines += [
-            f"- Of {len(decided)} roles the pipeline added that you've decided on, you went ahead with {rate(len(agreed), len(decided))}."
-        ]
+        added = f"the {len(decided)} role{'' if len(decided) == 1 else 's'} a run added that you have decided on"
+        lines += [f"- Of {added}, you went ahead with {rate(len(agreed), len(decided))}."]
         for conf in ("High", "Medium", "Low"):
             grp = [n for n in decided if n["confidence"] == conf]
             if grp:

@@ -86,6 +86,14 @@ def load_settings() -> None:
 _load = load_settings
 
 
+def forget_settings() -> None:
+    """Read these settings again at their next use. The watcher asks for it once your settings have changed."""
+    with _LOADING:
+        _LOADED.clear()
+        for name in SETTINGS_NAMES:
+            globals().pop(name, None)
+
+
 def __getattr__(name: str) -> Any:
     """A setting read by name from outside, such as check_docs.NAME, read from config.toml on first use."""
     if name in SETTINGS_NAMES:
@@ -350,15 +358,51 @@ def unfilled(cfg: Config, pages: list[Path]) -> list[str]:
 
 
 def find(name: str) -> Path:
-    """The documents folder whose name is, or uniquely contains, `name`."""
+    """The documents folder whose name is, or uniquely contains, `name`, among those with a CV or cover letter in them."""
     _load()
-    if APPS is None or not APPS.is_dir():
-        raise SystemExit(f"There's no folder at {APPS}: check vault, tracker_folder and documents_dir in config.toml")
-    hits = [d for d in APPS.iterdir() if d.is_dir() and name.lower() in d.name.lower() and d.name != binned.NAME]
+    there = APPS is not None and APPS.is_dir()
+    folders = [d for d in APPS.iterdir() if d.is_dir() and d.name != binned.NAME] if APPS and there else []
+    hits = [d for d in folders if name.lower() in d.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
-    if exact or len(hits) == 1:
-        return (exact or hits)[0]
-    raise ui.no_match(name, hits, APPS)
+    found = [d for d in exact or hits if drafted(d)]
+    if not found:  # with no documents_dir, a role's folder is there before it has any documents
+        stop_if_not_drafted(name)
+    if APPS is None or not there:
+        raise SystemExit(f"There's no folder at {APPS}: check vault, tracker_folder and documents_dir in config.toml")
+    found = found or hits
+    if found and (exact or len(found) == 1):
+        return found[0]
+    raise ui.no_match(name, found, APPS)
+
+
+def drafted(folder: Path) -> bool:
+    """Whether a role's folder holds a CV or a cover letter: under your name, or a page under one you had before."""
+    return bool(files.named(folder, NAME, " - *")) or any(folder.glob("* - *.html"))
+
+
+def stop_if_not_drafted(name: str) -> None:
+    """Stop with what to run when `name` is a role on the board, or more than one, with no documents yet."""
+    try:
+        board = sorted(p.parent.name for p in roles.index_notes(_cfg) if name.lower() in p.parent.name.lower())
+    except OSError:  # the vault is away: the documents can be outside it, so what is said of them stands
+        return
+    board = [r for r in board if r.lower() == name.lower()] or board
+    if len(board) == 1:
+        raise SystemExit(
+            f'{board[0]} has no CV or cover letter yet. To have them written, run {files.program()} draft "{board[0]}".'
+        )
+    if board:
+        more = f"\n  and {len(board) - 10} more" if len(board) > 10 else ""
+        listed = "\n".join(f"  {role}" for role in board[:10])
+        raise SystemExit(
+            f'The {len(board)} roles that match "{name}" have no CV or cover letter yet:\n{listed}{more}\n'
+            f"To have them written for one role, run {files.program()} draft with its name in quotes."
+        )
+
+
+def no_cv() -> str:
+    """The failure of a folder with no CV under your name, naming the file that is looked for."""
+    return f"no CV HTML ({files.name_part(NAME)} - <Company>.html)"
 
 
 PROSE_TIMEOUT = 60  # seconds: it reads one letter, so an answer later than this is never coming
@@ -462,7 +506,7 @@ def check(folder: Path, only: Sequence[Path] | None = None) -> tuple[list[str], 
     from_html = False
     cvs, letters = ([only[0]], [only[1]]) if only else pages_in(folder)
     if not cvs:
-        return [f"no CV HTML ({files.name_part(NAME)} - <Company>.html)"], []
+        return [no_cv()], []
     cv = cvs[0].with_suffix(".pdf")
     letter = letters[0].with_suffix(".pdf") if letters else folder / "no cover letter.pdf"
     documents: list[tuple[Path, int, Literal["CV", "Cover letter"]]] = [

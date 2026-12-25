@@ -83,6 +83,14 @@ def _load() -> None:
         _LOADED.set()
 
 
+def forget_settings() -> None:
+    """Read these settings again at their next use. The watcher asks for it once your settings have changed."""
+    with _LOADING:
+        _LOADED.clear()
+        for name in SETTINGS_NAMES:
+            globals().pop(name, None)
+
+
 def __getattr__(name: str) -> Any:
     """A setting read by name from outside, such as collect.QUERIES, read from config.toml on first use."""
     if name in SETTINGS_NAMES:

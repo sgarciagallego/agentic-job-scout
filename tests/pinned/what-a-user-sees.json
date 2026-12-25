@@ -118,7 +118,7 @@
     ],
     [
       "rolecrawl: a draft needs you",
-      "Acme, Engineer: the draft failed its checks or stopped. The role's Application note says why, or the watcher's log."
+      "Acme, Engineer: the draft did not pass its checks, or it stopped. The end of the Log in its Application note says what to fix."
     ],
     [
       "rolecrawl: a card is being skipped",

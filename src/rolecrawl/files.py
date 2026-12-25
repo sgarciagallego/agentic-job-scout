@@ -14,7 +14,7 @@ your settings folder (app_dir("config"): ~/.config/rolecrawl/ on Linux and macOS
 used instead of the shipped file, and updating the code never overwrites it. Your settings,
 config.toml, live in that folder too.
 
-This module imports nothing else from the package, so any module can use it.
+This module imports only ui.py from the package, for how a path is shown in a message, so any module can use it.
 """
 
 from __future__ import annotations
@@ -219,13 +219,38 @@ def load_env(path: Path | None = None) -> list[str]:
     as python-dotenv does by default, so a key you export, or the one systemd loaded, is never replaced.
     A warning names the file and line numbers only: never a value, nor a name, which a pasted token can look like.
     """
-    path = path or env_file()
+    found, warnings = read_env(path or env_file())
+    for name, value in (found or {}).items():
+        os.environ.setdefault(name, value)
+    return warnings
+
+
+def load_env_again(before: dict[str, str]) -> tuple[dict[str, str], list[str]]:
+    """Put what the env file holds now in os.environ, in place of what it held `before`. Returns that, and the warnings.
+
+    A variable with another value than the file's did not come from the file, so it is left as it is, as in load_env.
+    A file that cannot be read changes nothing.
+    """
+    found, warnings = read_env(env_file())
+    if found is None:
+        return before, warnings
+    for name in ENV_NAMES:
+        if os.environ.get(name) not in (None, before.get(name)):
+            continue
+        os.environ.pop(name, None)
+        if name in found:
+            os.environ[name] = found[name]
+    return found, warnings
+
+
+def read_env(path: Path) -> tuple[dict[str, str] | None, list[str]]:
+    """What the env file sets of ENV_NAMES, or None when it cannot be read, and what to warn about (load_env)."""
     try:
         text = path.read_text(encoding="utf-8").removeprefix("\ufeff")  # the BOM Windows PowerShell writes
     except FileNotFoundError:
-        return []
+        return {}, []
     except (OSError, UnicodeDecodeError):  # the error's own text is left out: it can quote the file's bytes
-        return [f"{ui.short(path)} could not be read as UTF-8 text, so no key or token was taken from it"]
+        return None, [f"{ui.short(path)} could not be read as UTF-8 text, so no key or token was taken from it"]
     warnings = [shared] if (shared := shared_warning(path)) else []
     found: dict[str, str] = {}
     ignored: list[int] = []
@@ -236,14 +261,12 @@ def load_env(path: Path | None = None) -> list[str]:
             continue
         name, equals, value = line.partition("=")
         name = name.strip()
-        if not equals or not ENV_NAME.fullmatch(name):
+        if not equals or not ENV_NAME.fullmatch(name) or "\0" in value:  # no environment can hold a NUL
             broken.append(number)
         elif name not in ENV_NAMES:
             ignored.append(number)
         else:
             found[name] = unquoted(value.strip())  # a later line wins, as in systemd
-    for name, value in found.items():
-        os.environ.setdefault(name, value)
     if broken:
         warnings.append(f"{ui.short(path)}: rolecrawl skipped {numbered(broken)}, {each(broken)} not NAME=value")
     if ignored:
@@ -251,7 +274,7 @@ def load_env(path: Path | None = None) -> list[str]:
             f"{ui.short(path)}: rolecrawl skipped {numbered(ignored)}, {each(ignored, 'sets')} a name it ignores. "
             f"It takes only {', '.join(ENV_NAMES)}"
         )
-    return warnings
+    return found, warnings
 
 
 def numbered(numbers: list[int]) -> str:
@@ -389,13 +412,16 @@ def replace(src: Path, dst: Path) -> None:
         time.sleep(REPLACE_POLL)
 
 
-def write_whole(path: Path, text: str) -> None:
+def write_whole(path: Path, text: str, private: bool = False) -> None:
     """Write a file of rolecrawl's own through a temporary file and a rename, so it is never left half written.
 
-    Never a file in the vault: decision 0002 says why.
+    Never a file in the vault: decision 0002 says why. `private`: only you can read it (0600).
     """
     make_dir(path.parent)
     tmp = path.with_name(f".{path.name}.tmp")
+    if private:
+        tmp.unlink(missing_ok=True)  # one that a crash left keeps the rights it was made with
+        tmp.touch(mode=0o600)
     write_text(tmp, text)
     replace(tmp, path)  # waits a moment if another program has the file open, as Windows refuses then
 
@@ -454,6 +480,17 @@ class NotTextError(SystemExit, ValueError):
         )
         super().__init__(says.format(path))
         self.summary = says.format(f"{path.parent.name}/{path.name}")
+
+
+def own_text(path: Path) -> str:
+    """The text of a file you write for rolecrawl, such as your master CV, or a stop that says how to save it."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise SystemExit(
+            f"{ui.short(path)} is saved in another encoding, so it cannot be read. Open it in a text editor, and save it "
+            "again with UTF-8 as its encoding."
+        ) from e
 
 
 def note_text(path: Path) -> str:
@@ -618,18 +655,88 @@ def find(relative: str) -> Path:
     return mine if mine.is_file() else SHIPPED / relative
 
 
+# How tomllib ends what it says: the place of the mistake, counted from the first line it was given.
+_TOML_PLACE = re.compile(r" \(at (?:line (\d+), column \d+|end of document)\)$")
+_TOML_LIST = re.compile(r"[^=#]+=\s*\[")  # a line that starts a setting whose value is a list
+_TOML_TWICE = re.compile("Cannot (overwrite|declare|mutate|redefine)|Duplicate inline table key")
+# What it says of other mistakes, and what to say in its place. Its own words are never passed on: they are a
+# programmer's, and some quote the file.
+_TOML_WORDS = (
+    (
+        re.compile(r"(Illegal|Found invalid) character '\\n'|Unterminated string|Expected \"'"),
+        "a text has no closing quote",
+    ),
+    (
+        re.compile("Expected newline or end of document after a statement"),
+        "there is more after the value. A number has no commas or spaces in it, as in 60000",
+    ),
+    (
+        re.compile("Invalid value"),
+        "the value is missing or miswritten. Text goes in straight quotes, and yes or no is true or false",
+    ),
+    (
+        re.compile(r"Unescaped '\\'|Invalid hex value|Escaped character"),
+        "a text in double quotes has a backslash. Put that text in single quotes instead",
+    ),
+    (re.compile("Expected '=' after a key"), "there is no equals sign after the setting's name"),
+    (re.compile("Invalid (statement|initial character)"), "the line does not start with a setting's name"),
+    (re.compile("Expected ']"), "a name in square brackets has no closing bracket"),
+)
+
+
+def _toml_reads(lines: list[str]) -> bool:
+    """Whether these lines are TOML with no mistake, and end where a setting does."""
+    try:
+        tomllib.loads("\n".join([*lines, ""]))
+    except tomllib.TOMLDecodeError:
+        return False
+    return True
+
+
+def toml_mistake(text: str, e: tomllib.TOMLDecodeError, above: int = 0) -> str:
+    """What is wrong in some TOML and on which line, in words, never quoting it: a setting's value can be private.
+
+    `above` is how many lines of the file come before the TOML. The place tomllib gives is where it could not go on,
+    which for a list left open is the next setting. So the setting at fault is looked for: it starts right after the
+    most lines that can be read by themselves.
+    """
+    lines, said = text.rstrip().split("\n"), str(e)
+    place = _TOML_PLACE.search(said)
+    what = said[: place.start()] if place else said
+    last = min(int(place[1]), len(lines)) if place and place[1] else len(lines)
+    first = next(n for n in range(last, 0, -1) if _toml_reads(lines[: n - 1]))
+    on, start, is_list = f"on line {last + above}", first + above, bool(_TOML_LIST.match(lines[first - 1]))
+    if _TOML_TWICE.match(what):
+        both = on if first == last else f"on lines {start} to {last + above}"
+        return f"a mistake {both}: a setting is there twice. Keep one of them."
+    if what == "Unclosed array" or (is_list and what == "Invalid value"):
+        lacks = "a closing bracket, a comma or a quote"
+        if first == last:
+            return f"a mistake {on}: the list there lacks {lacks}."
+        return f"a mistake in the list that starts on line {start}: it lacks {lacks}. That was noticed {on}."
+    if first < last and not (place and place[1]):  # a text left open runs to the end of the file
+        on = f"in the {'list' if is_list else 'setting'} that starts on line {start}"
+    words = next((ours for theirs, ours in _TOML_WORDS if theirs.match(what)), "")
+    return f"a mistake {on}: {words}." if words else f"a mistake {on}. Check the quotes, commas and brackets there."
+
+
 def read_toml(path: Path) -> dict[str, Any]:
     """A TOML file, or a stop that names the file and the line with the mistake."""
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as e:
-        raise SystemExit(
-            f"{ui.short(path)} has a mistake in its TOML: {e}. Check the quotes, commas and brackets there."
-        ) from e
+        text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as e:  # TOML is UTF-8 only; an editor may have saved it in another encoding
         raise SystemExit(
             f"{ui.short(path)} is saved in another encoding, and TOML needs UTF-8. Save it again as UTF-8."
         ) from e
+    return parse_toml(path, text)
+
+
+def parse_toml(path: Path, text: str, above: int = 0) -> dict[str, Any]:
+    """The TOML in `text`, which is in the file `path` after `above` lines, or a stop that names the mistake's line."""
+    try:
+        return tomllib.loads(f"{text}\n")  # so a text left open on the last line is seen to end there
+    except tomllib.TOMLDecodeError as e:
+        raise SystemExit(f"{ui.short(path)} has {toml_mistake(text, e, above)}") from e
 
 
 def reference(name: str) -> dict[str, Any]:
@@ -650,11 +757,7 @@ def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     m = FRONT.match(text)
     if not m:
         raise SystemExit(f"{ui.short(path)} should start with front matter between +++ lines (see docs/customising.md)")
-    try:
-        meta = tomllib.loads(m.group(1))
-    except tomllib.TOMLDecodeError as e:
-        raise SystemExit(f"{ui.short(path)}: the front matter has a mistake in its TOML: {e}") from e
-    return meta, text[m.end() :].strip() + "\n"
+    return parse_toml(path, m.group(1), above=1), text[m.end() :].strip() + "\n"
 
 
 def prompt(name: str, /, **values: str) -> str:

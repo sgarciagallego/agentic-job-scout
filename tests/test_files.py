@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, common, discover, files, notify, places, roles
+from rolecrawl import calibrate, common, discover, files, notify, places, roles, ui
 
 from .support import (
     CFG,
@@ -673,6 +673,98 @@ class EditableFiles(unittest.TestCase):
 
 
 class ReadingToml(unittest.TestCase):
+    def mistake(self, text: str) -> str:
+        """What is said of a mistake in config.toml, after the file's name."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_text(text, encoding="utf-8")
+            with self.assertRaises(SystemExit) as stop:
+                files.read_toml(path)
+            said = str(stop.exception.code)
+            self.assertTrue(said.startswith(f"{ui.short(path)} has a mistake "), said)
+        return said.removeprefix(f"{ui.short(path)} has a mistake ")
+
+    def test_a_mistake_in_toml_is_named_with_its_line_and_how_to_mend_it_and_never_quoted(self) -> None:
+        not_a_value = (
+            "the value is missing or miswritten. Text goes in straight quotes, and yes or no is true or false."
+        )
+        no_quote = "a text has no closing quote."
+        backslash = "a text in double quotes has a backslash. Put that text in single quotes instead."
+        more = "there is more after the value. A number has no commas or spaces in it, as in 60000."
+        for text, says in (
+            ('a = 1\nname = "Zoe\n', f"on line 2: {no_quote}"),
+            ('a = 1\nname = "Zoe', f"on line 2: {no_quote}"),  # with no line break at its end
+            ("a = 1\nname = 'Zoe'\ntown = 'York\nb = 'x'\n", f"on line 3: {no_quote}"),
+            ("a = 1\ntown = 'York\nb = 2\nc = 3", f"in the setting that starts on line 2: {no_quote}"),
+            ("remote = Yes\n", f"on line 1: {not_a_value}"),
+            ("salary_floor =\n", f"on line 1: {not_a_value}"),
+            ("salary_floor = 60,000\n", f"on line 1: {more}"),
+            ('vault = "C:\\Users\\Zoe"\n', f"on line 1: {backslash}"),
+            ('outside_field = ["qa \\d"]\n', f"on line 1: {backslash}"),
+            ("salary_floor 60000\n", "on line 1: there is no equals sign after the setting's name."),
+            ("a = 1\n= 60000\n", "on line 2: the line does not start with a setting's name."),
+            ("[my_table\n", "on line 1: a name in square brackets has no closing bracket."),
+            ('name = "Zoe\x01"\n', "on line 1. Check the quotes, commas and brackets there."),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.mistake(text), says)
+
+    def test_a_list_left_open_is_blamed_where_it_starts_and_not_the_right_setting_after_it(self) -> None:
+        lacks = "a closing bracket, a comma or a quote."
+        for text, says in (
+            ('towns = ["Leeds" "York"]\n', f"on line 1: the list there lacks {lacks}"),
+            ("towns = [Leeds, York]\n", f"on line 1: the list there lacks {lacks}"),
+            ('a = 1\ntowns = ["Leeds",', f"on line 2: the list there lacks {lacks}"),
+            (
+                'a = 1\n\n# Towns\ntowns = [\n  "Leeds",\n  "York",\n\nremote = true\n',
+                f"in the list that starts on line 4: it lacks {lacks} That was noticed on line 8.",
+            ),
+            (
+                'towns = ["Leeds",\n  "York"\nremote = true\n',
+                f"in the list that starts on line 1: it lacks {lacks} That was noticed on line 3.",
+            ),
+            (
+                'towns = [\n  "Leeds"\n  "York",\n]\n',
+                f"in the list that starts on line 1: it lacks {lacks} That was noticed on line 3.",
+            ),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.mistake(text), says)
+
+    def test_a_setting_that_is_there_twice_is_said_so_whatever_its_shape(self) -> None:
+        for text, where in (
+            ("a = 1\na = 2\n", "on line 2"),
+            ('towns = ["Leeds"]\ntowns = [\n  "York",\n]\nb = 2\n', "on lines 2 to 4"),
+            ("[pay]\na = 1\n[pay]\nb = 1\n", "on line 3"),
+            ("a = { b = 1, b = 2 }\n", "on line 1"),
+            ("a = { b = 1 }\n[a.c]\nd = 1\n", "on line 2"),
+            ("[a.b]\nc = 1\n[a]\nb.d = 2\n", "on line 4"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.mistake(text), f"{where}: a setting is there twice. Keep one of them.")
+
+    def test_a_text_of_tomllibs_that_is_new_here_is_never_passed_on(self) -> None:
+        new = tomllib.TOMLDecodeError("Zoe earns 60000 (at line 2, column 5)")
+        with mock.patch.object(tomllib, "loads", side_effect=[new, {}]):
+            self.assertEqual(self.mistake("a = 1\nb = 2\n"), "on line 2. Check the quotes, commas and brackets there.")
+
+    def test_a_mistake_at_the_top_of_a_prompt_is_named_by_its_line_in_the_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "review.md"
+            for front, says in (
+                ("# mine\nowner = Yes", "has a mistake on line 3: the value is missing or miswritten."),
+                ('# mine\nowner = "me', "has a mistake on line 3: a text has no closing quote."),
+                ('a = 1\ntowns = [\n"x",\nb = 2', "has a mistake in the list that starts on line 3: it lacks"),
+            ):
+                path.write_text(f"+++\n{front}\n+++\nHello\n", encoding="utf-8")
+                with (
+                    self.subTest(front),
+                    mock.patch.object(files, "find", return_value=path),
+                    self.assertRaises(SystemExit) as stop,
+                ):
+                    files.prompt_file("review")
+                self.assertIn(says, str(stop.exception.code))
+
     def test_a_file_that_is_not_utf_8_stops_naming_the_file(self) -> None:
         import tempfile
         from pathlib import Path
@@ -1105,8 +1197,7 @@ class Encoding(unittest.TestCase):
             "headings.rewrite": "the backups folder",
             "init.backup": "a copy of config.toml",
             "init.save": "config.toml",
-            "init.update": "config.toml",
-            "init.point_schema": "config.toml",
+            "init.rewrite": "config.toml",
             "init.copy_templates": "a new Evidence.md and master CV",
             "init.offer_labels": "the backups folder",
             "init.rename_column": "the backups folder",
@@ -1319,6 +1410,12 @@ class KeyFile(unittest.TestCase):
         os.environ["ANTHROPIC_API_KEY"] = "exported"
         self.load(f"ANTHROPIC_API_KEY={FAKE_KEY}\n")
         self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "exported")
+
+    def test_a_line_with_a_nul_is_skipped_as_no_variable_can_hold_one(self) -> None:
+        (warning,) = self.load(f"ANTHROPIC_AUTH_TOKEN=a\0b\nANTHROPIC_API_KEY={FAKE_KEY}\n")
+        self.assertIn("line 1", warning)
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE_KEY)
+        self.assertNotIn("ANTHROPIC_AUTH_TOKEN", os.environ)
 
     def test_a_later_line_wins_over_an_earlier_one(self) -> None:
         self.load(f"ANTHROPIC_API_KEY=first\nANTHROPIC_API_KEY={FAKE_KEY}\n")

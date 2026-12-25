@@ -317,7 +317,8 @@ def before_drafting(cfg: Config, head: str, body: str) -> tuple[str, list[str]]:
 
     master = render.master_html(cfg)
     with scratch.folder(scratch.PRINT) as work:
-        as_drafted, alone = work / "as-drafted.html", work / "alone.html"
+        name = Path(cfg["master_cv_path"]).name  # so that a stop while it prints names the file you know
+        as_drafted, alone = work / name, work / f"alone {name}"
         files.write_text(as_drafted, head + safe_html.cleaned(body, master) + "\n</body>\n</html>\n")
         render.to_pdf(as_drafted, cfg)
         page, pdf = as_drafted.read_text(encoding="utf-8"), as_drafted.with_suffix(".pdf")

@@ -812,6 +812,7 @@ class MovesRolecrawlMakesItself(Board):
                 with (
                     mock.patch.object(draft, "config", return_value=self.cfg),
                     mock.patch("sys.argv", ["draft", index.parent.name]),
+                    mock.patch.object(draft, "stop_if_it_cannot_start"),
                     mock.patch.object(draft, "generate", side_effect=lambda *_: self.stopped()),
                     contextlib.redirect_stderr(io.StringIO()),
                     self.assertRaises(KeyboardInterrupt),
@@ -2099,6 +2100,27 @@ class ResearchedAgain(Board):
         self.assertEqual(self.in_bin(), {})
         self.assertIn("Claude's research failed", self.log_of(index))
         self.assertNotIn("secret words", self.log_of(index) + self.alert.call_args.args[2])
+
+    def test_a_check_that_stops_it_is_yours_to_mend_and_is_not_called_a_bug(self) -> None:
+        self.claude.side_effect = SystemExit("research-light.md has a mistake on line 3")
+        index = self.role("Shortlisted", documents=False)
+        with self.assertLogs("watch", "ERROR") as logs:
+            self.moved_back(index, "To add")
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assertIn(undo.CHECK_STOPPED, self.log_of(index))
+        self.assertNotIn("bug", self.log_of(index))
+        self.assertIn("research-light.md has a mistake on line 3", " ".join(logs.output))
+        self.assertEqual([r.getMessage() for r in logs.records if r.exc_info], [])
+
+    def test_a_fault_that_is_tried_again_by_itself_asks_nothing_of_you(self) -> None:
+        index = self.role("Shortlisted", documents=False)
+        with mock.patch.object(undo, "research_again", side_effect=MemoryError), self.assertLogs("watch", "ERROR"):
+            self.moved_back(index, "To add")
+            self.wait(watch.SAY_IT_WAITS + MINUTE)
+        said = self.log_of(index)
+        self.assertIn(f"is not in its notes yet. {undo.NOT_YET} rolecrawl keeps trying", said)
+        self.assertNotIn("to try again", said)
+        self.assertNotIn("bug", said)
 
     def test_a_bin_that_cannot_be_written_to_stops_it_before_claude_is_asked(self) -> None:
         index = self.role("Shortlisted", documents=False)

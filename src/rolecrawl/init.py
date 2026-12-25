@@ -30,7 +30,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 from . import (
     ai,
@@ -105,21 +104,18 @@ def ask(question: str, default: str, use_defaults: bool, note: str = "", hint: s
     and `hint` (examples, rules) on a dim line above the question, so the question itself stays short."""
     if use_defaults:
         return default
-    if question in ASKED:  # asked again: the answer before was refused, so it is no default
-        KEPT.pop(question, None)
+    # Asked again, as the answer before was refused, a question offers its own default.
+    offered = default if question in ASKED else KEPT.get(question, default)
     ASKED.add(question)
-    answer = ui.ask(question, KEPT.get(question, default), note, hint)
-    if (
-        answer == default
-    ):  # not kept: a default can change with an earlier answer, as the currency does with the country
-        KEPT.pop(question, None)
-    else:
-        KEPT[question] = answer
+    answer = ui.ask(question, offered, note, hint)
+    if offered and answer.casefold() in ui.YES and answer != offered:  # yes, the one in brackets
+        ui.say(f"Read as {offered}.", indent="  ")
+        answer = offered
     return answer
 
 
-# The answers typed so far, by question, and the questions asked in this setup. Stopped halfway, setup saves the
-# answers in STOPPED_FILE, and offers each as its question's default the next time.
+# The answers typed so far, by question, and the questions asked in this setup. Each answer is saved in STOPPED_FILE
+# once it is read, so a setup that ends halfway, however it ends, offers it as its question's default the next time.
 KEPT: dict[str, str] = {}
 ASKED: set[str] = set()
 STOPPED_FILE = "init_answers.json"
@@ -127,10 +123,10 @@ STOPPED_FILE = "init_answers.json"
 
 @contextlib.contextmanager
 def keeping_answers(d: bool) -> Iterator[None]:
-    """Keep the answers when the questions are stopped halfway, and offer them the next time.
+    """Offer the answers of a setup that was stopped halfway, and say that this one's are kept when it is.
 
     config.toml is not written until every question is answered: a file with half the settings would be taken for a
-    finished one. Once it is written, the saved answers go.
+    finished one. Once it is written, the saved answers go (forget_answers).
     """
     KEPT.clear()
     ASKED.clear()
@@ -139,11 +135,11 @@ def keeping_answers(d: bool) -> Iterator[None]:
         ui.hint("Your answers from the setup you stopped are the defaults below: press Enter to keep each.")
     try:
         yield
-    except (KeyboardInterrupt, EOFError, OSError):  # OSError: a folder the settings cannot be written to
+    except BaseException:  # Ctrl+C, a folder that cannot be written to, or a fault in setup itself
         if ASKED:
-            keep_answers()
+            say_kept()
         raise
-    common.saved(STOPPED_FILE).unlink(missing_ok=True)
+    forget_answers()
 
 
 def stopped_answers() -> dict[str, str]:
@@ -155,38 +151,75 @@ def stopped_answers() -> dict[str, str]:
     return {str(q): str(a) for q, a in saved.items() if a} if isinstance(saved, dict) else {}
 
 
-def keep_answers() -> None:
-    """Save the answers so far, and say that nothing else was written."""
-    print(file=sys.stderr)
+def keep_answer(question: str, answer: str, default: str) -> None:
+    """Save an answer at once: when the terminal is closed, setup ends with no time to do it.
+
+    The default is not kept. It can change with an earlier answer, as the currency does with the country.
+    """
+    before = KEPT.pop(question, None)
+    if answer != default:
+        KEPT[question] = answer
+    if KEPT.get(question) != before:
+        save_answers()
+
+
+def save_answers() -> str:
+    """Save the answers so far, readable only by you. Why that failed, or "": it never stops a question."""
     try:
-        common.save_state("init_answers.json", KEPT)  # STOPPED_FILE, as a literal for the test of shared files
+        # STOPPED_FILE, as a literal for the test of shared files
+        common.save_state("init_answers.json", KEPT, private=True)
     except OSError as e:
-        ui.warn(f"Your answers could not be kept ({e.strerror}), and no settings were written")
-        return
-    ui.say(f"No settings were written. Your answers are kept: run {files.program()} init again to carry on.")
+        return e.strerror or type(e).__name__
+    return ""
+
+
+def forget_answers() -> None:
+    """Take the saved answers away, once config.toml holds them or needed none."""
+    KEPT.clear()
+    ASKED.clear()
+    with contextlib.suppress(OSError):  # the settings are written, so a file left here does no harm
+        common.saved(STOPPED_FILE).unlink(missing_ok=True)
+
+
+def say_kept() -> None:
+    """Say that setup ended before any settings were written, and whether the answers typed so far are kept."""
+    print(file=sys.stderr)
+    if not KEPT:
+        ui.say("No settings were written.")
+    elif why := save_answers():  # once more: a disk that was full at an answer may have room now
+        ui.warn(f"Your answers could not be kept ({why}), and no settings were written")
+    else:
+        ui.say(f"No settings were written. Your answers are kept: run {files.program()} init again to carry on.")
 
 
 def ask_until_read[T](
-    question: str, default: str, use_defaults: bool, read: Callable[[str], T], note: str = "", hint: str = ""
+    question: str,
+    default: str,
+    use_defaults: bool,
+    read: Callable[[str], T],
+    note: str = "",
+    hint: str = "",
+    told: Callable[[str, T], str] = answers.told,
 ) -> T:
     """What `read` makes of your answer. One it refuses is asked again, after the reason it gives.
 
-    A default it refuses, taken with --defaults, stops setup: nobody is there to ask.
+    `told` gives the line that says what was understood, when that is not simply what you typed. A default that `read`
+    refuses, taken with --defaults, stops setup: nobody is there to ask.
     """
     while True:
         try:
-            return read(ask(question, default, use_defaults, note, hint))
+            answer = ask(question, default, use_defaults, note, hint)
+            value = read(answer)
         except ValueError as e:
             if use_defaults:
                 sys.exit(str(e))
             ui.warn(str(e))
-
-
-def ask_until_answered(question: str, default: str, hint: str) -> str:
-    """Your answer to a question with no safe default: an empty one is asked again."""
-    while not (answer := ask(question, default, False, hint=hint).strip(" ,")):
-        ui.warn("This one needs an answer.")
-    return answer
+            continue
+        if not use_defaults:
+            keep_answer(question, answer, default)
+            if answer != default and (understood := told(answer, value)):
+                ui.say(understood, indent="  ")
+        return value
 
 
 def yes(question: str, use_defaults: bool, default: bool = False) -> bool:
@@ -286,38 +319,28 @@ def check_own_files() -> list[str]:
     return problems
 
 
-def days_answer(answer: str) -> str | list[str]:
-    """'daily', 'weekdays', or 'Mon, Thu' as a list of days."""
-    a = answer.strip().lower()
-    if a in ("daily", "every day", ""):
-        return "daily"
-    if a == "weekdays":
-        return "weekdays"
-    return [d.strip()[:3].title() for d in answer.split(",") if d.strip()]
-
-
-def build_config(example: dict[str, Any], given: dict[str, str], own: dict[str, Any] | None = None) -> dict[str, Any]:
+def build_config(example: dict[str, Any], given: dict[str, Any], own: dict[str, Any] | None = None) -> dict[str, Any]:
     """config.example.toml with the answers filled in, and the answers in your own words."""
     c = dict(example) | (own or {})
-    titles = [t.strip() for t in given["titles"].split(",") if t.strip()]
+    titles = given["titles"]
     c.update(
         applicant_name=given["name"],
-        first_name=given["name"].split()[0],
+        first_name=answers.first_name(given["name"]),
         candidate=given["candidate"],
         field=given["field"],
         country=given["country"],
         currency=given["currency"],
-        salary_floor=int(given["floor"]),
+        salary_floor=given["floor"],
         job_titles=titles,
         search_terms=searches(titles) or titles,
-        strengths=[s.strip() for s in given["strengths"].split(",") if s.strip()],
+        strengths=given["strengths"],
         evidence_file=given["evidence_file"],
         master_cv=given["master_cv"],
         documents_dir=given["documents_dir"],
         vault=given["notes_dir"],
         tracker_folder=given["tracker_folder"],
-        run_days=days_answer(given["days"]),
-        run_times=[t.strip() for t in given["times"].split(",") if t.strip()],
+        run_days=given["days"],
+        run_times=given["times"],
         claude_backend=given["backend"],
     )
     return c
@@ -366,10 +389,8 @@ def in_your_own_words(d: bool, only: set[str] | None = None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for setting, question, hint in OWN_WORDS:
         if only is None or setting in only:
-            answer = ask(question, "", d, "optional", hint)
-            out[setting] = (
-                [x.strip() for x in answer.split(",") if x.strip()] if setting.startswith("personal_") else answer
-            )
+            read: Callable[[str], Any] = answers.some_or_none if setting.startswith("personal_") else answers.optional
+            out[setting] = ask_until_read(question, "", d, read, "optional", hint)
     return out
 
 
@@ -379,58 +400,67 @@ NEAR = (
 )
 OFFICE_DAYS = "A number from 1 to 5. A hybrid advert that asks for more is dropped."
 WORK_SETUPS = ("remote", "hybrid", "on-site")
+OFFICE = {"hybrid", "on-site"}  # the ones that need a place you could get to
 KINDS = settings.SETTINGS["employment_types"].choices
-# Other words for an option, one word each, as an answer is read word by word.
-SAME_AS = {
-    "onsite": "on-site", "office": "on-site", "fixed": "fixed-term", "temporary": "fixed-term",
-    "freelance": "contract", "part": "part-time", "parttime": "part-time", "intern": "internship",
-}  # fmt: skip
 
 
-def picked(answer: str, options: tuple[str, ...]) -> list[str]:
-    """'1, 2', 'remote hybrid' or 'on-site' as options, in their own order; [] if none is recognised."""
-    words = answer.lower().replace(",", " ").split()
-    named = {options[int(w) - 1] if w.isdecimal() and 0 < int(w) <= len(options) else SAME_AS.get(w, w) for w in words}
-    return [o for o in options if o in named]
+def _kinds(answer: str) -> list[str]:
+    """The kinds of employment, with a kind of contract among them."""
+    if (kinds := answers.options(answer, KINDS)) == ["part-time"]:
+        raise ValueError("Part-time says the hours. Pick the kind of contract too, such as 1, 4.")
+    return kinds
 
 
 def employment_types(d: bool) -> list[str]:
     """Ask which kinds of employment you'd take, until the answer names a kind of contract."""
-    question = "Which kinds of employment would you take?"
     hint = (
         "1 permanent    2 fixed-term    3 contract    4 part-time    5 internship    Pick one or more, such as 1, 3. "
     )
     hint += "Contract is freelance or by the day. Fixed-term is an employee until an end date, whatever it is called."
-    while (kinds := picked(ask(question, "1", d, hint=hint), KINDS)) in ([], ["part-time"]):
-        if kinds:
-            ui.warn("Part-time says the hours. Pick the kind of contract too, such as 1, 4.")
-        else:
-            ui.warn("Pick at least one of 1 to 5.")
-    return kinds
+    return ask_until_read("Which kinds of employment would you take?", "1", d, _kinds, hint=hint)
 
 
-def where_you_work(d: bool, only: set[str] | None = None, setup: list[str] | None = None) -> dict[str, Any]:
-    """Ask how and where you'd work; `only` limits it to those settings, `setup` is your work_setup so far."""
+def lacks_where(raw: dict[str, Any]) -> bool:
+    """Whether config.toml lacks one of the settings that where_you_work asks for."""
+    needed = {"home", "work_setup", "employment_types"}
+    if OFFICE & set(raw.get("work_setup") or []):
+        needed |= {"commutable", "office_days_max"}
+    return bool(needed - set(raw))
+
+
+def where_you_work(d: bool, have: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Ask how and where you'd work. A setting in `have`, what config.toml holds, is never asked for."""
+    have = have or {}
     ui.heading("How and where you'd work")
     out: dict[str, Any] = {}
-    if only is None or "home" in only:
-        out["home"] = ask("Which town or area do you live in?", "", d, "optional")
-    setup = setup or ["remote"]
-    if only is None or "work_setup" in only:
+    home = have.get("home") or ""
+    if "home" not in have:
+        out["home"] = home = ask_until_read("Which town or area do you live in?", "", d, answers.town, "optional")
+    setup = have.get("work_setup") or ["remote"]
+    if "work_setup" not in have:
         hint = "1 remote    2 hybrid    3 on-site    Pick one or more, such as 1, 2."
-        while not (setup := picked(ask("Which ways of working would you take?", "1", d, hint=hint), WORK_SETUPS)):
-            ui.warn("Pick at least one of 1, 2 and 3.")
+        setup = ask_until_read(
+            "Which ways of working would you take?", "1", d, lambda a: answers.options(a, WORK_SETUPS), hint=hint
+        )
         out["work_setup"] = setup
-    if {"hybrid", "on-site"} & set(setup) and (only is None or {"commutable", "work_setup"} & only):
-        home = out.get("home", "")
-        out["commutable"] = ask_until_read("Which places could you get to for office days?", home, d, _near, hint=NEAR)
-    if "hybrid" in setup and (only is None or {"office_days_max", "work_setup"} & only):
-        while (
-            days := ask("At most, how many office days a week for a hybrid role?", "2", d, hint=OFFICE_DAYS)
-        ) not in tuple("12345"):
-            ui.warn("A number from 1 to 5.")
-        out["office_days_max"] = int(days)
-    if only is None or "employment_types" in only:
+    # Someone remote has an empty list, which is no answer once they have just said they would go to an office.
+    placed = have.get("commutable") if "work_setup" in out else "commutable" in have
+    if OFFICE & set(setup) and not placed:
+        if d and not home:
+            sys.exit(
+                f"{' and '.join(sorted(OFFICE & set(setup))).capitalize()} roles need a place you could get "
+                f'to. Add commutable to {ui.short(common.config_path())}, such as commutable = ["Leeds"], or run '
+                f"{files.program()} init without --defaults to be asked."
+            )
+        question = "Which places could you get to for office days?"
+        out["commutable"] = ask_until_read(question, answers.nearby(home), d, answers.towns, hint=NEAR)
+        if wide := answers.reach(out["commutable"]):
+            ui.say(wide, indent="  ")
+    if "hybrid" in setup and "office_days_max" not in have:
+        out["office_days_max"] = ask_until_read(
+            "At most, how many office days a week for a hybrid role?", "2", d, answers.office_days, hint=OFFICE_DAYS
+        )
+    if "employment_types" not in have:
         out["employment_types"] = employment_types(d)
     return out
 
@@ -461,50 +491,27 @@ def offer_overlaps(raw: dict[str, Any], d: bool) -> dict[str, Any]:
     return changes
 
 
-def _words(answer: str) -> list[str]:
-    return [x.strip() for x in answer.split(",") if x.strip()]
-
-
-def _near(answer: str) -> list[str]:
-    """The places for office days; at least one, as hybrid and on-site roles need it."""
-    if not (near := _words(answer)):
-        raise ValueError("Hybrid and on-site roles need at least one place.")
-    checked: list[str] = answers.setting("commutable", near)
-    return checked
-
-
 def searches(titles: list[str]) -> list[str]:
     """What job sites are asked for, from the job titles: without a *, which a site would search for, and "a or b" as two."""
     plain = [part.replace("*", "") for title in titles for part in re.split(r"\s+or\s+", title, flags=re.I)]
     return settings.plain_titles(plain)
 
 
-def _claims(answer: str) -> list[dict[str, Any]]:
+def _claims(tools: list[str]) -> list[dict[str, Any]]:
     """Tools you've only tried, as claim rules: a sentence that says you haven't used one may still name it."""
     return [
-        {"pattern": rf"\b{re.escape(t)}\b", "message": f"claims {t}, which you've only tried", "skip_if_gap": True}
-        for t in _words(answer)
+        # Not \b, which finds no edge after the last sign of C++ or before the dot of .NET.
+        {
+            "pattern": rf"(?<!\w){re.escape(t)}(?!\w)",
+            "message": f"claims {t}, which you've only tried",
+            "skip_if_gap": True,
+        }
+        for t in tools
     ]
 
 
-def _bans(answer: str) -> list[dict[str, Any]]:
-    return [{"pattern": re.escape(w), "message": f"contains {w}"} for w in _words(answer)]
-
-
-def _watchlist(answer: str) -> list[dict[str, str]]:
-    """'Acme https://acme.com/careers, https://jobs.example.org' as watchlist entries; a missing name comes from the address."""
-    out = []
-    for item in _words(answer):
-        url = next((w for w in item.split() if w.startswith("http")), "")
-        if not url:
-            ui.warn(f"Skipped {item!r}", "it needs a careers page starting with http")
-            continue
-        if common.never_read(url):
-            ui.warn(f"Skipped {item!r}", "rolecrawl never reads that site: give the company's own careers page")
-            continue
-        name = item.replace(url, "").strip() or urlparse(url).hostname.removeprefix("www.").split(".")[0].title()  # type: ignore[union-attr]
-        out.append({"name": name, "careers_url": url})
-    return out
+def _bans(words: list[str]) -> list[dict[str, Any]]:
+    return [{"pattern": re.escape(w), "message": f"contains {w}"} for w in words]
 
 
 # The rest of what only you can answer, as (setting, heading, question, how to read the answer).
@@ -516,51 +523,57 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         "Your skills",
         "Which skills are you missing?",
         "Optional. An advert that requires one is a hard gap. Such as Java or Kubernetes.",
-        _words,
+        answers.names_or_none,
     ),
     (
         "adjacent_stack",
         "Your skills",
         "Which tools could you pick up quickly?",
         "Ones close to what you know, so an advert requiring one is only a soft gap.",
-        _words,
+        answers.some_or_none,
     ),
     (
         "outside_field",
         "Your skills",
         "Which disciplines are outside your field?",
         "Such as embedded for a web developer, or front end for a data engineer.",
-        _words,
+        answers.some_or_none,
     ),
     (
         "never",
         "Roles to leave out",
         "Which kinds of role should always be left out?",
         "Such as gambling or defence.",
-        _words,
+        answers.some_or_none,
     ),
     (
         "employment",
         "Roles to leave out",
         "Is there anything else about employment terms?",
         "Optional, in words, such as at least 30 hours a week or a lowest day rate.",
-        str.strip,
+        answers.optional,
     ),
     (
         "title_exclude",
         "Roles to leave out",
         "Which words in a job title rule it out?",
         "Such as intern or lead.",
-        _words,
+        answers.names_or_none,
     ),
     (
         "claim_rules",
         "Your CV and letters",
         "Which tools have you only tried?",
         "Your CV and letters will never claim experience with them.",
-        _claims,
+        answers.names_or_none,
     ),
-    ("doc_bans", "Your CV and letters", "What must your CV and letters never contain?", "Words or punctuation.", _bans),
+    (
+        "doc_bans",
+        "Your CV and letters",
+        "What must your CV and letters never contain?",
+        "Words or punctuation.",
+        answers.banned,
+    ),
     (
         "locale",
         "Your CV and letters",
@@ -580,10 +593,11 @@ YOUR_RULES: list[tuple[str, str, str, str, Any]] = [
         "Companies to watch",
         "Which companies should every run check?",
         "A name and careers page for each, such as Acme https://acme.com/careers.",
-        _watchlist,
+        answers.companies,
     ),
 ]
-ADDED = {"claim_rules", "doc_bans", "watchlist"}
+# The lists an answer is added to, and what makes entries of the answer read.
+ADDED: dict[str, Callable[[Any], list[dict[str, Any]]]] = {"claim_rules": _claims, "doc_bans": _bans, "watchlist": list}
 
 
 def your_rules(d: bool, start: dict[str, Any], only: set[str] | None = None) -> dict[str, Any]:
@@ -599,12 +613,16 @@ def your_rules(d: bool, start: dict[str, Any], only: set[str] | None = None) -> 
         current = start.get(setting, settings.SETTINGS[setting].default)
 
         def checked(answer: str, name: str = setting, read: Callable[[str], Any] = read) -> Any:
-            return answers.setting(name, read(answer))
+            value = read(answer)
+            answers.setting(name, ADDED[name](value) if name in ADDED else value)
+            return value
 
         if setting in ADDED:
-            out[setting] = list(current) + ask_until_read(question, "", d, checked, "optional", f"{hint} {COMMAS}")
+            new = ask_until_read(question, "", d, checked, "optional", f"{hint} {COMMAS}")
+            out[setting] = list(current) + ADDED[setting](new)
         elif isinstance(current, list):
-            out[setting] = ask_until_read(question, ", ".join(current), d, checked, hint=f"{hint} {COMMAS}")
+            now = ", ".join(map(answers.quoted, current))
+            out[setting] = ask_until_read(question, now, d, checked, hint=f"{hint} {COMMAS}")
         else:
             out[setting] = ask_until_read(question, str(current), d, checked, hint=hint)
     return out
@@ -617,26 +635,66 @@ def article(words: str) -> str:
 
 def _documents(answer: str) -> str:
     """documents_dir from an answer: empty for none."""
-    return "" if answer.strip().lower() in ("", "none") else answers.folder(answer)
+    return answers.optional(answer) and answers.folder(answer)
+
+
+EXAMPLE_NAME = "Alex Example"  # the made-up person --defaults writes settings for
+
+
+def account_name() -> str:
+    """The full name on your account on this computer, or "" when it holds none, as a server's or a container's does."""
+    if sys.platform == "win32":
+        return ""
+    import pwd
+
+    try:
+        name = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0].strip()
+    except KeyError:
+        return ""
+    words = name.lower().split()
+    return name if os.getuid() and len(words) > 1 and words[-1] not in ("user", "account", "administrator") else ""
+
+
+def say_example(raw: dict[str, Any]) -> None:
+    """Say that the settings are still about the made-up person, for as long as the name is theirs."""
+    if raw.get("applicant_name") == EXAMPLE_NAME:
+        ui.warn(
+            f"These settings are about a made-up person, {EXAMPLE_NAME}",
+            "before a run, make them yours in config.toml: applicant_name, first_name, candidate, country, field, "
+            "job_titles, search_terms and strengths",
+        )
 
 
 def new_config(d: bool) -> dict[str, Any]:
     """Ask the setup questions and return the new config."""
     ui.heading("About you")
-    name = ask("What's your full name?", "Alex Example", d, hint="As it appears on your CV.")
+    # Only what this computer gives a reason for is offered: Enter would save anyone else's name or country.
+    name = ask_until_read(
+        "What's your full name?",
+        EXAMPLE_NAME if d else account_name(),
+        d,
+        answers.needed,
+        hint="As it appears on your CV.",
+    )
+    if (first := answers.first_name(name)) != name.split()[0]:
+        ui.say(f"Your first name is taken to be {first}.", indent="  ")
+    here = "United Kingdom" if d else places.here()
+    question = "Which country do you live in?"
+    clock = here and KEPT.get(question, here) == here  # not your own answer, kept from a setup you stopped
     country = ask_until_read(
-        "Which country do you live in?",
-        "United Kingdom",
+        question,
+        here,
         d,
         answers.country,
-        hint=f"One of: {', '.join(places.COUNTRIES)}.",
+        hint=f"One of: {', '.join(places.COUNTRIES)}."
+        + (" The one in brackets is where your computer's time zone is." if clock else ""),
     )
     home = places.COUNTRIES[country]
     currency = ask_until_read(
         "Which currency should pay be shown in?",
         home["currency"],
         d,
-        answers.currency,
+        lambda answer: answers.currency(answer, home["currency"]),
         hint=f"One of: {', '.join(places.CURRENCIES)}.",
     )
     floor = ask_until_read(
@@ -645,6 +703,7 @@ def new_config(d: bool) -> dict[str, Any]:
         d,
         lambda answer: answers.salary(answer, currency),
         hint=f"One figure, such as {'3.5 lakh' if currency == 'INR' else '60000 or 60k'}; 0 means no limit.",
+        told=lambda typed, least: "" if least or typed == "0" else "No limit.",  # a figure is said just below
     )
     if floor:
         ui.say(f"{country}, and at least {floor:,} {currency} a year.", indent="  ")
@@ -660,15 +719,15 @@ def new_config(d: bool) -> dict[str, Any]:
             f"order. Short ones find more: mobile finds Mobile App Developer. {COMMAS}"
         ),
     )
-    field = ask("What's your field?", "software engineering", d, hint="In a few words.")
+    field = ask_until_read("What's your field?", "software engineering", d, answers.needed, hint="In a few words.")
     # No default to press Enter on: it would be saved as your strength. With --defaults, the titles stand in.
-    strengths = titles if d else ask_until_answered("What are you best at?", "", STRENGTHS_HINT)
-    first_title = titles.split(",")[0].strip()
-    the = "the " if country.startswith("United ") or country in ("Netherlands", "Philippines") else ""
-    candidate = ask(
+    strengths = titles if d else ask_until_read("What are you best at?", "", d, answers.some, hint=STRENGTHS_HINT)
+    first_title = titles[0]
+    candidate = ask_until_read(
         "How would you sum yourself up in one line?",
-        f"{article(first_title)} {first_title} in {the}{country}",
+        f"{article(first_title)} {first_title} in {answers.the(country)}",
         d,
+        answers.needed,
         hint="Claude reads this alongside every advert.",
     )
     own = where_you_work(d)
@@ -685,7 +744,9 @@ def new_config(d: bool) -> dict[str, Any]:
         answers.folder,
         hint="An Obsidian vault, or any folder.",
     )
-    tracker = ask("Which folder inside it should the tracker use?", "Job search", d)
+    tracker = ask_until_read(
+        "Which folder inside it should the tracker use?", "Job search", d, lambda a: answers.inside(a, notes)
+    )
     evidence = ask_until_read(
         "Where should your Evidence.md go?",
         "/profile" if server else "~/Career",
@@ -713,14 +774,14 @@ def new_config(d: bool) -> dict[str, Any]:
         "Which days should it run?",
         "daily",
         d,
-        lambda answer: answers.setting("run_days", days_answer(answer)) and answer,
+        answers.days,
         hint="daily, weekdays, or days such as Mon, Thu.",
     )
     times = ask_until_read(
         "At what times?",
         "07:00",
         d,
-        lambda answer: answers.setting("run_times", _words(answer)) and answer,
+        lambda answer: answers.setting("run_times", answers.words(answer)),
         hint="24-hour, such as 07:00. " + COMMAS,
     )
     backend = ask_until_read(
@@ -739,7 +800,7 @@ def new_config(d: bool) -> dict[str, Any]:
             "country": country,
             # Empty means "the country's own", so changing country later changes the currency with it.
             "currency": "" if currency == home["currency"] else currency,
-            "floor": str(floor),
+            "floor": floor,
             "titles": titles,
             "field": field,
             "strengths": strengths,
@@ -766,11 +827,26 @@ def backup(path: Path) -> None:
 
 
 def save(path: Path, cfg: dict[str, Any]) -> None:
-    """Write the whole config.toml, a comment above every setting."""
-    files.make_dir(path.parent)
-    if not path.exists():  # a new one is readable only by you; one that is there keeps the rights you gave it
-        path.touch(mode=0o600)
-    files.write_text(path, settings.to_toml(cfg, SCHEMA))
+    """Write the whole config.toml, a comment above every setting.
+
+    A new one is readable only by you, and one that is there keeps the rights you gave it. When the disk is full
+    there is no new one: the next setup would take an empty file for a finished one.
+    """
+    text = settings.to_toml(cfg, SCHEMA)
+    if path.exists():
+        rewrite(path, text)
+    else:
+        files.write_private(path, text)
+
+
+def rewrite(path: Path, text: str) -> None:
+    """Write over config.toml, or leave it as it was."""
+    before = path.read_bytes()
+    try:
+        files.write_text(path, text, flush=True)
+    except BaseException:
+        files.put_back(path, before)
+        raise
 
 
 def update(path: Path, cfg: dict[str, Any], changes: dict[str, Any]) -> None:
@@ -781,7 +857,7 @@ def update(path: Path, cfg: dict[str, Any], changes: dict[str, Any]) -> None:
         ui.warn("Rewrote config.toml in full", "any comments of your own are in the backup")
         save(path, cfg)
     else:
-        files.write_text(path, text)
+        rewrite(path, text)
 
 
 def shown(value: Any) -> str:
@@ -828,9 +904,12 @@ def missing_searches(raw: dict[str, Any], d: bool) -> dict[str, Any]:
     """
     if raw.get("search_terms"):
         return {}
-    titles = ", ".join(settings.plain_titles(raw.get("job_titles")))
-    terms = titles if d else ask_until_answered("What should job sites be asked for?", titles, SEARCH_HINT)
-    return {"search_terms": _words(terms)} if terms else {}
+    titles = settings.plain_titles(raw.get("job_titles"))
+    if d:
+        return {"search_terms": titles} if titles else {}
+    question = "What should job sites be asked for?"
+    offered = ", ".join(map(answers.quoted, titles))
+    return {"search_terms": ask_until_read(question, offered, d, answers.searches, hint=SEARCH_HINT)}
 
 
 def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[str, Any], bool]:
@@ -868,11 +947,8 @@ def existing_config(raw: dict[str, Any], d: bool) -> tuple[dict[str, Any], dict[
         )
         if answer != current:
             changes["master_cv"] = answer
-    missing = {"home", "work_setup", "employment_types"} - set(raw)
-    if {"hybrid", "on-site"} & set(raw.get("work_setup") or []):
-        missing |= {"commutable", "office_days_max"} - set(raw)
-    if missing:
-        changes |= where_you_work(d, missing, raw.get("work_setup"))
+    if lacks_where(raw):
+        changes |= where_you_work(d, raw)
     if missing := {setting for setting, *_ in OWN_WORDS if setting not in raw}:
         changes |= in_your_own_words(d, missing)
     if missing := {setting for setting, *_ in YOUR_RULES if setting not in raw}:
@@ -895,7 +971,7 @@ def point_schema(path: Path) -> None:
     """Point config.toml's #:schema line at this version's schema, which moves with the code."""
     first, sep, rest = path.read_text(encoding="utf-8").partition("\n")
     if first.startswith("#:schema ") and first != f"#:schema {SCHEMA}":
-        files.write_text(path, f"#:schema {SCHEMA}{sep}{rest}")
+        rewrite(path, f"#:schema {SCHEMA}{sep}{rest}")
         ui.ok(f"Updated the schema line in {ui.short(path)}", "so your editor checks it against this version")
 
 
@@ -910,9 +986,11 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         if problems := settings.problems(raw):
             sys.exit("Those answers need changing first:\n" + "\n".join(f"  - {p}" for p in problems))
         raw |= offer_overlaps(raw, d)
-        save(path, raw)
+        write(path, raw, {}, whole=True)
         ui.say()
         ui.ok(f"Wrote {ui.short(path)}")
+        say_example(raw)
+        common.say_one_day(raw, chosen=True)
         return raw, False
     if legacy:
         ui.say()
@@ -948,6 +1026,8 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
         ui.ok("Every setting checks out")
     for text in settings.corrections(raw):
         ui.warn(text)
+    say_example(raw)
+    common.say_one_day(raw)
     if legacy:
         moved = LEGACY_CONFIG.with_name(f"config.json.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
         LEGACY_CONFIG.rename(moved)
@@ -956,11 +1036,13 @@ def settings_file(d: bool) -> tuple[dict[str, Any], bool]:
 
 
 def write(path: Path, raw: dict[str, Any], changes: dict[str, Any], whole: bool) -> None:
+    """Write config.toml, whole or the `changes` alone. The answers saved for a setup that stops have then served."""
     if whole:
         backup(path)
         save(path, raw)
     else:
         update(path, raw, changes)
+    forget_answers()
 
 
 def move_renamed_folders(d: bool) -> None:
@@ -1210,8 +1292,8 @@ def carry_on_old_schedule(cfg: dict[str, Any]) -> str | None:
     Returns None when it was not, "" when it is back, or what stopped it. Linux only, as every one of those timers
     is systemd's.
     """
-    if not (shutil.which("systemctl") and schedule.retired()):
-        return None
+    if not (shutil.which("systemctl") and schedule.retired()) or schedule.temporary_copy():
+        return None  # a temporary copy leaves an old schedule to the copy you install (offer_schedule says so)
     # An old timer would start code that no longer exists, so it goes now. If it was on, the
     # schedule carries on under the new name; if it was off, it stays off.
     ui.heading("Schedule")
@@ -1779,6 +1861,10 @@ def offer_schedule(cfg: dict[str, Any], d: bool, carried_on: str | None) -> None
     if schedule.in_image():
         ui.say(f"{when[0].upper()}{when[1:]}. {schedule.IN_IMAGE}")
         return
+    if folder := schedule.temporary_copy():
+        kept = schedule.can_install() and schedule.is_on()
+        ui.warn("The schedule was left as it is" if kept else "No schedule was set", schedule.not_from_here(folder))
+        return
     if not d:
         ui.hint(f"{when[0].upper()}{when[1:]}. Change the days and times in config.toml.")
     if carried_on:
@@ -1810,7 +1896,10 @@ def next_steps(cfg: dict[str, Any]) -> None:
     """What to do next, numbered: fill in your files, read the settings, try a run, open the board."""
     ui.heading("Next")
     master = cfg.get("master_cv_path")
-    steps = [f"Fill in {ui.short(Path(cfg['evidence_file']))}: Claude judges every advert against it."]
+    steps = []
+    if not schedule.in_image() and schedule.temporary_copy():
+        steps.append(f"Keep rolecrawl, as this copy is temporary. {schedule.make_it_last()}. Your settings stay.")
+    steps += [f"Fill in {ui.short(Path(cfg['evidence_file']))}: Claude judges every advert against it."]
     if master:
         steps.append(f"Fill in {ui.short(Path(master))}: each tailored CV is chosen from it.")
     steps += [

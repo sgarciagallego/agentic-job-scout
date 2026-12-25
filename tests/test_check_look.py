@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -278,11 +279,22 @@ class ABoxAroundTheCv(LookCase):
         """Why a draft from this side-by-side master CV is stopped, or what is warned of, when its prints have these pages."""
         side = SIDE + BODY.replace("</body>", "</main></div></body>")
         self.master.write_text(HEAD.format("") + (master or side), encoding="utf-8")
+        printed = {self.master.stem: "as-drafted", f"alone {self.master.stem}": "alone"}
         with (
             mock.patch.object(render, "to_pdf"),
-            mock.patch.object(check_docs, "page_count", side_effect=lambda pdf: pages[pdf.stem]),
+            mock.patch.object(check_docs, "page_count", side_effect=lambda pdf: pages[printed[pdf.stem]]),
         ):
             return check_look.before_drafting(self.cfg, *draft.master_parts(self.cfg))
+
+    def test_a_browser_that_prints_nothing_stops_it_under_the_name_of_your_cv(self) -> None:
+        self.master.write_text(HEAD.format("") + CONTACT + BODY, encoding="utf-8")
+        with (
+            mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 1, "", "")),
+            mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
+            self.assertRaises(render.RenderError) as stop,
+        ):
+            check_look.before_drafting(self.cfg, *draft.master_parts(self.cfg))
+        self.assertIn(f"the browser made no PDF of {self.master.name}. Try again.", str(stop.exception))
 
     def test_a_cv_that_would_print_inside_a_side_column_is_stopped_with_the_reason(self) -> None:
         self.cfg["cv_pages"] = 2

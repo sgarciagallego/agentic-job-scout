@@ -12,14 +12,14 @@ import json
 import logging
 import os
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import cards, common, files, gate, names, reasons, roles, settings, yaml_text
+from . import cards, common, files, gate, names, reasons, roles, settings, ui, yaml_text
 from . import notify as alerts
 from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, employer_page, frontmatter
@@ -346,6 +346,14 @@ def details(job: Job) -> str:
     return listed(points)
 
 
+# Under Fit in each new role's Index note. The words are the review prompt's, so that both say the same.
+WHAT_RATINGS_MEAN = (
+    "Skills are High when the core of the job is your proven strengths. They are Medium when it is your field, with one "
+    "or more small gaps, and Low when something it must have is missing. "
+    f"[What the ratings mean]({ui.PAGES}how-it-works.md#skills-fit-on-skills-alone)"
+)
+
+
 def index_body(job: Job) -> dict[str, str]:
     """Index.md's sections, in order (see roles.py). Each fact is said once; values are in the properties.
 
@@ -360,7 +368,7 @@ def index_body(job: Job) -> dict[str, str]:
     # Claude's words, steered by the advert: nothing in them may load, run or start a section (roles.inert)
     body = {
         roles.SUMMARY: "\n\n".join(filter(None, (roles.inert(v["what_they_do"]), facts))),
-        roles.FIT: roles.inert("\n".join(fit)),
+        roles.FIT: f"{roles.inert(chr(10).join(fit))}\n\n{WHAT_RATINGS_MEAN}",
         roles.BEFORE: roles.inert(before_you_apply(job)),
         roles.DETAILS: roles.inert(details(job)),
     }
@@ -939,7 +947,16 @@ def schedule_words(cfg: Config) -> str:
 
 DROPS_SHOWN, DROPS_READ = 25, 100  # in "Check the rules", and how many are read whole to find them: a few ms each
 PLACES_SHOWN = 10  # in "Check the rules": a list much longer than this is not read
-STATUS_LINES = ("Last run", "Last attempt", "Claude API this month", "Watcher", "Drafting now", "Only in the cloud")
+STATUS_LINES = (
+    "Last run",
+    "Last attempt",
+    "Claude API this month",
+    "Watcher",
+    "Settings",
+    "Drafting now",
+    "On no column",
+    "Only in the cloud",
+)
 
 
 def status_lines(path: Path) -> dict[str, str]:
@@ -991,7 +1008,8 @@ def write_status(
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
         if added is None:  # this attempt stopped: keep what the last finished run said
             lines.setdefault("Last run", "none has finished yet")
-            lines["Last attempt"] = f"{when}, stopped: {problem}"
+            stopped = problem.startswith("Stopped ")  # a problem can open with the word: said once
+            lines["Last attempt"] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
         else:
             lines["Last run"] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
                 f", {reviews_failed(failed)}" if failed else ""
@@ -1022,12 +1040,21 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
 
 
 def write_watcher_status(
-    cfg: Config, when: str, drafting: list[str], waiting: str = "", cloud: int = 0, what: str = names.WAITING
+    cfg: Config,
+    when: str,
+    drafting: list[str],
+    waiting: str = "",
+    cloud: int = 0,
+    what: str = names.WAITING,
+    settings_wrong: str = "",
+    no_column: Mapping[str, str] | None = None,
 ) -> Path:
     """Record in Status.md that the board is being watched, and what is being drafted or why work is waiting.
 
     `what` says which work waits, in the words of its alert. `cloud` is how many notes the watcher left unread because
     they are only in the cloud (decision 0012).
+    `settings_wrong` says why a change to config.toml is not in use, and `no_column` has the status of each card that
+    no column shows.
     """
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         lines = status_lines(cfg["tracker_dir"] / "Status.md")
@@ -1035,14 +1062,27 @@ def write_watcher_status(
             f". {what[0].upper()}{what[1:]}: {waiting}" if waiting else ""
         )
         if drafting:
-            lines["Drafting now"] = ", ".join(sorted(drafting)) + ". A draft usually takes 5 to 15 minutes."
+            lines["Drafting now"] = ", ".join(sorted(drafting)) + f". A draft usually takes {names.DRAFT_TAKES}."
         else:
             lines.pop("Drafting now", None)
         if cloud:
             lines["Only in the cloud"] = cloud_line(cloud)
         else:
             lines.pop("Only in the cloud", None)
+        lines["Settings"] = md_text(settings_wrong)
+        lines["On no column"] = "; ".join(
+            f"{md_text(name)}: {md_text(no_column_why(status))}" for name, status in sorted((no_column or {}).items())
+        )
         return save_status(cfg, lines)
+
+
+def no_column_why(status: str) -> str:
+    """Why a card with this status is on no column, and the status that was probably meant."""
+    if not status:
+        return f"its status is empty. With {names.SHORTLISTED}, it is back on the board"
+    said = f'its status is "{status[:40]}"'
+    meant = names.meant(status)
+    return f"{said}. Did you mean {meant}?" if meant else f"{said}, which is none of the board's"
 
 
 def cloud_line(n: int) -> str:

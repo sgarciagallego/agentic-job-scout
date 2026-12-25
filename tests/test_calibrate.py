@@ -49,7 +49,7 @@ class AddedByHand(unittest.TestCase):
             )
             with mock.patch.object(calibrate, "REVIEWS", reviews):
                 text = calibrate.report(cfg)
-        self.assertIn("Of 1 roles the pipeline added that you've decided on", text)
+        self.assertIn("Of the 1 role a run added that you have decided on, you went ahead with 0 of 1", text)
         self.assertIn("- 1 Medium-fit role added so far, 1 passed on.", text)
         self.assertIn("Across 1 adverts Claude excluded", text)
         section = text.split("## Roles you added by hand", 1)[1]
@@ -68,7 +68,18 @@ class NotDecidedYet(unittest.TestCase):
 
         waits = [role("a", "Shortlisted"), role("b", "To add"), role("c", "Adding")]
         with mock.patch.object(calibrate, "tracked_roles", return_value=[*waits, role("d", "Applied")]):
-            self.assertIn("Of 1 roles the pipeline added that you've decided on", calibrate.report(CFG))
+            self.assertIn("Of the 1 role a run added that you have decided on", calibrate.report(CFG))
+
+    def test_a_role_you_asked_to_have_drafted_counts_as_one_you_went_ahead_with(self) -> None:
+        from rolecrawl.publish import Role
+
+        drafts = [
+            Role(Path(status) / "Index.md", False, f'---\nstatus: "{status}"\nskills: "High"\nsource: "ashby"\n---\n')
+            for status in ("To draft", "Drafting", "Draft failed", "Ready to apply")
+        ]
+        with mock.patch.object(calibrate, "tracked_roles", return_value=drafts):
+            self.assertIn("Of the 4 roles a run added", said := calibrate.report(CFG))
+        self.assertIn("you went ahead with 4 of 4", said)
 
 
 class Blockers(unittest.TestCase):
@@ -163,7 +174,7 @@ REPORT = (
     "\n"
     "## Do you agree with the review?\n"
     "\n"
-    "- Of 1 roles the pipeline added that you've decided on, you went ahead with 1 of 1 (too few to call).\n"
+    "- Of the 1 role a run added that you have decided on, you went ahead with 1 of 1 (too few to call).\n"
     "  - Claude medium confidence: went ahead with 1 of 1 (too few to call).\n"
     "\n"
     "## Is letting Medium fits through right?\n"

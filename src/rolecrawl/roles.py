@@ -281,10 +281,10 @@ class VaultAwayError(OSError):
         super().__init__(what)
         self.what, self.plain, self.check, self.moved, self.also = what, plain, check, moved, also
 
-    def says(self, so: str, then: str = ", then run this again", *, once_moved: str = "", paths: bool = True) -> str:
+    def says(self, so: str, then: str = ", then run this again", *, paths: bool = True) -> str:
         """What is wrong and what to do about it: `so` is what came of it, and `then` what follows the check."""
         settings_file = ui.short(config_path()) if paths else "config.toml"
-        moved = f" {self.moved} in {settings_file}{once_moved}." if self.moved else ""
+        moved = f" {self.moved} in {settings_file}." if self.moved else ""
         return f"{self.what if paths else self.plain}, so {so}. {self.check}{then}.{moved}{self.also}"
 
 
@@ -409,7 +409,10 @@ def restore(cfg: Config, name: str) -> Path:
     folder = (exact or hits)[0]
     target = Path(cfg["roles_dir"]) / folder.name
     if target.exists():
-        raise SystemExit(f"{target} already exists, so {folder.name} cannot be restored over it.")
+        raise SystemExit(
+            f"Your tracker's Roles folder already has {folder.name}, so the archived one cannot be restored over it. "
+            "Rename or remove one of the two folders, then restore again."
+        )
     index = folder / f"{INDEX}.md"
     text = files.note_text(index)
     was = frontmatter(text, "status")
@@ -502,10 +505,20 @@ def is_stub(text: str) -> bool:
     return text.startswith("---\n") and frontmatter(text, "status") in STUB_STATUSES
 
 
-def stubs(cfg: Config, cloud: list[Path] | None = None) -> list[Path]:
+def is_slip(text: str) -> bool:
+    """Whether a note is a card you add whose status is none of the board's, such as "To ad"."""
+    from .liveness import frontmatter  # here: liveness imports this module
+
+    status = frontmatter(text, "status")
+    known = names.current(status) in (*names.STATUSES, *STUB_STATUSES)
+    return bool(text.startswith("---\n") and status and not known and frontmatter(text, names.ADVERT.key))
+
+
+def stubs(cfg: Config, cloud: list[Path] | None = None, slips: list[Path] | None = None) -> list[Path]:
     """Every card you add: a note directly in Roles/, beside the role folders, at one of STUB_STATUSES.
 
-    A note only in the cloud is left unread, as reading it may download it, and added to `cloud` when given.
+    A note only in the cloud is left unread, as reading it may download it, and added to `cloud` when given. A card
+    whose status is none of the board's is added to `slips` when given.
     """
     if not cfg["roles_dir"].is_dir():
         return []
@@ -516,8 +529,11 @@ def stubs(cfg: Config, cloud: list[Path] | None = None) -> list[Path]:
                 cloud.append(p)
             continue
         try:
-            if p.is_file() and is_stub(p.read_text(encoding="utf-8")):
+            text = p.read_text(encoding="utf-8") if p.is_file() else ""
+            if is_stub(text):
                 out.append(p)
+            elif slips is not None and is_slip(text):
+                slips.append(p)
         except (OSError, ValueError):  # gone since the folder was listed, or not text: no stub of yours
             continue
     return out

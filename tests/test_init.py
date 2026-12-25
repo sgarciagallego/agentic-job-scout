@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -39,18 +41,7 @@ from .support import CFG, EXAMPLE, TEST_CONFIG, Trace, held_files, index_note, l
 
 
 class WhereYouWork(unittest.TestCase):
-    def test_work_setup_takes_numbers_or_names(self) -> None:
-        for answer, setup in (("2, 1", ["remote", "hybrid"]), ("onsite hybrid", ["hybrid", "on-site"]), ("4", [])):
-            self.assertEqual(init.picked(answer, init.WORK_SETUPS), setup)
-        self.assertEqual(init.picked("somewhere", init.WORK_SETUPS), [])
-
-    def test_employment_takes_numbers_or_names_and_asks_again_for_the_kind_of_contract(self) -> None:
-        for answer, kinds in (
-            ("3, 1", ["permanent", "contract"]),
-            ("freelance, part time", ["contract", "part-time"]),
-            ("fixed-term", ["fixed-term"]),
-        ):
-            self.assertEqual(init.picked(answer, init.KINDS), kinds)
+    def test_employment_is_asked_again_until_it_names_a_kind_of_contract(self) -> None:
         answers = iter(["6", "4", "1, 4"])
         with mock.patch("rolecrawl.ui.ask", side_effect=lambda *_, **__: next(answers)), mock.patch("builtins.print"):
             self.assertEqual(init.employment_types(False), ["permanent", "part-time"])
@@ -90,6 +81,22 @@ class WhereYouWork(unittest.TestCase):
                 init.where_you_work(False), {"home": "", "work_setup": ["remote"], "employment_types": ["permanent"]}
             )
 
+    def test_places_and_office_days_the_file_has_are_never_asked_for(self) -> None:
+        asked: list[str] = []
+
+        def ask(question: str, default: str = "", *_: Any, **__: Any) -> str:
+            asked.append(question)
+            return "1, 2" if "ways of working" in question else default
+
+        have: dict[str, Any] = {"home": "Leeds", "commutable": ["Leeds", "York"], "office_days_max": 4}
+        with mock.patch("rolecrawl.ui.ask", side_effect=ask), contextlib.redirect_stderr(io.StringIO()):
+            got = init.where_you_work(False, have)
+            self.assertEqual(got, {"work_setup": ["remote", "hybrid"], "employment_types": ["permanent"]})
+            self.assertEqual(len(asked), 2)
+            # A file from someone remote has an empty list, which says nothing about where an office could be.
+            got = init.where_you_work(False, have | {"commutable": []})
+        self.assertEqual(got["commutable"], ["Leeds"])
+
     def test_office_roles_need_a_place(self) -> None:
         self.assertTrue(
             any("commutable" in p for p in settings.problems(dict(CFG, work_setup=["hybrid"], commutable=[])))
@@ -110,20 +117,14 @@ class WhereYouWork(unittest.TestCase):
     def test_rules_from_your_answers(self) -> None:
         from rolecrawl import init
 
-        with mock.patch("builtins.print"):
-            watch = init._watchlist(
-                "Acme https://acme.com/careers, https://www.example.org/jobs, no link, Bolt https://www.linkedin.com/company/bolt"
-            )
-        self.assertEqual(
-            watch,
-            [
-                {"name": "Acme", "careers_url": "https://acme.com/careers"},
-                {"name": "Example", "careers_url": "https://www.example.org/jobs"},
-            ],
-        )
-        rule = init._claims("Vue.js")[0]
+        rule = init._claims(["Vue.js"])[0]
         self.assertTrue(settings.rule_regex(rule).search("I built it in Vue.js"))
         self.assertFalse(settings.rule_regex(rule).search("I built it in Vuex"))
+        for tool in ("C++", "C#", ".NET"):
+            with self.subTest(tool):
+                claimed = settings.rule_regex(init._claims([tool])[0])
+                self.assertTrue(claimed.search(f"I use {tool} daily, and {tool}."))
+                self.assertFalse(claimed.search(f"I use x{tool}x daily"))
 
     def test_setup_with_every_default_checks_out(self) -> None:
         from rolecrawl import init
@@ -209,19 +210,36 @@ class AskedAgain(unittest.TestCase):
         self.path = self.root / "settings" / "config.toml"
         self.enterContext(mock.patch.dict(common.SAVED_IN, {init.STOPPED_FILE: self.root}))
         self.enterContext(mock.patch("rolecrawl.common.config_path", return_value=self.path))
+        # Never the name on the account that runs the tests, nor the country its clock is set to.
+        self.account = self.enterContext(mock.patch.object(init, "account_name", return_value=""))
+        self.here = self.enterContext(mock.patch("rolecrawl.places.here", return_value=""))
+        self.hints: dict[str, str] = {}
+        self.times: Counter[str] = Counter()
+
+    # What Enter gives at a question with no default, so that a test answers only what it is about.
+    NEEDED: ClassVar[dict[str, str]] = {
+        "What's your full name?": "Sam Lee",
+        "Which country do you live in?": "United Kingdom",
+        "What are you best at?": "testing",
+    }
 
     def answer(self, typed: dict[str, list[str]], stop_at: str = "") -> tuple[str, dict[str, str]]:
         """A new setup at a terminal, answered from `typed` and then by Enter: what it said, and each default shown."""
         shown: dict[str, str] = {}
+        self.times.clear()
 
-        def ask(question: str, default: str = "", *_: Any, **__: Any) -> str:
+        def ask(question: str, default: str = "", _note: str = "", hint: str = "") -> str:
             shown[question] = default
+            self.hints[question] = hint
+            self.times[question] += 1
+            if self.times[question] > 20:  # an answer refused each time would be asked about for ever
+                raise AssertionError(f"asked again and again: {question}")
             if question == stop_at:
                 raise KeyboardInterrupt
             waiting = typed.get(question)
             if waiting:
                 return waiting.pop(0) or default
-            return default or ("testing" if question == "What are you best at?" else "")
+            return default or self.NEEDED.get(question, "")
 
         said = io.StringIO()
         with (
@@ -260,9 +278,114 @@ class AskedAgain(unittest.TestCase):
         self.assertEqual(Path(cfg["master_cv"]), self.root / "Master CV.html")
         self.assertEqual((cfg["run_days"], cfg["run_times"]), (["Mon", "Thu"], ["07:30"]))
         self.assertEqual((cfg["claude_backend"], cfg["max_calls_per_day"]), ("claude-code", 300))
-        self.assertEqual(cfg["job_titles"], ["ios* or android*", "mobile developer"])
+        self.assertEqual(cfg["job_titles"], ["ios*", "android*", "mobile developer"])
         self.assertEqual(cfg["search_terms"], ["ios", "android", "mobile developer"])  # a site would search for the *
         self.assertEqual(settings.problems(cfg), [])
+
+    def test_an_answer_that_says_nothing_is_never_saved_as_one(self) -> None:
+        typed = {
+            "How would you introduce yourself to someone you've just met?": ["no"],
+            "What matters to you in work?": ["none"],
+            "What do you enjoy outside work?": ["n/a"],
+            "What's your right to work, as your CV should state it?": ["yes", "none"],
+            "Which skills are you missing?": ["None"],
+            "Which kinds of role should always be left out?": ["none"],
+            "Is there anything else about employment terms?": ["no"],
+            "Which words in a job title rule it out?": ["none"],
+            "Which tools have you only tried?": ["none"],
+            "What must your CV and letters never contain?": ["no"],
+            "Which files say how you write?": ["none"],
+            "Which companies should every run check?": ["none"],
+            "Where's your master CV, as an HTML file?": ["none"],
+        }
+        said, _ = self.answer(typed)
+        self.assertEqual([left for left in typed.values() if left], [])
+        for question in typed:
+            with self.subTest(question):
+                self.assertEqual(self.times[question], 2 if "right to work" in question else 1)
+        self.assertIn("Type the answer itself, not yes.", said)
+        self.assertIn("Left empty.", said)
+        cfg = files.read_toml(self.path)
+        for name in (
+            "elevator_pitch",
+            "personal_values",
+            "personal_interests",
+            "right_to_work",
+            "employment",
+            "master_cv",
+        ):
+            self.assertFalse(cfg[name], name)
+        for name in ("off_stack_must_haves", "never", "title_exclude", "claim_rules", "writing_guides", "watchlist"):
+            self.assertFalse(cfg.get(name), name)
+        self.assertNotIn("contains no", str(cfg["doc_bans"]))
+
+    def test_days_written_as_people_write_them_are_said_back_and_saved_whole(self) -> None:
+        said, _ = self.answer({"Which days should it run?": ["monthly", "Monday to Friday"]})
+        self.assertIn("'monthly' is not a day.", said)
+        self.assertIn("Read as weekdays.", said)
+        self.assertEqual(files.read_toml(self.path)["run_days"], "weekdays")
+
+    def test_yes_takes_the_answer_in_brackets_and_says_which_it_was(self) -> None:
+        said, _ = self.answer({"Which language and spelling should your letters use?": ["yes"]})
+        self.assertIn("Read as en-GB.", said)
+        self.assertEqual(files.read_toml(self.path)["locale"], "en-GB")
+
+    def test_no_name_or_country_is_offered_without_a_reason_and_enter_asks_again(self) -> None:
+        typed = {"What's your full name?": ["", ""], "Which country do you live in?": ["", "Ontario", "Canada"]}
+        with mock.patch.dict(self.NEEDED, {"Which country do you live in?": "", "What's your full name?": ""}):
+            typed["What's your full name?"].append("Priya Tremblay")
+            said, shown = self.answer(typed)
+        self.assertEqual((shown["What's your full name?"], shown["Which country do you live in?"]), ("", ""))
+        self.assertEqual(said.count("This one needs an answer."), 3)
+        cfg = files.read_toml(self.path)
+        self.assertEqual((cfg["applicant_name"], cfg["country"]), ("Priya Tremblay", "Canada"))
+
+    def test_a_company_without_a_page_is_asked_about_again_with_the_rest_of_the_answer(self) -> None:
+        question = "Which companies should every run check?"
+        said, _ = self.answer({question: ["Acme https://acme.com/careers, Bolt", "Acme https://acme.com/careers"]})
+        self.assertIn("'Bolt' has no careers page after it", said)
+        self.assertEqual([c["name"] for c in files.read_toml(self.path)["watchlist"]], ["Acme"])
+
+    def test_the_town_is_offered_for_office_days_and_a_whole_country_is_said_to_be_one(self) -> None:
+        places_asked = "Which places could you get to for office days?"
+        typed = {
+            "Which town or area do you live in?": ["Leeds, UK"],
+            "Which ways of working would you take?": ["1, 2"],
+        }
+        said, shown = self.answer(typed)
+        self.assertIn("Read as Leeds.", said)
+        self.assertEqual(shown[places_asked], "Leeds")
+        cfg = files.read_toml(self.path)
+        self.assertEqual((cfg["home"], cfg["commutable"]), ("Leeds", ["Leeds"]))
+        self.assertNotIn("Every office", said)
+        self.path.unlink()
+        said, _ = self.answer(typed | {"Which ways of working would you take?": ["3"], places_asked: ["Malta"]})
+        self.assertIn("Every office in Malta then counts as within reach.", said)
+        self.assertEqual(files.read_toml(self.path)["commutable"], ["Malta"])
+
+    def test_a_first_name_after_a_title_is_said_back(self) -> None:
+        said, _ = self.answer({"What's your full name?": ["Dr Jo Lee"]})
+        self.assertIn("Your first name is taken to be Jo.", said)
+        cfg = files.read_toml(self.path)
+        self.assertEqual((cfg["applicant_name"], cfg["first_name"]), ("Dr Jo Lee", "Jo"))
+
+    def test_the_time_zone_is_named_only_beside_the_country_that_came_from_it(self) -> None:
+        question = "Which country do you live in?"
+        self.here.return_value = "Ireland"
+        self.answer({question: ["Canada"]}, stop_at="What's your field?")
+        self.assertIn("time zone", self.hints[question])
+        _, shown = self.answer({})
+        self.assertEqual(shown[question], "Canada")
+        self.assertNotIn("time zone", self.hints[question])
+
+    def test_the_country_of_the_clock_and_the_name_on_the_account_are_offered(self) -> None:
+        self.here.return_value, self.account.return_value = "Ireland", "Aoife Byrne"
+        _, shown = self.answer({})
+        self.assertEqual(shown["Which country do you live in?"], "Ireland")
+        cfg = files.read_toml(self.path)
+        self.assertEqual(
+            (cfg["country"], cfg["applicant_name"], cfg["first_name"]), ("Ireland", "Aoife Byrne", "Aoife")
+        )
 
     def test_stopping_keeps_the_answers_and_the_next_setup_offers_them(self) -> None:
         typed = {"What's your full name?": ["Priya Tremblay"], "Which country do you live in?": ["Canada"]}
@@ -275,10 +398,25 @@ class AskedAgain(unittest.TestCase):
         self.assertEqual(files.read_toml(self.path)["applicant_name"], "Priya Tremblay")
         self.assertFalse((self.root / init.STOPPED_FILE).exists())  # nothing left once the settings are written
 
+    def test_no_strength_is_offered_and_with_defaults_your_titles_stand_in(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(init.new_config(True)["strengths"], ["software engineer", "software developer"])
+        _, shown = self.answer({"What are you best at?": ["testing, "]})
+        self.assertEqual(shown["What are you best at?"], "")
+        self.assertEqual(files.read_toml(self.path)["strengths"], ["testing"])
+
     def test_a_refused_answer_is_never_the_default_the_next_time(self) -> None:
         self.answer({"Which country do you live in?": ["Canada"], self.FLOOR: ["lots"]}, stop_at="What's your field?")
         _, shown = self.answer({})
         self.assertEqual(shown[self.FLOOR], "0")
+
+    def test_the_default_taken_after_a_refused_answer_replaces_the_one_that_was_kept(self) -> None:
+        question = "Which language and spelling should your letters use?"
+        self.answer({question: ["fr-CA"]}, stop_at="How should it reach Claude?")
+        self.assertEqual(init.stopped_answers(), {question: "fr-CA", **self.NEEDED})
+        _, shown = self.answer({question: ["/vault", ""]}, stop_at="How should it reach Claude?")
+        self.assertEqual(shown[question], "en-GB")
+        self.assertNotIn(question, init.stopped_answers())
 
     def test_an_accepted_default_is_not_kept_so_it_follows_a_country_changed_later(self) -> None:
         self.answer({}, stop_at="What's your field?")
@@ -288,6 +426,121 @@ class AskedAgain(unittest.TestCase):
     def test_settings_that_cannot_be_written_keep_the_answers(self) -> None:
         refused = PermissionError(errno.EACCES, "Permission denied", str(self.path))
         with mock.patch.object(init, "save", side_effect=refused), self.assertRaises(PermissionError):
+            self.answer({"What's your full name?": ["Priya Tremblay"]})
+        self.assertEqual(init.stopped_answers()["What's your full name?"], "Priya Tremblay")
+
+    def test_every_answer_is_on_the_disk_before_the_next_question(self) -> None:
+        kept: dict[str, dict[str, str]] = {}  # what a terminal closed at each question would leave
+
+        def ask(question: str, default: str = "", *_: Any, **__: Any) -> str:
+            kept[question] = init.stopped_answers()
+            typed = {"What's your full name?": "Priya Tremblay", "Which country do you live in?": "Canada"}
+            return typed.get(question) or default or self.NEEDED.get(question, "")
+
+        with (
+            mock.patch("rolecrawl.ui.ask", side_effect=ask),
+            mock.patch("rolecrawl.ui.confirm", return_value=False),
+            contextlib.redirect_stderr(io.StringIO()),
+            init.keeping_answers(False),
+        ):
+            init.settings_file(False)
+        name = {"What's your full name?": "Priya Tremblay"}
+        self.assertEqual(kept["What's your full name?"], {})
+        self.assertEqual(kept["Which country do you live in?"], name)
+        self.assertEqual(
+            kept["Which currency should pay be shown in?"], name | {"Which country do you live in?": "Canada"}
+        )
+
+    def test_a_refused_answer_never_reaches_the_disk(self) -> None:
+        seen: list[dict[str, str]] = []
+
+        def salary(answer: str, _code: str) -> int:
+            seen.append(init.stopped_answers())
+            if answer == "lots":
+                raise ValueError("Not that.")
+            seen.append(init.stopped_answers())
+            return 0
+
+        with mock.patch.object(answers, "salary", side_effect=salary):
+            self.answer({"Which country do you live in?": ["Canada"], self.FLOOR: ["lots", ""]})
+        self.assertEqual(len(seen), 3)
+        for kept in seen:
+            self.assertNotIn(self.FLOOR, kept)
+
+    @posix_only("Windows has no such permissions")
+    def test_the_answers_kept_are_readable_only_by_you(self) -> None:
+        self.answer({"What's your full name?": ["Priya Tremblay"]}, stop_at="What's your field?")
+        self.assertEqual((self.root / init.STOPPED_FILE).stat().st_mode & 0o777, 0o600)
+
+    def test_answers_that_cannot_be_kept_stop_no_question_and_are_said_to_be_lost_at_the_end(self) -> None:
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(common, "save_state", side_effect=full):
+            said, _ = self.answer({"What's your full name?": ["Priya Tremblay"]}, stop_at="What's your field?")
+        self.assertEqual(self.times["Which country do you live in?"], 1)
+        self.assertEqual(said.count("No space left on device"), 1)
+        self.assertIn("Your answers could not be kept", said)
+
+    def test_a_setup_stopped_before_any_answer_does_not_speak_of_answers(self) -> None:
+        said, _ = self.answer({}, stop_at="What's your full name?")
+        self.assertIn("No settings were written.", said)
+        self.assertNotIn("answers", said)
+
+    def test_answers_saved_beside_a_mistake_in_the_file_are_not_said_to_be_lost(self) -> None:
+        self.answer({})
+        text = self.path.read_text(encoding="utf-8").replace('run_times = ["07:00"]', 'run_times = ["7am"]')
+        lacking = "\n".join(line for line in text.splitlines() if not line.startswith("right_to_work ="))
+
+        def ask(question: str, default: str = "", *_: Any, **__: Any) -> str:
+            return "Full right to work" if "right to work" in question else default
+
+        for saves in (True, False):
+            self.path.write_text(lacking, encoding="utf-8")
+            said = io.StringIO()
+            with (
+                self.subTest(saves=saves),
+                mock.patch("rolecrawl.ui.ask", side_effect=ask),
+                mock.patch("rolecrawl.ui.confirm", return_value=saves),  # Save your answers so far anyway?
+                contextlib.redirect_stderr(said),
+                self.assertRaises(SystemExit) as stop,
+                init.keeping_answers(False),
+            ):
+                init.settings_file(False)
+            self.assertEqual(stop.exception.code, 1)
+            self.assertEqual("Full right to work" in self.path.read_text(encoding="utf-8"), saves)
+            self.assertEqual("No settings were written" in said.getvalue(), not saves)
+            self.assertEqual((self.root / init.STOPPED_FILE).exists(), not saves)
+
+    def test_a_disk_that_fills_leaves_no_half_written_settings(self) -> None:
+        full = [True]
+
+        def to_disk(f: Any) -> None:
+            if full.pop():
+                f.flush()
+                f.truncate(40)
+                raise OSError(errno.ENOSPC, "No space left on device")
+
+        with mock.patch.object(files, "to_disk", side_effect=to_disk), self.assertRaises(OSError):
+            self.answer({"What's your full name?": ["Priya Tremblay"]})
+        self.assertFalse(self.path.exists())  # an empty one would be taken for a finished one
+        self.assertEqual(init.stopped_answers()["What's your full name?"], "Priya Tremblay")
+        self.answer({})
+        before = self.path.read_bytes()
+        writes: dict[str, Callable[[], None]] = {
+            "whole": lambda: init.save(self.path, {"applicant_name": "Sam Lee"}),
+            "one line": lambda: init.update(self.path, {}, {"applicant_name": "Sam Lee"}),
+        }
+        for name, write in writes.items():
+            full[:] = [False, True]  # there is room again to put back what was there
+            with (
+                self.subTest(name),
+                mock.patch.object(files, "to_disk", side_effect=to_disk),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertRaises(OSError, write)
+                self.assertEqual(self.path.read_bytes(), before)
+
+    def test_a_fault_in_setup_itself_keeps_the_answers_too(self) -> None:
+        with mock.patch.object(answers, "folder", side_effect=RuntimeError("a fault")), self.assertRaises(RuntimeError):
             self.answer({"What's your full name?": ["Priya Tremblay"]})
         self.assertEqual(init.stopped_answers()["What's your full name?"], "Priya Tremblay")
 
@@ -330,8 +583,72 @@ class AskedAgain(unittest.TestCase):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o644)
         self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o755)
 
+    def test_one_day_chosen_now_is_never_asked_about_later(self) -> None:
+        self.answer({"Which days should it run?": ["Mondays"]})
+        self.assertEqual(files.read_toml(self.path)["run_days"], ["Mon"])
+        with mock.patch("sys.stderr.isatty", return_value=True, create=True), mock.patch("rolecrawl.ui.warn") as said:
+            common.say_one_day(files.read_toml(self.path))
+        said.assert_not_called()
+
     def test_the_summary_line_offered_says_an_ios_developer(self) -> None:
         self.assertEqual([init.article(w) for w in ("iOS developer", "UX designer")], ["an", "a"])
+
+
+class NameOnTheAccount(unittest.TestCase):
+    """Only a person's full name on this computer's account is offered (init.account_name)."""
+
+    @posix_only("Windows has no such list of accounts")
+    def test_a_full_name_is_offered_and_no_other(self) -> None:
+        for field, uid, offered in (
+            ("Jo Lee,,,", 1000, "Jo Lee"),
+            ("Jo Lee", 1000, "Jo Lee"),
+            ("jo", 1000, ""),
+            ("Default User", 1000, ""),
+            ("", 1000, ""),
+            ("System Administrator", 0, ""),
+            ("Jo Lee", 0, ""),  # root's account is nobody's
+        ):
+            entry = mock.Mock(pw_gecos=field)
+            with (
+                self.subTest(field, uid=uid),
+                mock.patch("pwd.getpwuid", return_value=entry),
+                mock.patch("os.getuid", return_value=uid),
+            ):
+                self.assertEqual(init.account_name(), offered)
+        with mock.patch("pwd.getpwuid", side_effect=KeyError):  # a container's user can have no entry
+            self.assertEqual(init.account_name(), "")
+
+
+class PlacesWithNobodyToAsk(SettingsStep):
+    """--defaults on settings that take hybrid roles and name no place to travel to."""
+
+    def test_setup_says_that_hybrid_and_on_site_roles_need_a_place(self) -> None:
+        old = files.read_toml(TEST_CONFIG) | {"work_setup": ["hybrid", "on-site"], "home": ""}
+        said = " ".join(self.run_setup({k: v for k, v in old.items() if k != "commutable"}, True).split())
+        self.assertIn("Hybrid and on-site roles need a place you could get to. Add commutable", said)
+
+    def test_the_town_you_live_in_is_the_place_when_the_settings_have_one(self) -> None:
+        old = files.read_toml(TEST_CONFIG) | {"work_setup": ["hybrid"], "home": "Leeds, UK"}
+        self.run_setup({k: v for k, v in old.items() if k != "commutable"}, True)
+        self.assertEqual(files.read_toml(self.path)["commutable"], ["Leeds"])
+
+
+class MadeUpPerson(SettingsStep):
+    """Settings that are still about the example's person are said to be, and nothing else changes."""
+
+    def test_defaults_still_writes_settings_and_says_whose_they_are(self) -> None:
+        self.path.unlink(missing_ok=True)
+        said = io.StringIO()
+        with mock.patch("rolecrawl.common.config_path", return_value=self.path), contextlib.redirect_stderr(said):
+            raw, existed = init.settings_file(True)
+        self.assertEqual((raw["applicant_name"], raw["country"], existed), ("Alex Example", "United Kingdom", False))
+        self.assertEqual(settings.problems(files.read_toml(self.path)), [])
+        self.assertIn("These settings are about a made-up person, Alex Example", " ".join(said.getvalue().split()))
+
+    def test_a_later_setup_says_so_until_the_name_is_yours(self) -> None:
+        old = files.read_toml(TEST_CONFIG)
+        self.assertIn("made-up person", " ".join(self.run_setup(old, False).split()))
+        self.assertNotIn("made-up person", " ".join(self.run_setup(old | {"applicant_name": "Sam Lee"}, False).split()))
 
 
 class PathsInAnOlderFile(unittest.TestCase):
@@ -461,8 +778,9 @@ class AnOldSettingsFile(SettingsStep):
     def test_a_pattern_offers_nothing_and_the_question_is_asked_until_it_is_answered(self) -> None:
         question = "What should job sites be asked for?"
         replies = iter(["", " , ", "data engineer"])
+        old = {"job_titles": ["re:data[- ]?engineer"]}
         with mock.patch("rolecrawl.ui.ask", side_effect=lambda *_: next(replies)), mock.patch("builtins.print"):
-            self.assertEqual(init.ask_until_answered(question, "", ""), "data engineer")
+            self.assertEqual(init.missing_searches(old, False), {"search_terms": ["data engineer"]})
         said = self.run_setup(self.OLD | {"title_include": "data[- ]?engineer"}, False, {question: "data engineer"})
         self.assertNotIn("exit", said)
         self.assertIn((question, ""), self.asked)
@@ -470,22 +788,22 @@ class AnOldSettingsFile(SettingsStep):
 
 
 class Setup(unittest.TestCase):
-    ANSWERS: ClassVar[dict[str, str]] = {
+    ANSWERS: ClassVar[dict[str, Any]] = {
         "name": "Sam Lee",
         "candidate": "a data analyst in Cork",
         "field": "data analysis",
         "country": "Ireland",
         "currency": "",
-        "floor": "55000",
-        "titles": "data analyst, analytics engineer",
-        "strengths": "SQL, dashboards in Looker",
+        "floor": 55000,
+        "titles": ["data analyst", "analytics engineer"],
+        "strengths": ["SQL", "dashboards in Looker"],
         "evidence_file": "~/Jobs/Evidence.md",
         "master_cv": "~/Jobs/CV.html",
         "documents_dir": "~/Jobs/Applications",
         "notes_dir": "~/Vault",
         "tracker_folder": "Job Scout",
-        "days": "Mon, thu",
-        "times": "07:30, 13:00",
+        "days": ["Mon", "Thu"],
+        "times": ["07:30", "13:00"],
         "backend": "api",
     }
 
@@ -556,7 +874,7 @@ class Setup(unittest.TestCase):
         from rolecrawl import schedule
 
         name = "agentic-job-scout.service"
-        old = schedule.render_unit(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
+        old = schedule.render_as_before(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
         self.assertIn(old, schedule.generated(name, schedule.OLD_LOGS))
 
     @posix_only("systemd units are written with POSIX paths")
@@ -564,7 +882,7 @@ class Setup(unittest.TestCase):
         from rolecrawl import schedule
 
         unit = "PYTHONPATH=%h/Projects/agentic-job-scout/src\nWorkingDirectory=%h/Projects/agentic-job-scout"
-        out = schedule.render_unit(
+        out = schedule.render_as_before(
             unit, Path.home() / "code" / "rc", "python3", code=Path.home() / "code" / "rc" / "src"
         )
         self.assertEqual(out, "PYTHONPATH=%h/code/rc/src\nWorkingDirectory=%h/code/rc")
@@ -577,7 +895,7 @@ class Setup(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(schedule, "USER_UNITS", Path(tmp)):
             units = Path(tmp)
-            generated = schedule.render_unit(schedule.OLD_FAILED, common.ROOT, sys.executable, schedule.OLD_LOGS)
+            generated = schedule.render_as_before(schedule.OLD_FAILED, common.ROOT, sys.executable, schedule.OLD_LOGS)
             (units / "agentic-job-scout-failed.service").write_text(generated, encoding="utf-8")
             (units / "agentic-job-scout.service").write_text("[Service]\nExecStart=/my/own/thing\n", encoding="utf-8")
             (units / "agentic-job-scout.timer").write_text("[Timer]\n", encoding="utf-8")
@@ -594,7 +912,7 @@ class Setup(unittest.TestCase):
         from rolecrawl import schedule
 
         name = "agentic-job-scout.service"
-        old_clone = schedule.render_unit(
+        old_clone = schedule.render_as_before(
             schedule.OLD_SERVICE, schedule.OLD_CLONE, sys.executable, schedule.OLD_LOGS, schedule.OLD_CLONE / "src"
         )
         self.assertIn("Projects/agentic-job-scout/src", old_clone)
@@ -665,14 +983,15 @@ class Setup(unittest.TestCase):
         cron = schedule.cron_line({"run_days": "daily", "run_times": ["07:00"]}, "/Apps/My Python/python3")
         self.assertIn("'/Apps/My Python/python3' -m rolecrawl run", cron[0])
 
+    @posix_only("systemd units are written with POSIX paths")
     def test_shipped_unit_runs_the_package_from_this_copy(self) -> None:
         from rolecrawl import schedule
 
         shipped = (schedule.UNITS / "rolecrawl.service").read_text(encoding="utf-8")
         installed = Path("/opt/venv/lib/python3.12/site-packages")
         unit = schedule.render_unit(shipped, common.ROOT, "/opt/venv/bin/python", code=installed)
-        self.assertIn("ExecStart=/opt/venv/bin/python -m rolecrawl run", unit)
-        self.assertIn(f"Environment=PYTHONPATH={installed}", unit)
+        self.assertIn('ExecStart="/opt/venv/bin/python" -m rolecrawl run', unit)
+        self.assertIn(f'Environment="PYTHONPATH={installed}"', unit)
         self.assertNotIn("scout run", unit.replace("rolecrawl run", ""))
 
     def test_one_command_can_start_another_from_any_folder(self) -> None:
@@ -700,24 +1019,6 @@ class Setup(unittest.TestCase):
             raw, changes, _ = init.existing_config(good | {"master_cv": "/not/mounted/CV.html"}, True)
         self.assertEqual(raw["master_cv"], "/not/mounted/CV.html")
         self.assertNotIn("master_cv", changes)
-
-    def test_no_strength_is_offered_and_with_defaults_your_titles_stand_in(self) -> None:
-        asked: dict[str, str] = {}
-
-        def answer(question: str, default: str = "", *_: Any, **__: Any) -> str:
-            asked[question] = default
-            return default or ("test automation, " if question == "What are you best at?" else "")
-
-        with mock.patch("builtins.print"):
-            self.assertEqual(init.new_config(True)["strengths"], ["software engineer", "software developer"])
-            with (
-                mock.patch("rolecrawl.ui.ask", side_effect=answer),
-                mock.patch("rolecrawl.ui.confirm", return_value=False),
-            ):
-                cfg = init.new_config(False)
-        self.assertEqual(asked["What are you best at?"], "")
-        self.assertEqual(cfg["strengths"], ["test automation"])
-        self.assertEqual(settings.problems(cfg), [])
 
     def test_a_new_setup_asks_for_the_calls_a_day_and_enter_keeps_400(self) -> None:
         from rolecrawl import init
@@ -1019,6 +1320,7 @@ class SetupHarness:
         self.existed, self.interactive, self.systemctl, self.platform = False, True, True, "linux"
         self.refused = ""  # what the system says stopped the schedule going on or off
         self.retired, self.was_on, self.is_on = list[str](), False, False
+        self.temporary: Path | None = None  # the folder that makes this copy a temporary one
         self.flat, self.problems, self.answers = list[Path](), list[str](), dict[str, bool]()
         self.migrated, self.tracker = 0, mock.Mock(returncode=0, stderr="")
         self.stop: SystemExit | None = None
@@ -1050,6 +1352,7 @@ class SetupHarness:
             "flat_notes": (roles, t.fake("flat_notes", self.flat)),
             "command": (files, mock.Mock(side_effect=lambda *a: (["rolecrawl", *a], {}))),
             "make_dir": (files, t.fake("make_dir")),
+            "temporary_copy": (schedule, mock.Mock(return_value=self.temporary)),
             "retired": (schedule, t.fake("schedule.retired", self.retired)),
             "was_on": (schedule, t.fake("schedule.was_on", self.was_on)),
             "is_on": (schedule, t.fake("schedule.is_on", self.is_on)),
@@ -1289,6 +1592,19 @@ class SetupSteps(unittest.TestCase):
                 "call schedule.install",
             ],
         )
+
+    def test_a_temporary_copy_asks_nothing_about_a_schedule_and_first_says_how_to_keep_rolecrawl(self) -> None:
+        cache = Path("/home/me/.cache/uv")
+        for on, headline in ((False, "No schedule was set"), (True, "The schedule was left as it is")):
+            with self.subTest(on=on):
+                s = self.setup(existed=True, temporary=cache, retired=["old.timer"], was_on=True, is_on=on)
+                said = [e for e in s.trace.events if "chedule" in e and not e.startswith("call")]
+                self.assertTrue(any(headline in e and "This copy of rolecrawl is temporary" in e for e in said), said)
+                self.assertFalse([e for e in said if e.startswith("ask")])
+                for step in ("install", "retire", "off"):  # an old schedule waits for the copy that stays
+                    s.fakes[step].assert_not_called()  # type: ignore[attr-defined]
+                steps = s.trace.events[-len(NEXT) - 1 :]
+                self.assertTrue(any("Keep rolecrawl, as this copy is temporary" in e for e in steps), steps)
 
     def test_on_macos_a_new_schedule_is_the_launch_agent_when_asked(self) -> None:
         s = self.setup(

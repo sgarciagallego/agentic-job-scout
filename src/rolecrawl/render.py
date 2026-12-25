@@ -421,6 +421,7 @@ def to_pdf(source: Path, cfg: Config) -> Path:
                 f"the browser took longer than two minutes to print {source.name} and was stopped"
             ) from None
         if not out.is_file() or out.stat().st_size == 0:
-            raise RenderError(f"the browser made no PDF for {source.name}: {r.stderr.strip()[-200:]}")
+            last = f"The last it said: {end}" if (end := r.stderr.strip()[-200:]) else "It did not say why."
+            raise RenderError(f"the browser made no PDF of {source.name}. Try again. {last}")
         shutil.copyfile(out, pdf)
     return pdf

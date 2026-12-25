@@ -9,9 +9,9 @@ Type=simple
 # never passes ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to Claude Code.
 EnvironmentFile=-%h/.config/rolecrawl/env
 # The folder holding the rolecrawl package: src/ in a clone, site-packages in an install.
-Environment=PYTHONPATH=%h/Projects/rolecrawl/src
+Environment="PYTHONPATH=%h/Projects/rolecrawl/src"
 WorkingDirectory=%h
-ExecStart=/usr/bin/python3 -m rolecrawl watch
+ExecStart="/usr/bin/python3" -m rolecrawl watch
 # Started again if it stops with an error, after a pause so a fault that repeats can't spin.
 Restart=on-failure
 RestartSec=30

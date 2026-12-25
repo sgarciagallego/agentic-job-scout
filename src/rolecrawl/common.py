@@ -7,6 +7,7 @@ import contextlib
 import copy
 import email.utils
 import errno
+import functools
 import hashlib
 import html
 import http.client
@@ -89,7 +90,54 @@ def config_path() -> Path:
     return Path(os.environ.get("ROLECRAWL_CONFIG") or files.user_dir() / "config.toml")
 
 
+_kept: Config | None = None  # the settings that this process works with, whatever config.toml says now
+_keeps = False  # whether the first ones that config() reads are kept
+LIMITS = ("monthly_budget", "max_calls_per_day")  # someone who lowers one means now, for the work in progress too
+
+
+def keep_settings(cfg: Config | None) -> None:
+    """Have config() answer with these settings, whatever becomes of config.toml meanwhile. None ends it.
+
+    The watcher takes new ones between two pieces of work, and any other command keeps its first (keeps_settings).
+    """
+    global _kept  # noqa: PLW0603 - one process works with one set of settings
+    _kept = cfg
+
+
+def keeps_settings(command: Callable[[], None]) -> Callable[[], None]:
+    """Have a command that takes minutes end with the settings it began with.
+
+    A change half way is for the next one, and a slip in it, or a file that is half saved, loses no work that was paid.
+    """
+
+    @functools.wraps(command)
+    def on_one_set() -> None:
+        global _keeps  # noqa: PLW0603 - as in keep_settings
+        _keeps = True
+        try:
+            command()
+        finally:
+            _keeps = False
+            keep_settings(None)
+
+    return on_one_set
+
+
 def config() -> Config:
+    """Your settings, as read_config gives them, or those that were kept, with the LIMITS that the file has now."""
+    if (kept := _kept) is None:
+        cfg = read_config()
+        if _keeps:
+            keep_settings(cfg)
+        return cfg
+    cfg = dict(kept)
+    with suppress(OSError, ValueError, SystemExit):  # half saved, or with a mistake: the limits from before
+        now = read_config()
+        cfg |= {name: now[name] for name in LIMITS}
+    return cfg
+
+
+def read_config() -> Config:
     """Load config.toml, check every setting, and add defaults and the absolute paths the stages use.
 
     A mistake stops the run with a list of what to fix (see settings.py), rather than
@@ -102,10 +150,14 @@ def config() -> Config:
                 f"Your settings are still in {ui.short(LEGACY_CONFIG)}: run {files.program()} init to move them to "
                 f"{ui.short(path)}"
             )
-        raise SystemExit(f"No {ui.short(path)}: run {files.program()} init to make one")
+        raise SystemExit(
+            f"There are no settings at {ui.short(path)}. Run {files.program()} init to make them. If you had settings "
+            "before, put your backup of them there instead: your roles and history are kept."
+        )
     loaded = settings.load(files.read_toml(path), ui.short(path))
     say_overlaps(loaded)
     say_corrections(loaded)
+    say_one_day(loaded)
     return loaded
 
 
@@ -119,7 +171,7 @@ def say_overlaps(cfg: Config) -> None:
     """
     new = [o for o in settings.overlaps(cfg) if o not in _said_overlaps]
     _said_overlaps.update(new)
-    if new and not sys.stderr.isatty():
+    if new and not ui.watched(sys.stderr):
         logging.getLogger(__name__).warning(
             "%s and employment_types disagree about the employment you accept. Run %s init to see how.",
             " and ".join(sorted({o.setting for o in new})),
@@ -135,7 +187,7 @@ _said_corrections: set[str] = set()
 
 def say_corrections(cfg: Config) -> None:
     """Say, once in each process, what to correct in the settings that stops nothing."""
-    shown = sys.stderr.isatty()
+    shown = ui.watched(sys.stderr)
     for text in settings.corrections(cfg, quote=shown):
         if text not in _said_corrections:
             _said_corrections.add(text)
@@ -143,6 +195,33 @@ def say_corrections(cfg: Config) -> None:
                 ui.warn(text)
             else:
                 logging.getLogger(__name__).warning("%s", text)
+
+
+def say_one_day(cfg: Config, chosen: bool = False) -> None:
+    """Say, once ever and only at a terminal, that runs start on a single day a week. The setting is never changed.
+
+    Setup used to save "Monday to Friday" as ["Mon"], which reads the same as a choice of Mondays. `chosen`: setup has
+    just asked, so there is nothing to say then or later.
+    """
+    days = cfg.get("run_days")
+    if not (isinstance(days, list) and len(days) == 1 and days[0] in settings.DAYS):
+        return
+    if not (chosen or ui.watched(sys.stderr)):
+        return
+    from . import schedule  # here: schedule imports this module
+
+    with contextlib.suppress(OSError, ValueError):  # where it cannot be noted that this was said, it is not said
+        if load_state("notices.json", {}).get("one_run_day"):
+            return
+        save_state("notices.json", {"one_run_day": True})
+        if not chosen:
+            restart = "docker compose restart rolecrawl" if schedule.in_image() else f"{files.program()} schedule"
+            ui.warn(
+                f"Runs start on {days[0]} only",
+                'if you chose that, there is nothing to do, and this is said once. Setup used to read "Monday to Friday" '
+                'as its first day alone: if that was your answer, set run_days = "weekdays" in config.toml, then run '
+                + restart,
+            )
 
 
 def overlap_text(o: settings.Overlap) -> str:
@@ -170,7 +249,7 @@ def read_evidence(path: Path) -> str:
         raise SystemExit(
             f"evidence_file in config.toml names {ui.short(path)}, and there's no file there. {files.program()} init creates one to fill in."
         )
-    return path.read_text(encoding="utf-8")
+    return files.own_text(path)
 
 
 class TerminalFormatter(logging.Formatter):
@@ -1008,12 +1087,13 @@ def load_state(name: str, default: Any) -> Any:
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
 
 
-def save_state(name: str, value: Any) -> None:
+def save_state(name: str, value: Any, private: bool = False) -> None:
     """Write a saved file through a temporary file and a rename, so a crash of rolecrawl can't corrupt it.
 
     A file that a run, the watcher and an add all change (SHARED_STATE) goes through update_state instead.
+    `private`: only you can read it.
     """
-    files.write_whole(saved(name), json.dumps(value, ensure_ascii=False, indent=1))
+    files.write_whole(saved(name), json.dumps(value, ensure_ascii=False, indent=1), private)
 
 
 def read_reviews(path: Path) -> list[Job]:
@@ -1097,8 +1177,8 @@ _holder: dict[str, int] = {"depth": 0, "fd": -1, "thread": 0}
 def busy() -> StateBusyError:
     """The error for a lock held too long, saying what to do."""
     return StateBusyError(
-        f"Another rolecrawl process or task held {STATE / LOCK_FILE} for {LOCK_WAIT} seconds, so this step stopped. "
-        "Nothing was half written. Try again in a minute."
+        "Another part of rolecrawl, such as a run or the watcher, kept its shared files busy for "
+        f"{LOCK_WAIT} seconds, so this step stopped. Nothing was half written. Try again in a minute."
     )
 
 
@@ -1389,7 +1469,7 @@ def _saved_texts() -> list[Path]:
 
 def _tell(show: Callable[[str], object], level: int, text: str) -> None:
     """Say something in the log, or on screen for a command, which has not set its log up yet."""
-    if logging.root.handlers or not sys.stderr.isatty():
+    if logging.root.handlers or not ui.watched(sys.stderr):
         _log.log(level, "%s", text)
     else:
         show(text)

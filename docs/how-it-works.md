@@ -476,6 +476,8 @@ Obsidian does its half without help: it ["automatically refreshes your vault to 
 
 Archived roles are off the board because the tracker only reads `Roles/`. They are still read for two things. A run treats them as known, so a role you passed on stays off the board when its advert is edited. And the calibration report counts them.
 
+The watcher reads `config.toml` and the key file again when one of them changes. Work in progress ends on the settings it started with, and no other card is started meanwhile. So no draft is made with half of one and half of the other. A run and a command that drafts, adds or researches end on the settings they started with too. `monthly_budget` and `max_calls_per_day` are the exception: whoever lowers one means now. While `config.toml` has a mistake, the watcher keeps the settings from before and tells you, as stopping would leave your cards waiting.
+
 On a Linux desktop, `./rolecrawl schedule` installs it as `rolecrawl-watch.service`, a systemd user service. It starts when you log in, and starts again if it stops with an error. On macOS it installs a LaunchAgent instead, which starts `watch --runs` at login and starts it again however it stops ([Schedule it on macOS](operations.md#schedule-it-on-macos)). On Windows a Task Scheduler task starts it at logon ([Schedule it on Windows](operations.md#schedule-it-on-windows)).
 
 With `--runs`, the watcher also starts the daily run at each of `run_times` on `run_days`. The run is a separate process, so a run that fails never takes the watcher down. That's for a machine with no systemd timer: a container, a Mac or Windows. A run missed while the watcher was off is caught up once, the same day. So is a run that was cut off because the watcher stopped, at most once a day. A run that outlived its watcher is waited for, and is started again only if it was cut off too. One missed for longer is skipped. Little is lost, since the next run reads every advert that is still open. Only one run goes on at a time on a computer: a second stops with a message, as both would pay for the same reviews. A run with `--no-review` pays for nothing, so it holds up no other. The watcher stops a run it started that is still going after 150 minutes. An alert and a line in `Status.md` say so. It never stops a run it did not start. For one that goes on as long, one alert and `Status.md` name the process to end. Use either `--runs` or `./rolecrawl schedule` on one machine, never both.
@@ -679,7 +681,7 @@ You hear once about each thing that needs you, such as a run that stopped or a d
 
 Two things tell you when no alert can:
 
-- `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted, or which work is waiting and why. It is rewritten only when one of those changes.
+- `Status.md`, beside the tracker, shows the last run that finished, and the last attempt if it stopped, and why. It also shows that the watcher is running, and which roles are being drafted, or which work is waiting and why. A mistake in your settings and a card on no column are there too. It is rewritten only when one of those changes.
 - `heartbeat_url` is fetched after every run that finishes, with `/fail` added after one that stops. A monitoring service such as [Healthchecks.io](https://healthchecks.io/docs/http_api/) can then tell you when the runs themselves have stopped. A stop is reported there and by an alert before `Status.md` is written, and one that fails never stops the others. So a full disk is still reported. Nothing running here can report that.
 
 <a id="calibration"></a>
@@ -688,7 +690,7 @@ Two things tell you when no alert can:
 
 `./rolecrawl calibrate` prints a report that compares Claude's ratings with what you did. It writes nothing to the vault:
 
-- **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`dealbreaker`).
+- **Agreement:** how many pipeline-added roles you went ahead with, by Claude's confidence, and your reasons for passing (`dealbreaker`). A role in To draft, Drafting or Draft failed counts as one you went ahead with, as you asked for its draft.
 - **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` to High.
 - **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
 - **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.

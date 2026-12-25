@@ -178,7 +178,7 @@ That is about 900. A browser starts about one more thread for each extra core, w
 | `documents_dir`, `documents_url` | See [Documents](#documents) |
 | `notify_url`, `heartbeat_url` | See [Alerts](#alerts) |
 
-`run_days` and `run_times` are read by the watcher itself. In a container, `rolecrawl schedule` installs nothing, and `rolecrawl schedule --show` says whether the runs are on. After changing `config.toml`, run `docker compose restart rolecrawl`. After changing `.env`, run `docker compose up -d` instead: a restart [does not read changed environment variables](https://docs.docker.com/reference/cli/docker/compose/restart/).
+`run_days` and `run_times` are read by the watcher itself. In a container, `rolecrawl schedule` installs nothing, and `rolecrawl schedule --show` says whether the runs are on. The watcher uses a change to `config.toml` a few seconds after you save it. After changing `.env`, run `docker compose up -d`: a restart [does not read changed environment variables](https://docs.docker.com/reference/cli/docker/compose/restart/).
 
 <a id="pause-the-daily-runs"></a>
 

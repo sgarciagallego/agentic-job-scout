@@ -18,6 +18,7 @@ nothing from the package, so any module can import it.
 
 from __future__ import annotations
 
+import difflib
 from dataclasses import dataclass
 
 
@@ -80,6 +81,7 @@ TO_DRAFT = (
 DRAFTING = "Drafting"  # the watcher: a draft is being written
 DRAFT_FAILED = "Draft failed"  # the watcher: the reason is in the role's Application note
 READY_TO_APPLY = "Ready to apply"  # the watcher: the drafts are written and checked
+DRAFT_TAKES = "5 to 15 minutes"  # how long one usually takes. The README and the docs say it too: a test compares them
 
 # Statuses a major release renamed, each with its new name. `rolecrawl init` renames them in the notes, after a
 # backup, and every other command stops while a role's Index still has one (rename.py; decision 0009).
@@ -125,6 +127,15 @@ STATUSES = [
     REJECTED,
     NOT_APPLYING,
 ]
+
+
+def meant(status: str) -> str:
+    """The status that someone who typed this one probably meant, or "" when none is close."""
+    by_lower = {s.lower(): s for s in STATUSES}
+    close = difflib.get_close_matches(status.lower(), by_lower, n=1, cutoff=0.75)
+    return by_lower[close[0]] if close else ""
+
+
 # The columns the watcher acts on when a card arrives in one: its help names each. In Shortlisted, one moved back.
 WATCHED = (TO_ADD, SHORTLISTED, TO_DRAFT, APPLIED, NOT_APPLYING)
 
@@ -141,6 +152,8 @@ SKIPPING = "a card is being skipped"
 CANNOT_ARCHIVE = "a card cannot be archived"  # Windows: a role's folder still refused after HELD_LIMIT
 NOT_AGAIN = "a company was not researched again"  # a role moved back to To add keeps the research it had
 RESEARCH_WAITING = "new research is waiting"  # a role's notes could not take it for watch.SAY_IT_WAITS
+NO_COLUMN = "a card is on no column"  # its status is none of the board's, so the Pipeline does not show it
+SETTINGS_WRONG = "your settings need fixing"  # the watcher keeps the ones from before until then
 NOTE_KEPT = "a note could not be finished"  # cut off by a stop, and changed or moved since: common.finish_writes
 ALERTS = (
     RUN_STOPPED,
@@ -153,6 +166,8 @@ ALERTS = (
     ADD_WAITING,
     SKIPPING,
     CANNOT_ARCHIVE,
+    NO_COLUMN,
+    SETTINGS_WRONG,
     NOTE_KEPT,
 )
 

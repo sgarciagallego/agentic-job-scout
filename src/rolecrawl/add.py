@@ -45,7 +45,19 @@ from . import (
     ui,
 )
 from .collect import Outcome, Route
-from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, key, locked, setup_logging, update_state
+from .common import (
+    MAX_BODY,
+    REVIEWS,
+    Config,
+    Job,
+    StateBusyError,
+    config,
+    keeps_settings,
+    key,
+    locked,
+    setup_logging,
+    update_state,
+)
 from .pay import pay
 from .review import review
 
@@ -419,6 +431,7 @@ def board_hint(cfg: Config) -> None:
         )
 
 
+@keeps_settings
 def main() -> None:
     urls, text, company, draft, dry_run = options()
     setup_logging()

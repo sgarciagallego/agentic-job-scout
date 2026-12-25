@@ -44,7 +44,8 @@ class Restore(unittest.TestCase):
         before = vault_hashes(self.folder.parent.parent)
         with self.assertRaises(SystemExit) as stop:
             roles.restore(self.cfg, "acme")
-        self.assertIn("cannot be restored over it", str(stop.exception))
+        self.assertIn("already has Acme, so the archived one cannot be restored over it.", str(stop.exception))
+        self.assertIn("Rename or remove one of the two folders, then restore again.", str(stop.exception))
         self.assertEqual(vault_hashes(self.folder.parent.parent), before)
 
     def test_a_role_held_open_by_another_program_stays_archived_as_it_was(self) -> None:

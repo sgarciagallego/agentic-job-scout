@@ -1,0 +1,267 @@
+{
+  "from": "The status and code of each are from https://developers.openai.com/api/docs/guides/error-codes, read on 24 December 2026. The words are ours, or as people have reported them",
+  "errors": {
+    "a wrong key": {
+      "means": "SIGNED_OUT",
+      "status": 401,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Incorrect API key provided: KEY. You can find your API key at https://platform.openai.com/account/api-keys.",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_api_key"
+        }
+      }
+    },
+    "an account in no organisation": {
+      "means": "NOT_ALLOWED",
+      "status": 401,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "You must be a member of an organization to use the API.",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": null
+        }
+      }
+    },
+    "a country it does not serve": {
+      "means": "NOT_ALLOWED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Country, region, or territory not supported",
+          "type": "request_forbidden",
+          "param": null,
+          "code": "unsupported_country_region_territory"
+        }
+      }
+    },
+    "no credit": {
+      "means": "NO_CREDIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "You have no prepaid credits left.",
+          "type": "insufficient_quota",
+          "param": null,
+          "code": "credit_balance_exhausted"
+        }
+      }
+    },
+    "no credit, in the older words": {
+      "means": "NO_CREDIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "You exceeded your current quota, please check your plan and billing details.",
+          "type": "insufficient_quota",
+          "param": null,
+          "code": "insufficient_quota"
+        }
+      }
+    },
+    "no way to pay is set up": {
+      "means": "NO_CREDIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Your account is not active, please check your billing details on our website.",
+          "type": "billing_not_active",
+          "param": null,
+          "code": "billing_not_active"
+        }
+      }
+    },
+    "a limit that passes, with advice on billing": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Rate limit reached for requests. You can add a payment method at https://platform.openai.com/account/billing to raise it.",
+          "type": "requests",
+          "param": null,
+          "code": null
+        }
+      }
+    },
+    "the project's own limit on spending": {
+      "means": "SPENT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "This project has reached its spend limit.",
+          "type": "insufficient_quota",
+          "param": null,
+          "code": "project_spend_limit_exceeded"
+        }
+      }
+    },
+    "OpenAI's limit on spending": {
+      "means": "SPENT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Your organization has reached its usage limit.",
+          "type": "insufficient_quota",
+          "param": null,
+          "code": "organization_usage_limit_exceeded"
+        }
+      }
+    },
+    "a limit that says when it ends": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {
+        "Retry-After": "3"
+      },
+      "answer": {
+        "error": {
+          "message": "Rate limit reached for gpt-6.2-sol on tokens per min (TPM): Limit 1000000, Used 990000, Requested 25000.",
+          "type": "tokens",
+          "param": null,
+          "code": "rate_limit_exceeded"
+        }
+      }
+    },
+    "a limit that does not": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Rate limit reached for gpt-6.2-sol on requests per min (RPM): Limit 5000, Used 5000, Requested 1.",
+          "type": "requests",
+          "param": null,
+          "code": "rate_limit_exceeded"
+        }
+      }
+    },
+    "a request too large for any minute": {
+      "means": "CUT_SHORT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Request too large for gpt-6.2-sol on tokens per min (TPM): Limit 30000, Requested 45000. The input or output tokens must be reduced in order to run successfully.",
+          "type": "tokens",
+          "param": null,
+          "code": "rate_limit_exceeded"
+        }
+      }
+    },
+    "requests that came too fast": {
+      "means": "BUSY",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Your request rate increased too quickly.",
+          "type": "rate_limit_error",
+          "param": null,
+          "code": "slow_down"
+        }
+      }
+    },
+    "a model it does not have": {
+      "means": "NO_MODEL",
+      "status": 404,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "The model `gpt-9` does not exist or you do not have access to it.",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "model_not_found"
+        }
+      }
+    },
+    "a model the project may not use": {
+      "means": "NO_MODEL",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Project `proj_1` does not have access to model `gpt-6.2-sol`.",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "model_not_found"
+        }
+      }
+    },
+    "a question that is too long": {
+      "means": "CUT_SHORT",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Your input exceeds the context window of this model.",
+          "type": "invalid_request_error",
+          "param": "input",
+          "code": "context_length_exceeded"
+        }
+      }
+    },
+    "a question its policy stops": {
+      "means": "REFUSED",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Invalid prompt: your prompt was flagged as potentially violating our usage policy.",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": "invalid_prompt"
+        }
+      }
+    },
+    "a fault of its server": {
+      "means": "OVERLOADED",
+      "status": 500,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "The server had an error while processing your request.",
+          "type": "server_error",
+          "param": null,
+          "code": "server_error"
+        }
+      }
+    },
+    "a model with no room": {
+      "means": "OVERLOADED",
+      "status": 503,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "The model is temporarily overloaded.",
+          "type": "service_unavailable_error",
+          "param": null,
+          "code": "server_is_overloaded"
+        }
+      }
+    },
+    "a schema it does not take": {
+      "means": "BROKEN",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "Invalid schema for response_format 'answer'.",
+          "type": "invalid_request_error",
+          "param": "text.format.schema",
+          "code": "invalid_json_schema"
+        }
+      }
+    }
+  }
+}

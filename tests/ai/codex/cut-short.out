@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2a925-ba14-72f0-8dc2-f247f84db99f"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"{\"fit\":7,\"why\":\"ok\"}"}}
+{"type":"error","message":"Incomplete response returned, reason: max_output_tokens"}
+{"type":"turn.failed","error":{"message":"Incomplete response returned, reason: max_output_tokens"}}

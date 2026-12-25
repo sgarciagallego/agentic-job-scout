@@ -1,0 +1,249 @@
+{
+  "from": "The status and code of each are from https://aistudio.google.com/docs/api-errors, read on 24 December 2026. The words are ours, or as people have reported them on https://discuss.ai.google.dev",
+  "errors": {
+    "a wrong key": {
+      "means": "SIGNED_OUT",
+      "status": 401,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "authentication",
+          "message": "The API key KEY is missing, invalid, or expired."
+        }
+      }
+    },
+    "a wrong key, as it has also been told": {
+      "means": "SIGNED_OUT",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "invalid_request",
+          "message": "API key not valid. Please pass a valid API key."
+        }
+      }
+    },
+    "a key it found in public": {
+      "means": "SIGNED_OUT",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "permission_denied",
+          "message": "Your API key was reported as leaked. Please use another API key."
+        }
+      }
+    },
+    "no credit": {
+      "means": "NO_CREDIT",
+      "status": 402,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "payment_required",
+          "message": "Your prepayment credits are depleted. Please go to AI Studio to add credits."
+        }
+      }
+    },
+    "a spending cap": {
+      "means": "SPENT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "too_many_requests",
+          "message": "Your project has exceeded its monthly spending cap."
+        }
+      }
+    },
+    "a spending cap under the code of a passing limit": {
+      "means": "SPENT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "rate_limit_exceeded",
+          "message": "Your project has exceeded its monthly spending cap."
+        }
+      }
+    },
+    "a limit that says when it ends": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {
+        "Retry-After": "3"
+      },
+      "answer": {
+        "error": {
+          "code": "rate_limit_exceeded",
+          "message": "You exceeded your current quota."
+        }
+      }
+    },
+    "a limit that does not": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "rate_limit_exceeded",
+          "message": "You exceeded your current quota."
+        }
+      }
+    },
+    "the quota for the day": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "quota_exceeded",
+          "message": "You exceeded your daily quota."
+        }
+      }
+    },
+    "a quota it does not name": {
+      "means": "TOO_MANY",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "too_many_requests",
+          "message": "Your project has exceeded a quota. See https://ai.dev/rate-limit to manage your rate limits."
+        }
+      }
+    },
+    "a project it has shut out": {
+      "means": "NOT_ALLOWED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "permission_denied",
+          "message": "Your project has been denied access. Please contact support."
+        }
+      }
+    },
+    "a country it does not serve": {
+      "means": "NOT_ALLOWED",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "failed_precondition",
+          "message": "User location is not supported for the API use."
+        }
+      }
+    },
+    "a model it does not have": {
+      "means": "NO_MODEL",
+      "status": 404,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "model_not_found",
+          "message": "The model gemini-9 was not found."
+        }
+      }
+    },
+    "a question that is too long": {
+      "means": "CUT_SHORT",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "invalid_request",
+          "message": "The input token count (1200000) exceeds the maximum number of tokens allowed (1048576)."
+        }
+      }
+    },
+    "a question its filter stops": {
+      "means": "REFUSED",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "prohibited_content",
+          "message": "Input blocked: prohibited content."
+        }
+      }
+    },
+    "an answer its filter stops": {
+      "means": "REFUSED",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "safety",
+          "message": "Request blocked due to safety violations (harmful content). Please modify your input and retry."
+        }
+      }
+    },
+    "a tool nobody offered it": {
+      "means": "USED_TOOLS",
+      "status": 500,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "unexpected_tool_call",
+          "message": "The model called a tool that was not declared."
+        }
+      }
+    },
+    "a schema it does not take": {
+      "means": "BROKEN",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "invalid_request",
+          "message": "The specified schema produces a constraint that has too many states for serving."
+        }
+      }
+    },
+    "a field it does not know": {
+      "means": "BROKEN",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "parameter_unknown",
+          "message": "Unknown parameter."
+        }
+      }
+    },
+    "a fault of its server": {
+      "means": "OVERLOADED",
+      "status": 500,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "api_error",
+          "message": "An internal error occurred."
+        }
+      }
+    },
+    "a model with no room": {
+      "means": "OVERLOADED",
+      "status": 503,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "service_unavailable",
+          "message": "This model is currently experiencing high demand. Please try again later."
+        }
+      }
+    },
+    "an answer that took it too long": {
+      "means": "SLOW",
+      "status": 504,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": "deadline_exceeded",
+          "message": "The request did not finish in time."
+        }
+      }
+    }
+  }
+}

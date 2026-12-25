@@ -996,6 +996,11 @@ class DependenciesAudit(unittest.TestCase):
     def test_the_audit_starts_with_the_reviewed_model_of_the_day(self) -> None:
         self.assertEqual(audit.REVIEWED_MODELS, {"sonnet": "Sonnet 5.6"})
 
+    def test_the_model_audited_is_the_one_rolecrawl_picks_for_claude_code(self) -> None:
+        self.assertEqual(
+            audit.PICK.findall((audit.ROOT / "src/rolecrawl/ai.py").read_text(encoding="utf-8")), ["sonnet"]
+        )
+
     def test_an_archived_action_is_a_finding(self) -> None:
         answers = dependency_answers()
         answers["/repos/actions/checkout"] = {"archived": True}

@@ -111,7 +111,12 @@ GOLDEN_PATHS = (
 # Generated files: only their generator may change them.
 GENERATED = {
     "src/rolecrawl/config.example.toml": ("src/rolecrawl/settings.py", "scripts/build_reference.py"),
-    "src/rolecrawl/config.schema.json": ("src/rolecrawl/settings.py", "scripts/build_reference.py"),
+    # The names of the AIs in the schema are the rows of ai.PROVIDERS.
+    "src/rolecrawl/config.schema.json": (
+        "src/rolecrawl/settings.py",
+        "src/rolecrawl/ai.py",
+        "scripts/build_reference.py",
+    ),
 }
 # The code's own tables: (file, name, the docs page each new entry must appear in).
 TABLES = (

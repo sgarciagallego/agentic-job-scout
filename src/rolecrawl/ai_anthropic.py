@@ -14,10 +14,10 @@ import copy
 import json
 import os
 from collections.abc import Mapping
-from functools import cache
+from functools import lru_cache
 from typing import Any
 
-from .ai import Answer, Ask, Failed, Fault, Provider, Signs, Usage, fault_in
+from .ai import PROVIDERS, Answer, Ask, Failed, Fault, Provider, Signs, Usage, fault_in, key
 from .ai_program import switched_off
 from .common import NEVER_READ
 
@@ -30,8 +30,30 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # https://platform.claude.com/docs/en/api/errors. They change often, so each entry is the part that has stayed the
 # same, and none holds an apostrophe, which can be curly.
 SIGNS: Signs = (
-    (Fault.BROKEN, None, ("context limit reached",)),  # one long prompt, and no limit on the account
-    (Fault.NO_MODEL, None, ("usage credits required", "requires usage credits", "uses usage credits")),
+    (
+        Fault.CUT_SHORT,  # one long prompt or answer, and no limit on the account
+        None,
+        (
+            "context limit reached",
+            "prompt is too long",
+            "input is too long",
+            "request too large",
+            "request_too_large",
+            "output token maximum",
+        ),
+    ),
+    (Fault.REFUSED, None, ("usage policy", "content filtering policy", "safeguards", "help with this. start a new")),
+    (
+        Fault.NO_MODEL,
+        None,
+        (
+            "issue with the selected model",
+            "not a recognized model",
+            "not_found_error",
+            "is not available on your",
+            "restricted by your organization",
+        ),
+    ),
     (Fault.NO_CREDIT, 402, ("credit balance is too low", "credit balance too low", "billing_error")),
     (
         Fault.NOT_ALLOWED,
@@ -91,9 +113,13 @@ SIGNS: Signs = (
             "does not have access to claude",
         ),
     ),
-    (Fault.WAY_IN, 401, ()),  # in words that are new here: they may not come from Claude at all
+    (Fault.WAY_IN, 401, ("api error: 401",)),  # in words that are new here: they may not come from Claude at all
     (Fault.BUSY, None, ("temporarily limiting requests",)),
-    (Fault.TOO_MANY, None, ("request rejected (429)", "spend limit unavailable")),  # a provider, a gateway or a proxy
+    (
+        Fault.TOO_MANY,  # a provider, a gateway or a proxy
+        None,
+        ("request rejected (429)", "spend limit unavailable", "upstream rate limit"),
+    ),
     (
         Fault.SPENT,
         None,
@@ -108,34 +134,75 @@ SIGNS: Signs = (
         ),
     ),
     (Fault.LIMIT, None, ("hit your", "usage limit", "limit reached", "rate_limit_error", "rate limit")),
-    (Fault.TOO_MANY, 429, ()),
+    (Fault.TOO_MANY, 429, ("api error: 429",)),
+    (Fault.OVERLOADED, None, ("overloaded", "high load", "server error", "api error: 5")),
+    (Fault.UNREADABLE, None, ("malformed", "no response from api", "before any complete data")),
+    (Fault.SLOW, None, ("timed out", "timeout")),
+    (
+        Fault.DROPPED,
+        None,
+        (
+            "mid-response",
+            "mid-stream",
+            "while thinking",
+            "before a response was produced",
+            "computer was asleep",
+            "stopped arriving",
+            "never arrived",
+            "connection dropped",
+            "econnreset",
+            "socket is closed",
+        ),
+    ),
+    (
+        Fault.UNREACHED,
+        None,
+        (
+            "unable to connect",
+            "connection refused",
+            "reach the api server",
+            "no internet route",
+            "connect through your proxy",
+            "proxy refused the connection",
+            "connection error",
+            "ssl certificate",
+            "local issuer certificate",
+            "blocked before it reached",
+        ),
+    ),
 )
 
 
-@cache
+NOT_STARTED = (
+    "The anthropic package could not start. The cause is often a proxy that it cannot use, set in HTTP_PROXY, "
+    "HTTPS_PROXY or ALL_PROXY: correct that address, or unset it."
+)
+
+
 def client() -> Any:
-    """One shared client. Imported here so the rest of the pipeline and its tests run without the package."""
+    """The client for the key that is set now: the watcher reads your key file again when you change it."""
+    key(PROVIDERS["anthropic"])  # with none set, a stop that says how to get one
+    return client_for(*(os.environ.get(name) for name in PROVIDERS["anthropic"].keys))
+
+
+@lru_cache(maxsize=1)
+def client_for(*_keys: str | None) -> Any:
+    """One client, shared until a key changes. The package reads the keys from the environment itself.
+
+    It is imported here so the rest of the pipeline and its tests run without it.
+    """
     try:
         import anthropic
     except ImportError as e:
         raise Failed(
             Fault.MISSING,
-            'claude_backend is "api" but the anthropic package is missing: run '
+            'rolecrawl is set to use "anthropic", which needs the anthropic package, and that is missing: run '
             "`python3 -m venv .venv && .venv/bin/pip install anthropic` and use .venv/bin/python",
         ) from e
-    if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
-        raise Failed(
-            Fault.MISSING, 'claude_backend is "api" but neither ANTHROPIC_API_KEY nor ANTHROPIC_AUTH_TOKEN is set'
-        )
     try:
         return anthropic.Anthropic(max_retries=3, timeout=600)
-    except Exception as e:  # such as a SOCKS proxy without the package it needs: nothing was asked
-        raise Failed(Fault.MISSING, str(e)[:300]) from e
-
-
-def forget_key() -> None:
-    """Make the next call read the key again, once the key file has another."""
-    client.cache_clear()
+    except Exception as e:  # its words can hold a proxy's address, with the name and the password in it
+        raise Failed(Fault.MISSING, NOT_STARTED, said=f"{type(e).__name__}: {e}"[:300]) from e
 
 
 def model_id(name: str) -> str:
@@ -151,9 +218,8 @@ def send(**request: Any) -> Any:
     except Failed:
         raise
     except Exception as e:
-        if (fault := fault_in(str(e), getattr(e, "status_code", None), SIGNS)) is Fault.BROKEN:
-            raise
-        raise Failed(fault, str(e)[:300]) from e
+        said = f"{type(e).__name__}: {e}"[:300]
+        raise Failed(fault_in(said, getattr(e, "status_code", None), SIGNS), said) from e
 
 
 def strict(schema: Mapping[str, Any]) -> dict[str, Any]:
@@ -184,21 +250,37 @@ def system(rules: str, context: str = "") -> list[dict[str, Any]]:
 
 
 def usage_of(model: str, resp: Any) -> Usage | None:
-    """What the API says a request used, or None when it does not say."""
+    """What the API says a request used, or None when it does not say.
+
+    Its own counts are those of the model that answered. When another one declined first, that one's are in
+    `iterations`, and each is billed at the price of the model that ran it
+    (https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing).
+    """
     if (u := getattr(resp, "usage", None)) is None:
         return None
 
-    def n(field: str, of: Any = u) -> int:
-        return int(getattr(of, field, 0) or 0)
+    def tokens(of: Any) -> dict[str, Any]:
+        return {
+            "sent": number(of, "input_tokens"),
+            "written": number(of, "output_tokens"),
+            "stored": number(of, "cache_creation_input_tokens"),
+            "cached": number(of, "cache_read_input_tokens"),
+        }
 
+    tries = getattr(u, "iterations", None) or []
+    other = next((t.model for t in tries if t.type == "fallback_message"), "")  # the model that answered in its place
+    declined = [t for t in tries if other and t.type == "message" and t.model != other]
     return Usage(
-        model=model,
-        sent=n("input_tokens"),
-        written=n("output_tokens"),
-        stored=n("cache_creation_input_tokens"),
-        cached=n("cache_read_input_tokens"),
-        searches=n("web_search_requests", getattr(u, "server_tool_use", None)),
+        model=other or model,
+        **tokens(u),
+        searches=number(getattr(u, "server_tool_use", None), "web_search_requests"),
+        also=tuple(Usage(model=t.model, **tokens(t)) for t in declined),
     )
+
+
+def number(of: Any, field: str) -> int:
+    """A count in what the API says was used, or 0 when it is not there."""
+    return int(getattr(of, field, 0) or 0)
 
 
 def web_tools(question: Ask) -> list[dict[str, Any]]:
@@ -251,17 +333,21 @@ def read(resp: Any, question: Ask, talk: Mapping[str, Any], usage: Usage | None)
     if resp.stop_reason == "refusal":
         category = getattr(resp.stop_details, "category", None) if resp.stop_details else None
         raise Failed(Fault.REFUSED, f"declined by a safety classifier ({category or 'no category'})", usage)
-    if resp.stop_reason == "max_tokens":
-        raise Failed(Fault.CUT_SHORT, "ran out of output tokens", usage)
+    if resp.stop_reason in ("max_tokens", "model_context_window_exceeded"):
+        raise Failed(Fault.CUT_SHORT, resp.stop_reason, usage)
+    if resp.stop_reason == "schema_enforcement_failed":  # "Discard the response", and it can succeed when asked again
+        raise Failed(Fault.UNREADABLE, resp.stop_reason, usage)
     paused = resp.stop_reason == "pause_turn"  # the server-side tool loop hit its limit: carry on
     if not paused and not submits:
         texts = [b.text for b in resp.content if b.type == "text"]
-        return Answer(text=next(iter(texts), "") if question.schema else "".join(texts), usage=usage)
+        # An answer in a form is the last text that holds anything: a sentence can come before it.
+        last = next((text for text in reversed(texts) if text.strip()), "")
+        return Answer(text=last if question.schema else "".join(texts), usage=usage)
     submitted = [b for b in resp.content if b.type == "tool_use" and b.name == "submit"]
     if not paused and submitted:
         return Answer(text=json.dumps(dict(submitted[0].input)), usage=usage)
     if not paused and talk["reminded"]:
-        raise Failed(Fault.BROKEN, "finished without submitting its research", usage)
+        raise Failed(Fault.CUT_SHORT, "finished without submitting its research", usage)
     said = [{"role": "assistant", "content": resp.content}]
     if not paused:
         said.append({"role": "user", "content": "Call the submit tool now with what you found."})

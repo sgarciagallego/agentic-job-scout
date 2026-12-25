@@ -476,7 +476,9 @@ The sections below name each folder by its Linux and macOS path. On Windows, rea
 
 If you set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` or `XDG_CACHE_HOME`, the matching folder goes there instead, on every system, Windows included. As the specification says, a relative path in one of these is ignored. On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as `AppData\Roaming` or `AppData\Local` in your profile folder. On Linux and macOS, the folders, and a new `config.toml`, are created readable only by you. A settings folder or `config.toml` that is already there keeps the permissions it has. To close them to others, run `chmod 700` on the folder and `chmod 600` on the file. On Windows, they take the permissions of the folder they are made in. The cache folder holds a `CACHEDIR.TAG` file, which tells backup tools such as Borg, restic and GNU tar to skip it.
 
-On the `claude-code` backend, each call to Claude also gets a folder of its own for as long as it runs. It is `rolecrawl-claude-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, and removes it when the call ends, even when it ran out of time. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
+With Claude Code or Codex, each call also gets a folder of its own for as long as it runs. It is `rolecrawl-ai-<random>` in the system's temporary folder (`TMPDIR`, or `/tmp`), readable by you alone. rolecrawl puts nothing in it, but for an empty file named `in-use` on Windows. It removes the folder when the call ends, even when it ran out of time. One that a killed rolecrawl left is removed by the next command. On Windows the temporary folder is `%TEMP%`, which is inside your profile. Python 3.12.4 and later make the folder readable by you alone there too.
+
+For Codex, it also holds the call's instructions and what Codex saves while it works, until the call ends.
 
 rolecrawl reads and writes every text file as UTF-8, with LF line endings, on every system. That covers your settings, your own copies, the notes in your vault and its own files. So save a file you edit, such as `config.toml`, as UTF-8. A file saved with CRLF line endings is read the same. Role notes and `Status.md` are rewritten only when their text changes, so CRLF there is left as it is.
 
@@ -537,7 +539,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | File | What it is |
 |---|---|
 | `companies.json` | The job boards your runs found, added to the shipped list |
-| `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day, or the error of a review that failed. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it |
+| `reviews/<date>_reviewed.json` | Claude's verdict on every advert it reviewed that day, or the error of a review that failed. Kept, because calibration reads them all. The verdict on a role you added yourself also has `by_hand`, and `would_drop` with the reasons a run would have left it out. A run's own verdict on the same advert is kept beside it. `by` says which AI and model gave the verdict. An entry from before that was kept has none |
 | `reviews/<date>_reviewed.json.damaged` | A reviews file that could not be read, set aside as it was. The calibration report leaves its verdicts out. Delete it if you do not need them |
 | `market_pay.json` | Published salary figures, fetched at most once every 30 days |
 | `backups/migrate-roles-<date>-<time>/` | A copy of the Roles folder taken by `./rolecrawl migrate --apply` |
@@ -551,7 +553,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 
 | File | What it is |
 |---|---|
-| `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](operations.md#review-a-role-again) |
+| `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](operations.md#review-a-role-again). An address after `declined: ` is an advert that the AI has declined ([When a review fails](how-it-works.md#when-a-review-fails)) |
 | `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
 | `source_health.json` | Whether each job board and feed answered, and how many adverts it gave |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |
@@ -563,11 +565,12 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `bin.json` | The day [the bin](applications.md#the-bin) was last looked at |
 | `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, Claude's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours. A run that could reach none of them does not count |
-| `usage.json` | API spend and tokens by month, on the `api` backend. On both backends, the count of calls to Claude for each day of this month, for `max_calls_per_day` |
+| `usage.json` | Spend and tokens by month, for an AI paid by use. For every AI, the count of calls for each day of this month, for `max_calls_per_day` |
 | `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given. For each card whose note still goes to the bin, its role, a fingerprint of its text and since when. For each link added from the board, the role it became, so that [a card that comes back](how-it-works.md#a-card-once-its-role-is-there) is not paid for again |
 | `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
 | `init_answers.json` | Your answers so far in a setup that has not finished, your name and lowest salary included. Only you can read it. The next `./rolecrawl init` offers them as defaults, and removes the file once your settings are written |
 | `notices.json` | Which messages meant to be read once have been shown, so that they do not come back |
+| `ai/codex/` | The folder that Codex uses in place of `~/.codex` when rolecrawl starts it. It holds links to your own Codex's sign-in (`auth.json`, `auth.lock`), its list of models and an identifier it makes for itself. Anything else that Codex leaves there is deleted after each call. You can delete the folder while nothing runs, unless you signed in there for rolecrawl alone |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `working/` | A small file for each role drafted on this computer, one for the watcher and one for the run. Each is locked while that work goes on, so a draft that was cut off is known from one still going. The names are codes, and the files hold no text of yours. Never delete one while rolecrawl runs |
 | `logs/pipeline.log` | What each run did, with timestamps, however it was started |
@@ -575,6 +578,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `logs/discover.log` | What each discovery sweep did. When a run starts the sweep, everything it prints goes here, results and messages alike, whether or not the run has `-q` |
 | `logs/watch.alive` | The time the watcher last read the board, every 30 seconds or so, and whether it starts the runs (`runs=yes` or `runs=no`). When it could read every card, `looked=` says when that was, for the next watcher. [When the heartbeat is old](#when-the-heartbeat-is-old) says what reads it |
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
+| `logs/ai-error.log` | What the AI said the last time a call failed, with the time and the AI's name. No message, note or alert repeats it, as it can quote what the AI was sent |
 
 Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
 
@@ -714,11 +718,13 @@ rolecrawl/                 a clone of the repository
     migrate.py        one-file role notes into folders
     llm.py            each call to the AI: the day's count, the budget, what it cost and what an error says
     ai.py             the table of the AIs; ai_claude_code.py and ai_anthropic.py are the two ways to reach Claude
+    ai_codex.py       ChatGPT, through OpenAI's program Codex
     ai_program.py     finds an AI's program and starts it, for each AI reached that way
+    ai_http.py        sends one request to an AI reached over a network; ai_responses.py speaks OpenAI's protocol, for every AI that takes it, and ai_gemini.py Google's
     ui.py             what the commands print: headings, prompts and colour
     common.py         paths, logging, HTTP, text cleaning and state helpers
   scripts/            developer tooling: the commit-message check, build_reference.py and more
-  tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml) and the test user's evidence (evidence.md)
+  tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)
 ```
 
 <a id="environment-variables"></a>
@@ -729,11 +735,24 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 
 | Variable | What it does |
 |---|---|
-| `ANTHROPIC_API_KEY` | The key for the `api` backend. Needed when `claude_backend = "api"`. Export it, or put it in [the key file](#the-key-file). On the `claude-code` backend, rolecrawl never passes it to Claude Code |
-| `ANTHROPIC_AUTH_TOKEN` | Accepted on the `api` backend in place of `ANTHROPIC_API_KEY`, by `./rolecrawl init` too. The `anthropic` package sends it as a bearer token. On the `claude-code` backend, rolecrawl never passes it to Claude Code either |
-| `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS` | Read by Claude Code and the `anthropic` package, for a gateway. rolecrawl never takes them from the key file, though the systemd services load them from it. On the `claude-code` backend, rolecrawl leaves them out of Claude Code's environment while `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set ([The key file](#the-key-file)) |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, on the `claude-code` backend where nobody is signed in, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
+| `ANTHROPIC_API_KEY` | The key for `ai_provider = "anthropic"`, which needs one. Export it, or put it in [the key file](#the-key-file). rolecrawl never passes it to Claude Code |
+| `ANTHROPIC_AUTH_TOKEN` | Accepted for `anthropic` in place of `ANTHROPIC_API_KEY`, by `./rolecrawl init` too. The `anthropic` package sends it as a bearer token. rolecrawl never passes it to Claude Code either |
+| `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS` | Read by Claude Code and the `anthropic` package, for a gateway. rolecrawl never takes them from the key file, though the systemd services load them from it. rolecrawl leaves them out of Claude Code's environment while `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set ([The key file](#the-key-file)) |
+| `DEEPSEEK_API_KEY` | The key for DeepSeek. Needed when `ai_provider`, or the AI of one step, is `deepseek` ([Choosing an AI](choosing-an-ai.md#deepseek)) |
+| `GEMINI_API_KEY` | The key for Gemini. Needed when `ai_provider`, or the AI of one step, is `gemini` ([Choosing an AI](choosing-an-ai.md#gemini)). Without it, `GOOGLE_API_KEY` is used |
+| `LLAMA_API_KEY` | The key for `llama-cpp`, only when its server was started with one ([Choosing an AI](choosing-an-ai.md#llamacpp)) |
+| `LM_API_TOKEN` | A token for `lm-studio`, only when its server asks for one ([Choosing an AI](choosing-an-ai.md#lm-studio)) |
+| `MISTRAL_API_KEY` | The key for Mistral. Needed when `ai_provider`, or the AI of one step, is `mistral` ([Choosing an AI](choosing-an-ai.md#mistral)) |
+| `OPENAI_API_KEY` | The key for OpenAI. Needed when `ai_provider`, or the AI of one step, is `openai` ([Choosing an AI](choosing-an-ai.md#openai)) |
+| `OPENROUTER_API_KEY` | The key for OpenRouter. Needed when `ai_provider`, or the AI of one step, is `openrouter` ([Choosing an AI](choosing-an-ai.md#openrouter)) |
+| `ROLECRAWL_AI_KEY` | The key for `openai-compatible`, only when your server asks for one ([Choosing an AI](choosing-an-ai.md#any-other-server)) |
+| `XAI_API_KEY` | The key for Grok. Needed when `ai_provider`, or the AI of one step, is `xai` ([Choosing an AI](choosing-an-ai.md#grok)) |
+| `SSL_CERT_FILE` | Python's own: a file of certificates to trust, for a network that reads what passes through it |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, where nobody is signed in to it, such as a container. Made with `claude setup-token` ([Running on a server](deployment.md#claude-on-a-server)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
 | `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)) |
+| `CODEX_HOME` | Where your own Codex keeps its sign-in, `~/.codex` when unset. rolecrawl links to the sign-in there, and gives Codex [a folder of its own](#where-your-files-live) |
+| `CODEX_CA_CERTIFICATE` | Codex's own setting for an organisation's certificates, passed on to it |
+| `CODEX_API_KEY` | Never passed to Codex, as it would bill each call to that key. Codex uses the way you signed in to it |
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` | Move the matching folder, on every system ([Where your files live](#where-your-files-live)). A relative path is ignored |
 | `ROLECRAWL_HOME` | A folder to use in place of your settings folder (`~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows): `config.toml`, the key file and your copies of shipped files. It wins over `XDG_CONFIG_HOME` |
 | `ROLECRAWL_CONFIG` | A settings file to use in place of `config.toml`. The tests use it to read `tests/config.toml` |
@@ -758,7 +777,7 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 Every command reads the `env` file in your settings folder before it starts. That is `~/.config/rolecrawl/`, moved by `XDG_CONFIG_HOME` or `ROLECRAWL_HOME` ([Where your files live](#where-your-files-live)). The systemd services load the same file. So a command you type at a terminal sees the key too, with nothing to load first.
 
 ```sh
-# The api backend
+# For ai_provider = "anthropic"
 ANTHROPIC_API_KEY=<your key>
 ```
 
@@ -766,16 +785,16 @@ ANTHROPIC_API_KEY=<your key>
 |---|---|
 | One `NAME=value` a line | Blank lines and lines starting with `#` are skipped. One pair of matching quotes around a value is removed. When a name is there twice, the later line wins. Save it as UTF-8 |
 | Keep values plain | The format is part of systemd's `EnvironmentFile`, and the systemd services read the file by systemd's own rules. systemd also joins quotes inside a value, reads a backslash as an escape and continues a line that ends in one. rolecrawl does none of these, so a value with a quote or a backslash inside can differ between the two |
-| Three names only | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`. rolecrawl skips any other name, with a warning that gives the line's number. So the file cannot change `PATH` or a proxy for a command. The systemd services read the file themselves, and still load every name in it |
+| These names only | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN`. rolecrawl skips any other name, with a warning that gives the line's number. So the file cannot change `PATH` or a proxy for a command. The systemd services read the file themselves, and still load every name in it |
 | Your environment wins | A variable you exported is never replaced by the file. One that systemd loaded from the file is, in the watcher, once you change the file |
 | Read at the start | A command that is running keeps the key it started with. The watcher reads the file again a few seconds after you save it, once the drafts in progress end |
 | The services name one file | `./rolecrawl schedule` writes the key file's path into the systemd services. After moving your settings folder, run it again |
 | Read as data | No shell reads it, so `$(...)`, `$VAR` and `export` mean nothing there |
 | Kept private | On Linux and macOS, a file other users can read gives a warning: run `chmod 600` on it. Windows has no such mode: keep the file in your own settings folder, never in a shared or synced one |
 
-Only `claude_backend` chooses how rolecrawl reaches Claude. A key never changes it.
+Only `ai_provider`, `research_provider` and `draft_provider` choose the AI, with `claude_backend` as the older name of the first. A key never does.
 
-On the `claude-code` backend, rolecrawl never passes `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` to Claude Code, whatever set them. Claude Code would use either ahead of your plan, and bill that account: "In non-interactive mode (`-p`), the key is always used when present" ([Claude Code](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). While either is set, rolecrawl also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`. Without the token, Claude Code would send your own sign-in to that gateway ([Claude Code](https://code.claude.com/docs/en/llm-gateway.md)). Every other program rolecrawl starts, and the `api` backend, get all of them.
+rolecrawl never passes the key of any AI in the table of [`ai.py`](../src/rolecrawl/ai.py) to a program that is an AI. So it never passes `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` to Claude Code, whatever set them. Claude Code would use either ahead of your plan, and bill that account: "In non-interactive mode (`-p`), the key is always used when present" ([Claude Code](https://code.claude.com/docs/en/authentication.md#authentication-precedence)). While either is set, rolecrawl also leaves out `ANTHROPIC_BASE_URL` and `ANTHROPIC_CUSTOM_HEADERS`. Without the token, Claude Code would send your own sign-in to that gateway ([Claude Code](https://code.claude.com/docs/en/llm-gateway.md)). The Anthropic API gets all of them. So do the browser, `git` and the other programs rolecrawl starts that are no AI, except the prose check, which is given no key.
 
 | What is set | What Claude Code gets |
 |---|---|
@@ -790,6 +809,6 @@ This does not cover every way Claude Code can be billed:
 - Settings your organisation manages still apply, an `apiKeyHelper` there included.
 - Your own Claude Code user settings are never read, with any `apiKeyHelper` or `env` block in them. So a provider such as Amazon Bedrock set in that `env` block has no effect: set it in your environment instead.
 
-With a key but no Claude login, calls on the `claude-code` backend stop with "Claude is signed out". To use the key, [switch to the `api` backend](operations.md#switch-claude-backend), or run `claude` once and sign in to use your plan. The `api` backend is supported against Anthropic's own API. With a gateway token it is untested: the key file ignores `ANTHROPIC_BASE_URL`, and rolecrawl's requests use beta features a gateway may refuse. A gateway user can sign in to Claude Code instead, or try the `api` backend with `ANTHROPIC_BASE_URL` exported in their shell. A shell export reaches only the commands typed in that shell. The systemd services, the macOS LaunchAgent and the Windows task never see it.
+With a key but no Claude login, calls through Claude Code stop with "Claude is signed out". To use the key, [switch to `anthropic`](operations.md#switch-to-another-ai), or run `claude` once and sign in to use your plan. `anthropic` is supported against Anthropic's own API. With a gateway token it is untested: the key file ignores `ANTHROPIC_BASE_URL`, and rolecrawl's requests use beta features a gateway may refuse. A gateway user can sign in to Claude Code instead, or try `anthropic` with `ANTHROPIC_BASE_URL` exported in their shell. A shell export reaches only the commands typed in that shell. The systemd services, the macOS LaunchAgent and the Windows task never see it.
 
-On the `claude-code` backend, `./rolecrawl init` says when either is set: "You have an API key or token set, which Claude Code is not given. To use it with the Anthropic API, set claude_backend = "api" in config.toml." The "Claude is signed out" stop adds the same line.
+When the AI is `claude-code`, `./rolecrawl init` says when either is set: "You have an API key or token set, which Claude Code is not given. To use it with the Anthropic API, set ai_provider = "anthropic" in config.toml." The "Claude is signed out" stop adds the same line.

@@ -72,6 +72,13 @@ class WhereFilesLive(unittest.TestCase):
             private = files.make_dir(Path(tmp) / "elsewhere" / "deeper")
             self.assertEqual(private.parent.stat().st_mode & 0o777, 0o700)
 
+    def test_a_folder_that_another_makes_first_is_used(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            wanted = Path(tmp) / "ai" / "codex"
+            wanted.mkdir(parents=True)
+            with mock.patch.object(Path, "exists", return_value=False):  # as it was a moment before
+                self.assertEqual(files.make_dir(wanted), wanted)
+
     def test_old_folders_move_without_overwriting(self) -> None:
         from rolecrawl import relocate
 
@@ -1166,6 +1173,7 @@ class Encoding(unittest.TestCase):
         """Every other write of a file is in a function listed here, with where it writes: a new one fails this test."""
         elsewhere = {
             "cli.crash_report": "the logs",
+            "ai_codex.ask": "the call's own temporary folder",
             "cli.replace_missing": "nowhere: the null device",
             "common._lock_file": "the state folder",
             "common.write_note": "the one way into the vault",
@@ -1183,6 +1191,7 @@ class Encoding(unittest.TestCase):
             "export.write": "the CSV file you name",
             "export.main": "nowhere: the null device",
             "look.fit": "a new CV or letter, set tighter",
+            "llm.keep": "the logs",
             "render.to_pdf": "a temporary folder, then the PDF",
             "run.discover": "the logs",
             "run.collect_listings": "the cache folder",
@@ -1433,7 +1442,7 @@ class KeyFile(unittest.TestCase):
             [
                 (
                     f"{self.file}: rolecrawl skipped lines 1, 2, 3, each of which sets a name it ignores. "
-                    "It takes only ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN"
+                    f"It takes only {', '.join(files.ENV_NAMES)}"
                 )
             ],
         )

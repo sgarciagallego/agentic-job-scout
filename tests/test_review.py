@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, llm, review
+from rolecrawl import ai, ai_anthropic, files, llm, places, review
 
-from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing
+from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing, own_state_folder
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
@@ -127,6 +129,24 @@ class ReviewsPaidFor(unittest.TestCase):
         self.assertEqual([j.get("verdict") for j in jobs], [good, good, None, None, None])
         self.assertEqual(asked.call_count, 3)
 
+    def test_each_verdict_is_kept_with_the_ai_and_the_model_that_gave_it(self) -> None:
+        jobs = [listing(url=f"https://example.com/{n}") for n in range(2)]
+        jobs[1]["by"] = {"ai": "claude-code", "model": "haiku"}  # from an earlier run, read with --from
+        cfg = CFG | {"evidence_file": str(EVIDENCE), "ai_provider": "anthropic", "review_model": "opus"}
+        answers = [{"decision": "include"}, llm.LimitError("limit reached")]
+        with mock.patch.object(review, "review_one", side_effect=answers), self.assertRaises(llm.LimitError):
+            review.review(jobs, cfg, workers=1)
+        self.assertEqual([j.get("by") for j in jobs], [{"ai": "anthropic", "model": "opus"}, None])
+
+    def test_a_setup_from_before_sends_each_advert_to_the_model_it_always_did(self) -> None:
+        older = {k: v for k, v in CFG.items() if k not in ("ai_provider", "claude_backend", "review_model")}
+        older |= {"claude_backend": "api", "review_model": "sonnet"}
+        refused = SimpleNamespace(stop_reason="refusal", stop_details=None, usage=None)
+        own_state_folder(self)
+        with mock.patch.object(ai_anthropic, "send", return_value=refused) as sent:
+            review.review_one(listing(), older, "evidence")
+        self.assertEqual(sent.call_args.kwargs["model"], "claude-sonnet-5-5")
+
     def test_a_call_under_way_when_claude_is_lost_is_waited_for_and_kept(self) -> None:
         lost = threading.Event()
 
@@ -148,17 +168,19 @@ class WholeVerdicts(unittest.TestCase):
     """A verdict without every field the schema requires is an error, so the advert is reviewed again."""
 
     def given(self, answer: dict[str, Any]) -> dict[str, Any]:
-        with mock.patch.object(llm, "verdict", return_value=answer):
+        """The review of one advert when the AI gives this answer, and gives it again when it is asked once more."""
+        with mock.patch.object(ai, "ask", return_value=ai.Answer(text=json.dumps(answer))):
             return review.review_one(listing(), CFG, "evidence")
 
     def test_a_missing_field_or_one_of_another_type_is_an_error_that_names_it(self) -> None:
-        kinds = {"string": "x", "boolean": False}
-        whole = {k: kinds[v["type"]] for k, v in review.SCHEMA["properties"].items()} | {"decision": "include"}
+        own_state_folder(self)
+        fields = review.schema(places.country(CFG))["properties"]
+        whole = {
+            k: v["enum"][0] if "enum" in v else {"string": "x", "boolean": False}[v["type"]] for k, v in fields.items()
+        }
         self.assertEqual(self.given(dict(whole))["decision"], "include")
         self.assertEqual(self.given(whole | {"gaps": ""})["decision"], "include")  # empty is an answer
         for field in review.SCHEMA["required"]:
-            if field == "decision":
-                continue
             for odd in ({k: v for k, v in whole.items() if k != field}, whole | {field: ["x"]}, whole | {field: None}):
                 with self.subTest(field, odd=odd.get(field)):
                     v = self.given(odd)

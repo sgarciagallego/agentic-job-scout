@@ -1,0 +1,120 @@
+{
+  "from": "The shape and the words of llama.cpp's 401 and 503 are from https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md, read on 24 December 2026. The others are ours, or as people have reported them",
+  "errors": {
+    "a wrong key (llama.cpp)": {
+      "means": "SIGNED_OUT",
+      "status": 401,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 401,
+          "message": "Invalid API Key",
+          "type": "authentication_error"
+        }
+      }
+    },
+    "a model it does not have (Ollama)": {
+      "means": "NO_MODEL",
+      "status": 404,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "model 'a-model' not found",
+          "type": "not_found_error",
+          "param": null,
+          "code": null
+        }
+      }
+    },
+    "too little room (Ollama)": {
+      "means": "BLOCKED",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "the input length exceeds the context length",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": null
+        }
+      }
+    },
+    "too little room (llama.cpp)": {
+      "means": "BLOCKED",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 400,
+          "message": "the request exceeds the available context size, try increasing it",
+          "type": "exceed_context_size_error"
+        }
+      }
+    },
+    "an address or a version without the protocol": {
+      "means": "BLOCKED",
+      "status": 404,
+      "headers": {},
+      "answer": "404 page not found"
+    },
+    "the same, in HTTP 200 (LM Studio)": {
+      "means": "BLOCKED",
+      "status": 200,
+      "headers": {},
+      "answer": {
+        "error": "Unexpected endpoint or method. (POST /responses)"
+      }
+    },
+    "a model that is loading (llama.cpp)": {
+      "means": "OVERLOADED",
+      "status": 503,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 503,
+          "message": "Loading model",
+          "type": "unavailable_error"
+        }
+      }
+    },
+    "a fault": {
+      "means": "OVERLOADED",
+      "status": 500,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "llama runner process has terminated",
+          "type": "api_error",
+          "param": null,
+          "code": null
+        }
+      }
+    },
+    "too many requests": {
+      "means": "TOO_MANY",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "busy",
+          "type": "too_many_requests",
+          "param": null,
+          "code": null
+        }
+      }
+    },
+    "a request it cannot read": {
+      "means": "BROKEN",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "message": "invalid input",
+          "type": "invalid_request_error",
+          "param": null,
+          "code": null
+        }
+      }
+    }
+  }
+}

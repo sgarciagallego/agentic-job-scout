@@ -1,0 +1,186 @@
+{
+  "from": "The status and the names in each are from https://openrouter.ai/docs/api_reference/errors-and-debugging and https://openrouter.ai/docs/api_reference/limits, read on 24 December 2026. Some of the words are ours, or as people have reported them",
+  "errors": {
+    "a wrong key": {
+      "means": "SIGNED_OUT",
+      "status": 401,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 401,
+          "message": "User not found."
+        }
+      }
+    },
+    "no credit": {
+      "means": "NO_CREDIT",
+      "status": 402,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 402,
+          "message": "Insufficient credits. Add more using https://openrouter.ai/settings/credits",
+          "metadata": {
+            "limit_source": "openrouter_credits"
+          }
+        }
+      }
+    },
+    "credit that other requests hold": {
+      "means": "TOO_MANY",
+      "status": 402,
+      "headers": {
+        "Retry-After": "3"
+      },
+      "answer": {
+        "error": {
+          "code": 402,
+          "message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.",
+          "metadata": {
+            "reason": "in_flight_budget_exhausted",
+            "limit_source": "openrouter_in_flight_budget"
+          }
+        }
+      }
+    },
+    "the key's own limit": {
+      "means": "SPENT",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 403,
+          "message": "Key limit exceeded (monthly limit).",
+          "metadata": {
+            "limit_source": "openrouter_key_limit"
+          }
+        }
+      }
+    },
+    "a budget of the organisation": {
+      "means": "SPENT",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 403,
+          "message": "Org member budget limit exceeded (weekly limit). Contact your org admin.",
+          "metadata": {
+            "limit_source": "openrouter_guardrail_budget"
+          }
+        }
+      }
+    },
+    "a key that may not do this": {
+      "means": "NOT_ALLOWED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 403,
+          "message": "Insufficient permissions"
+        }
+      }
+    },
+    "a question that was flagged": {
+      "means": "REFUSED",
+      "status": 403,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 403,
+          "message": "Your input was flagged",
+          "metadata": {
+            "error_type": "content_policy_violation"
+          }
+        }
+      }
+    },
+    "a model it does not have": {
+      "means": "NO_MODEL",
+      "status": 400,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 400,
+          "message": "anthropic/claude-9 is not a valid model ID"
+        }
+      }
+    },
+    "nobody runs the model as asked": {
+      "means": "BLOCKED",
+      "status": 404,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 404,
+          "message": "No endpoints found matching your data policy."
+        }
+      }
+    },
+    "nobody takes the form of the answer": {
+      "means": "BLOCKED",
+      "status": 503,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 503,
+          "message": "There is no available model provider that meets your routing requirements"
+        }
+      }
+    },
+    "too many requests": {
+      "means": "LIMIT",
+      "status": 429,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 429,
+          "message": "Rate limit exceeded",
+          "metadata": {
+            "error_type": "rate_limit_exceeded"
+          }
+        }
+      }
+    },
+    "the company behind it is down": {
+      "means": "OVERLOADED",
+      "status": 502,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 502,
+          "message": "Provider returned error",
+          "metadata": {
+            "error_type": "provider_unavailable"
+          }
+        }
+      }
+    },
+    "a wrong key, inside HTTP 200": {
+      "means": "SIGNED_OUT",
+      "status": 200,
+      "headers": {},
+      "answer": {
+        "id": "resp_abc123",
+        "status": "failed",
+        "error": {
+          "code": "server_error",
+          "message": "Invalid credentials"
+        },
+        "error_type": "authentication"
+      }
+    },
+    "a limit, inside HTTP 200": {
+      "means": "LIMIT",
+      "status": 200,
+      "headers": {},
+      "answer": {
+        "error": {
+          "code": 429,
+          "message": "Rate limit exceeded"
+        }
+      }
+    }
+  }
+}

@@ -22,9 +22,10 @@ from pathlib import Path
 from . import common
 
 logger = logging.getLogger(__name__)
-PRINT, CHECK = "print", "check"  # a page being printed, and a letter being read by the prose check
+# A page being printed, a letter being read by the prose check, and what an AI's program starts in.
+PRINT, CHECK, AI = "print", "check", "ai"
 # mkdtemp's own names: these and nothing else that starts with rolecrawl-, which could be a folder of yours.
-OURS = re.compile(rf"rolecrawl-(?:{PRINT}|{CHECK})-[a-z0-9_]{{8}}")
+OURS = re.compile(rf"rolecrawl-(?:{PRINT}|{CHECK}|{AI})-[a-z0-9_]{{8}}")
 # Up to version 5.1.1 a page was printed in a folder with this name and no lock. A print stops after two minutes.
 UNLOCKED = re.compile(r"rolecrawl-render-[a-z0-9_]{8}")
 UNLOCKED_AGE = 3600.0  # seconds
@@ -54,7 +55,8 @@ def _lock(path: Path, make: bool) -> int:
 def folder(kind: str) -> Iterator[Path]:
     """A new, private (0700) temporary folder, locked while in use and removed after."""
     while True:
-        made = tempfile.TemporaryDirectory(prefix=f"rolecrawl-{kind}-")
+        # An AI's answer is worth more than a folder that something still holds: sweep() removes that one later.
+        made = tempfile.TemporaryDirectory(prefix=f"rolecrawl-{kind}-", ignore_cleanup_errors=kind == AI)
         try:
             fd = _lock(Path(made.name), make=True)
             break

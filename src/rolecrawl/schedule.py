@@ -34,7 +34,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import common, files, names, ui
+from . import ai, common, files, names, ui
 from .common import LOGS, ROOT, Config, config
 
 UNITS = files.SHIPPED / "systemd"
@@ -547,13 +547,14 @@ def say_off() -> None:
 
 
 def python_for(cfg: Config) -> str:
-    """The Python for scheduled runs: the project's .venv on the API backend, otherwise the one running this.
+    """The Python for scheduled runs: the project's .venv when the anthropic package is needed, or the one running this.
 
     Not a fixed /usr/bin/python3: on macOS that's Python 3.9, too old for the pipeline. A virtual
     environment on Windows keeps it in Scripts\\python.exe.
     """
     venv = ROOT / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-    return str(venv) if cfg["claude_backend"] == "api" and venv.exists() else sys.executable
+    needed = any(ai.named(cfg, step)[1] == "anthropic" for step in ai.STEPS)
+    return str(venv) if needed and venv.exists() else sys.executable
 
 
 def main() -> None:

@@ -136,6 +136,7 @@ class Pipeline:
         self.due, self.network, self.flat, self.placeholders = False, "", list[Path](), list[str]()
         self.review_error: Exception | None = None
         self.verdicts: dict[str, dict[str, Any]] = dict(VERDICTS)
+        self.seen = ["https://example.com/old"]
         self.while_collecting: Callable[[], object] = lambda: None  # and while they are downloaded
         self.while_reviewing: Callable[[], object] = lambda: None  # what else happens while the adverts are reviewed
         self.refused: dict[str, OSError] = {}  # by company: what the system says when its note is written
@@ -176,7 +177,7 @@ class Pipeline:
             return f"{j['co']}.md" if j["co"] == "Acme" else None
 
         def load_state(name: str, _default: Any) -> Any:
-            return {"seen.json": ["https://example.com/old"], "board_only.json": {"Acme": 1}}[name]
+            return {"seen.json": self.seen, "board_only.json": {"Acme": 1}}[name]
 
         fakes = {
             "start_work": mock.Mock(return_value=7),
@@ -365,6 +366,7 @@ class PipelineSteps(unittest.TestCase):
                 "reviewed": 4,
                 "failed": [p.passed[3]],
                 "unwritten": [],
+                "unresearched": ["no answer for Echo"],
                 "dropped": {"title": 1},
                 "health": {"boards": 1},
                 "discards": [{"url": "https://example.com/dropped", "why": "title"}],
@@ -380,7 +382,9 @@ class PipelineSteps(unittest.TestCase):
         fakes["prune"].assert_called_once_with(p.cfg["keep_run_files_days"])
         fakes["binned.empty"].assert_called_once_with(p.cfg)
         fakes["notify"].assert_called_once_with(["Acme.md"], stats)
-        fakes["write_status"].assert_called_once_with(p.cfg, "2026-12-21 09:30", 1, 1.25, failed=1)
+        fakes["write_status"].assert_called_once_with(
+            p.cfg, "2026-12-21 09:30", 1, 1.25, failed=1, unresearched=["no answer for Echo"]
+        )
         fakes["alerts.heartbeat"].assert_called_once_with(p.cfg, ok=True)
         self.assertEqual(acme["pay_info"], {"pay_min": 50000, "pay_max": 60000, "pay_basis": "advert"})
         self.assertNotIn("pay_info", core)
@@ -640,7 +644,7 @@ class PipelineSteps(unittest.TestCase):
     def test_a_run_whose_every_review_failed_ends_as_a_stop_that_says_so(self) -> None:
         def setup(p: Pipeline) -> None:
             p.passed = [ranked("Dyno", url=f"https://example.com/dyno-{n}") for n in range(3)]
-            p.verdicts["Dyno"] = {"decision": "error", "reason": "review failed: Claude took longer than 4 minutes"}
+            p.verdicts["Dyno"] = {"decision": "error", "fault": "SLOW", "reason": "review failed: words"}
 
         p, fakes = self.run_pipeline("--no-discover", setup=setup, claude_backend="claude-code")
         assert p.stop is not None, "the run ended as if nothing were wrong"
@@ -668,11 +672,11 @@ class PipelineSteps(unittest.TestCase):
                 fakes["alerts.heartbeat"].assert_called_once_with(p.cfg, ok=True)
 
     def test_adverts_the_ai_declines_or_cannot_finish_never_stop_a_run_by_themselves(self) -> None:
-        declined, cut, busy = "declined by a safety classifier (no category)", "ran out of output tokens", "Overloaded"
+        declined, cut, busy = "REFUSED", "CUT_SHORT", "OVERLOADED"
 
-        def fail(p: Pipeline, reasons: list[str]) -> None:
-            p.passed = [ranked(f"Company {n}", url=f"https://example.com/{n}") for n in range(len(reasons))]
-            p.verdicts = {j["co"]: {"decision": "error", "reason": r} for j, r in zip(p.passed, reasons, strict=True)}
+        def fail(p: Pipeline, faults: list[str]) -> None:
+            p.passed = [ranked(f"Company {n}", url=f"https://example.com/{n}") for n in range(len(faults))]
+            p.verdicts = {j["co"]: {"decision": "error", "fault": f} for j, f in zip(p.passed, faults, strict=True)}
 
         for reasons, stops in (
             ([declined] * 3, False),
@@ -690,13 +694,89 @@ class PipelineSteps(unittest.TestCase):
 
     def test_ten_declined_adverts_stop_a_run_as_what_goes_with_each_can_be_the_cause(self) -> None:
         def failed(n: int) -> list[dict[str, Any]]:
-            reason = "declined by a safety classifier (no category)"
-            return [ranked("Dyno") | {"verdict": {"decision": "error", "reason": reason}} for _ in range(n)]
+            return [ranked("Dyno") | {"verdict": {"decision": "error", "fault": "REFUSED"}} for _ in range(n)]
 
         self.assertEqual(run.none_reviewed(failed(9), CFG), "")
         why = run.none_reviewed(failed(10), CFG)
         self.assertIn("None of the 10 adverts could be reviewed: the AI declined to answer. ", why)
         self.assertIn("Check what goes with every advert: your evidence, your settings,", why)
+
+    def seen_after(self, fakes: dict[str, mock.Mock], seen: list[str]) -> list[str]:
+        """What seen.json holds once each change that the run made to it is in."""
+        for call in fakes["update_state"].call_args_list:
+            seen = call.args[1](seen)
+        return seen
+
+    def remembered(self, seen: list[str], *faults: str) -> tuple[list[str], dict[str, Any], str]:
+        """What seen.json holds after a run that reviews one advert and has these faults for others, its stats and log."""
+
+        def setup(p: Pipeline) -> None:
+            p.passed = [
+                ranked("Core"),
+                *(ranked(f"Dyno {n}", url=f"https://d.example/{n}") for n in range(len(faults))),
+            ]
+            p.verdicts |= {f"Dyno {n}": {"decision": "error", "fault": f} for n, f in enumerate(faults)}
+            p.seen = seen
+
+        p, fakes = self.run_pipeline("--no-discover", setup=setup)
+        return self.seen_after(fakes, seen), fakes["write_run_note"].call_args.args[1], "\n".join(p.trace.events)
+
+    def test_an_advert_the_ai_declines_is_asked_about_once_more_and_then_set_aside(self) -> None:
+        url = "https://d.example/0"
+        after_one, stats, log = self.remembered([], "REFUSED")
+        self.assertNotIn(url, after_one)
+        self.assertFalse(changes.set_aside(stats["failed"][0]))
+        self.assertIn("the next run tries it again", log)
+        after_two, stats, log = self.remembered(after_one, "REFUSED")
+        self.assertIn(url, after_two)
+        self.assertTrue(changes.set_aside(stats["failed"][0]))
+        self.assertNotIn("tries it again", log)
+        self.assertIn("declined 1 advert for the second time, so no later run asks about it", log)
+
+    def test_any_other_failed_review_is_tried_again_as_often_as_it_fails(self) -> None:
+        seen: list[str] = []
+        for _ in range(3):
+            seen, stats, _ = self.remembered(seen, "CUT_SHORT", "SLOW", "BROKEN")
+            self.assertEqual([j for j in seen if "d.example" in j], [])
+            self.assertFalse(any(changes.set_aside(j) for j in stats["failed"]))
+
+    def test_a_run_that_stops_as_nothing_could_be_reviewed_sets_no_advert_aside(self) -> None:
+        """Your evidence or your settings can be the cause then, as they go with every advert."""
+
+        for n in (1, 3, 9, 10):  # below ten, the run ends as any other
+            with self.subTest(n):
+                p, fakes = self.run_pipeline("--no-discover", setup=lambda p, n=n: self.all_declined_before(p, n))
+                self.assertEqual(p.stop is not None, n == 10)
+                self.assertEqual(self.seen_after(fakes, []), [])
+
+    def all_declined_before(self, p: Pipeline, n: int) -> None:
+        """A run of `n` adverts, each declined for the second time."""
+        p.passed = [ranked("Dyno", url=f"https://d.example/{i}") for i in range(n)]
+        p.verdicts["Dyno"] = {"decision": "error", "fault": "REFUSED"}
+        p.seen = [f"{run.DECLINED}https://d.example/{i}" for i in range(n)]
+
+    def test_an_advert_is_set_aside_only_once_the_run_note_that_names_it_is_written(self) -> None:
+        def setup(p: Pipeline) -> None:
+            self.all_declined_before(p, 1)
+            p.passed.append(ranked("Core"))
+            p.write_run_note = mock.Mock(side_effect=roles.VaultAwayError("Gone", "Gone", "Connect it"))
+
+        p, fakes = self.run_pipeline("--no-discover", setup=setup)
+        self.assertIsNotNone(p.stop)
+        seen = self.seen_after(fakes, [])
+        self.assertIn(f"{run.DECLINED}https://d.example/0", seen)
+        self.assertNotIn("https://d.example/0", seen)  # so the next run asks again, and names it then
+        self.assertNotIn("no later run asks", "\n".join(p.trace.events))
+
+    def test_a_dry_run_sets_nothing_aside_and_says_nothing_of_it(self) -> None:
+        def setup(p: Pipeline) -> None:
+            self.all_declined_before(p, 1)
+            p.passed.append(ranked("Core"))
+
+        p, fakes = self.run_pipeline("--dry-run", setup=setup)
+        self.assertFalse(changes.set_aside(p.passed[0]))
+        self.assertNotIn("no later run asks", "\n".join(p.trace.events))
+        fakes["update_state"].assert_not_called()
 
     def test_an_edited_advert_whose_review_failed_is_listed_as_not_reviewed_only(self) -> None:
         def setup(p: Pipeline) -> None:
@@ -717,17 +797,17 @@ class PipelineSteps(unittest.TestCase):
 
     def test_the_stop_names_the_commonest_reason_and_what_to_do_about_it(self) -> None:
         cases = [
-            (["You've hit your session limit"] * 3, "the AI's usage limit is reached. ", "once the limit resets."),
-            (["issue with the selected model (x)"] * 3, "the AI does not know the model", "Correct `review_model`"),
+            (["SLOW"] * 3, "the AI took too long to answer. ", "Run `claude` where rolecrawl runs"),
+            (["words nobody knows"] * 3, "the AI reported an error. ", "Run `claude` where rolecrawl runs"),
             (
-                ["Overloaded", "Overloaded", "no verdict"],
+                ["OVERLOADED", "OVERLOADED", "UNREADABLE"],
                 "None of the 3 adverts could be reviewed, 2 of them because the AI was too busy to answer",
                 "",
             ),
         ]
-        for reasons, because, fix in cases:
+        for faults, because, fix in cases:
             with self.subTest(because):
-                jobs = [ranked("Dyno") | {"verdict": {"decision": "error", "reason": r}} for r in reasons]
+                jobs = [ranked("Dyno") | {"verdict": {"decision": "error", "fault": f}} for f in faults]
                 why = run.none_reviewed(jobs, CFG)
                 self.assertIn(because, why)
                 self.assertIn(fix, why)
@@ -781,7 +861,7 @@ class PipelineSteps(unittest.TestCase):
         p, why = self.stopped("--no-discover", setup=setup)
         self.assertEqual(
             why,
-            "Stopped before any role was added: today's limit of 400 calls to Claude is reached. Calls start again "
+            "Stopped before any role was added: today's limit of 400 calls to the AI is reached. Calls start again "
             "at midnight, local time, or raise max_calls_per_day in config.toml.",
         )
         self.assertEqual(p.trace.events[-1], "call review")
@@ -1110,19 +1190,19 @@ class Output(unittest.TestCase):
     def test_a_stop_on_the_api_tells_status_the_months_total_as_failed_calls_are_paid_for(self) -> None:
         own_state_folder(self)
         spent = common.saved("usage.json")
-        for record, backend, total in (
-            (json.dumps({llm.month(): {"usd": 1.25}}), "api", 1.25),
+        for record, used, total in (
+            (json.dumps({llm.month(): {"usd": 1.25}}), "anthropic", 1.25),
             (json.dumps({llm.month(): {"usd": 1.25}}), "claude-code", None),
             *(
-                (damaged, "api", None)
+                (damaged, "anthropic", None)
                 for damaged in ("{damaged", "null", "[]", f'{{"{llm.month()}": {{"usd": null}}}}')
             ),
         ):
             spent.write_text(record, encoding="utf-8")
             with (
-                self.subTest(record=record, backend=backend),
+                self.subTest(record=record, used=used),
                 mock.patch.object(run, "attended", return_value=False),
-                mock.patch.object(run, "config", return_value=CFG | {"claude_backend": backend}),
+                mock.patch.object(run, "config", return_value=CFG | {"ai_provider": used}),
                 mock.patch.object(run, "write_status") as status,
             ):
                 run.report_stop("None of the 7 adverts could be reviewed.")

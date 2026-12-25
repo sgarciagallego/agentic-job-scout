@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a2a9fc-b8b8-7ab0-bf2d-45aaa849b11a"}
+{"type":"turn.started"}
+{"type":"error","message":"{\"detail\":\"The 'nope' model is not supported when using Codex with a ChatGPT account.\"}"}
+{"type":"turn.failed","error":{"message":"{\"detail\":\"The 'nope' model is not supported when using Codex with a ChatGPT account.\"}"}}

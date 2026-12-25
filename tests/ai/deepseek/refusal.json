@@ -1,0 +1,50 @@
+{
+  "from": "The shape is the example in https://api-docs.deepseek.com/api/create-response, read on 24 December 2026. The text and the counts are ours",
+  "answer": {
+    "id": "387b53c1-7ad2-4259-9298-61b139f5bd20",
+    "object": "response",
+    "created_at": 1793084842,
+    "status": "completed",
+    "background": false,
+    "completed_at": 1793084843,
+    "content_filters": null,
+    "error": null,
+    "incomplete_details": null,
+    "instructions": null,
+    "max_output_tokens": 25000,
+    "model": "deepseek-flash",
+    "output": [
+      {
+        "type": "message",
+        "id": "msg_1",
+        "status": "completed",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "refusal",
+            "refusal": "I cannot help with that."
+          }
+        ]
+      }
+    ],
+    "parallel_tool_calls": true,
+    "service_tier": "default",
+    "store": false,
+    "tool_choice": "auto",
+    "tools": [],
+    "truncation": "disabled",
+    "usage": {
+      "input_tokens": 12000,
+      "input_tokens_details": {
+        "cached_tokens": 8000
+      },
+      "output_tokens": 300,
+      "output_tokens_details": {
+        "reasoning_tokens": 200
+      },
+      "total_tokens": 12300
+    },
+    "user": null,
+    "metadata": {}
+  }
+}

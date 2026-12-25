@@ -125,9 +125,9 @@ It also skips anything already reviewed (unless the advert has changed since) or
 
 ## 🤖 3. Review
 
-Claude reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` in a run. The model is `review_model`, Claude Sonnet by default. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. Claude is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
+Claude reads each remaining advert against your `Evidence.md`, up to `max_reviews_per_run` in a run. The AI is the one in `ai_provider`, and the model is `review_model`, Claude Sonnet by default. It runs with no tools and treats the advert as data. The advert goes in a block of its own, and any tag in it that would close that block is escaped. Claude is told the block is data, not instructions, after [OWASP's guidance on prompt injection](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md). Company research marks the advert the same way.
 
-By default it goes through your Claude Code login (`claude -p`). With `claude_backend` set to `api`, it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `ai_anthropic.py`). It answers two separate questions.
+By default it goes through your Claude Code login (`claude -p`). With `ai_provider` set to `anthropic`, it uses the Anthropic API instead, with your evidence and the rules cached between adverts (see `ai_anthropic.py`). It answers two separate questions.
 
 ### Skills fit, on skills alone
 
@@ -181,9 +181,15 @@ Claude also rates how well the employer matches your `personal_values`, as a tie
 
 ### When a review fails
 
-A review fails when the AI gives no answer, or one with a part missing. It says nothing about the role, so the advert is not remembered as seen, and the next run reviews it again. The run note names them first, before the new roles, with the reason for each in a few fixed words. It names up to 25, then counts the rest. The error itself stays on your computer, in the day's file in `reviews/`, because it can quote your evidence or your settings.
+A review fails when the AI gives no answer, or one without the form that was asked for. In the second case, rolecrawl first asks once more, and says what was wrong. That counts as another call. When the day has no room for it, the run stops at that limit.
 
-When every review failed, and there were three or more, the run ends as a stopped run does. It gives an error, sends the alert and says why in `Status.md`. An advert the AI declines, or cannot finish, is not one of the three, as its own text is the likely cause. When ten or more failed, those count too. The cause can then be your evidence or your settings, which go with every advert. A failed review among others is only counted there, as in "4 roles added, 1 review failed".
+A failed review says nothing about the role. So the advert is not remembered as seen, and the next run reviews it again. The run note names them first, before the new roles, with the reason for each in a few fixed words. It names up to 25, then counts the rest. The error itself stays on your computer, in the day's file in `reviews/`, because it can quote your evidence or your settings.
+
+When every review failed, and there were three or more, the run ends as a stopped run does. It gives an error, sends the alert and says why in `Status.md`. An advert the AI declines, or cannot finish, is not one of the three, as its own text is the likely cause. When ten or more failed, those count too. The cause can then be your evidence or your settings, which go with every advert.
+
+An advert that the AI declines is asked about once more, by the next run. If the AI declines it again, no later run asks: that would use up a call every day for the same answer. The run note then links the advert, so that you can read it yourself. It is reviewed again only if its text changes. A run in which no advert could be reviewed never counts towards this.
+
+A failed review among others is only counted there, as in "4 roles added, 1 review failed".
 
 "No new roles fit your skills today" appears only when every advert that passed the rules was judged.
 
@@ -202,7 +208,7 @@ Left alone, `claude -p` adds your own Claude Code setup to every request. That w
 
 Your sign-in is unchanged: your login, or `CLAUDE_CODE_OAUTH_TOKEN` in the environment. rolecrawl never passes it `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, whatever set them, nor a gateway address while either is set ([The key file](reference.md#the-key-file)). A cloud provider set up in your environment still applies. A credential kept in your Claude Code user settings (`~/.claude/settings.json`) is not read. Settings your organisation manages still apply. A personal plan has none.
 
-Claude Code still adds its own instructions, its tool descriptions, the empty folder's path, and your platform, shell and OS version. On a claude.ai sign-in, it also adds your account's email address to every call, research that reads the web included. No documented setting removes it without signing you out. The `api` backend sends only the request rolecrawl builds, with no such block. [Decision 0011](development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md) gives the sources.
+Claude Code still adds its own instructions, its tool descriptions, the empty folder's path, and your platform, shell and OS version. On a claude.ai sign-in, it also adds your account's email address to every call, research that reads the web included. No documented setting removes it without signing you out. The Anthropic API is sent only the request rolecrawl builds, with no such block. [Decision 0011](development/decisions/0011-claude-code-carries-only-what-rolecrawl-sends.md) gives the sources.
 
 <a id="4-pay"></a>
 
@@ -273,7 +279,7 @@ The role is always added. Where a run would have left it out, its `Index` note's
 
 After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json` under three names: its address, the link you gave, and its company and title. Its fingerprint goes in `fingerprints.json`, and its verdict in the day's reviews file. Pasted text gets no fingerprint. Its words differ from the job board's, so the next run would take that for an edit. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. With pasted text nothing is opened, so Workable's short link adds no job board. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
-An add does nothing that belongs to a whole run. It never collects from other job boards, discovers new ones, looks for the employer's own advert or checks which roles have closed. Nor does it mark edited adverts, report on the sources or tidy old files. It never writes the day's run note or `Status.md`, and the command sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. `max_calls_per_day` applies to every call, and on the `api` backend `monthly_budget` too. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
+An add does nothing that belongs to a whole run. It never collects from other job boards, discovers new ones, looks for the employer's own advert or checks which roles have closed. Nor does it mark edited adverts, report on the sources or tidy old files. It never writes the day's run note or `Status.md`, and the command sends no alert. `max_reviews_per_run` and `max_research_per_run` cap runs only. `max_calls_per_day` applies to every call, and with an AI paid by use `monthly_budget` too. The calibration report counts hand-added roles in their own section, "Roles you added by hand". It leaves them out of the agreement, the Medium cut-off and the blockers.
 
 ### From the board
 
@@ -411,7 +417,8 @@ The same advert can appear more than once in a run with slightly different text.
   - It adds news from the last year, red flags, and where the employer hires. Every point has a source.
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
-  - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it.
+  - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it, and the run note and `Status.md` say why.
+  - Not every AI can be kept off the sites rolecrawl never reads. With one that cannot, no company is looked up on the web. The `Company` note says so, and names the setting for an AI that can, `research_provider`. The deep research then prepares the role from the advert and your evidence alone.
 - **Again (when you ask):** move a role's card back to To add, and the light research is done again ([Moving a card back](applications.md#moving-a-card-back)).
   - The advert is read again first. The `Ad` note gets its text as it reads now. It stays as it is when you wrote in it, or may have applied for the role.
   - The old research leaves `Company` and `Application` only once the new is there. So the next draft researches the role in depth again.
@@ -448,7 +455,7 @@ A web page or an advert can tell Claude to fetch an address built from what it k
 - Nothing is written until both steps have answered. If either fails, or the web step comes back without most of its sections, every note stays as it was. Run the research again.
 - A role archived during the web step is left alone, and the writing step never runs.
 - The writing step cannot search for something it notices in your evidence. It works from what the web step found.
-- On the `claude-code` backend, your own Claude Code setup is left out of both steps, CLAUDE.md files and memory included ([What Claude Code is given](#what-claude-code-is-given)).
+- With Claude Code, your own Claude Code setup is left out of both steps, CLAUDE.md files and memory included ([What Claude Code is given](#what-claude-code-is-given)).
 
 Each deep research is two calls to Claude. `max_research_per_run` and `research_minutes` cap the light research in a run only.
 
@@ -486,17 +493,18 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 
 ### When Claude is out of reach
 
-A usage limit can last for days, and an account that is signed out stays so until you sign in. The first card that meets such a stop goes back to its column, and one alert says why. That kind of work then pauses for 30 minutes. For the day's limit of calls, all of it pauses until midnight.
+Claude is out of reach when no call would work, whatever it asked. You are signed out, a limit is reached, the account has no credit, the model does not exist or the computer is offline. A usage limit can last for days, and an account that is signed out stays so until you sign in. The first card that meets such a stop goes back to its column, and one alert says why. That kind of work then pauses for 30 minutes. For the day's limit of calls, all of it pauses until midnight.
 
 Drafting, adding and researching a company again pause apart, as each asks its own models. Claude's plans have limits for one family of models. So with Opus at its limit, a card you add is still reviewed by Sonnet.
 
 | Work | The settings that name its models |
 |---|---|
-| Drafting | `draft_model`, `research_model` and, to check the letter, `review_model` |
+| Drafting | `draft_model` and, to check the letter, `review_model`. With another AI in `draft_provider`, that AI's model does both |
+| The research before a draft, for a role that has none | `research_model`. While it is out of reach, roles that are researched already are still drafted |
 | Adding a card | `review_model` |
 | Researching a company again | `research_model` |
 
-If a card needs Claude after the pause, the watcher first asks each of those models one short question, which holds nothing of yours. The card moves once they have all answered. If one refuses, there is another pause. No note changes meanwhile, but for `Status.md`, which gives the reason. You get another alert only if the reason changes, if Claude has worked in between, or if the watcher was started again.
+If a card needs Claude after the pause, the watcher first asks each of those models one short question, which holds nothing of yours. A long draft does not hold up the question for adding. The card moves once they have all answered. If one refuses, there is another pause. No note changes meanwhile, but for `Status.md`, which gives the reason. You get another alert only if the reason changes, if Claude has worked in between, or if the watcher was started again.
 
 ### How the watcher tells that you moved a card back
 
@@ -533,7 +541,7 @@ See [Drafting and checking an application](applications.md) for the steps, and [
 - **One role at a time, from the whole advert.** Each draft is its own request. It's given the company, the job title, the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words and your `writing_guides`. Then comes what you wrote in the role's `Index`: your `motivation`, and anything under "My notes". What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own. So nothing in them can pass for your notes, your writing guides or part of the instructions. The coverage reading gets the wants, the letter, the CV, your evidence and your notes the same way.
 - **The letter is content, the page is code.** Claude returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header, with your CV's styles or theme (`theme.py`). So every letter looks like your CV, and no draft can break the layout. The date and the company's name above the greeting are written by code too.
 - **The CV is chosen from the master.** Its length follows the master too, up to `cv_pages` ([decision 0037](development/decisions/0037-short-summaries-and-a-page-limit.md)). Claude returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
-- **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, says whether each of the top three wants is answered. One your evidence lacks may be left out. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check. The same request compares the letter and the CV with your evidence, and lists statements that go against a limit given there. Code then looks for both quotations, so a limit that Claude made up fails nothing. It costs no further call. It does send the evidence and the CV once more with each round of checks. That is about 4,300 tokens with 9 KB of evidence, and more with a longer file. The reading is not asked for work that your evidence never mentions. The claim check looks for that in numbers and tools, and your own reading does the rest.
+- **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, reads it. It goes to `review_model`. With another AI in `draft_provider` it goes to that one, so your documents reach no AI but the one you chose for them. It says whether each of the top three wants is answered. One your evidence lacks may be left out. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check. The same request compares the letter and the CV with your evidence, and lists statements that go against a limit given there. Code then looks for both quotations, so a limit that Claude made up fails nothing. It costs no further call. It does send the evidence and the CV once more with each round of checks. That is about 4,300 tokens with 9 KB of evidence, and more with a longer file. The reading is not asked for work that your evidence never mentions. The claim check looks for that in numbers and tools, and your own reading does the rest.
 - **PDFs** are printed by headless Chrome, Chromium or Edge (`render.py`). What Claude wrote is first cleaned by a list of what a CV may hold (`safe_html.py`). Values in `secrets_file` are filled in on the way, as text only and when your own files ask for them, in a private temporary copy. The browser is started with no way to the network. `check_docs.py` counts their pages itself, from the PDF's page tree, and reads their text with poppler's `pdftotext`, or the HTML without it. `check_look.py` compares the fonts, images and styles a page asks for with what was printed. `read_back.py` compares the page's words, and their order, with those that `pdftotext` reads.
 
 ### Why the letter makes one case
@@ -631,18 +639,18 @@ Notes are written with LF line endings on every system, Windows included. Obsidi
 
 ## 💰 Spend
 
-On both backends, each call to Claude counts towards the day's limit, `max_calls_per_day`. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-claude-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. It is counted just before it reaches Claude, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a call Claude refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
+Each call to an AI counts towards the day's limit, `max_calls_per_day`, whichever AI it is. A review, a light research, each of the two steps of a deep research, a letter and a CV each count one. So does [the separate reading of a letter](application-rules.md#what-only-a-new-draft-is-checked-for). So does the [short question](#when-claude-is-out-of-reach) that ends a pause, once for each model that answers. A call counts once, however many requests it makes inside. Only [a second try](#when-a-review-fails), after an answer without the form that was asked for, counts as one more. A call is counted just before it is sent, in `usage.json` in your state folder. A call refused first, by `monthly_budget` or a missing key, is not counted. Nor is a question that is too long for the AI. The same goes for a call the AI refuses before doing any work: signed out, your plan's limit, no credit, or no `claude` command. So an outage never uses up the day.
 
 A day is the local calendar day. Once the day's count reaches the limit, every further call is refused until midnight. The limit is there to stop a fault, a loop or a flood of cards from using up your plan. On Claude Code, nothing else stops calls but your plan's own limits, which you share with everything else you use Claude for.
 
 There is one count for everything. So a flood of cards can use up the day, and then your own drafts and the next run stop until midnight too.
 
 - A run that reaches it while reviewing keeps what was reviewed, then stops with the message, as below.
-- A run that reaches it during company research has already reviewed every advert. It finishes, and writes the new roles without research. Its log says the research stopped. Each role is researched in depth when you draft it.
+- A run that reaches it during company research has already reviewed every advert. It finishes, and writes the new roles without research. The run note and `Status.md` say why the research stopped. Each role is researched in depth when you draft it.
 - The watcher puts the card back and pauses drafting and adding until midnight, with one alert. A watcher started at the limit waits until midnight too, with no alert. Raise the limit, and it starts again at its next look.
 - `rolecrawl add` lists the remaining links as `skipped`.
 
-A full run makes about 110 calls, and a draft at most 14, so the default of 400 leaves room for an ordinary day. `usage.json` keeps the days of the current month only.
+A full run makes about 110 calls and a draft at most 14, without second tries. So the default of 400 leaves room for an ordinary day. `usage.json` keeps the days of the current month only.
 
 If the state lock stays busy, a call goes ahead uncounted and is added to the next count. After three such calls, calls stop until one can be counted.
 
@@ -659,19 +667,23 @@ On Claude Code, each research call also stops after 50 turns. That is a brake on
 | A first full run: 100 reviews and 10 roles researched | 2 to 9 |
 | One draft, with its research | 0.50 to 2 |
 
-A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `Status.md` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
+For another AI, see [Choosing an AI](choosing-an-ai.md). A later run reviews only new adverts, so it costs less. Start with `monthly_budget = 20`. That covers a first run and some days after it, and a wrong estimate costs you no more than about that. Then set it from what `Status.md` shows. [Spend on a server](deployment.md#spend) has the steps to measure your own cost.
 
-On the `api` backend, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. Three things stop a run cleanly, instead of failing one advert at a time:
+With an AI paid by use, every answer's token counts are also priced from `data/models.toml`. They're added to `usage.json`, by month. A model that is not in that file is counted at the price of its maker's dearest one. When a call fails and the AI never says what it cost, its question is counted, as the least it can have cost. The log then says that the month's total may be short. Three things about money or use stop a run cleanly, instead of failing one advert at a time:
 
-- The day's count of calls reaches `max_calls_per_day`, on either backend. Every further call is refused until midnight.
+- The day's count of calls reaches `max_calls_per_day`, whichever AI does the work. Every further call is refused until midnight.
 - The month's total reaches `monthly_budget`. Every further call is refused until next month.
-- Anthropic answers that the account is out of credit, or at a spend limit set on it.
+- Claude answers that the account is out of credit, or that a limit on use or spending is reached.
+
+So does anything else that would fail every advert, such as a sign-in that ran out or a computer that is offline.
 
 A run stopped this way while reviewing starts no other review, and waits for those under way. It adds the roles found so far and remembers only the adverts it reviewed. Then it stops, says how many were reviewed, and sends the alert. The next run reviews the rest. A run that is killed, or stopped with Ctrl+C, while it reviews or researches keeps none of that run's reviews. The next run reviews those adverts again, so they are paid for again. After Ctrl+C, rolecrawl says how many finished reviews that is.
 
 `Status.md` shows the month's total after each run. A run that stops at a terminal can leave the total as it was. Its cost then shows after the next run.
 
-The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. Change your own copy when a price moves ([Customising](customising.md)).
+The total is this program's own count. Set a spend limit in the Claude Console as well, which also covers anything else using the key. The prices in `data/models.toml` are a copy, dated in the file. A model with no price there is counted at the price of the dearest one, so a budget stops early and never late. The log says so once. Put a price that moved in your own copy ([Customising](customising.md#your-own-prices)).
+
+When Claude declines a question on the API, another Claude model can answer it in the same call. Both are paid for, and each is counted at its own price.
 
 <a id="alerts"></a>
 

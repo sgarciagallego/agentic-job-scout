@@ -275,6 +275,14 @@ class WhatEachTierOwes(unittest.TestCase):
             body="Tier: Show\nCloses #1",
         )
         self.assertEqual(errors(regenerated), "")
+        another = change(  # a row in the table of AIs adds its name to the schema
+            "feat: x",
+            "src/rolecrawl/ai.py",
+            "src/rolecrawl/config.schema.json",
+            "tests/test_ai.py",
+            body="Tier: Ask\nCloses #1",
+        )
+        self.assertNotIn("is generated", errors(another))
 
     def test_release_please_and_dependabot_are_let_through_from_this_repository(self) -> None:
         release = change("chore(main): release 5.0.0", "CHANGELOG.md", head_ref=cc.RELEASE_BRANCH)

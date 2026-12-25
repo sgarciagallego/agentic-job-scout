@@ -173,6 +173,7 @@ class Outcome:
     # Why no draft can be written right now (not signed in, a usage limit, the budget): the card waits in To draft.
     paused: str = ""
     paused_for_day: bool = False  # paused for the day's limit of calls: the watcher waits until midnight
+    researching: bool = False  # it paused in the research before the draft, which a role that has its own does not need
     # The role was moved or archived while it was drafted: nothing was saved, and there's nothing for you to fix.
     moved: str = ""
     # The vault went away while it was drafted: the card is still in Drafting, and is drafted again once it is back.
@@ -449,7 +450,7 @@ def read_coverage(
     if work:
         blocks.insert(0, work.blocks())  # the long part first, as Anthropic's prompting guide asks
     prompt = "\n\n".join([*blocks, "Return the JSON."])
-    found = llm.verdict(files.prompt("draft-check"), prompt, COVERAGE_SCHEMA, model=cfg["review_model"])
+    found = llm.verdict(files.prompt("draft-check"), prompt, COVERAGE_SCHEMA, by=llm.chosen(cfg, "reading"))
     items = found.get("items") or []
     # Read by position, as the wants were numbered.
     return {w: items[i].get("answered") if i < len(items) else None for i, w in enumerate(wants)}, found
@@ -534,9 +535,14 @@ def coverage(
     gaps = gaps or {}
     if "`beyond`" not in files.prompt("draft-check"):
         work = None  # your own copy of the prompt, from before it asked about limits: it is not made to guess
-    answers, found = read_coverage(cfg, wants, paragraphs, work)
-    if missing := [w for w, a in answers.items() if a is None]:
-        answers |= read_coverage(cfg, missing, paragraphs)[0]
+    try:
+        answers, found = read_coverage(cfg, wants, paragraphs, work)
+        if missing := [w for w, a in answers.items() if a is None]:
+            answers |= read_coverage(cfg, missing, paragraphs)[0]
+    except llm.UnavailableError:
+        raise
+    except llm.ClaudeError as e:  # the drafts are written and paid for by now, so they are kept
+        return [f"Coverage check: nothing compared the letter with what they want most. {e}"], []
     bad = []
     for want, answered in answers.items():
         if answered is None:
@@ -712,17 +718,18 @@ def preflight(cfg: Config, printed: bool = True) -> None:
         raise DraftError(str(e)) from e
 
 
-def stop_if_unreachable() -> None:
+def stop_if_unreachable(cfg: Config) -> None:
     """Stop when no question could leave this computer: the AI's program, package or key is missing. It asks nothing."""
-    by_key = llm.backend() == "api"
-    provider = ai.PROVIDERS["anthropic" if by_key else "claude-code"]
+    provider, model = llm.chosen(cfg, "drafts")
     try:
-        if by_key:
-            ai_anthropic.client()
-        else:
+        if provider.program:
             ai_program.find(provider)
+        elif provider.name == "anthropic":
+            ai_anthropic.client()  # it needs its package as well as its key
+        else:
+            ai.key(provider)
     except ai.Failed as e:
-        raise llm.explained(provider, e) from e
+        raise llm.explained(provider, e, ai.Ask(rules="", prompt="", model=model)) from e
 
 
 def stop_if_it_cannot_start(cfg: Config, folder: Path, index: str) -> None:
@@ -731,10 +738,15 @@ def stop_if_it_cannot_start(cfg: Config, folder: Path, index: str) -> None:
     `index` is the text of its Index note.
     """
     preflight(cfg)
-    application = folder / f"{roles.APPLICATION}.md"
-    if not (application.is_file() and top_wants(files.note_text(application))):  # draft() researches it first
+    if needs_research(folder):
         research.advert_of(folder, index)
-    stop_if_unreachable()
+    stop_if_unreachable(cfg)
+
+
+def needs_research(folder: Path) -> bool:
+    """Whether draft() researches this role first: it was not yet, or before the ranked list of what they want existed."""
+    application = folder / f"{roles.APPLICATION}.md"
+    return not (application.is_file() and top_wants(files.note_text(application)))
 
 
 # ---------- one draft, start to finish ----------
@@ -898,17 +910,16 @@ def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     cv_path, letter_path = page_paths(cfg, folder, company)
     stop_if_stuck(cfg, folder, company, printed)
     application_path = folder / f"{roles.APPLICATION}.md"
-    wants = top_wants(files.note_text(application_path)) if application_path.is_file() else []
-    if not wants:  # not researched in depth yet, or researched before the ranked list existed
+    if needs_research(folder):
         research.deep(folder.name)
-        wants = top_wants(files.note_text(application_path))
+    wants = top_wants(files.note_text(application_path))
     if not wants:
         raise DraftError("the research came back incomplete, so nothing was drafted. The next try does it again.")
     if not (folder / f"{roles.INDEX}.md").exists():  # moved during the research: never make its folder again
         raise SystemExit(f"{folder.name} was moved or archived while it was being researched.")
     index = files.note_text(folder / f"{roles.INDEX}.md")  # again: you may have written in it during the research
     same, this = brief(cfg, folder, index)
-    model = str(cfg.get("draft_model") or cfg["review_model"])
+    by = llm.chosen(cfg, "drafts")
     who = {"name": cfg["first_name"], "candidate": cfg["candidate"], "language": places.language(cfg)}
     letter_rules = files.prompt("draft-letter", words=str(WORDS_A_PAGE * cfg["letter_pages"]), **who)
     cv_rules = files.prompt("draft-cv", pages=str(cfg["cv_pages"]), **who)
@@ -925,7 +936,7 @@ def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
                 letter_rules,
                 f"{this}\n\n{outside('other_openings', avoid)}{to_fix(failed_letter)}\n\nWrite the letter and return the JSON.",
                 LETTER_SCHEMA,
-                model=model,
+                by=by,
                 context=same,
                 effort=cfg.get("draft_effort"),
                 timeout=600,
@@ -937,7 +948,7 @@ def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
                 cv_rules,
                 f"{this}{to_fix(failed_cv)}\n\nTailor the CV and return the JSON.",
                 CV_SCHEMA,
-                model=model,
+                by=by,
                 context=same,
                 effort=cfg.get("draft_effort"),
                 max_tokens=24000,
@@ -1117,8 +1128,9 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
             f"drafting is waiting: {e} The card is back in {names.TO_DRAFT} and will be drafted once that's fixed."
             f"{still_there(cfg, folder, before)}",
         )
+        researching = needs_research(folder)  # it writes nothing until all of it is there
         set_status(index, names.TO_DRAFT, only_from=names.DRAFTING)
-        return Outcome(paused=str(e), paused_for_day=isinstance(e, llm.CallLimitError))
+        return Outcome(paused=str(e), paused_for_day=isinstance(e, llm.CallLimitError), researching=researching)
     except (Exception, SystemExit) as e:  # noqa: BLE001 - whatever stopped it is written where you'll see it
         if gone := no_note_left(cfg, folder):
             return gone

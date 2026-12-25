@@ -513,6 +513,23 @@ class StatusNoteWriters(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.cfg = CFG | {"tracker_dir": Path(tmp.name)}
 
+    def test_a_run_whose_research_stopped_says_why_in_the_run_note_and_in_the_status(self) -> None:
+        why = "research stopped: Claude's usage limit is reached for now."
+        note = "\n".join(publish.research_lines(self.cfg, {"unresearched": [why]}, []))
+        self.assertIn("## Roles whose company was not researched\n\n- research stopped: Claude", note)
+        self.assertEqual(publish.research_lines(self.cfg, {"unresearched": []}, [Path("Index.md")]), [])
+        path = publish.write_status(self.cfg, "2026-12-21 10:01", added=2, unresearched=[why])
+        said = "2 roles added. Research stopped: Claude's usage limit is reached for now"
+        self.assertIn(said, path.read_text(encoding="utf-8"))
+
+    def test_with_an_ai_that_researches_nothing_the_run_note_asks_you_to_check_where_each_employer_hires(self) -> None:
+        added = [Path("Index.md")]
+        with mock.patch.object(ai, "no_web", return_value=ai.NO_WEB.format("Gemini")):
+            note = "\n".join(publish.research_lines(self.cfg, {"unresearched": []}, added))
+            self.assertEqual(publish.research_lines(self.cfg, {"unresearched": []}, []), [])
+        self.assertIn("- Gemini does no research on the web here. Name an AI that does in research\\_provider.", note)
+        self.assertIn("nothing has checked that these employers hire where you live", note)
+
     def test_a_watcher_write_between_the_runs_read_and_write_is_kept(self) -> None:
         with second_writer_after(
             publish, "status_lines", lambda: publish.write_watcher_status(self.cfg, "2026-12-21 10:00", ["Acme"])
@@ -558,7 +575,7 @@ class NothingSlowUnderTheLock(unittest.TestCase):
                 for name in common.SHARED_STATE:
                     common.update_state(name, lambda now: now, {} if name != "seen.json" else [])
                 common.add_companies([{"ats": "lever", "slug": "acme"}])
-                llm.record(ai.Usage(model="claude-sonnet-5-5"))
+                llm.record(ai.Usage(model="claude-sonnet-5-5"), "anthropic")
                 changes.save({"a": {"fp": "1"}}, {})
                 run.remember_reviewed([job], {})
                 run.save_verdicts([job])
@@ -948,9 +965,10 @@ class RunNoteOfItsOwn(unittest.TestCase):
             self.assertIn("date: 2026-12-23\n", self.write(23, 23, 58).read_text(encoding="utf-8"))
 
 
-def not_reviewed(reason: str, **overrides: object) -> dict[str, Any]:
-    """An advert whose review failed, with the reason review.py keeps."""
-    return listing(verdict={"decision": "error", "reason": f"review failed: {reason}"}) | overrides
+def not_reviewed(fault: ai.Fault, said: str = "words", **overrides: object) -> dict[str, Any]:
+    """An advert whose review failed, with the fault and the reason review.py keeps."""
+    verdict = {"decision": "error", "fault": fault.name, "reason": f"review failed: {said}"}
+    return listing(verdict=verdict) | overrides
 
 
 class WhatTheRunNoteSaysFirst(unittest.TestCase):
@@ -973,7 +991,7 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
             added=1,
             borderline=1,
             reviewed=2,
-            failed=[not_reviewed("no verdict")],
+            failed=[not_reviewed(ai.Fault.UNREADABLE)],
             unwritten=[reviewed()],
             board_only=[reviewed(src="himalayas")],
             changed=["Acme - Tester"],
@@ -1008,8 +1026,8 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
 
     def test_each_advert_whose_review_failed_is_linked_with_why(self) -> None:
         failed = [
-            not_reviewed("Claude took longer than 4 minutes to answer.", co="Dyno", url="https://dyno.example/1"),
-            not_reviewed("no verdict", co="Echo", url="https://echo.example/2"),
+            not_reviewed(ai.Fault.SLOW, co="Dyno", url="https://dyno.example/1"),
+            not_reviewed(ai.Fault.UNREADABLE, co="Echo", url="https://echo.example/2"),
         ]
         note = self.note(reviewed=2, failed=failed)
         self.assertIn("2 adverts could not be reviewed. The next run tries them again.", note)
@@ -1019,8 +1037,29 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
         )
         self.assertIn("- Reviewed: 2\n- Reviews that failed: 2\n", note)
 
+    def test_an_advert_declined_twice_is_linked_for_you_to_read_and_never_promised_again(self) -> None:
+        twice = not_reviewed(ai.Fault.REFUSED, co="Dyno", url="https://dyno.example/1") | {"times_declined": 2}
+        note = self.note(reviewed=2, failed=[twice])
+        self.assertIn(
+            "The AI declined 1 advert for the second time, so no later run asks about it. Read it yourself:\n\n"
+            "- [Dyno, Frontend Engineer](<https://dyno.example/1>)\n",
+            note,
+        )
+        self.assertNotIn("next run", note)
+        many = [twice | {"url": f"https://dyno.example/{n}"} for n in range(40)]
+        lines = publish.not_reviewed_lines({"failed": many})
+        self.assertEqual(sum("https://dyno.example/" in line for line in lines), 40)  # nothing names them again
+        once = not_reviewed(ai.Fault.REFUSED, co="Echo", url="https://echo.example/2") | {"times_declined": 1}
+        note = self.note(reviewed=2, failed=[twice, once])
+        self.assertIn(
+            "1 advert could not be reviewed: the AI declined to answer. The next run tries it again.\n\n"
+            "- [Echo, Frontend Engineer](<https://echo.example/2>)\n\nThe AI declined 1 advert",
+            note,
+        )
+        self.assertEqual(note.count("Dyno, Frontend"), 1)
+
     def test_a_long_list_of_failed_reviews_is_cut_and_counted(self) -> None:
-        note = self.note(reviewed=0, failed=[not_reviewed("no verdict")] * 28)
+        note = self.note(reviewed=0, failed=[not_reviewed(ai.Fault.UNREADABLE)] * 28)
         self.assertEqual(note.count("\n- [Acme, "), publish.LISTED)
         self.assertEqual(note.count("the AI's answer could not be read"), 1)  # the same reason is said once
         self.assertIn("- 3 more\n", note)
@@ -1037,7 +1076,7 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
         self.assertIn(fits, self.note())
         for stats, said in (
             (
-                {"reviewed": 3, "failed": [not_reviewed("x")]},
+                {"reviewed": 3, "failed": [not_reviewed(ai.Fault.BROKEN)]},
                 "No role was added from the 3 adverts that were reviewed.",
             ),
             ({"reviewed": 1, "left_for_next": 3}, "No role was added from the 1 advert that was reviewed."),
@@ -1056,12 +1095,12 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
 
     def test_a_run_that_reviewed_nothing_says_why_once_and_nothing_about_new_roles(self) -> None:
         why = "None of the 3 adverts could be reviewed: the AI took too long to answer."
-        note = self.note(gated=3, reviewed=0, failed=[not_reviewed("no verdict")] * 3, none_reviewed=why)
+        note = self.note(gated=3, reviewed=0, failed=[not_reviewed(ai.Fault.UNREADABLE)] * 3, none_reviewed=why)
         self.assertEqual(note.count(why), 1)
         self.assertNotIn("## New roles", note)
 
     def test_one_or_two_adverts_that_all_failed_are_never_counted_as_none_reviewed(self) -> None:
-        for stats in ({"failed": [not_reviewed("no verdict")]}, {"left_for_next": 2}):
+        for stats in ({"failed": [not_reviewed(ai.Fault.UNREADABLE)]}, {"left_for_next": 2}):
             note = self.note(gated=2, reviewed=0, **stats)
             self.assertIn("## Adverts that were not reviewed", note)
             self.assertNotIn("## New roles", note)
@@ -1070,7 +1109,7 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
     def test_the_note_names_the_file_with_each_error_and_not_where_this_computer_keeps_it(self) -> None:
         elsewhere = Path(self.enterContext(tempfile.TemporaryDirectory())) / "reviews"
         with mock.patch.object(common, "REVIEWS", elsewhere):
-            note = self.note(reviewed=0, failed=[not_reviewed("no verdict")])
+            note = self.note(reviewed=0, failed=[not_reviewed(ai.Fault.UNREADABLE)])
         file = f"`reviews/{common.today()}_reviewed.json`"
         self.assertIn(
             f"The error for each is in {file}, in rolecrawl's data folder on the computer that ran this.", note
@@ -1107,9 +1146,8 @@ class WhyAReviewFailed(unittest.TestCase):
         done = SimpleNamespace(stdout=stdout, stderr="", returncode=0)
         with (
             ai_allowed(),
-            mock.patch.object(llm, "backend", return_value="claude-code"),
             mock.patch.object(ai_program, "find", return_value="claude"),
-            mock.patch("rolecrawl.ai_program.subprocess.run", return_value=done, side_effect=error),
+            mock.patch("rolecrawl.ai_program.finished", return_value=done, side_effect=error),
         ):
             return publish.review_failure({"verdict": review.review_one(listing(), CFG, "evidence")})[0]
 
@@ -1119,7 +1157,7 @@ class WhyAReviewFailed(unittest.TestCase):
 
         for stdout, why in (
             ("<html>not an answer</html>", "the AI's answer could not be read"),
-            ("", "the AI's answer could not be read"),
+            ("", "the AI reported an error"),
             (json.dumps({"structured_output": {"decision": "maybe"}}), "the AI's answer could not be read"),
             (json.dumps({"structured_output": {"decision": "include"}}), "the AI's answer could not be read"),
             (json.dumps({"result": "Here is my verdict"}), "the AI's answer could not be read"),
@@ -1128,15 +1166,9 @@ class WhyAReviewFailed(unittest.TestCase):
                 said("Claude's response exceeded the 32000 output token maximum. To configure this behavior, ..."),
                 "the AI stopped before it finished",
             ),
-            # A limit llm.py knows stops the run instead (test_llm.CannotBeReached). This one has new words and no status.
-            (said("API Error: 429 words nobody has seen before"), "the AI's usage limit is reached"),
             (said("API Error: Repeated 529 Overloaded errors"), "the AI was too busy to answer"),
             (said("Request timed out"), "the AI took too long to answer"),
-            (said("Unable to connect to API (ECONNREFUSED)"), "the AI could not be reached"),
-            (
-                said("There's an issue with the selected model (sonet). It may not exist"),
-                "the AI does not know the model it was asked for",
-            ),
+            (said("Connection lost mid-response."), "the connection to the AI was lost"),
             (said("Something nobody has seen before"), "the AI reported an error"),
         ):
             with self.subTest(stdout):
@@ -1151,34 +1183,45 @@ class WhyAReviewFailed(unittest.TestCase):
         ):
             answer = SimpleNamespace(stop_reason=stop_reason, stop_details=None)
             with (
-                mock.patch.object(llm, "backend", return_value="api"),
                 mock.patch.object(ai_anthropic, "send", return_value=answer),
                 mock.patch.object(llm, "count_call", return_value=True),
-                self.assertRaises(llm.ClaudeError) as stop,
             ):
-                llm.verdict("rules", "advert", {"type": "object"}, model="sonnet")
-            self.assertEqual(publish.review_failure(not_reviewed(str(stop.exception))).why, why)
+                verdict = review.review_one(listing(), CFG | {"ai_provider": "anthropic"}, "evidence")
+            self.assertEqual(publish.review_failure({"verdict": verdict}).why, why)
+
+    def test_the_api_without_its_package_or_a_key_stops_the_run_and_says_what_to_do(self) -> None:
         without_a_key = {"anthropic": SimpleNamespace(Anthropic=None)}
-        no_keys = {"ANTHROPIC_API_KEY": "", "ANTHROPIC_AUTH_TOKEN": ""}
-        for installed in (without_a_key, {"anthropic": None}):
+        for installed, key, what in (
+            (without_a_key, "", "ANTHROPIC_API_KEY is not set"),
+            ({"anthropic": None}, "fake-key-0000", "pip install"),
+        ):
             with (
+                self.subTest(what),
+                ai_allowed(),
                 mock.patch.dict(sys.modules, installed),
-                mock.patch.dict(os.environ, no_keys),
-                mock.patch.object(ai_anthropic, "client", ai_anthropic.client.__wrapped__),
-                self.assertRaises(ai.Failed) as failed,
+                mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": key, "ANTHROPIC_AUTH_TOKEN": ""}),
+                mock.patch.object(ai_anthropic, "client_for", ai_anthropic.client_for.__wrapped__),
+                self.assertRaises(llm.SignInError) as stop,
             ):
-                ai_anthropic.client()
-            without = llm.explained(ai.PROVIDERS["anthropic"], failed.exception)
-            why, fix, its_own = publish.review_failure(not_reviewed(str(without)))
-            self.assertFalse(its_own)
-            self.assertEqual((why, fix), ("the AI's API is not set up", "`{program} init` says what is missing."))
+                review.review_one(listing(), CFG | {"ai_provider": "anthropic"}, "evidence")
+            self.assertIn(what, str(stop.exception))
+
+    def test_an_error_kept_by_an_earlier_version_has_no_fault_and_is_still_explained(self) -> None:
+        kept = {"verdict": {"decision": "error", "reason": "review failed: Claude took longer than 4 minutes"}}
+        self.assertEqual(publish.review_failure(kept).why, "the AI reported an error")
 
     def test_a_key_a_path_or_the_prompt_in_the_reason_never_reaches_the_note(self) -> None:
         told = "usage limit for sk-ant-SECRET, /home/alex/evidence.md, You are reviewing adverts for Alex"
         with tempfile.TemporaryDirectory() as tmp:
-            stats = {"collected": 1, "gated": 1, "reviewed": 0, "dropped": {}, "failed": [not_reviewed(told)]}
+            stats = {
+                "collected": 1,
+                "gated": 1,
+                "reviewed": 0,
+                "dropped": {},
+                "failed": [not_reviewed(ai.Fault.SLOW, told)],
+            }
             path = publish.write_run_note(CFG | {"runs_dir": Path(tmp)}, stats, [], [], started=STARTED)
             note = path.read_text(encoding="utf-8")
-        self.assertIn("the AI's usage limit is reached", note)
+        self.assertIn("the AI took too long to answer", note)
         for part in ("SECRET", "/home/alex", "Alex"):
             self.assertNotIn(part, note)

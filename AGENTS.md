@@ -2,7 +2,7 @@
 
 rolecrawl is a job search pipeline you run for yourself. It collects adverts, filters them by rule, has Claude review the rest, and tracks them in Obsidian. For what it does and how to use it, read the [README](README.md). This file holds only what an agent needs and the README leaves out.
 
-**Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system's packages, or from pipx where one is missing or differs, so there's no virtual environment ([CONTRIBUTING.md](CONTRIBUTING.md)). Claude is reached through the Claude Code CLI, or the optional `anthropic` package for the `api` backend. The tracker is Obsidian Bases over Markdown notes.
+**Stack:** Python 3.12 or later, standard library only. Ruff, mypy (strict) and pre-commit come from the system's packages, or from pipx where one is missing or differs, so there's no virtual environment ([CONTRIBUTING.md](CONTRIBUTING.md)). Claude is reached through the Claude Code CLI, or the optional `anthropic` package for the Anthropic API. The tracker is Obsidian Bases over Markdown notes.
 
 ## 💻 Commands
 
@@ -47,6 +47,7 @@ Read the page for the area first. Each one gives the standard it follows and its
 | Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
 | A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
 | Prompts, reference lists | [docs/customising.md](docs/customising.md) |
+| An AI: adding one, or what one is asked, given or paid | [docs/development/adding-an-ai.md](docs/development/adding-an-ai.md) |
 | Where files live, environment variables | [docs/reference.md](docs/reference.md#where-your-files-live) |
 | A pipeline stage (discover, collect, gate, review, pay, publish), the board, the watcher, role notes | [docs/how-it-works.md](docs/how-it-works.md), [docs/reference.md](docs/reference.md) |
 | A command, the README, or what a user reads to set up and run it | [docs/operations.md](docs/operations.md), and the README's quick start |

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ from typing import Any
 from unittest import mock
 
 from rolecrawl import (
+    ai,
     binned,
     cards,
     check_look,
@@ -35,7 +37,7 @@ from rolecrawl import (
     watch,
 )
 
-from .support import CFG, held_files, own_state_folder
+from .support import CFG, held_files, made_up_ai, own_state_folder
 
 MASTER = (
     '<!doctype html>\n<html lang="en-GB">\n<head>\n<title>Alex Example, CV</title>\n<style>\nbody { font-size: 10pt; }\n'
@@ -390,6 +392,15 @@ class TheVaultGoes(DraftCase):
 
 class WholeDraft(DraftCase):
     """One role drafted start to finish."""
+
+    def test_a_letter_with_a_part_missing_fails_with_its_name_and_not_as_a_bug(self) -> None:
+        own_state_folder(self)
+        letter = json.dumps({k: v for k, v in LETTER.items() if k != "greeting"})
+        with mock.patch.object(ai, "ask", return_value=ai.Answer(text=letter)) as asked:
+            out = draft.generate(self.cfg, self.folder)
+        self.assertEqual(out.bad, ["Claude's answer did not have the form rolecrawl asked for: it has no greeting."])
+        self.assertIn(out.bad[0], self.logged())
+        self.assertEqual(asked.call_count, 2)
 
     def test_a_passing_draft_is_saved_recorded_and_moved_to_ready(self) -> None:
         out = self.run_draft([([], ["Cover letter: may ask about location or logistics: read it again"])])
@@ -2417,6 +2428,25 @@ class CoverageCheck(unittest.TestCase):
         self.assertIn('"Improve onboarding"', bad[1])
         # The checker's gap, not the letter's: never sent back to the writer as something to fix.
         self.assertFalse(any(b.startswith(("Cover letter", "CV")) for b in bad), bad)
+
+    def test_an_ai_named_for_drafts_reads_them_itself_and_with_one_ai_the_reviews_model_does(self) -> None:
+        with made_up_ai():
+            for named, model in (({"draft_provider": "robin"}, "robin-2"), ({}, "opus")):
+                cfg = CFG | {"review_model": "opus", "draft_model": ""} | named
+                with self.subTest(named), mock.patch.object(llm, "verdict", return_value={}) as asked:
+                    draft.read_coverage(cfg, ["Lead a migration"], ["Hi."])
+                self.assertEqual(asked.call_args.kwargs["by"].model, model)
+
+    def test_a_reading_that_cannot_be_used_is_named_and_an_ai_out_of_reach_still_stops(self) -> None:
+        with mock.patch.object(llm, "verdict", side_effect=llm.ClaudeError("Not in the form asked for.")):
+            bad, _ = draft.coverage(CFG, ["Lead a migration"], ["Hi."])
+        said = "Coverage check: nothing compared the letter with what they want most. Not in the form asked for."
+        self.assertEqual(bad, [said])
+        with (
+            mock.patch.object(llm, "verdict", side_effect=llm.LimitError("The limit.")),
+            self.assertRaises(llm.LimitError),
+        ):
+            draft.coverage(CFG, ["Lead a migration"], ["Hi."])
 
     def test_a_want_the_reading_leaves_out_is_asked_about_once_more(self) -> None:
         first = {"items": [{"want": "a", "answered": "Yes", "sentence": "s"}], "specific": True, "why_generic": ""}

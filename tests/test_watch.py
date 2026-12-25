@@ -48,7 +48,7 @@ from rolecrawl import (
     watch,
 )
 
-from .support import CFG, claude_answers, held_files, only_in_cloud, own_state_folder
+from .support import CFG, claude_answers, held_files, made_up_ai, only_in_cloud, own_state_folder
 from .test_undo import MINUTE, ROLE, Board, ended
 
 WHETHER_CLAUDE_ANSWERS = llm.out_of_reach  # the real one, before a board puts a stand-in there
@@ -1352,7 +1352,6 @@ class SettingsThatChange(Board):
         clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
         self.enterContext(mock.patch.dict(os.environ, clean | {"ROLECRAWL_CONFIG": str(self.file)}, clear=True))
         self.enterContext(mock.patch.object(files, "env_file", return_value=self.key_file))
-        self.addCleanup(llm.take_keys)
         for module in (collect, check_docs, verify_claims):
             self.addCleanup(module.forget_settings)
         self.addCleanup(common.keep_settings, None)
@@ -1549,14 +1548,16 @@ class SettingsThatChange(Board):
         with self.assertLogs("watch", "INFO") as logs:
             self.looks()
         self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "made-up-1")
-        self.assertEqual(ai_program.ENV["ANTHROPIC_API_KEY"], "made-up-1")
-        self.assertNotIn("ANTHROPIC_API_KEY", ai_claude_code.CC_ENV)  # never given to Claude Code, which would bill it
+        self.assertEqual(ai_program.environment()["ANTHROPIC_API_KEY"], "made-up-1")
+        self.assertNotIn(
+            "ANTHROPIC_API_KEY", ai_claude_code.claude_env(ai_program.environment())
+        )  # never given to Claude Code, which would bill it
         self.assertNotIn("made-up-1", "\n".join(logs.output))
         exported = os.environ["CLAUDE_CODE_OAUTH_TOKEN"] = "-".join(("made", "up", "3"))
         self.write(self.key_file, "CLAUDE_CODE_OAUTH_TOKEN=made-up-2\n")
         self.looks()
         self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
-        self.assertNotIn("ANTHROPIC_API_KEY", ai_program.ENV)
+        self.assertNotIn("ANTHROPIC_API_KEY", ai_program.environment())
         self.assertEqual(os.environ["CLAUDE_CODE_OAUTH_TOKEN"], exported)
 
     def test_a_pause_that_a_new_setting_may_end_ends_at_once_except_the_days_calls(self) -> None:
@@ -1564,7 +1565,7 @@ class SettingsThatChange(Board):
             with self.subTest(by_day=by_day):
                 until = self.now + 3600
                 self.watcher.add_paused_until = until
-                self.watcher.waits = {kind: watch.Wait(until, by_day, "out of reach") for kind in watch.MODELS}
+                self.watcher.waits = {kind: watch.Wait(until, by_day, "out of reach") for kind in watch.STEPS}
                 self.change(f"draft_workers = {4 + by_day}")
                 with mock.patch.object(watch.Watcher, "limit_raised", return_value=False):
                     self.looks()
@@ -3167,14 +3168,19 @@ class OneKindOfWorkWaits(StubBoard):
         self.enter(mock.patch.object(llm, "writing", side_effect=self.call))
         self.drafted = self.enter(mock.patch.object(draft, "draft", side_effect=self.draft))
         self.added = self.enter(mock.patch.object(self.add, "add_advert", side_effect=self.review))
+        self.unresearched: set[str] = set()  # the roles that a draft would research first
+        self.enter(mock.patch.object(draft, "needs_research", side_effect=lambda f: f.name in self.unresearched))
 
-    def call(self, *_: Any, model: str, **__: Any) -> str:
+    def call(self, *_: Any, by: llm.Chosen, **__: Any) -> str:
+        model = by.model
         self.asked.append(model)
         if model in self.limits:
             raise llm.LimitError(self.limits[model])
         return "OK"
 
-    def draft(self, *_: Any) -> draft.Outcome:
+    def draft(self, _cfg: Any, folder: Path, *_: Any) -> draft.Outcome:
+        if folder.name in self.unresearched and "haiku" in self.limits:
+            raise llm.LimitError(self.limits["haiku"])
         if "opus" in self.limits:
             raise llm.LimitError(self.limits["opus"])
         return draft.Outcome(files=[Path("CV.pdf")])
@@ -3223,6 +3229,24 @@ class OneKindOfWorkWaits(StubBoard):
         self.assertEqual(set(self.asked), {"opus"})  # it refuses first, so no other model is asked, or counted
         self.assertEqual(len(self.titles()), 1)
 
+    def test_the_research_model_at_its_limit_holds_only_a_draft_that_needs_research_first(self) -> None:
+        self.limits = {"haiku": "Claude's usage limit is reached for now."}
+        self.unresearched = {"Bolt, Engineer", "Crane, Engineer"}
+        self.to_draft()
+        w = self.watcher()
+        w.look()
+        self.assertEqual(self.titles(), ["drafting is waiting"])
+        self.assertIn("Cards in To draft that are not researched yet stay there", self.send.call_args.args[2])
+        researched, waits = self.to_draft("Acme, Engineer"), self.to_draft("Crane, Engineer")
+        self.pass_time(w, 5)
+        self.assertNotIn(watch.TO_DRAFT, researched.read_text(encoding="utf-8"))
+        self.assertIn(watch.TO_DRAFT, waits.read_text(encoding="utf-8"))
+        self.assertEqual([c.args[1].name for c in self.drafted.call_args_list], ["Bolt, Engineer", "Acme, Engineer"])
+        self.assertEqual(set(self.asked), {"haiku"})
+        self.limits = {}
+        self.pass_time(w, 1)
+        self.assertNotIn(watch.TO_DRAFT, waits.read_text(encoding="utf-8"))
+
     def test_sonnet_at_its_limit_holds_adding_and_nothing_is_asked_for_work_that_does_not_wait(self) -> None:
         self.limits = {"sonnet": self.SONNET}
         stub = self.stub()
@@ -3233,6 +3257,18 @@ class OneKindOfWorkWaits(StubBoard):
         self.assertIn(f"Adding is waiting: {self.SONNET}", self.watcher_line())
         self.assertEqual(set(self.asked), {"sonnet"})
         self.assertEqual(self.added.call_count, 1)
+
+    def test_a_long_draft_does_not_hold_the_question_that_adding_waits_for(self) -> None:
+        self.limits = {"sonnet": self.SONNET}
+        self.stub()
+        w = self.watcher()
+        self.pass_time(w, 0.25)
+        self.added.assert_called_once()  # and it was refused
+        w.pool = mock.Mock(submit=lambda *_: Future())  # a draft is at work, and whatever comes after it waits
+        self.limits = {}
+        self.pass_time(w, 1)
+        self.assertEqual(self.asked, ["sonnet"])
+        self.assertEqual(len([*self.roles.glob("Added*")]), 1)
 
     def test_two_kinds_of_work_that_wait_for_two_reasons_are_told_apart(self) -> None:
         self.limits["sonnet"] = self.SONNET
@@ -3256,12 +3292,18 @@ class OneKindOfWorkWaits(StubBoard):
         for model, held in (
             ("opus", {watch.DRAFTS}),
             ("sonnet", {watch.DRAFTS, watch.ADDS}),  # a draft ends with the review model reading the letter
-            ("haiku", {watch.DRAFTS, watch.AGAIN}),
+            ("haiku", {watch.FIRST, watch.AGAIN}),
         ):
             with self.subTest(model=model):
                 self.limits = {model: f"{model} is at its limit."}
-                found = {kind for kind, models in watch.MODELS.items() if WHETHER_CLAUDE_ANSWERS(self.cfg, models)}
+                found = {kind for kind, steps in watch.STEPS.items() if WHETHER_CLAUDE_ANSWERS(self.cfg, steps)}
                 self.assertEqual(found, held)
+
+    def test_an_ai_that_does_no_research_on_the_web_is_never_asked_whether_it_can(self) -> None:
+        with made_up_ai():
+            cfg = self.cfg | {"ai_provider": "robin", "research_model": "", "draft_provider": "claude-code"}
+            self.assertIsNone(WHETHER_CLAUDE_ANSWERS(cfg, watch.STEPS[watch.AGAIN]))
+        self.assertEqual(self.asked, [])
 
 
 class StubCards(StubBoard):
@@ -3739,7 +3781,7 @@ class StubCards(StubBoard):
         self.assertEqual({wait.until for wait in w.waits.values()}, {midnight})  # still at the limit
         resume.return_value = 0.0  # max_calls_per_day raised in config.toml
         w.look()
-        self.assertEqual([*w.waits.values()], [watch.Wait()] * 3)
+        self.assertEqual([*w.waits.values()], [watch.Wait()] * len(watch.STEPS))
 
     def test_a_config_that_cannot_be_read_keeps_the_pause_for_the_day(self) -> None:
         from rolecrawl import llm

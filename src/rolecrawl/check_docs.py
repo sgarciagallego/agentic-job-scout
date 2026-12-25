@@ -450,7 +450,8 @@ def prose_check(paras: list[str]) -> str:
                 ],
                 capture_output=True,
                 text=True,
-                env=ai_program.ENV,  # a scheduled run's or the watcher's bare PATH, plus the Node that nvm installed
+                # A scheduled run's or the watcher's bare PATH, plus the Node that nvm installed. It needs no key.
+                env=ai_program.environment(credentials=False),
                 check=False,  # the prose check's findings are read from its output, whatever its exit code
                 encoding="utf-8",
                 errors="replace",

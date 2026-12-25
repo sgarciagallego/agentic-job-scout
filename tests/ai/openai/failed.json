@@ -1,0 +1,34 @@
+{
+  "from": "The shape is https://developers.openai.com/api/reference/resources/responses, read on 24 December 2026. The text is ours",
+  "answer": {
+    "id": "resp_67ccd3a9da748190baa7f1570fe91ac604becb25c45c1d41",
+    "object": "response",
+    "created_at": 1793000000,
+    "status": "failed",
+    "error": {
+      "code": "server_error",
+      "message": "The model failed to generate a response."
+    },
+    "incomplete_details": null,
+    "model": "gpt-6.2-sol",
+    "output": [],
+    "store": false,
+    "truncation": "disabled",
+    "usage": {
+      "input_tokens": 12000,
+      "input_tokens_details": {
+        "cached_tokens": 4000,
+        "cache_write_tokens": 7000,
+        "cache_write_tokens_details": {
+          "ttl_30m_tokens": 7000,
+          "ttl_12h_tokens": 0
+        }
+      },
+      "output_tokens": 300,
+      "output_tokens_details": {
+        "reasoning_tokens": 200
+      },
+      "total_tokens": 12300
+    }
+  }
+}

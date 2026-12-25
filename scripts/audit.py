@@ -146,7 +146,8 @@ SUPPORTED = ("bugfix", "security")
 MATRIX = re.compile(r"(?m)^\s+python:\s*\[(.*?)\]")
 MODEL_CONFIG = "https://code.claude.com/docs/en/model-config.md"
 ALIAS_ROW = "Anthropic API"
-MODEL_DEFAULT = re.compile(r'(?m)^# \w+_model = "([^"]*)"$')  # the generated template's `*_model` defaults
+# In ai.py: the model that Claude Code is asked for while no setting names one.
+PICK = re.compile(r'name="claude-code",.*?\bpick="([^"]+)"', re.S)
 # The model each alias gave when the golden cases last passed: 2026-12-22. Changed only by a pull request
 # whose body holds a golden run that passed on the new model.
 REVIEWED_MODELS = {"sonnet": "Sonnet 5.6"}
@@ -991,9 +992,13 @@ def alias_row(page: str) -> dict[str, str] | None:
 
 
 def check_review_model(ctx: Context) -> list[Finding]:
-    """Each alias a `*_model` default uses still gives the model the golden cases last passed on."""
-    template = (ctx.root / "src" / "rolecrawl" / "config.example.toml").read_text(encoding="utf-8")
-    aliases = sorted({value for value in MODEL_DEFAULT.findall(template) if value})
+    """The alias rolecrawl picks for Claude Code still gives the model the golden cases last passed on."""
+    table = (ctx.root / "src" / "rolecrawl" / "ai.py").read_text(encoding="utf-8")
+    aliases = PICK.findall(table)
+    if not aliases:
+        raise AuditError(
+            "no model of rolecrawl's choice for Claude Code was found in ai.py: fix `PICK` in scripts/audit.py"
+        )
     page = ctx.gh.outside(MODEL_CONFIG, text=True)
     row = alias_row(page if isinstance(page, str) else "")
     found = []

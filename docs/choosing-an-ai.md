@@ -5,6 +5,8 @@
 
 Your AI assistant reads the adverts, looks up the companies and writes your letters. You choose which AI that is, and you can change it whenever you like.
 
+The commands here need [rolecrawl to be installed](install.md) first.
+
 > [!NOTE]
 > Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
 
@@ -176,4 +178,4 @@ Every AI here makes mistakes, the checked one too. What you send is your own sta
 
 ---
 
-**Next:** [Installing rolecrawl](install.md) · [All guides](README.md)
+[All guides](README.md)

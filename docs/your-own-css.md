@@ -85,4 +85,4 @@ Two things stop it: a `logo` or `photo` in your settings that is not there, or a
 
 ---
 
-**Next:** [What the checks look for](checks.md) · [All guides](README.md)
+[All guides](README.md)

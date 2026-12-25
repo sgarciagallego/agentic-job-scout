@@ -107,4 +107,4 @@ A job board whose slug is wrong is under Sources in the run note, as giving no a
 
 ---
 
-**Next:** [Configuration](configuration.md) · [All guides](README.md)
+[All guides](README.md)

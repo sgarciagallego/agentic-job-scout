@@ -72,4 +72,4 @@ A role that you had drafted counts as one you went ahead with. If the ratings of
 
 ---
 
-**Next:** [What rolecrawl looks for](what-it-looks-for.md) · [All guides](README.md)
+[All guides](README.md)

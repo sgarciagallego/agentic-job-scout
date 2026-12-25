@@ -101,4 +101,4 @@ The career-ops registry credits three lists in turn. Two are under CC BY 4.0: AT
 
 ---
 
-**Next:** [How it works](how-it-works.md) · [All guides](README.md)
+[All guides](README.md)

@@ -160,4 +160,4 @@ When a limit is reached, rolecrawl keeps what was done, tells you, and goes on w
 
 ---
 
-**Next:** [Daily use](daily-use.md) · [All guides](README.md)
+[All guides](README.md)

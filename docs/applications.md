@@ -130,4 +130,4 @@ A letter can fit the job and still sound like nobody. Give the AI what only you 
 
 ---
 
-**Next:** [Your CV in your own look](your-cv.md) · [All guides](README.md)
+[All guides](README.md)

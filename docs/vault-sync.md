@@ -81,4 +81,4 @@ It waits until a note has been still for three seconds, and changes one property
 
 ---
 
-**Next:** [Alerts](alerts.md) · [All guides](README.md)
+[All guides](README.md)

@@ -336,4 +336,4 @@ Each AI is given its own key and no other's, and a key never chooses the AI: onl
 
 ---
 
-**Next:** [Choosing an AI](choosing-an-ai.md) · [All guides](README.md)
+[All guides](README.md)

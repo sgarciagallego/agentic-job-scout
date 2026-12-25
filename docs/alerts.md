@@ -143,4 +143,4 @@ You can also look yourself: `./rolecrawl status` and `Status.md` say when the la
 
 ---
 
-**Next:** [Fixing problems](troubleshooting.md) · [All guides](README.md)
+[All guides](README.md)

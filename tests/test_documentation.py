@@ -561,9 +561,8 @@ def frame_problems(markdown: str) -> list[str]:
     if "how-to" in kind and markdown.count("./rolecrawl") > 3 and OF_A_CLONE not in top:
         problems.append("a reader who installed rolecrawl types another name for the command")
     end = markdown.rstrip("\n").rsplit("\n---\n\n", 1)[-1]
-    optional = "?" if "reference" in kind else ""  # a page to look things up in may lead nowhere
-    if not re.fullmatch(rf"(\*\*Next:\*\* \[[^\]]+\]\([^)]+\) · ){optional}\[All guides\]\(README\.md\)", end):
-        problems.append("it ends with a line, then where to go next and [All guides](README.md)")
+    if end != "[All guides](README.md)":
+        problems.append("it ends with a line, then [All guides](README.md) and nothing else")
     return problems
 
 
@@ -573,7 +572,7 @@ class Guides(unittest.TestCase):
     PAGE = (
         "<!-- Diátaxis: how-to -->\n[Guides](README.md) › [Every day](README.md#every-day) · 1 minutes to read\n\n"
         '# Page\n\nWhat it is for.\n\n<a id="part"></a>\n\n## 🔤 Part\n\nWords.\n\n'
-        "---\n\n**Next:** [Other](other.md) · [All guides](README.md)\n"
+        "---\n\n[All guides](README.md)\n"
     )
 
     def test_every_guide_has_the_frame(self) -> None:
@@ -583,8 +582,6 @@ class Guides(unittest.TestCase):
 
     def test_the_frame_check_finds_what_is_missing(self) -> None:
         self.assertEqual(frame_problems(self.PAGE), [])
-        looked_up = self.PAGE.replace("how-to", "reference").replace("**Next:** [Other](other.md) · ", "")
-        self.assertEqual(frame_problems(looked_up), [])
         parts = "".join(f'<a id="p{n}"></a>\n\n## 🔤 P{n}\n\nWords.\n\n' for n in range(MANY_SECTIONS - 1))
         for bad, said in (
             (self.PAGE.replace("[Guides]", "[Pages]"), "where it is"),
@@ -592,8 +589,8 @@ class Guides(unittest.TestCase):
             (self.PAGE.replace("Words.", "word " * LONG), "Go to the part you need"),
             (self.PAGE.replace('<a id="part">', parts + '<a id="part">').replace("it is", "[p](#p0)"), "#p1"),
             (self.PAGE.replace("Words.", "`./rolecrawl run` " * 4), "another name"),
-            (self.PAGE.replace("---\n\n**Next:**", "**Next:**"), "ends with"),
-            (self.PAGE.replace("**Next:** [Other](other.md) · ", ""), "ends with"),
+            (self.PAGE.replace("---\n\n[All", "[All"), "ends with"),
+            (self.PAGE.replace("[All guides]", "**Next:** [Other](other.md) · [All guides]"), "ends with"),
         ):
             with self.subTest(said):
                 self.assertIn(said, "\n".join(frame_problems(bad)))
@@ -643,7 +640,7 @@ def pieces(markdown: str) -> Iterator[tuple[str, str, int]]:
     Code blocks, comments and pictures are left out, and so is the line that says where the page is.
     """
     text = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1", "\n", markdown)
-    text = re.sub(r"(?m)^\[Guides\]\(.*$|!\[[^\]]*\]\([^)]*\)|<!--.*?-->|\[!\w+\]|^> ?", "", text)
+    text = re.sub(r"(?m)^\[Guides\]\(.*$|!\[[^\]]*\]\([^)]*\)|(?s:<!--.*?--!?>)|\[!\w+\]|^> ?", "", text)
     # A line goes on with the one before it, unless it starts something of its own.
     text = re.sub(r"\n(?! *(?:[-*]|\d+\.) | *\||#| *\n|<)", " ", text)
     for line in filter(str.strip, text.splitlines()):
@@ -716,6 +713,7 @@ class Scannable(unittest.TestCase):
         loose = "1. Do it.\n\n   ```sh\n   run\n   ```\n\n" * 8
         nested = "- One:\n" + "  - deep\n" * 7 + "- Two:\n" + "  - deep\n" * 7
         self.assertEqual(scan_problems(top + nested), [])
+        self.assertEqual(scan_problems(f"{top}Seen.\n\n<!-- {'word ' * 60}\n{'word ' * 60}--!>\n"), [])
         for bad, said in (
             (parts, "the page has"),
             ("\n\n".join(["Word word word word word."] * 31), "the part under Page has 155 words"),

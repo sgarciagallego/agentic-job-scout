@@ -138,14 +138,14 @@ What the page is for.
 
 ---
 
-**Next:** [Drafting and checking an application](applications.md) · [All guides](README.md)
+[All guides](README.md)
 ```
 
 - **The first line says where you are:** the group of the page in [the contents](../README.md), which lists every guide. Add a new page there.
 - **Then how long it takes to read,** at 200 words a minute. A tutorial says how long it takes to do. From 2,500 words on, nobody reads a page whole, so it says "Go to the part you need".
 - **A guide with ten `##` sections or more has a table of them** above the first, sorted by what the reader wants. An explanation has none, as its text gives the order.
 - **A how-to that shows several commands says under its introduction what to type for `./rolecrawl`,** in the same words each time.
-- **The last line says where to go next.** A reference page may leave that out.
+- **The last line leads back to the contents,** and to nothing else. A page that the reader needs next is linked in the text, at the step that needs it.
 
 ### Folded parts and callouts
 

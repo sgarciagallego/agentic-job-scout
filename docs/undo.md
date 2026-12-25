@@ -128,4 +128,4 @@ Move the card back and clear `applied`. Then delete `.applied`, a small hidden f
 
 ---
 
-**Next:** [Your CV in your own look](your-cv.md) · [All guides](README.md)
+[All guides](README.md)

@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-25.
+Accepted, 2026-12-25. Changed in part by [0063](0063-no-next-link-at-the-end-of-a-guide.md): the line at the end leads back to the contents, and no longer says where to go next.
 
 ## 🧩 Context
 

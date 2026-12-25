@@ -187,4 +187,4 @@ Text that a style hides is then checked too. A failure it causes ends with "(in 
 
 ---
 
-**Next:** [Drafting and checking an application](applications.md) · [All guides](README.md)
+[All guides](README.md)

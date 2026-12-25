@@ -102,4 +102,4 @@ LiveSync says that to a client it does not know, when `daemon` ran before the no
 
 ---
 
-**Next:** [Syncing your vault](vault-sync.md) · [All guides](README.md)
+[All guides](README.md)

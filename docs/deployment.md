@@ -201,4 +201,4 @@ You can also [update from a script](server-extras.md#update-from-a-script).
 
 ---
 
-**Next:** [More for a server](server-extras.md) · [All guides](README.md)
+[All guides](README.md)

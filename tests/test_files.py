@@ -660,8 +660,6 @@ class EditableFiles(unittest.TestCase):
         from rolecrawl import init
 
         good = files.read_toml(TEST_CONFIG) | {"_about": "a note", "documents_dir": ""}
-        good |= {k: "" for k, *_ in init.OWN_WORDS if k.endswith(("pitch", "work"))}
-        good |= {k: [] for k, *_ in init.OWN_WORDS if k.startswith("personal_")}
         with tempfile.TemporaryDirectory() as tmp:
             old, new = Path(tmp) / "config.json", Path(tmp) / "home" / "config.toml"
             old.write_text(json.dumps(good | {"master_cv": ""}), encoding="utf-8")
@@ -672,7 +670,7 @@ class EditableFiles(unittest.TestCase):
                 mock.patch("builtins.print"),
             ):
                 os.environ.pop("ROLECRAWL_CONFIG", None)
-                _, existed = init.settings_file(True)
+                _, existed, _ = init.settings_file(True)
             self.assertTrue(existed)
             self.assertFalse(old.exists())
             self.assertEqual(len(list(Path(tmp).glob("config.json.*.bak"))), 1)
@@ -1125,8 +1123,8 @@ def _kind(call: ast.Call) -> str | None:
         return name if owner is not None and not _is_files(owner) else None
     if name == "open" and owner is None:
         return "open" if _text_mode(call, 1) else None
-    if name == "open":  # Path.open; os.open and a urllib opener (OPENER, NO_REDIRECT_OPENER) open no text
-        opener = isinstance(owner, ast.Name) and (owner.id == "os" or owner.id.endswith("OPENER"))
+    if name == "open":  # Path.open; os.open, an archive and a urllib opener (OPENER, NO_REDIRECT_OPENER) open no text
+        opener = isinstance(owner, ast.Name) and (owner.id in ("os", "archive") or owner.id.endswith("OPENER"))
         return ".open" if not opener and _text_mode(call, 0) else None
     if name in RUNS and (owner is None or (isinstance(owner, ast.Name) and owner.id in ("subprocess", "sp"))):
         text = _keyword(call, "text") or _keyword(call, "universal_newlines") or _keyword(call, "encoding")
@@ -1233,7 +1231,7 @@ class Encoding(unittest.TestCase):
             "binned._fill": "the bin: copies of notes, and what is said there about the files, which are no notes of the vault",
             "binned._move": "the bin, for a file from another disk",
             "binned.mark": "a hidden text file beside a role's documents, which counts even when it is empty",
-            "check_look.before_drafting": "a temporary folder",
+            "check_look.as_drafted": "a temporary folder",
             "check_docs.prose_check": "a temporary folder",
             "demo.run_it": "the demo's own cache folder",
             "demo.why_no_pdf": "the demo's own cache folder",
@@ -1242,6 +1240,10 @@ class Encoding(unittest.TestCase):
             "export.main": "nowhere: the null device",
             "look.fit": "a new CV or letter, set tighter",
             "llm.keep": "the logs",
+            "pdf_properties.finish": "a temporary folder, before the PDF is copied from it",
+            "preview.in_theme": "a temporary folder",
+            "preview.letter": "a temporary folder",
+            "preview.save": "the cache folder",
             "render.to_pdf": "a temporary folder, then the PDF",
             "run.discover": "the logs",
             "run.collect_listings": "the cache folder",
@@ -1348,6 +1350,7 @@ class Encoding(unittest.TestCase):
             "p.open('ab')\n"
             "OPENER.open(request, timeout=10)\n"
             "os.open(p, os.O_RDWR)\n"
+            "archive.open(name)\n"  # a part of a zip file, as bytes
             "subprocess.run(cmd, capture_output=True)\n"
             "subprocess.run(cmd, text=True, encoding='utf-8', errors='replace')\n"
             "logging.FileHandler(log, encoding='utf-8')\n"

@@ -26,12 +26,14 @@ from __future__ import annotations
 import argparse
 import contextlib
 import difflib
+import getpass
 import io
 import itertools
 import os
 import re
 import sys
 import textwrap
+import warnings
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, NoReturn, TextIO
@@ -419,6 +421,25 @@ def ask(question: str, default: str = "", note: str = "", hint: str = "") -> str
         print(file=sys.stderr)
         print(paint(fill(hint, "  ", "  "), DIM, stream=sys.stderr), file=sys.stderr)
     return _prompt(question, f"[{default}]" if default else (f"({note})" if note else "")) or default
+
+
+def ask_hidden(question: str, note: str = "", hint: str = "") -> str | None:
+    """As `ask`, for a key: what is typed never shows, and is in no history. None when this terminal cannot hide it."""
+    if not interactive():
+        return None
+    if hint:
+        print(file=sys.stderr)
+        print(paint(fill(hint, "  ", "  "), DIM, stream=sys.stderr), file=sys.stderr)
+    shown = f"{paint('?', CYAN, BOLD, stream=sys.stderr)} {paint(question, BOLD, stream=sys.stderr)}"
+    if note:
+        shown += f" {paint(f'({note})', DIM, stream=sys.stderr)}"
+    sys.stderr.flush()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)  # it would go on, and show the key
+        try:
+            return getpass.getpass(f"{shown} ").strip()
+        except getpass.GetPassWarning:
+            return None
 
 
 YES = ("y", "yes", "yep", "yeah", "sure", "ok", "okay")

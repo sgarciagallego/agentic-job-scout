@@ -14,7 +14,7 @@ from unittest import mock
 
 from rolecrawl import ai, ai_codex, ai_program, review
 
-from .support import ProgramRules, posix_only, recorded
+from .support import ProgramRules, ai_allowed, posix_only, recorded
 
 Fault = ai.Fault
 
@@ -272,6 +272,21 @@ class Codex(ProgramRules, unittest.TestCase):
             self.assertIs(failed.exception.fault, fault)
             self.assertFalse(Path(self.told["asked"]).exists())
         self.assertIn('Add cli_auth_credentials_store = "file"', ai_codex.IN_KEYRING)
+
+    def test_setup_can_tell_whether_you_are_signed_in_without_starting_codex(self) -> None:
+        row = ai.PROVIDERS["codex"]
+        with ai_allowed():
+            self.assertFalse(ai.signed_out(row))
+            (self.yours / "auth.json").unlink()
+            self.assertTrue(ai.signed_out(row))
+            (self.yours / "config.toml").write_text('cli_auth_credentials_store = "keyring"', encoding="utf-8")
+            with self.assertRaises(ai.Failed) as failed:
+                ai.signed_out(row)
+            self.assertIs(failed.exception.fault, Fault.BLOCKED)
+            with mock.patch.dict(ai_program.ENV, {"PATH": ""}), self.assertRaises(ai.Failed) as failed:
+                ai.signed_out(row)
+            self.assertIs(failed.exception.fault, Fault.MISSING)
+        self.assertFalse(Path(self.told["asked"]).exists())
 
     def test_where_no_link_can_be_made_it_says_how_to_sign_in_for_rolecrawl(self) -> None:
         with (

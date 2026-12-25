@@ -51,6 +51,7 @@ Add a `Provider` to `PROVIDERS` in `ai.py`. The comment beside each field there 
 | `pick` | The model used while no setting names one. Leave it empty when there is no sound choice, and the settings ask for one |
 | `models_start` | How the names of its models start. It lets rolecrawl notice a model left behind after a switch. Leave it empty for a server that can hold any model |
 | `own_server`, `start`, `room` | For a server on a person's own computer. `ai_url` can move it, and its `key_optional` is true. `start` says how to start it, and `room` how to give its model room for a whole question |
+| `first_know`, `a_day`, `checked` | What `./rolecrawl init` says of it when it asks which AI to use. `first_know` is what someone could regret not knowing before they choose it, and `a_day` what a full day costs. A test compares the last two with the table in [Choosing an AI](../choosing-an-ai.md#choose-in-a-minute) |
 | `web` | True only for an AI that can search and be kept off the sites above. Without it, roles are prepared from the advert and the evidence alone, with no more to do |
 | `longest` | The most bytes of a question that arrive whole, when its maker gives a limit or a test found one |
 
@@ -125,4 +126,4 @@ No test starts an AI or reaches the network. `ROLECRAWL_NO_AI` is set for every 
 2. Add the AI to `ai_provider` in [Configuration](../configuration.md#how-claude-reviews), and its keys to [Environment variables](../reference.md#environment-variables).
 3. Say in [Switch to another AI](../operations.md#switch-to-another-ai) how to set it up, and what its maker does with what it is sent.
 4. Add its limits to the [threat model](threat-model.md).
-5. Run the golden cases with it. Until all nine come out right three times in a row, the pages call it "Not yet checked against rolecrawl's own test adverts". The result counts for that model alone.
+5. Run the golden cases with it. Until all nine come out right three times in a row, the pages call it "Not yet checked against rolecrawl's own test adverts". The result counts for that model alone. Then set `checked` in its row.

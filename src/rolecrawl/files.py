@@ -289,6 +289,23 @@ def read_env(path: Path) -> tuple[dict[str, str] | None, list[str]]:
     return found, warnings
 
 
+def save_key(name: str, value: str) -> None:
+    """Set one key in the env file, readable only by you. Every other line of it stays, and a failure changes nothing."""
+    path = env_file()
+    try:
+        before = path.read_bytes()
+    except FileNotFoundError:
+        write_private(path, f"{name}={value}\n")
+        return
+    path.chmod(0o600)  # before the key is in it
+    kept = [line for line in read_text(path).splitlines() if line.partition("=")[0].strip() != name]
+    try:
+        write_text(path, "\n".join([*kept, f"{name}={value}"]) + "\n", flush=True)
+    except BaseException:
+        put_back(path, before)
+        raise
+
+
 def numbered(numbers: list[int]) -> str:
     """'line 3' or 'lines 2, 5': where a warning about the env file points, never what is there."""
     return f"line {numbers[0]}" if len(numbers) == 1 else f"lines {', '.join(map(str, numbers))}"

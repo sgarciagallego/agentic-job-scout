@@ -135,7 +135,7 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
 def prune(days: int) -> list[str]:
     """Delete daily listings and discards files older than `days`.
 
-    Nothing reads them after their run. Claude's verdicts (*_reviewed.json) and the logs are
+    Nothing reads them after their run. The AI's verdicts (*_reviewed.json) and the logs are
     kept, because calibration reads every verdict.
     """
     cutoff = (date.today() - timedelta(days=days)).isoformat()
@@ -670,6 +670,7 @@ def make_ready(cfg: Config, args: argparse.Namespace) -> None:
     stop_for_flat_notes(cfg)
     if not args.no_review:
         stop_for_unfilled_evidence(cfg)
+        llm.stop_if_signed_out(cfg, "review")
     if not args.source:
         network_then_discovery(cfg, args)
 
@@ -717,8 +718,9 @@ def stop_for_unfilled_evidence(cfg: Config) -> None:
     if (left := unfilled_evidence(cfg)) and len(left) >= 3:
         sys.exit(
             f"{ui.short(Path(cfg['evidence_file']))} still has {len(left)} of the template's placeholders in "
-            f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Claude judges every advert against this file, so "
-            "replace them with your own facts first. Nothing was changed."
+            f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Every advert is rated against this file, so "
+            "replace them with your own facts first. While the file is still the template, "
+            f"{files.program()} init --from <your CV> starts it from your CV. Nothing was changed."
         )
 
 

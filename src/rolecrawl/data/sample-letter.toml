@@ -1,0 +1,14 @@
+# The letter that `rolecrawl preview` prints below your own header. It says that it is a sample, and is about as long
+# as a real one. Fernhill Energy is made up.
+
+company = "Fernhill Energy"
+role = "Senior Backend Engineer"
+greeting = "Dear Ms Oyelaran,"
+paragraphs = [
+  "This is a sample, to show how your letters will look. The name and the contact details at the top come from your master CV. The date and the company's name below them are written for you, and letter_parts in config.toml says which. Fernhill Energy is made up.",
+  "A real letter is written for one advert. It opens with who you are and the job you would like. Then it goes straight to the work of yours that is closest to it. What it says about you comes from your evidence file, with the figures that are there and no others.",
+  "The next paragraph usually answers the second thing that the employer asked for most. It has one piece of work in it, told from start to finish: what was wrong, what you did about it, and what changed.",
+  "Then it says why you would like to work there. That is your own reason when you wrote one on the card, and it names something about this company that would not be true of another.",
+  "It ends with a small wish, such as something you would like to hear more about, and a link to your work when you have one.",
+]
+sign_off = "Kind regards,"

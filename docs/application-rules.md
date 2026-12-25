@@ -145,6 +145,12 @@ Many employers have a program put your CV into a form. So `pdftotext` reads each
 
 `pdftotext` does not give back whole words in Hebrew, Arabic, Hindi, Chinese, Japanese and the scripts like them. A CV in one of those only has its letters counted, so just the last row can be said of it. Text that a style hides in print is left out where rolecrawl can tell. Without `pdftotext`, none of this is checked.
 
+### What a PDF says of itself
+
+A PDF has properties, which most PDF readers show. Yours have the document's title, and your name as its author. The name of the browser that printed it is left out. Each link says where it goes, such as "example.org/work", as a screen reader needs that to name it.
+
+A document in a theme is also marked as one that follows PDF/UA, the standard for PDFs that a screen reader can read. Prints of all three themes passed [veraPDF](https://verapdf.org/), which checks what a program can. A document with a table or a drawing in it gets no mark, as those were not tried. Nor does one with a picture other than your logo and photo, or in styles of your own.
+
 ### When a document runs over
 
 A CV or letter that takes more than `cv_pages` or `letter_pages` is first set tighter. That holds about 15% more words, and none of yours is changed. If that is not enough, the page goes back to how it was, and the document is written again:

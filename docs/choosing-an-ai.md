@@ -66,6 +66,8 @@ Your own setup of the program is left out: its settings, instruction files, skil
 
 ## 🔑 Use an AI with a key
 
+`./rolecrawl init --only ai` asks which AI to use and for its key, saves both and tries the key at once. It changes nothing else. To do the same by hand:
+
 1. Make a key, at the address in the AI's section below. Set a limit on spending there too, if it offers one.
 2. Save it in [the key file](reference.md#the-key-file), under the name in the AI's section. For OpenAI:
 

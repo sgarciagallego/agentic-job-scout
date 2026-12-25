@@ -256,7 +256,7 @@ NAMES = (
 # Every other option of every command, which the board has no way to do: each is in no row above.
 COMMAND_LINE_ONLY = {
     "demo": ("--folder",),
-    "init": ("--defaults", "--force"),
+    "init": ("--defaults", "--force", "--from", "--only"),
     "run": ("--discover", "--dry-run", "--from", "--limit", "--no-discover", "--no-review"),
     "schedule": ("--off", "--show"),
     "discover": ("--dry-run",),
@@ -264,6 +264,7 @@ COMMAND_LINE_ONLY = {
     "migrate": ("--apply", "--dry-run"),
     "tracker": ("--dry-run",),
     "export": ("--output",),
+    "preview": ("--all", "--no-open", "--theme", "--watch"),
 }
 
 # The letter of each option, by its long name. ui.Parser adds it to every command that has the option, so one letter
@@ -278,6 +279,7 @@ SHORT: dict[str, str] = {
     "--folder": "-F",
     "--defaults": "-y",
     "--from": "-i",
+    "--only": "-O",
     "--limit": "-l",
     "--discover": "-D",
     DRAFT_OPTION: "-d",
@@ -289,13 +291,16 @@ SHORT: dict[str, str] = {
     "--runs": "-r",
     "--once": "-1",
     "--apply": "-a",
+    "--theme": "-T",
+    "--all": "-A",
+    "--watch": "-w",
 }
 
 # The options every command takes: --help from argparse, the rest from cli.GLOBAL_OPTIONS.
 EVERY_COMMAND = ("--help", "--no-color", "--no-input", "--quiet")
 
 # The options whose short form is followed by a value: what comes after the letter is the value, not more letters.
-WITH_VALUE = ("--output", "--folder", "--from", "--limit", TEXT_OPTION, COMPANY_OPTION)
+WITH_VALUE = ("--output", "--folder", "--from", "--only", "--limit", TEXT_OPTION, COMPANY_OPTION, "--theme")
 
 # The options with no letter, and why: only those that start with --no-. The words go in the reference.
 NO_SHORT: dict[str, str] = {
@@ -303,6 +308,7 @@ NO_SHORT: dict[str, str] = {
     "--no-input": "The same",
     "--no-review": "The same. The obvious letter, `-n`, is `--dry-run`, which does review",
     "--no-discover": "The same",
+    "--no-open": "The same",
 }
 
 

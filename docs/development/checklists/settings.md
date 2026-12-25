@@ -13,8 +13,8 @@ Use this for a new or changed setting, a change to a list in `src/rolecrawl/data
   Source: project rule, so that a setting is always a choice someone has a reason to make.
 - [ ] **The setting is added to `SETTINGS` in `settings.py`,** with its type, its default (or `REQUIRED`) and a description, which becomes its comment in the template.
   Source: project rule, the docstring of `settings.py`.
-- [ ] **A setting only the user can answer has a question in `init.py`,** in `where_you_work`, `OWN_WORDS` or `YOUR_RULES`, so a second `./rolecrawl init` asks it.
-  Source: project rule, [Terminal output and prompts](../terminal-output.md#running-setup-again).
+- [ ] **A setting only the user can answer has a question in `questions.py` or `parts.py`, or a place in `questions.BY_HAND`.** The part it belongs to is where someone can first answer it.
+  Source: project rule, [Which question asks for a setting](../terminal-output.md#which-question-asks-for-a-setting).
 - [ ] **It is named as a `snake_case` noun, with the unit when there is one:** `office_days_max`, `keep_run_files_days`.
   Source: project convention, AGENTS.md's Conventions.
 - [ ] **It has a row in [Configuration](../../configuration.md)** under the group it belongs to. A test fails while any setting in `SETTINGS` has no row there, or a row names no real setting.
@@ -32,7 +32,7 @@ Use this for a new or changed setting, a change to a list in `src/rolecrawl/data
   Source: Nielsen, 5 and 6: "Avoid slips by providing helpful constraints and good defaults" ([Nielsen Norman Group](https://www.nngroup.com/articles/ten-usability-heuristics/)); WCAG 2.2, 3.3.2: "Labels or instructions are provided when content requires user input" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
 - [ ] **An answer it cannot use is explained and asked for again,** with an example of one that works.
   Source: WCAG 2.2, 3.3.1 and 3.3.3: "the item that is in error is identified and the error is described to the user in text" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)).
-- [ ] **A second `./rolecrawl init` never asks again for what is set,** and offers the answers of one that was stopped halfway.
+- [ ] **A second `./rolecrawl init` never asks again for what is set,** and goes on from one that was stopped halfway.
   Source: WCAG 2.2, 3.3.7 Redundant Entry ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)); project rule, [Running setup again](../terminal-output.md#running-setup-again).
 
 <a id="a-shipped-list"></a>

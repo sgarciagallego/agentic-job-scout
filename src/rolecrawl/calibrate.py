@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare Claude's ratings with what you decided and what happened, so the rules can be tuned.
+"""Compare the AI's ratings with what you decided and what happened, so the rules can be tuned.
 
   ./rolecrawl calibrate          print the report
 
@@ -59,7 +59,7 @@ def report(cfg: Config) -> str:
         notes.append(read | {"name": r.name, "dealbreaker": r.dealbreaker})
     piped = [n for n in notes if n["source"] and n["source"] != BY_HAND]  # added by the pipeline, not by hand
     lines = [
-        f"How Claude's ratings compare with your decisions, on {today()}. Rates appear from 5 roles up.",
+        f"How the AI's ratings compare with your decisions, on {today()}. Rates appear from 5 roles up.",
         "",
     ]
 
@@ -131,8 +131,28 @@ def report(cfg: Config) -> str:
 def blockers(verdicts: list[dict[str, Any]], outside_field: list[str]) -> list[str]:
     """The section on what keeps ruling roles out: the gaps Claude names most across the adverts it excluded.
 
-    A gap is a tool in tools.toml, a label in gap-labels.toml or a discipline in your `outside_field`.
     Roles you added by hand are left out by the caller, so your own picks never count as Claude's exclusions.
+    """
+    excluded, gaps = named_gaps(verdicts, outside_field)
+    lines = [
+        "## What keeps ruling roles out?",
+        "",
+        f"Across {excluded} adverts Claude excluded, these gaps came up most:",
+        "",
+    ]
+    lines += [f"- {g}: {c}" for g, c in gaps.most_common(15)] or ["- No exclusions yet."]
+    return [
+        *lines,
+        "",
+        "A skill near the top that you'd like to learn is worth adding to `Evidence.md` once you have proof of it.",
+        "",
+    ]
+
+
+def named_gaps(verdicts: list[dict[str, Any]], outside_field: list[str]) -> tuple[int, collections.Counter[str]]:
+    """How many adverts were excluded, and how many of them each gap was named for.
+
+    A gap is a tool in tools.toml, a label in gap-labels.toml or a discipline in your `outside_field`.
     """
     labels = {d: settings.matcher([d]) for d in outside_field if d.strip()} | GAP_LABELS
     gaps: collections.Counter[str] = collections.Counter()
@@ -148,19 +168,7 @@ def blockers(verdicts: list[dict[str, Any]], outside_field: list[str]) -> list[s
         found = {SAME_TOOL.get(t, t) for t in found}
         found |= {label for label, pattern in labels.items() if pattern.search(g)}
         gaps.update(found)
-    lines = [
-        "## What keeps ruling roles out?",
-        "",
-        f"Across {excluded} adverts Claude excluded, these gaps came up most:",
-        "",
-    ]
-    lines += [f"- {g}: {c}" for g, c in gaps.most_common(15)] or ["- No exclusions yet."]
-    return [
-        *lines,
-        "",
-        "A skill near the top that you'd like to learn is worth adding to `Evidence.md` once you have proof of it.",
-        "",
-    ]
+    return excluded, gaps
 
 
 def added_by_hand(notes: list[dict[str, str]], verdicts: list[dict[str, Any]]) -> list[str]:

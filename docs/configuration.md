@@ -3,9 +3,9 @@
 
 Every setting lives in `config.toml`, in `~/.config/rolecrawl/` on Linux and macOS and `%APPDATA%\rolecrawl\` on Windows (or `$XDG_CONFIG_HOME/rolecrawl/` on any system). That's outside the code, so updating the code never touches it.
 
-`./rolecrawl init` writes it for you from your answers, with a comment above every setting. Run it again after an update, and it lists what's already set and keeps it. Then it asks only for settings you've left unanswered so far, such as where you'd work, so each question comes once.
+`./rolecrawl init` writes it for you from six answers, with a comment above every setting. Run it again at any time to see those answers on one page and change a line of it. Two more parts wait until you have seen some jobs. `init --only jobs` asks about pay and what to leave out, and `init --only skills` how to weigh your skills. `init --only ai` changes [the AI](choosing-an-ai.md).
 
-To change a setting that's set, edit the file. The watcher uses the change a few seconds after you save, once the drafts it is making end, so there is nothing to restart. A run or a draft that has started ends with the settings it started with. Only `monthly_budget` and `max_calls_per_day` count at once, for the work in progress too. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you've left alone are there too, commented out at their default: remove the `#` in front of one to change it. To write the file by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets].
+To change any other setting, edit the file. The watcher uses the change a few seconds after you save, once the drafts it is making end, so there is nothing to restart. A run or a draft that has started ends with the settings it started with. Only `monthly_budget` and `max_calls_per_day` count at once, for the work in progress too. Your answers go where each setting belongs in the file, with its comment, and your own comments are kept. Settings you've left alone are there too, commented out at their default: remove the `#` in front of one to change it. To write the file by hand, copy `src/rolecrawl/config.example.toml` there and replace everything in [square brackets].
 
 For setup and daily use, see the [README](../README.md). To change prompts and reference lists, see [Customising](customising.md).
 
@@ -75,7 +75,7 @@ Case never matters. Write a regular expression in 'single quotes', so its backsl
 
 ### In your own words
 
-These make your cover letters sound like you. Write them yourself; `./rolecrawl init` asks for them, and any can stay empty.
+These make your cover letters sound like you. Setup does not ask for them, so write them in `config.toml` yourself before your first draft. Any can stay empty.
 
 | Key | Default | What it does |
 |---|---|---|
@@ -90,8 +90,8 @@ These make your cover letters sound like you. Write them yourself; `./rolecrawl 
 
 | Key | Default | What it does |
 |---|---|---|
-| `country` | `United Kingdom` | Where you live. It sets which places count as reachable, the job feeds' country filters and the usual currency. `./rolecrawl init` asks for it when it first writes your settings, and offers the country of your computer's time zone if it is one of these. The default is a project choice, and applies only with `init --defaults` or when the setting is missing. With the wrong country, adverts you could take are dropped, and ones you could not are kept. The countries known are in `data/places.toml` (inside `src/rolecrawl/`); [Customising](customising.md) says how to add one. |
-| `home` | empty | Where you live, as a town or area, such as `"Lyon"`. `./rolecrawl init` offers it as the first of your `commutable` places. |
+| `country` | `United Kingdom` | Where you live. It sets which places count as reachable, the job feeds' country filters and the usual currency. `./rolecrawl init` asks for it, and offers the country of your computer's time zone if it is one of these. The default is a project choice, and applies only with `init --defaults` or when the setting is missing. With the wrong country, adverts you could take are dropped, and ones you could not are kept. The countries known are in `data/places.toml` (inside `src/rolecrawl/`); [Customising](customising.md) says how to add one. |
+| `home` | empty | Where you live, as a town or area, such as `"Lyon"`. When you take hybrid or on-site work, setup puts the first of your `commutable` towns here. |
 | `work_setup` | `["remote"]` | The kinds of work you'd take: any of `"remote"`, `"hybrid"` and `"on-site"`. |
 | `commutable` | none | A word list of places you could reach for office days, such as `["Lyon", "Grenoble"]`. Needed for hybrid or on-site: those roles pass only when their location names one of these. A country puts every office in it within reach. One name of a town stands for the others `data/places.toml` lists, such as Bengaluru for Bangalore. For a suburb or any other name, add it here. |
 | `office_days_max` | `5` | For hybrid roles, the most office days a week you'd do, 1 to 5. A hybrid advert that asks for more ("3 days a week in the office") is dropped, and Claude is told the limit. |
@@ -128,7 +128,7 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 
 | Key | Default | What it does |
 |---|---|---|
-| `strengths` | required | Your proven strengths. High fit means the core of the job is these. |
+| `strengths` | empty | Your proven strengths. High fit means the core of the job is these. While it is empty, your `job_titles` stand in. `./rolecrawl init --only skills` asks for them. |
 | `adjacent_stack` | none | Tools close to your stack. Requiring one is a soft gap (Medium), not a hard one. |
 | `mission_rule` | mission only breaks ties | How much the company's mission and values count. |
 | `ai_provider` | `claude-code` | The AI that does the work. `claude-code` runs `claude -p` on your Claude plan, with no key. [The key file](reference.md#the-key-file) says when another account can still be billed. `anthropic` is Claude paid by use, with a key: [Switch to another AI](operations.md#switch-to-another-ai). [Choosing an AI](choosing-an-ai.md) has every other name it takes, models on your own computer included. |
@@ -171,7 +171,7 @@ An entry in `title_exclude`, `core_title_exclude` or `never` can go against `emp
 |---|---|---|
 | `vault` | required | Your Obsidian vault, or any folder for the notes. |
 | `tracker_folder` | `Job search` | The tracker's folder inside the vault. When this is not set and the vault has a `Job Scout` folder, the default of older versions, that one is used. It holds the tracker, `Roles/`, `Archive/` and `Runs/`. Separate folders with `/`, as Obsidian does. On Windows a `\` separates them too; on Linux and macOS it is part of a folder's name. |
-| `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. |
+| `evidence_file` | required | `Evidence.md`: what Claude checks your skills against, and what the claim check trusts. `./rolecrawl init --from <your CV>` starts it from your CV. |
 | `master_cv` | none | Your full master CV as an HTML file, which tailored CVs start from. Drafting needs it. The claim check trusts what's in it. Give its `<html>` tag the language it is in, such as `lang="de"`: [the check reads numbers by it](application-rules.md#the-claim-check). |
 | `secrets_file` | none | A private TOML file of values kept out of your HTML, such as `password = "..."`. When a PDF is made, each `[password]` in the HTML becomes that value, in the PDF only. One of your own files must ask for it ([What a draft may hold](applications.md#what-a-draft-may-hold)). Keep it readable by you alone: `chmod 600` on Linux and macOS, your own profile's folders on Windows. |
 | `documents_url` | none | The web address `documents_dir` is served at, when it's on a server with a web server in front of it. Each role's `Application` note then links its documents there, so any of your devices can open them. See [Running on a server](deployment.md#documents). |
@@ -276,7 +276,7 @@ manual_check = [
 | `notify_url` | none | A web address that is sent each alert as JSON: `{"title": "...", "message": "...", "text": "..."}`. It works with Home Assistant webhooks, ntfy and chat webhooks in the Slack style: [recipes](alerts.md). The address is the only secret, so keep `config.toml` private. |
 | `notify_about` | `["problems", "new roles", "drafts"]` | Which alerts you want, at `notify_url` and on the desktop. `"problems"` is a run or a draft that failed, or work that waits. `"new roles"` is the end of a run, and `"drafts"` a draft that is ready to read. `[]` means no alert at all, so nothing tells you that a run stopped. On Linux, systemd still shows its own notice when a scheduled run fails. `heartbeat_url` is not affected. |
 | `heartbeat_url` | none | A monitoring address fetched after each run that finishes, with `/fail` added after one that stops. With a service such as Healthchecks.io, you're told when the runs themselves stop. |
-| `keep_run_files_days` | `7` | Days to keep each run's raw adverts and discards. Claude's verdicts are kept for calibration. |
+| `keep_run_files_days` | `7` | Days to keep each run's raw adverts and discards. The AI's verdicts are kept for calibration. |
 | `keep_binned_days` | `30` | Days that what rolecrawl takes away, such as an earlier draft, waits in [the bin](applications.md#the-bin) before it is deleted for good. `0` keeps everything until you delete it yourself. |
 
 <a id="updating-from-an-older-version"></a>

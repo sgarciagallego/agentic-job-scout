@@ -149,7 +149,7 @@ Tried on a real Mac or Windows machine: nothing yet.
 - **Network problems:** if the run collects nothing, or more than 80% of sources give no answer, it stops and changes nothing.
 - **Failures:** a run you start at a terminal says there why it stopped, and nowhere else. Any other run says why in `Status.md` beside the tracker, and in a desktop alert on Linux and macOS. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). On Linux, a crash also triggers `rolecrawl-failed.service`. Its alert says so when the run could not start, as when rolecrawl is no longer in the folder the schedule names.
 - **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. Nothing deletes old lines, so they grow until you empty them. A scheduled run and a run the watcher starts keep both stdout and stderr there, so the log has every line. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
-- **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. Claude's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all. What rolecrawl takes away waits in [the bin](applications.md#the-bin) for `keep_binned_days`, and is deleted after that.
+- **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. The AI's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all. What rolecrawl takes away waits in [the bin](applications.md#the-bin) for `keep_binned_days`, and is deleted after that.
 - **Where your files live:** your settings in `~/.config/rolecrawl/`, and what's worth backing up in `~/.local/share/rolecrawl/`. History between runs is in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code leaves it alone. [Reference](reference.md#where-your-files-live) has every file.
 
 On every system:
@@ -512,7 +512,7 @@ To back up:
 1. Copy these folders somewhere safe:
 
    - `~/.config/rolecrawl/`: your settings, the API key file and your own copies of shipped files
-   - `~/.local/share/rolecrawl/`: the job boards your runs found, and Claude's verdicts
+   - `~/.local/share/rolecrawl/`: the job boards your runs found, and the AI's verdicts
    - `~/.local/state/rolecrawl/`: the adverts already seen. Without it, the next run reviews every advert again
 
 2. Copy the files your settings name, unless they're in your vault: `evidence_file`, `master_cv`, `writing_guides` and `secrets_file`, and the `documents_dir` folder if you set one. By default the first two are in `~/Career/`.
@@ -573,7 +573,7 @@ The paths in `config.toml`, such as `vault` and `evidence_file`, must exist on t
    Set-Content -Encoding utf8 "$env:APPDATA\rolecrawl\env" 'ANTHROPIC_API_KEY=<your key>'
    ```
 
-3. In `config.toml`, set `ai_provider = "anthropic"`, and set `monthly_budget` to the most you'll spend in a month, in US dollars. If the file has a `claude_backend` line, remove it. On a new setup, answer `api` when `./rolecrawl init` asks how to reach Claude instead.
+3. In `config.toml`, set `ai_provider = "anthropic"`, and set `monthly_budget` to the most you'll spend in a month, in US dollars. If the file has a `claude_backend` line, remove it. `./rolecrawl init --only ai` does both steps for you, apart from the limit.
 4. Check the setup. In a clone, run commands with the virtual environment's Python from now on:
 
    ```sh
@@ -824,7 +824,7 @@ Search this page for a few words of the message you see. Where a message names a
 | "… needs fixing first", after "There's no command …" | The answer needs your settings, and the file it names has a mistake. Run `./rolecrawl init`, which says what is wrong |
 | "--apply and --dry-run ask for opposite things: use one" | `migrate` was given both. Use `--dry-run` to preview, or `--apply` to move the notes |
 | Setup keeps asking the same question | It could not read all of the answer, and the line above the question says why, with an example. A salary is for a year, such as `60000`, `60k` or `3.5 LPA`, and the lowest figure of a range counts. A folder is a full path, or one already in your home folder, such as `Documents/Notes` |
-| "No settings were written. Your answers are kept" | Setup ended before it wrote `config.toml`. You stopped it, or the message after this one says what did. Run `./rolecrawl init` again: your answers are its defaults, as they are after you close the terminal halfway. To start afresh, delete `init_answers.json` in your state folder first |
+| "Nothing was changed. Your answers are kept" | Setup ended before it wrote `config.toml`. You stopped it, or the message after this one says what did. Run the command it names: it goes on where it was, as it does after you close the terminal halfway. To start afresh, delete `init_answers.json` in your state folder first |
 | "… roles need a place you could get to" | `config.toml` takes hybrid or on-site roles, and names no town for them. `init --defaults` asks nobody, so it stops. Add `commutable` as the message shows, or run `./rolecrawl init` at a terminal |
 | "… is not an HTML file, which drafting needs", or "… is a folder, not Evidence.md itself" | Correct the setting in `config.toml`, then run `./rolecrawl init` again. `master_cv` is a file whose name ends in `.html`, and `evidence_file` a Markdown file |
 | "… cannot be written to, so rolecrawl cannot save there" | One of rolecrawl's own folders belongs to another user, or is read-only. `ls -ld` on it shows its owner. An earlier command run with `sudo` can cause it. In a container, see [Folders](deployment.md#folders) |
@@ -913,7 +913,7 @@ Search this page for a few words of the message you see. Where a message names a
 | "… is being researched again" | You [moved the card back](applications.md#moving-a-card-back) to To add. A draft now would use the old research, and research of your own would be replaced. Wait until the card has left Adding, or until the Log says how it ended, then run the command again. The watcher has to be running for it to end |
 | "evidence_file in config.toml names …, and there's no file there" | Point `evidence_file` at your `Evidence.md`, or run `./rolecrawl init` to create one to fill in |
 | `./rolecrawl calibrate` stops with "There's no tracker at …" | Check `vault` and `tracker_folder` in `config.toml`. If they're right, `./rolecrawl tracker` makes the tracker there |
-| "… still has … of the template's placeholders in square brackets" | Replace the template's `[placeholders]` in `Evidence.md` with your own facts. Claude judges every advert against this file |
+| "… still has … of the template's placeholders in square brackets" | Replace the template's `[placeholders]` in `Evidence.md` with your own facts, as every advert is rated against this file. Or [start it from your CV](reference.md#commands) with `./rolecrawl init --from <your CV>` |
 | "… cannot be read", "… is not JSON" or "… is not a list of adverts" | The file given to `./rolecrawl run --from` is missing, or holds something other than adverts rolecrawl saved. Give one of the `<date>_listings.json` files in the folder the message names. Nothing was changed |
 | "No network after 10 minutes" | A scheduled run started while the computer was offline, and the network never came back. Nothing was changed, and the next run tries again |
 | "No network: … gave no answer" | The computer was offline when you started the run, or started a preview. Check your connection, then run it again. Nothing was changed |

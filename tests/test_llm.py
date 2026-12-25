@@ -2627,6 +2627,9 @@ AI_ALLOWED = {
     ("ai.py", "<module>", "program"),  # the table
     ("ai.py", "<module>", "adapter"),
     ("ai.py", "ask", "adapter"),  # loads the module that a row names
+    ("ai.py", "signed_out", "adapter"),  # the same module, asked whether anyone is signed in
+    ("ai_claude_code.py", "signed_out", "find"),
+    ("ai_claude_code.py", "signed_out", "sender"),  # `claude auth status`, which asks no AI and spends nothing
     ("ai_program.py", "find", "program"),  # only looks for the program
     ("ai_program.py", "missing", "program"),  # says what to install
     ("ai_program.py", "run", "program"),  # names its folder
@@ -2640,6 +2643,7 @@ AI_ALLOWED = {
     ("ai_program.py", "check_version", "find"),  # only looks for it
     ("ai_program.py", "version", "find"),
     ("ai_program.py", "version", "sender"),  # asks the program for its version, and no AI
+    ("ai_codex.py", "signed_out", "find"),  # only looks for it, and for the file of its sign-in
     ("ai_codex.py", "ask", "find"),
     ("ai_codex.py", "ask", "sender"),
     ("ai_program.py", "run", "start"),  # the one place that starts an AI's program, by way of `finished`

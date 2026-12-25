@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-24.
+Accepted, 2026-12-24. Changed in part by [0058](0058-a-recording-at-the-top-of-the-readme.md), which puts a recording in the README where a still picture was.
 
 ## 🧩 Context
 

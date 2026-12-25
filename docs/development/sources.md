@@ -429,6 +429,8 @@ How other tools show a table in a terminal and write a CSV. OWASP's CSV injectio
 | Obsidian Web Clipper, default template | <https://raw.githubusercontent.com/obsidianmd/obsidian-clipper/main/src/managers/template-manager.ts> | <https://github.com/obsidianmd/obsidian-clipper> | 2026-12-22 |
 | Readwise, export to Obsidian | None found: HTML only | <https://docs.readwise.io/highlights/docs/exporting-highlights/obsidian> | 2026-12-22 |
 | markdownlint, MD041 | <https://raw.githubusercontent.com/DavidAnson/markdownlint/main/doc/md041.md> | <https://github.com/DavidAnson/markdownlint/blob/main/doc/md041.md> | 2026-12-22 |
+| WCAG 2.2, Understanding 2.2.2 Pause, Stop, Hide | None found: HTML only | <https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide> | 2026-12-25 |
+| GitHub, option to prevent animated images from playing automatically | None found: HTML only | <https://github.blog/changelog/2022-05-19-option-to-prevent-animated-images-from-playing-automatically/> | 2026-12-25 |
 | WCAG 2.2, Understanding 2.4.6 Headings and Labels | None found: HTML only | <https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html> | 2026-12-22 |
 | WAI, page structure: headings | None found: HTML only | <https://www.w3.org/WAI/tutorials/page-structure/headings/> | 2026-12-22 |
 | PowerShell, Export-Csv (`-NoClobber`, `utf8NoBOM`) | <https://raw.githubusercontent.com/MicrosoftDocs/PowerShell-Docs/main/reference/7.5/Microsoft.PowerShell.Utility/Export-Csv.md> | <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/export-csv> | 2026-12-22 |

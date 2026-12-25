@@ -171,20 +171,25 @@ rolecrawl's mark is a pointer: the gun dog that finds the bird, then stops and l
 - **It never goes in a CV, a letter or the vault.** Those belong to the user.
 
 <a id="the-picture-of-the-board"></a>
+<a id="the-pictures-of-the-board"></a>
 
-## 📸 The picture of the board
+## 📸 The pictures of the board
 
-`docs/images/board.png` is what a visitor to the README sees of rolecrawl. A script takes it, so that anyone can take it again when the cards, the columns or their colours change:
+`docs/images/board.gif` is what a visitor to the README sees of rolecrawl. Jobs arrive, one is dragged to To draft, and its CV and letter come back. `docs/images/board.png` is the still one, linked under it. A script takes both, so that anyone can take them again when the cards, the columns or their colours change:
 
 ```sh
+python3 scripts/board_picture.py /usr/bin/obsidian --moving --fonts wotfard-400.woff2 wotfard-500.woff2 Bricolage.ttf
 python3 scripts/board_picture.py /usr/bin/obsidian
 ```
 
-It needs Obsidian 1.14 or later, at the path you give. It runs `./rolecrawl demo` in a temporary folder and opens only that, with settings of its own, so it never touches your vault or your Obsidian.
+It needs Obsidian 1.14 or later, at the path you give, and ffmpeg 5.1 or later for the moving one. It runs `./rolecrawl demo` in a temporary folder and opens only that, with settings of its own, so it never touches your vault or your Obsidian.
 
 - **It shows only made-up people and employers,** because it is the board the demo makes. Never use a picture of your own.
 - **Look at it before you commit it,** at the width the README gives it, about 830 pixels. The words on the cards have to be readable there.
-- **Its alt text in the README says what it shows:** which columns have cards, and what a card says. Change it when the picture changes ([WCAG 2.2, 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)).
+- **The moving one is a recording, with the wait cut out.** The mouse drags the card, and Obsidian changes its note. Then the script writes the statuses that a draft writes, and lays the demo's CV and letter over the board. In Obsidian you open those two from the `Application` note. The README says that the minutes a draft takes are cut out.
+- **The words over the board are in Wotfard, and the name in Bricolage Grotesque,** as on the [link card](#the-mark). `--fonts` takes the files from wherever you keep them. Wotfard's never goes in the repository. Without `--fonts`, the words are in Obsidian's own font.
+- **Movement can be stopped on GitHub, and not on PyPI.** GitHub plays no animated image for someone whose system asks for less motion, and gives them [a play button](https://github.blog/changelog/2022-05-19-option-to-prevent-animated-images-from-playing-automatically/). PyPI has no such button, which [WCAG 2.2, 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide) asks for. The still picture, linked under it, is what we offer there ([decision 0058](decisions/0058-a-recording-at-the-top-of-the-readme.md)).
+- **Its alt text in the README says what it shows:** where the card goes, what comes back, and what a card says. Change it when the picture changes ([WCAG 2.2, 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)).
 
 <a id="command-help"></a>
 

@@ -8,9 +8,9 @@ rolecrawl looks for software jobs that fit you, from your own computer. It reads
 
 The matches appear as cards on your board. Move a card to **To draft**, and rolecrawl writes a CV and a cover letter for that job. You read them and apply. rolecrawl never applies for you.
 
-![The board, with a column for each step. Two jobs are in Shortlisted, one is in To draft and one is in Ready to apply. Each card shows how well the job fits the person's skills and values, where it is, what it pays, and its advert.](docs/images/board.png)
+![A recording of the board. Jobs that fit arrive in Shortlisted, and one is dragged to To draft. It moves to Drafting by itself, and then to Ready to apply. Then its CV and its cover letter are shown. Each card shows how well the job fits the person's skills and values, where it is, what it pays, and its advert.](docs/images/board.gif)
 
-*The board, with made-up jobs, in [Obsidian](https://obsidian.md), a free app for notes.*
+*The board, with made-up jobs, in [Obsidian](https://obsidian.md), a free app for notes. The minutes that a draft takes are cut out. Here is [a still picture](docs/images/board.png).*
 
 <a id="who-it-is-for"></a>
 

@@ -854,3 +854,11 @@ class Companies(Refusals):
         self.assertIn("is not a page's address", self.refused(answers.page, "their website"))
         self.assertEqual(answers.page("acme.com"), "https://acme.com")
         self.assertEqual(answers.page("<https://acme.com/careers>"), "https://acme.com/careers")
+
+
+class InBrackets(unittest.TestCase):
+    def test_an_answer_config_toml_would_take_for_an_example_is_refused_at_the_question(self) -> None:
+        for typed in ("[Jo Lee]", " [x] "):
+            with self.subTest(typed), self.assertRaisesRegex(ValueError, "Leave the square brackets out"):
+                answers.needed(typed)
+        self.assertEqual(answers.needed(" Jo [Jay] Lee "), "Jo [Jay] Lee")

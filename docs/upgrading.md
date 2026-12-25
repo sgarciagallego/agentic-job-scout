@@ -48,15 +48,16 @@ git reset --keep origin/main
 
 ## 💬 What the setup may ask
 
-Each question is about something from an older version. If you say no, nothing changes. Views and notes are first copied to `backups/`, in your data folder.
+Each question is about something older or missing. If you say no, nothing changes. Views and notes are first copied to `backups/`, in your data folder.
 
 | It asks | A yes gives you | Our advice |
 |---|---|---|
 | "Change the labels?" | Newer labels on views that you changed before 5.2.0. Your changes stay | Yes |
 | "Rewrite the tracker views?" | The board and tables as they are now | Yes, unless [you changed yours](#get-the-newer-tracker-views) |
-| "Add that note?" | `Status values.md`, so that Obsidian offers every status when you type one | Yes. First, make [`status` text](vault-sync.md#a-device-that-gets-no-obsidian-folder) on a device without `.obsidian` |
-| "Write this version's colours?" | The board's colours as they are now. It asks only if you never changed them | Yes |
-| "Take those titles out?" | Notes from before 5.1.0 without their title heading, which repeats the file's name | As you like |
+| "Write it?" | The board, when there is none | Yes |
+| "Add that note?" | `Status values.md`, so that Obsidian offers every status | Yes. First, make [`status` text](vault-sync.md#a-device-that-gets-no-obsidian-folder) on a device without `.obsidian` |
+| "Write this version's colours?" | The board's colours as they are now, if you never changed them | Yes |
+| "Take those titles out?" | Notes from before 5.1.0 without their title, which repeats the file's name | As you like |
 | "Change them now?" | [Clearer properties](#give-older-notes-the-clearer-properties) in older notes | Yes, once your vault has synced |
 | "Move them now?" | Earlier drafts in [the bin](undo.md#the-bin), for 30 days. Those of a role you applied for are kept | Yes |
 

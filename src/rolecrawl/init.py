@@ -367,8 +367,8 @@ def settings_file(d: bool, given: questions.Given | None = None) -> tuple[dict[s
             sys.exit(f"{LEGACY_CONFIG} has a mistake in its JSON: {e}. Fix it, then run {files.program()} init again.")
         held = {k: v for k, v in held.items() if not k.startswith("_")}  # its notes are comments in config.toml now
     else:
+        held = files.read_toml(path)  # first, as one that cannot be read is left as it is
         point_schema(path)
-        held = files.read_toml(path)
         if d:
             show_settings(held, path)
     raw, changes, whole = existing_config(held, d)
@@ -974,6 +974,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         return
     try:
         if not base.is_file():
+            offer_board(cfg, d)
             return
         text = base.read_text(encoding="utf-8")
         if tracker.same_views(text, cfg):
@@ -1019,6 +1020,17 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
         if old.is_file():
             shutil.copy2(old, kept / old.name)
     ui.ok(f"Kept a copy of the tracker views in {ui.short(kept)}")
+    write_tracker_views(cfg)
+
+
+def offer_board(cfg: dict[str, Any], d: bool) -> None:
+    """Offer to write the board when there is none, as every role is on it and the next steps say to open it."""
+    base = tracker.base_path(cfg)
+    ui.heading("Tracker views")
+    ui.say(f"There is no {base.name} in {ui.short(base.parent)}, so Obsidian cannot show your roles as cards.")
+    if d or not yes_to_the_note(cfg, "Write it?", default=True):
+        ui.hint(f"Left as it is. {files.program()} tracker writes it whenever you are ready.")
+        return
     write_tracker_views(cfg)
 
 

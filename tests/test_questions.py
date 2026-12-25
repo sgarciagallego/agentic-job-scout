@@ -218,6 +218,28 @@ class GoingBack(Session):
         )
         self.assertEqual(self.set()["country"], "Canada")
 
+    def test_back_at_the_country_returns_to_a_name_you_typed(self) -> None:
+        self.account.return_value = ""
+        name = "What's your full name?"
+        self.answer({name: ["Jo Le", "Jo Lee"], COUNTRY: ["back"], TITLES: ["data engineer"]})
+        self.assertEqual(
+            self.asked[:5],
+            [("Where is your CV?", ""), (name, ""), (COUNTRY, "Ireland"), (name, "Jo Le"), (COUNTRY, "Ireland")],
+        )
+        self.assertEqual(self.set()["applicant_name"], "Jo Lee")
+
+    def test_back_at_a_name_you_typed_returns_to_the_cv(self) -> None:
+        self.account.return_value = ""
+        name = "What's your full name?"
+        self.answer({name: ["Jo Le", "back", "Jo Lee"], COUNTRY: ["back"], TITLES: ["data engineer"]})
+        asked = ["Where is your CV?", name, COUNTRY, name, "Where is your CV?", name, COUNTRY]
+        self.assertEqual(self.questions()[:7], asked)
+
+    def test_a_job_title_in_square_brackets_is_asked_for_again(self) -> None:
+        said = self.answer({TITLES: ["[nurse]", "nurse"]})
+        self.assertIn("Leave the square brackets out.", said)
+        self.assertEqual(self.set()["job_titles"], ["nurse"])
+
     def test_back_at_the_first_question_says_that_it_is_the_first(self) -> None:
         said = self.answer({"Where is your CV?": ["back"], TITLES: ["data engineer"]})
         self.assertIn("This is the first question.", said)

@@ -73,9 +73,8 @@ def explain(*lines: str, rows: tuple[str, ...] = ()) -> None:
         ui.step(n, row)
 
 
-def in_turn(asks: list[Callable[[], None]]) -> None:
-    """Ask one after another. "back" returns to the one before, and at the first of them it is the caller's to answer."""
-    n = 0
+def in_turn(asks: list[Callable[[], None]], n: int = 0) -> None:
+    """Ask one after another, from the nth. "back" returns to the one before, and at the first it is the caller's."""
     while n < len(asks):
         try:
             asks[n]()

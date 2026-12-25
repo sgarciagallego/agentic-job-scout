@@ -143,12 +143,14 @@ class Step(NamedTuple):
     line: Callable[[Setup], str]
     lacks: Callable[[Setup], bool] = lambda _: False  # whether an older config.toml has to be asked for it
 
-    def ask(self, s: Setup) -> None:
+    def ask(self, s: Setup, first: int = 0) -> None:
+        """Ask its questions from this one on."""
+
         def one(ask: Callable[[Setup], None]) -> None:
             ask(s)
             s.keep()  # at once: when the terminal is closed, setup ends with no time to do it
 
-        asking.in_turn([partial(one, ask) for ask in self.asks])
+        asking.in_turn([partial(one, ask) for ask in self.asks], first)
         s.answered = [*dict.fromkeys([*s.answered, self.label])]
         s.keep()
 
@@ -193,7 +195,11 @@ def ask_cv(s: Setup) -> None:
 
 def find_name(s: Setup) -> None:
     """Your name in a first setup, from the CV or from your account on this computer. It is asked when neither has one."""
-    if s.before or s.name_from == "you":
+    if s.before:
+        return
+    if s.name_from == "you":  # typed before, and "back" has returned to it
+        if not s.checking:
+            ask_name(s)
         return
     found = {"your CV": cv.name(s.cv.lines) if s.cv else "", "your account on this computer": account_name()}
     s.name_from = next((where for where, name in found.items() if name), "")
@@ -544,20 +550,22 @@ def first_setup(s: Setup) -> None:
 def go_through(s: Setup, steps: list[Step]) -> None:
     """Ask each step that has no answer yet, under a heading that says how far along it is."""
 
-    def one(n: int) -> None:
-        ui.heading(f"{n} of {len(steps)}. {steps[n - 1].label}" if len(steps) > 1 else steps[0].label)
-        steps[n - 1].ask(s)
-
-    done = next((n for n, step in enumerate(steps) if step.label not in s.answered), len(steps))
+    done, first = next((n for n, step in enumerate(steps) if step.label not in s.answered), len(steps)), 0
     while done < len(steps):
+        step = steps[done]
+        ui.heading(f"{done + 1} of {len(steps)}. {step.label}" if len(steps) > 1 else step.label)
         try:
-            one(done + 1)
+            step.ask(s, first)
         except asking.BackError:
+            first = 0
             if done == 0:
                 ui.warn("This is the first question.")
-            done = max(done - 1, 0)
+                continue
+            done -= 1
+            if find_name in steps[done].asks and s.name_from == "you":  # the CV was the question before your name
+                first = 1
         else:
-            done += 1
+            done, first = done + 1, 0
 
 
 def check(s: Setup, steps: tuple[Step, ...], note: str, last: Step | None = None) -> None:

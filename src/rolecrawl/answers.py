@@ -276,6 +276,7 @@ def _entries(answer: str) -> list[tuple[str, bool]]:
     for entry, _ in out:
         if entry and not re.search(r"\w", entry):
             raise ValueError(f"{entry!r} has no letter or number in it. Leave it out, or type none.")
+        no_brackets(entry)
     return [(entry, quoted) for entry, quoted in out if entry]
 
 
@@ -345,7 +346,14 @@ def needed(answer: str) -> str:
     """An answer in your own words, with at least one word in it."""
     if _empty(answer) or not re.search(r"\w", answer):
         raise ValueError("This one needs an answer.")
+    no_brackets(answer)
     return answer.strip()
+
+
+def no_brackets(answer: str) -> None:
+    """Refuse an answer in square brackets, which config.toml reads as an example that nobody filled in."""
+    if settings.PLACEHOLDER.match(answer):
+        raise ValueError("Leave the square brackets out.")
 
 
 def first_name(name: str) -> str:

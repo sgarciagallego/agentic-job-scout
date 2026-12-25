@@ -43,6 +43,7 @@ from .support import (
     TEST_CONFIG,
     Trace,
     held_files,
+    in_the_container,
     index_note,
     listing,
     own_home,
@@ -864,6 +865,7 @@ class SetupHarness:
             "convert_role_notes": (init, t.fake("convert_role_notes")),
             "rename_statuses": (init, t.fake("rename_statuses")),
             "check_tools": (init, t.fake("check_tools", list(self.problems))),
+            "offer_board": (init, t.fake("offer_board")),
             "check_own_files": (init, t.fake("check_own_files", [])),
             "yes": (init, mock.Mock(side_effect=yes)),
             "load": (settings, t.fake("settings.load", self.cfg)),
@@ -1113,6 +1115,7 @@ class SetupSteps(unittest.TestCase):
                 *TOOLS,
                 *FOLDERS,
                 *CREATED,
+                "call offer_board",
                 *WHEN,
                 "print   ok Runs on a schedule  rolecrawl schedule --off stops it",
                 *NEXT,
@@ -2284,9 +2287,16 @@ class OutOfDateTrackerViews(unittest.TestCase):
                     self.tracker.misses_roles(text, self.cfg | {"roles_folder": "Job Search/Roles"}), missed
                 )
 
-    def test_no_base_file_means_no_offer(self) -> None:
-        yes = self.offer(True)
-        yes.assert_not_called()
+    def test_a_board_that_is_missing_is_offered_and_never_written_unasked(self) -> None:
+        from rolecrawl import init
+
+        with mock.patch.object(ui, "hint") as said:
+            self.offer(True, defaults=True).assert_not_called()
+        said.assert_called_once_with(f"Left as it is. {files.program()} tracker writes it whenever you are ready.")
+        self.offer(False).assert_called_once_with("Write it?", False, default=True)
+        init.write_tracker_views.assert_not_called()  # type: ignore[attr-defined]
+        self.offer(True)
+        init.write_tracker_views.assert_called_once_with(self.cfg)  # type: ignore[attr-defined]
 
 
 class ForScripts(unittest.TestCase):
@@ -2629,6 +2639,38 @@ class InstallHints(unittest.TestCase):
                 self.assertEqual("notify-send" in out, linux)
                 self.assertEqual("systemctl" in out, linux)
                 self.assertIn("Chromium or Chrome" if linux else "Chrome, Chromium or Edge", out)
+
+    def test_in_the_container_no_program_is_listed_that_it_has_no_use_for(self) -> None:
+        from rolecrawl import init, render
+
+        said = io.StringIO()
+        with (
+            in_the_container(),
+            mock.patch.object(sys, "platform", "linux"),
+            mock.patch("shutil.which", return_value=None),
+            mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
+            contextlib.redirect_stderr(said),
+        ):
+            init.check_tools({})
+        self.assertNotIn("notify-send", said.getvalue())
+        self.assertNotIn("systemctl", said.getvalue())
+        self.assertIn("node (optional)", said.getvalue())
+
+    def test_settings_saved_in_another_encoding_are_left_as_they_are_with_how_to_save_them(self) -> None:
+        from rolecrawl import init
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.toml"
+            path.write_bytes('#:schema of-an-earlier-version.json\napplicant_name = "Zoë"\n'.encode("latin-1"))
+            before = path.read_bytes()
+            with (
+                mock.patch.object(common, "config_path", return_value=path),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                init.settings_file(True)
+            self.assertIn("UTF-8", str(stop.exception))
+            self.assertEqual(path.read_bytes(), before)
 
     def test_setup_says_what_is_wrong_with_a_chrome_path_that_is_no_file(self) -> None:
         from rolecrawl import init

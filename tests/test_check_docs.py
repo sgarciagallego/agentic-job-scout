@@ -784,6 +784,7 @@ class TextFromTheHtml(unittest.TestCase):
         pdf: tuple[int | None, str | None] = (1, None),
         bans: list[dict[str, str]] | None = None,
         most: dict[str, int] | None = None,
+        printed: bool = True,
     ) -> tuple[list[str], list[str]]:
         from rolecrawl import check_docs
 
@@ -811,7 +812,7 @@ class TextFromTheHtml(unittest.TestCase):
                     | (most or {}),
                 ),
             ):
-                return check_docs.check(Path(tmp))
+                return check_docs.check(Path(tmp), printed=printed)
 
     def test_without_pdftotext_the_checks_read_the_html_and_the_warning_says_what_that_misses(self) -> None:
         cv = "<p>Tested with <b>Vitest</b>.</p><p>Full right to <em>work</em> in the UK.</p>"
@@ -822,6 +823,21 @@ class TextFromTheHtml(unittest.TestCase):
         for missed in ("a style hides", "(in the HTML)", "secrets_file", "install poppler"):
             self.assertIn(missed, warn[0])
         self.assertEqual(sum("pdftotext" in w for w in warn), 1)  # one warning, however many documents
+
+    def test_a_draft_that_was_not_printed_is_checked_in_its_html_and_the_warning_says_what_was_not(self) -> None:
+        bad, warn = self.check(self.LETTER, "<p>Tested with <b>Vitest</b>.</p>", printed=False)
+        self.assertIn("CV: names Vitest, which you only tried (in the HTML)", bad)
+        self.assertFalse([b for b in bad if "PDF" in b or "page" in b], bad)
+        for label in ("CV", "Cover letter"):
+            self.assertIn(f"{label}: not printed to PDF, so its pages were not counted", warn)
+        self.assertNotIn("pdftotext", " ".join(warn))  # nothing to install would have changed it
+
+    def test_a_private_value_s_name_in_a_link_fails_whether_or_not_it_was_printed(self) -> None:
+        letter = '<p>Dear Acme,</p><p><a href="https://alex.example/[password]">my work</a></p>'
+        for printed in (True, False):
+            with self.subTest(printed=printed):
+                bad, _ = self.check(letter, "<p>CV</p>", printed=printed)
+                self.assertTrue([b for b in bad if "[password] is inside a link" in b], bad)
 
     def test_a_document_over_its_most_pages_fails_and_a_shorter_one_passes(self) -> None:
         for pages, fails in ((1, False), (2, False), (3, True)):
@@ -846,6 +862,18 @@ class TextFromTheHtml(unittest.TestCase):
                 bad, warn = self.check(self.LETTER, "<p>CV</p>", pdf=(2, text), most={"cv_pages": 2, "letter_pages": 2})
                 self.assertEqual(any("the last page is only" in w for w in warn), warns, warn)
                 self.assertFalse([b for b in bad if "page" in b])
+
+    def test_a_word_you_ban_may_stand_in_the_job_title_that_no_draft_could_change(self) -> None:
+        ban = [{"pattern": "Vitest", "message": "names Vitest", "in": "Cover letter"}]
+        opening = '<div class="opening">\n<p class="company">Vitest &amp; Co</p>\n<p class="subject">Remote Vitest engineer</p>\n</div>\n'
+        for said, fails in (("I build calm software. Do you?", []), ("I know Vitest.", ["Cover letter: names Vitest"])):
+            text = f"Alex\n4 December 2026\nVitest & Co\nRemote Vitest\nengineer\nDear Sam,\n{said}"
+            page = f'{opening}<div class="letter"><p>Dear Sam,</p><p>{said}</p></div>'
+            for pdf in ((1, text), (1, None)):
+                with self.subTest(said, pdf=pdf):
+                    bad, warn = self.check(page, "<p>CV</p>", pdf=pdf, bans=ban)
+                    self.assertEqual([b.removesuffix(" (in the HTML)") for b in bad], fails)
+                    self.assertNotIn("logistics:", " ".join(warn))
 
     def test_a_ban_for_the_cv_leaves_the_letter_alone(self) -> None:
         ban = {"pattern": "Vitest", "message": "names Vitest"}

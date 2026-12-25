@@ -585,6 +585,85 @@
       "description": "Claims a CV or letter must never make.",
       "default": []
     },
+    "theme": {
+      "enum": [
+        "clear",
+        "classic",
+        "banner"
+      ],
+      "description": "The look of your CV and letters: clear, classic or banner.",
+      "default": "clear"
+    },
+    "accent": {
+      "type": "string",
+      "pattern": "^(#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}))?$",
+      "description": "Your colour, for headings and lines, such as '#1F5673'; empty means the theme's own.",
+      "default": ""
+    },
+    "heading_font": {
+      "type": "string",
+      "description": "The font of your name and the headings, such as 'Lora'; empty means the theme's own.",
+      "default": ""
+    },
+    "body_font": {
+      "type": "string",
+      "description": "The font of everything else; empty means the theme's own.",
+      "default": ""
+    },
+    "text_size": {
+      "enum": [
+        10,
+        10.5,
+        11,
+        11.5,
+        12
+      ],
+      "description": "The size of the text in points, from 10 to 12 in halves; a letter's starts at 11.",
+      "default": 10.5
+    },
+    "spacing": {
+      "enum": [
+        "compact",
+        "normal",
+        "roomy"
+      ],
+      "description": "How close lines and sections stand: compact, normal or roomy.",
+      "default": "normal"
+    },
+    "paper": {
+      "enum": [
+        "auto",
+        "A4",
+        "letter"
+      ],
+      "description": "Auto, A4 or letter; auto means letter in the United States and Canada, and A4 elsewhere.",
+      "default": "auto"
+    },
+    "logo": {
+      "type": "string",
+      "description": "An image for the top of both, in your master CV's folder, such as 'logo.svg'; empty for none.",
+      "default": ""
+    },
+    "photo": {
+      "type": "string",
+      "description": "A photo of you for the top of both, in your master CV's folder; empty for none.",
+      "default": ""
+    },
+    "letter_parts": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "date",
+          "company",
+          "subject"
+        ]
+      },
+      "description": "What a letter has above its greeting: any of date, company and subject, which is the job's title.",
+      "default": [
+        "date",
+        "company"
+      ]
+    },
     "watchlist": {
       "type": "array",
       "items": {

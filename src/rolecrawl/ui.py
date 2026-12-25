@@ -284,6 +284,11 @@ def path(p: Path | str) -> str:
     return paint(short(p), CYAN)
 
 
+def joined(words: Sequence[str], last: str = "and") -> str:
+    """Words as a sentence lists them: "a, b and c"."""
+    return f" {last} ".join(filter(None, (", ".join(words[:-1]), *words[-1:])))
+
+
 def command(text: str) -> str:
     """A command to type, in bold."""
     return paint(text, BOLD)

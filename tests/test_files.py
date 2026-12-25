@@ -1177,6 +1177,8 @@ class Encoding(unittest.TestCase):
             "binned.mark": "a hidden text file beside a role's documents, which counts even when it is empty",
             "check_look.before_drafting": "a temporary folder",
             "check_docs.prose_check": "a temporary folder",
+            "demo.run_it": "the demo's own cache folder",
+            "demo.why_no_pdf": "the demo's own cache folder",
             "draft.draft": "a new CV and letter",
             "export.write": "the CSV file you name",
             "export.main": "nowhere: the null device",

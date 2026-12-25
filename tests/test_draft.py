@@ -687,9 +687,7 @@ class WholeDraft(DraftCase):
 
         letter = "Alex Example - Cover letter (Acme).html"
 
-        def check(
-            docs: Path, _only: Any
-        ) -> tuple[list[str], list[str]]:  # that one check, on the letter drafting saved
+        def check(docs: Path, *_: Any) -> tuple[list[str], list[str]]:  # that one check, on the letter it saved
             return check_docs.unfilled(self.cfg | {"secrets_file": ""}, [docs / letter]), []
 
         with (
@@ -1210,7 +1208,7 @@ class TheNewReplacesTheOld(DraftCase):
         ):
             out = draft.generate(self.cfg, self.folder)
         new = [self.folder / "Alex Example - Acme.html", self.folder / "Alex Example - Cover letter (Acme).html"]
-        check.assert_called_once_with(self.folder, tuple(new))
+        check.assert_called_once_with(self.folder, tuple(new), True)
         self.assertEqual(out.files, new)
 
     def refused(self) -> None:
@@ -1375,7 +1373,7 @@ class LengthOfOneJob(WholeDraft):
             answer = self.claude(rules, prompt, schema, **kw)
             return answer | {"paragraphs": [openings.pop(0)]} if schema is draft.LETTER_SCHEMA else answer
 
-        def claims(folder: Path, _only: Any) -> tuple[list[str], list[str]]:
+        def claims(folder: Path, *_: Any) -> tuple[list[str], list[str]]:
             letter = next(folder.glob("* - Cover letter (*).html"))
             fails, warns = verify_claims.check_file(letter, evidence.read_text(encoding="utf-8"), "", [])
             return [f"Cover letter: {f}" for f in fails], warns
@@ -2622,6 +2620,23 @@ class WordsFromTheExamples(unittest.TestCase):
         for i, end in enumerate(ends):
             for other in ends[i + 1 :]:
                 self.assertEqual(end & other, set())
+
+
+class WithNoBrowser(DraftCase):
+    """A draft needs a browser, unless it was asked for as pages alone, as the demo does without one."""
+
+    def test_a_draft_stops_without_a_browser_and_one_not_to_be_printed_does_not(self) -> None:
+        with mock.patch.object(render, "browser", side_effect=render.RenderError("no Chrome found")):
+            with self.assertRaisesRegex(draft.DraftError, "no Chrome found"):
+                draft.preflight(self.cfg)
+            draft.preflight(self.cfg, printed=False)
+
+    def test_the_look_at_the_master_cv_that_a_browser_prints_is_left_out_too(self) -> None:
+        with mock.patch.object(draft, "look_first") as look:
+            draft.stop_if_stuck(self.cfg, self.folder, "Acme", printed=False)
+            look.assert_not_called()
+            draft.stop_if_stuck(self.cfg, self.folder, "Acme")
+        look.assert_called_once_with(self.cfg)
 
 
 class SettingsFirst(unittest.TestCase):

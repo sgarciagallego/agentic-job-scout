@@ -292,7 +292,7 @@ def faults(page: str, pdf: Path) -> list[Fault]:
     out = []
     may = "a program that reads PDFs may read"
     if apart := [pair for one in compared for pair in one.apart]:
-        cure = f"Lower letter-spacing to 0.1em or less. {guide()}"
+        cure = f"Lower letter-spacing to 0.05em or less. {guide()}"
         out.append(Fault(f'{may} "{apart[0][1]}" for "{apart[0][0]}". {cure}', f"{may} one word as several. {cure}"))
     # Only as it lies on the page: in the other way, pdftotext joins some words that every other program reads right.
     if as_one := compared[0].as_one:

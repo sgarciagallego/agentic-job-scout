@@ -43,6 +43,16 @@ elsewhere = [
   "Middle East", "Central America", "South America",
 ]
 
+# Countries under [countries] where paper is US Letter, for `paper = "auto"`. It is A4 in the others, by CLDR's list of
+# paper sizes (https://github.com/unicode-org/cldr-json, supplemental/measurementData.json, read on 24 December 2026).
+letter_paper = ["Canada", "United States"]
+
+# Countries where an official source speaks against a photo on a CV, so one that is set is warned about. In Canada, Job
+# Bank says "Don't include a picture of yourself" (https://www.jobbank.gc.ca/findajob/resources/write-good-resume). In
+# the United States, the EEOC says that "employers should not ask for a photograph of an applicant"
+# (https://www.eeoc.gov/prohibited-employment-policiespractices). Both were read on 24 December 2026.
+no_photo = ["Canada", "United States"]
+
 # Other names of towns in this file, so that one name in your commutable places stands for them all. They are Natural
 # Earth's names for each town in its country's own languages, with Bangalore, Quebec's accent and The Hague's added.
 same_town = [
@@ -124,6 +134,93 @@ en-US = "American English"
 en-CA = "Canadian English"
 en-AU = "Australian English"
 en-NZ = "New Zealand English"
+
+# How a letter's date is written, by `locale` or by the language alone: CLDR's long form
+# (https://github.com/unicode-org/cldr-json, cldr-dates-full, read on 24 December 2026). A code finds its own entry
+# first, then its language's, which also gives the months that its own has not. A language missing here gets the date
+# as 2026-12-24.
+[dates.en]
+form = "{day} {month} {year}"
+months = [
+  "January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+  "November", "December",
+]
+
+[dates.en-US]
+form = "{month} {day}, {year}"
+
+[dates.en-CA]
+form = "{month} {day}, {year}"
+
+[dates.da]
+form = "{day}. {month} {year}"
+months = [
+  "januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november",
+  "december",
+]
+
+[dates.de]
+form = "{day}. {month} {year}"
+months = [
+  "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November",
+  "Dezember",
+]
+
+[dates.es]
+form = "{day} de {month} de {year}"
+months = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+  "noviembre", "diciembre",
+]
+
+[dates.fr]
+form = "{day} {month} {year}"
+months = [
+  "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+  "novembre", "décembre",
+]
+
+[dates.it]
+form = "{day} {month} {year}"
+months = [
+  "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
+  "novembre", "dicembre",
+]
+
+[dates.nb]
+form = "{day}. {month} {year}"
+months = [
+  "januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november",
+  "desember",
+]
+
+[dates.nl]
+form = "{day} {month} {year}"
+months = [
+  "januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober",
+  "november", "december",
+]
+
+[dates.pl]
+form = "{day} {month} {year}"
+months = [
+  "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października",
+  "listopada", "grudnia",
+]
+
+[dates.pt]
+form = "{day} de {month} de {year}"
+months = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+  "novembro", "dezembro",
+]
+
+[dates.sv]
+form = "{day} {month} {year}"
+months = [
+  "januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november",
+  "december",
+]
 
 # symbol: how pay is written in your notes.
 # usd: rough US dollars per unit, only used to compare and convert foreign pay. They come from the European

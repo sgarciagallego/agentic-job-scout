@@ -1964,6 +1964,45 @@ class DailyCallLimit(unittest.TestCase):
         )
 
 
+class SavedAnswers(unittest.TestCase):
+    """The demo's answers in the AI's place: what they stand in for, and that nothing else can put them there."""
+
+    def test_no_call_is_sent_started_or_counted_while_they_are_set(self) -> None:
+        schema = {"type": "object", "properties": {}}
+        with (
+            mock.patch.object(llm, "saved", side_effect=lambda q: json.dumps({"of": q.prompt})) as saved,
+            mock.patch.object(llm, "counted_request", side_effect=AssertionError("counted")),
+            mock.patch.object(llm, "backend", side_effect=AssertionError("a backend was looked for")),
+        ):
+            self.assertEqual(llm.verdict("rules", "one", schema, model="opus"), {"of": "one"})
+            self.assertEqual(llm.research("rules", "two", model="opus"), '{"of": "two"}')
+            self.assertEqual(llm.writing("rules", "three", model="opus"), '{"of": "three"}')
+        self.assertEqual([c.args[0].schema for c in saved.call_args_list], [schema, None, None])
+
+    def test_they_are_off_unless_the_demo_sets_them(self) -> None:
+        import ast
+
+        self.assertIsNone(llm.saved)
+        where: list[tuple[str, str]] = []
+        for path in sorted((files.ROOT / "src" / "rolecrawl").glob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+                    named = [ast.unparse(t) for t in getattr(node, "targets", None) or [getattr(node, "target", node)]]
+                    if "llm.saved" in named or (path.name == "llm.py" and "saved" in named):
+                        where.append((path.name, ast.unparse(node.value) if node.value else ""))
+                if isinstance(node, ast.Global) and path.name == "llm.py":
+                    self.assertNotIn("saved", node.names)
+        self.assertEqual([(name, value) for name, value in where if name == "llm.py"], [("llm.py", "None")])
+        elsewhere = [value.partition("(")[0] for name, value in where if name == "demo.py"]
+        self.assertEqual(elsewhere, ["saved_answers", "None"])
+        self.assertEqual({name for name, _ in where}, {"demo.py", "llm.py"})
+
+    def test_no_choice_of_backend_leads_to_them(self) -> None:
+        from rolecrawl import settings
+
+        self.assertEqual(settings.SETTINGS["claude_backend"].choices, ("claude-code", "api"))
+
+
 def mock_month(month: str) -> Any:
     from unittest import mock
 

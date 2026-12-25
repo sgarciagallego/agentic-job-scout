@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import files, reasons
+from rolecrawl import reasons
 from rolecrawl.gate import (
     Broken,
     Rules,
@@ -38,16 +38,6 @@ class GoldenGate(unittest.TestCase):
                 passed, dropped = gate([job], CFG, set(), set())
                 got = "pass" if passed else "drop"
                 self.assertEqual(got, case["expect_gate"], f"dropped for: {next(iter(dropped), '')}")
-
-    def test_the_tutorial_gives_the_numbers_its_own_run_prints(self) -> None:
-        page = (files.ROOT / "docs" / "tutorial.md").read_text(encoding="utf-8")
-        passed, dropped = gate([dict(case["job"]) for case in GOLDEN], CFG, set(), set())
-        self.assertIn(f"{len(passed)} of the {len(GOLDEN)} pass", page)
-        self.assertIn(f"would review these {len(passed)},", page)
-        rules = {rule: int(n) for n, rule in re.findall(r'(\d+) "rule": "([^"]+)"', page)}
-        self.assertEqual(rules, dropped)
-        without_floor, _ = gate([dict(case["job"]) for case in GOLDEN], CFG | {"salary_floor": 0}, set(), set())
-        self.assertIn(f"This time {len(without_floor)} adverts pass", page)
 
 
 class GateRules(unittest.TestCase):

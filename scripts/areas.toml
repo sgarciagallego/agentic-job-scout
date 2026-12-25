@@ -104,6 +104,9 @@ paths = [
     "src/rolecrawl/export.py",
     "src/rolecrawl/notify.py",
     "src/rolecrawl/scratch.py",
+    "src/rolecrawl/data/demo/*.html",
+    "src/rolecrawl/data/demo/*.md",
+    "src/rolecrawl/data/demo/*.toml",
     "tests/config.toml",
     "tests/evidence.md",
     "tests/evidence-without-years.md",
@@ -251,14 +254,31 @@ paths = [
     "src/rolecrawl/check_look.py",
     "src/rolecrawl/fonts.py",
     "src/rolecrawl/look.py",
+    "src/rolecrawl/pictures.py",
     "src/rolecrawl/read_back.py",
     "src/rolecrawl/safe_html.py",
     "src/rolecrawl/verify_claims.py",
+    "src/rolecrawl/data/demo/*.html",
+    "src/rolecrawl/data/demo/letter.toml",
     "src/rolecrawl/prompts/draft-*.md",
     "src/rolecrawl/templates/Evidence.md",
     "src/rolecrawl/templates/master-cv.html",
+    "src/rolecrawl/templates/themes/*.css",
+    "src/rolecrawl/theme.py",
     "tests/masters/*.html",
     "tests/pdfs/*.pdf",
+]
+
+[[area]]
+name = "Fonts"
+checklist = "fonts.md"
+touches = "A font that ships, how it was made, how a font file is read"
+standards = "[WOFF 2.0](https://www.w3.org/TR/WOFF2/), [OpenType](https://learn.microsoft.com/en-us/typography/opentype/spec/), the [SIL Open Font License](https://openfontlicense.org/)"
+paths = [
+    "scripts/cut_fonts.py",
+    "src/rolecrawl/typefaces.py",
+    "src/rolecrawl/templates/fonts/*.woff2",
+    "src/rolecrawl/templates/fonts/*-OFL.txt",
 ]
 
 [[area]]
@@ -323,7 +343,9 @@ paths = [
     "CONTRIBUTING.md",
     "SECURITY.md",
     "docs/*.md",
+    "docs/images/*.png",
     "docs/images/*.svg",
+    "docs/images/*.png",
     "docs/development/*.md",
     "docs/development/checklists/*.md",
     "docs/development/decisions/*.md",

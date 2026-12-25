@@ -176,6 +176,7 @@ WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation)
 | Huntr, understanding the job card | None found: HTML only | <https://help.huntr.co/en/articles/12640406-understanding-the-job-card> | 2026-12-23 |
 | Teal, how to track your job applications | None found: HTML only. It refuses some automated readers | <https://help.tealhq.com/en/articles/14435727-how-to-track-your-job-applications> | 2026-12-23 |
 | W3C, WCAG2ICT: applying WCAG 2.2 to documents and software outside the web | None found: HTML only | <https://www.w3.org/TR/wcag2ict-22/> | 2026-12-23 |
+| W3C, Understanding 1.4.3 Contrast (Minimum): 4.5 to 1 for text, which `accent` is held to | None found: HTML only | <https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html> | 2026-12-24 |
 | W3C, Understanding 1.4.11 Non-text Contrast (graphics, and why logos are left out) | None found: HTML only | <https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html> | 2026-12-24 |
 | Obsidian, colour variables and their default values | <https://raw.githubusercontent.com/obsidianmd/obsidian-developer-docs/main/en/Reference/CSS%20variables/Foundations/Colors.md> | <https://docs.obsidian.md/Reference/CSS+variables/Foundations/Colors> | 2026-12-23 |
 
@@ -202,7 +203,14 @@ WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation)
 | TOML 1.0 | <https://raw.githubusercontent.com/toml-lang/toml/main/toml.md> | <https://toml.io/en/v1.0.0> | 2026-12-21 |
 | W3C, SVG 1.1 (Second Edition) | None found: HTML only | <https://www.w3.org/TR/SVG11/> | 2026-12-24 |
 | W3C, SVG 2 (its status only) | None found: HTML only | <https://www.w3.org/TR/SVG2/> | 2026-12-24 |
-| SIL Open Font License 1.1, for Bricolage Grotesque | None found: HTML only | <https://openfontlicense.org/open-font-license-official-text/> | 2026-12-24 |
+| SIL Open Font License 1.1, for Bricolage Grotesque, Public Sans and Newsreader | <https://openfontlicense.org/documents/OFL.txt> | <https://openfontlicense.org/open-font-license-official-text/> | 2026-12-24 |
+| SIL, OFL FAQ (shipping a font, cutting one down, a font inside a PDF) | <https://openfontlicense.org/documents/OFL-FAQ.txt> | <https://openfontlicense.org/ofl-faq/> | 2026-12-24 |
+| W3C, PNG (Third Edition): its parts, and the place that a photo's Exif data may hold | None found: HTML only | <https://www.w3.org/TR/png-3/> | 2026-12-24 |
+| IETF, RFC 9649, WebP: its parts | <https://www.rfc-editor.org/rfc/rfc9649.txt> | <https://www.rfc-editor.org/rfc/rfc9649> | 2026-12-24 |
+| ITU-T, T.81, JPEG: its markers | None found: PDF only | <https://www.w3.org/Graphics/JPEG/itu-t81.pdf> | 2026-12-24 |
+| W3C, WOFF 2.0 | None found: HTML only | <https://www.w3.org/TR/WOFF2/> | 2026-12-24 |
+| Microsoft, OpenType, the OS/2 table (`fsType`: what a document may do with a font) | None found: HTML only | <https://learn.microsoft.com/en-us/typography/opentype/spec/os2> | 2026-12-24 |
+| Unicode, CLDR, how each language writes a date and which paper a country uses | <https://github.com/unicode-org/cldr-json> | <https://cldr.unicode.org/> | 2026-12-24 |
 | atipo, font licence, for Wotfard | None found: HTML only | <https://www.atipofoundry.com/license> | 2026-12-24 |
 | XDG Base Directory specification | None found: the raw file on freedesktop's GitLab sits behind a bot check | <https://specifications.freedesktop.org/basedir/latest/> | 2026-12-21 |
 | Conventional Commits 1.0 | <https://raw.githubusercontent.com/conventional-commits/conventionalcommits.org/master/content/v1.0.0/index.md> | <https://www.conventionalcommits.org/en/v1.0.0/> | 2026-12-21 |
@@ -521,6 +529,8 @@ Some of the sources for the shape of the letter and the CV. The table in [Where 
 | Prospects, how to write a CV: do not exaggerate, as claims are tested at interview. No longer than two A4 pages, and a concise profile | None found: HTML only | <https://www.prospects.ac.uk/careers-advice/cvs-and-cover-letters/how-to-write-a-cv> | 2026-12-23 |
 | National Careers Service, CV sections: two pages or fewer, and a profile of a few short lines | None found: HTML only | <https://nationalcareers.service.gov.uk/careers-advice/cv-sections> | 2026-12-23 |
 | Digital Trade blog, GOV.UK, what a good job application looks like: be clear about your own part in a team's work | None found: HTML only | <https://digitaltrade.blog.gov.uk/2020/07/15/getting-hired-in-the-digital-data-and-technology-team-what-does-a-good-job-application-look-like/> | 2026-12-23 |
+| Government of Canada, Job Bank, how to write a good resume: "Don't include a picture of yourself" | None found: HTML only | <https://www.jobbank.gc.ca/findajob/resources/write-good-resume> | 2026-12-24 |
+| United States EEOC, prohibited employment policies and practices: "employers should not ask for a photograph of an applicant" | None found: HTML only | <https://www.eeoc.gov/prohibited-employment-policiespractices> | 2026-12-24 |
 | University of St Andrews, cover letters: support claims with evidence and outcomes | None found: HTML only | <https://www.st-andrews.ac.uk/careers/how-to-apply/cover-letters/> | 2026-12-22 |
 | University of Pennsylvania, cover letter writing guide: describe your experience in the employer's language | None found: HTML only | <https://careerservices.upenn.edu/cover-letter-writing-guide/> | 2026-12-22 |
 | University of North Carolina, flow: ideas connected at the sentence level, and what is known before what is new | None found: HTML only. It answers some automated readers with an empty page | <https://writingcenter.unc.edu/tips-and-tools/flow/> | 2026-12-23 |

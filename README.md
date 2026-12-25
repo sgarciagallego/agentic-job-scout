@@ -8,7 +8,11 @@ It is for people looking for a software job, remote, hybrid or on-site. It knows
 
 You still choose which roles to apply for, and you still press Submit. The pipeline never applies for you.
 
-On Linux or macOS, you can first [try it on sample adverts](docs/tutorial.md): 15 minutes, with a made-up job seeker and no Claude.
+To see what it does first, run `uvx rolecrawl demo` with [uv](https://docs.astral.sh/uv/getting-started/installation/). In a few seconds it takes a made-up person and eight made-up adverts through every step, up to a CV and a cover letter. It needs no setup, asks no AI and costs nothing. [Try rolecrawl on made-up adverts](docs/tutorial.md) shows you round what it leaves.
+
+This is the board it leaves, in Obsidian. One card has been moved to **To draft**, which asks for a CV and a letter:
+
+![The board, with a column for each step. Two jobs are in Shortlisted, one is in To draft and one is in Ready to apply. Each card shows how well the job fits the person's skills and values, where it is, what it pays, and its advert.](docs/images/board.png)
 
 - [How it works](#how-it-works)
 - [Prerequisites](#prerequisites)
@@ -84,7 +88,7 @@ How to set rolecrawl up with your own details and draft your first application. 
    cd ~/Projects/rolecrawl
    ```
 
-   Any folder works: this one is only an example. You can also install it from PyPI. Get pipx with `sudo dnf install pipx` or `sudo apt install pipx`, run `pipx ensurepath`, and open a new terminal. Then run `pipx install rolecrawl`, and type `rolecrawl` wherever these steps say `./rolecrawl`. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
+   Any folder works: this one is only an example. You can also install it from PyPI. Get pipx with `sudo dnf install pipx` or `sudo apt install pipx`, run `pipx ensurepath`, and open a new terminal. Then run `pipx install rolecrawl`, and type `rolecrawl` wherever these steps say `./rolecrawl`. If you have uv, `uv tool install rolecrawl` does the same. On a Mac, [Install on macOS](docs/operations.md#install-on-macos) has each step.
 
    On Windows, install it with pipx, as [Install on Windows](docs/operations.md#install-on-windows) says. Then type `rolecrawl` wherever these steps say `./rolecrawl`. From a clone, type `python rolecrawl` instead, or `py rolecrawl` if `python` is not found.
 
@@ -183,11 +187,12 @@ A section with nothing to say is left out.
 
 | To | Read |
 |---|---|
-| See what it does, with sample adverts and no setup | [Try rolecrawl on sample adverts](docs/tutorial.md) |
+| See what it does before you set it up | [Try rolecrawl on made-up adverts](docs/tutorial.md) |
 | Look up a command, a note, a file or an environment variable | [Reference](docs/reference.md) |
 | Change a setting | [Configuration](docs/configuration.md): every setting in `config.toml`, in plain words |
 | Keep it running, upgrade, back up, uninstall, or fix something that went wrong | [Running and fixing it](docs/operations.md) |
 | Use a command's output in a script: the result on stdout, messages on stderr | [Use rolecrawl in a script](docs/operations.md#use-rolecrawl-in-a-script) |
+| Give your CV and letters your own colour, font, logo or paper | [Your CV in your own look](docs/your-cv.md) |
 | Draft and check an application | [Drafting and checking an application](docs/applications.md), and [The rules for CVs and cover letters](docs/application-rules.md) |
 | Run it on a server that's always on | [Running on a server](docs/deployment.md), with [Syncing your vault](docs/vault-sync.md) and [Alerts](docs/alerts.md) |
 | Understand why it works the way it does | [How the pipeline works](docs/how-it-works.md) |
@@ -273,4 +278,4 @@ Your application PDFs may hold something private, such as your home address or a
 
 ## 📄 Licence
 
-rolecrawl's code is under the [MIT licence](LICENCE). The lists in `data/` that come from others keep their own licences, given in [Data sources and terms](#data-sources-and-terms). The container images also hold other software under its own licences. The one whose tag ends in `-claude-code` holds Claude Code, which is Anthropic's, under [its own terms](https://code.claude.com/docs/en/legal-and-compliance) ([Licences in the image](docs/deployment.md#licences-in-the-image)).
+rolecrawl's code is under the [MIT licence](LICENCE). The lists in `data/` that come from others keep their own licences, given in [Data sources and terms](#data-sources-and-terms). The two fonts it comes with, Public Sans and Newsreader, are under the [SIL Open Font License](https://openfontlicense.org/open-font-license-official-text/). The container images also hold other software under its own licences. The one whose tag ends in `-claude-code` holds Claude Code, which is Anthropic's, under [its own terms](https://code.claude.com/docs/en/legal-and-compliance) ([Licences in the image](docs/deployment.md#licences-in-the-image)).

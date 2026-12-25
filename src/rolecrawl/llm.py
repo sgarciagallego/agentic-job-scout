@@ -29,7 +29,7 @@ import json
 import logging
 import os
 import threading
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -40,6 +40,10 @@ from .common import Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
 MOST_REQUESTS = 12  # in one research call: each time the AI pauses and goes on, and one reminder to hand its answer in
+
+# What answers in the AI's place, once `demo` has set it to its saved answers. No request is then made or counted.
+# A global, as a question can come from any thread of a run.
+saved: Callable[[ai.Ask], str] | None = None
 
 
 class ClaudeError(RuntimeError):
@@ -390,6 +394,8 @@ def _ask(question: ai.Ask) -> str:
     Each request is refused when the month's budget is spent, counted just before it is made, and its cost recorded
     when it answers, whether or not the answer can be used.
     """
+    if saved:
+        return saved(question)
     provider = ai.PROVIDERS["anthropic" if backend() == "api" else "claude-code"]
     for _ in range(MOST_REQUESTS):
         if provider.billed:

@@ -31,7 +31,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from . import ai_program, binned, check_look, files, names, render, roles, scratch, ui
+from . import ai_program, binned, check_look, files, names, render, roles, scratch, theme, ui
 from .common import Config, config, plain
 from .liveness import frontmatter
 from .settings import rule_regex
@@ -79,7 +79,7 @@ def load_settings() -> None:
         _cfg = config()
         APPS = _cfg["apps_dir"] or _cfg["roles_dir"]
         NAME = _cfg["applicant_name"]
-        PROSE = [str(_cfg["prose_check"])] if _cfg.get("prose_check") else installed_prose_checks()
+        PROSE = [str(_cfg["prose_check"])] if _cfg.get("prose_check") else installed_prose_checks(PLUGINS)
         _LOADED.set()
 
 
@@ -267,6 +267,18 @@ def html_text(page: Path, names: Iterable[str] = ()) -> str:
     h = re.sub(r"(?is)<(head|style|script|template|noscript)\b.*?</\1\s*>", " ", h)
     h = re.sub(rf"(?i)</?(?:{INLINE})\b[^>]*>", "", h)
     return html.unescape(re.sub(r"<[^>]*>", "\n", h))
+
+
+def without_opening(text: str, page: Path) -> str:
+    """A letter's text without the date, the company and the job's title that rolecrawl put above its greeting.
+
+    The advert chose the last two, so a word you ban may be in them, and no other draft could leave it out.
+    """
+    opening = theme.OPENING.search(page.read_text(encoding="utf-8", errors="replace"))
+    for line in re.findall(r"(?s)<p\b[^>]*>(.*?)</p>", opening[0]) if opening else []:
+        words = html.unescape(re.sub(r"<[^>]*>", "", line)).split()
+        text = re.sub(r"\s+".join(map(re.escape, words)), " ", text, count=1) if words else text
+    return text
 
 
 def from_html_warning() -> str:
@@ -495,10 +507,30 @@ def pages_in(folder: Path) -> tuple[list[Path], list[Path]]:
     return [p for p in found if "Cover letter" not in p.name], [p for p in found if p in letters]
 
 
-def check(folder: Path, only: Sequence[Path] | None = None) -> tuple[list[str], list[str]]:
+def check_pdf(
+    p: Path, source_html: Path, most: int, label: Literal["CV", "Cover letter"]
+) -> tuple[str | None, list[str], list[str]]:
+    """A document's text as its PDF holds it, None when that cannot be read, and the PDF's own failures and warnings."""
+    bad: list[str] = []
+    warn: list[str] = []
+    if source_html.exists() and source_html.stat().st_mtime > p.stat().st_mtime:
+        bad.append(plain(label, "the HTML is newer than the PDF, so re-render it"))
+    pages, text = pdf(str(p))
+    bad += placeholder_fails(label, source_html, text)
+    if not pages:  # None, or a PDF that says it has none
+        bad.append(plain(label, UNCOUNTED))
+    elif pages > most:
+        bad.append(plain(label, "{} pages, expected at most {}", pages, most))
+    elif pages > 1 and (used := last_page_used(str(p))) is not None and used < LAST_PAGE_LEAST:
+        warn.append(plain(label, "the last page is only {}% full: shorten it to end on the page before", used))
+    return text, bad, warn
+
+
+def check(folder: Path, only: Sequence[Path] | None = None, printed: bool = True) -> tuple[list[str], list[str]]:
     """Failures and warnings for one application folder.
 
-    A new draft gives `only` its own two pages, the CV and the letter, so no other page in the folder is read.
+    A new draft gives `only` its own two pages, the CV and the letter, so no other page in the folder is read. One
+    that was not `printed` has no PDF: its HTML is checked alone, and a warning says what was not.
     """
     _load()
     bad: list[str] = []
@@ -514,28 +546,26 @@ def check(folder: Path, only: Sequence[Path] | None = None) -> tuple[list[str], 
         (letter, _cfg["letter_pages"], "Cover letter"),
     ]
     for p, most, label in documents:
-        # These are plain: fixed text and numbers only, so a draft alert can show them (common.plain).
-        if not p.exists():
+        source_html = p.with_suffix(".html")
+        text = None
+        if not printed:
+            early_warn.append(plain(label, "not printed to PDF, so its pages were not counted"))
+            bad += placeholder_fails(label, source_html, None)
+        elif not p.exists():
+            # These are plain: fixed text and numbers only, so a draft alert can show them (common.plain).
             bad.append(plain(label, "no PDF next to the HTML (export or print it to PDF)"))
             continue
-        source_html = p.with_suffix(".html")
-        if source_html.exists() and source_html.stat().st_mtime > p.stat().st_mtime:
-            bad.append(plain(label, "the HTML is newer than the PDF, so re-render it"))
-        pages, text = pdf(str(p))
-        bad += placeholder_fails(label, source_html, text)
-        if not pages:  # None, or a PDF that says it has none
-            bad.append(plain(label, UNCOUNTED))
-        elif pages > most:
-            bad.append(plain(label, "{} pages, expected at most {}", pages, most))
-        elif pages > 1 and (used := last_page_used(str(p))) is not None and used < LAST_PAGE_LEAST:
-            early_warn.append(
-                plain(label, "the last page is only {}% full: shorten it to end on the page before", used)
-            )
+        else:
+            text, fails, warns = check_pdf(p, source_html, most, label)
+            bad += fails
+            early_warn += warns
         where = ""
         if text is None:  # no text from pdftotext: the HTML the PDF was printed from stands in, and the report says so
-            from_html = True
+            from_html = printed
             filled = list(render.fillable(_cfg))  # the names only: their values are dropped here, never used
             text, where = html_text(source_html, filled), " (in the HTML)"  # each PDF here was found by its HTML
+        if label == "Cover letter" and source_html.exists():
+            text = without_opening(text, source_html)
         fails = [
             ban["message"]
             for ban in _cfg.get("doc_bans", [])
@@ -544,7 +574,8 @@ def check(folder: Path, only: Sequence[Path] | None = None) -> tuple[list[str], 
         own_fails, warns = own_rules(label, text, _cfg.get("right_to_work", ""))
         bad += [f"{label}: {f}{where}" for f in fails + own_fails]
         early_warn += [f"{label}: {w}{where}" for w in warns]
-    early_warn += check_look.check({label: p.with_suffix(".html") for p, _, label in documents}, _cfg)
+    if printed:
+        early_warn += check_look.check({label: p.with_suffix(".html") for p, _, label in documents}, _cfg)
     pages_html = [p.with_suffix(".html") for p, _, _ in documents]
     bad += unfilled(_cfg, [p for p in pages_html if p.exists()])
     warn = ([from_html_warning()] if from_html else []) + early_warn

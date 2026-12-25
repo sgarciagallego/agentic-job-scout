@@ -82,7 +82,8 @@ class Labels(unittest.TestCase):
             for p in (files.ROOT / "src" / "rolecrawl").glob("*.py")
             if re.search(r"tracker\.(write|relabelled|showing|base_for)\(", p.read_text(encoding="utf-8"))
         }
-        self.assertEqual(writers, {"init", "rename"})  # rename.py is init's step for the statuses
+        # rename.py is init's step for the statuses, and the demo writes one in its own new folder.
+        self.assertEqual(writers, {"init", "rename", "demo"})
 
     def test_a_column_of_your_own_after_one_of_ours_keeps_its_label(self) -> None:
         for key in ("note.pay-day", "note.Pay day", '"note.pay: day"', "formula.mine"):

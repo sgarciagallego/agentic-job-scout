@@ -1,0 +1,47 @@
+# The drafted cover letter of `rolecrawl demo`: what an AI answers (LETTER_SCHEMA in draft.py), then what a separate
+# reading of the letter answers (COVERAGE_SCHEMA). Robin Example and Fennelbridge are invented.
+
+company = "Fennelbridge"
+# What Robin wrote on the card, as you do in its Motivation field.
+motivation = "My mother was a home carer who learned much of the job by ringing her supervisor from the car, often with me in the back seat. I'd like to write the lesson she could have opened at the door."
+
+[letter]
+plan = """
+Main problem: a two-day classroom induction that carers forget and cannot look up later.
+Lead proof: the scanner lessons at Tallowmere Foods, which replaced a day in a classroom and are opened where the question comes up.
+Second proof: the chemicals course at Sandlark Hotels, for plain words, readers with English as a second language, and an expert's check.
+Reason: Robin's own, about a mother who was a home carer.
+Left out: work in health or social care, which Robin has not done.
+"""
+greeting = "Hi Femke,"
+paragraphs = [
+  "I'm applying to be your learning designer after nine years in training and adult learning. At Tallowmere Foods I turned a day of slides into short lessons on the scanners that warehouse staff carry, and you want to put your two-day induction on a carer's phone.",
+  "New pickers at Tallowmere used to spend their first day in a classroom. I worked four shifts on the warehouse floor before I wrote anything, and most questions came up in the aisle, with a box in hand. That is why each lesson takes under five minutes, and opens when you scan the label on the shelf it is about. I tried every one with new starters, as you will with new carers. People now reach the target pick rate in 9 working days, down from 15, at the two warehouses that have scanners.",
+  "Before that I wrote for the housekeepers at Sandlark Hotels, many of whom read English as a second language, as about half of your carers do. I read their course on cleaning chemicals through with five of them, and it went from 40 pages to 12. A safety manager checked each instruction. Over the following year, the share of staff who passed the test first time rose from 64% to 91%.",
+  "My mother was a home carer. She learned much of the job by ringing her supervisor from the car, often with me in the back seat, and I'd like to write the lesson she could have opened at the door.",
+  "I'd also like to hear what carers have told you so far. Four of the scanner lessons are at [robin.example/work](https://robin.example/work). Thank you for your time.",
+]
+sign_off = "Best wishes,"
+reasons_used = [
+  "Your mother was a home carer who learned much of the job by phone, and you would like to write the lesson she could have opened. You wrote this on the card.",
+]
+
+[coverage]
+specific = true
+why_generic = ""
+beyond = []
+
+[[coverage.items]]
+want = "Turn the two-day induction into short lessons"
+answered = "Yes"
+sentence = "At Tallowmere Foods I turned a day of slides into short lessons on the scanners that warehouse staff carry, and you want to put your two-day induction on a carer's phone."
+
+[[coverage.items]]
+want = "You can show that your lessons changed what people do"
+answered = "Yes"
+sentence = "People now reach the target pick rate in 9 working days, down from 15, at the two warehouses that have scanners."
+
+[[coverage.items]]
+want = "You write plainly"
+answered = "Yes"
+sentence = "I read their course on cleaning chemicals through with five of them, and it went from 40 pages to 12."

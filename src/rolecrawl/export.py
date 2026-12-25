@@ -106,17 +106,6 @@ class Written:
     skipped: list[str] = field(default_factory=list)
 
 
-def own_folder(path: Path) -> bool:
-    """Whether `path` is inside rolecrawl's own folder: the package's, or in a clone the clone's."""
-    p = path.expanduser().resolve()
-
-    def inside(root: Path) -> bool:
-        root = root.resolve()
-        return p == root or root in p.parents
-
-    return inside(files.SHIPPED) or ((files.ROOT / "rolecrawl").is_file() and inside(files.ROOT))
-
-
 def target_of(output: Path) -> Path:
     """The file an export may replace, resolved, or an ExportError saying why it may not."""
     try:  # a symbolic link loop (RuntimeError before Python 3.13), ~nobody, a null byte (ValueError)
@@ -126,7 +115,7 @@ def target_of(output: Path) -> Path:
     shown = ui.short(path)
     if output.suffix.lower() != ".csv" or path.suffix.lower() != ".csv":
         raise ExportError(f"{shown} is not a .csv file name. Give a name that ends in .csv, such as {EXAMPLE}.")
-    if own_folder(path):
+    if files.own_folder(path):
         raise ExportError(
             f"{shown} is inside rolecrawl's own folder, which holds only its code. "
             f"Give a path outside it, such as {EXAMPLE}."

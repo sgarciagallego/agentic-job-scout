@@ -50,6 +50,17 @@ class Printing(unittest.TestCase):
         self.assertIn('src="scan.png"', out)  # your master CV never names it
         self.assertIn('src="notes.txt"', out)  # not a font or an image
 
+    def test_a_font_that_ships_is_found_when_rolecrawl_is_reached_through_a_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            link = Path(tmp) / "lib64"
+            try:
+                link.symlink_to(files.SHIPPED, target_is_directory=True)
+            except OSError as e:  # Windows without Developer Mode
+                self.skipTest(f"no links here: {e}")
+            with mock.patch.object(files, "SHIPPED", link):
+                self.assertIsNotNone(render.beside(Path(tmp), render.FONTS + "Newsreader-Regular.woff2"))
+                self.assertIsNone(render.beside(Path(tmp), render.FONTS + "../themes/base.css"))
+
     def test_secrets_come_from_the_private_file_and_none_is_fine(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             secret = Path(tmp) / "secrets.toml"

@@ -1223,7 +1223,7 @@ class PlugAndPlay(unittest.TestCase):
         template = files.find("templates/master-cv.html")
         text = template.read_text(encoding="utf-8")
         self.assertLess(text.index('class="contact"'), text.index("<h2"))  # the header ends at the first section
-        self.assertIn(".letter", text)  # letters borrow these styles
+        self.assertNotRegex(text, r"(?i)<style|\bstyle=")  # so that the look comes from the settings
         with self.assertRaises(draft.DraftError) as stop:
             draft.master_parts(CFG | {"master_cv_path": template})
         self.assertIn("still the template", str(stop.exception))
@@ -1233,8 +1233,7 @@ class PlugAndPlay(unittest.TestCase):
 
         text = files.find("templates/master-cv.html").read_text(encoding="utf-8")
         steps = text[text.index("How to fill it in") : text.index("-->")]
-        self.assertIn('lang="en"', steps)
-        self.assertIn('lang="de"', steps)
+        self.assertIn('change lang in the second line, such as to lang="de"', steps)
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "Sam Lee - Acme.html"
             german = text.replace('lang="en"', 'lang="de"', 1).replace("<h2>", "<p>1.000 Artikel</p><h2>", 1)

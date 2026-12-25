@@ -21,6 +21,7 @@ from . import names, ui
 
 # command: (module, function, what it does); {program} is what to type to run rolecrawl
 COMMANDS: dict[str, tuple[str, str, str]] = {
+    "demo": ("demo", "main", "see what it does, with a made-up person and adverts: no setup, no network, no AI"),
     "init": ("init", "main", "set up, or check an existing setup and move what older versions saved"),
     "run": ("run", "main", "a full run now: find new adverts, review them and add the good ones to your board"),
     "add": ("add", "main", "add an advert you found yourself: {program} add <link>"),
@@ -48,11 +49,15 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 
 # The command list, by when you need them. git and gh group theirs so, and clig.dev asks for the most common first.
 GROUPS: dict[str, tuple[str, ...]] = {
-    "commands to start with": ("init", "run", "schedule"),
+    "commands to start with": ("demo", "init", "run", "schedule"),
     "commands for every day": ("add", "draft"),
     "commands for when you need them": ("check", "restore", "research", "export", "calibrate"),
     "commands that usually start by themselves": ("watch", "discover", "collect", "tracker", "migrate"),
 }
+
+# The commands that read none of your settings, data or notes. No key is loaded for them, and nothing of yours is
+# checked, moved or finished before they start: they work before a setup, and beside one that waits for init.
+ALONE = ("demo",)
 
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
 # command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
@@ -194,7 +199,8 @@ def main(argv: list[str] | None = None) -> None:
     replace_missing()
     replace_unshowable()
     args = take_global_options(sys.argv[1:] if argv is None else argv)
-    load_env()  # before any command is imported: ai_program.ENV copies the environment once, when it loads
+    if not args or args[0] not in ALONE:
+        load_env()  # before any command is imported: ai_program.ENV copies the environment once, when it loads
     if not args or args[0] in ("-h", "--help", "help"):
         with ui.result():  # help that was asked for is the result: stdout, as GNU and argparse do
             ui.out(usage())
@@ -425,6 +431,18 @@ def crash_report(command: str) -> Path:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first."""
+    if name not in ALONE:
+        make_ready(name, rest)
+    # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
+    os.environ["ROLECRAWL_PROGRAM"] = program()
+    shown = f"{program()} {name}"
+    sys.argv = [shown, *rest]
+    os.environ["ROLECRAWL_PROG"] = shown  # so each command's --help and usage show how it was started
+    getattr(importlib.import_module(f"{__package__}.{module}"), function)()
+
+
+def make_ready(name: str, rest: list[str]) -> None:
+    """Finish what a stopped command left, and stop when older data still needs moving."""
     from . import (  # here, not at the top, so --help never reads the settings
         common,
         files,
@@ -460,9 +478,3 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
     if name not in ("init", "watch") and not started_by_init and rename.pending_now():
         # A vault not moved to 5.0.0 yet: its board and its cards still use a name this version has no column for.
         sys.exit(f"Your vault still uses a status this version renamed.\n{rename.message()} Nothing was changed.")
-    # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
-    os.environ["ROLECRAWL_PROGRAM"] = program()
-    shown = f"{program()} {name}"
-    sys.argv = [shown, *rest]
-    os.environ["ROLECRAWL_PROG"] = shown  # so each command's --help and usage show how it was started
-    getattr(importlib.import_module(f"{__package__}.{module}"), function)()

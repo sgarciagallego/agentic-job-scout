@@ -57,6 +57,7 @@ from . import (
     research,
     roles,
     safe_html,
+    theme,
     ui,
     yaml_text,
 )
@@ -383,17 +384,19 @@ def linked(text: str) -> str:
     return "".join([*out, words(text[at:])])
 
 
-def letter_html(cfg: Config, company: str, letter: dict[str, Any]) -> str:
-    """The cover letter's page: your master CV's header and styles, then the letter."""
+def letter_html(cfg: Config, company: str, letter: dict[str, Any], role: str = "") -> str:
+    """The cover letter's page: your master CV's header and the look that is set, then the letter."""
     name = cfg["applicant_name"]
     title = f"{name}, Cover letter ({company})"
+    master = render.master_html(cfg)
     try:
         head, _ = master_parts(cfg)
         head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
         head = head.replace("</style>", f"\n{LETTER_STYLE}\n</style>", 1) if ".letter" not in head else head
+        head = theme.dressed(head, cfg, master, letter=True) + theme.opening(cfg, master, company, role)
     except DraftError:
         head = PLAIN_HEAD.format(lang=cfg.get("locale", "en-GB"), title=html.escape(title), name=html.escape(name))
-    first = cfg.get("first_name") or name.split()[0]
+    first = name if theme.applies(cfg, master) else cfg.get("first_name") or name.split()[0]
     lines = [f"<p>{linked(letter['greeting'].strip())}</p>"]
     lines += [f"<p>{linked(p.strip())}</p>" for p in letter["paragraphs"] if p.strip()]
     lines.append(f'<p class="sig">{linked(letter["sign_off"].strip())}<br>{html.escape(first)}</p>')
@@ -401,7 +404,7 @@ def letter_html(cfg: Config, company: str, letter: dict[str, Any]) -> str:
 
 
 def cv_html(cfg: Config, company: str, body: str) -> str:
-    """The tailored CV's page: your master CV's header and styles, then the tailored sections."""
+    """The tailored CV's page: your master CV's header and the look that is set, then the tailored sections."""
     body = body.replace("\x00", "")  # a browser and the cleaner drop it, so it could split a name looked for here
     if re.search(r"(?i)<\s*(script|style|html|head|body|iframe|link)\b", body):
         raise DraftError("the CV came back with a script or other page parts it must not have, so it was not kept.")
@@ -409,7 +412,8 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
     title = f"{cfg['applicant_name']}, CV ({company})"
     head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
     # Cleaned as it's saved, not only as it's printed: you open this file, and a server may show it.
-    return head + safe_html.cleaned(body.strip(), render.master_html(cfg)) + "\n</body>\n</html>\n"
+    master = render.master_html(cfg)
+    return theme.dressed(head, cfg, master) + safe_html.cleaned(body.strip(), master) + "\n</body>\n</html>\n"
 
 
 # ---------- the checks only a drafted letter needs ----------
@@ -690,13 +694,18 @@ def said(e: BaseException) -> str:
     return "something unexpected went wrong. The log has the details, so this can be reported as a bug."
 
 
-def preflight(cfg: Config) -> None:
-    """Stop before any work or any file is moved if a draft couldn't finish: a setting or a tool is missing."""
+def preflight(cfg: Config, printed: bool = True) -> None:
+    """Stop before any work or any file is moved if a draft couldn't finish: a setting or a tool is missing.
+
+    One that is not to be `printed` needs no browser.
+    """
     master_parts(cfg)
     guides(cfg)
     if not Path(cfg["evidence_file"]).is_file():
         raise DraftError(f"evidence_file in config.toml names {cfg['evidence_file']}, and there's no file there.")
     files.own_text(Path(cfg["evidence_file"]))
+    if not printed:
+        return
     try:
         render.browser()
     except render.RenderError as e:
@@ -755,7 +764,7 @@ def earlier(cfg: Config, folder: Path, company: str) -> tuple[list[Path], list[P
 
 
 def look_first(cfg: Config) -> None:
-    """Print the master CV as a draft would be: stop when no draft could fit, and warn of what does not load."""
+    """Print the master CV as a draft would be: stop when none could be made, and warn of what does not load."""
     try:
         stop, warnings = check_look.before_drafting(cfg, *master_parts(cfg))
     except render.RenderError as e:
@@ -766,7 +775,7 @@ def look_first(cfg: Config) -> None:
         logger.warning("%s", warning.plain if isinstance(warning, read_back.Fault) else warning)
 
 
-def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:
+def stop_if_stuck(cfg: Config, folder: Path, company: str, printed: bool = True) -> None:
     """Stop before the AI is paid for anything when the new draft could not be saved or printed, or the earlier one
     not moved.
 
@@ -781,7 +790,8 @@ def stop_if_stuck(cfg: Config, folder: Path, company: str) -> None:
     binned.stop_if_held([*drafts, *others])
     sent = bool(drafts) and binned.was_sent(cfg, folder.name, files.note_text(folder / f"{roles.INDEX}.md"))
     binned.stop_if_refused(cfg, docs, to_bin=bool(drafts) and not sent, to_keep=bool(others) or sent)
-    look_first(cfg)
+    if printed:
+        look_first(cfg)
 
 
 def set_aside(cfg: Config, folder: Path, company: str) -> None:
@@ -873,17 +883,20 @@ def to_fix(failed: list[str]) -> str:
     )
 
 
-def draft(cfg: Config, folder: Path) -> Outcome:
-    """Draft, render and check the CV and cover letter for the role in `folder`."""
+def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
+    """Draft, render and check the CV and cover letter for the role in `folder`.
+
+    Only `demo` asks for one that is not `printed`, where there is no browser: its pages stay as HTML.
+    """
     from . import check_docs  # here: only drafting's own checks need it
 
     check_docs.load_settings()  # a mistake in config.toml stops it here, before anything is drafted
 
-    preflight(cfg)
+    preflight(cfg, printed)
     index = files.note_text(folder / f"{roles.INDEX}.md")
     company = company_of(folder, index)
     cv_path, letter_path = page_paths(cfg, folder, company)
-    stop_if_stuck(cfg, folder, company)
+    stop_if_stuck(cfg, folder, company, printed)
     application_path = folder / f"{roles.APPLICATION}.md"
     wants = top_wants(files.note_text(application_path)) if application_path.is_file() else []
     if not wants:  # not researched in depth yet, or researched before the ranked list existed
@@ -917,7 +930,7 @@ def draft(cfg: Config, folder: Path) -> Outcome:
                 effort=cfg.get("draft_effort"),
                 timeout=600,
             )
-            new[letter_path] = letter_html(cfg, company, letter)
+            new[letter_path] = letter_html(cfg, company, letter, frontmatter(index, "role"))
             out.reasons = [str(r) for r in letter.get("reasons_used") or []]
         if first or not cv_path.exists() or failed_cv:
             cv = llm.verdict(
@@ -936,8 +949,8 @@ def draft(cfg: Config, folder: Path) -> Outcome:
             cv_path.parent.mkdir(parents=True, exist_ok=True)
         for page, text in new.items():
             files.write_text(page, text)
-        out.fitted = print_both(cv_path, letter_path, cfg)
-        out.bad, out.warn = check_docs.check(cv_path.parent, (cv_path, letter_path))
+        out.fitted = print_both(cv_path, letter_path, cfg) if printed else []
+        out.bad, out.warn = check_docs.check(cv_path.parent, (cv_path, letter_path), printed)
         paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += (
             repeats(paragraphs, openings)
@@ -1083,7 +1096,7 @@ def no_note_left(cfg: Config, folder: Path) -> Outcome | None:
     )
 
 
-def generate(cfg: Config, folder: Path) -> Outcome:
+def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     """Draft a role's documents and move its card: to Ready to apply, or to Draft failed with the reason logged.
 
     When no draft can be written right now (Claude isn't signed in, a usage limit, the budget),
@@ -1094,7 +1107,7 @@ def generate(cfg: Config, folder: Path) -> Outcome:
     log(cfg, folder, f"drafting started at {datetime.now():%H:%M}. It usually takes {names.DRAFT_TAKES}.")
     before = in_place(cfg, folder)
     try:
-        out = draft(cfg, folder)
+        out = draft(cfg, folder, printed)
     except llm.UnavailableError as e:
         if gone := no_note_left(cfg, folder):
             return gone

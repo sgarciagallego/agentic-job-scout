@@ -11,7 +11,7 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 
 | Kind | The reader wants | Diátaxis says | Pages here |
 |---|---|---|---|
-| Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which uses sample adverts and the fictional user in `tests/config.toml` |
+| Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
 | How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start and daily use, `operations.md`, `customising.md`, `deployment.md`, `vault-sync.md`, `alerts.md`, `applications.md`, `development/workflow.md` |
 | Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `reference.md`, `configuration.md`, `application-rules.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |
@@ -167,6 +167,22 @@ rolecrawl's mark is a pointer: the gun dog that finds the bird, then stops and l
 - **Use Markdown for an image in the README,** never HTML: `setup.py` gives only a Markdown image the address that PyPI needs. A Markdown image takes its size from the file, so `logo.svg` is 96 pixels wide.
 - **The words in the card are saved as outlines,** so nobody needs the fonts. The name is Bricolage Grotesque ExtraBold. The [SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/) lets anyone use that font and pass it on. The slogan is Wotfard Medium. [Its licence](https://www.atipofoundry.com/license) allows design work but not passing the font on, so its file never goes in the repository.
 - **It never goes in a CV, a letter or the vault.** Those belong to the user.
+
+<a id="the-picture-of-the-board"></a>
+
+## 📸 The picture of the board
+
+`docs/images/board.png` is what a visitor to the README sees of rolecrawl. A script takes it, so that anyone can take it again when the cards, the columns or their colours change:
+
+```sh
+python3 scripts/board_picture.py /usr/bin/obsidian
+```
+
+It needs Obsidian 1.14 or later, at the path you give. It runs `./rolecrawl demo` in a temporary folder and opens only that, with settings of its own, so it never touches your vault or your Obsidian.
+
+- **It shows only made-up people and employers,** because it is the board the demo makes. Never use a picture of your own.
+- **Look at it before you commit it,** at the width the README gives it, about 830 pixels. The words on the cards have to be readable there.
+- **Its alt text in the README says what it shows:** which columns have cards, and what a card says. Change it when the picture changes ([WCAG 2.2, 1.1.1](https://www.w3.org/WAI/WCAG22/Understanding/non-text-content.html)).
 
 <a id="command-help"></a>
 

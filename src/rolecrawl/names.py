@@ -248,6 +248,7 @@ NAMES = (
 
 # Every other option of every command, which the board has no way to do: each is in no row above.
 COMMAND_LINE_ONLY = {
+    "demo": ("--folder",),
     "init": ("--defaults", "--force"),
     "run": ("--discover", "--dry-run", "--from", "--limit", "--no-discover", "--no-review"),
     "schedule": ("--off", "--show"),
@@ -267,6 +268,7 @@ SHORT: dict[str, str] = {
     DRY_RUN: "-n",
     "--force": "-f",
     "--output": "-o",
+    "--folder": "-F",
     "--defaults": "-y",
     "--from": "-i",
     "--limit": "-l",
@@ -286,7 +288,7 @@ SHORT: dict[str, str] = {
 EVERY_COMMAND = ("--help", "--no-color", "--no-input", "--quiet")
 
 # The options whose short form is followed by a value: what comes after the letter is the value, not more letters.
-WITH_VALUE = ("--output", "--from", "--limit", TEXT_OPTION, COMPANY_OPTION)
+WITH_VALUE = ("--output", "--folder", "--from", "--limit", TEXT_OPTION, COMPANY_OPTION)
 
 # The options with no letter, and why: only those that start with --no-. The words go in the reference.
 NO_SHORT: dict[str, str] = {

@@ -1,0 +1,47 @@
+/* What the themes share. Every length here follows --size and --gap, so text_size and spacing reach all of it. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body {
+  font: 400 var(--size)/var(--leading) var(--body); color: #1a1a1a; padding: 0 var(--side);
+  font-variant-numeric: lining-nums; word-spacing: 0.04em; orphans: 2; widows: 2;
+}
+a { color: inherit; text-decoration: underline 0.6pt var(--accent); text-underline-offset: 1.6pt; }
+
+/* .head holds what stands above the first <h2> of your master CV. No position in it: some programs would then read
+   your name last. */
+.head { display: flow-root; margin-bottom: calc(13pt * var(--gap)); }
+.head h1 { font: 700 25pt/1.1 var(--heading); }
+.head p { color: #4d4d4d; font-size: 9.2pt; line-height: 1.45; margin-top: 5pt; }
+.head a { white-space: nowrap; }
+.head .headline { color: var(--accent-text); font-size: 10.8pt; font-weight: 600; margin-top: 3pt; }
+.head .logo { float: right; height: 11mm; width: auto; max-width: 60mm; object-fit: contain; margin-left: 8mm; }
+.head .photo { float: right; height: 27mm; width: 27mm; border-radius: 50%; object-fit: cover; margin-left: 8mm; }
+
+h2 {
+  font: 600 1.18em/1.25 var(--heading); color: var(--accent-text); break-after: avoid;
+  margin: calc(14pt * var(--gap)) 0 calc(5pt * var(--gap));
+}
+h3 { font: 600 1.06em/1.3 var(--body); break-after: avoid; }
+/* No kerning, which can close the space around the dash between two dates. */
+.meta { color: #4d4d4d; font-size: 0.93em; font-kerning: none; margin: 0.5pt 0 calc(3.5pt * var(--gap)); break-after: avoid; }
+.role { margin-bottom: calc(10pt * var(--gap)); }
+p + p { margin-top: calc(4pt * var(--gap)); }
+.head p + p { margin-top: 5pt; }
+.role .meta { margin-top: 0.5pt; }
+ul, ol { padding-left: 11pt; }
+li { padding-left: 1pt; margin-bottom: calc(2.4pt * var(--gap)); break-inside: avoid; }
+li::marker { color: var(--accent-text); }
+/* Each label on the line with its values, so that a program reads the two together. */
+dl { line-height: calc(var(--leading) + 0.12); }
+dt, dd { display: inline; }
+dt { font-weight: 600; margin-right: 0.45em; }
+dd::after { content: "\a"; white-space: pre; }
+
+/* A letter. .opening has what rolecrawl writes above the greeting: the date, the company, the job's title. */
+.letter, .opening { font-size: var(--letter-size); line-height: calc(var(--leading) + 0.06); max-width: 152mm; }
+.letter p { margin: 0 0 0.85em; }
+.letter .sig { margin-top: 1.3em; }
+.opening { margin-bottom: 1.5em; }
+.opening p { margin: 0 0 0.6em; }
+.opening .date { color: #4d4d4d; }
+.opening .subject { font-weight: 600; }

@@ -7,7 +7,7 @@ This page lists the commands, the board, the notes each role gets, every file ro
 
 ## 💻 Commands
 
-In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way. On Windows, a clone's commands are `python rolecrawl <command>`, since Windows runs no shebang line, and every message names them that way.
+In a clone, run these from the clone's folder as `./rolecrawl <command>`. Installed with `pipx install rolecrawl` or `uv tool install rolecrawl`, type `rolecrawl <command>` from any folder instead. Both take the same commands, and your settings and data stay in your own folders either way. On Windows, a clone's commands are `python rolecrawl <command>`, since Windows runs no shebang line, and every message names them that way.
 
 `./rolecrawl` on its own lists the commands, grouped by when you need them, and `./rolecrawl version` or `./rolecrawl --version` shows which version you have. `./rolecrawl help <command>` or `./rolecrawl <command> --help` shows a command's examples and options. A mistyped command or option gets a suggestion. A word that other tools use, such as `update`, `logs` or `stop`, gets the way to do it here.
 
@@ -36,6 +36,7 @@ A command's result goes to standard output (stdout), on its own, so you can pipe
 | `--help`, `help <command>`, `--version`, `version` | The help, or `rolecrawl` and the version |
 | `add` | One line for each link: the outcome, a tab, then the role's note or the link ([Adding an advert by hand](#adding-an-advert-by-hand)) |
 | `check`, `check --claims`, `draft` | The report for each role |
+| `demo` | What each advert came to and why, the CV and the letter it made, and what to do next |
 | `collect` | How many adverts, and how many sources were down |
 | `run --no-review` | The table of adverts Claude would review. It cuts a company's name at 24 characters and a title at 52, and no option shows them in full |
 | `schedule --show` | When it runs, or that the runs are paused, and whether the board is watched. On Linux, also a timer that is installed but not started, and any line in your crontab that starts the runs |
@@ -62,6 +63,8 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 
 | Command | What it does |
 |---|---|
+| `./rolecrawl demo` | See what rolecrawl does, with a made-up person and eight made-up adverts. It goes from the rules to the board, then to a CV and a letter for one job. It needs no setup, downloads nothing, asks no AI and reads none of your files. It writes to a new folder, `~/rolecrawl-demo`, and stops if that is there already ([Try rolecrawl on made-up adverts](tutorial.md)) |
+| `./rolecrawl demo --folder <folder>` | The same, in another new folder |
 | `./rolecrawl init` | Set up, or check an existing setup and move what older versions saved (settings, data and the schedule). It says what it understood when that is not simply what you typed. An answer with any part it cannot read is asked again, with an example. Each answer is kept as you give it. When setup ends before your settings are written, by Ctrl+C or a closed terminal, the next one offers your answers again |
 | `./rolecrawl init --defaults` | Set up without asking: every setting takes its default, and no schedule is installed. The name is a made-up person's, `Alex Example`, and it reminds you to change it. `strengths` has no default, so your job titles stand in until you change it. So does a missing `search_terms`, or setup stops and names it. A file that takes hybrid or on-site roles and has no `commutable` gets the town in `home`. Without one, setup stops and says what to add. For a machine with no terminal |
 | `./rolecrawl init --defaults --force` | The same, and move or convert notes from an older version without asking, which `--defaults` alone leaves for you to confirm |
@@ -109,6 +112,7 @@ Every option can also be typed as one letter, except those that start with `--no
 | `--dry-run` | `-n` | `add`, `run`, `discover`, `migrate`, `tracker` |
 | `--force` | `-f` | `init` |
 | `--output` | `-o` | `export` |
+| `--folder` | `-F` | `demo` |
 | `--defaults` | `-y` | `init` |
 | `--from` | `-i` | `run` |
 | `--limit` | `-l` | `run` |
@@ -636,6 +640,7 @@ Names are cut only at those lengths, and never to fit a path. On Windows, a path
 
 | File | What it is |
 |---|---|
+| `~/rolecrawl-demo/`, or the folder `--folder` names | What `./rolecrawl demo` made: a vault of its own, with nothing of yours in it. Delete it when you have seen it |
 | `~/.config/systemd/user/rolecrawl.timer`, `rolecrawl.service`, `rolecrawl-watch.service`, `rolecrawl-failed.service` | The schedule, written by `./rolecrawl schedule`. It goes in this folder whatever `XDG_CONFIG_HOME` says, as systemd reads that variable from its own environment |
 | `~/.config/systemd/user/<unit>.<date>-<time>.bak` | A unit file you had edited, kept by `./rolecrawl schedule` before it wrote a new one |
 | `~/Library/LaunchAgents/rolecrawl.watch.plist` | On macOS, the LaunchAgent that starts the watcher at login, written by `./rolecrawl schedule`. `./rolecrawl schedule --off` deletes it |
@@ -659,11 +664,13 @@ rolecrawl/                 a clone of the repository
     prompts/          what Claude is asked, one Markdown file each (see docs/customising.md)
     data/             companies.json (the starting list of company job boards, the same for
                       everyone), and places.toml, tools.toml, gap-labels.toml, market-pay.toml,
-                      models.toml and hosts.toml (see docs/customising.md)
+                      models.toml and hosts.toml (see docs/customising.md); demo/ is the made-up
+                      person, the adverts and the saved answers of ./rolecrawl demo
     templates/        files copied out for you: Evidence.md, a master CV and the tracker's CSS
     systemd/          the run's service, the board watcher's service and the failure alert;
                       ./rolecrawl schedule writes the timer
     cli.py            the commands, each mapped to a module's main()
+    demo.py           ./rolecrawl demo: a run of its own, with saved answers in the AI's place
     settings.py       every setting's meaning and default, and the check that runs on load
     init.py, schedule.py   setup, and the schedule from run_days and run_times
     answers.py        reads and checks each answer to init
@@ -698,6 +705,8 @@ rolecrawl/                 a clone of the repository
     safe_html.py      what a draft's HTML may hold
     scratch.py        temporary folders, and removing those a stopped print left
     check_docs.py     stage 8; verify_claims.py is its claim check
+    theme.py          the look that your settings give a CV and letter; typefaces.py finds the fonts they name
+    pictures.py       leaves out what a camera wrote into a photo, such as its place
     look.py           a page in rolecrawl's own styles, set tighter when it runs over
     check_look.py     what did not load in a printed page; fonts.py reads which fonts it asks for and got
     read_back.py      whether a program could read a printed page back

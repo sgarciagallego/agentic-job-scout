@@ -272,6 +272,41 @@ doc_bans = [
 # claim_rules = []
 
 
+# ---- How your CV and letter look ----
+
+# These shape both, unless your master CV has styles of its own, which win. See docs/your-cv.md.
+
+# The look of your CV and letters: clear, classic or banner.
+# theme = "clear"
+
+# Your colour, for headings and lines, such as '#1F5673'; empty means the theme's own.
+# accent = ""
+
+# The font of your name and the headings, such as 'Lora'; empty means the theme's own.
+# heading_font = ""
+
+# The font of everything else; empty means the theme's own.
+# body_font = ""
+
+# The size of the text in points, from 10 to 12 in halves; a letter's starts at 11.
+# text_size = 10.5
+
+# How close lines and sections stand: compact, normal or roomy.
+# spacing = "normal"
+
+# Auto, A4 or letter; auto means letter in the United States and Canada, and A4 elsewhere.
+# paper = "auto"
+
+# An image for the top of both, in your master CV's folder, such as 'logo.svg'; empty for none.
+# logo = ""
+
+# A photo of you for the top of both, in your master CV's folder; empty for none.
+# photo = ""
+
+# What a letter has above its greeting: any of date, company and subject, which is the job's title.
+# letter_parts = ["date", "company"]
+
+
 # ---- Extra sources ----
 
 # Companies to check every run, and careers pages to check by hand, as { name = "...", careers_url =

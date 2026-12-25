@@ -363,7 +363,7 @@ class ClaudeOutOfReach(RoleBoard):
     def question(self, _cfg: Any, _settings: Any) -> llm.UnavailableError | None:
         return self.stop if self.now < self.ends else None
 
-    def draft(self, _cfg: Any, _folder: Path) -> draft.Outcome:
+    def draft(self, *_: Any) -> draft.Outcome:
         if self.now < self.ends:
             raise self.stop
         return draft.Outcome(files=[Path("CV.pdf")])
@@ -3174,7 +3174,7 @@ class OneKindOfWorkWaits(StubBoard):
             raise llm.LimitError(self.limits[model])
         return "OK"
 
-    def draft(self, _cfg: Any, _folder: Path) -> draft.Outcome:
+    def draft(self, *_: Any) -> draft.Outcome:
         if "opus" in self.limits:
             raise llm.LimitError(self.limits["opus"])
         return draft.Outcome(files=[Path("CV.pdf")])

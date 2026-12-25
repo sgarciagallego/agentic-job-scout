@@ -1,0 +1,12 @@
+
+/* classic: your name in the middle, and small capital headings on fine lines. */
+.head { text-align: center; border-bottom: 0.5pt solid var(--accent); padding-bottom: 8pt; margin-bottom: calc(11pt * var(--gap)); }
+.head h1 { font-size: 28pt; font-weight: 600; }
+.head .logo, .head .photo { float: none; display: block; margin: 0 auto 5pt; }
+/* Letters any further apart than 0.05em are read as separate words by some programs. */
+h2 {
+  font-size: 0.94em; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 0.5pt solid #cfcfcf;
+  padding-bottom: 2pt; margin-top: calc(12pt * var(--gap));
+}
+h3 { font-size: 1.1em; }
+.meta { font-size: 1em; font-style: italic; }

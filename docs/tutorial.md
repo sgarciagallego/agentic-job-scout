@@ -1,131 +1,97 @@
 <!-- Diátaxis: tutorial -->
-# Try rolecrawl on sample adverts
+# Try rolecrawl on made-up adverts
 
-In this tutorial you run rolecrawl's rules over 20 real adverts, as a made-up job seeker, without Claude and without touching your own files. It takes about 15 minutes.
+In this tutorial you run rolecrawl's demo and look round what it leaves. That is the board, with four jobs on it, and a CV and a cover letter for one of them. It takes about 10 minutes and costs nothing.
 
 By the end, you'll be able to:
 
-- run the pipeline's rules on a set of adverts and read the result
-- find out why an advert was dropped
-- change a rule and see what it lets through
+- say why each advert was kept or left out
+- read what rolecrawl writes about a job
+- move a card, which is how you tell rolecrawl what you decided
 
-It's for anyone deciding whether rolecrawl suits them, before setting it up with their own details. You need to be comfortable typing commands in a terminal. The made-up job seeker is a frontend engineer in the UK. Your own settings can name another kind of software job and another country.
+It's for anyone deciding whether rolecrawl suits them, before setting it up with their own details. The demo needs no setup, and never reads your own files.
 
 <a id="background"></a>
 
 ## 💡 Background
 
-rolecrawl works in stages. It collects adverts, drops the ones that break your rules, has Claude review the rest, and adds the good ones to your tracker. [How the pipeline works](how-it-works.md) explains each stage.
+rolecrawl works in stages. It collects adverts and leaves out the ones that break your rules. An AI rates the rest, and the good ones go on the board, which you open in Obsidian. When you pick one, the AI writes a CV and a letter for it. [How the pipeline works](how-it-works.md) explains each stage.
 
-This tutorial uses only the first two. Instead of downloading adverts, it reads 20 saved ones from `tests/golden.json`, the adverts the project's own tests use. Instead of your settings, it uses `tests/config.toml`: those of Alex Example, the made-up job seeker. The run stops after the rules, so Claude is never asked anything.
+The demo takes Robin Example, a made-up learning designer in Cork, through all of them. The rules, the notes, the board and the checks are the real ones. What an AI would answer was saved beforehand, so none is asked. The employers and their adverts are made up too.
 
 <a id="before-you-begin"></a>
 
 ## 📦 Before you begin
 
-- Linux or macOS, with Python 3.12 or later and Git (`python3 --version`, `git --version`)
-- On Windows, these steps need WSL, which gives you a Linux system. They are untested there. Without WSL, skip to the README's [quick start](../README.md#quick-start)
-- A network connection for step 1 only
+- Linux, macOS or Windows, with [uv](https://docs.astral.sh/uv/getting-started/installation/). It runs rolecrawl without installing it
+- [Obsidian](https://obsidian.md) 1.14 or later, which is free, to see the board
+- Optional: Chrome or Chromium, or Edge on macOS and Windows. With one of them, the CV and the letter are PDFs. Without, they are web pages
 
 <a id="steps"></a>
 
 ## 👣 Steps
 
-1. **Get the code.**
+1. **Run the demo.** Type this in a terminal:
 
    ```sh
-   git clone https://github.com/sgarciagallego/rolecrawl.git ~/Projects/rolecrawl
-   cd ~/Projects/rolecrawl
+   uvx rolecrawl demo
    ```
 
-   If you already have a clone, skip this step. In step 2, use its folder in place of `~/Projects/rolecrawl`.
+   If you have pipx, `pipx run rolecrawl demo` does the same. In a clone, it is `./rolecrawl demo`.
 
-2. **Make a practice home,** so nothing reads or writes your own files. Open a new terminal for this tutorial, and run:
-
-   ```sh
-   cd ~/Projects/rolecrawl
-   practice="$(mktemp -d)"
-   export HOME="$practice"
-   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ROLECRAWL_CONFIG ROLECRAWL_HOME
-   mkdir -p ~/.config/rolecrawl
-   cp tests/config.toml ~/.config/rolecrawl/
-   ```
-
-   From now on, `~` in this terminal is an empty temporary folder. Alex's settings are in it, where yours would be.
-
-3. **Save the sample adverts** in the shape a run saves them:
-
-   ```sh
-   python3 -c 'import json, os; cases = json.load(open("tests/golden.json")); json.dump([c["job"] for c in cases], open(os.path.expanduser("~/sample-adverts.json"), "w"))'
-   ```
-
-4. **Run the rules over them.** `--from` reads the saved adverts instead of downloading, and `--no-review` stops before Claude:
-
-   ```sh
-   ./rolecrawl run --from ~/sample-adverts.json --no-review
-   ```
-
-   It says how many adverts passed the rules, then lists them, best match first. 14 of the 20 pass:
+   After a few seconds, it has gone through five steps: read, filter, rate, track and draft. They start like this:
 
    ```
-   Claude would review these 14, best match first:
-     Match  Company                  Role                                                 Days open  Skills you lack
-        14  micro1                   Software Engineer, Web & Marketing                          17
-        14  Newsweek                 Frontend Software Engineer                                  25
-        10  bjakcareer               Frontend Engineer (UK)                                       6
+   1. Read     8 adverts from 5 job boards
+   2. Filter   3 break a rule Robin set, so no AI reads them
+               Cinderfold Outfitters: only open to people in the United States
+               Pebblecross Hotels: pays at most €39,000, and Robin asks for €48,000
+               Hexfen Simulations: needs Unity and C#, which Robin has never used
+   3. Rate     5 rated by an AI against what Robin has done
+               High    Fennelbridge: Learning Designer
+                       It turns a classroom induction into short lessons on a phone, and
+                       Robin has done that for warehouse staff.
    ...
    ```
 
-   "Match" goes up with each of Alex's `boost_keywords` an advert mentions. It goes down with each skill Alex lacks, and when the advert has been open for months. Your "Days open" figures are higher than these, because the adverts get older each day.
+   All it made is in one new folder, `rolecrawl-demo`, in your home folder.
 
-5. **See why the other six were dropped.** Every advert the rules drop is written to a discards file, with the rule that dropped it:
+2. **Open the board.** In Obsidian, [open the folder as a vault](https://obsidian.md/help/manage-vaults): choose **Open folder as vault**, and pick `rolecrawl-demo`. Then click **Tracker** in the list of files.
 
-   ```sh
-   grep -o '"rule": "[^"]*"' ~/.cache/rolecrawl/listings/*_discards.jsonl | sort | uniq -c
-   ```
+   The first three columns are for adverts that you add yourself, so they are empty. Scroll right. Three cards are in **Shortlisted**, and one is in **Ready to apply**.
 
-   ```
-         2 "rule": "missing a must-mention word"
-         1 "rule": "pay under floor"
-         2 "rule": "remote elsewhere"
-         1 "rule": "restricted elsewhere"
-   ```
+3. **Read why a job was kept.** In **Ready to apply**, click the card's title: Fennelbridge, Learning Designer. Scroll down past the properties to **Fit**.
 
-   The file has one advert on each line, with its company (`co`), title and link beside its rule. Under `matched` is the setting behind the rule, and what matched. Its folder is hidden, so print it from here:
+   It gives a rating for Robin's skills and one for Robin's values, each with its reason. **Gap** says what Robin lacks: work in health or social care.
 
-   ```sh
-   cat ~/.cache/rolecrawl/listings/*_discards.jsonl
-   ```
+4. **Read the letter.** At the top of the same note, click **Application**. The first table sets what the employer wants most beside what Robin has done.
 
-   One advert states pay below Alex's `salary_floor` of 60,000 a year.
+   Scroll down to **Documents**, and open the cover letter. Then look for one of its numbers, such as 64%, in the note `Evidence` in the folder `About Robin`. rolecrawl checked each number in this way before the card reached **Ready to apply**.
 
-6. **Change a rule and run again.** Remove Alex's salary floor:
+5. **Read why the others were left out.** Open the note in the folder `Runs`.
 
-   ```sh
-   sed -i.bak 's/^salary_floor = 60000/salary_floor = 0/' ~/.config/rolecrawl/config.toml
-   ./rolecrawl run --from ~/sample-adverts.json --no-review
-   ```
+   **Check the rules** names two jobs with titles like the ones Robin looks for, and the setting that left each one out. For Pebblecross Hotels it is `salary_floor`, the least pay Robin accepts. **Reviewed but left out** has the job the AI rated Low.
 
-   `-i.bak` keeps the old file as `config.toml.bak`, and works with the `sed` of Linux and of macOS alike. This time 15 adverts pass: the one dropped for pay is back. Every rule works this way. You change a setting in `config.toml`, and the next run applies it.
+6. **Move a card.** Go back to **Tracker**. Drag Larkwater Ferries from **Shortlisted** to **To draft**, the next column. You can also [move it without dragging](applications.md#move-a-card-without-dragging).
 
-7. **Clean up.** Delete the practice home, then close the terminal:
+   Click its title. At the top, `status` says To draft. With your own details, that asks for a CV and a letter, and they are there a few minutes later. In the demo nothing is running, so the card only moves.
 
-   ```sh
-   rm -rf "$practice"
-   ```
+7. **Clean up.** Close the vault in Obsidian, then delete the folder `rolecrawl-demo`. rolecrawl wrote nothing anywhere else.
 
-   Your own files were never touched.
+   The programs that ran it may have. uv keeps a copy of rolecrawl in its cache, which `uv cache clean rolecrawl` deletes. The browser that made the PDFs may keep a few files where it always does.
 
 <a id="summary"></a>
 
 ## 🏁 Summary
 
-You ran rolecrawl's rules over real adverts as a fictional job seeker. You read which adverts passed and why the rest were dropped, then changed a setting and saw its effect. You do the same with your own settings: read the run note's "Check the rules" list, and adjust a rule when it drops a real fit.
+You saw a whole run. Of eight adverts, a rule left out three. The AI rated five, and four of those went on the board. You read why, and moved a card to ask for a CV and a letter.
+
+Robin would now read the CV and the letter, change them and send them. rolecrawl never applies for anyone.
 
 <a id="next-steps"></a>
 
 ## 📚 Next steps
 
-- [Quick start](../README.md#quick-start): set rolecrawl up with your own details and have Claude review real adverts.
-- [Configuration](configuration.md): every setting, including the rules you tried here.
-- [How the pipeline works](how-it-works.md): what happens after the rules.
+- [Quick start](../README.md#quick-start): set rolecrawl up with your own details. Your ratings will depend on what you have done, and on the AI that reads it.
+- [Configuration](configuration.md): every setting, with the rules that leave an advert out.
+- [How the pipeline works](how-it-works.md): each stage in full.

@@ -58,6 +58,7 @@ body:
         - label: Vault writes and sync safety
         - label: The board, notes and alerts
         - label: CVs and cover letters
+        - label: Fonts
         - label: Dependencies, workflows and releases
         - label: Terminal output and commands
         - label: Documentation

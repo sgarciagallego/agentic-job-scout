@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -12,6 +13,7 @@ from unittest import mock
 from rolecrawl import check_docs, check_look, draft, render
 
 from .support import CFG, browser_or_skip
+from .test_typefaces import made
 
 HEAD = '<!doctype html>\n<html lang="en">\n<head>\n<title>CV</title>\n{}</head>\n<body>\n'
 CONTACT = (
@@ -150,9 +152,13 @@ class WhatDidNotLoad(LookCase):
         (self.profile / "fonts" / "old.eot").write_bytes(b"LP")
         for name, said in (
             ("fonts/Lora.ttf", "there is no such file. "),
-            ("fonts/Lora.ttf", "has Lora-Regular.woff2, Page.woff2. Name one of those, put the file there, or take"),
+            (
+                "fonts/Lora.ttf",
+                "has Lora-Regular.woff2, Page.woff2. Name one of those, put the file there, or take the line out.",
+            ),
             ("FONTS/lora-regular.woff2", "There is fonts/Lora-Regular.woff2, and capitals count: write it that way."),
-            ("type/Lora.woff2", "type either. Make it and put the file there, or take the line out."),
+            ("type/Lora.woff2", "There is no folder "),
+            ("type/Lora.woff2", " either. Make it and put the file there, or take the line out."),
             ("fonts/Page.woff2", "that file is no font"),
             ("fonts/old.eot", "a kind of file that is not used. For a font, use .woff2, .woff, .ttf or .otf."),
             ("../Lora.woff2", "outside its own folder"),
@@ -244,6 +250,95 @@ class WhatDidNotLoad(LookCase):
         self.assertEqual(check_look.check({"Cover letter": page}, self.cfg | {"master_cv_path": None}), [])
 
 
+class TheSettings(LookCase):
+    """What the look that is set in config.toml names and cannot have."""
+
+    def test_a_font_that_is_set_and_not_found_is_named_by_its_setting(self) -> None:
+        self.cfg |= {"heading_font": "Lora", "look_set": ("heading_font",)}
+        found = self.warnings(fonts="PublicSans-Regular PublicSans-Bold")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("heading_font is Lora, and it was printed in Public Sans, as Lora was not found.", found[0])
+        self.assertIn(str(self.profile / "fonts"), found[0])
+        self.assertTrue(found[0].endswith("your-cv.md#use-your-font."), found)
+
+    def test_a_font_that_is_set_and_printed_is_not_named(self) -> None:
+        for given, printed in (("Lora", "Lora-Regular PublicSans-Regular"), ("Arial", "LiberationSans PublicSans")):
+            with self.subTest(given):
+                self.cfg |= {"heading_font": given, "look_set": ("heading_font",)}
+                self.assertEqual(self.warnings(fonts=printed), [])
+
+    def test_a_theme_that_was_printed_in_its_own_fonts_has_nothing_to_say(self) -> None:
+        for name, font in (("clear", "PublicSans"), ("classic", "Newsreader"), ("banner", "PublicSans")):
+            with self.subTest(name):
+                self.cfg |= {"theme": name, "look_set": ("theme",)}
+                self.assertEqual(self.warnings(fonts=f"{font}-Regular {font}-Bold"), [])
+
+    def test_a_logo_that_is_gone_is_named_by_its_setting(self) -> None:
+        self.cfg |= {"logo": "logo.svg", "look_set": ("logo",)}
+        found = self.warnings(fonts="PublicSans-Regular")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("logo in config.toml names logo.svg, and there is no such file.", found[0])
+
+    def test_a_logo_that_a_saved_draft_was_made_with_is_named_when_it_is_gone(self) -> None:
+        (self.profile / "new.svg").write_text("<svg/>", encoding="utf-8")
+        self.cfg |= {"logo": "old.svg", "look_set": ("logo",)}
+        self.warnings(fonts="PublicSans-Regular")
+        page = self.docs / "Alex - Acme.html"
+        self.cfg["logo"] = "new.svg"
+        found = check_look.check({"CV": page}, self.cfg)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("CV: the page names old.svg, and there is no such file.", found[0])
+
+    def test_a_photo_where_official_advice_is_against_one_is_a_warning_before_the_ai_is_paid(self) -> None:
+        (self.profile / "me.jpg").write_bytes(b"\xff\xd8\xff")
+        self.master.write_text(HEAD.format("") + CONTACT + BODY, encoding="utf-8")
+        for country, photo, warned in (
+            ("United States", "me.jpg", True),
+            ("Canada", "me.jpg", True),
+            ("Germany", "me.jpg", False),
+            ("Canada", "", False),
+        ):
+            with self.subTest(country, photo=photo), mock.patch.object(render, "to_pdf"):
+                self.cfg |= {"country": country, "photo": photo, "look_set": ("photo",)}
+                stop, warnings = check_look.before_drafting(self.cfg, *draft.master_parts(self.cfg))
+                self.assertEqual(stop, "")
+                self.assertEqual(any(f"photo is set, and country is {country}." in w for w in warnings), warned)
+
+    def test_a_font_whose_maker_does_not_let_a_document_carry_it_is_named(self) -> None:
+        (self.profile / "fonts" / "b.ttf").write_bytes(made("Brand Sans", allowed=2))
+        css = '<style>@font-face { font-family: Brand; src: url("fonts/b.ttf") } h1 { font-family: Brand }</style>'
+        self.cfg |= {"heading_font": "Brand Sans"}
+        for head, given in (("", ("heading_font",)), (css, ())):
+            with self.subTest(given=given):
+                self.cfg["look_set"] = given
+                found = self.warnings(head, fonts="BrandSans PublicSans-Regular")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("without its maker's permission, and a PDF carries its fonts.", found[0])
+
+    def test_settings_that_do_nothing_are_named_before_the_ai_is_paid(self) -> None:
+        self.cfg |= {"theme": "banner", "look_set": ("theme",)}
+        self.master.write_text(HEAD.format("<style>h1 { color: teal }</style>") + CONTACT + BODY, encoding="utf-8")
+        with mock.patch.object(render, "to_pdf"):
+            stop, warnings = check_look.before_drafting(self.cfg, *draft.master_parts(self.cfg))
+        self.assertEqual(stop, "")
+        self.assertIn("so theme does nothing", "".join(warnings))
+
+    def test_a_date_some_days_old_is_named_until_you_change_it(self) -> None:
+        self.cfg["locale"] = "en-GB"
+        line = '<p class="date"><time datetime="2026-12-01">{}</time></p>'
+        for shown, today, said in (
+            ("1 December 2026", 3, ""),
+            ("1 December 2026", 4, "Cover letter: dated 1 December 2026, 3 days ago. Change it if you send it today."),
+            ("6 December 2026", 6, ""),
+            ("early in December", 9, ""),
+        ):
+            with self.subTest(shown, today=today):
+                found = check_look.old_date(line.format(shown), self.cfg, date(2026, 12, today))
+                self.assertEqual("".join(found), said)
+        self.assertEqual(check_look.old_date("<p>Dear Sam,</p>", self.cfg), [])
+        self.assertEqual(check_look.old_date(line.format("x").replace("12-01", "13-41"), self.cfg), [])
+
+
 class HowToReply(LookCase):
     def test_a_letter_that_lost_your_contact_details_to_a_heading_says_so(self) -> None:
         found = self.warnings(contact=CONTACT.replace("</h1>\n", "</h1>\n<h2>Frontend engineer</h2>\n"))
@@ -278,7 +373,8 @@ class ABoxAroundTheCv(LookCase):
     def before(self, pages: dict[str, int | None], master: str = "") -> tuple[str, list[str]]:
         """Why a draft from this side-by-side master CV is stopped, or what is warned of, when its prints have these pages."""
         side = SIDE + BODY.replace("</body>", "</main></div></body>")
-        self.master.write_text(HEAD.format("") + (master or side), encoding="utf-8")
+        yours = "<style>.page { display: grid; }</style>"
+        self.master.write_text(HEAD.format(yours) + (master or side), encoding="utf-8")
         printed = {self.master.stem: "as-drafted", f"alone {self.master.stem}": "alone"}
         with (
             mock.patch.object(render, "to_pdf"),

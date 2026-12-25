@@ -1,27 +1,18 @@
 """How a CV and letter are laid out when their styles are rolecrawl's own.
 
-Styles you wrote are yours: nothing here changes a page that has them. A page in the styles of the shipped
-template, unchanged, may be set a little tighter when it runs over its limit of pages by a few lines. That is
-quicker than having it written again, and no word is lost.
+Styles you wrote are yours: nothing here changes a page that has them. A page in a theme (theme.py), or in the
+styles that the shipped template used to have, unchanged, may be set a little tighter when it runs over its limit
+of pages by a few lines. That is quicker than having it written again, and no word is lost.
 """
 
 from __future__ import annotations
 
-import hashlib
 import re
 from pathlib import Path
 
-from . import files, fonts, render, scratch
+from . import files, render, scratch, theme
 from .common import Config
 
-# The style blocks that templates/master-cv.html has shipped with, today's too (a test checks), as style_key gives them.
-SHIPPED_STYLES = frozenset(
-    (
-        "8029fe67e1f0bf997b97c75838f07bceaa0bfdd68193340258d3065e8ab71be9",  # up to 5.14.0
-        "8e9fc730e7cf0e0914bf338a6ca69a9366b2f9ed22af179a474b77c62a66cc4b",
-    )
-)
-STYLE = re.compile(r"(?is)<style\b[^>]*>(.*?)</style\s*>")
 FITTED = re.compile(r"\n/\* Fitted to (\d+) pages? with ([a-z ]+)\. \*/\n.*?(?=</style)", re.DOTALL)
 # What sets a page in the shipped styles tighter, first tried first. Body text is never under 10 points.
 COMPACT = """\
@@ -37,24 +28,23 @@ li { margin-bottom: 1pt; }
 SMALLER = ".letter { font-size: 10pt; }\n"
 
 
-def style_key(css: str) -> str:
-    """A style block as one short text that stays the same when only its spaces or its paper differ.
-
-    The template asks people in the United States and Canada to change A4 to letter, so that is no style of theirs.
-    """
-    plain = re.sub(r"\s+", "", css).lower().replace("@page{size:letter;", "@page{size:a4;")
-    return hashlib.sha256(plain.encode()).hexdigest()
-
-
-def is_shipped(page: str) -> bool:
-    """Whether a page's one style block is one that rolecrawl shipped, whatever `fit` added to it."""
-    blocks = STYLE.findall(FITTED.sub("", page))
-    return len(blocks) == 1 and style_key(blocks[0]) in SHIPPED_STYLES
-
-
-def styled_by_hand(master: str) -> bool:
-    """Whether a master CV has a style on a single element. The template never had one, so each is yours."""
-    return any(element.attributes.get("style", "").strip() for element in fonts.Page(master).elements)
+def tighter(page: str, cfg: Config) -> list[tuple[str, str]]:
+    """What sets a page tighter, first tried first, as (how it is said, its styles). None for styles of your own."""
+    page = FITTED.sub("", page)
+    if theme.MARKED.search(page):
+        look = theme.Look(cfg)
+        spacings = list(theme.SPACING)[: list(theme.SPACING).index(look.spacing)]  # compact comes first there
+        steps = [(f"{spacing} spacing", look.sizes(spacing) + "\n") for spacing in reversed(spacings)]
+        smaller = look.sizes("compact", smaller=0.5) + "\n"
+        if smaller != look.sizes("compact") + "\n":  # text is never under 10 points
+            steps.append((f"{'compact spacing and ' if steps else ''}smaller text", smaller))
+        return steps
+    if not theme.only_shipped(page):
+        return []
+    steps = [("compact spacing", COMPACT)]
+    if '<div class="letter">' in page:  # a CV's text is 10 points already
+        steps.append(("compact spacing and smaller text", COMPACT + SMALLER))
+    return steps
 
 
 def fitted(page: Path) -> str:
@@ -66,30 +56,31 @@ def fitted(page: Path) -> str:
 def fit(page: Path, most: int, cfg: Config) -> None:
     """Print a page, and when it takes more than `most` pages, set it tighter if that is enough to make it fit.
 
-    Only for a page in rolecrawl's own styles. The tighter styles are saved in the page, so that it prints the
-    same after you edit it. A page that would still run over is left as it was, for the checks to report.
+    Only for a page in rolecrawl's own styles. In a theme, a last page with next to nothing on it is taken back too.
+    The tighter styles are saved in the page, so that it prints the same after you edit it. A page that would still
+    run over is left as it was, for the checks to report.
     """
-    from .check_docs import page_count  # here, as check_docs imports what draws a page
+    from .check_docs import LAST_PAGE_LEAST, last_page_used, page_count  # here, as check_docs imports what draws a page
 
-    render.to_pdf(page, cfg)
+    pdf = render.to_pdf(page, cfg)
     text = page.read_text(encoding="utf-8") if page.is_file() else ""
-    if (
-        not is_shipped(text)
-        or styled_by_hand(render.master_html(cfg))
-        or (page_count(page.with_suffix(".pdf")) or 0) <= most
-    ):
+    if theme.styled_by_hand(render.master_html(cfg)) or not (steps := tighter(text, cfg)):
+        return
+    count = page_count(pdf) or 0
+    if 1 < count <= most and theme.MARKED.search(text):
+        used = last_page_used(str(pdf))
+        most = count - 1 if used is not None and used < LAST_PAGE_LEAST else most
+    if count <= most:
         return
     text = FITTED.sub("", text)
-    steps = [("compact spacing", COMPACT)]
-    if '<div class="letter">' in text:  # a CV's text is 10 points already
-        steps.append(("compact spacing and smaller text", COMPACT + SMALLER))
+    end = theme.styles_end(text)
     with scratch.folder(scratch.PRINT) as work:
         for how, css in steps:
             said = f"\n/* Fitted to {most} page{'s' * (most != 1)} with {how}. */\n{css}"
-            tighter = text.replace("</style>", f"{said}</style>", 1)
-            files.write_text(work / page.name, tighter)
-            count = page_count(render.to_pdf(work / page.name, cfg))
-            if count and count <= most:
-                files.write_text(page, tighter)
+            shorter = f"{text[:end]}{said}{text[end:]}"
+            files.write_text(work / page.name, shorter)
+            count = page_count(render.to_pdf(work / page.name, cfg)) or 0
+            if 0 < count <= most:
+                files.write_text(page, shorter)
                 render.to_pdf(page, cfg)
                 return

@@ -1,0 +1,10 @@
+
+/* banner: a band of your colour across the top of the page. */
+@page :first { margin-top: 0; }
+.head {
+  background: var(--accent); color: var(--on-accent); padding: 11mm var(--side) 8mm;
+  margin: 0 calc(-1 * var(--side)) calc(15pt * var(--gap));
+}
+.head h1, .head p, .head .headline { color: var(--on-accent); }
+.head a { text-decoration-color: var(--on-accent); }
+h2 { font-weight: 700; }

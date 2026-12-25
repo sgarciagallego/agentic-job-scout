@@ -54,6 +54,7 @@ from . import (
     roles,
     schedule,
     settings,
+    theme,
     tracker,
     ui,
 )
@@ -1357,15 +1358,19 @@ def copy_templates(cfg: dict[str, Any]) -> list[str]:
     if (evidence := Path(cfg["evidence_file"])).is_dir():
         ui.fail(ui.short(evidence), "is a folder, not Evidence.md itself: correct evidence_file in config.toml")
         problems.append("Evidence.md")
+    master_page = Path(master) if master else None
     for template, target, when in (
         ("templates/Evidence.md", Path(cfg["evidence_file"]), "before the first run"),
-        ("templates/master-cv.html", Path(master) if master else None, "before drafting an application"),
+        ("templates/master-cv.html", master_page, "before drafting an application"),
     ):
         if target is None or target.exists():
             continue
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(files.find(template), target)
+            if target == master_page:  # in the language of your letters, for screen readers and the claim check
+                page, given = target.read_text(encoding="utf-8"), theme.language(cfg)
+                files.write_text(target, page.replace('<html lang="en">', f'<html lang="{given}">', 1))
             ui.ok(f"Created {ui.short(target)}", f"fill this in {when}")
         except OSError as e:
             # A read-only folder, as a container's profile mount can be: say where to put it instead.

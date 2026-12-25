@@ -8,8 +8,9 @@ version = "5.14.0"
 description = "Personal job search pipeline: collect adverts, filter, review with Claude, track in Obsidian."
 dynamic = ["readme"]  # setup.py makes it from README.md, with links that work on PyPI
 requires-python = ">=3.12"
-license = "MIT AND CC-BY-4.0 AND CC0-1.0"  # the code, then lists in data/: README.md, Data sources and terms
-license-files = ["LICENCE"]
+# The code, then lists in data/ (README.md, Data sources and terms), then the fonts in templates/fonts/.
+license = "MIT AND CC-BY-4.0 AND CC0-1.0 AND OFL-1.1"
+license-files = ["LICENCE", "src/rolecrawl/templates/fonts/*-OFL.txt"]
 authors = [{ name = "Sergio Garcia Gallego" }]
 keywords = ["job search", "job board", "claude", "obsidian", "cover letter", "cv", "cli"]
 classifiers = [
@@ -48,7 +49,10 @@ rolecrawl = "rolecrawl.cli:main"
 where = ["src"]  # src layout: the code can only be imported as the package, never by accident from the root
 
 [tool.setuptools.package-data]
-rolecrawl = ["prompts/*.md", "data/*.toml", "data/*.json", "templates/*", "systemd/*", "images/*.svg", "*.toml", "*.json"]
+rolecrawl = [
+    "prompts/*.md", "data/*.toml", "data/*.json", "data/demo/*", "templates/*", "templates/themes/*.css",
+    "templates/fonts/*.woff2", "templates/fonts/*-OFL.txt", "systemd/*", "images/*.svg", "*.toml", "*.json",
+]
 
 [tool.mypy]
 python_version = "3.12"
@@ -60,7 +64,8 @@ strict = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["anthropic", "anthropic.*"]  # only installed for claude_backend "api"
+# anthropic is only installed for claude_backend "api", and fontTools only to run scripts/cut_fonts.py.
+module = ["anthropic", "anthropic.*", "fontTools.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

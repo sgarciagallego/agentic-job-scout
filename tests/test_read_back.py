@@ -7,9 +7,10 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, files, look, read_back, render
+from rolecrawl import draft, files, read_back, render, theme
 
 from .support import CFG, browser_or_skip
 
@@ -207,27 +208,27 @@ class ReadBack(unittest.TestCase):
 
 
 class PrintedForReal(unittest.TestCase):
-    def faults(self, css: str, contact: str = "", template: str = TEMPLATE) -> list[read_back.Fault]:
+    def faults(self, css: str, contact: str = "", template: str = TEMPLATE, **given: Any) -> list[read_back.Fault]:
         browser_or_skip(self)
         if not files.program_path("pdftotext"):
             self.skipTest("needs pdftotext, from poppler")
         with tempfile.TemporaryDirectory() as tmp:
             master, page = Path(tmp) / "Master CV.html", Path(tmp) / "cv.html"
-            text = template.replace("[Your name]", "Alex Example").replace("</style>", f"{css}</style>")
+            text = template.replace("[Your name]", "Alex Example").replace("</head>", f"<style>{css}</style></head>")
             master.write_text(text.replace("[Town or city]", contact or "Leeds"), encoding="utf-8")
-            cfg = CFG | {"master_cv_path": master, "secrets_file": ""}
+            cfg = CFG | {"master_cv_path": master, "secrets_file": ""} | given
             body = PAGE[PAGE.index("<h2>") : PAGE.index("</body>")].replace("<p>Python, Go, SQL</p>", SKILLS)
             page.write_text(draft.cv_html(cfg, "Acme", body), encoding="utf-8")
             return read_back.faults(page.read_text(encoding="utf-8"), render.to_pdf(page, cfg))
 
-    def test_the_template_reads_back_and_its_addresses_stay_on_one_line(self) -> None:
-        self.assertEqual(self.faults(""), [])
-        for width in (80, 86, 92):  # where a line would end at the hyphen of [your-site.example]
-            with self.subTest(width):
-                self.assertEqual(self.faults(f".contact {{ width: {width}mm; }}"), [])
+    def test_the_template_reads_back_in_every_theme_and_its_addresses_stay_on_one_line(self) -> None:
+        for name in theme.THEMES:
+            for town in ("Leeds", "Newcastle upon Tyne, England", "A place with a long name, in a long-named county"):
+                with self.subTest(name, town=town):
+                    self.assertEqual(self.faults("", town, theme=name, look_set=("theme",)), [])
 
     def test_the_styles_that_people_have_from_before_read_back_too(self) -> None:
-        self.assertTrue(look.is_shipped(EARLIER))
+        self.assertTrue(theme.only_shipped(EARLIER))
         self.assertIn("display: grid", EARLIER)
         self.assertEqual(self.faults("", template=EARLIER), [])
 

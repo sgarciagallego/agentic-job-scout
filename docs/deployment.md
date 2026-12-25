@@ -57,7 +57,7 @@ If you use rolecrawl on your own computer already, follow [Move from your own co
 docker compose up -d
 ```
 
-**If one of today's `run_times` has passed, a full run starts at once.** The first is the largest: up to 40 minutes of looking for companies, then about 110 calls to the AI. With a key, [they cost money](choosing-an-ai.md#choose-in-a-minute).
+**If one of today's `run_times` has passed, a full run starts at once.** The first is the largest: about 110 calls to the AI, then up to 40 minutes of looking for companies. With a key, [they cost money](choosing-an-ai.md#choose-in-a-minute).
 
 To wait, start it after midnight, or set `run_times` to a time still to come. For a smaller first run, set `max_reviews_per_run` lower.
 

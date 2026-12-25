@@ -23,13 +23,13 @@ What established sources say:
 
 ## 🎯 Decision
 
-**We will read the job boards a person follows before anything else.** The search for new companies moves to the end of a run, and goes at a quarter of the pace.
+**We will read the job boards a person follows before anything else.** The search for new companies moves to the end of a run, and goes at a quarter of the pace. It never reads at the same time as a run.
 
 **We will pace a job site as one site,** even when each company there has its own address. `one_site` in `data/hosts.toml` lists these sites. A test fails when a platform is added without it.
 
 **We will leave a place alone after three companies in a row refuse.** Workday refuses by data centre, so there a place is one data centre. The others are still read.
 
-**We will ask each unread company job board once more in the same run,** on every platform. That is after five minutes, or the time the site named, at a quarter of the pace. What the last run missed goes first.
+**We will ask each unread company job board once more in the same run,** on every platform. That is after five minutes, or the time the site named, at a quarter of the pace and for up to 20 minutes. What the last run missed goes first.
 
 **We will use the last robots.txt for up to 30 days** when a site answers with a server error or a 429. It never stands in for a private address, or for a site that no connection reaches.
 
@@ -48,7 +48,7 @@ This is an Ask change: it changes `data/hosts.toml` and the order of a run. It w
 
 - New roles reach the board sooner, by up to 40 minutes on a day with a search.
 - A company that a search finds is read by the next run, not by the same one.
-- A run in which a site refuses takes at least five minutes longer. Workday is asked once a second, and each job board takes several requests, so its part takes some minutes.
+- A run in which a site refuses takes at least five minutes longer, and at most 35. Workday is asked once a second, and each job board takes several requests, so its part takes some minutes.
 - The search covers fewer job boards in a day. It carries on where it stopped.
 - A site that refuses one address for days is still missing. rolecrawl can only say so, and ask less.
 - Tests with stand-ins cannot show that a real site has changed. That takes a check against the real sites, on a schedule.

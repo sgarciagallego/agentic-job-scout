@@ -129,6 +129,7 @@ class Sweeps(unittest.TestCase):
 
         def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
             asked.append(f"{r['ats']}:{r['slug']}")
+            common._count_request()
             said = answers[r["ats"]][int(r["slug"])]
             if isinstance(said, Refusal):
                 raise SourceDownError("https://x.example", why=said)
@@ -165,6 +166,7 @@ class Sweeps(unittest.TestCase):
 
     def test_a_workday_data_centre_that_refuses_does_not_end_the_search_of_the_others(self) -> None:
         def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            common._count_request()
             if "/wd5/" in r["slug"]:
                 raise SourceDownError("https://x.example", why=Refusal.BUSY)
             return []
@@ -181,6 +183,107 @@ class Sweeps(unittest.TestCase):
         said, asked = self.sweep({"breezy": answers})
         self.assertEqual(len(asked), len(answers))
         self.assertEqual(list(said.values()).count("down"), 48)
+
+    def test_boards_with_no_answer_at_the_end_are_not_taken_for_closed(self) -> None:
+        silent = [Refusal.NO_ANSWER] * 5
+        said, _ = self.sweep({"breezy": [Refusal.NO_ANSWER, [], *silent]})
+        self.assertEqual(list(said.values()), ["down", "ok", *["busy"] * 5])
+
+    def test_a_board_on_a_platform_that_is_closed_already_is_never_written_down(self) -> None:
+        for why in (Refusal.BUSY, Refusal.NO_RULES):
+
+            def light(r: dict[str, str], _cfg: Any, why: Refusal = why) -> list[dict[str, Any]]:
+                if r["slug"] == "0":  # the platform has one address, so its first refusal closes it for them all
+                    common._count_request()
+                raise SourceDownError("https://x.example", why=why)
+
+            rows = [{"ats": "ashby", "slug": str(n)} for n in range(40)]
+            with (
+                self.subTest(why),
+                mock.patch.object(discover, "light", light),
+                self.assertLogs("rolecrawl.discover", "WARNING"),
+            ):
+                sweep = discover.Sweep(CFG, {}, math.inf)
+                sweep.run(rows)
+            self.assertEqual({name: s["s"] for name, s in sweep.status.items()}, {"ashby:0": "busy"})
+
+    def test_one_company_that_is_closed_for_now_does_not_end_its_platform(self) -> None:
+        asked: set[str] = set()
+
+        def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            company = r["slug"].split("/")[0]
+            if company not in asked:  # the second careers site of one company has the same address
+                asked.add(company)
+                common._count_request()
+            if company == "busy":
+                raise SourceDownError("https://busy.wd5.example", why=Refusal.NO_RULES)
+            return []
+
+        rows = [{"ats": "workday", "slug": s} for s in ("busy/wd5/A", "busy/wd5/B", "fine/wd5/A")]
+        with mock.patch.object(discover, "light", light), self.assertLogs("rolecrawl.discover", "WARNING") as said:
+            sweep = discover.Sweep(CFG, {}, math.inf)
+            sweep.run(rows)
+        self.assertEqual(
+            {name.split(":")[1]: s["s"] for name, s in sweep.status.items()}, {"busy/wd5/a": "down", "fine/wd5/a": "ok"}
+        )
+        self.assertIn("workday wd5 could not be asked for now. Job boards left for the next search: 1", said.output[0])
+
+    def test_a_company_that_could_not_be_added_is_not_marked_as_checked(self) -> None:
+        common.save_state("registry_status.json", {})
+        sweep = discover.Sweep(CFG, {}, math.inf)
+        sweep.note([{"ats": "ashby", "slug": "acme"}], "ok", [{"title": "Frontend Engineer"}])
+        with (
+            mock.patch.object(discover, "add_companies", side_effect=common.StateBusyError("busy")),
+            self.assertRaises(common.StateBusyError),
+        ):
+            sweep.save()
+        self.assertEqual(common.load_state("registry_status.json", {}), {})
+        with mock.patch.object(discover, "add_companies") as added:
+            sweep.save()
+            sweep.save()
+        added.assert_called_once()
+
+    def test_a_search_stops_when_a_run_starts_and_never_starts_during_one(self) -> None:
+        def light(_r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
+            time.sleep(0.01)
+            return []
+
+        rows = [{"ats": "ashby", "slug": str(n)} for n in range(10_000)]
+        work = common.start_work("run")
+        assert work is not None
+        self.addCleanup(common.end_work, work)
+        with (
+            mock.patch.object(discover, "light", light),
+            mock.patch.object(discover, "LOOK_FOR_A_RUN", 0),
+            self.assertLogs("rolecrawl.discover", "INFO") as said,
+        ):
+            discover.Sweep(CFG, {}, time.time() + 10).run(rows)
+        self.assertIn("a run has started", said.output[0])
+        self.assertLess(len(common.load_state("registry_status.json", {})), 1000)
+        with (
+            mock.patch.object(discover, "setup_logging"),
+            mock.patch("sys.argv", ["discover"]),
+            self.assertRaisesRegex(SystemExit, "A run is going on"),
+        ):
+            discover.main()
+
+    def test_a_second_search_and_a_damaged_file_stop_before_any_board_is_asked(self) -> None:
+        with (
+            mock.patch.object(discover, "setup_logging"),
+            mock.patch.object(discover, "config", return_value=CFG),
+            mock.patch.object(discover, "cached_registry") as read,
+            mock.patch("sys.argv", ["discover"]),
+        ):
+            work = common.start_work("discover")
+            assert work is not None
+            with self.assertRaisesRegex(SystemExit, "Another search"):
+                discover.main()
+            common.end_work(work)
+            (common.STATE / "robots.json").write_text("{", encoding="utf-8")
+            with self.assertRaises(common.DamagedError):
+                discover.main()
+        read.assert_not_called()
+        self.assertEqual(common.work_on("discover"), "")
 
     def test_a_lost_network_never_marks_the_registry_as_down(self) -> None:
         for why in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES):
@@ -220,8 +323,9 @@ class Sweeps(unittest.TestCase):
         saves: list[Any] = []
 
         def interrupted(entries: list[Any]) -> None:
-            saves.extend(e["slug"] for e in entries)
-            raise KeyboardInterrupt
+            saves.append([e["slug"] for e in entries])
+            if len(saves) == 1:
+                raise KeyboardInterrupt
 
         with (
             mock.patch.object(discover, "light", light),
@@ -235,7 +339,7 @@ class Sweeps(unittest.TestCase):
             for left in set(threading.enumerate()) - before:
                 left.join(5)
         self.assertEqual(asked, ["0", "1"])  # the last board is never asked once the sweep is over
-        self.assertEqual(saves, ["0"])
+        self.assertEqual(saves, [["0"], ["0"]])  # the save that was cut off, and the one at the end
         self.assertEqual(list(common.load_state("registry_status.json", {})), ["ashby:0"])
 
     def test_the_deadline_ends_it(self) -> None:
@@ -245,6 +349,7 @@ class Sweeps(unittest.TestCase):
 
 class Preview(unittest.TestCase):
     def setUp(self) -> None:
+        own_state_folder(self)
         self.addCleanup(forget_sites)  # a search slows its whole process down
 
     def test_dry_run_lists_each_board_it_would_add_on_stdout_and_saves_nothing(self) -> None:

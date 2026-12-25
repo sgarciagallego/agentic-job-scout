@@ -55,6 +55,8 @@ SAVE_EVERY = 60  # seconds: how much of a sweep is lost when it is cut off
 REFUSED_IN_A_ROW = 3
 # This many boards in a row with no answer at all is a fault of the network or the platform, not of each board
 SILENT_IN_A_ROW = 25
+SILENT = (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES)
+LOOK_FOR_A_RUN = 5  # seconds between two looks for a run that has started
 GIT_SECONDS = 10 * 60  # for each git step of the registry download
 
 TYPES = [
@@ -193,10 +195,15 @@ class Sweep:
         threads = [threading.Thread(target=self.lane, args=(lane,), daemon=True) for lane in lanes.values()]
         for t in threads:
             t.start()
-        saved = time.time()
+        saved = looked = time.time()
         try:
             while any(t.is_alive() for t in threads) and time.time() < self.deadline:
                 time.sleep(0.2)
+                if time.time() - looked >= LOOK_FOR_A_RUN:
+                    looked = time.time()
+                    if common.work_on("run") == "going":
+                        log.info("a run has started, and it reads the same sites, so the rest wait for the next search")
+                        break
                 if time.time() - saved >= SAVE_EVERY:
                     self.save()
                     saved = time.time()
@@ -206,27 +213,33 @@ class Sweep:
 
     def lane(self, rows: list[Row]) -> None:
         """Ask one platform's boards, one after the other. It ends early when the platform refuses or goes silent."""
-        refused = 0
+        refused = waiting = 0
         silent: list[Row] = []  # the last boards in a row with no answer: written down once another one answers
         for r in rows:
             if time.time() >= self.deadline:
                 break
+            sent = common.requests_sent()
             said, hits = self.ask(r)
-            if said in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES):
-                silent.append(r)
-                if len(silent) == SILENT_IN_A_ROW:
-                    log.warning("%s gave no answer %d times in a row, so the rest wait", place(r), len(silent))
-                    self.note(silent, "busy")  # not down, and not first in the next search either
-                    return
+            if said in common.FOR_NOW and common.requests_sent() == sent:  # closed by an earlier answer: not asked
+                waiting += 1
                 continue
+            if said in SILENT:
+                silent.append(r)
+                if len(silent) < SILENT_IN_A_ROW:
+                    continue
+                log.warning("%s gave no answer %d times in a row, so the rest wait", place(r), len(silent))
+                break
             self.note(silent, "down")
             silent = []
             refused = refused + 1 if said == Refusal.BUSY else 0
             self.note([r], "busy" if refused else "down" if said else "ok", hits)
             if refused == REFUSED_IN_A_ROW:
                 log.warning("%s asked for fewer requests, so the rest wait for the next search", place(r))
-                return
-        self.note(silent, "down")
+                break
+        if waiting:
+            log.warning("%s could not be asked for now. Job boards left for the next search: %d", place(r), waiting)
+        # No board answered after these, so the fault may be the platform's or the network's: they are not "down"
+        self.note(silent, "busy")
 
     def ask(self, r: Row) -> tuple[Refusal, list[dict[str, Any]]]:
         """Why a board gave no answer, or NONE with its roles that fit your title and place rules."""
@@ -254,24 +267,38 @@ class Sweep:
             return
         with self.lock:
             status, new = dict(self.status), self.found[self.added :]
-            self.added = len(self.found)
-        save_state("registry_status.json", status)
-        if new:
+        if new:  # first, or a stop between the two would leave a found company marked as checked
             add_companies(new)
+            self.added += len(new)
+        save_state("registry_status.json", status)
 
 
 def main() -> None:
+    """One search, unless another is going on, or a run, which reads the same sites and comes first."""
     setup_logging()
     parser = ui.parser(
         __doc__.split("\n\n")[0], [f"{files.program()} discover --dry-run", f"{files.program()} discover"]
     )
     parser.add_argument("--dry-run", action="store_true", help="report what would be added, change nothing")
     dry = parser.parse_args().dry_run
+    if common.work_on("run") == "going":
+        sys.exit("A run is going on, and it reads the same job boards. Look for new companies when it has ended.")
+    if (work := common.start_work_soon("discover")) is None:
+        sys.exit("Another search for new companies is going on. Wait until it has ended.")
+    try:
+        search(dry)
+    finally:
+        common.end_work(work)
+
+
+def search(dry: bool) -> None:
+    """Look through the registry for TIME_LIMIT seconds, and add the companies with a role for you."""
     cfg, t0 = config(), time.time()
     log.info("looking for new companies; this stops itself after %d minutes", TIME_LIMIT // 60)
     common.unhurried(common.discover_gap())
     have = {(c["ats"], c["slug"].lower()) for c in load_companies()}
     status = load_state("registry_status.json", {})
+    load_state("robots.json", {})  # a damaged file stops the search here, or every board would look like a fault
     now = time.time()
 
     def fresh_down(r: Row) -> bool:

@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import json
 import logging
@@ -39,6 +40,7 @@ from .collect import JOB_FEEDS, collect, network_fault
 from .common import (
     ALREADY_GOING,
     DISK_FULL,
+    HUNG_AFTER,
     LISTINGS,
     LOGS,
     REVIEWS,
@@ -92,6 +94,7 @@ DECLINED = "declined: "  # comes before an advert's address in seen.json once th
 OF_THEIR_OWN_FROM = 10  # so is this many when the adverts may be the cause: they share what is sent with each
 FIT_RANK = {"High": 3, "Medium": 2, "Low": 1}
 DISCOVER_TIMEOUT = 60 * 60  # discovery stops itself at 40 minutes; this is the backstop
+SEARCH_SAVES_IN = 15  # seconds a search that Ctrl+C stopped gets to save what it found
 
 
 def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -244,47 +247,47 @@ def discover() -> None:
     log.info("looking for new companies for the next run, for up to 40 minutes (%s)", LOGS / "discover.log")
     discover_cmd, env = files.command("discover")
     env.pop("ROLECRAWL_QUIET", None)  # discover.log is a record: -q on this run never thins it
-    with (LOGS / "discover.log").open("a", encoding="utf-8") as out:
+    with (
+        (LOGS / "discover.log").open("a", encoding="utf-8") as out,
+        subprocess.Popen(discover_cmd, env=env, stdout=out, stderr=subprocess.STDOUT) as search,
+    ):
         try:
-            r = subprocess.run(
-                discover_cmd,
-                env=env,
-                stdout=out,
-                stderr=subprocess.STDOUT,
-                timeout=DISCOVER_TIMEOUT,
-                check=False,  # a failed discovery is logged below and never stops the run
-            )
-            if r.returncode:
-                log.warning("the search for new companies stopped with exit code %d", r.returncode)
+            if code := search.wait(DISCOVER_TIMEOUT):  # a failed search is logged, and never fails the run
+                log.warning("the search for new companies stopped with exit code %d", code)
         except subprocess.TimeoutExpired:
             log.warning("the search for new companies ran past %d minutes and was stopped", DISCOVER_TIMEOUT // 60)
+            search.kill()
+        except KeyboardInterrupt:  # the search got it too, and saves what it found before it ends
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                search.wait(SEARCH_SAVES_IN)
+            search.kill()
+            raise
 
 
-def look_for_companies(args: argparse.Namespace) -> None:
+def look_for_companies(args: argparse.Namespace, began: float) -> None:
     """Look for new companies, when that's due or asked for, once the run is over and has said what it found.
 
     Never before it: a search asks thousands of job boards, and a site that has had enough of it would refuse the
-    boards you read every day. A preview (--dry-run, --no-review) or a run on saved adverts never looks. Another
-    program that is looking already is left to it.
+    boards you read every day. A preview (--dry-run, --no-review) or a run on saved adverts never looks. `began` is
+    when the run did, by time.monotonic. Nothing that goes wrong here makes a run that ended well a failed one.
     """
     if args.dry_run or args.no_review or args.source or args.no_discover:
         return
-    if not args.discover and not discovery_due(config()):
-        return
-    if (work := start_work_soon("discover")) is None:
-        log.info("another program is looking for new companies already")
-        return
-    if attended():
-        ui.hint("The run is over. Ctrl+C stops the search for new companies, and keeps what it has found.")
     try:
+        if not args.discover and not discovery_due(config()):
+            return
+        if time.monotonic() - began + DISCOVER_TIMEOUT > HUNG_AFTER:  # it would be stopped partway, as a run that hangs
+            log.warning("the run took so long that the search for new companies waits for the next one")
+            return
+        if attended():
+            ui.hint("The run is over. Ctrl+C stops the search for new companies, and keeps what it has found.")
         files.make_dir(LOGS)
         discover()
     except KeyboardInterrupt:
         ui.say("Stopped looking for new companies.")
-    except OSError as e:  # such as a full disk: the run itself has ended well
-        log.warning("could not look for new companies: %s", e.strerror or e)
-    finally:
-        end_work(work)
+    except (OSError, ValueError, SystemExit) as e:  # a full disk, a damaged file, settings changed meanwhile
+        why = e.strerror if isinstance(e, OSError) and e.strerror else e
+        log.warning("could not look for new companies: %s", why)
 
 
 ADVERT_FIELDS = ("src", "co", "title", "loc", "date", "url", "pay", "employment", "text")  # what the gate reads
@@ -492,7 +495,7 @@ def main() -> None:
     (--dry-run, --no-review), which is never reported.
     """
     args = options()  # read by the parser, so every way to type an option counts: -n, -nq, --dry
-    preview = args.dry_run or args.no_review
+    preview, began = args.dry_run or args.no_review, time.monotonic()
     try:
         run(args)
     except AlreadyRunning as e:
@@ -502,8 +505,8 @@ def main() -> None:
     except SystemExit as e:
         if isinstance(e.code, str) and not preview:
             report_stop(getattr(e, "summary", e.code))  # a settings error's summary leaves out your values
-        if isinstance(e, AIStopped):
-            look_for_companies(args)
+        if isinstance(e, AIStopped) and not attended():  # a person who waits is told of the stop at once instead
+            look_for_companies(args, began)
         raise
     except DamagedError as e:
         if not preview:
@@ -522,7 +525,7 @@ def main() -> None:
             )
             report_stop(DISK_FULL if disk_full(e) else unexpected)
         raise
-    look_for_companies(args)
+    look_for_companies(args, began)
 
 
 def report_other_run(why: str) -> None:
@@ -599,7 +602,7 @@ def run(args: argparse.Namespace) -> None:
 
 
 class AIStopped(SystemExit):
-    """A stop because the AI could not go on. The job boards were read, so new companies are still looked for."""
+    """A stop because the AI could not go on. A run nobody watches still looks for new companies after it."""
 
 
 def whole_run(args: argparse.Namespace) -> None:

@@ -29,14 +29,14 @@ Stages 1 to 5, with Discover after them, run on their own, on the days and at th
 
 A run can only read the job boards it knows. Discovery finds more of them. At the end of a run, when it's due (`discover_every_days`, daily by default), `run.py` starts `discover.py` and waits for it. A preview (`--no-review` or `--dry-run`) never starts it. Nor does a run that stopped without a network.
 
-It goes last so that nothing it asks can cost the run an advert. The two read the same sites, and a site that has had enough of the one refuses the other ([decision 0065](decisions/0065-no-job-board-is-lost-to-a-busy-site.md)). By then the run has ended for every other program: its lock is free, and its alert has gone out.
+It goes last so that nothing it asks can cost the run an advert. The two read the same sites, and a site that has had enough of the one refuses the other ([decision 0065](decisions/0065-no-job-board-is-lost-to-a-busy-site.md)). By then the run has said what it found, and its alert has gone out. The search and a run never read at the same time. A search does not start during a run, and stops within seconds of a new one. A run that took over an hour and a half leaves the search to the next one, as no run may last over 150 minutes.
 
 Discovery sweeps the career-ops employer registry, a public registry of more than 35,000 company job boards, including Workday, under CC BY 4.0. It checks each job board's titles and locations only. A company with a role your title and location rules would keep is added to your own list, `companies.json`. It is in your data folder ([Where your files live](../files.md#where-your-files-live)). The next run reads the new job boards in full.
 
 Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` on Linux and macOS, `%LOCALAPPDATA%\rolecrawl\state\logs\` on Windows. A failed sweep never stops the run.
 
 - Each platform is asked for one job board at a time, at most one request a second (`discover_gap` in `data/hosts.toml`). Workday is asked so at each of its data centres, within that one pace.
-- A platform that refuses three job boards in a row is left until the next sweep. So is one that gives 25 no answer in a row. The others go on.
+- A platform that refuses three job boards in a row is left until the next sweep. So is one that gives 25 no answer in a row. The others go on. Only job boards that were asked are written down.
 - It stops after 40 minutes, without waiting for a job board that has yet to answer. It saves what it found every minute, so Ctrl+C or a restart loses little.
 - Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
 - Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder). One that was never asked, or whose platform refused, is not.
@@ -78,7 +78,7 @@ Pulls every advert from:
 A site can be busy, answer too late or refuse. None of that may cost a day of adverts without a word, so a run does four things:
 
 1. **It asks those first that the last run could not read.** `source_health.json` keeps the reason in `why`.
-2. **It asks a second time.** Once every other source is read, each company job board that failed for a passing reason gets one more try. The reasons are "too many requests", no answer, no connection and a robots.txt that could not be read. It waits five minutes after a refusal, or as long as the site asked, up to 15 minutes. Then it goes at a quarter of the pace.
+2. **It asks a second time.** Once every other source is read, each company job board that failed for a passing reason gets one more try. So does one where an advert's text could not be read, as an advert is never reviewed on its title alone for that. The reasons are "too many requests", no answer, no connection and a robots.txt that could not be read. It waits five minutes after a refusal, or as long as the site asked, up to 15 minutes. Then it goes at a quarter of the pace, for up to 20 minutes.
 3. **It leaves alone what refuses.** After three companies in a row at one place refuse, no more are asked there. A place is a platform's address, such as `recruitee.com`, or one data centre of Workday, such as `wd5.myworkdayjobs.com`.
 4. **It says so.** The run note gives every reason under Sources. When most job boards of a platform went unread, the note opens with it, and `Status.md` and the alert say so too.
 
@@ -396,9 +396,9 @@ rolecrawl/                 a clone of the repository
     answers.py        reads and checks each answer to init
     cv.py             reads the CV you have, for init --from
     relocate.py, rename.py   init's moves of files and statuses from older versions
-    run.py            stages 0 to 5 and the follow-up checks
+    run.py            stages 1 to 5 and the follow-up checks
     add.py            adds one advert you found, for the command and the board
-    discover.py       stage 0: company discovery, started by run.py when due
+    discover.py       company discovery, started by run.py after a run when due
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
     figures.py        how adverts write pay, read for gate.py and pay.py
     reasons.py        why your rules left an advert out, in words

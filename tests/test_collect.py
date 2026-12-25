@@ -313,6 +313,7 @@ def board(ats: str, pages: dict[str, Any], slug: str = "acme", **entry: str) -> 
         mock.patch.object(collect, "get", side_effect=get),
         mock.patch("rolecrawl.common.get", side_effect=get),
         mock.patch.object(collect, "workday_search", return_value=WORKDAY_FOUND),
+        mock.patch.object(common, "why_no_answer", return_value=common.Refusal.GONE),  # for a page not in `pages`
     ):
         jobs = collect.board({"ats": ats, "slug": slug, **entry})
     return jobs, [url for url, _ in asked]
@@ -355,6 +356,7 @@ class BoardReaders(unittest.TestCase):
         asked, get = answered(BOARDS["workday"])
         with (
             mock.patch("rolecrawl.common.get", side_effect=get),
+            mock.patch.object(common, "why_no_answer", return_value=common.Refusal.GONE),
             mock.patch.object(collect, "workday_search", return_value=WORKDAY_FOUND) as search,
         ):
             collect.board({"ats": "workday", "slug": "acme/wd3/Careers"})
@@ -379,7 +381,7 @@ class BoardReaders(unittest.TestCase):
             ("smartrecruiters", "https://api.smartrecruiters.com/v1/companies/acme/postings?limit=100"),
             ("teamtailor", "https://acme.teamtailor.com/jobs.rss"),
             ("personio", "https://acme.jobs.personio.de/xml?language=en"),
-            ("hibob", "acme"),
+            ("hibob", "https://acme.careers.hibob.com"),
             ("breezy", "https://acme.breezy.hr/json"),
         ]:
             with self.subTest(ats), self.assertRaises(collect.SourceDownError) as down:
@@ -1643,13 +1645,13 @@ class SecondTry(unittest.TestCase):
             mock.patch.object(collect, "board", board),
             mock.patch.object(collect, "load_companies", return_value=companies),
             mock.patch.object(collect, "feeds_due", return_value=False),
-            mock.patch.object(common, "rest_left", return_value=rest),
-            mock.patch.object(common, "ask_again") as again,
+            mock.patch.object(common, "rest_left", return_value=rest) as rested,
+            mock.patch.object(common, "second_try", side_effect=contextlib.nullcontext) as again,
             mock.patch("time.sleep") as slept,
         ):
-            again.side_effect = lambda: self.assertEqual(slept.call_args_list, [mock.call(rest)])
             jobs, health = collect.collect()
         self.assertEqual(again.called, slept.called)
+        self.waited_for = sorted(rested.call_args.args[0]) if rested.called else []
         return [j["url"] for j in jobs if not j["co"].startswith("ashby:fine")], health, slept
 
     def test_a_board_on_any_platform_is_read_on_the_second_try(self) -> None:
@@ -1677,11 +1679,80 @@ class SecondTry(unittest.TestCase):
                 self.assertEqual(self.asked.count("lever:acme"), 1)
                 slept.assert_not_called()
 
-    def test_a_second_try_that_fails_keeps_what_the_first_gave(self) -> None:
-        busy = common.Refusal.BUSY
-        jobs, health, _ = self.collected({"workday:acme/wd1/Jobs": [(2, busy), busy]})
-        self.assertEqual(len(jobs), 2)
-        self.assertEqual(health["workday:acme/wd1/Jobs"], {"count": 2, "ok": False, "why": busy})
+    def test_a_second_try_that_fails_keeps_what_either_gave(self) -> None:
+        busy, name = common.Refusal.BUSY, "workday:acme/wd1/Jobs"
+        for first, second, count in (((2, busy), busy, 2), ((1, busy), (2, busy), 2), ((3, busy), (1, busy), 3)):
+            with self.subTest(first=first, second=second):
+                jobs, health, _ = self.collected({name: [first, second]})
+                self.assertEqual(len(jobs), count)
+                self.assertEqual(health[name], {"count": count, "ok": False, "why": busy})
+
+    def test_only_the_sites_of_the_boards_asked_again_are_waited_for(self) -> None:
+        self.collected({"lever:acme": [common.Refusal.NO_ANSWER, 1], "lever:gone": [common.Refusal.GONE]})
+        self.assertEqual(self.waited_for, ["https://acme.example"])
+
+    def test_a_second_try_that_would_come_too_late_keeps_the_first(self) -> None:
+        with mock.patch.object(collect, "SECOND_TRY_SECONDS", 0):
+            _, health, _ = self.collected({"lever:acme": [common.Refusal.BUSY]})
+        self.assertEqual(self.asked.count("lever:acme"), 1)
+        self.assertEqual(health["lever:acme"], {"count": 0, "ok": False, "why": common.Refusal.BUSY})
+
+    def test_boards_that_are_gone_count_when_most_are_unread(self) -> None:
+        unread: dict[str, list[Any]] = {f"lever:{n}": [common.Refusal.NO_ANSWER] for n in range(7)}
+        gone: dict[str, list[Any]] = {f"ashby:{n}": [common.Refusal.GONE] for n in range(2)}
+        _, _, slept = self.collected(unread | gone, more=1)
+        slept.assert_not_called()
+
+    def test_a_busy_lever_is_asked_again_and_never_at_its_other_address(self) -> None:
+        for why, asked in ((common.Refusal.BUSY, 1), (common.Refusal.NO_ANSWER, 1), (common.Refusal.GONE, 2)):
+            with (
+                self.subTest(why),
+                mock.patch.object(collect, "get_json", return_value=None) as got,
+                mock.patch.object(common, "why_no_answer", return_value=why),
+                self.assertRaises(collect.SourceDownError) as down,
+            ):
+                collect.board({"ats": "lever", "slug": "acme"})
+            self.assertEqual((got.call_count, down.exception.why), (asked, why))
+
+    def test_an_advert_whose_text_was_refused_is_left_for_the_second_try_and_never_kept_without_it(self) -> None:
+        def answers(why: common.Refusal) -> tuple[list[Job], common.Refusal | None]:
+            """What the board gives when the second advert's text is refused with `why`."""
+            found = [{"title": "Frontend Engineer", "externalPath": f"/job/Leeds/Frontend_R-{n}"} for n in range(3)]
+
+            def get_json(url: str, **_: Any) -> Any:
+                if url.endswith("/jobs"):
+                    return {"jobPostings": found}
+                return None if url.endswith("R-1") else {"jobPostingInfo": {"jobDescription": "Build it."}}
+
+            with (
+                mock.patch.object(collect, "get_json", get_json),
+                mock.patch.object(common, "why_no_answer", return_value=why),
+            ):
+                try:
+                    return collect.board({"ats": "workday", "slug": "acme/wd5/Careers"}), None
+                except collect.SourceDownError as e:
+                    return e.jobs, e.why
+
+        jobs, why = answers(common.Refusal.BUSY)
+        self.assertEqual(([j["text"] for j in jobs], why), (["Build it."] * 2, common.Refusal.BUSY))
+        jobs, why = answers(common.Refusal.GONE)  # the advert was taken down meanwhile, so there is nothing to wait for
+        self.assertEqual((len(jobs), why), (3, None))
+
+    def test_a_careers_page_gives_the_reason_that_a_second_try_can_help(self) -> None:
+        page = "".join(f'<a href="/jobs/{n}">Engineer</a>' for n in range(3))
+        said = [common.Refusal.ROBOTS, common.Refusal.BUSY, common.Refusal.ROBOTS]
+        with (
+            mock.patch.object(collect, "must", return_value=page),
+            mock.patch.object(collect, "job_links", return_value=[f"/jobs/{n}" for n in range(3)]),
+            mock.patch.object(collect, "allowed", return_value=True),
+            mock.patch.object(collect, "fetch", side_effect=[common.Fetched(None, why) for why in said]),
+            self.assertRaises(collect.SourceDownError) as down,
+        ):
+            collect.careers_page("https://acme.example/careers")
+        self.assertEqual(down.exception.why, common.Refusal.BUSY)
+        with self.assertLogs("rolecrawl.collect", "WARNING"), self.assertRaises(collect.SourceDownError) as down:
+            collect.careers_page("https://www.linkedin.com/company/acme/jobs")
+        self.assertEqual(down.exception.why, common.Refusal.ROBOTS)
 
     def test_with_most_boards_silent_the_network_is_the_cause_and_nothing_is_asked_twice(self) -> None:
         silent = {f"lever:{n}": [common.Refusal.UNREACHED] for n in range(9)}

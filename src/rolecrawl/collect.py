@@ -309,6 +309,38 @@ def must_json(url: str) -> Any:
     return d
 
 
+def detail(url: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
+    """The details of one posting, or {} when the source has none for it.
+
+    Raises SourceDownError when they could not be read for a reason that passes. Without its text an advert would be
+    reviewed on its title alone, and then remembered as reviewed.
+    """
+    d = get_json(url, headers=headers)
+    if d is None and common.why_no_answer() in common.FOR_NOW:
+        raise SourceDownError(url)
+    return d if isinstance(d, dict) else {}
+
+
+def read_with_details(found: list[Any], read: Callable[[Any], Job | None]) -> list[Job]:
+    """`read_each` for a board whose adverts each take a request more (`detail`).
+
+    Raises SourceDownError with the whole ones when any could not be read, so the board is asked again.
+    """
+    lost: list[SourceDownError] = []
+
+    def one(advert: Any) -> Job | None:
+        try:
+            return read(advert)
+        except SourceDownError as e:
+            lost.append(e)
+            return None
+
+    jobs = read_each(found, one)
+    if lost:
+        raise SourceDownError(str(lost[0]), jobs, lost[0].why)
+    return jobs
+
+
 def must_list(url: str, key: str) -> dict[str, Any]:
     """A feed's answer, which holds a list under `key`, empty or not. Anything else is an error page: no answer."""
     d = must_json(url)
@@ -406,8 +438,10 @@ def _ashby(s: str) -> list[Job]:
 
 
 def _lever(s: str) -> list[Job]:
-    """Lever's postings API, trying the EU instance when the global one gives no answer."""
-    d = get_json(f"https://api.lever.co/v0/postings/{s}?mode=json")
+    """Lever's postings API, or its EU instance for a company that the global one does not have."""
+    d = get_json(url := f"https://api.lever.co/v0/postings/{s}?mode=json")
+    if d is None and common.why_no_answer() != Refusal.GONE:  # a refusal is no reason to ask elsewhere
+        raise SourceDownError(url)
     if d is None:
         d = must_json(f"https://api.eu.lever.co/v0/postings/{s}?mode=json")
 
@@ -500,9 +534,9 @@ def _smartrecruiters(s: str) -> list[Job]:
     def one(j: dict[str, Any]) -> Job | None:
         if not title_ok(j.get("name") or ""):
             return None  # the advert text needs a call per job, so only fetch titles that could pass the gate
-        return _smartrecruiters_job(s, j, get_json(j.get("ref") or "") or {})
+        return _smartrecruiters_job(s, j, detail(j.get("ref") or ""))
 
-    return read_each(d.get("content", []), one)
+    return read_with_details(d.get("content", []), one)
 
 
 def _smartrecruiters_job(s: str, j: dict[str, Any], detail: dict[str, Any]) -> Job:
@@ -532,17 +566,28 @@ def _workday(s: str) -> list[Job]:
             raise TypeError("a posting's path is not text")
         return _workday_job(s, j, _workday_detail(s, j["externalPath"]))
 
+    failed: SourceDownError | None = None
     try:
-        return read_each(workday_search(s), one)
+        found = workday_search(s)
     except SourceDownError as e:
-        raise SourceDownError(str(e), read_each(e.jobs, one), e.why) from e
+        found, failed = e.jobs, e
+    try:
+        jobs = read_with_details(found, one)
+    except SourceDownError as e:
+        jobs, failed = e.jobs, failed or e
+    if failed:
+        raise SourceDownError(str(failed), jobs, failed.why)
+    return jobs
 
 
 def _workday_detail(s: str, path: str) -> dict[str, Any]:
-    """One Workday posting's details (jobPostingInfo), from its path on the site, such as /job/London/Title_R-1."""
+    """One Workday posting's details (jobPostingInfo), from its path on the site, such as /job/London/Title_R-1.
+
+    Raises SourceDownError for a reason that passes, as `detail` does.
+    """
     tenant, wd, site = s.split("/")
     url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}{path}"
-    info = (get_json(url, headers={"Accept": "application/json"}) or {}).get("jobPostingInfo")
+    info = detail(url, {"Accept": "application/json"}).get("jobPostingInfo")
     return info if isinstance(info, dict) else {}
 
 
@@ -616,7 +661,7 @@ def _hibob(s: str) -> list[Job]:
     # HiBob careers sites (slug.careers.hibob.com) load their jobs from this endpoint.
     d = get_json(f"https://{s}.careers.hibob.com/api/job-ad", headers={"companyIdentifier": s})
     if d is None:
-        raise SourceDownError(s)
+        raise SourceDownError(f"https://{s}.careers.hibob.com")
 
     def one(j: dict[str, Any]) -> Job:
         lo, hi = j.get("payTransparencyMinSalary"), j.get("payTransparencyMaxSalary")
@@ -781,7 +826,7 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     """
     if never_read(url):  # run.watchlist_boards leaves one out; a row in companies.json reaches here
         log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
-        raise SourceDownError(url)
+        raise SourceDownError(url, why=Refusal.ROBOTS)
     html = must(url)
     jobs = read_each(job_postings(html), lambda p: posting_job(p, url, company))
     if jobs:
@@ -797,8 +842,10 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
         if not allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
             continue
         found = fetch(link)
-        if found.refused in (Refusal.ROBOTS, Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY):
-            closed = closed or found.refused
+        if found.refused in (Refusal.ROBOTS, Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY) and (
+            closed not in common.FOR_NOW  # one that passes is worth a second try, whatever the others say
+        ):
+            closed = found.refused
         jobs += read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
     if closed:
         raise SourceDownError(url, jobs, closed)
@@ -1406,6 +1453,7 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
         return f"{t[0].__name__ if hasattr(t[0], '__name__') and t[0].__name__ != '<lambda>' else 'himalayas'}:{a}"
 
     unreached: set[str] = set()  # each source whose site no connection was made to
+    failed_at: dict[str, str] = {}  # the address that gave no answer, for each source that failed
 
     def run(t: Task) -> Read:
         _unread.count = 0
@@ -1414,6 +1462,7 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
             out = t[0](t[1])
         except SourceDownError as e:
             out, ok, why = e.jobs, False, str(e.why)  # the pages read before it stopped are kept
+            failed_at[name(t)] = str(e)
             if not got_through(str(e)):
                 unreached.add(name(t))
         except Exception:  # noqa: BLE001 - one bad source never stops the run
@@ -1437,10 +1486,8 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
     tasks.sort(key=lambda t: last.get(name(t), {}).get("why") not in common.FOR_NOW)
     results = {n: (n, out, found) for n, out, found in read_all(tasks, run)}
     boards = [t for t in tasks if isinstance(t[1], dict)]
-    if again := to_ask_again(boards, {name(t): results[name(t)][2] for t in boards}, name):
-        for n, out, found in read_all(again, run):
-            if found["ok"] or found["count"] > results[n][2]["count"]:
-                results[n] = n, out, found
+    if again := to_ask_again(boards, {n: found for n, (_, _, found) in results.items()}, name):
+        results |= ask_again(again, results, run, [failed_at[name(t)] for t in again])
         missed = sum(results[name(t)][2].get("why") in common.FOR_NOW for t in again)
         log.info("read %s of those %s on the second try", f"{len(again) - missed:,}", f"{len(again):,}")
     health = {n: found for n, _, found in results.values()}
@@ -1452,17 +1499,29 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
 Read = tuple[str, list[Job], dict[str, Any]]  # a source's name, its adverts, and its health
 
 
-def read_all(tasks: list[Task], run: Callable[[Task], Read]) -> list[Read]:
-    """What each source gave, many read at once, with a line now and then to say how far it is."""
+def read_all(tasks: list[Task], run: Callable[[Task], Read], limit: float = math.inf) -> list[Read]:
+    """What each source gave, many read at once, with a line now and then to say how far it is.
+
+    A source whose turn comes over `limit` seconds from now is not asked, and is left out of the answer.
+    """
     results: list[Read] = []
-    shown = time.monotonic()
+    shown = began = time.monotonic()
+
+    def in_time(t: Task) -> Read | None:
+        return run(t) if time.monotonic() - began < limit else None
+
     with ThreadPoolExecutor(24) as ex:
-        for done in as_completed([ex.submit(run, t) for t in tasks]):
-            results.append(done.result())
+        for done in as_completed([ex.submit(in_time, t) for t in tasks]):
+            if (read := done.result()) is None:
+                continue
+            results.append(read)
             if time.monotonic() - shown >= PROGRESS_EVERY:  # a long silence reads as a hang (clig.dev)
                 shown = time.monotonic()
                 log.info("read %s of %s job boards and feeds", f"{len(results):,}", f"{len(tasks):,}")
     return results
+
+
+SECOND_TRY_SECONDS = 1200  # no board is asked a second time later than this, so a run never waits long for a few
 
 
 def to_ask_again(boards: list[Task], health: dict[str, dict[str, Any]], name: Callable[[Task], str]) -> list[Task]:
@@ -1473,14 +1532,27 @@ def to_ask_again(boards: list[Task], health: dict[str, dict[str, Any]], name: Ca
     be read. With most of them unread the network is the likely cause, and the run stops for that (network_fault).
     """
     again = [t for t in boards if health[name(t)].get("why") in common.FOR_NOW]
-    if not again or len(again) > MAX_SOURCES_DOWN * len(boards):
-        return []
-    rest = common.rest_left()
+    down, asked = sources_down(health)
+    return again if down <= MAX_SOURCES_DOWN * asked else []
+
+
+def ask_again(
+    again: list[Task], first: dict[str, Read], run: Callable[[Task], Read], failed_at: list[str]
+) -> dict[str, Read]:
+    """What these job boards give the second time, once the sites that refused at `failed_at` have had their rest."""
+    rest = common.rest_left(failed_at)
     wait = f" in {math.ceil(rest / 60)} minutes, as some sites asked for fewer requests" if rest else ""
     log.info("asking %s job board%s again%s", f"{len(again):,}", "s" if len(again) != 1 else "", wait)
     time.sleep(rest)
-    common.ask_again()
-    return again
+    second = {}
+    with common.second_try():
+        for n, out, found in read_all(again, run, SECOND_TRY_SECONDS):
+            if not found["ok"]:  # what either try gave
+                read = {j["url"] for j in out}
+                out.extend(j for j in first[n][1] if j["url"] not in read)
+                found["count"] = len(out)
+            second[n] = n, out, found
+    return second
 
 
 MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards

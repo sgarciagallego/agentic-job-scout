@@ -26,7 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -545,7 +545,11 @@ class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
 
 
 class RobotsRefusedError(Exception):
-    """A redirect to an address its site's robots.txt does not let rolecrawl read."""
+    """A redirect to an address its site's robots.txt does not let rolecrawl read, or not for now: `why` says which."""
+
+    def __init__(self, host: str, why: Refusal) -> None:
+        super().__init__(host)
+        self.why = why
 
 
 class UncheckedRequest(urllib.request.Request):  # noqa: S310 - fetch and _robots_for check the scheme
@@ -583,7 +587,7 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
             if private_site(new.full_url):  # refused as a connection to it is, not as robots.txt's answer
                 raise urllib.error.URLError(NotPublicError(new.host))
             if not allowed(new.full_url):
-                if _why_not_allowed(new.full_url) == Refusal.UNREACHED:  # nobody there to have a robots.txt
+                if (why := _why_not_allowed(new.full_url)) == Refusal.UNREACHED:  # nobody there to have a robots.txt
                     _log.warning("A redirect from %s leads to %s, which could not be reached", req.host, new.host)
                     raise urllib.error.URLError(UnreachedError(new.host))
                 _log.warning(
@@ -591,9 +595,9 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
                     req.host,
                     new.host,
                 )
-                raise RobotsRefusedError(new.host)
+                raise RobotsRefusedError(new.host, why)
             if not wait_turn(new.full_url):
-                raise urllib.error.URLError(f"{new.host} asked for fewer requests")
+                raise RobotsRefusedError(new.host, Refusal.BUSY)
         return new
 
 
@@ -659,7 +663,8 @@ _SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")
 _SHIPPED_APIS = _SHIPPED_HOSTS["documented_apis"]
 _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}  # by site (site_of), so all the addresses of one site share its turns
-_slowed: set[str] = set()  # the sites that ask_again lets a run ask once more, at SLOWER times their gap
+_slowed: set[str] = set()  # the sites that second_try lets a run ask once more, at SLOWER times their gap
+_all_slowed = False  # during second_try, every site
 SLOWER = 4
 _least_gap = 0.0  # seconds: what unhurried() sets for the whole process
 # What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
@@ -734,6 +739,15 @@ def _robots_kept(status: int) -> bool:
 PRIVATE, UNREACHED = -1, -2
 
 
+def requests_sent() -> int:
+    """How many requests this thread has sent. The same number after a fetch says that nothing was asked."""
+    return int(getattr(_last_fetch, "sent", 0))
+
+
+def _count_request() -> None:
+    _last_fetch.sent = requests_sent() + 1
+
+
 def _fetch_robots(origin: str) -> tuple[str, int]:
     """A site's robots.txt and the status it came with: 0 when it gave no answer, or PRIVATE or UNREACHED."""
     parts = urllib.parse.urlsplit(origin)
@@ -745,6 +759,7 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
     if site_of(host) != host and not _take_turn(host, _gap(host)):  # one of many addresses, each with a robots.txt
         return "", 429
     req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
+    _count_request()
     try:
         with OPENER.open(req, timeout=10) as r:
             return _robots_text(r, origin), r.status
@@ -881,12 +896,13 @@ def forget_closed_sites() -> None:
             del _paused[host]
         for host in [h for h, since in _left.items() if since <= long_ago]:
             _ask_anew(host)
+        _refused_in_a_row.clear()
     _forget_closed_robots()
 
 
 def _ask_anew(host: str) -> None:
     """Let a site that was left alone be asked again. Called with _pace_lock held."""
-    for kept in (_left, _paused, _not_before, _refused_in_a_row):
+    for kept in (_left, _paused, _not_before):
         kept.pop(host, None)
 
 
@@ -897,28 +913,39 @@ def _forget_closed_robots() -> None:
             del _robots[origin]
 
 
-def rest_left() -> float:
-    """The seconds until the sites left alone may be asked once more (ask_again): 0 with none to wait for.
+def rest_left(urls: Iterable[str]) -> float:
+    """The seconds until the sites of these addresses may be asked once more (second_try): 0 with none to wait for.
 
-    One that asks for over LONGEST_REST is not waited for.
+    Any other site that was left alone is not waited for, and nor is one that asks for over LONGEST_REST.
     """
+    hosts = {urllib.parse.urlsplit(url).netloc.lower() for url in urls}
     with _pace_lock:
         now = time.monotonic()
-        waits = [_not_before.get(host, now) - now for host in _left]
+        waits = [_not_before.get(host, now) - now for h in hosts for host in (h, place_of(h)) if host in _left]
     return max((w for w in waits if 0 < w <= LONGEST_REST), default=0.0)
 
 
-def ask_again() -> None:
-    """Let a run ask the sites it left alone once more, now that they had their rest, at SLOWER times the usual gap.
+@contextlib.contextmanager
+def second_try() -> Iterator[None]:
+    """Let a run ask the sites it left alone once more, now that they had their rest.
 
-    A site that asked for a time still to come stays left alone.
+    Every request inside keeps SLOWER times the usual gap, and a site that was left alone keeps it from then on. One
+    that asked for a time still to come stays left alone.
     """
+    global _all_slowed  # noqa: PLW0603 - one pace for the process, as in unhurried
     with _pace_lock:
         now = time.monotonic()
         for host in [h for h in _left if _not_before.get(h, now) <= now]:
             _ask_anew(host)
             _slowed.add(site_of(host))
+        _refused_in_a_row.clear()
+        _all_slowed = True
     _forget_closed_robots()
+    try:
+        yield
+    finally:
+        with _pace_lock:
+            _all_slowed = False
 
 
 def discover_gap() -> float:
@@ -983,7 +1010,7 @@ def _gap(host: str, delay: float = 0.0) -> float:
     """The least seconds between two requests to the site of an address, whose robots.txt asks for `delay`."""
     site, gaps = site_of(host), _SHIPPED_HOSTS["gaps"] | _HOSTS["gaps"]
     gap = max(float(gaps.get(host, gaps.get(site, _HOSTS["default_gap"]))), delay, _least_gap)
-    return gap * SLOWER if site in _slowed else gap
+    return gap * SLOWER if _all_slowed or site in _slowed else gap
 
 
 def _take_turn(host: str, gap: float) -> bool:
@@ -994,8 +1021,13 @@ def _take_turn(host: str, gap: float) -> bool:
             if _is_left(host):
                 return False
             now = time.monotonic()
-            slot = max(now, _next_slot.get(site, now))
-            _next_slot[site] = slot + gap
+            pause = _paused.get(host, now) - now
+            if pause <= 0:
+                slot = max(now, _next_slot.get(site, now))
+                _next_slot[site] = slot + gap
+        if pause > 0:  # its own wait, so it takes no turn from the site's other addresses
+            time.sleep(pause)
+            continue
         if slot > now:
             time.sleep(slot - now)
         with _pace_lock:
@@ -1034,8 +1066,8 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
     """Note a site's "too many requests" or "unavailable" for every thread; whether to ask it once more.
 
     The first time, every thread waits as long as it asks. It is left alone after a second refusal, when it asks for
-    more than LONGEST_WAIT, or when it says "too many requests" and names no time. A run asks it once more at its end
-    (`ask_again`). A 503 that names no time is one failed request, as any other error is: a hiccup must not cost a
+    more than LONGEST_WAIT, or when it says "too many requests" and names no time. A run asks it once more, later
+    (`second_try`). A 503 that names no time is one failed request, as any other error is: a hiccup must not cost a
     whole job board. After REFUSED_IN_A_ROW addresses of one place, the place is left alone as they are.
     """
     if e.code not in (429, 503):
@@ -1169,15 +1201,16 @@ def _fetch(
     kind = UncheckedRequest if polite and documented_api(url) else urllib.request.Request  # noqa: S310 - checked by is_web
     req = kind(url, data=data, headers={"User-Agent": user_agent(), **(headers or {})})
     for attempt in (1, 2):
+        _count_request()
         try:
             with OPENER.open(req, timeout=timeout) if polite else urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
                 body = read_capped(r, url)
                 if body is None:
                     return Fetched(None, Refusal.NO_ANSWER)
-                _note_answer(url)
+                _note_answer(r.geturl())  # where a redirect led, as a refusal is noted there
                 return Fetched(body.decode("utf-8", "replace"), url=r.geturl())
-        except RobotsRefusedError:
-            return Fetched(None, Refusal.ROBOTS)
+        except RobotsRefusedError as e:
+            return Fetched(None, e.why)
         except urllib.error.HTTPError as e:
             if polite and note_refusal(url, e) and attempt == 1 and wait_turn(url):
                 continue

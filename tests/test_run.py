@@ -533,7 +533,9 @@ class PipelineSteps(unittest.TestCase):
         self.assertEqual(run_after_a_stop("--dry-run"), {"Zinc"})
         self.assertEqual(run_after_a_stop(refused="Echo"), {"Zinc", *VERDICTS})
 
-    def looked(self, *options: str, due: bool = True, ends: BaseException | None = None) -> list[str]:
+    def looked(
+        self, *options: str, due: bool = True, ends: BaseException | None = None, attended: bool = False
+    ) -> list[str]:
         """What `rolecrawl run` does around a run that ends as `ends`: the run itself, any report and the search."""
         did: list[str] = []
 
@@ -549,7 +551,8 @@ class PipelineSteps(unittest.TestCase):
             mock.patch.object(run, "config", return_value=CFG),
             mock.patch.object(run, "discovery_due", return_value=due),
             mock.patch.object(run, "discover", lambda: did.append("look")),
-            mock.patch.object(run, "attended", return_value=False),
+            mock.patch.object(run, "attended", return_value=attended),
+            contextlib.redirect_stderr(io.StringIO()),
             mock.patch("sys.argv", ["rolecrawl run", *options]),
             contextlib.suppress(SystemExit, KeyboardInterrupt, ValueError),
         ):
@@ -584,14 +587,26 @@ class PipelineSteps(unittest.TestCase):
         ):
             with self.subTest(type(ends).__name__):
                 self.assertEqual(self.looked(ends=ends), did)
+        # A person at the terminal is told why it stopped at once, not when a search has ended.
+        self.assertEqual(self.looked(ends=run.AIStopped("Stopped."), attended=True), ["run", "report"])
+        self.assertEqual(self.looked(attended=True), ["run", "look"])
+
+    def test_a_run_that_took_long_leaves_the_search_to_the_next_one(self) -> None:
+        own_state_folder(self)
+        for minutes, looks in ((89, True), (91, False)):
+            with self.subTest(minutes), mock.patch("time.monotonic", side_effect=[0, minutes * 60]):
+                if looks:
+                    self.assertEqual(self.looked(), ["run", "look"])
+                else:
+                    with self.assertLogs("rolecrawl.run", "WARNING"):
+                        self.assertEqual(self.looked(), ["run"])
 
     def test_a_run_has_ended_for_every_other_program_while_new_companies_are_looked_for(self) -> None:
         own_state_folder(self)
-        going: list[tuple[str, str]] = []
+        going: list[str] = []
 
         def look() -> None:
-            going.append((common.work_on("run"), common.work_on("discover")))
-            self.assertEqual(self.looked(), ["run"])  # a second one leaves it to the first
+            going.append(common.work_on("run"))
             raise KeyboardInterrupt
 
         with (
@@ -604,22 +619,43 @@ class PipelineSteps(unittest.TestCase):
             contextlib.redirect_stderr(io.StringIO()) as said,
         ):
             run.main()  # Ctrl+C ends the search, and is no stop of the run
-        self.assertEqual(going, [("", "going")])
-        self.assertEqual(common.work_on("discover"), "")
+        self.assertEqual(going, [""])
         self.assertIn("Stopped looking for new companies.", said.getvalue())
 
     def test_a_search_that_cannot_start_never_makes_a_finished_run_fail(self) -> None:
-        own_state_folder(self)
+        state = own_state_folder(self)
         full = OSError(errno.ENOSPC, "No space left on device")
-        with (
-            mock.patch.object(run, "run"),
-            mock.patch.object(run, "config", return_value=CFG),
-            mock.patch.object(run, "discover", side_effect=full),
-            mock.patch("sys.argv", ["rolecrawl run", "--discover"]),
-            self.assertLogs("rolecrawl.run", "WARNING") as said,
+        for saved, fails, why in (
+            ("{}", full, "No space left on device"),
+            ("{}", common.DamagedError(state / "companies.json"), "companies.json"),
+            ("{", None, "discover_last.json"),
+            ('{"date": "yesterday"}', None, "yesterday"),
         ):
-            run.main()
-        self.assertIn("could not look for new companies: No space left on device", said.output[0])
+            (state / "discover_last.json").write_text(saved, encoding="utf-8")
+            with (
+                self.subTest(why),
+                mock.patch.object(run, "run"),
+                mock.patch.object(run, "config", return_value=CFG | {"discover_every_days": 1}),
+                mock.patch.object(run, "discover", side_effect=fails),
+                mock.patch("sys.argv", ["rolecrawl run"]),
+                self.assertLogs("rolecrawl.run", "WARNING") as said,
+            ):
+                run.main()
+            self.assertIn("could not look for new companies", said.output[0])
+            self.assertIn(why, said.output[0])
+
+    def test_ctrl_c_gives_the_search_the_time_to_save_what_it_found(self) -> None:
+        search = mock.MagicMock()
+        search.__enter__.return_value = search
+        search.wait.side_effect = [KeyboardInterrupt, 130]
+        with (
+            tempfile.TemporaryDirectory() as logs,
+            mock.patch.object(run, "LOGS", Path(logs)),
+            mock.patch("subprocess.Popen", return_value=search),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            run.discover()
+        self.assertEqual(search.wait.call_args_list, [mock.call(run.DISCOVER_TIMEOUT), mock.call(run.SEARCH_SAVES_IN)])
 
     def test_discovery_s_two_streams_both_go_to_discover_log(self) -> None:
         import subprocess
@@ -627,9 +663,10 @@ class PipelineSteps(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as logs,
             mock.patch.object(run, "LOGS", Path(logs)),
-            mock.patch("subprocess.run", return_value=mock.Mock(returncode=0)) as started,
+            mock.patch("subprocess.Popen") as started,
             mock.patch.dict(os.environ, {"ROLECRAWL_QUIET": "1"}),
         ):
+            started.return_value.__enter__.return_value.wait.return_value = 0
             run.discover()
         # Its log lines and anything it says are on stderr (decision 0003): the log keeps both.
         self.assertEqual(started.call_args.kwargs["stderr"], subprocess.STDOUT)

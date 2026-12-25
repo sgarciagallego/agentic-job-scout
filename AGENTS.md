@@ -128,6 +128,8 @@ floor = 60000
 
 ## 🧹 Keeping this file useful
 
-Add a line when an agent makes the same mistake twice, and remove one when a tool starts enforcing it. A rule that must never be broken belongs in a check (a test, a Ruff rule or a hook), not only here.
+What you learn that the next person would need goes in the page for its area under `docs/development/`, in the same change. An agent's own memory is not enough, as nobody else can read it.
+
+Add a line here when an agent makes the same mistake twice, and remove one when a tool starts enforcing it. A rule that must never be broken belongs in a check (a test, a Ruff rule or a hook), not only here.
 
 Keep this file to what's needed in every session, under 200 lines. Every line is read on every task, and longer files are followed less closely ([Claude Code](https://code.claude.com/docs/en/memory)). Detail for one area goes in its page under `docs/development/`, linked from the table above, so it's read only when that area changes. That works in every agent. `@` imports load everything at once, and nested AGENTS.md files load differently from tool to tool ([AGENTS.md](https://agents.md/), [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md)).

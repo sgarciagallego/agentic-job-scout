@@ -114,6 +114,7 @@ The pages that people read look like one set, so a reader finds the same thing i
 ### The README
 
 - **It opens in the centre:** the wordmark, the slogan, a line of links and the recording with its caption. Then it says what rolecrawl is, and gives two ways to go on. Everything after that is at the left.
+- **The slogan is "Job hunting made simple",** word for word and with no full stop. No sentence beside it explains it. The link card and the repository's description say the same words.
 - **Then its order is the reader's:** try it, what it does for you, what it will not do, what leaves your computer, how it works. Who it is for and what you need come next, right before the quick start.
 - **A list starts each item with the reader's own question or worry,** in bold.
 - **Use HTML only where Markdown cannot do it:** to centre something, and to give a picture for a dark page. Write relative addresses in it too. `setup.py` gives `href`, `src` and `srcset` the full address that PyPI needs.

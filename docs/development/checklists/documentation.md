@@ -38,6 +38,8 @@ Use this for every change a user or contributor can see. The reasons and sources
   Source: Diátaxis, "Crossing or blurring the boundaries described in the map is at the heart of a vast number of problems in documentation" ([Diátaxis](https://diataxis.fr/_sources/start-here.rst.txt)).
 - [ ] **A new page for users has the frame of a guide, and is in [the contents](../../README.md).** Any other new page is linked from the page it belongs under. A test checks the guides.
   Source: project rule, [How the pages look](../documentation.md#how-the-pages-look); OpenSSF Best Practices `documentation_basics` ([criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)).
+- [ ] **Each number, and each claim about what rolecrawl does, was checked against the code or the settings.** The page it came from may be wrong. What is said of "the AI" is true of every AI, or the sentence says "some AIs".
+  Source: project rule.
 - [ ] **An install command names a package that exists.** Check the name at its source before you write it: the package index, or the system's own package list.
   Source: project rule.
 

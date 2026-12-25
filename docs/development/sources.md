@@ -504,6 +504,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 | Anthropic, model deprecations | <https://platform.claude.com/docs/en/about-claude/model-deprecations.md> | <https://platform.claude.com/docs/en/about-claude/model-deprecations> | 2026-12-22 |
 | Trivy action, inputs | <https://raw.githubusercontent.com/aquasecurity/trivy-action/master/README.md> | <https://github.com/aquasecurity/trivy-action> | 2026-12-22 |
 | release-please, `Release-As` | <https://raw.githubusercontent.com/googleapis/release-please/main/README.md> | <https://github.com/googleapis/release-please> | 2026-12-22 |
+| release-please, several changes in one pull request | <https://raw.githubusercontent.com/googleapis/release-please/main/README.md> | <https://github.com/googleapis/release-please#how-can-i-fix-release-notes> | 2026-12-25 |
 | release-please, `last-release-sha` | <https://raw.githubusercontent.com/googleapis/release-please/main/docs/manifest-releaser.md> | <https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md> | 2026-12-24 |
 | Python, `urllib.robotparser` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/urllib.robotparser.rst> | <https://docs.python.org/3/library/urllib.robotparser.html> | 2026-12-22 |
 | mutmut, README | <https://raw.githubusercontent.com/boxed/mutmut/main/README.rst> | <https://github.com/boxed/mutmut> | 2026-12-22 |

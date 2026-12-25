@@ -34,5 +34,9 @@ Use this for any change to Python or shell code, and to its tests. Ruff, mypy an
   Source: Python, `unittest`: a test "should be entirely self contained, such that it can be run either in isolation or in arbitrary combination with any number of other test cases" ([Python](https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.rst)).
 - [ ] **A fake replaces only the edge: the network, the AI, the clock or another program.** It is patched where the code looks it up.
   Source: Python, `unittest.mock`: "The basic principle is that you patch where an object is *looked up*, which is not necessarily the same place as where it is defined" ([Python](https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.mock.rst)).
+- [ ] **A test expects what each system really gives.** The command in a message comes from `files.program()`, and two paths are compared after `Path.resolve()`. A stand-in program names the encoding of each file it opens. [How to see it on Linux](../releases-and-ci.md#see-a-failure-of-another-system-on-linux) has a command for each.
+  Source: project rule, [Linux, macOS and Windows](../standards.md#linux-macos-and-windows).
+- [ ] **A test that waits for another program fails as soon as that program ends early,** and says so. Otherwise it waits until the whole job is stopped, and nothing after it is tested.
+  Source: project rule.
 - [ ] **A refactor starts with tests that pin what the code does,** and they pass unchanged after it.
   Source: project rule, [Standards](../standards.md#code).

@@ -42,6 +42,20 @@ Merging the release pull request bumps `pyproject.toml` and `.release-please-man
 
 The workflow uses the `RELEASE_PLEASE_TOKEN` secret, a fine-grained token for this repository only (Contents and Pull requests: read and write). A pull request opened with the default token starts no workflows, so without it CI would never run on the release pull request.
 
+### When one pull request holds several changes
+
+A squash merge makes one commit, so release-please sees only the pull request's title. To give each change its own line in the changelog, put this at the end of the pull request's body ([release-please](https://github.com/googleapis/release-please#how-can-i-fix-release-notes)):
+
+```
+BEGIN_COMMIT_OVERRIDE
+fix(gate): keep an advert whose pay notice is for one place
+
+feat(preview): show the letter beside the CV
+END_COMMIT_OVERRIDE
+```
+
+It is read from the body, so it can also be added after the merge. The release pull request takes it in at the next push to `main`.
+
 ### When it lists changes that are already released
 
 release-please looks for the commit of the last release on `main`. When that commit is not there, it takes every commit since the first, and proposes a version that is far too high. That happens after the history of `main` is rewritten, since each rewritten commit gets a new ID ([decision 0056](decisions/0056-tell-release-please-where-the-last-release-is.md)).
@@ -74,6 +88,17 @@ release-please looks for the commit of the last release on `main`. When that com
 - **Three time limits on macOS and Windows.** The tests stop themselves after 15 minutes and name the one that was running. Should that fail, the step stops after 20 minutes and the job after 25. GitHub shows the job as failed after either of the first two, and as cancelled after the third. The first limit is about twice the slowest run, because the same code can take half as long again on one runner as on another. When a run that passes takes more than ten minutes, look for what is slow, or raise all three and `OPTIONAL_MINUTES` in `scripts/audit.py`. A test keeps the first at 10 minutes or more, and each limit well below the next.
 - **A new system.** Add its runner to `ci.yml` and its `Operating System` classifier to `pyproject.toml` together. A test checks that they match.
 - **Only standard runners.** "The use of standard GitHub-hosted runners is free" in a public repository ([billing](https://docs.github.com/api/article/body?pathname=/en/billing/concepts/product-billing/github-actions)).
+
+### See a failure of another system on Linux
+
+Most tests that fail only on macOS or Windows expect something that Linux alone does. Each of these makes Linux behave like the other, for one test:
+
+| What differs | Try it with |
+|---|---|
+| Windows runs a clone as `python rolecrawl` | `ROLECRAWL_PROGRAM="python rolecrawl" python3 -m unittest <test>` |
+| macOS keeps its temporary folder behind a link | `ln -s "$(mktemp -d)" /tmp/linked`, then `TMPDIR=/tmp/linked python3 -m unittest <test>` |
+| A new computer has no nvm | `env -u NVM_DIR python3 -m unittest <test>` |
+| An encoding that is not named is an error, before Python 3.15 | `PYTHONWARNDEFAULTENCODING=1 PYTHONWARNINGS=error::EncodingWarning python3.12 -m unittest <test>` |
 
 ### When the tests fail on macOS
 

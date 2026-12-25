@@ -47,11 +47,13 @@ Read the page for the area first. Each one gives the standard it follows and its
 | Any convention, or to check one against its standard | [docs/development/standards.md](docs/development/standards.md) |
 | A setting | [docs/configuration.md](docs/configuration.md), then the steps under Boundaries below |
 | Prompts, reference lists | [docs/customising.md](docs/customising.md) |
-| An AI: adding one, or what one is asked, given or paid | [docs/development/adding-an-ai.md](docs/development/adding-an-ai.md) |
+| An AI: adding one, or what one is asked, given or paid | [docs/development/adding-an-ai.md](docs/development/adding-an-ai.md), [docs/development/ai-calls.md](docs/development/ai-calls.md) |
 | Where files live, environment variables | [docs/reference.md](docs/reference.md#where-your-files-live) |
-| A pipeline stage (discover, collect, gate, review, pay, publish), the board, the watcher, role notes | [docs/how-it-works.md](docs/how-it-works.md), [docs/reference.md](docs/reference.md) |
+| A pipeline stage (discover, collect, gate, review, pay, publish) | [docs/development/pipeline.md](docs/development/pipeline.md) |
+| The board, the watcher, role notes, the bin | [docs/development/board-and-watcher.md](docs/development/board-and-watcher.md), [docs/reference.md](docs/reference.md) |
+| The lock, or a file that a run and the watcher both save | [docs/development/shared-files.md](docs/development/shared-files.md) |
 | A command, the README, or what a user reads to set up and run it | [docs/operations.md](docs/operations.md), and the README's quick start |
-| CV and cover letter drafting or checks | [docs/applications.md](docs/applications.md), [docs/application-rules.md](docs/application-rules.md) |
+| CV and cover letter drafting or checks | [docs/development/drafting.md](docs/development/drafting.md), [docs/application-rules.md](docs/application-rules.md) |
 | The container image or running on a server | [docs/deployment.md](docs/deployment.md), [docs/vault-sync.md](docs/vault-sync.md) |
 | Notifications and the status note | [docs/alerts.md](docs/alerts.md) |
 

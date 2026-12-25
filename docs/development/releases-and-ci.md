@@ -200,7 +200,7 @@ Set up once for the repository:
 
 - **PyPI:** on pypi.org, open your account, then Publishing, and add a pending publisher. Give the project `rolecrawl`, this repository, the workflow `publish-package.yml` and the environment `pypi`. Then create the `pypi` environment under the repository's Settings, Environments.
 - **The image's visibility:** GitHub makes a new package private. After the first release, open it under the repository's Packages and set its visibility to public, or `docker pull` asks for a login.
-- **The card for a link to the repository:** GitHub takes a PNG under 1 MB, and only by hand ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)). Make it from the drawing with Chrome or Chromium, from the project root. In place of `chromium`, put the name your browser has ([the names to try](../applications.md#finding-the-browser)):
+- **The card for a link to the repository:** GitHub takes a PNG under 1 MB, and only by hand ([GitHub](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview)). Make it from the drawing with Chrome or Chromium, from the project root. In place of `chromium`, put the name your browser has ([the names to try](../troubleshooting.md#finding-the-browser)):
 
   ```sh
   chromium --headless --hide-scrollbars --window-size=1280,640 --screenshot="$HOME/social-preview.png" "file://$PWD/docs/images/social-preview.svg"

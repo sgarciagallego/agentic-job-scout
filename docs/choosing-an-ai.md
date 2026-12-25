@@ -36,7 +36,7 @@ One AI reads the adverts, researches the companies and writes your letters. This
 
 **A full day** is 100 adverts reviewed, 10 companies researched and 2 applications drafted. Your first days can be like that. A later day has far fewer new adverts, so it costs less.
 
-These are estimates in US dollars, from each maker's prices on 24 December 2026. How long the AI thinks is the biggest unknown, and could double any of them. [Spend](how-it-works.md#spend) says how rolecrawl counts it.
+These are estimates in US dollars, from each maker's prices on 24 December 2026. How long the AI thinks is the biggest unknown, and could double any of them. [Spend](development/ai-calls.md#spend) says how rolecrawl counts it.
 
 **Not yet checked** means that nobody has yet run this AI on the adverts we test the review with. Read its first verdicts with care, and tell us how it did.
 

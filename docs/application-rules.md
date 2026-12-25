@@ -3,7 +3,7 @@
 
 # The rules for CVs and cover letters
 
-What a drafted cover letter and CV contain, and what the checks test before a draft reaches **Ready to apply**. To draft one, see [Drafting and checking an application](applications.md). For why the rules are what they are, see [Drafting](how-it-works.md#drafting) in How it works.
+What a drafted cover letter and CV contain, and what the checks test before a draft reaches **Ready to apply**. To draft one, see [Drafting and checking an application](applications.md). For why the rules are what they are, see [Why the letter makes one case](development/drafting.md#why-the-letter-makes-one-case).
 
 The first three sections are the defaults. They come from the prompts `draft-letter.md` and `draft-cv.md`, and you can [change them in your own copies](customising.md). The last section is what the program tests, whatever the prompts say.
 
@@ -109,6 +109,34 @@ It prints on US Letter when your `country` is the United States or Canada, and o
 
 To help it, write each limit in the same bullet as the work, in plain words. When something changes for one application, such as a project that has gone live, say so under "My notes" in the role's `Index`. That comes before `Evidence.md`, since it is newer. Then update `Evidence.md` too.
 
+<a id="what-a-draft-may-hold"></a>
+
+## 🔒 What a draft may hold
+
+An advert is written by a stranger, and could try to get something harmful into your CV. So a draft's HTML keeps only what a CV needs, both when it is saved and when it is printed:
+
+| Kept | Taken out |
+|---|---|
+| Headings, text, lists, tables, sections and simple drawn icons | Scripts, frames, forms, video, sound and `<meta>` tags |
+| Classes, inline styles, and the images that your master CV or your settings name | Any style or image that loads from another site, and any `<style>` block your master CV does not have |
+| Links to web pages, email addresses and phone numbers | Links of any other kind, a relative one included |
+| Anything that stands in your own master CV, as you wrote it | Scripts, forms and page changes, even from your master CV |
+
+This applies to your own edits of a draft too. To use something the list leaves out, put it in your master CV first.
+
+To keep a value out of the HTML, write one lower-case word in square brackets, such as `[password]`. The PDF gets the value from the line `password = "..."` in your `secrets_file`. A placeholder with no value fails its check, so it is never sent as written.
+
+It is filled in only when a file that you alone write asks for it, by having `[password]` in it. These count:
+
+- your master CV, in its text or an attribute, not in a comment
+- a file in `writing_guides`, such as a rule that every letter gives `[password]`
+- `candidate`, `elevator_pitch`, `personal_values`, `personal_interests` and `right_to_work` in `config.toml`
+- a line you added to your own copy of `prompts/draft-letter.md` or `prompts/draft-cv.md`
+
+`Evidence.md` and a role's notes do not count, "My notes" included, as text from an advert can reach them. A draft that holds any other name in `secrets_file` fails its check, which names it.
+
+The value is filled in as text only. In a link's address or another attribute it stays `[password]`, and the draft fails its check. The exception is an attribute your master CV has, word for word. If you want `https://you.example/?key=[password]` as a link, write it in your master CV.
+
 <a id="what-the-checks-test"></a>
 
 ## ✅ What the checks test
@@ -117,16 +145,16 @@ To help it, write each limit in the same bullet as the work, in plain words. Whe
 
 - The CV and cover letter have no more than `cv_pages` and `letter_pages` pages (2 and 1 by default). A shorter one passes. rolecrawl counts them itself, on every system. That works for the PDFs it prints. One you made with another program can be stored in a way it cannot read, or be damaged or over 32 MB. It then asks `pdfinfo`, part of poppler. Without `pdfinfo` the check fails, saying it cannot count the pages, and never guesses.
 - The last page is not nearly empty. When its text reaches less than a quarter as far down as on the fullest page, that is a warning, and nothing is drafted again. A footer in the same place on each page is left out, page numbers included. One whose words change from page to page counts as text, so the warning can be missed. This needs the `pdftotext` that comes with poppler. Without it, or with another program of that name, the last page may not be measured, and nothing is said.
-- Everything the page asks for was there when it was printed (a warning). It names each font, image and style sheet that was left out, and says why. It is on another site, or outside your master CV's folder, or there is no such file. A font that is not installed is named with the one printed in its place. Three things pass. One is a font of the same widths, such as Liberation Sans for Arial. Another is the next font that your styles name, when the first is one that Windows, macOS or Linux comes with. An example is `Georgia, "Times New Roman", serif`. The last is another font for letters that yours does not have, such as Japanese ones. What no printed text uses is not named, such as an `@font-face` for italics when you have none. See [Its fonts, images and layout](applications.md#its-fonts-images-and-layout).
+- Everything the page asks for was there when it was printed (a warning). It names each font, image and style sheet that was left out, and says why. It is on another site, or outside your master CV's folder, or there is no such file. A font that is not installed is named with the one printed in its place. Three things pass. One is a font of the same widths, such as Liberation Sans for Arial. Another is the next font that your styles name, when the first is one that Windows, macOS or Linux comes with. An example is `Georgia, "Times New Roman", serif`. The last is another font for letters that yours does not have, such as Japanese ones. What no printed text uses is not named, such as an `@font-face` for italics when you have none. See [Its fonts, images and layout](your-cv.md#its-fonts-images-and-layout).
 - A program can read each PDF back as it is written (a warning). See [What a program reads](#what-a-program-reads).
 - The cover letter has an email address or a phone number, when your master CV has one (a warning). The letter takes them from above the first `<h2>`, so a subtitle written as an `<h2>` cuts them off.
 - The date above a cover letter is less than three days old (a warning), so that you can change it before you send the letter. Only a date that rolecrawl wrote and nobody changed is checked.
 - No `[name]` placeholder is left without a value in `secrets_file`. It is one as drafting writes it, `<span class="todo">[name]</span>`; other square brackets pass.
 - None of the `doc_bans` in `config.toml`. Use them for anything your own documents must never contain, such as a client's name or a punctuation mark you avoid.
 - The PDF is at least as new as its HTML.
-- Every private value the document holds is one your own files ask for ([What a draft may hold](applications.md#what-a-draft-may-hold)).
+- Every private value the document holds is one your own files ask for ([What a draft may hold](#what-a-draft-may-hold)).
 - The PDF has the value, not its placeholder. This needs `pdftotext`.
-- No placeholder with a private value, such as `[password]`, is inside a link's address or another attribute. One your master CV has there is fine ([What a draft may hold](applications.md#what-a-draft-may-hold)).
+- No placeholder with a private value, such as `[password]`, is inside a link's address or another attribute. One your master CV has there is fine ([What a draft may hold](#what-a-draft-may-hold)).
 - The cover letter asks nothing about location, remote work, visas or the office. A question that surely asks about your own terms fails, such as "Is the role remote?". Any other question with one of those words is a warning: "may ask about location or logistics: read it again".
 - The CV states your right to work, if you set `right_to_work` (a warning). It has the setting's words, or a term that the setting has too. The terms are "right to work", "eligible, authorised, entitled or permitted to work", "work permit", "settled status", "leave to remain", "visa" and "sponsorship". "Right to work checks" does not count, as that is work you did.
 - The cover letter passes the prose check, when there is one. That is a script from technical-storyteller, an optional Claude Code plugin by rolecrawl's author. rolecrawl finds the plugin's copy, or uses the one `prose_check` names.
@@ -181,11 +209,11 @@ Install poppler for the PDFs' own text: see [Before you begin](applications.md#b
 
 ### What only a new draft is checked for
 
-- **It answers the advert.** A separate request to the AI, which had no part in writing the letter, asks two things. Is each of the top three things the employer wants answered with a specific piece of your work? It answers Yes, Partly or No, and the nearest thing you've done counts as Partly. Would the reason for applying still be true with another company's name swapped in? A want answered No fails the draft. Partly passes. A want that the research rates a Gap may be left out. The Log then says so, whether or not the draft passes: "leaves out something they want most that your evidence lacks". A reason that fits any company fails the draft too, unless the letter had your own from [`motivation`](applications.md#a-reason-that-would-fit-another-company). Then it is a warning.
+- **It answers the advert.** A separate request to the AI, which had no part in writing the letter, asks two things. Is each of the top three things the employer wants answered with a specific piece of your work? It answers Yes, Partly or No, and the nearest thing you've done counts as Partly. Would the reason for applying still be true with another company's name swapped in? A want answered No fails the draft. Partly passes. A want that the research rates a Gap may be left out. The Log then says so, whether or not the draft passes: "leaves out something they want most that your evidence lacks". A reason that fits any company fails the draft too, unless the letter had your own from [`motivation`](#a-reason-that-would-fit-another-company). Then it is a warning.
 - **The reading is complete.** A want it gives no answer for is asked about once more, on its own. If the second reading also leaves it out, the draft fails with "Coverage check: the check never said whether it answers". It fails too when no reading could be used at all, and the documents are kept. The letter is not written again for that, since the gap is in the check.
 - **It keeps to your evidence's limits.** The same reading compares the letter and the CV with `Evidence.md` and with "My notes" in the role's `Index`. It looks for statements that go against [a limit given there](#the-limits-your-evidence-gives), and quotes both the statement and the limit. The document that makes the statement fails when it cannot be true and both quotations are really there, word for word. Anything less sure is a warning, such as a quotation with a word changed: "may go beyond your evidence, so read it again". A statement that neither document makes, even nearly, is dropped. Each statement is listed once, even when it goes against two limits. What your evidence does not mention is left to the claim check.
 - **Its words are its own.** The prompt shows the AI a few short example letters by invented people. A run of five words or more from one of them fails the letter, and it is written again. Common phrases pass, and so do words that stand in your evidence, your CV or the advert.
-- **It says where to see your work.** Your master CV may give a web address with the private value that opens it, as in "you.example/work (password: [password])". Then the letter gives both, or it fails and is written again. The contact details above the letter, copied from your master CV, do not count. The two belong together when they share a line, the address first, with a few words between and no bullet or bar. A private value is a name in `secrets_file` that [your own files ask for](applications.md#what-a-draft-may-hold). It opens something when its name is one of those below, or ends in one, as `[site_password]` does. A master CV without one asks for nothing. The rule holds whatever "My notes" says. To send a letter without the address, take it out of the HTML: an edit of yours is not held to this.
+- **It says where to see your work.** Your master CV may give a web address with the private value that opens it, as in "you.example/work (password: [password])". Then the letter gives both, or it fails and is written again. The contact details above the letter, copied from your master CV, do not count. The two belong together when they share a line, the address first, with a few words between and no bullet or bar. A private value is a name in `secrets_file` that [your own files ask for](#what-a-draft-may-hold). It opens something when its name is one of those below, or ends in one, as `[site_password]` does. A master CV without one asks for nothing. The rule holds whatever "My notes" says. To send a letter without the address, take it out of the HTML: an edit of yours is not held to this.
 
   | Name | Counts |
   |---|---|
@@ -196,6 +224,17 @@ Install poppler for the PDFs' own text: see [Before you begin](applications.md#b
   | Anything else, such as `[street]`, `[phone]` or `[postcode]` | No. A private detail is never pushed into a letter |
 
 - **Its opening is new.** A sentence in the first paragraph that another role's letter already uses fails the draft. A fact, such as your years of experience, may be in every letter. The sentence it stands in and the reason for wanting the job are what must be new.
+
+### A reason that would fit another company
+
+A separate reading of each letter asks whether the reason for applying would still be true of another company. When it would, what happens depends on whose reason it is:
+
+| The role's `motivation` | What happens |
+|---|---|
+| Holds your sentence | The draft passes, as your reason is yours to give. The Log has a note to reread: "the reason for applying is your own, and would fit another company too" |
+| Is empty, or could not be read | The letter is written again, up to twice, and then the draft fails. The same goes for a role with only "My notes", as those may hold no reason |
+
+To make your own reason stronger, add a detail about this company to `motivation`, such as something they make that you use. The facts under Summary may hold one. Then move the card back to To draft, or change the sentence in the letter's HTML and save it. You can also leave the letter as it is.
 
 ### The claim check
 

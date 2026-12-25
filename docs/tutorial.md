@@ -17,7 +17,7 @@ It's for anyone deciding whether rolecrawl suits them, before setting it up with
 
 ## 💡 Background
 
-rolecrawl works in stages. It collects adverts and leaves out the ones that break your rules. An AI rates the rest, and the good ones go on the board, which you open in Obsidian. When you pick one, the AI writes a CV and a letter for it. [How the pipeline works](how-it-works.md) explains each stage.
+rolecrawl works in stages. It collects adverts and leaves out the ones that break your rules. An AI rates the rest, and the good ones go on the board, which you open in Obsidian. When you pick one, the AI writes a CV and a letter for it. [How it works](how-it-works.md) explains each stage.
 
 The demo takes Robin Example, a made-up learning designer in Cork, through all of them. The rules, the notes, the board and the checks are the real ones. What an AI would answer was saved beforehand, so none is asked. The employers and their adverts are made up too.
 
@@ -74,7 +74,7 @@ The demo takes Robin Example, a made-up learning designer in Cork, through all o
 
    **Check the rules** names two jobs with titles like the ones Robin looks for, and the setting that left each one out. For Pebblecross Hotels it is `salary_floor`, the least pay Robin accepts. **Reviewed but left out** has the job the AI rated Low.
 
-6. **Move a card.** Go back to **Tracker**. Drag Larkwater Ferries from **Shortlisted** to **To draft**, the next column. You can also [move it without dragging](applications.md#move-a-card-without-dragging).
+6. **Move a card.** Go back to **Tracker**. Drag Larkwater Ferries from **Shortlisted** to **To draft**, the next column. You can also [move it without dragging](daily-use.md#move-a-card-without-dragging).
 
    Click its title. At the top, `status` says To draft. With your own details, that asks for a CV and a letter, and they are there a few minutes later. In the demo nothing is running, so the card only moves.
 
@@ -96,7 +96,7 @@ Robin would now read the CV and the letter, change them and send them. rolecrawl
 
 - [Quick start](../README.md#quick-start): set rolecrawl up with your own details. Your ratings will depend on what you have done, and on the AI that reads it.
 - [Configuration](configuration.md): every setting, with the rules that leave an advert out.
-- [How the pipeline works](how-it-works.md): each stage in full.
+- [How it works](how-it-works.md): each step, and what it does with your CV.
 
 ---
 

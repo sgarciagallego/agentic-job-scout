@@ -26,7 +26,7 @@ A change to a file in `src/rolecrawl/prompts/`, a schema the AI answers in, `llm
 - [ ] **Every block of outside text is built with `files.as_data()`,** the review's and the research's alike. In a draft, `draft.outside` builds it. Text put into a block any other way can close it.
   Source: OWASP LLM01, mitigation 6, "Separate and clearly denote untrusted content to limit its influence on user prompts" ([LLM01](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM01_PromptInjection.md)).
 - [ ] **The company and the job title come from the role's `Index` note, inside the advert's block.** They are a stranger's words, and the `Ad` note may not hold them. The web step is never sent the role's folder name. Its location comes from the review, which reads the advert against your country.
-  Source: project rule, [How it works](../../how-it-works.md#deep-research-runs-in-two-steps).
+  Source: project rule, [The pipeline](../pipeline.md#deep-research-runs-in-two-steps).
 - [ ] **A new kind of call goes through `llm._ask`, and an AI's program is started only by `ai_program.run`.** The first counts each call and keeps to the budget. The second gives each call an empty folder. A test finds any other way to an AI.
   Source: project rule, [Threat model](../threat-model.md#sensitive-information-disclosure-llm02).
 - [ ] **An advert read from the vault is data too.** That covers an `Ad` note and advert text pasted into a note. A stranger wrote it, and any device or sync server with access to the vault can change it.

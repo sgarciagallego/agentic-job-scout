@@ -22,7 +22,7 @@ Use this for any change to drafting (`draft.py`, `render.py`, the drafting promp
   Source: [What the checks test](../../application-rules.md#what-the-checks-test).
 
 - [ ] **What the AI wrote reaches a page only through `safe_html.cleaned`, and a private value only as text.** A new element or attribute goes on its lists only if it cannot load, run, submit or move the page. Add hostile spellings of it to `tests/test_safe_html.py`.
-  Source: [What a draft may hold](../../applications.md#what-a-draft-may-hold), and OWASP LLM05, in the [threat model](../threat-model.md#improper-output-handling-llm05).
+  Source: [What a draft may hold](../../application-rules.md#what-a-draft-may-hold), and OWASP LLM05, in the [threat model](../threat-model.md#improper-output-handling-llm05).
 - [ ] **The page a PDF is made from can be read by a screen reader.** It has a title, its language in `lang`, real headings and lists, and text in the order it is read. An image that says something has alt text.
   Source: WCAG 2.2, 1.3.1, 1.3.2, 2.4.2 and 3.1.1: "The default human language of each web page can be programmatically determined" ([WCAG 2.2 data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)); WCAG2ICT, on 2.4.2: a document "has a title that describes the name, topic, or purpose" ([WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/)).
 - [ ] **A PDF is marked as PDF/UA only when its page is like those a checker passed.** After a change to a theme, print each one and run [veraPDF](https://verapdf.org/) on it. Only then does a new kind of element in a theme's pages go in `pdf_properties.TRIED`, which lists those that may be marked.

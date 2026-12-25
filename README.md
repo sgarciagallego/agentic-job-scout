@@ -69,7 +69,7 @@ Your files stay on it, and rolecrawl collects nothing about how you use it. It s
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg"><img src="docs/images/how-it-works-light.svg" alt="Six steps in two rows. Every day, by itself: rolecrawl reads adverts, your rules filter them, and the AI rates the rest. When you decide: you choose a card, the AI drafts a CV and a letter, and you apply." width="540"></picture></p>
 
-[How the pipeline works](docs/how-it-works.md) explains each step.
+[How it works](docs/how-it-works.md) explains each step.
 
 <a id="who-it-is-for"></a>
 
@@ -146,7 +146,7 @@ In about half an hour, your first matches are on the board.
    rolecrawl schedule
    ```
 
-3. **Move a card into To draft,** by dragging it or [from the keyboard](docs/applications.md#move-a-card-without-dragging). The AI writes both documents, usually in 5 to 15 minutes, and [some AIs](docs/choosing-an-ai.md) read up on the company first. When both are done, the card is in **Ready to apply**.
+3. **Move a card into To draft,** by dragging it or [from the keyboard](docs/daily-use.md#move-a-card-without-dragging). The AI writes both documents, usually in 5 to 15 minutes, and [some AIs](docs/choosing-an-ai.md) read up on the company first. When both are done, the card is in **Ready to apply**.
 4. **Read both documents.** The role's `Application` note links them, and [says what to check](docs/applications.md#drafting). Then apply on the company's own site.
 
 <a id="learn-more"></a>

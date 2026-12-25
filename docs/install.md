@@ -61,7 +61,7 @@ Then go on from [step 5 of the quick start](../README.md#quick-start), where you
 
 ### A browser on Ubuntu
 
-Install Google Chrome there, not `chromium`. Ubuntu's `chromium` package [installs a snap](https://ubuntu.com/blog/chromium-in-ubuntu-deb-to-snap-transition), and a snap [has a `/tmp` of its own](https://snapcraft.io/docs/explanation/security/security-policies/). rolecrawl puts the page to print in `/tmp`, so a snap browser should not find it. This comes from those pages, not from a test on Ubuntu. If you have both, set `CHROME_PATH` to `/usr/bin/google-chrome` ([Finding the browser](applications.md#finding-the-browser)).
+Install Google Chrome there, not `chromium`. Ubuntu's `chromium` package [installs a snap](https://ubuntu.com/blog/chromium-in-ubuntu-deb-to-snap-transition), and a snap [has a `/tmp` of its own](https://snapcraft.io/docs/explanation/security/security-policies/). rolecrawl puts the page to print in `/tmp`, so a snap browser should not find it. This comes from those pages, not from a test on Ubuntu. If you have both, set `CHROME_PATH` to `/usr/bin/google-chrome` ([Finding the browser](troubleshooting.md#finding-the-browser)).
 
 <a id="install-on-macos"></a>
 

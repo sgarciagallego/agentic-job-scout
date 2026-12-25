@@ -27,7 +27,7 @@ We will keep the vault as the only record, and export copies of it.
 - **Each cell is made safe for a spreadsheet:** a value that starts like a formula gets a `'` in front.
 - **A file is built as bytes, and starts with a byte order mark.** The bytes are then the same on every system, as text mode on Windows would turn CR LF into CR CR LF. stdout gets no mark, because another program reads it.
 
-[How it works](../../how-it-works.md) describes the export, and [Reference](../../reference.md#csv-export) gives its columns.
+[The board and the watcher](../board-and-watcher.md#the-csv-export) describes the export, and [Reference](../../reference.md#csv-export) gives its columns.
 
 We rejected:
 

@@ -17,7 +17,7 @@ What limits the design:
 
 ## 🎯 Decision
 
-We will add an advert through one function, `add.add_advert`. The command `rolecrawl add` calls it, and so does the watcher, for a card made with the plus on To add. [How it works](../../how-it-works.md) follows an advert through it.
+We will add an advert through one function, `add.add_advert`. The command `rolecrawl add` calls it, and so does the watcher, for a card made with the plus on To add. [The board and the watcher](../board-and-watcher.md#adverts-you-add-by-hand) follows an advert through it.
 
 - **It takes a run's stages in order:** fetch, rules, review, pay, light research, notes.
 - **It always adds the advert,** unless the tracker has it already. The user chose it, so rolecrawl advises and does not decide. The note says what a run would have left it out for.

@@ -18,7 +18,7 @@ You will see some terms here again and again. The watcher is the part of rolecra
 | Keep it running | [Running it](#running-it) · [Schedule it on macOS](#schedule-it-on-macos) · [Schedule it on Windows](#schedule-it-on-windows) · [Use rolecrawl in a script](#use-rolecrawl-in-a-script) · [Tested on](#tested-on) |
 | Look after it | [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Uninstall](#uninstall) |
 | Change what it does | [Switch to another AI](#switch-to-another-ai) · [Look for contract, part-time or internship work](#look-for-contract-part-time-or-internship-work) · [Look in a second country](#look-in-a-second-country) · [Add a company or a careers page](#add-a-company-or-a-careers-page) |
-| Add or look again at a role | [Add an advert from the command line](#add-an-advert-from-the-command-line) · [Add an advert from the board](#add-an-advert-from-the-board) · [Review a role again](#review-a-role-again) · [Export your roles to a spreadsheet](#export-your-roles-to-a-spreadsheet) |
+| Add or look again at a role | [Add an advert from the command line](#add-an-advert-from-the-command-line) · [Add an advert from the board](#add-an-advert-from-the-board) · [Review a role again](#review-a-role-again) · [Export your roles to a spreadsheet](#export-your-roles-to-a-spreadsheet) · [Calibration](#calibration) |
 
 <a id="install-on-macos"></a>
 <a id="install-on-windows"></a>
@@ -79,7 +79,7 @@ Tried on a real Mac or Windows machine: nothing yet.
 - **Network problems:** if the run collects nothing, or more than 80% of sources give no answer, it stops and changes nothing.
 - **Failures:** a run you start at a terminal says there why it stopped, and nowhere else. Any other run says why in `./rolecrawl status`, in `Status.md` beside the tracker, and in a desktop alert on Linux and macOS. It also tells `notify_url` and `heartbeat_url` if you set them ([Alerts](reference.md#alerts)). On Linux, a crash also triggers `rolecrawl-failed.service`. Its alert says so when the run could not start, as when rolecrawl is no longer in the folder the schedule names.
 - **Logs:** `pipeline.log`, `watch.log` and `discover.log` in `~/.local/state/rolecrawl/logs/`, with timestamps. Nothing deletes old lines, so they grow until you empty them. A scheduled run and a run the watcher starts keep both stdout and stderr there, so the log has every line. Each run writes `pipeline.log`, however it was started. The watcher writes `watch.log`. On Linux the journal has the same log lines, and warnings about the key file too. A review that failed, or a role research left out, points you to that day's verdicts file for the reason.
-- **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. The AI's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all. What rolecrawl takes away waits in [the bin](applications.md#the-bin) for `keep_binned_days`, and is deleted after that.
+- **Disk:** each run's adverts (about 350 MB) and discards are deleted after `keep_run_files_days`. The AI's verdicts (`~/.local/share/rolecrawl/reviews/<date>_reviewed.json`) are kept, because calibration reads them all. What rolecrawl takes away waits in [the bin](undo.md#the-bin) for `keep_binned_days`, and is deleted after that.
 - **Where your files live:** your settings in `~/.config/rolecrawl/`, and what's worth backing up in `~/.local/share/rolecrawl/`. History between runs is in `~/.local/state/rolecrawl/`, and adverts a run can fetch again in `~/.cache/rolecrawl/`. None of it is in the project, so updating or deleting the code leaves it alone. [Reference](reference.md#where-your-files-live) has every file.
 
 On every system:
@@ -265,7 +265,7 @@ On a server, follow [Updating](deployment.md#updating) instead.
 | Before version 3, folders named `agentic-job-scout`, such as `~/.config/agentic-job-scout/` | Renames them. Where a `rolecrawl` folder already exists, the files move across one by one. Any it already has stay in the old folder for you to sort out. It also replaces the old systemd timer, and keeps your schedule on if it was on. It keeps a copy of any unit file you had edited |
 | Before version 4, `Research` and `Application Documents` notes, and the `skills_fit`, `remote` and `mission` properties | Converts each role to `Company` and `Application` notes, and `skills`, `location` and `values`, after copying the Roles folder to `backups/` in your data folder. Anything you wrote in an `Index` under "My notes" is kept. Roles reviewed before `values` existed keep it empty |
 | Before version 5, the status Generate | Renames it To draft in each role's `Index` at Generate, and nothing else in the note. It writes the tracker's views again with the new column. It copies the Roles folder and the views to `backups/` in your data folder first. A card you move while it runs stays where you put it |
-| Earlier drafts in `.earlier-drafts`, a hidden folder in a role's documents | Offers to move them to [the bin](applications.md#the-bin), where their 30 days start that day. Those of an archived role, or one you applied for, go to `Earlier documents` in its folder, which nothing deletes. So does any page or PDF that does not have [the name a draft gives](reference.md#in-your-vault). Until you agree they stay where they are, and no command waits for it |
+| Earlier drafts in `.earlier-drafts`, a hidden folder in a role's documents | Offers to move them to [the bin](undo.md#the-bin), where their 30 days start that day. Those of an archived role, or one you applied for, go to `Earlier documents` in its folder, which nothing deletes. So does any page or PDF that does not have [the name a draft gives](reference.md#in-your-vault). Until you agree they stay where they are, and no command waits for it |
 | Role notes in the older one-file layout | Offers to move each into a folder of its own, after copying the Roles folder to `backups/` in your data folder |
 
 </details>
@@ -376,7 +376,7 @@ Three properties that older notes have were hard to understand, or of no use. Ne
 | rolecrawl's own tag, such as `job-role` | It goes. `tags` goes too, unless it has a tag of yours |
 | `depth` in `Company` | It goes. The note's first sentence says "Quick research" or "Full research" instead |
 
-1. If the vault syncs, wait until it has finished. On a device that is behind, a card can still be in the column it was in before. `init` gives that old copy a new time, so [the watcher takes it for your move](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). The role's CV and cover letter then go to the bin, for 30 days.
+1. If the vault syncs, wait until it has finished. On a device that is behind, a card can still be in the column it was in before. `init` gives that old copy a new time, so [the watcher takes it for your move](development/board-and-watcher.md#how-the-watcher-tells-that-you-moved-a-card-back). The role's CV and cover letter then go to the bin, for 30 days.
 2. Run `./rolecrawl init`. On a server, run `docker compose run --rm rolecrawl init`. You can leave the watcher running.
 3. Say yes to "Change them now?". It first says how many notes each change is for. If you say no, nothing changes, and the next `init` asks again.
 4. If a search, a template or another base file of your own names `why_not` or one of the tags, change it there too.
@@ -494,7 +494,7 @@ To use another AI for one step only, leave `ai_provider` as it is. Set `research
 
 If you named a model in `review_model`, `draft_model` or `research_model`, check that the AI you move to has it. Left empty, each follows the AI by itself.
 
-To go back, do the same with the AI you had. A key can stay where it is: only `ai_provider` chooses the AI. [How the AI reviews](configuration.md#how-the-ai-reviews) has the settings, and [Spend](how-it-works.md#spend) how the budget works.
+To go back, do the same with the AI you had. A key can stay where it is: only `ai_provider` chooses the AI. [How the AI reviews](configuration.md#how-the-ai-reviews) has the settings, and [What it costs](how-it-works.md#spend) how the budget works.
 
 ### Use Claude with a key
 
@@ -549,6 +549,24 @@ Between these two, any model you named stays as it is, as both are Claude.
 An older file says `claude_backend = "api"` in place of `ai_provider = "anthropic"`. It means the same, and you never have to change it.
 
 To go back to your plan, set `ai_provider = "claude-code"`. Run `claude` once and sign in, then run `./rolecrawl schedule`. The key can stay where it is, as rolecrawl never passes it to Claude Code. If `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS` is set too, rolecrawl leaves those out as well. So remove the key if Claude Code should use that gateway. [The key file](reference.md#the-key-file) says what Claude Code then uses, and what this does not cover. `./rolecrawl init` reminds you that the key is set.
+
+<a id="calibration"></a>
+
+## 📊 Calibration
+
+`./rolecrawl calibrate` prints a report that compares the AI's ratings with what you did. It writes nothing to the vault:
+
+- **Agreement:** how many pipeline-added roles you went ahead with, by the AI's confidence, and your reasons for passing (`dealbreaker`). A role in To draft, Drafting or Draft failed counts as one you went ahead with, as you asked for its draft.
+- **Cut-off:** if you pass on most Medium-fit roles, set `tracker_min_fit` to High.
+- **Outcomes:** interviews by skills fit, once you have five decided applications in a band. Roles still waiting are left out of the count.
+- **Blockers:** the gaps that rule out the most adverts, such as a tool, seniority or a discipline in your `outside_field`. These are worth learning, or worth checking the rules against.
+- **Roles you added by hand:** how many, and how many of them a run would have left out, counted by reason. A rule that keeps coming up there may be too strict for you.
+
+Rates are only shown from five roles up. It never changes a rule by itself, and it keeps no settings or notes of its own. What you change is where the ratings come from, and the report ends by naming it:
+
+- the skills ratings: your `Evidence.md`
+- the values ratings: `personal_values` in `config.toml`
+- which fits reach the board: `tracker_min_fit` in `config.toml`
 
 <a id="look-for-contract-part-time-or-internship-work"></a>
 
@@ -644,7 +662,7 @@ For these, save the advert's text to a file, with its title on the first line. L
 
 `--text -` reads the text from stdin instead. At a terminal, it says what to paste and how to end it. To see what a run's rules make of an advert first, without asking the AI, add `--dry-run`. To add several, list their links, or put them in a file, one a line, and run `./rolecrawl add - < adverts.txt`.
 
-Each advert you add costs one review and one light research by the AI. `max_reviews_per_run` and `max_research_per_run` cap runs only, so they never stop an add. `max_calls_per_day` still applies, and with an AI paid by use `monthly_budget` too. The command's options and outcomes are in [Reference](reference.md#adding-an-advert-by-hand), and what it does in [How it works](how-it-works.md#adverts-you-add-by-hand).
+Each advert you add costs one review and one light research by the AI. `max_reviews_per_run` and `max_research_per_run` cap runs only, so they never stop an add. `max_calls_per_day` still applies, and with an AI paid by use `monthly_budget` too. The command's options and outcomes are in [Reference](reference.md#adding-an-advert-by-hand), and what it does in [The board and the watcher](development/board-and-watcher.md#adverts-you-add-by-hand).
 
 <a id="add-an-advert-from-the-board"></a>
 
@@ -663,10 +681,10 @@ You need the board's To add column. If your board has none, run `./rolecrawl tra
 
 Then the card moves to **Adding**, and the advert is read, reviewed, priced and researched, which takes a few minutes. Cards are added one at a time. Then one of two things happens:
 
-- **The role is added.** It appears under Shortlisted, or under To draft if you ticked the box. The card you made is set to Added, with a link to the role in `added`, and leaves the board. A minute later it goes to [the bin](applications.md#the-bin), and the Log in the role's `Application` note says where. If the tracker had the role already, the link points at that one. An archived role stays in `Archive/`, off the board: `./rolecrawl restore "<Company>"` brings it back.
-- **It fails.** The card moves to **Add failed**, and `why_failed` says why. An alert says so too. Fix what it says, such as the link, or paste the advert's text into the body. Then move the card back to To add to try again, by dragging it or in [its properties](applications.md#move-a-card-without-dragging).
+- **The role is added.** It appears under Shortlisted, or under To draft if you ticked the box. The card you made is set to Added, with a link to the role in `added`, and leaves the board. A minute later it goes to [the bin](undo.md#the-bin), and the Log in the role's `Application` note says where. If the tracker had the role already, the link points at that one. An archived role stays in `Archive/`, off the board: `./rolecrawl restore "<Company>"` brings it back.
+- **It fails.** The card moves to **Add failed**, and `why_failed` says why. An alert says so too. Fix what it says, such as the link, or paste the advert's text into the body. Then move the card back to To add to try again, by dragging it or in [its properties](daily-use.md#move-a-card-without-dragging).
 
-Some cards stay at Added in the tracker's `Roles/` folder, beside the role folders. An earlier version left every card there, and those are never moved. Nor is one that [you changed, or that is not certain to be done with](how-it-works.md#a-card-once-its-role-is-there). Delete them whenever you like. To find them, search the vault for `status: Added`.
+Some cards stay at Added in the tracker's `Roles/` folder, beside the role folders. An earlier version left every card there, and those are never moved. Nor is one that [you changed, or that is not certain to be done with](development/board-and-watcher.md#a-card-once-its-role-is-there). Delete them whenever you like. To find them, search the vault for `status: Added`.
 
 When the AI is out of reach, or a check before work stops, the card stays in To add and is tried again later. [What the watcher does](reference.md#what-the-watcher-does) lists each case.
 
@@ -674,7 +692,7 @@ When the AI is out of reach, or a check before work stops, the card stays in To 
 
 ## 🔁 Review a role again
 
-A run never reviews an advert twice, unless [the advert is edited](how-it-works.md#edited-adverts). To have one reviewed again, for example after changing your evidence, add it yourself:
+A run never reviews an advert twice, unless [the advert is edited](development/pipeline.md#edited-adverts). To have one reviewed again, for example after changing your evidence, add it yourself:
 
 ```sh
 ./rolecrawl add <link>

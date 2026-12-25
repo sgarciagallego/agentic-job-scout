@@ -224,7 +224,10 @@ class NoteProperties(unittest.TestCase):
     def test_what_the_ratings_mean_links_to_a_section_the_docs_have(self) -> None:
         page = (files.ROOT / "docs" / "how-it-works.md").read_text(encoding="utf-8")
         self.assertIn("how-it-works.md#skills-fit-on-skills-alone)", publish.WHAT_RATINGS_MEAN)
-        self.assertIn("\n### Skills fit, on skills alone\n", page)
+        self.assertIn(
+            '<a id="skills-fit-on-skills-alone"></a>\n<a id="what-the-ratings-mean"></a>\n\n## 🎯 What the ratings mean\n',
+            page,
+        )
 
     def test_every_property_in_order_with_standard_formats(self) -> None:
         lines = frontmatter_block(

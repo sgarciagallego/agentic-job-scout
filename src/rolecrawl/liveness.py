@@ -68,7 +68,7 @@ def job_ids(url: str) -> set[str]:
 
 
 # A status that Obsidian saved as a list of one, as it does for a card you drag where `status` counts as a list
-# (how-it-works.md, What the board relies on in Obsidian). With two there is no telling which you meant, so nothing
+# (board-and-watcher.md, What the board relies on in Obsidian). With two there is no telling which you meant, so nothing
 # more may be in the list, whatever blank lines and comments come before it. A comment of yours in it counts as more:
 # set_field would take it away with the list.
 LIST_OF_ONE = re.compile(

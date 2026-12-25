@@ -109,7 +109,7 @@ Options are written in full here. The letter for each, such as `-n` for `--dry-r
 | `./rolecrawl research "Acme"` | Deep company research, written to the role's `Company` and `Application` notes. A draft does this itself when it's needed |
 | `./rolecrawl check "Acme"` | Check an application's PDFs (any unique part of the role's name) |
 | `./rolecrawl check --claims "Acme"` | The claim check on its own: every number and tool against your evidence file, and your `claim_rules`. It also reads the years given to one skill, and how a letter's opening gives your years. It skips the page counts, `doc_bans` and the prose check |
-| `./rolecrawl calibrate` | Print how the AI's ratings compare with your decisions, and where to change what it rates by. It writes nothing ([Calibration](how-it-works.md#calibration)) |
+| `./rolecrawl calibrate` | Print how the AI's ratings compare with your decisions, and where to change what it rates by. It writes nothing ([Calibration](operations.md#calibration)) |
 | `./rolecrawl export` | Write every role, archived ones included, as CSV on stdout, for a spreadsheet or another program. The vault is only read ([CSV export](#csv-export)) |
 | `./rolecrawl export --output FILE` | Write the CSV to `FILE` instead, a name that ends in `.csv`, such as `~/Documents/roles.csv`. `--output -` is stdout. A file with the same bytes is left alone. It prints the file's path on stdout, and what it did on stderr |
 | `./rolecrawl tracker` | Rewrite the tracker views, CSS snippet, property types and `Status values.md`. `--dry-run` lists the files without writing them |
@@ -245,7 +245,7 @@ A role's `status` is its column on the board, in this order. The list lives in `
 
 Before 5.0.0, To draft was called Generate. `./rolecrawl init` renames it in your notes ([Upgrade](operations.md#upgrade)). Until then, every other command stops, and the watcher waits. After that, a card at Generate comes from a device that has not synced the new views, and the watcher repairs it.
 
-A card you add has one more status, Added, which is no column. The watcher sets it once the role exists, and the card leaves the board. A minute later its note goes to [the bin](applications.md#the-bin).
+A card you add has one more status, Added, which is no column. The watcher sets it once the role exists, and the card leaves the board. A minute later its note goes to [the bin](undo.md#the-bin).
 
 <a id="what-the-watcher-does"></a>
 
@@ -258,18 +258,18 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | To add, on a card you add unchanged for 30 seconds, with an advert link | Sets Adding and adds the advert, one card at a time, as `./rolecrawl add` does. Then sets Added, with `added` linking to the role, or Add failed, with the reason in `why_failed` |
 | To add, on a card you add unchanged for 30 seconds, with no advert link | Sets Add failed, with "Paste the advert's link into Advert link. Paste its text below if the page cannot be read." |
 | To add, on a card you add with a link that was added before | Sets Added, with `added` linking to the role it became, and asks the AI nothing. When that role is gone, or the card's text differs from its advert, sets Add failed, and says what to do |
-| Added, on a card you add whose role the watcher added or found | After a minute, puts the card's note in [the bin](applications.md#the-bin), under the role's name, and says so in the role's Log. When it cannot, tries again every minute. A card that is [not certain to be done with](how-it-works.md#a-card-once-its-role-is-there) stays |
+| Added, on a card you add whose role the watcher added or found | After a minute, puts the card's note in [the bin](undo.md#the-bin), under the role's name, and says so in the role's Log. When it cannot, tries again every minute. A card that is [not certain to be done with](development/board-and-watcher.md#a-card-once-its-role-is-there) stays |
 | To add, while a check before work stops (role notes in an older layout, an unfilled `Evidence.md`) | Leaves the card in To add, and holds adding for 30 minutes, with one alert giving the reason |
-| Adding, when the AI is out of reach | Sets To add again, and holds adding for 30 minutes. For the day's limit of calls, it holds drafting too, and until midnight. After that, no card you add moves until the AI has [answered a short question](how-it-works.md#when-the-ai-is-out-of-reach) |
+| Adding, when the AI is out of reach | Sets To add again, and holds adding for 30 minutes. For the day's limit of calls, it holds drafting too, and until midnight. After that, no card you add moves until the AI has [answered a short question](development/ai-calls.md#when-the-ai-is-out-of-reach) |
 | Adding, when the shared files stay busy for a minute | Sets To add again, and tries it at the next look. The third try in a row that ends this way or at a check sets Add failed instead, with one alert. A success, any other failure or the AI being out of reach starts the count again. So does a restart of the watcher, or renaming the card |
 | Adding, when a check stops it | Sets To add again, and holds adding for 30 minutes, with the alert "Adding is waiting". This counts towards the same three tries as busy files. The third in a row sets Add failed, with "A check stopped it three times in a row", and what to do. The log gives the check's message. That third stop sends "An advert could not be added", and does not hold adding |
-| Adding, when the vault goes away before the role is written | Once the vault is back, sets To add again and adds it. [The AI's review can be paid for again](how-it-works.md#when-a-card-can-be-paid-for-twice). This counts towards the same three tries as busy files. The third in a row sets Add failed, and says to check the vault's drive or sync tool |
+| Adding, when the vault goes away before the role is written | Once the vault is back, sets To add again and adds it. [The AI's review can be paid for again](development/board-and-watcher.md#when-a-card-can-be-paid-for-twice). This counts towards the same three tries as busy files. The third in a row sets Add failed, and says to check the vault's drive or sync tool |
 | Adding, on Windows, when the role's folder would have a path too long | Sets Add failed, and says to move the vault to a shorter path or turn on long paths |
 | Adding, when anything else stops it | Sets Add failed, with "Something in rolecrawl went wrong", and what to do |
-| Adding, when the card's note cannot be written once the work ends | Keeps the result, and writes it at a later look, even after a restart or under the card's new name. It is reviewed again only in [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
+| Adding, when the card's note cannot be written once the work ends | Keeps the result, and writes it at a later look, even after a restart or under the card's new name. It is reviewed again only in [these cases](development/board-and-watcher.md#when-a-card-can-be-paid-for-twice) |
 | Adding, when it starts, or once nothing is being added | A stopped watcher, or a rename, left it there. Sets the result it kept for the card. If it kept none, sets To add again |
-| Adding, when the watcher stopped after the AI's review | Sets Add failed when it starts again, with "The watcher stopped after the AI's review and before the role was added." You choose whether to pay for another review, but for [these cases](how-it-works.md#when-a-card-can-be-paid-for-twice) |
-| Shortlisted, on a role that was at Ready to apply or Draft failed | After a minute, puts its CV and cover letter in [the bin](applications.md#the-bin), and says so in its Log. They stay when an employer may have them, or when you changed them after the move. So they do when it is [not certain that you moved the card](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). The Log says which, except when rolecrawl [did not know where the card was](applications.md#when-a-card-moves-back-and-nothing-goes) |
+| Adding, when the watcher stopped after the AI's review | Sets Add failed when it starts again, with "The watcher stopped after the AI's review and before the role was added." You choose whether to pay for another review, but for [these cases](development/board-and-watcher.md#when-a-card-can-be-paid-for-twice) |
+| Shortlisted, on a role that was at Ready to apply or Draft failed | After a minute, puts its CV and cover letter in [the bin](undo.md#the-bin), and says so in its Log. They stay when an employer may have them, or when you changed them after the move. So they do when it is [not certain that you moved the card](development/board-and-watcher.md#how-the-watcher-tells-that-you-moved-a-card-back). The Log says which, except when rolecrawl [did not know where the card was](undo.md#when-a-card-moves-back-and-nothing-goes) |
 | To add, on a role | After a minute, does the same with its documents, if it was at Ready to apply or Draft failed. Then sets Adding, reads its advert and researches its company again, in turn with the cards you add. The old research goes to the bin once the new is ready. Then sets Shortlisted. A card you moved meanwhile stays where you put it, and gets the new research |
 | To add or Adding, on a role, when it is not certain that you moved the card | Sets Shortlisted, or the column it was in before both when that was Draft failed, Ready to apply or one after it. A role you move to Adding yourself always goes back so. It takes nothing away. The Log and the alert "A company was not researched again" say so |
 | Adding, on a role, when its advert has closed or cannot be read, or the AI's research fails | Sets Shortlisted, and keeps the old research. The Log and the same alert give the reason |
@@ -289,11 +289,39 @@ A card you add has one more status, Added, which is no column. The watcher sets 
 | Any other status, with a draft's HTML newer than its PDF | Prints the PDF again, runs the checks and logs the result: you edited the draft |
 | Any status, on a note only in the cloud (macOS and Windows) | Leaves the note unread, so it downloads nothing, and logs one line naming it. `Status.md` says how many notes it skips. Once the note is downloaded, it is acted on at the next look but one, as any other note |
 
-Once a day, it also deletes what has been in [the bin](applications.md#the-bin) for longer than `keep_binned_days`, unless a run did so that day. Each thing it deletes gets one line in its log.
+Once a day, it also deletes what has been in [the bin](undo.md#the-bin) for longer than `keep_binned_days`, unless a run did so that day. Each thing it deletes gets one line in its log.
 
-When it sees a card in Applied, Interviewing, Offer or Rejected, it writes `.applied` beside the role's documents. When it cannot write there, the file goes beside the role's notes. So the documents [never go to the bin](applications.md#what-is-deleted-and-what-never-is), wherever the card goes next.
+When it sees a card in Applied, Interviewing, Offer or Rejected, it writes `.applied` beside the role's documents. When it cannot write there, the file goes beside the role's notes. So the documents [never go to the bin](undo.md#what-is-deleted-and-what-never-is), wherever the card goes next.
 
 <a id="the-board-and-the-command-line"></a>
+### Which day it writes
+
+It writes the day the note was saved with the card in Applied. While the watcher runs, that is the day you moved the card. The same is true when it was off, as long as nothing else in the note has changed.
+
+A move on another device counts from when it was made there, if your sync tool keeps a note's time, as Syncthing and LiveSync do. With a tool that sets a new time, it is the day the note arrived.
+
+The day is that of the computer the watcher runs on, in its time zone. A container is on UTC until you set `TZ` ([Quick start](deployment.md#quick-start), step 2). In another zone than yours, a move late in the evening or early in the morning can get the wrong day.
+
+### When the date stays empty
+
+The watcher leaves `applied` empty when it cannot know the day. You can type the date yourself then.
+
+<details>
+<summary>When it cannot know the day</summary>
+
+- the card was already in Applied when the watcher first read it
+- the card went straight to Interviewing, Offer or Rejected, or came to Applied from one of those
+- the card was in one of these four columns before, for a minute or more, and left with no date
+- the watcher knows nothing of the card from before, and [`.applied`](undo.md#what-is-deleted-and-what-never-is) says that you may have applied, as it does for a role you restored
+- you moved the card on to another column before the minute was over
+- other changes in the note came with the move, and the watcher was off or a sync tool brought them minutes later
+- the watcher was off, or a sync tool brought the move late, and a property of your own holds a date or a time
+- a sync tool brought a copy of the note older than the one the watcher last read
+- rolecrawl could not save where the card was, as on a full disk, or when the computer's clock was hours ahead
+- you wrote a comment beside it, as in `applied: # ask Sam`
+
+</details>
+
 <a id="names"></a>
 
 ## 🔤 Names
@@ -412,7 +440,7 @@ The plus on the To add column makes a card: a note in `Roles/`, beside the role 
 | `why_failed` | The watcher | Why it failed, in fixed words. It and `added` are emptied when the card is added again |
 | `added` | The watcher | A link to the role's `Index`, in `Roles/` or `Archive/` |
 
-The title is taken as the company's name, unless it is still "Untitled" or "Untitled 2". The body, below the properties, is taken as the advert's text when it holds any. Obsidian also gives the card an empty `location`, which is ignored. A card at Added [goes to the bin](how-it-works.md#a-card-once-its-role-is-there) after a minute, and one that stays there can be deleted at any time. A card you add that you drag to any other column is left alone, and leaves the board.
+The title is taken as the company's name, unless it is still "Untitled" or "Untitled 2". The body, below the properties, is taken as the advert's text when it holds any. Obsidian also gives the card an empty `location`, which is ignored. A card at Added [goes to the bin](development/board-and-watcher.md#a-card-once-its-role-is-there) after a minute, and one that stays there can be deleted at any time. A card you add that you drag to any other column is left alone, and leaves the board.
 
 <a id="role-notes"></a>
 
@@ -465,7 +493,7 @@ The Pipeline view is the board, with a column per status. A card shows only what
 | Motivation | `motivation` | Your sentence. A Shortlisted card without one shows "Add motivation", and a role's card in another column leaves the row out |
 | Draft when added | `draft_when_added` | A checkbox on a card you add: the role is added at the status To draft, to be drafted |
 
-Obsidian prints each field's name above its value on a card, and a dash where there is none. The CSS snippet leaves "Motivation" and "Draft when added" off a role's card while they are empty and nothing is shown below them. Every card keeps the space for them. A value takes one line, cut at the card's edge. A card shows its values but is not where you edit them: open it, or use a table view. A status can be changed there too, [without dragging](applications.md#move-a-card-without-dragging). A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed.
+Obsidian prints each field's name above its value on a card, and a dash where there is none. The CSS snippet leaves "Motivation" and "Draft when added" off a role's card while they are empty and nothing is shown below them. Every card keeps the space for them. A value takes one line, cut at the card's edge. A card shows its values but is not where you edit them: open it, or use a table view. A status can be changed there too, [without dragging](daily-use.md#move-a-card-without-dragging). A card you add shows its own title where a role shows its company and role. The board shows each role's `Index`, and cards you add in To add, Adding and Add failed.
 
 The board always shows every column, the empty ones too. Obsidian has no setting to hide an empty column and keep the order.
 
@@ -603,7 +631,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 
 | File | What it is |
 |---|---|
-| `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](operations.md#review-a-role-again). An address after `declined: ` is an advert that the AI has declined ([When a review fails](how-it-works.md#when-a-review-fails)) |
+| `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](operations.md#review-a-role-again). An address after `declined: ` is an advert that the AI has declined ([When a review fails](development/pipeline.md#when-a-review-fails)) |
 | `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
 | `source_health.json` | Whether each job board and feed answered, and how many adverts it gave |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |
@@ -612,13 +640,13 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `discover_last.json` | When discovery last ran, and how many job boards it checked and kept |
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
 | `robots.json` | Each site's robots.txt, kept for a day |
-| `bin.json` | The day [the bin](applications.md#the-bin) was last looked at |
-| `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](how-it-works.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, the AI's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
+| `bin.json` | The day [the bin](undo.md#the-bin) was last looked at |
+| `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](development/board-and-watcher.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, the AI's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours. A run that could reach none of them does not count |
 | `usage.json` | Spend and tokens by month, for an AI paid by use. For every AI, the count of calls for each day of this month, for `max_calls_per_day` |
-| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. The run days and times it goes by are here too, and since when. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given. For each card whose note still goes to the bin, its role, a fingerprint of its text and since when. For each link added from the board, the role it became, so that [a card that comes back](how-it-works.md#a-card-once-its-role-is-there) is not paid for again |
+| `watch.json` | The last daily run `./rolecrawl watch --runs` started, whether it is still going, and the day one was last started again. The run days and times it goes by are here too, and since when. Also, the roles whose draft was cut off once, and those whose `.applied` could not be written yet. Also, for each card renamed from an old status name, the status it was last at after its draft. For each card in Adding whose review is paid for, or whose note could not be written, the status it is to be given. For each card whose note still goes to the bin, its role, a fingerprint of its text and since when. For each link added from the board, the role it became, so that [a card that comes back](development/board-and-watcher.md#a-card-once-its-role-is-there) is not paid for again |
 | `status.json` | When the watcher of this computer last wrote in `Status.md`, to tell it from one on another computer that shares the vault |
-| `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](how-it-works.md#a-write-that-is-cut-off)) |
+| `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](development/shared-files.md#a-write-that-is-cut-off)) |
 | `init_answers.json` | Your answers so far in a setup that has not finished, your name and your CV's path included. It never holds a key. Only you can read it. The next `./rolecrawl init` goes on from them, and removes the file once your settings are written |
 | `cv.json` | Where the CV you gave last is, so `./rolecrawl init` can name it. It holds the path alone. Only you can read it |
 | `notices.json` | Which messages meant to be read once have been shown, so that they do not come back |
@@ -632,7 +660,7 @@ Each file rolecrawl reads or writes outside the code, by folder. `<date>` is the
 | `logs/crash-<date>-<time>.log` | The details of a crash, for a bug report: the command, the version and the traceback |
 | `logs/ai-error.log` | What the AI said the last time a call failed, with the time and the AI's name. No message, note or alert repeats it, as it can quote what the AI was sent |
 
-Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](how-it-works.md#shared-files-and-the-lock)).
+Keep this folder on a local disk. On a network file system such as NFS, the lock on `state.lock` may fail to keep two processes apart ([Shared files and the lock](development/shared-files.md#shared-files-and-the-lock)).
 
 #### When the heartbeat is old
 
@@ -666,9 +694,9 @@ A second watcher never starts because of it. Whether one is running goes by the 
 | `<tracker_folder>/Status.md` | What needs you, as `./rolecrawl status` says it, or that nothing does. Then the last and next run, the watcher, any drafting, and the AI with its cost and calls. A run that stops at a terminal does not write it, and nothing does while the vault is away |
 | `<tracker_folder>/Roles/<Company>, <Role> - <Location>/` | A role's notes ([Role notes](#role-notes)), and its tailored CV and cover letter as HTML and PDF |
 | `<tracker_folder>/Roles/<title>.md` | A card you made with the plus on To add ([Cards you add](#cards-you-add)). It goes to `.bin/` a minute after it is Added |
-| `<tracker_folder>/.bin/<role's folder>/<date>-<time> <what>/` | [The bin](applications.md#the-bin): earlier drafts, cards you added, and what you moved a card back from, for `keep_binned_days`. `About this.txt` in each folder says what is there and when it goes |
+| `<tracker_folder>/.bin/<role's folder>/<date>-<time> <what>/` | [The bin](undo.md#the-bin): earlier drafts, cards you added, and what you moved a card back from, for `keep_binned_days`. `About this.txt` in each folder says what is there and when it goes |
 | `.../Earlier documents/<date>-<time>/` | Inside a role's folder: the CV and cover letter from before a new draft, for a role you applied for. A file of your own that had the new draft's name goes there too. Nothing deletes them |
-| `.../.applied` | Inside a role's folder: a hidden text file that says you may have applied, so its documents [never go to the bin](applications.md#what-is-deleted-and-what-never-is). It is not listed as a document |
+| `.../.applied` | Inside a role's folder: a hidden text file that says you may have applied, so its documents [never go to the bin](undo.md#what-is-deleted-and-what-never-is). It is not listed as a document |
 | `<tracker_folder>/Archive/` | The roles you moved to Not applying, in the same layout |
 | `<tracker_folder>/Runs/<date>-<time>.md` | One note per run, named by when it started, such as `2026-12-23-1830.md`. If that name is taken, the seconds are added. A note that is there is never replaced. Notes named by the date alone come from earlier versions, and stay as they are |
 | `.obsidian/snippets/job-tracker.css` | The colours of the tracker's pills. `./rolecrawl tracker` writes it, and `./rolecrawl init` offers to when it is an earlier version's. One you changed here stays, unless you have [your own copy of the template](customising.md#change-a-file-for-yourself), which replaces it. The rename of Generate replaces it too. Whatever replaces one you changed first copies it to `~/.local/share/rolecrawl/backups/` |
@@ -810,7 +838,7 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 | `XAI_API_KEY` | The key for Grok. Needed when `ai_provider`, or the AI of one step, is `xai` ([Choosing an AI](choosing-an-ai.md#grok)) |
 | `SSL_CERT_FILE` | Python's own: a file of certificates to trust, for a network that reads what passes through it |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Read by Claude Code itself, where nobody is signed in to it, such as a container. Made with `claude setup-token` ([With a Claude plan](deployment.md#with-a-claude-plan)). Keep it in the environment or [the key file](#the-key-file): rolecrawl's calls skip your Claude Code user settings (`~/.claude/settings.json`) |
-| `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)) |
+| `CLAUDE_CODE_PLUGIN_DIRS` | Left out of the environment rolecrawl gives Claude Code, so no plugin it names loads in rolecrawl's calls ([What Claude Code is given](development/ai-calls.md#what-claude-code-is-given)) |
 | `CODEX_HOME` | Where your own Codex keeps its sign-in, `~/.codex` when unset. rolecrawl links to the sign-in there, and gives Codex [a folder of its own](#where-your-files-live) |
 | `CODEX_CA_CERTIFICATE` | Codex's own setting for an organisation's certificates, passed on to it |
 | `CODEX_API_KEY` | Never passed to Codex, as it would bill each call to that key. Codex uses the way you signed in to it |
@@ -827,7 +855,7 @@ A command's option wins over the setting it matches, such as `--limit` over `max
 | `TERM` | `dumb` turns colour off |
 | `COLUMNS` | The width to wrap messages at when stderr is not a terminal, up to 88 |
 | `PYTHONIOENCODING` | Python's own. `utf-8` writes output as UTF-8, so no character shows as `?` ([Commands](#commands)) |
-| `CHROME_PATH` | The browser that prints PDFs, by its full path. It is tried before any other, on every system ([Finding the browser](applications.md#finding-the-browser)). A path that is not a file stops the print |
+| `CHROME_PATH` | The browser that prints PDFs, by its full path. It is tried before any other, on every system ([Finding the browser](troubleshooting.md#finding-the-browser)). A path that is not a file stops the print |
 | `PLAYWRIGHT_BROWSERS_PATH` | Where Playwright keeps the browsers it downloads, read to find its Chromium, as Playwright reads it |
 | `NVM_DIR` | Where nvm keeps its Node versions, `~/.nvm` when unset. rolecrawl adds the newest one to the `PATH` it gives Claude Code and the prose check, and looks for `claude` there too. Not read on Windows |
 

@@ -17,6 +17,7 @@ Every page about using rolecrawl, by what you want to do. New here? Start with [
 
 - **[Daily use](daily-use.md):** go through your matches, and see what moving a card does
 - **[Drafting and checking an application](applications.md):** have a CV and a letter drafted, and change them
+- **[Moving a card back, and the bin](undo.md):** undo a move, and get a file back
 - **[The rules for CVs and cover letters](application-rules.md):** see what a draft holds, and what is checked
 
 <a id="make-it-yours"></a>
@@ -42,7 +43,7 @@ Every page about using rolecrawl, by what you want to do. New here? Start with [
 ## 📖 Look it up
 
 - **[Reference](reference.md):** find a command, a status, a note or a file
-- **[How the pipeline works](how-it-works.md):** know what each stage does, and why
+- **[How it works](how-it-works.md):** know what happens to the adverts, and to your CV
 - **[What stays and what is sent](privacy.md):** know what is sent, and to whom
 - **[Data sources and terms](data-sources.md):** know where adverts come from, and who is credited
 

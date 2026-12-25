@@ -534,7 +534,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 
 ## 💌 Cover letters
 
-Some of the sources for the shape of the letter and the CV. The table in [Where the letter's shape comes from](../how-it-works.md#where-the-letters-shape-comes-from) links the others.
+Some of the sources for the shape of the letter and the CV. The table in [Where the letter's shape comes from](drafting.md#where-the-letters-shape-comes-from) links the others.
 
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|

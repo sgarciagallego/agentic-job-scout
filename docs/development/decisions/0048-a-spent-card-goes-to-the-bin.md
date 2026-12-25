@@ -29,7 +29,7 @@ Established tools take the first item away once the second is safe:
 
 **Another advert at the same link is not that role.** One careers page can list several. So a card with other text, for a link the tracker has, goes to Add failed. rolecrawl cannot tell another advert from the same one with other words round it. The reason says what to do for each.
 
-The rules are in [How it works](../../how-it-works.md#a-card-once-its-role-is-there).
+The rules are in [The board and the watcher](../board-and-watcher.md#a-card-once-its-role-is-there).
 
 We rejected:
 

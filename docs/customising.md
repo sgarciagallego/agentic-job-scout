@@ -128,7 +128,7 @@ To change how your letters sound, start with `writing_guides` in `config.toml` r
 
 ### The deep research prompts
 
-The deep research runs in two steps ([How it works](how-it-works.md#deep-research-runs-in-two-steps)), each with its own prompt:
+The deep research runs in two steps ([The pipeline](development/pipeline.md#deep-research-runs-in-two-steps)), each with its own prompt:
 
 | Prompt | Sent with | Web tools | Fills in |
 |---|---|---|---|
@@ -215,4 +215,4 @@ A column that asks for work, such as To draft, never exists without the watcher 
 
 ---
 
-**Next:** [How the pipeline works](how-it-works.md) · [All guides](README.md)
+**Next:** [How it works](how-it-works.md) · [All guides](README.md)

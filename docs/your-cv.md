@@ -14,7 +14,7 @@ How to choose what your CV and cover letters look like: a theme, your colour, yo
 
 ## 📦 Before you begin
 
-You need a master CV: the file that `master_cv` names. `./rolecrawl init` makes one from a template, for you to fill in. The PDFs are printed by a browser ([Installing rolecrawl](install.md)).
+You need a master CV: the file that `master_cv` names. `./rolecrawl init` makes one from a template, for you to fill in. Its first `<h2>` ends the header, so keep your contact details above it. The PDFs are printed by a browser ([Installing rolecrawl](install.md)).
 
 Whether these settings reach your CV depends on the styles in that file:
 
@@ -173,9 +173,32 @@ A `<style>` block in the head of your master CV always wins over a theme. It is 
 
 `logo`, `photo` and `letter_parts` work with your own styles too. `theme`, `text_size`, `spacing` and `paper` do nothing then. `preview` and the draft name any that you have set.
 
-What a master CV can load, and what a program can read back, have rules of their own. See [Its fonts, images and layout](applications.md#its-fonts-images-and-layout) and [What a program reads](application-rules.md#what-a-program-reads).
+What a master CV can load, and what a program can read back, have rules of their own. See [Its fonts, images and layout](#its-fonts-images-and-layout) and [What a program reads](application-rules.md#what-a-program-reads).
 
 To go back to a theme, delete the `<style>` block. `./rolecrawl preview --all` shows how your CV would look without it.
+
+### Its fonts, images and layout
+
+A master CV without styles takes its look from your settings, and you need nothing from this section. `./rolecrawl preview` shows either, and names what did not load. One with a `<style>` block keeps its own. A PDF is printed without the internet, from your master CV's own folder. So this is what your master CV can use:
+
+| For | Do this | Not used |
+|---|---|---|
+| A font | Put its files in `fonts/` beside your master CV, and load them with `@font-face`. A font that is installed on the computer works too, by its name alone. It then prints as another font on a computer without it | A link to Google Fonts or another site, and an `@import` |
+| An image, such as a logo | Put the file beside your master CV and name it: `<img src="logo.svg" alt="">` | An image on a website, and a path that starts at the top of your disk, such as `/home/you/logo.svg` |
+| Styles | Write them in a `<style>` block in the page | A separate `.css` file |
+| The layout | One column. Each tailored CV replaces everything from the first `<h2>` | A side column that opens above the first `<h2>`, as the whole CV would print inside it |
+
+This loads a font, with its files in the `fonts` folder:
+
+```html
+<style>
+  @font-face { font-family: "Lora"; src: url("fonts/Lora-Regular.woff2"); font-weight: 400; }
+  @font-face { font-family: "Lora"; src: url("fonts/Lora-Bold.woff2"); font-weight: 700; }
+  body { font-family: "Lora", serif; }
+</style>
+```
+
+Every draft prints your master CV first, before the AI is asked for anything. What did not load is then named in the log, or in the terminal when you typed `draft`. It is named again under "to reread" when the documents are checked. The draft goes on, as only the look is affected. Two things stop it. One is a `logo` or a `photo` in your settings that is not there. The other is a side column that takes your master CV over `cv_pages`, when it would keep to them without that column. Where the column adds pages in any other way, a tailored CV may still fit, so that is a warning.
 
 ---
 

@@ -21,7 +21,7 @@ Most of this needs the watcher, the part that acts when you move a card. `./role
    - `Ad`: the advert, word for word
    - `Company`: the employer's mission, values, culture, benefits and what employees say
 4. **Say why you want it.** A card with no reason shows "Add motivation". Open it and type one rough sentence in `motivation`. The letter uses it before any reason the AI infers ([Say why you want the job](applications.md#say-why-you-want-the-job)).
-5. **Move the card** to To draft or Not applying, by dragging it or [from the keyboard](applications.md#move-a-card-without-dragging).
+5. **Move the card** to To draft or Not applying, by dragging it or [from the keyboard](#move-a-card-without-dragging).
 
 <a id="what-moving-a-card-does"></a>
 
@@ -42,6 +42,22 @@ A card goes through these statuses, each a column on the board:
 Add failed, Draft failed, Rejected and Not applying sit beside them. [Reference](reference.md#statuses) says what each one means.
 
 Without the watcher, nothing is archived, undone or dated for you. `./rolecrawl draft "<Company>"` drafts one role.
+
+### Move a card without dragging
+
+A card's column is its `status`, so a new status moves the card. In the tracker's tables you can change it from the keyboard, or with single clicks. The watcher acts on it as it does on a card you dragged.
+
+1. Open the tracker and switch to its **Open roles** view. Use **Applied** for a role you have applied for. From the keyboard, open the command palette (`Ctrl+P`, or `Cmd+P` on macOS) and choose "Switch view".
+2. Press `Tab` until a cell has an outline. The arrow keys then go from cell to cell.
+3. Go to the role's **Status (edit)** cell and press `Enter`, or click it.
+4. Select the old status with `Ctrl+A` or `Cmd+A`, and type the first letters of the new one. Obsidian lists the statuses that match.
+5. Choose one with the arrow keys and press `Enter`, or click it. Take it from the list, as a card with a misspelt status is on no column. The watcher tells you of one after a minute.
+
+It worked when the cell shows the new status. A role that leaves **Open roles** did too: from Applied on, it is in the **Applied** view. At Not applying it goes to `Archive/` after a minute, and `./rolecrawl restore "<Company>"` brings it back. `Ctrl+Z` or `Cmd+Z` takes a change back. Obsidian's help has [every key for a table](https://obsidian.md/help/bases/views/table).
+
+If your table has no **Status (edit)** column, [get the newer tracker views](operations.md#get-the-newer-tracker-views). Or choose it in the view's **Properties** menu.
+
+You can change `status` in a note's properties too. That is the way for [a card you add](operations.md#add-an-advert-from-the-board), which no table shows. On the board, `Tab` goes from card to card and `Enter` opens the note. From its first line, the up arrow goes into the properties.
 
 <a id="apply"></a>
 
@@ -94,7 +110,7 @@ A section with nothing to say is left out.
 
 - [See every role in a spreadsheet](operations.md#export-your-roles-to-a-spreadsheet), with `./rolecrawl export --output ~/Documents/roles.csv`.
 - [Have a role reviewed again](operations.md#review-a-role-again), after its advert or your evidence changed.
-- [See how its ratings compare with your decisions](how-it-works.md#calibration), with `./rolecrawl calibrate`, once you have turned some roles down.
+- [See how its ratings compare with your decisions](operations.md#calibration), with `./rolecrawl calibrate`, once you have turned some roles down.
 
 ---
 

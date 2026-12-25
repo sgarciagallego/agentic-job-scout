@@ -3,7 +3,7 @@
 
 # Data sources and terms
 
-This page says where rolecrawl's adverts and lists come from, how it treats each site it reads, and whom it credits. For how a run uses them, see [How the pipeline works](how-it-works.md).
+This page says where rolecrawl's adverts and lists come from, how it treats each site it reads, and whom it credits. For how a run uses them, see [How it works](how-it-works.md).
 
 <a id="if-you-run-a-site"></a>
 
@@ -28,7 +28,7 @@ It reads public APIs, public feeds, and careers pages that allow it.
 
 | Source | What to know |
 |---|---|
-| Company job boards | Over 1,300 to start, on the platforms that [Collect](how-it-works.md#1-collect) lists. SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped |
+| Company job boards | Over 1,300 to start, on the platforms that [Collect](development/pipeline.md#1-collect) lists. SmartRecruiters' and Pinpoint's robots.txt turn every automated reader away, so their job boards are skipped |
 | Job feeds | Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable's search. Runs read them at most every six hours, inside what each publishes. Remotive allows four calls a day. `./rolecrawl collect` does not read them, so that each reading is kept for a run |
 | Unofficial addresses | Workday and HiBob job boards and Workable's search are read through the addresses their own careers pages use. None of the three publishes them as an API, so they can change or stop without notice |
 | An advert you add by hand | `./rolecrawl add` reads the one link you give, by the same rules. On a job board it knows, it reads that job board as a run does. Anywhere else, it reads the page itself. With `--text`, it fetches nothing |
@@ -76,4 +76,4 @@ rolecrawl is built to stay within the terms that its sources publish. As you run
 
 ---
 
-**Next:** [How the pipeline works](how-it-works.md) · [All guides](README.md)
+**Next:** [How it works](how-it-works.md) · [All guides](README.md)

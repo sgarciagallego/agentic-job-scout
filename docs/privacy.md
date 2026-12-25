@@ -30,7 +30,7 @@ If something syncs your vault, such as iCloud Drive, OneDrive or Obsidian Sync, 
 
 ## 🤖 With Claude Code
 
-- **What rolecrawl leaves out:** each call starts in an empty folder of its own. It gets none of your CLAUDE.md files, Claude's memory of you, hooks, skills, plugins or MCP servers ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
+- **What rolecrawl leaves out:** each call starts in an empty folder of its own. It gets none of your CLAUDE.md files, Claude's memory of you, hooks, skills, plugins or MCP servers ([What Claude Code is given](development/ai-calls.md#what-claude-code-is-given)).
 - **What Claude Code adds:** on a claude.ai sign-in, your account's email address goes with every call, the research that reads the web included. The Anthropic API is sent no such block.
 - **What Claude Code sends about itself:** usage metrics go to Anthropic and to logging services it uses. On a Pro, Max or Ultra plan, error reports go to such a service too. Its documentation says that metrics never hold your code, prompts or file paths ([Data usage](https://code.claude.com/docs/en/data-usage.md)). Before it reads a web page, it also sends the site's name to Anthropic for a safety check.
 
@@ -50,7 +50,7 @@ Your settings, keys, CV, notes, drafts and logs are plain files in folders of yo
 
 - **Role notes can name other people,** such as a recruiter or a hiring manager whom the advert gave. Keep them for your own job search.
 - **Application PDFs can hold something private,** such as your home address or a password. Share those only with the application itself.
-- **Earlier drafts wait before they go.** One you replaced, or moved a card back from, is in a hidden folder for 30 days, and is then deleted for good. That of a role you applied for is kept ([The bin](applications.md#the-bin)).
+- **Earlier drafts wait before they go.** One you replaced, or moved a card back from, is in a hidden folder for 30 days, and is then deleted for good. That of a role you applied for is kept ([The bin](undo.md#the-bin)).
 
 To remove all of it, see [Uninstall](operations.md#uninstall).
 

@@ -40,7 +40,7 @@ One container does both jobs: `rolecrawl watch --runs` starts the daily run at `
    mkdir -p config profile data documents
    ```
 
-2. **Edit `.env`:** your vault's folder, your time zone, and the key of your AI. Each line has a comment. For the time zone, use a name such as `America/New_York`, from [the list of time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). It decides when `run_times` are, and which day it is in [the dates rolecrawl writes](applications.md#which-day-it-writes).
+2. **Edit `.env`:** your vault's folder, your time zone, and the key of your AI. Each line has a comment. For the time zone, use a name such as `America/New_York`, from [the list of time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). It decides when `run_times` are, and which day it is in [the dates rolecrawl writes](reference.md#which-day-it-writes).
 
 3. **Get the image and run the setup.** To pull a published image instead of building, set `ROLECRAWL_IMAGE` in `.env` and replace `docker compose build` with `docker compose pull`. The setup asks the same questions as on a desktop, your AI among them. Answer with paths as the container sees them ([Folders](#folders)): `/vault` for the notes, `/profile` for your evidence and master CV.
 
@@ -254,7 +254,7 @@ The AI can be out of reach: a key or token that no longer works, a usage limit, 
 
 The work counts towards your plan's limits, shared with everything else you use Claude for. rolecrawl runs the unmodified Claude Code with your own token. Anthropic documents that use for scripts ([Claude Code authentication](https://code.claude.com/docs/en/authentication)). Your plan's limits assume ordinary, individual use ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A daily run plus drafts sits within that for one person. For heavier use, such as several runs a day or reviewing hundreds of adverts each time, use a key.
 
-Keep the token in `.env`. rolecrawl never passes an `ANTHROPIC_API_KEY` left there to Claude Code. If `.env` also sets `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, rolecrawl leaves those out too. Claude Code then stops going through that gateway, so remove the key if it should use it. If Claude is signed out, that stop also says a key is set. So does `./rolecrawl init`, if you run it in the container. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](how-it-works.md#what-claude-code-is-given)).
+Keep the token in `.env`. rolecrawl never passes an `ANTHROPIC_API_KEY` left there to Claude Code. If `.env` also sets `ANTHROPIC_BASE_URL` or `ANTHROPIC_CUSTOM_HEADERS`, rolecrawl leaves those out too. Claude Code then stops going through that gateway, so remove the key if it should use it. If Claude is signed out, that stop also says a key is set. So does `./rolecrawl init`, if you run it in the container. Each call to Claude Code skips your Claude Code user settings (`~/.claude/settings.json`), so a token put there is never read. Each call starts in an empty folder in the container's `/tmp`, removed when it ends ([What Claude Code is given](development/ai-calls.md#what-claude-code-is-given)).
 
 <a id="licences-in-the-image"></a>
 
@@ -312,7 +312,7 @@ It serves the `documents/` folder read-only on port 8085 (`DOCUMENTS_PORT` in `.
 > [!WARNING]
 > A CV carries your address and phone number, so keep this behind your VPN and off the public internet. Anyone on your home network can open it.
 
-[The bin](applications.md#the-bin) is in the same folder. The page leaves its name out, but anyone who types its address can open what is there. If that matters, put it behind a reverse proxy that asks who they are.
+[The bin](undo.md#the-bin) is in the same folder. The page leaves its name out, but anyone who types its address can open what is there. If that matters, put it behind a reverse proxy that asks who they are.
 
 To edit a draft, open the folder from your computer over SFTP or an SSH remote editor. Most file managers and editors can. Change the HTML and save. The watcher prints the PDF again and checks it.
 
@@ -329,7 +329,7 @@ You find an advert yourself and want it on the board. There are two ways:
   docker compose exec rolecrawl rolecrawl add <link>
   ```
 
-It worked when a new card is on the board. [Adverts you add by hand](how-it-works.md#adverts-you-add-by-hand) says what happens in between.
+It worked when a new card is on the board. [Adverts you add by hand](development/board-and-watcher.md#adverts-you-add-by-hand) says what happens in between.
 
 <a id="spend"></a>
 

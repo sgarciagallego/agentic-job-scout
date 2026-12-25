@@ -26,7 +26,7 @@ class Notes(unittest.TestCase):
         )
 
     def test_a_status_that_obsidian_saved_as_a_list_of_one_is_that_status(self) -> None:
-        """Dragging a card saves it so on a device where `status` counts as a list (how-it-works.md)."""
+        """Dragging a card saves it so on a device where `status` counts as a list (board-and-watcher.md)."""
         for lines, status in (
             ("status:\n  - To draft", "To draft"),
             ('status: \n    - "To draft"', "To draft"),

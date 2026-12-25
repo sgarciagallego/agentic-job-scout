@@ -124,7 +124,51 @@ Something has to watch the board. `./rolecrawl schedule --show` says whether it 
 
 The message is "no Chromium or Chrome found", or "no Chrome, Chromium or Edge found". Install the browser it names, with the command it gives. Then move the card back to To draft.
 
-If you have a browser that rolecrawl does not see, set `CHROME_PATH` to it ([Finding the browser](applications.md#finding-the-browser)). On Ubuntu, [use Google Chrome](install.md#a-browser-on-ubuntu).
+If you have a browser that rolecrawl does not see, set `CHROME_PATH` to it ([Finding the browser](#finding-the-browser)). On Ubuntu, [use Google Chrome](install.md#a-browser-on-ubuntu).
+
+### Finding the browser
+
+rolecrawl prints with the first browser it finds, in this order. Edge comes last of the installed browsers:
+
+| System | Where it looks, in order |
+|---|---|
+| Linux | `CHROME_PATH`, then `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable` and `chrome` on `PATH`, then Playwright's Chromium |
+| macOS | `CHROME_PATH`, then the same names on `PATH`, then Google Chrome, Chromium and Microsoft Edge in `/Applications`, then Playwright's Chromium |
+| Windows | `CHROME_PATH`, then `Google\Chrome`, `Chromium` and `Microsoft\Edge` under `%LOCALAPPDATA%`, `%PROGRAMFILES%` and `%PROGRAMFILES(X86)%`, then Playwright's Chromium |
+
+Playwright's Chromium is the copy `npx playwright install chromium` downloads. It is found in Playwright's own cache, or in `PLAYWRIGHT_BROWSERS_PATH` when that is set. On Linux that cache is the `ms-playwright` folder in `XDG_CACHE_HOME`, when that is set, or in `~/.cache`.
+
+On Ubuntu, `chromium` is a snap, which should not be able to read the page rolecrawl prints. Install Google Chrome there ([A browser on Ubuntu](install.md#a-browser-on-ubuntu)).
+
+Edge prints with the options Chromium uses. Microsoft does not document them for Edge, so Chrome is tried before it.
+
+### Using a browser it cannot find
+
+`CHROME_PATH` names the browser's program. Lighthouse and other tools built on [chrome-launcher](https://github.com/GoogleChrome/chrome-launcher) read the same variable, so one you set for them already works here. A command reads it from its own environment, so set it where the command runs:
+
+1. For commands you type, set it in your shell. On Linux and macOS, add it to your shell's startup file, such as `~/.bashrc` or `~/.zshrc`:
+
+   ```sh
+   export CHROME_PATH="/opt/google/chrome/chrome"
+   ```
+
+   On Windows, set it for your account in PowerShell, then open a new terminal:
+
+   ```powershell
+   setx CHROME_PATH "C:\Apps\Chrome\chrome.exe"
+   ```
+
+2. For the watcher and scheduled runs on Linux, give the systemd services the same value. On macOS, the LaunchAgent passes no `CHROME_PATH` to the watcher, so install the browser where the table above says rolecrawl looks. On Windows, `setx` keeps it for your account. Whether the task sees it after you log on again is still to be tried. On Linux, run `systemctl --user edit rolecrawl-watch.service`, and add these lines:
+
+   ```ini
+   [Service]
+   Environment=CHROME_PATH=/opt/google/chrome/chrome
+   ```
+
+   Do the same for `rolecrawl.service`, then run `systemctl --user restart rolecrawl-watch.service`.
+3. Run `./rolecrawl init`. Its check of the tools shows the browser as found, or says what is wrong with `CHROME_PATH`.
+
+Commands ignore a `CHROME_PATH` line in the `env` file in your settings folder, which is for the API keys only.
 
 ### A card is in Draft failed
 
@@ -166,7 +210,7 @@ A run that added no role sends nothing to `notify_url`, so silence can be good n
 
 | What you see | What to do |
 |---|---|
-| "… declined to answer this one", "stopped before it finished", "took too long to answer", "did not have the form rolecrawl asked for", or its connection was lost | Only that one question failed, and the rest went on. The next run reviews that advert again, unless the AI [declined it twice](how-it-works.md#when-a-review-fails). For a draft, move the card back to To draft |
+| "… declined to answer this one", "stopped before it finished", "took too long to answer", "did not have the form rolecrawl asked for", or its connection was lost | Only that one question failed, and the rest went on. The next run reviews that advert again, unless the AI [declined it twice](development/pipeline.md#when-a-review-fails). For a draft, move the card back to To draft |
 | "… reported an error that rolecrawl does not know" | What it said is in `ai-error.log`, in the [logs folder](reference.md#where-your-files-live). It can quote what the AI was sent, so read it before you show it to anyone. If it goes on, [report it](#report-a-problem) with the words that name the fault |
 | "None of the … adverts could be reviewed" | The message says why. The error behind it is in the day's file in `reviews/`, in your [data folder](reference.md#where-your-files-live) |
 | "Your Claude plan does not include this model without usage credits" | If the model's name in `config.toml` ends in `[1m]`, it asks for the long context, which some plans leave out. Take that off, or do what the message says |
@@ -183,14 +227,16 @@ A run that added no role sends nothing to `notify_url`, so silence can be good n
 | A card stays in Adding, or in To draft soon after you moved it to To add | Its company is being researched, which takes a few minutes. If its notes cannot be written, an alert says "New research is waiting" after 10 minutes |
 | A card stays in Not applying, or the alert says "A card cannot be archived" | On Windows, another program has a file in the role's folder open, such as a PDF viewer. Close it: the watcher keeps trying. If that does not help, look at the folder's permissions. Restarting the computer closes every file |
 | You moved a card to Not applying by mistake | `./rolecrawl restore "<Company>"` brings it back from `Archive/` |
-| You moved a card back by mistake, and its CV and cover letter are gone | They are in the bin for 30 days: see [Putting something back](applications.md#putting-something-back). Then move the card to Ready to apply |
-| You moved a card back to Shortlisted, and its CV and cover letter are still there | See [When a card moves back and nothing goes](applications.md#when-a-card-moves-back-and-nothing-goes) |
+| You moved a card back by mistake, and its CV and cover letter are gone | They are in the bin for 30 days: see [Putting something back](undo.md#putting-something-back). Then move the card to Ready to apply |
+| You moved a card back to Shortlisted, and its CV and cover letter are still there | See [When a card moves back and nothing goes](undo.md#when-a-card-moves-back-and-nothing-goes) |
 | The Log says "….html changed after you moved the card back" | You saved the draft after you moved its card, so it stays. To have it taken away, move the card to Ready to apply, wait ten seconds, and move it back |
 | "A company was not researched again … its advert may have closed" | Open the advert's page. If the advert is there, try again later. If that does not help, set `source` to `pasted` in the role's `Ad` note. rolecrawl then goes by the text in that note. If the link is wrong, correct `advert` in the role's `Index` |
 | "… was moved or archived while …" | The role left `Roles/` before the work ended, so its notes were left as they are. Restore it with `./rolecrawl restore "<Company>"`, and run the command again |
-| A card in Applied has no date | See [When the date stays empty](applications.md#when-the-date-stays-empty), or type it in `applied` yourself |
+| A card in Applied has no date | See [When the date stays empty](reference.md#when-the-date-stays-empty), or type it in `applied` yourself |
 | A role's `Application` note lists none of its documents | Run `./rolecrawl check "<Company>"`, which lists them again. If you set `documents_dir`, check that it names the right folder. The folder in it must have the same name as the role's folder in the vault |
-| Cards set to Added stay in `Roles/` | An older version left them there, or [you changed the card](how-it-works.md#a-card-once-its-role-is-there). Delete them whenever you like |
+| A Shortlisted card shows neither "Add motivation" nor what you typed | [Get the newer tracker views](operations.md#get-the-newer-tracker-views) |
+| An older role has no `motivation` line | Type in its Motivation cell in the **Open roles** table. Or run "Add file property" from the command palette, and name it `motivation` |
+| Cards set to Added stay in `Roles/` | An older version left them there, or [you changed the card](development/board-and-watcher.md#a-card-once-its-role-is-there). Delete them whenever you like |
 | Obsidian does not offer every status when you type one | Run `./rolecrawl init`, and say yes to adding [`Status values.md`](reference.md#in-your-vault). That note shows a warning beside its own `status`, which is meant to be there |
 | `status` shows as a list, a card has no column, or a table says `Cannot find function "lower" on type List` | That device does not sync the `.obsidian` folder. [Make `status` text](vault-sync.md#a-device-that-gets-no-obsidian-folder) on it, and choose **Update** if Obsidian asks "Display as text?". A card with two statuses has no column: open its `Index`, and remove the one you do not mean |
 | A card shows under Generate, outside the columns | A device with the board from before version 5.0.0 moved it. The watcher renames it within seconds. Let that device sync |
@@ -216,6 +262,7 @@ Edit the HTML and save it, and it is printed and checked again. A line that only
 |---|---|
 | "number … is in none of Evidence.md, the master CV or the advert" | Remove the number. If it is true, add it to `Evidence.md` with its proof, written as the draft writes it. If your evidence has it in another form, such as "1,000" for "1.000", check the language. That is the `lang` in your master CV's `<html>` tag, and `locale` for a letter ([The claim check](application-rules.md#the-claim-check)) |
 | "goes against a limit in your evidence" | Reword the sentence. If the evidence is out of date, correct `Evidence.md` and move the card back to To draft ([The limits your evidence gives](application-rules.md#the-limits-your-evidence-gives)) |
+| "Motivation could not be read" | Write it on one line, between double quotes, and move the card back to To draft |
 | "the reason for applying would fit another company" | Write one rough sentence of your own in `motivation`, then move the card back to To draft ([Say why you want the job](applications.md#say-why-you-want-the-job)) |
 | "… pages, expected at most …" | Cut some of the HTML. Or raise `cv_pages` or `letter_pages` in `config.toml` |
 | "Coverage check: …" | A second reading of the letter gave no answer. The letter may be fine. Read it yourself against what the employer wants most, then save its HTML to have the other checks run again |

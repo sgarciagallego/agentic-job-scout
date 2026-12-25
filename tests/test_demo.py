@@ -259,6 +259,8 @@ class DemoRun(unittest.TestCase):
 
     def test_it_opens_nothing_of_yours(self) -> None:
         opened = {p for _, _, paths in self.ran.did for p in paths if Path(p).is_relative_to(self.ran.home)}
+        # As it starts, rolecrawl looks for Node where nvm puts it: the names in that folder, and no file.
+        opened.discard(str(self.ran.home / ".nvm" / "versions" / "node"))
         self.assertEqual([p for p in sorted(opened) if not Path(p).is_relative_to(self.ran.folder)], [])
 
     def test_it_changes_nothing_outside_its_folder(self) -> None:

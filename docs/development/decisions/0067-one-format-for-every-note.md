@@ -72,7 +72,14 @@ This is an Ask change: it changes prompts and the schemas an AI answers in. It w
 - With the new format all 29 questions have an answer in both roles. Half of the answers come within 110 words, and the last after 415. These count words, and not the time a person takes.
 - The review, research and drafting prompts and their schemas change, so each owes a golden run. Drafting reads what the research prepared, so letters are compared before and after.
 - Shorter text can sound too sure. In our first samples, a second reader found several doubts that had been lost. The prompts must ask for the doubt, and the golden cases must check that it is there.
-- Small facts go, such as older news and most awards. The research before a draft writes a little more, as the letter still gets the longer text about the employer.
-- Research that a newer one replaces goes to the bin for 30 days. It no longer stays in `Company`.
+- Small facts go, such as older news and most awards.
+- The research before a draft writes more. It still writes the employer's mission, values, culture and news at length for the step that prepares the letter. In two real roles those took about 500 words each, or 1,000 to 1,200 output tokens. `Company` says the same in short. In both letters, the fact about the employer was already among the prepared reasons or in the person's own words. So a letter may not need the long text, and that is worth a test.
+- Research that a newer one replaces goes to the bin for 30 days. It no longer stays in `Company`. The research before a draft follows the quick one of a run, and would fill the bin for nearly every role. So the quick one goes there only when it holds your words, or a source that the new notes lack.
+- `Ad` gets headings and lists in adverts collected from now on. The rules read the same text as before. An older `Ad` stays as it is, as its headings were never saved.
 - New roles get the format at once. For older ones `./rolecrawl init` offers to move them, asks first, and keeps the originals in the bin. Until then rolecrawl reads both.
+- A move costs one call to the AI for each role, or two when an answer fails the check. The AI rewrites `Index` and `Company` from the old notes alone, and code moves everything else word for word.
+- The check compares links, numbers and dates. An answer with one that the old notes lack is refused. An old line stays under "Earlier research" when its link, number, date, quotation or doubt would be missing. So some moved notes are longer than new ones.
+- rolecrawl has recorded what it wrote in a role's notes only since 24 December 2026. In `Company` notes from before, any line may be yours. So a line with nothing to compare stays there too.
+- The check cannot tell when the AI joins two true facts wrongly. The originals in the bin are for that.
+- `./rolecrawl init --defaults --force` never moves older roles, because servers run it after every update. It would choose for you between the AI and the words the notes have.
 - The board reference, the file reference, the guide to applications and the drafting page for contributors change with it.

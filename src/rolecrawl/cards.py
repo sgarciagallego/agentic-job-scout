@@ -551,6 +551,15 @@ def is_ours(role: str, heading: str, text: str) -> bool:
     return _dict(_entry(role).get("wrote")).get(heading) == _hash(text.strip())
 
 
+def is_yours(role: str, heading: str, text: str) -> bool:
+    """Whether rolecrawl wrote this section and its words are others now, so some are yours.
+
+    False too for a section it kept nothing of, as in a role from before it did: then nobody knows.
+    """
+    mark = _dict(_entry(role).get("wrote")).get(heading)
+    return mark is not None and mark != _hash(text.strip())
+
+
 # ---------- the file ----------
 
 # These stand for the file, which draft, publish and the watcher all reach by a role's name alone: so they are the

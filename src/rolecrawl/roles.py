@@ -672,13 +672,25 @@ def ad_note_again(note: str, text: str) -> str:
     return f"{head}{inert(text.strip(), headings=False)}\n"
 
 
+def shaped(job: Job) -> str:
+    """An advert's text with its headings and lists in Markdown (collect.shape), as a person reads it."""
+    text = str(job.get("text") or "").strip()
+    lines, shape = text.split("\n"), str(job.get("shape") or "")
+    if len(shape) != len(lines):
+        return text
+    before = {"#": "\n## ", "-": "- "}
+    return "\n".join(
+        f"{before[s]}{line.strip()}" if s in before else line for line, s in zip(lines, shape, strict=True)
+    )
+
+
 def ad_note(job: Job) -> str:
-    """Ad.md: where the advert came from as properties, then the advert as the board gave it.
+    """Ad.md: where the advert came from as properties, then the advert as the board gave it, headings and lists too.
 
     An advert found on a job feed and then on the employer's own job board keeps the feed's link
     too (`found_on`): the feeds ask to be named and linked as the source. `source` is where the text was read.
     """
-    body = inert((job.get("text") or "").strip(), headings=False)
+    body = inert(shaped(job).strip(), headings=False)
     body = body or "The job board gave no advert text: open the advert link to read it."
     found_on = [f"found_on: {json.dumps(job['via_url'], ensure_ascii=False)}"] if job.get("via_url") else []
     head = [
@@ -733,6 +745,11 @@ def _researched_top(above: str, when: str, depth: str) -> str:
     head = re.sub(r"(?m)^researched:.*$", line, head) if re.search(r"(?m)^researched:", head) else f"{head}{line}\n"
     said = RESEARCHED.get(depth, "")
     return f"---\n{head}---\n" + (_OPENING.sub(said, above[m.end() :], count=1) if said else above[m.end() :])
+
+
+def opened(above: str, said: str) -> str:
+    """What stands above a Company note's sections, with `said` in place of the sentence that says how it was researched."""
+    return _OPENING.sub(lambda _: said, above, count=1)
 
 
 def light_sections(research: dict[str, Any]) -> dict[str, str]:
@@ -792,9 +809,14 @@ def documents_section(cfg: Config, name: str, existing: str = "") -> str:
 
     "" when there is neither, except in a note that says there are none, as each did before decision 0039.
     """
-    yours = [_NO_DOCUMENTS.sub("", x) for x in existing.splitlines() if not _is_document_link(x, name)]
     says_none = any(_NO_DOCUMENTS.match(x) for x in existing.splitlines())
-    return "\n\n".join(filter(None, (_document_links(cfg, name, says_none), "\n".join(yours).strip())))
+    return "\n\n".join(filter(None, (_document_links(cfg, name, says_none), your_documents(existing, name))))
+
+
+def your_documents(existing: str, name: str) -> str:
+    """The lines under Documents that are yours, in a role from before decision 0067."""
+    lines = [_NO_DOCUMENTS.sub("", x) for x in existing.splitlines() if not _is_document_link(x, name)]
+    return "\n".join(lines).strip()
 
 
 def _is_document_link(line: str, name: str) -> bool:
@@ -841,12 +863,17 @@ def application_note(cfg: Config, name: str, prepared: dict[str, str] | None = N
     return _application(top if top.strip() else NOTHING_HERE, new)
 
 
+def without_nothing_here(top: str) -> str:
+    """What stands above an Application note's sections, without the sentence of one that has none."""
+    return _NOTHING_HERE.sub("", top)
+
+
 def _application(top: str, body: dict[str, str]) -> str:
     """An Application note with its sections in order, without the empty ones, or NOTHING_HERE once it has any."""
     ours = (*PREPARED, DOCUMENTS, LOG)
     full = {h: text for h, text in body.items() if text.strip() or h not in ours}
     if full:
-        top = _NOTHING_HERE.sub("", top)
+        top = without_nothing_here(top)
     return with_sections(top, in_order({h: full[h] for h in ours if h in full}, full))
 
 

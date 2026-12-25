@@ -35,6 +35,11 @@ from xml.etree import ElementTree
 
 from . import changes, common, files, names, places, ui
 from .common import (
+    BOLD,
+    BOLD_ENDS,
+    ENDS,
+    HEADING,
+    POINT,
     Config,
     Job,
     Refusal,
@@ -52,6 +57,7 @@ from .common import (
     save_state,
     setup_logging,
     slug_ok,
+    with_marks,
 )
 from .liveness import ID, board_of
 from .settings import matcher, title_matcher
@@ -135,6 +141,8 @@ def job(
         raise TypeError("the company, title, link or text of an advert is not text")
     if len(url or "") > MAX_FACT:
         raise ValueError("the link of an advert is too long to be one")
+    # The table first, as cleaning would trim one of its characters as a space
+    words, marked = map(printable, with_marks((text or "").translate(WINDOWS_1252)))
     return {
         "src": src,
         "co": printable(co).strip()[:MAX_NAME].rstrip(),
@@ -144,8 +152,9 @@ def job(
         "url": printable(url),
         "pay": printable(pay)[:MAX_NAME],
         "employment": printable(employment)[:MAX_NAME],
-        "text": printable(clean((text or "").translate(WINDOWS_1252))),  # first, as clean would trim one as a space
+        "text": words,
         "based": printable(based_in(based))[:MAX_FACT],
+        **({"shape": found} if (found := shape(words, marked)) else {}),
     }
 
 
@@ -168,6 +177,44 @@ PRINTABLE: dict[int, str | None] = {
 def printable(value: Any) -> str:
     """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
     return str(value or "").replace("\r\n", "\n").translate(PRINTABLE)
+
+
+LONGEST_HEADING = 80  # characters: a longer line that is all in bold is a paragraph that somebody stressed
+
+
+def shape(text: str, marked: str) -> str:
+    """Which lines of an advert's text are headings ("#") and which are points of a list ("-"): a character for each.
+
+    The rules and the AI read the text, which has neither: so it stays as it is, and only the Ad note shows them
+    (roles.shaped). `marked` is the text with a mark for each tag (common.with_marks). "" when no line has a shape, or
+    when the two do not match for certain.
+    """
+    found, waiting = [], ""
+    for line, plain in zip(marked.split("\n"), marked.translate(_NO_MARKS).split("\n"), strict=True):
+        said = plain.strip()
+        if len(line) != len(plain):
+            opens = line[: line.find(said[0])] if said else line  # a tag further on starts no line
+            waiting = "-" if POINT in opens else waiting or ("#" if HEADING in opens else "")
+        if not said:  # its tag can stand on a line of its own, and may have nothing in it
+            waiting = "" if ENDS in line else waiting
+            continue
+        found.append((said, waiting or ("#" if len(line) != len(plain) and _all_bold(line, said) else " ")))
+        waiting = ""
+    kept = [line.strip() for line in text.split("\n")]
+    *whole, last = found[: len(kept)] or [("", "")]  # the last can be cut short, at MAX_ADVERT
+    if [said for said, _ in whole] != kept[:-1] or not last[0].startswith(kept[-1]):
+        return ""
+    shapes = "".join(mark for _, mark in (*whole, last))
+    return shapes if shapes.strip() else ""
+
+
+_NO_MARKS = dict.fromkeys(map(ord, (HEADING, POINT, ENDS, BOLD, BOLD_ENDS)))
+
+
+def _all_bold(line: str, said: str) -> bool:
+    """Whether a line is one short text in bold and nothing else, as many adverts write a heading."""
+    bold = re.fullmatch(rf"\s*{BOLD}+([^{BOLD}{BOLD_ENDS}]+){BOLD_ENDS}+[\s:]*", line)
+    return bool(bold) and len(said) <= LONGEST_HEADING and any(map(str.isalpha, said)) and said[-1] not in ".,;"
 
 
 _unread = threading.local()  # `count`: adverts this thread's source gave that could not be read
@@ -1108,7 +1155,7 @@ def _pasted(url: str, text: str, company: str) -> Advert:
     co = company.strip() or (entry["slug"].split("/")[0] if entry else host)
     address = normalised(url) if entry or WORKABLE_SHORT.match(url.strip()) else url.strip()
     listing = job("pasted", co, title[:TITLE_MAX], "", "", address)
-    listing["text"] = title + words.partition(first)[2]
+    listing["text"] = title + words.partition(first)[2]  # with your own Markdown in it, so it has no other shape
     return Advert(Outcome.FOUND, listing, Route.PASTED, board=entry)
 
 

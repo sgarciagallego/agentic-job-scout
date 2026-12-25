@@ -1281,6 +1281,12 @@ class ResearchedAgain(Board):
         self.assertEqual(self.binned_text("Research", "Ad.md"), ad)
         self.assertIn("The advert's text has changed", self.log_of(index))
 
+    def test_an_advert_that_is_read_again_keeps_its_headings_and_lists(self) -> None:
+        self.web.return_value = posting("The work\nWe build maps for schools now.", shape="#-")
+        index = self.role("Shortlisted", documents=False)
+        self.moved_back(index, "To add")
+        self.assertIn("\n## The work\n- We build maps for schools now.\n", self.note(index, roles.AD))
+
     def test_an_ad_note_you_wrote_in_stays_and_the_log_says_that_the_advert_changed(self) -> None:
         self.web.return_value = posting("We build maps for schools now.")
         index = self.role("Shortlisted", documents=False)

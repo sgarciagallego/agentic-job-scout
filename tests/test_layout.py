@@ -317,6 +317,39 @@ class WhatTheAIAnswers(unittest.TestCase):
         self.assertEqual(layout.unfolded("> [!earlier]- Another\n> x", "Title"), "")
 
 
+class LightResearch(Tracker):
+    """What a run's research fills the tables of a Company note with, which has to be quick to read."""
+
+    PAY = "Between £70,000 and £80,000 ([advert](https://jobs.example/1/with/a/long/path))."
+    MORE = "One estimate for the same job in Leeds is £62,000, seen only in a search summary, and it is not confirmed."
+
+    def company(self, **found: Any) -> dict[str, str]:
+        job = fictional_roles()[0]
+        return self.body(self.role(job | {"research": job["research"] | found}), roles.COMPANY)
+
+    def test_a_cell_keeps_the_sentences_that_fit_and_the_rest_stands_below_the_table(self) -> None:
+        said = self.company(pay=f"{self.PAY} {self.MORE}")[layout.BENEFITS]
+        self.assertIn(f"| **Pay** | {self.PAY.rstrip('.')} |", said)
+        self.assertTrue(said.endswith(f"\n\n- **More on pay:** {self.MORE}"), said)
+        self.assertEqual(rows(said), layout.ROWS[roles.COMPANY, layout.BENEFITS])
+
+    def test_a_sentence_is_never_cut_however_long(self) -> None:
+        long = f"They hire in {', '.join(f'Country {n}' for n in range(30))} and nowhere else."
+        said = self.company(hires_from=long)[layout.GLANCE]
+        self.assertIn(f"| **Where it hires** | {long.rstrip('.')} |", said)
+        self.assertNotIn("More on", said)
+
+    def test_a_role_from_before_gets_the_whole_text_in_its_one_section(self) -> None:
+        found = fictional_roles()[0]["research"] | {"hires_from": f"{self.PAY} {self.MORE}"}
+        self.assertEqual(layout.light_in_earlier_sections(found)["Where they hire"], f"{self.PAY} {self.MORE}")
+
+    def test_the_ai_is_told_how_long_each_cell_may_be(self) -> None:
+        asked: Any = research.LIGHT_SCHEMA["properties"]
+        for name in (field for fields in layout.LIGHT_ROWS.values() for field in fields.values()):
+            with self.subTest(name):
+                self.assertIn(research.CELL, asked[name]["description"])
+
+
 class WhatADraftIsWrittenFrom(Tracker):
     """The letter's sources are the same words, wherever the role's layout has them."""
 
@@ -384,10 +417,23 @@ class NewerResearch(Tracker):
     def binned(self, folder: Path) -> list[str]:
         return sorted(p.name for p in (self.root / ".bin" / folder.name).rglob("*.md"))
 
-    def test_a_first_look_in_depth_puts_the_light_research_in_the_bin(self) -> None:
-        folder = self.role()
+    def light(self, news: str) -> Path:
+        """A role whose light research found this one piece of news."""
+        job = fictional_roles()[0]
+        return self.role(job | {"research": job["research"] | {"news": [news]}})
+
+    def test_light_research_that_is_all_in_the_new_one_leaves_nothing_in_the_bin(self) -> None:
+        web = demo.shipped("research-web.md")
+        [link, *_] = layout.links_in({"": web})
+        folder = self.light(f"**Hiring:** they are growing ([their site]({link})).")
+        self.researched(folder)
+        self.assertEqual(self.binned(folder), [])
+        self.assertNotIn(binned.NAME, self.log(folder))
+        self.assertNotIn("they are growing", self.note(folder, roles.COMPANY))
+
+    def test_light_research_whose_source_is_gone_from_the_notes_goes_to_the_bin(self) -> None:
+        folder = self.light("**Award:** the best of 2025 ([the jury](https://jury.example/2025)).")
         before = self.note(folder, roles.COMPANY)
-        self.assertIn("researched: ", before)
         self.researched(folder)
         [kept] = (self.root / ".bin" / folder.name).rglob("Company.md")
         self.assertEqual(files.note_text(kept), before)
@@ -397,6 +443,20 @@ class NewerResearch(Tracker):
             f"Copies of its notes from before are in the bin, `{binned.where(self.cfg, kept.parent)}`. ",
             self.log(folder),
         )
+
+    def test_light_research_that_you_changed_goes_to_the_bin(self) -> None:
+        folder = self.light("**Hiring:** they are growing.")
+        self.change(folder, roles.COMPANY, "## The team\n\n", "## The team\n\nAna leads it, she told me.\n\n")
+        self.researched(folder)
+        self.assertEqual(self.binned(folder), ["Company.md"])
+        self.assertIn("Ana leads it, she told me.", self.body(folder, roles.COMPANY)[roles.EARLIER])
+
+    def test_research_in_depth_that_newer_research_replaces_always_goes_to_the_bin(self) -> None:
+        folder = self.light("**Hiring:** they are growing.")
+        self.researched(folder)
+        self.assertEqual(self.binned(folder), [])
+        self.researched(folder, writing=demo.shipped("research-writing.md").replace("Strong", "Partial"))
+        self.assertEqual(self.binned(folder), ["Preparation.md"])
 
     def test_what_you_changed_in_a_section_stays_under_earlier_research(self) -> None:
         folder = self.role()

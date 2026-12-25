@@ -566,7 +566,7 @@ class EditableFiles(unittest.TestCase):
         self.assertIn("Alex", sent[2])
 
     def test_the_code_fills_every_placeholder_each_shipped_prompt_uses(self) -> None:
-        from rolecrawl import research, review
+        from rolecrawl import reformat, research, review
 
         from . import test_draft
 
@@ -580,6 +580,7 @@ class EditableFiles(unittest.TestCase):
         with mock.patch.object(files, "prompt", side_effect=recorded):
             with mock.patch("rolecrawl.llm.verdict", return_value={}):
                 review.review_one(listing(), CFG, "evidence")
+                reformat.ask(CFG, reformat.Old.read(CFG["roles_dir"] / "Acme, Engineer - UK"))
             with (
                 mock.patch.object(research, "config", return_value=CFG),
                 mock.patch("rolecrawl.llm.research", return_value=""),
@@ -1255,6 +1256,8 @@ class Encoding(unittest.TestCase):
             "common.write_note": "the one way into the vault",
             "common._undone": "a note write_note could not write",
             "common._finish": "a note write_note left cut short",
+            "common._finish_together": "the notes write_together left cut short",
+            "common.write_together": "a role's notes, all or none, with their text saved first as write_note does",
             "common._keep": "the backups folder",
             "binned._fill": "the bin: copies of notes, and what is said there about the files, which are no notes of the vault",
             "binned._move": "the bin, for a file from another disk",

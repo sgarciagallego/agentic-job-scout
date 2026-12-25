@@ -313,7 +313,7 @@ def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
         advert, why = _advert(folder, text)
         if advert is None:
             return _stays(why)
-        _notes(cfg, folder, text, {"research": {}, "advert": advert.get("text")})
+        _notes(cfg, folder, text, {"research": {}, "advert": roles.shaped(advert)})
         called = [f"{name}.md" for name in (roles.AD, roles.COMPANY, roles.APPLICATION, roles.PREPARATION)]
         files.stop_if_too_long(binned.paths(cfg, folder, binned.RESEARCH, called), binned.to_shorten(cfg))
         binned.stop_if_refused(cfg, folder, to_bin=True, to_keep=False)
@@ -337,7 +337,7 @@ def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
         return _stays(FAILED)
     if not layout.from_light(advert["research"]):
         return _stays(FAILED)
-    reads = "" if advert["src"] == PASTED else advert.get("text") or ""
+    reads = "" if advert["src"] == PASTED else roles.shaped(advert)
     return {"asked": asked, "research": advert["research"], "advert": reads}
 
 
@@ -379,7 +379,7 @@ def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
         again = f" {ONCE_MORE}" if found.outcome == Outcome.UNREACHED else ""
         why = f"{MAY_HAVE_CLOSED if gone else ''}{READ_PROBLEMS[found.outcome]}{again}"
         return None, Reason(why, names.short(MAY_HAVE_CLOSED) if gone else NOT_READ)
-    return job | {"src": found.job["src"], "text": found.job.get("text") or ""}, ""
+    return job | {k: found.job.get(k) or "" for k in ("src", "text", "shape")}, ""
 
 
 def _write(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) -> None:

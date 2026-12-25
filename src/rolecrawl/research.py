@@ -42,26 +42,31 @@ from .publish import Role, company_of
 log = logging.getLogger(__name__)
 # The first fields are the rows and headings of the role's Company note, in its order (layout.LIGHT_ROWS, LIGHT_TEXTS).
 # Each asks for one thing, as small AIs read it too
+# How long each answer that fills one cell of a table may be: a longer one makes the table hard to read
+CELL = "in at most 15 words, as it goes in one cell of a table"
 LIGHT_SCHEMA = {
     "type": "object",
     "properties": {
         "what_it_does": {
             "type": "string",
-            "description": "what the company makes or does, and for whom, in at most 20 words",
+            "description": f"what the company makes or does, and for whom, {CELL}",
         },
-        "size": {"type": "string", "description": "how many people work there, and how many customers it has if known"},
+        "size": {
+            "type": "string",
+            "description": f"how many people work there, and how many customers it has if known, {CELL}",
+        },
         "stage": {
             "type": "string",
             "description": "how far along it is and who pays for it, such as 'raised a seed round in 2025' or "
-            "'owned by its staff, and profitable', in at most 15 words",
+            f"'owned by its staff, and profitable', {CELL}",
         },
         "hires_from": {
             "type": "string",
             "description": "the countries this role is open to, from the employer's own careers page and the same "
-            "role on other listings, and whether they employ people in the candidate's country; 'Not found' if "
-            "nothing says",
+            f"role on other listings, and whether they employ people in the candidate's country, {CELL}; 'Not found' "
+            "if nothing says",
         },
-        "values": {"type": "string", "description": "the values it states, in at most 25 words"},
+        "values": {"type": "string", "description": f"the values it states, {CELL}"},
         "red_flags": {
             "type": "array",
             "items": {"type": "string"},
@@ -83,14 +88,17 @@ LIGHT_SCHEMA = {
             "description": "how they work and what they expect of people, such as hours, pace and how decisions are "
             "made, in two connected sentences",
         },
-        "pay": {"type": "string", "description": "what they say about pay, or 'Not given'"},
-        "time_off": {"type": "string", "description": "leave and other time off, or 'Not given'"},
-        "money": {"type": "string", "description": "bonus, shares and pension, or 'Not given'"},
+        "pay": {
+            "type": "string",
+            "description": f"what they say about pay for this role, {CELL}, or 'Not given'",
+        },
+        "time_off": {"type": "string", "description": f"leave and other time off, {CELL}, or 'Not given'"},
+        "money": {"type": "string", "description": f"bonus, shares and pension, {CELL}, or 'Not given'"},
         "health_and_family": {
             "type": "string",
-            "description": "medical cover, insurance and parental leave, or 'Not given'",
+            "description": f"medical cover, insurance and parental leave, {CELL}, or 'Not given'",
         },
-        "learning": {"type": "string", "description": "time and money for learning, or 'Not given'"},
+        "learning": {"type": "string", "description": f"time and money for learning, {CELL}, or 'Not given'"},
         "employees_say": {
             "type": "string",
             "description": "what employees say about working there, from forums, reviews they wrote themselves and "
@@ -391,7 +399,8 @@ def deep(name: str) -> Path:
 
     It runs in two steps, `find_out` then `write_up`, and writes nothing until both have
     answered. Each answer is Markdown whose "## " headings say where each part belongs (layout.py). Copies of the notes
-    that lose earlier research go to the bin first, and what you may have typed in one stays in it. With an AI that does
+    that lose earlier research go to the bin first, but not of light research that is all in the new one. What you may
+    have typed in a note stays in it. With an AI that does
     no research on the web there is no web step, and the notes say so. A role from before decision 0067 keeps its layout.
     """
     cfg = config()
@@ -445,7 +454,8 @@ def file_in_notes(
             new[profile] = layout.company_again(folder.name, company, findings, now(profile))
         elif was[profile] is not None:
             new[profile] = layout.Renewed(now(profile).replace(layout.NO_RESEARCH, f"Not researched: {why}"))
-        if loses := [p for p, renewed in new.items() if renewed.loses]:
+        loses = [p for p, renewed in new.items() if renewed.loses]
+        if loses and (layout.is_prepared(now(prepared)) or _worth_a_copy(now(profile), new)):
             aside = binned.put(cfg, folder, binned.RESEARCH, "Newer research took its place.", loses, copies=True)
             done += (
                 f" Copies of its notes from before are in the bin, `{binned.where(cfg, aside.folder)}`. {aside.until}."
@@ -463,6 +473,15 @@ def file_in_notes(
             return layout.with_log_line(cfg, folder, old, done)
 
         change_note(folder / f"{roles.APPLICATION}.md", logged, make=True)
+
+
+def _worth_a_copy(light: str, new: dict[Path, layout.Renewed]) -> bool:
+    """Whether a first research in depth loses something of the `light` one, which nobody needs a copy of otherwise.
+
+    That is text you may have changed, or a source that no note has any more, with what it was the source of.
+    """
+    there = layout.links_in({str(p): renewed.text for p, renewed in new.items()})
+    return any(renewed.yours for renewed in new.values()) or not {*layout.links_in({"": light})} <= {*there}
 
 
 def file_in_earlier_notes(cfg: Config, folder: Path, found: dict[str, str], done: str, why: str) -> None:

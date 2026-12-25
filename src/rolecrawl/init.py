@@ -40,12 +40,14 @@ from . import (
     draft,
     files,
     headings,
+    layout,
     llm,
     names,
     parts,
     properties,
     publish,
     questions,
+    reformat,
     relocate,
     rename,
     render,
@@ -587,6 +589,7 @@ def main() -> None:
     say_earlier_files(cfg)
     move_earlier_drafts(cfg, d, args.force)
     offer_note_changes(cfg, d, args.force)
+    offer_one_format(cfg, d or args.force)
 
     looked = not d and not existed and not problems and first_look(cfg)
     ui.say()
@@ -1300,6 +1303,90 @@ def disk_stop(e: headings.DiskError) -> str:
 def count(n: int, one: str, many: str) -> str:
     """A number with its noun, such as "1 note" or "3 notes"."""
     return f"{n} {one if n == 1 else many}"
+
+
+def offer_one_format(cfg: dict[str, Any], d: bool) -> None:
+    """Offer to give the roles from before decision 0067 the headings that every note has now, with one call to the AI each.
+
+    Every command reads both layouts, so nothing waits for it. --defaults and --force never do it: a server gives both
+    after every update, and which way to do it is yours to say.
+    """
+    if restructure.pending(cfg) or rename.pending_step(cfg):
+        return
+    older, cloud = reformat.waiting(cfg)
+    if not older:
+        return
+    ui.heading("Notes from an older version")
+    ui.say(
+        f"{count(len(older), 'role has', 'roles have')} notes from before every note had the same headings. They work as "
+        "they are, and nothing waits for this."
+    )
+    again = f"Run {files.program()} init in a terminal when you want to."
+    if d:
+        ui.hint(f"Nothing changed, as this is asked first. {again}")
+        return
+    calls, days = reformat.calls(older), cfg["keep_binned_days"]
+    kept = f" The answers for {len(older) - calls} are here from before." if calls < len(older) else ""
+    ui.item(
+        "The AI writes Index and Company again from what they say, and looks nothing up. It takes "
+        f"{count(calls, 'call', 'calls')} to the AI, one for each role, and a second for an answer that fails the check.{kept}"
+    )
+    ui.item("What you wrote, set and ticked stays as it is. So do the Log's lines and your documents.")
+    ui.item(f'A link, number, date or doubt that would get lost stays under "{roles.EARLIER}".')
+    ui.item("The notes from before go to the bin" + (f" for {days} days." if days else ", until you delete them."))
+    ui.hint(
+        "You can stop with Ctrl+C and go on another day: a role is moved whole or not at all. Archived roles stay as "
+        "they are. Each changed note is a new revision for a sync tool."
+    )
+    if cloud:
+        ui.hint(
+            f"{count(len(cloud), 'more role has a note', 'more roles have notes')} only in the cloud, so "
+            f"{'it was' if len(cloud) == 1 else 'they were'} not looked at. Keep the vault downloaded ({files.IN_THE_CLOUD})."
+        )
+    out = llm.signed_out(cfg, ("review",)) if calls else None
+    if out:
+        ui.warn("The AI cannot be asked now", str(out))
+    with_ai = not out and yes("Have the AI write them again now?", d)
+    if not with_ai and not yes("Move them without the AI, in the words they have?", d):
+        ui.hint(f"Nothing changed. {files.program()} init asks again.")
+        return
+    move_to_one_format(cfg, older, with_ai)
+
+
+GIVE_UP_AFTER = 3  # roles in a row for which the AI or the disk failed: the next would too
+
+
+def move_to_one_format(cfg: dict[str, Any], older: list[Path], with_ai: bool) -> None:
+    """Move these roles one after the other, and say which were not and how to go on, also when it is stopped."""
+    moved = faults = 0
+    stop = ""
+    reformat.let_settle(older)
+    try:
+        for n, folder in enumerate(older, 1):
+            try:
+                reformat.move(cfg, folder, with_ai)
+            except reformat.LeftError as e:
+                ui.warn(f"Left {folder.name} as it was", str(e))
+                faults = faults + 1 if isinstance(e, reformat.FaultError) else faults
+                if faults == GIVE_UP_AFTER:
+                    stop = f"{GIVE_UP_AFTER} roles in a row failed, so the others were not tried."
+                    break
+            except llm.UnavailableError as e:
+                stop = layout.sentence(str(e))
+                break
+            except roles.VaultAwayError as e:
+                stop = e.says("the others were not tried", "")
+                break
+            else:
+                moved, faults = moved + 1, 0
+                ui.ok(f"Moved {folder.name}", f"{n} of {len(older)}")
+    finally:  # also at Ctrl+C
+        if left := len(older) - moved:
+            ui.warn(
+                f"{count(left, 'role still has its', 'roles still have their')} older notes, which work as they are",
+                stop,
+            )
+            ui.hint(f"Run {files.program()} init again to go on from there.")
 
 
 NOT_ON = "The schedule is not fully on"  # systemd may refuse one step and take the rest

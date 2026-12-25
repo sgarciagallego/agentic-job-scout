@@ -1061,6 +1061,114 @@ class NotesAreWrittenWhole(VaultWrites):
         self.assertEqual(self.note.read_bytes(), b"caf\xe9\n")
 
 
+class SeveralNotesAtOnce(VaultWrites):
+    """write_together: all of a role's notes have their new text, or none does."""
+
+    NAMES = ("Preparation", "Application", "Index")  # the first is made by it
+
+    def setUp(self) -> None:
+        super().setUp()
+        files.write_text(self.folder / "Index.md", OLD)
+        self.before = self.held()
+
+    def held(self) -> dict[str, bytes]:
+        return {p.stem: p.read_bytes() for p in self.folder.iterdir()}
+
+    def write(self) -> None:
+        notes = [self.folder / f"{name}.md" for name in self.NAMES]
+        with common.locked():
+            common.write_together([(p, f"{p.stem}\n{NEW}", p.read_bytes() if p.exists() else None) for p in notes])
+
+    def new(self) -> dict[str, bytes]:
+        return {name: f"{name}\n{NEW}".encode() for name in self.NAMES}
+
+    def failing_at(self, n: int, error: BaseException) -> Any:
+        """The disk takes `n` notes, and leaves the next one cut short."""
+        real = files.write_text
+        taken: list[Path] = []
+
+        def write(path: Path, text: str, flush: bool = False) -> None:
+            if len(taken) == n:
+                path.write_bytes(text.encode()[:9])
+                raise error
+            taken.append(path)
+            real(path, text, flush)
+
+        return mock.patch.object(files, "write_text", side_effect=write)
+
+    def test_all_are_written_and_their_saved_text_is_gone_afterwards(self) -> None:
+        self.write()
+        self.assertEqual((self.held(), self.saved()), (self.new(), []))
+
+    def test_a_write_that_fails_at_any_of_them_puts_all_of_them_back(self) -> None:
+        for n in range(3):
+            for error in (FULL, KeyboardInterrupt()):
+                with self.subTest(n, error=error), self.failing_at(n, error), self.assertRaises(type(error)):
+                    self.write()
+                self.assertEqual((self.held(), self.saved()), (self.before, []))
+
+    def test_a_program_really_killed_at_any_of_them_has_them_all_written_at_the_next_start(self) -> None:
+        kill = (
+            "import os, sys; from pathlib import Path; from rolecrawl import common, files\n"
+            "folder, n, real = Path(sys.argv[1]), int(sys.argv[2]), files.write_text\n"
+            "def write(path, text, flush=False):\n"
+            "    global n\n"
+            "    if n == 0: path.write_bytes(text.encode()[: int(sys.argv[3])]); os._exit(9)\n"
+            "    n -= 1; real(path, text, flush)\n"
+            "files.write_text = write\n"
+            "notes = [folder / f'{name}.md' for name in sys.argv[4:]]\n"
+            "new = sys.stdin.buffer.read().decode()\n"
+            "with common.locked():\n"
+            "    common.write_together([(p, f'{p.stem}\\n{new}', p.read_bytes() if p.exists() else None) for p in notes])\n"
+        )
+        env = os.environ | {"PYTHONPATH": str(common.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
+        for n in range(3):
+            for left in (0, 9):
+                with self.subTest(n, left=left):
+                    (self.folder / "Preparation.md").unlink(missing_ok=True)
+                    for name, text in self.before.items():
+                        (self.folder / f"{name}.md").write_bytes(text)
+                    given = [str(self.folder), str(n), str(left), *self.NAMES]
+                    done = subprocess.run(
+                        [sys.executable, "-c", kill, *given], input=NEW.encode(), env=env, check=False
+                    )
+                    self.assertEqual(done.returncode, 9)
+                    self.assertNotEqual(self.held(), self.new())
+                    with mock.patch.object(common, "STATE", self.tmp / "xdg" / "rolecrawl"):
+                        common.finish_writes()
+                        self.assertEqual((self.held(), self.saved()), (self.new(), []))
+        self.alert.assert_not_called()
+
+    def test_one_that_you_saved_meanwhile_leaves_every_one_as_it_is(self) -> None:
+        index = self.folder / "Index.md"
+        with common.locked(), self.assertRaises(common.NoteChangedError):
+            common.write_together([(self.note, NEW, OLD.encode()), (index, NEW, b"what it held before you typed")])
+        self.assertEqual((self.held(), self.saved()), (self.before, []))
+
+    def test_one_that_you_changed_after_a_stop_stays_and_its_new_text_is_in_the_backups(self) -> None:
+        with (
+            self.failing_at(1, FULL),
+            mock.patch.object(common, "_undone", return_value=False),
+            self.assertRaises(OSError),
+        ):
+            self.write()
+        files.write_text(self.folder / "Index.md", "Mine now.\n")
+        common.finish_writes()
+        self.assertEqual(self.held(), self.new() | {"Index": b"Mine now.\n"})
+        [kept] = self.kept()
+        self.assertEqual(kept.read_bytes(), self.new()["Index"])
+        self.assertEqual(self.saved(), [])
+        self.alert.assert_called_once()
+
+    def test_a_damaged_file_of_saved_texts_is_dropped(self) -> None:
+        copy = common.STATE / common.WRITING / f"x{common.TOGETHER}"
+        files.make_dir(copy.parent)
+        for text in ("", "{}", '{"together": [{"note": 1}]}', '{"together": 3}'):
+            files.write_text(copy, text)
+            common.finish_writes()
+            self.assertEqual((self.held(), self.saved()), (self.before, []), text)
+
+
 class CutNotesAreFinished(VaultWrites):
     """finish_writes: what a killed program left, and what a person did since."""
 

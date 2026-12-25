@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from . import cards, files, names, roles
+from . import cards, files, names, roles, yaml_text
 from .common import Config, change_note, note_lock, today
 
 RUN = "Run"  # stands for the note of a run, which is named by its date
@@ -234,11 +234,15 @@ def is_fixed(note: str, text: str) -> bool:
 
 
 def fixed(folder: Path) -> bool:
-    """Whether a role's notes have the fixed format. Preparation is new with it, and Index says so if you deleted that."""
-    if (folder / f"{roles.PREPARATION}.md").is_file():
-        return True
-    index = folder / f"{roles.INDEX}.md"
-    return index.is_file() and is_fixed(roles.INDEX, files.note_text(index))
+    """Whether a role's notes have the fixed format, by the headings of its Index.
+
+    Preparation is new with the format, so it says so when you took every heading out of Index. It does not when Index
+    has the older ones: you can have put the notes from before back, and left Preparation where it was.
+    """
+    text = _note(folder, roles.INDEX)
+    if roles.sections(text)[1].keys() & {roles.SUMMARY, roles.FIT, roles.BEFORE, roles.DETAILS}:
+        return is_fixed(roles.INDEX, text)
+    return is_fixed(roles.INDEX, text) or (folder / f"{roles.PREPARATION}.md").is_file()
 
 
 # ---------- what a note keeps when some of it is written again ----------
@@ -251,6 +255,21 @@ class Renewed:
     text: str
     loses: bool = False  # text of rolecrawl's is gone from it, so a copy belongs in the bin
     yours: bool = False  # something that may be yours is under "Earlier research" now
+
+
+def with_class(text: str) -> str:
+    """An Index note with rolecrawl's class among its properties. A class of yours stays before it."""
+    head, end, below = text.partition("\n---")
+    if not head.startswith("---\n") or not end or CSS_CLASS in head:
+        return text
+    lines, given = head.split("\n"), yaml_text.as_written(text, "cssclasses")
+    if any("#" in line for line in given):  # a comment of yours: without the class, all the properties show
+        return text
+    yours = [c for line in given for c in re.findall(r"[^\s,\[\]\"']+", line) if c != "-"]
+    if at := next((i for i, line in enumerate(lines) if line.startswith("cssclasses:")), 0):
+        del lines[at : at + max(1, len(given) + (lines[at].strip() == "cssclasses:"))]
+    lines[at or len(lines) : at or len(lines)] = ["cssclasses:", *(f"  - {c}" for c in (*yours, CSS_CLASS))]
+    return f"{chr(10).join(lines)}{end}{below}"
 
 
 def _placeholder(text: str) -> bool:
@@ -331,18 +350,40 @@ LIGHT_TEXTS: dict[str, str] = {
 _LINK = re.compile(r"\]\(<?(https?://[^)>\s]+)")
 
 
-def from_light(research: Mapping[str, Any]) -> dict[str, str]:
+LONGEST_CELL = 25  # words: with more, a table is no quicker to read than the text it stands for
+_SENTENCE_ENDS = re.compile(r"(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=[\"“'(\[]*[A-Z0-9£$€])")
+_TARGET = re.compile(r"\]\([^)]*\)")  # where a link leads, which nobody reads
+
+
+def fitted(text: str) -> tuple[str, str]:
+    """A text for a cell, and the sentences too many for one. No sentence is cut, so the first stays however long."""
+    text = roles.inline(text).strip()
+    fits, seen = "", 0
+    for part in _SENTENCE_ENDS.split(text):
+        seen += len(_TARGET.sub("]", part).split())
+        if fits and seen > LONGEST_CELL:
+            break
+        fits = f"{fits} {part}".strip()
+    return fits, text[len(fits) :].strip()
+
+
+def from_light(research: Mapping[str, Any], cells: bool = True) -> dict[str, str]:
     """The light research as the text under each heading that the deep research answers in, for company_sections().
 
-    An answer from before this format has other fields: they stand where they fit best.
+    What is too long for a cell of a table goes below the table, unless `cells` says that there is to be none. An answer
+    from before this format has other fields: they stand where they fit best.
     """
     earlier = {"what_it_does": "stands_for", "working_there": "culture"}
 
     def value(name: str) -> Any:
         return research.get(name) or research.get(earlier.get(name, ""), "")
 
+    def row(label: str, text: str) -> list[str]:
+        fits, more = fitted(text) if cells else (roles.inline(text), "")
+        return [f"- **{label}:** {fits}", *([f"- **More on {label[0].lower()}{label[1:]}:** {more}"] if more else [])]
+
     found = {
-        h: "\n".join(f"- **{label}:** {roles.inline(str(value(name)))}" for label, name in rows.items() if value(name))
+        h: "\n".join(line for label, name in rows.items() if value(name) for line in row(label, str(value(name))))
         for h, rows in LIGHT_ROWS.items()
     }
     found |= {h: points(value(name)) for h, name in LIGHT_TEXTS.items()}
@@ -352,7 +393,9 @@ def from_light(research: Mapping[str, Any]) -> dict[str, str]:
 
 
 def _first_sentence(text: str) -> str:
-    flat = " ".join(text.split())
+    """The first sentence of a section, or of the first point when it is a list."""
+    first = re.split(r"\n\s*\n|\n(?=\s*[-*+] )", text.strip())[0]
+    flat = " ".join(re.sub(r"^[-*+] ", "", first).split())
     m = re.match(r".{20,}?[.!?](?=\s|$)", flat)
     return m[0] if m else flat
 
@@ -400,7 +443,7 @@ def company_note(company: str, found: Mapping[str, str] | None = None, why_not: 
 
 
 def _company_top(above: str, found: bool, why_not: str = "") -> str:
-    """What stands above the first heading of Company: the day it was researched, and what to make of what it says."""
+    """What stands above the first heading of Company: the day it was researched, today, and what to make of it."""
     said = FOUND_BY_AI if found else f"Not researched: {why_not}" if why_not else NO_RESEARCH
     when = f"researched: {today()}" if found else "researched:"
     m = re.match(r"---\n(.*?\n)---[ \t]*(?:\n|\Z)", above, re.S)
@@ -452,7 +495,7 @@ def in_earlier_sections(found: Mapping[str, str]) -> dict[str, str]:
 
 def light_in_earlier_sections(research: Mapping[str, Any]) -> dict[str, str]:
     """The light research under the headings of a Company note from before this format."""
-    return in_earlier_sections(from_light(research)) | roles.light_sections(dict(research))
+    return in_earlier_sections(from_light(research, cells=False)) | roles.light_sections(dict(research))
 
 
 # ---------- Preparation ----------
@@ -539,6 +582,11 @@ def unprepared(role: str, existing: str) -> Renewed:
     if not existing:
         return Renewed(preparation_note())
     return renewed(role, roles.PREPARATION, existing, dict.fromkeys(HEADINGS[roles.PREPARATION], roles.NOT_PREPARED))
+
+
+def is_prepared(text: str) -> bool:
+    """Whether a Preparation note has been filled in, by the research in depth."""
+    return not _placeholder(roles.sections(text)[1].get(WORKING_NOTES, ""))
 
 
 def _note(folder: Path, note: str) -> str:
@@ -726,6 +774,18 @@ def _reread(name: str, existing: str, new: Drafted, keep: bool) -> str:
     return "\n\n".join(filter(None, (*parts, "\n".join(yours).strip())))
 
 
+def to_reread(name: str, new: Drafted) -> str:
+    """The first section of an Application note for a draft that came to this, with nothing ticked."""
+    return _reread(name, "", new, keep=False)
+
+
+def own_items(name: str, text: str, new: Drafted) -> dict[str, str]:
+    """The lines to tick in an Application note that are rolecrawl's own, for cards.wrote()."""
+    there = [m[2] for line in text.splitlines() if (m := _TICK.fullmatch(line.strip()))]
+    items = [item for item in there if item in _items(new) or _is_our_item(name, item)]
+    return {mark(roles.APPLICATION, f"{REREAD}, {n}"): item for n, item in enumerate(items[:_ITEMS])}
+
+
 def drafted(cfg: Config, name: str, existing: str, new: Drafted, again: bool = False) -> str:
     """An Application note with what a draft came to. `again` is for your own edit, checked again: the reason stays."""
     text = with_documents(cfg, name, existing or application_note(cfg, name))
@@ -750,9 +810,7 @@ def record(cfg: Config, folder: Path, new: Drafted, again: bool = False) -> None
 
     with note_lock():
         change_note(folder / f"{roles.APPLICATION}.md", recorded, make=True)
-        there = [m[2] for line in text.splitlines() if (m := _TICK.fullmatch(line.strip()))]
-        items = [item for item in there if item in _items(new) or _is_our_item(folder.name, item)]
-        ours = {mark(roles.APPLICATION, f"{REREAD}, {n}"): item for n, item in enumerate(items[:_ITEMS])}
+        ours = own_items(folder.name, text, new)
         cards.wrote(folder.name, ours if again else ours | marks(roles.APPLICATION, text, (REASON,)))
 
 

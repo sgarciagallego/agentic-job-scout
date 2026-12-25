@@ -31,6 +31,8 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
     "add": ("add", "main", "add an advert you found yourself: {program} add <link>"),
     "schedule": ("schedule", "main", "run on a schedule from run_days and run_times (--show, --off)"),
     "status": ("status", "main", "how things stand: what needs you, the last and next run, the board (--json)"),
+    "doctor": ("doctor", "main", "try each part of your setup, and say what puts it right (--report)"),
+    "why": ("why", "main", 'what became of an advert, and why: {program} why "Acme"'),
     "discover": ("discover", "cli", "look for new companies to read (--dry-run to preview)"),
     "collect": ("collect", "main", "download today's adverts and count them, nothing else"),
     "research": ("research", "main", 'deep company research before drafting: {program} research "Acme"'),
@@ -60,7 +62,7 @@ COMMANDS: dict[str, tuple[str, str, str]] = {
 # The command list, by when you need them. git and gh group theirs so, and clig.dev asks for the most common first.
 GROUPS: dict[str, tuple[str, ...]] = {
     "commands to start with": ("demo", "init", "run", "schedule"),
-    "commands for every day": ("status", "add", "draft"),
+    "commands for every day": ("status", "doctor", "why", "add", "draft"),
     "commands for when you need them": ("preview", "check", "restore", "research", "export", "calibrate"),
     "commands that usually start by themselves": ("watch", "discover", "collect", "tracker", "migrate"),
 }
@@ -68,8 +70,12 @@ GROUPS: dict[str, tuple[str, ...]] = {
 # The commands that read none of your settings, data or notes. No key is loaded for them, and nothing of yours is
 # checked, moved or finished before they start: they work before a setup, and beside one that waits for init.
 ALONE = ("demo",)
-# The commands that change none of your notes, and so start whatever state the vault is in. `status` says what is left.
-CHANGE_NONE = ("preview", "status")
+# The commands that change none of your notes, and so start whatever state the vault is in. `status` and `doctor` say
+# what is left.
+CHANGE_NONE = ("preview", "status", "doctor")
+# These change nothing either, and leave a note that was cut short to the next command that writes. They stop for init,
+# as an older layout hides roles from them.
+READ_ONLY = ("why",)
 
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
 # command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
@@ -88,20 +94,14 @@ REMOVED: dict[str, str] = {
 GUESSES: dict[tuple[str, ...], str] = {
     ("update", "upgrade"): "To update, {update} and then run {me} init. {docs}upgrading.md#upgrade has the rest.",
     ("config", "settings", "edit"): "Your settings are in {settings}. After a change, {me} init checks them.",
-    ("why",): "The rule that dropped an advert is in {listings}, in the day's _discards.jsonl. The AI's reason for "
-    "one it turned down is in {reviews}, in the day's _reviewed.json.",
     ("log", "logs"): "The logs are in {logs}: pipeline.log for the runs, watch.log for the board.",
     ("start", "restart"): "{me} schedule sets up the scheduled runs, and the watcher that acts on the board.",
     (
         "stop",
         "pause",
     ): "{me} schedule --off turns off the scheduled runs and the watcher. {me} schedule sets them up again.",
-    (
-        "doctor",
-        "setup",
-        "install",
-        "test",
-    ): "{me} status says what needs you. {me} init checks your setup, and keeps the settings you have.",
+    ("setup", "install"): "{me} init sets rolecrawl up, and keeps the settings you have.",
+    ("test", "diagnose", "health"): "{me} doctor tries each part of your setup, and says what puts it right.",
     ("open", "board", "list", "ls", "show", "roles", "queue"): "Your roles are in {tracker}, which opens in Obsidian. "
     "{me} export --output {csv} writes them as a spreadsheet.",
     (
@@ -334,8 +334,6 @@ def places() -> dict[str, Callable[[], str]]:
         "settings": lambda: ui.short(common.config_path()),
         "tracker": lambda: ui.short(tracker.base_path(cfg())),
         "logs": lambda: ui.short(common.LOGS),
-        "listings": lambda: ui.short(common.LISTINGS),
-        "reviews": lambda: ui.short(common.REVIEWS),
         # In the container, a folder of the server: a file written anywhere else goes with the container.
         "csv": files.roles_csv,
     }
@@ -523,7 +521,7 @@ def make_ready(name: str, rest: list[str]) -> None:
     scratch.sweep()  # what a print or a check that was killed left behind, a page with your private values above all
     if name != "init":
         stop_for(to_move())
-    if not asks_for_help(rest):
+    if name not in READ_ONLY and not asks_for_help(rest):
         common.finish_writes()  # before any note is read, so none is ever read while it is cut short
     # The watcher waits for init instead, saying so in its log and Status.md: a service would restart it in a loop.
     if name not in ("init", "migrate", "watch"):

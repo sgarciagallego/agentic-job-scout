@@ -18,13 +18,12 @@ from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import (
-    ai_claude_code,
-    ai_program,
     binned,
     cards,
     changes,
     common,
     cv,
+    doctor,
     draft,
     files,
     gate,
@@ -785,39 +784,6 @@ class PlugAndPlay(unittest.TestCase):
             self.assertIn(name, env)
 
 
-class YourOwnCopies(unittest.TestCase):
-    """Setup lists your own copies of shipped files, and names one the code no longer reads."""
-
-    def test_your_old_research_deep_prompt_is_named_with_what_replaced_it_and_left_in_place(self) -> None:
-        from rolecrawl import init, research
-
-        with (
-            tempfile.TemporaryDirectory() as home,
-            mock.patch.dict(os.environ, {"ROLECRAWL_HOME": home, "NO_COLOR": "1"}),
-        ):
-            old = Path(home) / research.OLD_DEEP_PROMPT
-            old.parent.mkdir()
-            files.write_text(old, "My old deep prompt.\n")
-            out = io.StringIO()
-            with contextlib.redirect_stderr(out):
-                problems = init.check_own_files()
-            self.assertEqual(old.read_text(encoding="utf-8"), "My old deep prompt.\n")
-        self.assertEqual(problems, [])
-        self.assertIn("Your own copies", out.getvalue())
-        self.assertIn("prompts/research-deep.md is no longer read", out.getvalue())
-        self.assertIn("prompts/research-web.md", out.getvalue())
-        self.assertIn("prompts/research-writing.md", out.getvalue())
-
-    def test_no_own_copies_print_nothing(self) -> None:
-        from rolecrawl import init
-
-        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"ROLECRAWL_HOME": home}):
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                self.assertEqual(init.check_own_files(), [])
-        self.assertEqual(out.getvalue(), "")
-
-
 class SetupHarness:
     """init.main with every step it takes stood in for, recording each step, question and printed line in order.
 
@@ -845,7 +811,7 @@ class SetupHarness:
         self.given: questions.Given | None = None  # the CV given to the first question, or with --from
 
     def run(self, *options: str) -> dict[str, mock.Mock]:
-        from rolecrawl import init, roles, schedule, ui
+        from rolecrawl import doctor, init, roles, schedule, ui
 
         t = self.trace
 
@@ -864,9 +830,8 @@ class SetupHarness:
             "move_saved_files": (init, t.fake("move_saved_files")),
             "convert_role_notes": (init, t.fake("convert_role_notes")),
             "rename_statuses": (init, t.fake("rename_statuses")),
-            "check_tools": (init, t.fake("check_tools", list(self.problems))),
             "offer_board": (init, t.fake("offer_board")),
-            "check_own_files": (init, t.fake("check_own_files", [])),
+            "at_the_end_of_init": (doctor, t.fake("doctor", list(self.problems))),
             "yes": (init, mock.Mock(side_effect=yes)),
             "load": (settings, t.fake("settings.load", self.cfg)),
             "interactive": (ui, t.fake("interactive", self.interactive)),
@@ -930,9 +895,12 @@ class SetupHarness:
 class FirstLook(unittest.TestCase):
     """The offer to look for jobs at once, at the end of a first setup."""
 
-    def look(self, *, signed_out: Any = None, filled: bool = True, yes: bool = True, code: int = 0) -> tuple[bool, str]:
+    def look(
+        self, *, signed_out: Any = None, copies: Any = (), filled: bool = True, yes: bool = True, code: int = 0
+    ) -> tuple[bool, str]:
         said = io.StringIO()
         with (
+            mock.patch.object(doctor, "copies_to_mend", return_value=copies),
             mock.patch.object(cv, "untouched", return_value=not filled),
             mock.patch.object(llm, "signed_out", return_value=signed_out),
             mock.patch.object(init, "yes", return_value=yes) as self.asked,
@@ -952,6 +920,7 @@ class FirstLook(unittest.TestCase):
         for state, why in (
             ({"signed_out": llm.SignInError("Claude is signed out.")}, "Claude is signed out."),
             ({"filled": False}, "waits until it is filled in"),
+            ({"copies": ["your copy of prompts/review.md"]}, "There is a mistake in your copy of prompts/review.md"),
         ):
             with self.subTest(why):
                 looked, said = self.look(**state)
@@ -1045,7 +1014,6 @@ class SetupSteps(unittest.TestCase):
                 "call flat_notes",
                 "call convert_role_notes",
                 "call rename_statuses",
-                *TOOLS,
                 *FOLDERS,
                 *CREATED,
                 "call subprocess.run rolecrawl tracker",
@@ -1065,7 +1033,7 @@ class SetupSteps(unittest.TestCase):
         )
         fakes = s.fakes  # type: ignore[attr-defined]
         fakes["load"].assert_called_once_with({"raw": True})
-        fakes["check_tools"].assert_called_once_with(s.cfg)
+        fakes["at_the_end_of_init"].assert_called_once_with(s.cfg)
         fakes["move_renamed_folders"].assert_called_once_with(True)
         fakes["settings_file"].assert_called_once_with(True, None)
         fakes["move_saved_files"].assert_called_once_with(True)
@@ -1112,7 +1080,6 @@ class SetupSteps(unittest.TestCase):
                 "print   x The move stopped  see the messages above; preview it with rolecrawl migrate",
                 "call convert_role_notes",
                 "call rename_statuses",
-                *TOOLS,
                 *FOLDERS,
                 *CREATED,
                 "call offer_board",
@@ -1383,7 +1350,7 @@ class SetupSteps(unittest.TestCase):
         assert s.stop is not None
         self.assertEqual(
             s.stop.code,
-            "Fix these first: Claude Code, the folder ~/afile/Applications, the template at ~/bfile/Master CV.html.",
+            "Fix these first: the folder ~/afile/Applications, the template at ~/bfile/Master CV.html, Claude Code.",
         )
         self.assertEqual(
             s.trace.events[6:14],
@@ -1489,7 +1456,6 @@ ASKING = [
     "call interactive",
     "print rolecrawl setup",
 ]
-TOOLS = ["print ", "print Tools", "call check_tools", "call check_own_files"]
 FOLDERS = [
     "print ",
     "print Folders",
@@ -1516,6 +1482,7 @@ ELSEWHERE = [  # tracker.ELSEWHERE, as it is wrapped
     "print   any role's Index, click the icon beside status, and choose Property type, then Text.",
 ]
 NEXT = [
+    "call doctor",
     "print ",
     "print Next",
     "print   1. Fill in ~/Notes/Evidence.md, or start it from your CV:",
@@ -2607,54 +2574,12 @@ class InstallHints(unittest.TestCase):
     def test_the_hint_is_this_systems_and_any_other_unix_gets_linuxs(self) -> None:
         from rolecrawl import init
 
+        nothing = mock.patch("shutil.which", return_value=None)
         for platform, system in (("linux", "linux"), ("darwin", "darwin"), ("win32", "win32"), ("freebsd14", "linux")):
-            with self.subTest(platform), mock.patch.object(sys, "platform", platform):
+            with self.subTest(platform), nothing, mock.patch.object(sys, "platform", platform):
                 self.assertEqual(init.hint("poppler"), init.HINTS[system]["poppler"])
         self.assertIn("brew install poppler", init.HINTS["darwin"]["poppler"])
         self.assertNotIn("dnf", " ".join(init.HINTS["darwin"].values()) + " ".join(init.HINTS["win32"].values()))
-
-    def test_setup_lists_only_the_programs_this_system_uses(self) -> None:
-        from rolecrawl import init, render
-
-        seen = {}
-        for platform in ("linux", "darwin", "win32"):
-            err = io.StringIO()
-            with (
-                mock.patch.object(sys, "platform", platform),
-                mock.patch("shutil.which", return_value=None),
-                mock.patch.object(render, "browser", side_effect=render.RenderError("none")),
-                contextlib.redirect_stderr(err),
-                contextlib.redirect_stdout(err),
-            ):
-                init.check_tools({})
-            seen[platform] = err.getvalue()
-        for platform, out in seen.items():
-            with self.subTest(platform):
-                self.assertIn("pdftotext (optional)", out)
-                self.assertIn("node (optional)", out)
-                self.assertNotIn("pdfinfo", out)  # the pages are counted built in
-                self.assertIn(init.HINTS[platform]["browser"], out)
-                self.assertIn(init.HINTS[platform]["poppler"], out)
-                linux = platform == "linux"
-                self.assertEqual("notify-send" in out, linux)
-                self.assertEqual("systemctl" in out, linux)
-                self.assertIn("Chromium or Chrome" if linux else "Chrome, Chromium or Edge", out)
-
-    def test_in_the_container_no_program_is_listed_that_it_has_no_use_for(self) -> None:
-        from rolecrawl import init, render
-
-        said = io.StringIO()
-        with (
-            in_the_container(),
-            mock.patch.object(sys, "platform", "linux"),
-            mock.patch("shutil.which", return_value=None),
-            mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
-            contextlib.redirect_stderr(said),
-        ):
-            init.check_tools({})
-        self.assertNotIn("notify-send", said.getvalue())
-        self.assertNotIn("systemctl", said.getvalue())
-        self.assertIn("node (optional)", said.getvalue())
 
     def test_settings_saved_in_another_encoding_are_left_as_they_are_with_how_to_save_them(self) -> None:
         from rolecrawl import init
@@ -2672,116 +2597,20 @@ class InstallHints(unittest.TestCase):
             self.assertIn("UTF-8", str(stop.exception))
             self.assertEqual(path.read_bytes(), before)
 
-    def test_setup_says_what_is_wrong_with_a_chrome_path_that_is_no_file(self) -> None:
-        from rolecrawl import init
-
-        out = io.StringIO()
-        with (
-            tempfile.TemporaryDirectory() as tmp,
-            mock.patch.dict(os.environ, {"CHROME_PATH": str(Path(tmp) / "gone")}),
-            mock.patch("shutil.which", return_value=None),
-            contextlib.redirect_stderr(out),
-            contextlib.redirect_stdout(out),
+    def test_a_linux_whose_installer_is_known_gets_one_command(self) -> None:
+        made_from = {"zorin": {"ID_LIKE": "ubuntu debian"}}
+        for distro, there, browser, poppler in (
+            ("fedora", "dnf", "sudo dnf install chromium", "sudo dnf install poppler-utils"),
+            ("debian", "apt", "sudo apt install chromium", "sudo apt install poppler-utils"),
+            ("ubuntu", "apt", "Google Chrome from https://www.google.com/chrome/", "sudo apt install poppler-utils"),
+            ("zorin", "apt", "Google Chrome from https://www.google.com/chrome/", "sudo apt install poppler-utils"),
+            ("arch", "pacman", init.HINTS["linux"]["browser"], init.HINTS["linux"]["poppler"]),
         ):
-            init.check_tools({})
-        self.assertIn("which is not a file: point it at the browser, or unset it", out.getvalue())
-
-    def test_setup_finds_claude_code_as_a_call_to_claude_would_and_names_what_stops_one(self) -> None:
-        from rolecrawl import init, render
-
-        def setup(platform: str, found: str | None) -> tuple[str, list[str]]:
-            def which(name: str, **_: object) -> str | None:  # only the file there, by its own name
-                return str(Path(tempfile.gettempdir(), name)) if name == found else None
-
-            out = io.StringIO()
             with (
-                mock.patch.object(sys, "platform", platform),
-                mock.patch("shutil.which", side_effect=which),
-                mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
-                contextlib.redirect_stderr(out),
-                contextlib.redirect_stdout(out),
+                self.subTest(distro),
+                mock.patch.object(sys, "platform", "linux"),
+                mock.patch.object(init, "linux", return_value={"ID": distro} | made_from.get(distro, {})),
+                mock.patch("shutil.which", side_effect=lambda name, there=there: name if name == there else None),
             ):
-                problems = init.check_tools({})
-            return out.getvalue(), problems
-
-        # An npm install on Windows gives claude.cmd, which a call to Claude refuses: setup says so, and why.
-        out, problems = setup("win32", "claude.cmd")
-        self.assertIn("Claude Code", problems)
-        self.assertIn("irm https://claude.ai/install.ps1 | iex", out)
-        out, problems = setup("linux", None)
-        self.assertIn("Claude Code", problems)
-        self.assertIn(
-            "Claude Code (the `claude` command) is missing where rolecrawl runs. Install it, or set "
-            'ai_provider = "anthropic" in config.toml, which is paid by use.',
-            out,
-        )
-        for platform, found in (("win32", "claude.exe"), ("linux", "claude")):
-            with self.subTest(platform):
-                out, problems = setup(platform, found)
-                self.assertNotIn("Claude Code", problems)
-                self.assertIn("Claude Code (claude)", out)
-
-
-class SavedKeyOnClaudeCode(unittest.TestCase):
-    """Setup says in one line when an API key is set that the claude-code backend leaves unused."""
-
-    FAKE_KEY = "fake-key-0000-never-shown"
-
-    def setup(self, backend: str, saved: str = "", exported: dict[str, str] | None = None, **more: str) -> str:
-        from rolecrawl import init, render
-
-        out = io.StringIO()
-        with tempfile.TemporaryDirectory() as tmp:
-            if saved:
-                files.write_text(Path(tmp, "env"), saved)
-            clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
-            with (
-                mock.patch.dict(os.environ, clean | {"ROLECRAWL_HOME": tmp} | (exported or {}), clear=True),
-                mock.patch("shutil.which", return_value="/usr/bin/claude"),
-                mock.patch.object(render, "browser", return_value="/usr/bin/chromium"),
-                mock.patch.object(ai_program, "find", return_value="/usr/bin/claude"),
-                contextlib.redirect_stderr(out),
-                contextlib.redirect_stdout(out),
-            ):
-                files.load_env(files.env_file())
-                init.check_tools({"claude_backend": backend} | more)
-        return out.getvalue()
-
-    def test_setup_looks_for_each_ai_the_settings_name_and_for_no_other(self) -> None:
-        self.assertNotIn("ANTHROPIC_API_KEY", self.setup("claude-code"))
-        out = self.setup("api")
-        self.assertNotIn("Claude Code", out)
-        self.assertIn("ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN", out)
-        self.assertIn("https://platform.claude.com/keys/api-keys", out)
-        both = self.setup("claude-code", draft_provider="anthropic")
-        self.assertIn("Claude Code (claude)", both)
-        self.assertEqual(both.count("ANTHROPIC_API_KEY or"), 1)
-
-    def test_a_key_saved_on_claude_code_is_named_once_with_how_to_use_it_and_no_value(self) -> None:
-
-        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
-            with self.subTest(name):
-                out = self.setup("claude-code", f"{name}={self.FAKE_KEY}\n")
-                self.assertEqual(out.count(ai_claude_code.KEY_UNUSED), 1)
-                self.assertNotIn(self.FAKE_KEY, out)
-
-    def test_a_key_exported_on_claude_code_is_named_once_too(self) -> None:
-
-        out = self.setup("claude-code", exported={"ANTHROPIC_API_KEY": self.FAKE_KEY})
-        self.assertEqual(out.count(ai_claude_code.KEY_UNUSED), 1)
-        self.assertNotIn(self.FAKE_KEY, out)
-
-    def test_on_the_api_a_bearer_token_alone_passes_the_check_as_the_client_takes_it(self) -> None:
-        out = self.setup("api", exported={"ANTHROPIC_AUTH_TOKEN": self.FAKE_KEY})
-        self.assertIn("ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN", out)
-        self.assertNotIn("put ANTHROPIC_API_KEY", out)  # the fix is shown only when neither is set
-        self.assertNotIn(self.FAKE_KEY, out)
-        self.assertIn("put ANTHROPIC_API_KEY", self.setup("api"))
-
-    def test_nothing_is_said_on_the_api_or_with_no_key_set(self) -> None:
-
-        for backend, saved in (("api", f"ANTHROPIC_API_KEY={self.FAKE_KEY}\n"), ("claude-code", "")):
-            with self.subTest(backend):
-                out = self.setup(backend, saved)
-                self.assertNotIn(ai_claude_code.KEY_UNUSED, out)
-                self.assertNotIn(self.FAKE_KEY, out)
+                self.assertIn(browser, init.hint("browser"))
+                self.assertEqual(init.hint("poppler"), poppler)

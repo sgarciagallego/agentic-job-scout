@@ -155,7 +155,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 
 The rules look for English words, and a few others named above. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. Any sign that the employer hires elsewhere is noted, and that doubt goes to the review. Such a sign is a location rolecrawl does not know, or one abroad when only the advert's text names your country. The office address the job board gives is another. If you live outside the US, a US pension in the benefits is one more. So are US working hours, if you live outside North America.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every other drop is recorded in `<date>_discards.jsonl`, in your cache folder. The record has the first rule the advert breaks, with the setting behind it and what matched. The run note's "Check the rules" reads the roles it lists again, and names every rule each one breaks. So you see everything to change at once. It only counts the roles that are also closed to people where you live, as no change would let them through. When two adverts from one employer have the same title and both pass, one goes on. It is the first whose place raises no doubt. The other is recorded as **listed twice**. An advert that a rule drops never stands in for another. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every other drop is recorded in `<date>_discards.jsonl`, in your cache folder. The record has the first rule the advert breaks, with the setting behind it and what matched. `./rolecrawl why` reads it, and works out the other rules from the saved advert. The run note's "Check the rules" reads the roles it lists again, and names every rule each one breaks. So you see everything to change at once. It only counts the roles that are also closed to people where you live, as no change would let them through. When two adverts from one employer have the same title and both pass, one goes on. It is the first whose place raises no doubt. The other is recorded as **listed twice**. An advert that a rule drops never stands in for another. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
 <a id="3-review"></a>
 
@@ -384,6 +384,9 @@ rolecrawl/                 a clone of the repository
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
     figures.py        how adverts write pay, read for gate.py and pay.py
     reasons.py        why your rules left an advert out, in words
+    why.py            what became of an advert, from what each stage left
+    doctor.py         tries each part of your setup, for ./rolecrawl doctor and the end of init
+    status.py         how things stand: what needs you, the runs, the watcher, the board and the AI
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep

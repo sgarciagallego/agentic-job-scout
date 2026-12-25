@@ -288,6 +288,7 @@ COMMAND_LINE_ONLY = {
     "export": ("--output",),
     "preview": ("--all", "--no-open", "--theme", "--watch"),
     "status": ("--json",),
+    "doctor": ("--report",),
 }
 
 # The letter of each option, by its long name. ui.Parser adds it to every command that has the option, so one letter
@@ -318,6 +319,7 @@ SHORT: dict[str, str] = {
     "--all": "-A",
     "--watch": "-w",
     "--json": "-j",
+    "--report": "-R",
 }
 
 # The options every command takes: --help from argparse, the rest from cli.GLOBAL_OPTIONS.

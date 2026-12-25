@@ -39,7 +39,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import ai, ai_claude_code, common, files, names, ui
+from . import ai, ai_anthropic, ai_claude_code, ai_program, common, files, names, ui
 from .common import Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
@@ -759,18 +759,39 @@ def asked_in(cfg: Config, steps: Iterable[str]) -> list[Chosen]:
     return list(dict.fromkeys(chosen(cfg, s) for s in steps if s != "research" or not ai.no_web(cfg)))
 
 
+def signed_in(by: Chosen, wait: float = 20) -> bool | None:
+    """Whether an AI is ready to be asked as you: signed in, or with its key set. None when only a call can say.
+
+    It asks the AI nothing. With no program, package, key or sign-in, it raises the error that a call would.
+    """
+    row = by.provider
+    try:
+        if row.name == "anthropic":
+            ai_anthropic.client()  # it needs its package as well as its key
+            return True
+        if not row.program:
+            return bool(ai.key(row)[0]) or None
+        if ai_program.switched_off():  # a program that will not be asked need not be here
+            return None
+        ai_program.find(row)
+        if row.lowest:
+            ai_program.check_version(row)
+        said = ai.signed_in(row, wait)
+        if said is False:
+            raise ai.Failed(Fault.SIGNED_OUT)
+        return said
+    except ai.Failed as e:
+        raise explained(row, e, ai.Ask(rules="", prompt="", model=by.model)) from e
+
+
 def signed_out(cfg: Config, steps: Iterable[str]) -> UnavailableError | None:
-    """Why these steps cannot be done, when an AI they need has no program, no key or no sign-in. It makes no call."""
+    """Why these steps cannot be done, when an AI they need has no program, package, key or sign-in. It makes no call."""
     if saved:  # the demo's saved answers need no AI
         return None
     for by in asked_in(cfg, steps):
         try:
-            if ai.signed_out(by.provider):
-                raise ai.Failed(Fault.SIGNED_OUT)
-            if not by.provider.program_name:  # a program is used with a sign-in of its own
-                ai.key(by.provider)
-        except ai.Failed as e:
-            why = explained(by.provider, e, ai.Ask(rules="", prompt="", model=by.model))
+            signed_in(by)
+        except ClaudeError as why:
             return why if isinstance(why, UnavailableError) else None
     return None
 

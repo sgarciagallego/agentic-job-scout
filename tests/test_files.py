@@ -1262,6 +1262,7 @@ class Encoding(unittest.TestCase):
             "check_docs.prose_check": "a temporary folder",
             "demo.run_it": "the demo's own cache folder",
             "demo.why_no_pdf": "the demo's own cache folder",
+            "doctor.pdf_printer": "a temporary folder",
             "draft.draft": "a new CV and letter",
             "export.write": "the CSV file you name",
             "export.main": "nowhere: the null device",
@@ -1467,6 +1468,30 @@ class Programs(unittest.TestCase):
         self.assertEqual(
             bare_starts("subprocess.run(['git', *args])\nsubprocess.run([git])\nsubprocess.run('ls')"), [1, 3]
         )
+
+
+class Arguments(unittest.TestCase):
+    """A name that a stranger can have written, as one argument of a command to paste."""
+
+    NAMES = ("Jura, It's an Engineer", "Jura $(id) `id`", 'Yahoo! "now" \\', "Jura \u201d; id; \u201c", "It\u2019s $x")
+
+    @unittest.skipIf(sys.platform == "win32", "needs sh")
+    def test_a_shell_reads_the_name_and_runs_nothing_in_it(self) -> None:
+        for name in self.NAMES:
+            with self.subTest(name):
+                shown = f"printf %s {files.argument(name)}"
+                ran = subprocess.run(["sh", "-c", shown], capture_output=True, check=True)
+                self.assertEqual(ran.stdout.decode("utf-8"), name)
+
+    def test_powershell_finds_no_end_of_the_quotation_in_it(self) -> None:
+        with mock.patch.object(sys, "platform", "win32"):
+            for name in self.NAMES:
+                with self.subTest(name):
+                    shown = files.argument(name)
+                    if shown[0] == '"':  # nothing in it is read again, nor ends it
+                        self.assertNotRegex(shown[1:-1], '[$`"\u201c-\u201e]')
+                    else:  # each single quotation mark, a curly one too, is there twice, which stands for one
+                        self.assertNotRegex(re.sub("(['\u2018-\u201b])\\1", "", shown[1:-1]), "['\u2018-\u201b]")
 
 
 # A fake key and token: no test may hold real ones. They must never appear in a warning.

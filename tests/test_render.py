@@ -237,7 +237,8 @@ class FindingABrowser(unittest.TestCase):
             ("darwin", "no Chrome, Chromium or Edge found"),
             ("win32", "no Chrome, Chromium or Edge found"),
         ):
-            with self.subTest(platform), self.assertRaises(render.RenderError) as stop:
+            unknown = mock.patch.object(init, "linux", return_value={})  # Ubuntu, for one, has advice of its own
+            with self.subTest(platform), unknown, self.assertRaises(render.RenderError) as stop:
                 self.found(platform)
             self.assertIn(names, str(stop.exception))
             self.assertIn(init.HINTS[platform]["browser"], str(stop.exception))

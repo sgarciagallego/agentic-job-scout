@@ -151,23 +151,24 @@ def ask(provider: Provider, question: Ask) -> Answer:
     return Answer(text=out.get("result") or "")
 
 
-def signed_out(provider: Provider) -> bool:
-    """Whether `claude auth status` says that nobody is signed in. Nothing else it prints, such as your address, is read.
+def signed_in(provider: Provider, wait: float) -> bool | None:
+    """What `claude auth status` says, or None when it does not. Nothing else it prints, such as your address, is read.
 
     A token that a server signs in with is judged by its first call, as this command can know only that there is one.
     Failed when the program is not here.
     """
     if ai_program.switched_off() or not (program := ai_program.find(provider)):
-        return False
+        return None
     if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
-        return False
+        return None
     try:
         command = [program, "auth", "status"]
-        done = ai_program.run(provider, command, "", env=claude_env(ai_program.environment()), timeout=20)
+        done = ai_program.run(provider, command, "", env=claude_env(ai_program.environment()), timeout=wait)
         said = json.loads(done.stdout)
     except (Failed, OSError, ValueError):  # a version that answers in another way, or none in time
-        return False
-    return isinstance(said, dict) and said.get("loggedIn") is False
+        return None
+    answer = said.get("loggedIn") if isinstance(said, dict) else None
+    return answer if isinstance(answer, bool) else None
 
 
 def read_answer(r: ai_program.Done) -> dict[str, Any]:

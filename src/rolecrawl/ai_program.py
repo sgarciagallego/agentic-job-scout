@@ -151,9 +151,14 @@ def finished(command: list[str], *, input: str, timeout: float, env: dict[str, s
     return Done(command, process.returncode, out, err)
 
 
+def own_folder(provider: Provider) -> Path:
+    """Where the folder is that the program keeps between calls, which is rolecrawl's alone. It may not be there yet."""
+    return common.STATE / "ai" / provider.name
+
+
 def home(provider: Provider) -> Path:
-    """The folder that the program keeps between calls, which is rolecrawl's alone."""
-    return files.make_dir(common.STATE / "ai" / provider.name)
+    """That folder, made if it is not there."""
+    return files.make_dir(own_folder(provider))
 
 
 def run(

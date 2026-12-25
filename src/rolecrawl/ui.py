@@ -68,7 +68,7 @@ _CONSOLES: dict[int, bool] = {}
 # The paths short() has given that hold a space: fill() cannot tell where one ends from the text around it.
 _SPACED: set[str] = set()
 _OPTION = r"--?[A-Za-z][\w-]*(?:[= ]\d+)?"
-_ARGUMENTS = rf"""(?: (?:{_OPTION}|"[^"]*"|<[^>]*>))*"""
+_ARGUMENTS = rf"""(?: (?:{_OPTION}|"[^"]*"|'[^']*'|<[^>]*>|https?://\S+))*"""
 # What to type, as messages write it: a command of rolecrawl's, Docker's or pip's, or any word with the options after it.
 _COMMAND = re.compile(
     rf"(?:python |docker compose run --rm )?\S*\brolecrawl (?:[a-z]+|--help){_ARGUMENTS}|docker compose [a-z]+{_ARGUMENTS}"
@@ -334,6 +334,11 @@ def fail(text: str, fix: str = "") -> None:
 def warn(text: str, detail: str = "") -> None:
     """Something worth a look that doesn't stop anything: ! text. Shown under --quiet too."""
     _status("!", YELLOW, text, detail, essential=True)
+
+
+def aside(text: str, detail: str = "") -> None:
+    """Something that is neither good nor bad, such as a part you have not set up: - text."""
+    _status("-", DIM, text, detail)
 
 
 def item(text: str) -> None:

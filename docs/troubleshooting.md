@@ -26,7 +26,7 @@ Most messages say what to do, so this page has only what needs more room than a 
 1. **Read the last message to its end.** It names the setting, the file or the command to look at.
 2. **If there was no message, run `./rolecrawl status`.** It says what needs you, and how to put it right.
 3. **If nothing needs you, read the end of the logs.** `pipeline.log` is about runs, and `watch.log` about cards you moved.
-4. **Check your setup with `./rolecrawl init`.** It looks at your settings, tools and folders again, and asks before it changes anything.
+4. **Try each part of your setup with `./rolecrawl doctor`.** It changes nothing, and names what puts right each part that does not work.
 
 An advert, a role or a draft is not lost when something stops. The next run does what was left, or the watcher does it once you move the card again. On your phone, `Status.md` beside the tracker says the same as `./rolecrawl status`.
 
@@ -137,15 +137,17 @@ When the message says that every job board and feed answered, your network is fi
 
 ### A run added no roles, or not the one you expected
 
-Open the newest note in `Runs`, beside the tracker, and look in this order:
+For one role, run `./rolecrawl why "<company>"`, or give it the advert's link. It says what left the advert out, whether that was a rule or the AI, and how to let it through.
+
+When it knows nothing of the advert, rolecrawl may not read that employer yet. [Add the company](what-it-looks-for.md#a-company-or-a-careers-page), or [add the advert](add-an-advert.md#from-the-command-line).
+
+For the whole run, open the newest note in `Runs`, beside the tracker, and look in this order:
 
 1. **Adverts that were not reviewed:** the review failed, and the next run tries again.
 2. **Check the rules:** your rules dropped a role with a title like yours. Each line names the settings to change.
 3. **Borderline** and **Reviewed but left out:** the AI read it, and says why it was left out.
 
-For a role in none of them, search the day's `_discards.jsonl` in `~/.cache/rolecrawl/listings/`, where `matched` names the setting behind the first rule it broke. The AI's own reasons are in `~/.local/share/rolecrawl/reviews/`.
-
-If it is not there either, its employer may not be read yet. [Add the company](what-it-looks-for.md#a-company-or-a-careers-page), or [add the advert](add-an-advert.md#from-the-command-line). You can also have [a role reviewed again](add-an-advert.md#review-a-role-again).
+You can also have [a role reviewed again](add-an-advert.md#review-a-role-again).
 
 ### The daily run did not happen
 
@@ -308,7 +310,7 @@ When your evidence has the number in another form, such as "1,000" for "1.000", 
 
 ## 🛟 Report a problem
 
-If nothing here helps, open an issue with the bug report form on the [issues page](https://github.com/sgarciagallego/rolecrawl/issues). Say what you typed, what you expected and what the message said, and leave out your settings, your CV and anything else personal.
+If nothing here helps, open an issue with the bug report form on the [issues page](https://github.com/sgarciagallego/rolecrawl/issues). Say what you typed, what you expected and what the message said, and paste what `./rolecrawl doctor --report` prints. Leave out your settings, your CV and anything else personal.
 
 When rolecrawl says "That's a bug, not something you did", it names a crash report. [Read it first](../CONTRIBUTING.md#read-a-crash-report), take out what is personal, and paste the rest in the issue.
 

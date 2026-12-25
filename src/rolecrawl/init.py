@@ -4,9 +4,9 @@
 Asks six questions (questions.py), shows a page to check your answers, then:
 
 1. writes ~/.config/rolecrawl/config.toml with your answers, a comment on every setting;
-2. checks what's installed (Python, the AI you chose, and the optional tools);
-3. creates your folders, and starts Evidence.md from your CV, or as a template to fill in;
-4. offers a first look at ten adverts, and then to schedule the runs (see schedule.py).
+2. creates your folders, and starts Evidence.md from your CV, or as a template to fill in;
+3. offers a first look at ten adverts, and then to schedule the runs (see schedule.py);
+4. tries each part, as `doctor` does, and says what puts right the ones that do not work.
 
 Run it again at any time to check the setup and change an answer. On an existing config.toml it asks only for what is
 missing, and changes only the lines you change, so your own comments stay. --only asks one part (parts.py).
@@ -17,27 +17,26 @@ never overwrites an Evidence.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from . import (
-    ai,
-    ai_claude_code,
-    ai_program,
     answers,
     binned,
     calibrate,
     common,
     cv,
+    doctor,
     draft,
     files,
     headings,
@@ -50,7 +49,6 @@ from . import (
     relocate,
     rename,
     render,
-    research,
     restructure,
     roles,
     schedule,
@@ -89,112 +87,35 @@ HINTS: dict[str, dict[str, str]] = {
 }
 
 
+# The one command on a Linux whose installer is known. HINTS has each way there is, for any other.
+PACKAGES = {
+    "dnf": {"browser": "chromium", "poppler": "poppler-utils", "node": "nodejs", "git": "git"},
+    "apt": {"browser": "chromium", "poppler": "poppler-utils", "node": "nodejs", "git": "git"},
+}
+
+
 def hint(program: str) -> str:
     """How to install `program` (a key of HINTS' rows) on this system."""
+    if render.system() == "linux":
+        its = linux()
+        ubuntu = "ubuntu" in (its.get("ID", ""), *its.get("ID_LIKE", "").split())  # Mint and others are made from it
+        if program == "browser" and ubuntu:  # its chromium cannot read a hidden folder
+            return "download Google Chrome from https://www.google.com/chrome/"
+        for installer, packages in PACKAGES.items():
+            if shutil.which(installer):
+                return f"sudo {installer} install {packages[program]}"
     return HINTS[render.system()][program]
+
+
+def linux() -> dict[str, str]:
+    """What this Linux says it is, by os-release(5)."""
+    with contextlib.suppress(OSError):
+        return platform.freedesktop_os_release()
+    return {}
 
 
 def yes(question: str, use_defaults: bool, default: bool = False) -> bool:
     return default if use_defaults else ui.confirm(question, default)
-
-
-def check_ai(cfg: Mapping[str, Any], row: ai.Provider, line: Callable[[bool, str, str], None]) -> list[str]:
-    """What an AI needs and does not find here, printing a line for each part."""
-    problems = []
-    if row.program:
-        found = f"{row.program_name} ({row.program})"
-        # Found as each call finds it, so setup never passes a claude.cmd that a call would refuse.
-        try:
-            ai_program.find(row)
-            line(True, found, "")
-            if ai.signed_out(row):
-                ui.warn(f"{row.program_name} is signed out", f"to fix it, {ai.sign_in(row)}")
-        except ai.Failed as e:
-            line(False, found, e.detail)
-            problems.append(row.program_name)
-        # Claude Code is never given a key, so say how one would be used.
-        if row.name == "claude-code" and ai_claude_code.key_unused(cfg):
-            ui.warn(ai_claude_code.KEY_UNUSED)
-    if row.name == "anthropic":
-        try:
-            import anthropic  # noqa: F401
-
-            sdk = True
-        except ImportError:
-            sdk = False
-        fix = "python3 -m venv .venv && .venv/bin/pip install -e '.[api]', then run .venv/bin/python rolecrawl init"
-        line(sdk, "anthropic SDK", fix)
-        if not sdk:
-            problems.append("the anthropic SDK")
-    if row.keys and not row.key_optional:
-        fix = f"make one at {row.key_page}, then put {row.keys[0]}=... in {ui.short(files.env_file())} (chmod 600)"
-        line(any(os.environ.get(name) for name in row.keys), " or ".join(row.keys), fix)
-    return problems
-
-
-def check_tools(cfg: dict[str, Any]) -> list[str]:
-    """Problems that stop the pipeline, printing a line for each tool checked."""
-    problems = []
-
-    def line(ok: bool, text: str, fix: str = "", optional: bool = False) -> None:
-        if ok:
-            ui.ok(text)
-        elif optional:
-            ui.warn(text, fix)
-        else:
-            ui.fail(text, fix)
-
-    py_ok = sys.version_info >= (3, 12)
-    line(py_ok, f"Python {sys.version.split()[0]}", "Python 3.12 or later is needed")
-    if not py_ok:
-        problems.append("Python 3.12 or later")
-    for name in dict.fromkeys(ai.named(cfg, step)[1] for step in ai.STEPS):
-        problems += check_ai(cfg, ai.PROVIDERS[name], line)
-    tools = [
-        (
-            "pdftotext",
-            f"the text checks in {files.program()} check, which read the HTML without it ({hint('poppler')})",
-        ),
-        ("node", f"the cover letter prose check ({hint('node')})"),
-    ]
-    if render.system() == "linux" and not schedule.in_image():  # Linux's alone, and a container has no use for them
-        tools[1:1] = [("notify-send", "desktop alerts (libnotify)")]
-        tools.append(("systemctl", f"scheduled runs (cron works too: see {files.program()} schedule)"))
-    for tool, why in tools:
-        line(shutil.which(tool) is not None, f"{tool} (optional)", f"needed only for {why}", optional=True)
-    fix = f"it prints drafted CVs and letters to PDF: install one ({hint('browser')})"
-    try:
-        render.browser()
-        printer = True
-    except render.RenderError as e:
-        printer = False
-        fix = str(e) if os.environ.get("CHROME_PATH") else fix  # a mistyped CHROME_PATH, said as it is
-    names = "Chromium or Chrome" if render.system() == "linux" else "Chrome, Chromium or Edge"
-    line(printer, f"{names} (for drafting)", fix, optional=True)
-    return problems
-
-
-def check_own_files() -> list[str]:
-    """List your own copies of shipped files, any mistakes in your prompts, and any old prompt. Returns the problems.
-
-    A copy of the old research-deep.md matches no shipped file, so it is named on its own and left where it is.
-    """
-    mine = files.overrides()
-    old_prompt = (files.user_dir() / research.OLD_DEEP_PROMPT).is_file()
-    if not (mine or old_prompt):
-        return []
-    ui.heading(f"Your own copies, in {ui.short(files.user_dir())}")
-    problems = []
-    for rel in mine:
-        found = files.prompt_problems(Path(rel).stem) if rel.startswith("prompts/") else []
-        if found:
-            ui.fail(rel, "; ".join(found))
-        else:
-            ui.ok(rel)
-        problems += found
-    if old_prompt:
-        research.warn_old_prompt()
-    return problems
 
 
 def offer_overlaps(raw: dict[str, Any], d: bool) -> dict[str, Any]:
@@ -650,12 +571,9 @@ def main() -> None:
     convert_role_notes(cfg, d, args.force)
     rename_statuses(cfg, d, args.force)
 
-    ui.heading("Tools")
-    problems = check_tools(cfg)
-    problems += check_own_files()
     if not anew:
         stop_for_vault_away(cfg, True)  # again, as you may have taken long to answer
-    problems += make_folders(cfg)
+    problems = make_folders(cfg)
     evidence = Path(cfg["evidence_file"])
     if given and evidence.parent.is_dir() and not evidence.is_dir():  # copy_templates names either fault
         take_cv(cfg, given)
@@ -673,6 +591,7 @@ def main() -> None:
     looked = not d and not existed and not problems and first_look(cfg)
     ui.say()
     offer_schedule(cfg, d, carried_on)
+    problems += doctor.at_the_end_of_init(cfg)
     next_steps(cfg, looked)
     if problems:
         sys.exit("Fix these first: " + ", ".join(problems) + ".")
@@ -1436,8 +1355,11 @@ def first_look(cfg: dict[str, Any]) -> bool:
     if cv.untouched(Path(cfg["evidence_file"])):
         ui.say("Adverts are rated against your evidence, so the first look waits until it is filled in.")
         return False
-    if why := llm.signed_out(cfg, ("review",)):
-        ui.warn("The first look waits, as no advert can be rated yet", str(why))
+    why = str(llm.signed_out(cfg, ("review",)) or "")
+    if not why and (copies := doctor.copies_to_mend()):
+        why = f"There is a mistake in {ui.joined(copies)}, which is shown below."
+    if why:
+        ui.warn("The first look waits, as no advert can be rated yet", why)
         return False
     ui.say(
         "rolecrawl can look for jobs now, and have ten adverts rated. That takes several minutes and downloads about "

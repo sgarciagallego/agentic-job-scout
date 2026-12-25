@@ -80,6 +80,8 @@ If your table has no **Status (edit)** column, [get the newer tracker views](upg
 
 On the board, click the plus on the **To add** column, type the company as the title, and paste the advert's link into "Advert link". Or run `./rolecrawl add <link>`. Either way the job is rated, priced and researched, and is then in Shortlisted.
 
+To see why the runs missed it, run `./rolecrawl why "<company>"`.
+
 [Adding an advert](add-an-advert.md#from-the-board) has the steps, and what to do for a page that rolecrawl cannot read, such as LinkedIn's.
 
 <a id="see-that-it-still-runs"></a>

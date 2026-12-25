@@ -277,14 +277,20 @@ def own_sections(md: str, wanted: tuple[str, ...], step: str) -> dict[str, str]:
     return mine
 
 
+OLD_PROMPT_FIX = (
+    f"Deep research now runs in two steps, from prompts/{WEB_PROMPT}.md and prompts/{WRITING_PROMPT}.md. "
+    "Copy your changes into your own copies of those, then delete the old file."
+)
+
+
+def old_prompt() -> bool:
+    """Whether you have your own copy of the old research-deep.md, which is no longer read."""
+    return (files.user_dir() / OLD_DEEP_PROMPT).is_file()
+
+
 def warn_old_prompt() -> None:
-    """Say so when you have your own copy of the old research-deep.md, which is no longer read."""
-    if (files.user_dir() / OLD_DEEP_PROMPT).is_file():
-        ui.warn(
-            f"Your own copy of {OLD_DEEP_PROMPT} is no longer read.",
-            f"Deep research now runs in two steps, from prompts/{WEB_PROMPT}.md and prompts/{WRITING_PROMPT}.md. "
-            "Copy your changes into your own copies of those, then delete the old file.",
-        )
+    if old_prompt():
+        ui.warn(f"Your own copy of {OLD_DEEP_PROMPT} is no longer read.", OLD_PROMPT_FIX)
 
 
 def find_out(company: str, title: str, url: str, advert: str) -> dict[str, str]:

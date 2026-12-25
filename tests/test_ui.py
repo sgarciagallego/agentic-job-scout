@@ -456,6 +456,8 @@ class InOnePiece(unittest.TestCase):
             './rolecrawl draft "Acme Front-end"',
             "docker compose up -d",
             "docker compose run --rm rolecrawl run --no-discover --limit 10",
+            "./rolecrawl add https://jobs.example.com/acme/1",
+            "./rolecrawl restore 'Acme! Front-end Engineer'",
             '"/home/ada/My  tools/bin/python3" -m pip install --upgrade rolecrawl',
             "crontab -e",
             "--dry-run",

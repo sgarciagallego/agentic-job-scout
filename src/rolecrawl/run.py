@@ -137,7 +137,7 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
 def prune(days: int) -> list[str]:
     """Delete daily listings and discards files older than `days`.
 
-    Nothing reads them after their run. The AI's verdicts (*_reviewed.json) and the logs are
+    After their run, only `why` and `migrate` read them. The AI's verdicts (*_reviewed.json) and the logs are
     kept, because calibration reads every verdict.
     """
     cutoff = (date.today() - timedelta(days=days)).isoformat()
@@ -150,10 +150,10 @@ def prune(days: int) -> list[str]:
     return gone
 
 
-def reachable() -> bool:
-    """Whether a job board answers now."""
+def reachable(at: tuple[str, int] = NETWORK_PROBE) -> bool:
+    """Whether a job board answers now, or whatever else is at this address and port."""
     try:
-        socket.create_connection(NETWORK_PROBE, timeout=5).close()
+        socket.create_connection(at, timeout=5).close()
         return True
     except OSError:
         return False
@@ -453,7 +453,8 @@ def unfilled_evidence(cfg: Config) -> list[str]:
         )
         sys.exit(why)
     template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text(encoding="utf-8")))
-    return sorted(p for p in template if p in files.read_text(evidence))
+    yours = files.own_text(evidence)
+    return sorted(p for p in template if p in yours)
 
 
 class AlreadyRunning(SystemExit):

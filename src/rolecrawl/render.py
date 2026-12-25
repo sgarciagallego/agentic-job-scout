@@ -78,6 +78,10 @@ class RenderError(RuntimeError):
     """A PDF couldn't be made; the message says what to install or fix."""
 
 
+class SlowError(RenderError):
+    """The browser was stopped, as it took too long."""
+
+
 def system() -> str:
     """sys.platform as one of "linux", "darwin" and "win32": any other Unix is searched as Linux is."""
     return sys.platform if sys.platform in ("darwin", "win32") else "linux"
@@ -399,8 +403,8 @@ def embed(text: str, assets: Path | None, master: str) -> str:
     return NAMED.sub(inline, text)
 
 
-def to_pdf(source: Path, cfg: Config) -> Path:
-    """Print one HTML file to a PDF beside it. Returns the PDF's path."""
+def to_pdf(source: Path, cfg: Config, limit: float = 120) -> Path:
+    """Print one HTML file to a PDF beside it, in `limit` seconds at most. Returns the PDF's path."""
     from . import pdf_properties  # here, as it imports theme, which imports this module
 
     assets = cv_folder(cfg) if cfg.get("master_cv_path") else None
@@ -444,15 +448,15 @@ def to_pdf(source: Path, cfg: Config) -> Path:
                 [*cmd, page.as_uri()],
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=limit,
                 check=False,
                 env=env,
                 encoding="utf-8",
                 errors="replace",
             )
         except subprocess.TimeoutExpired:
-            raise RenderError(
-                f"the browser took longer than two minutes to print {source.name} and was stopped"
+            raise SlowError(
+                f"the browser took longer than {limit:.0f} seconds to print {source.name} and was stopped"
             ) from None
         if not out.is_file() or out.stat().st_size == 0:
             last = f"The last it said: {end}" if (end := r.stderr.strip()[-200:]) else "It did not say why."

@@ -401,7 +401,7 @@ def stop_if_not_drafted(name: str) -> None:
     board = [r for r in board if r.lower() == name.lower()] or board
     if len(board) == 1:
         raise SystemExit(
-            f'{board[0]} has no CV or cover letter yet. To have them written, run {files.program()} draft "{board[0]}".'
+            f"{board[0]} has no CV or cover letter yet. To have them written, run {files.program()} draft {files.argument(board[0])}."
         )
     if board:
         more = f"\n  and {len(board) - 10} more" if len(board) > 10 else ""

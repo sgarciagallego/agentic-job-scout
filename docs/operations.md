@@ -68,7 +68,7 @@ It has not been tried on a real Windows machine yet, only by [the project's own 
 
 ## 💓 See that it runs
 
-`./rolecrawl status` says what needs you, when the last and the next run are, and whether the watcher is at work.
+`./rolecrawl status` says what needs you, when the last and the next run are, and whether the watcher is at work. To find out whether the next run can work, use `./rolecrawl doctor`.
 
 When a scheduled run stops early, Linux and macOS show a notification. Your phone does too, once you have set up [alerts](alerts.md). A run that you start yourself says so in the terminal alone.
 

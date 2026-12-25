@@ -36,7 +36,7 @@ A placeholder in double braces, such as `{{language}}`, is filled in when the pr
 4. In `review.md`, keep the field names the AI is asked for (`skills_fit`, `decision`, `gaps` and the rest). The code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`. So do the drafting prompts, with the schemas at the top of `draft.py`.
    In `draft-letter.md`, an example you write should be about an invented person. The prompt tells the AI to use nothing from the examples, and a fact of yours belongs in `Evidence.md`.
 5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
-6. Run `./rolecrawl init`, which checks your prompts' placeholders.
+6. Run `./rolecrawl doctor`, which checks your prompts' placeholders.
 
 The review, research and drafting prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`.
 
@@ -86,7 +86,7 @@ These two prompts are sent where the AI can read and fetch any public page. So w
 
 ### A copy of research-deep.md
 
-A copy of `prompts/research-deep.md`, from an older version, is not read. Every deep research and `./rolecrawl init` say so until you delete it. To keep your changes:
+A copy of `prompts/research-deep.md`, from an older version, is not read. Every deep research and `./rolecrawl doctor` say so until you delete it. To keep your changes:
 
 1. Copy the shipped `research-web.md` and `research-writing.md`, as in [Change a file for yourself](../customising.md#change-a-file-for-yourself).
 2. Move each change to the prompt that now holds its section. The company's sections and "Their words" are in `research-web.md`, and the rest are in `research-writing.md`.

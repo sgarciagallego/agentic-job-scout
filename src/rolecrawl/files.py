@@ -165,6 +165,16 @@ def program() -> str:
     return "python rolecrawl" if sys.platform == "win32" else "./rolecrawl"
 
 
+def argument(text: str) -> str:
+    """Words as one argument of a command to paste, such as a role's name. A stranger can have written them, so nothing
+    in them can run in a shell."""
+    if not re.search(r'[$`"\\!\u201c-\u201e]', text):  # PowerShell takes a curly quotation mark for a plain one
+        return f'"{text}"'
+    if sys.platform == "win32":
+        return "'" + re.sub(r"(['\u2018-\u201b])", r"\1\1", text) + "'"
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
 def installed_with() -> str:
     """How this copy got here, as the steps to update it differ: git, download, pipx, uv or pip.
 
@@ -856,7 +866,7 @@ PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     """prompts/<name>.md (your copy, unless `shipped`) as its front matter and its text."""
     path = SHIPPED / f"prompts/{name}.md" if shipped else find(f"prompts/{name}.md")
-    text = read_text(path)
+    text = own_text(path)
     m = FRONT.match(text)
     if not m:
         raise SystemExit(

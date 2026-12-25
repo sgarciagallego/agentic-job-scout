@@ -471,15 +471,21 @@ def no_web(settings: Mapping[str, Any]) -> str:
 NO_WEB = "{} does no research on the web here. Name an AI that does in research_provider."
 
 
-def signed_out(provider: Provider) -> bool:
-    """Whether an AI's program says that nobody is signed in to it. Asked of the program alone, so it is no call.
+def signed_in(provider: Provider, wait: float = 20) -> bool | None:
+    """Whether an AI's program says that you are signed in to it, or None when it does not say within `wait` seconds.
 
-    Only a clear no counts. An adapter whose AI cannot say has no `signed_out`, and a key is judged by its first call.
+    Asked of the program alone, so it is no call. An adapter whose AI cannot say has no `signed_in`, and a key is judged
+    by its first call.
     """
-    asked: Callable[[Provider], bool] | None = getattr(
-        import_module(f".{provider.adapter}", __package__), "signed_out", None
+    asked: Callable[[Provider, float], bool | None] | None = getattr(
+        import_module(f".{provider.adapter}", __package__), "signed_in", None
     )
-    return bool(asked and asked(provider))
+    return asked(provider, wait) if asked else None
+
+
+def signed_out(provider: Provider) -> bool:
+    """Whether an AI's program says that nobody is signed in to it. Only a clear no counts."""
+    return signed_in(provider) is False
 
 
 def ask(provider: Provider, question: Ask) -> Answer:

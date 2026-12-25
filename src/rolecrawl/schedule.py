@@ -31,6 +31,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -422,6 +423,39 @@ def generated(name: str, logs: Path = LOGS) -> set[str]:
     }
 
 
+def what_it_starts(cron: list[str]) -> tuple[str, Path] | None:
+    """The Python that the schedule here starts, and the folder of the rolecrawl package that it gives it.
+
+    By what was installed, which can be from a copy that has been moved or removed since, or by `cron`, the lines of
+    your crontab. None when nothing is scheduled, on Windows, and for a schedule written by hand in another way.
+    """
+    if sys.platform == "darwin":
+        with suppress(OSError, ValueError, LookupError, TypeError, plistlib.InvalidFileException):
+            agent = plistlib.loads(agent_file().read_bytes())
+            return agent["ProgramArguments"][0], Path(agent["EnvironmentVariables"]["PYTHONPATH"])
+    elif timer_installed():
+        with suppress(OSError, ValueError):
+            unit = (USER_UNITS / "rolecrawl.service").read_text(encoding="utf-8")
+            words = shlex.split(" ".join(re.findall(r"^(?:Environment|ExecStart)=(.*)$", unit, re.M)))
+            put = {"%h": str(Path.home()), "%%": "%", "$$": "$"}  # what render_unit writes in their place
+            return started_by([re.sub(r"%h|%%|\$\$", lambda mark: put[mark[0]], word) for word in words])
+    for line in cron:
+        with suppress(ValueError):
+            return started_by(shlex.split(line.replace("\\%", "%")))
+    return None
+
+
+def started_by(words: list[str]) -> tuple[str, Path] | None:
+    """The Python and the PYTHONPATH in the words of a command that starts `python -m rolecrawl`."""
+    code = [word.removeprefix("PYTHONPATH=") for word in words if word.startswith("PYTHONPATH=")]
+    python = [
+        before
+        for before, option, module in zip(words, words[1:], words[2:], strict=False)
+        if (option, module) == ("-m", "rolecrawl")
+    ]
+    return (python[0], Path(code[0])) if code and python else None
+
+
 def retired() -> list[str]:
     """The units from earlier versions still installed."""
     return [n for n in RETIRED if (USER_UNITS / n).exists() or (USER_UNITS / n).is_symlink()]
@@ -447,6 +481,14 @@ def switched_on(unit: str, target: str) -> bool:
 def timer_installed() -> bool:
     """Whether a systemd timer starts the runs here."""
     return switched_on(TIMER, "timers.target")
+
+
+def timer_stopped() -> bool:
+    """Whether systemd says that the timer is not started, though it is switched on. False when it does not answer."""
+    if not timer_installed():
+        return False
+    r = tool("systemctl", "--user", "is-active", TIMER, quiet=True, limit=ASK_WITHIN)
+    return bool(r.returncode and r.stdout.strip())  # a state, such as inactive
 
 
 def timer_off() -> bool:

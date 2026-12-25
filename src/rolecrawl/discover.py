@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import common, files, ui
-from .collect import READING, SourceDownError, board, job, must_json, read_each, title_ok, workday_search
+from .collect import READING, SourceDownError, board, job, must_list, read_each, title_ok, workday_search
 from .common import (
     Config,
     Refusal,
@@ -158,7 +158,7 @@ def light(entry: dict[str, str], cfg: Config) -> list[dict[str, Any]]:
         found = workday_search(entry["slug"], tuple(cfg["search_terms"][:4]))
         return read_each(found, lambda j: job("", "", j["title"], j.get("locationsText"), "", ""))
     if entry["ats"] == "greenhouse":
-        d = must_json(f"https://boards-api.greenhouse.io/v1/boards/{entry['slug']}/jobs")
+        d = must_list(f"https://boards-api.greenhouse.io/v1/boards/{entry['slug']}/jobs", "jobs")
         return read_each(d["jobs"], lambda j: job("", "", j["title"], (j.get("location") or {}).get("name"), "", ""))
     return board(entry)
 

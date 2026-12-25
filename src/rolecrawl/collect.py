@@ -310,16 +310,18 @@ def must_json(url: str) -> Any:
     return d
 
 
-def detail(url: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
-    """The details of one posting, or {} when the source has none for it.
+def detail(url: str, key: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
+    """The details of one posting, which hold an object under `key`, or {} when the source has none for it.
 
     Raises SourceDownError when they could not be read for a reason that passes. Without its text an advert would be
     reviewed on its title alone, and then remembered as reviewed.
     """
     d = get_json(url, headers=headers)
-    if d is None and common.why_no_answer() in common.FOR_NOW:
+    if isinstance(d, dict) and isinstance(d.get(key), dict):
+        return d
+    if common.why_no_answer() in common.FOR_NOW:  # an answer without them too: ODD
         raise SourceDownError(url)
-    return d if isinstance(d, dict) else {}
+    return {}
 
 
 def read_with_details(found: list[Any], read: Callable[[Any], Job | None]) -> list[Job]:
@@ -540,7 +542,7 @@ def _smartrecruiters(s: str) -> list[Job]:
     def one(j: dict[str, Any]) -> Job | None:
         if not title_ok(j.get("name") or ""):
             return None  # the advert text needs a call per job, so only fetch titles that could pass the gate
-        return _smartrecruiters_job(s, j, detail(j.get("ref") or ""))
+        return _smartrecruiters_job(s, j, detail(j.get("ref") or "", "jobAd"))
 
     return read_with_details(d.get("content", []), one)
 
@@ -593,8 +595,8 @@ def _workday_detail(s: str, path: str) -> dict[str, Any]:
     """
     tenant, wd, site = s.split("/")
     url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}{path}"
-    info = detail(url, {"Accept": "application/json"}).get("jobPostingInfo")
-    return info if isinstance(info, dict) else {}
+    info: dict[str, Any] = detail(url, "jobPostingInfo", {"Accept": "application/json"}).get("jobPostingInfo", {})
+    return info
 
 
 def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:

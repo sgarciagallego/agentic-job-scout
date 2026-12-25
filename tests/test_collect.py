@@ -982,9 +982,8 @@ class MissingParts(unittest.TestCase):
                 self.assertEqual(read(ats, payload)[0]["loc"], loc)
 
     def test_smartrecruiters_leaves_a_missing_city_out_of_the_location(self) -> None:
-        listings = {"content": [{"name": "Frontend Engineer", "id": "1", "location": {"country": "es"}}]}
-        with mock.patch.object(collect, "get_json", return_value={}):
-            self.assertEqual(read("smartrecruiters", listings)[0]["loc"], "es")
+        listed = [{"name": "Frontend Engineer", "id": "1", "location": {"country": "es"}}]
+        self.assertEqual(read("smartrecruiters", {"content": listed, "jobAd": {}})[0]["loc"], "es")
 
     def test_a_place_that_contains_the_letters_none_is_kept_as_it_is(self) -> None:
         payload = {"jobs": [{"title": "Dev", "url": "u", "city": "Nonesuch", "country": "United Kingdom"}]}
@@ -1857,6 +1856,27 @@ class SecondTry(unittest.TestCase):
             collect.board({"ats": "smartrecruiters", "slug": "acme"})
         self.assertEqual(["Build it." in j["text"] for j in down.exception.jobs], [True])
 
+    def test_a_posting_that_answers_without_its_details_is_left_for_the_second_try_too(self) -> None:
+        boards: dict[str, tuple[str, dict[str, Any]]] = {
+            "workday": ("acme/wd5/Careers", {"jobPostings": [{"title": "Engineer", "externalPath": "/job/Leeds/R-1"}]}),
+            "smartrecruiters": ("acme", {"content": [{"id": "1", "name": "Engineer", "ref": "https://x.example/1"}]}),
+        }
+        for ats, (slug, listed) in boards.items():
+            for odd in ({"error": "back soon"}, {"jobPostingInfo": None, "jobAd": "x"}, ["x"]):
+                with (
+                    self.subTest(ats, odd=odd),
+                    mock.patch.object(collect, "title_ok", return_value=True),
+                    mock.patch.object(
+                        collect,
+                        "get_json",
+                        lambda url, *, listed=listed, odd=odd, **_: listed if "jobs" in url[-5:] or "?" in url else odd,
+                    ),
+                    mock.patch.object(common, "_last_fetch", threading.local()),
+                    self.assertRaises(collect.SourceDownError) as down,
+                ):
+                    collect.board({"ats": ats, "slug": slug})
+                self.assertEqual((down.exception.jobs, down.exception.why), ([], common.Refusal.ODD))
+
     def test_a_careers_page_gives_the_reason_that_a_second_try_can_help(self) -> None:
         page = "".join(f'<a href="/jobs/{n}">Engineer</a>' for n in range(3))
         said = [common.Refusal.ROBOTS, common.Refusal.BUSY, common.Refusal.ROBOTS]
@@ -1904,9 +1924,11 @@ class SecondTry(unittest.TestCase):
         feed.assert_called_once()
 
     def test_a_workday_search_that_is_refused_partway_keeps_the_rest_and_says_so(self) -> None:
-        found = {"jobPostings": [{"title": "Frontend Engineer", "externalPath": "/job/Leeds/Frontend_R-1"}]}
+        found: dict[str, Any] = {
+            "jobPostings": [{"title": "Frontend Engineer", "externalPath": "/job/Leeds/Frontend_R-1"}]
+        }
         with (
-            mock.patch.object(collect, "get_json", side_effect=[found, None, found, found, {}]),
+            mock.patch.object(collect, "get_json", side_effect=[found, None, found, found, {"jobPostingInfo": {}}]),
             mock.patch.object(common, "why_no_answer", return_value=common.Refusal.BUSY),
             self.assertRaises(collect.SourceDownError) as down,
         ):
@@ -1960,9 +1982,7 @@ class OddAdverts(unittest.TestCase):
         good = {"title": "Frontend Engineer", "externalPath": "/job/Leeds/Frontend_R-1", "locationsText": "Leeds"}
         odd = [None, 7, {"title": "Frontend Engineer"}, good | {"externalPath": ["x"]}]
         with (
-            mock.patch.object(
-                collect, "get_json", side_effect=lambda _url, **k: {"jobPostings": [*odd, good]} if "data" in k else {}
-            ),
+            mock.patch.object(collect, "get_json", return_value={"jobPostings": [*odd, good], "jobPostingInfo": {}}),
             mock.patch.object(collect, "load_companies", return_value=[{"ats": "workday", "slug": "acme/wd5/Careers"}]),
             mock.patch.object(collect, "feeds_due", return_value=False),
             self.assertLogs("rolecrawl", "WARNING") as logged,

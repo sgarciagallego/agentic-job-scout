@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, discover, files
+from rolecrawl import collect, common, discover, files
 from rolecrawl.collect import SourceDownError
 from rolecrawl.common import Refusal
 from tests.support import CFG, forget_sites, own_state_folder
@@ -84,7 +84,7 @@ class Registry(unittest.TestCase):
 
     def test_a_saved_row_with_a_bad_slug_is_never_fetched(self) -> None:
         with (
-            mock.patch.object(discover, "must_json") as get_json,
+            mock.patch.object(discover, "must_list") as get_json,
             mock.patch.object(discover, "board") as board,
             mock.patch.object(discover, "workday_search") as search,
         ):
@@ -103,15 +103,16 @@ class OddBoards(unittest.TestCase):
         for ats, slug in (("greenhouse", "acme"), ("workday", "acme/wd5/Careers")):
             with (
                 self.subTest(ats),
-                mock.patch.object(discover, "must_json", return_value={"jobs": [*odd, good]}),
+                mock.patch.object(discover, "must_list", return_value={"jobs": [*odd, good]}),
                 mock.patch.object(discover, "workday_search", return_value=[*odd, good]),
             ):
                 found = discover.light({"ats": ats, "slug": slug}, {"search_terms": ["engineer"]})
                 self.assertEqual([(j["title"], j["loc"]) for j in found if j["title"]], [("Engineer", "Leeds")])
         sweep = discover.Sweep(CFG, {}, 0)
         for answer in ([1, 2], "x", 7, {"jobs": 7}, {"error": "x"}, None):
-            with self.subTest(answer=answer), mock.patch.object(discover, "must_json", return_value=answer):
-                self.assertEqual(sweep.ask({"ats": "greenhouse", "slug": "acme"}), (Refusal.GONE, []))
+            with self.subTest(answer=answer), mock.patch.object(collect, "get_json", return_value=answer):
+                # Never "gone": else a bad day at Greenhouse would write its job boards off for a week
+                self.assertEqual(sweep.ask({"ats": "greenhouse", "slug": "acme"}), (Refusal.ODD, []))
 
 
 class Sweeps(unittest.TestCase):

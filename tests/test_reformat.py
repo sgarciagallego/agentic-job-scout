@@ -18,8 +18,7 @@ from unittest import mock
 from rolecrawl import binned, cards, common, draft, files, init, layout, llm, names, publish, reformat, roles, ui
 from rolecrawl.publish import Role
 
-from . import test_undo
-from .support import CFG, made_up_ai, one_day, only_in_cloud, own_state_folder
+from .support import CFG, Board, made_up_ai, one_day, only_in_cloud, own_state_folder
 
 ROLE = "Fennelbridge, Learning Designer - Europe"
 MINE = """I met one of their nurses in 2019, and she still talks about 3 of the lessons.
@@ -1224,7 +1223,7 @@ class ALongLog(OlderRoles):
         self.assertIn("never mentions; it is in the advert", came_to.bad[0])
 
 
-class TheWatcherAfterwards(test_undo.Board):
+class TheWatcherAfterwards(Board):
     """The watcher takes nothing of a move for a change of yours, in any column."""
 
     EARLIER = True

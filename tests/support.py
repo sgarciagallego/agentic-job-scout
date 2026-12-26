@@ -1,4 +1,4 @@
-"""What the test modules share: the golden cases, the test settings and a listing to start from.
+"""What the test modules share: the golden cases, the test settings, a listing to start from and the watcher's boards.
 
 The golden cases in tests/golden.json are real adverts with known answers. Add one whenever
 the pipeline gets a role wrong: copy the listing from ~/.cache/rolecrawl/listings/<date>_listings.json
@@ -33,14 +33,35 @@ import unittest
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import wait
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render, roles, schedule
+from rolecrawl import (
+    ai,
+    ai_http,
+    ai_program,
+    binned,
+    cards,
+    collect,
+    common,
+    draft,
+    files,
+    layout,
+    llm,
+    notify,
+    publish,
+    render,
+    research,
+    roles,
+    schedule,
+    undo,
+    watch,
+)
 from rolecrawl.common import config
 from rolecrawl.status import System
 
@@ -1279,3 +1300,239 @@ def section(markdown: str, words: str) -> str:
     if not start:
         raise AssertionError(f"no ## heading says {words!r}")
     return re.split(r'^(?:<a id="[^"]+"></a>\n+)*## ', markdown[start.end() :], maxsplit=1, flags=re.M)[0]
+
+
+# ---------- a board with a role on it, for the tests of moves, research and the watcher ----------
+
+ROLE = "Acme, Engineer - UK"
+CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
+DRAFTED = [f"{CV}.html", f"{CV}.pdf", f"{LETTER}.html", f"{LETTER}.pdf"]
+ADVERT = "We build maps for hospitals. You will write TypeScript with two designers."
+LINK = "https://jobs.example.com/acme/1"
+WANTED = "| 1 | TypeScript | Three years of it | Strong |"
+OLD: dict[str, Any] = {
+    "what_it_does": "Old mission.",
+    "news": ["Old news."],
+    "values_fit": "Medium",
+    "open_to_home": "Yes",
+}
+NEW: dict[str, Any] = {
+    "what_it_does": "New mission",
+    "news": ["New news."],
+    "values_fit": "Medium",
+    "open_to_home": "Yes",
+}
+MINUTE = undo.UNDO_AFTER
+
+
+def posting(text: str = ADVERT, **more: Any) -> collect.Advert:
+    """The advert as collect reads it from its page."""
+    job = {"src": "careers", "co": "acme-board-id", "title": "Engineer", "url": LINK, "text": text} | more
+    return collect.Advert(collect.Outcome.FOUND, job, collect.Route.CAREERS)
+
+
+def ended(ends: threading.Event) -> Callable[..., draft.Outcome]:
+    """A draft that goes on until this event."""
+    return lambda *_: draft.Outcome() if ends.wait() else draft.Outcome(bad=["never"])
+
+
+class Board(unittest.TestCase):
+    """A board with a clock to set, one role with research and a draft, and Claude and the web played by stand-ins."""
+
+    EARLIER = False  # whether its roles have the layout from before decision 0067, as one nobody has moved does
+
+    def setUp(self) -> None:
+        self.prepared = roles.APPLICATION if self.EARLIER else roles.PREPARATION  # the note with what they want most
+        self.reason = roles.REASONS if self.EARLIER else layout.REASON
+        self.researched = sorted(f"{note}.md" for note in (roles.COMPANY, self.prepared))  # the notes research fills
+        self.culture = "Culture" if self.EARLIER else layout.mark(roles.COMPANY, layout.WORKING)  # as cards.json has it
+        tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-undo-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        own_state_folder(self)
+        no_wait_for_the_disk(self)
+        self.root = tmp / "Job search"
+        for name in ("watch", "cards"):  # what is logged is asserted where it matters, and is no part of the output
+            quiet = logging.NullHandler()
+            logging.getLogger(name).addHandler(quiet)
+            self.addCleanup(logging.getLogger(name).removeHandler, quiet)
+        self.cfg: dict[str, Any] = CFG | {
+            "vault": str(tmp),
+            "tracker_dir": self.root,
+            "roles_dir": self.root / "Roles",
+            "roles_folder": "Job search/Roles",
+            "apps_dir": None,
+            "keep_binned_days": 30,
+            "applicant_name": "Alex Example",
+        }
+        self.now = time.time()
+        self.claude = self.stand_in(research, "light", return_value=dict(NEW))
+        self.web = self.stand_in(collect, "advert", return_value=posting())
+        self.alert = self.stand_in(notify, "send")
+        claude_answers(self)
+        self.stand_in(time, "time", side_effect=lambda: self.now)
+        self.stand_in(binned, "now", side_effect=lambda: datetime.fromtimestamp(self.now))
+        self.stand_in(files, "write_text", side_effect=self.write_as_the_disk_does(files.write_text))
+        self.stand_in(watch, "config", return_value=self.cfg)
+        self.watcher = self.start()
+
+    def stand_in(self, where: Any, name: str, **answer: Any) -> mock.Mock:
+        patch = mock.patch.object(where, name, **answer)
+        self.addCleanup(patch.stop)
+        made: mock.Mock = patch.start()
+        return made
+
+    def write_as_the_disk_does(self, write: Callable[..., None]) -> Callable[..., None]:
+        """A note that rolecrawl writes gets a time a moment after the one cards.told() kept just before."""
+
+        def written(path: Path, text: str, flush: bool = False) -> None:
+            write(path, text, flush=flush)
+            if flush:  # only common.write_note asks for it
+                self.dated(path, 0.1)
+
+        return written
+
+    def start(self) -> watch.Watcher:
+        """A watcher that has just started, with its clock on the test's."""
+        w = watch.Watcher(self.cfg)
+        w.clock = lambda: self.now
+        self.addCleanup(w.pool.shutdown)
+        self.addCleanup(w.add_pool.shutdown)
+        return w
+
+    # ---------- the role ----------
+
+    def role(
+        self, status: str, name: str = ROLE, documents: bool = True, deep: bool = True, typed: bool = True, **props: str
+    ) -> Path:
+        """A role as rolecrawl writes it: published with light research, then researched in depth and drafted.
+
+        With `typed`, you have written in its note since.
+        """
+        job = {
+            "src": "ashby", "co": "Acme", "title": "Engineer", "url": LINK, "text": ADVERT, "research": dict(OLD),
+            "verdict": {
+                "decision": "include", "remote": "UK", "skills_fit": "High", "values": "Medium", "reason": "Good.",
+                "hiring_for": "Maps.", "gaps": "", "open_to_home": "Yes",
+            },
+            "pay_info": {"pay_min": 60000, "pay_max": 70000, "pay_basis": "Advertised", "pay_advertised": "£60k", "detail": "d"},
+        }  # fmt: skip
+        with mock.patch.object(publish, "note_name", return_value=name):
+            index = publish.write_note(job, self.cfg, status)
+        assert index is not None
+        if self.EARLIER:
+            earlier_layout(self.cfg, index, layout.light_in_earlier_sections(OLD))
+        if deep:
+            found = {h: f"Deep {h}." for h in research.WEB_SECTIONS} | {h: f"Prepared {h}." for h in roles.PREPARED}
+            found |= {layout.GLANCE: "- **What it does:** Deep Mission.", layout.WORKING: "Deep Culture."}
+            found[roles.WANT] = f"| # | Want | Evidence | Strength |\n|---|---|---|---|\n{WANTED}"
+            with (
+                mock.patch.object(research, "config", return_value=self.cfg),
+                mock.patch.object(research, "find_role", return_value=index.parent),
+                mock.patch.object(research, "read_evidence", return_value="evidence"),
+                mock.patch.object(research, "find_out", return_value=found),
+                mock.patch.object(research, "write_up", return_value={}),
+            ):
+                research.deep(name)
+            for home in {self.root, self.cfg["apps_dir"]} - {None}:  # the light research that this replaced
+                shutil.rmtree(home / ".bin" / name, ignore_errors=True)
+                with contextlib.suppress(OSError):
+                    (home / ".bin").rmdir()
+        if documents:
+            for document in DRAFTED:
+                files.write_text(index.parent / document, f"the {document}")
+                self.dated(index.parent / document, -3600)
+            draft.record(self.cfg, index.parent, draft.Outcome(reasons=["They map hospitals"]))
+        if not typed:
+            return index
+        text = index.read_text(encoding="utf-8").replace(roles.YOUR_NOTES, "I met their designer.")
+        text = text.replace('motivation: ""', "motivation:").replace("motivation:", 'motivation: "Maps save lives"')
+        for key, value in props.items():
+            text = re.sub(rf"(?m)^{key}:.*$", f"{key}: {value}", text)
+        files.write_text(index, text)
+        self.dated(index, -600)
+        return index
+
+    def dated(self, path: Path, after: float) -> None:
+        """Give a file a time this many seconds after now, or before it."""
+        os.utime(path, (self.now + after,) * 2)
+
+    def then_drag(self, index: Path, to: str) -> Callable[..., dict[str, str]]:
+        """Claude's research, during which you move the card."""
+
+        def answer(*_: Any) -> dict[str, str]:
+            self.drag(index, to)
+            return dict(NEW)
+
+        return answer
+
+    def drag(self, index: Path, to: str, edit: Callable[[str], str] = str) -> None:
+        """Move a card as Obsidian does: the note is saved at once, with the quotes round its properties gone."""
+        text = re.sub(r'(?m)^(\w+): "([^"]*)"$', r"\1: \2", index.read_text(encoding="utf-8"))
+        text = edit(re.sub(r"(?m)^status:.*$", f"status: {to}", text))
+        files.write_text(index, text)
+        self.dated(index, 0)
+
+    def wait(self, seconds: float) -> None:
+        """Let time pass, with a look at the board every two seconds as the watcher takes them."""
+        for _ in range(int(seconds // watch.POLL)):
+            self.now += watch.POLL
+            self.look()
+
+    def look(self) -> None:
+        if self.cfg["roles_dir"].is_dir() or not cards.any_known():
+            self.assertTrue(self.watcher.look())
+        else:  # its roles are away, as a disk that is taken out has them
+            self.assertRaises(roles.VaultAwayError, self.watcher.look)
+        self.watcher.add_pool.submit(int).result()  # what a look gave to the pools has ended
+        wait(self.watcher.drafting.values())
+        wait([kind.asked for kind in self.watcher.waits.values() if kind.asked])
+
+    def moved_back(self, index: Path, to: str, edit: Callable[[str], str] = str) -> None:
+        """The watcher has seen the card where it is, then you move it, and well over a minute passes."""
+        self.wait(6)
+        self.drag(index, to, edit)
+        self.wait(MINUTE + 10)
+
+    # ---------- what became of it ----------
+
+    def note(self, index: Path, name: str = roles.APPLICATION) -> str:
+        return (index.parent / f"{name}.md").read_text(encoding="utf-8")
+
+    def status(self, index: Path) -> str:
+        return publish.Role(index, False, index.read_text(encoding="utf-8")).value("status")
+
+    def log_of(self, index: Path) -> str:
+        """The Log of its Application note, without the dates, in the words of the earlier layout."""
+        log = roles.sections(self.note(index))[1].get(roles.LOG, "")
+        if self.EARLIER:
+            return re.sub(r"(?m)^- \d{4}-\d\d-\d\d: ", "- ", log)
+        lines = re.findall(r"(?m)^- \*\*\d\d:\d\d\*\* (.+)$", log)
+        return "\n".join(f"- {line[0].lower()}{line[1:]}" for line in reversed(lines))
+
+    def wants(self, index: Path) -> list[str]:
+        """What a draft would aim at."""
+        return draft.top_wants(layout.working_notes(index.parent))
+
+    def documents(self, index: Path) -> list[str]:
+        return [name for name in DRAFTED if (index.parent / name).exists()]
+
+    def in_bin(self, name: str = ROLE) -> dict[str, list[str]]:
+        """What the bin has of a role: the files in each item, by what the item is called."""
+        home = self.root / ".bin" / name
+        items = sorted(home.iterdir()) if home.is_dir() else []
+        return {i.name[18:]: sorted(p.name for p in i.iterdir() if p.name != binned.ABOUT) for i in items}
+
+    def binned_text(self, what: str, name: str) -> str:
+        [item] = [i for i in (self.root / ".bin" / ROLE).iterdir() if i.name.endswith(what)]
+        return (item / name).read_text(encoding="utf-8")
+
+    def assert_yours_is_there(self, index: Path) -> None:
+        text = index.read_text(encoding="utf-8")
+        self.assertIn("I met their designer.", text)
+        self.assertIn("Maps save lives", text)
+
+    def assert_nothing_went(self, index: Path) -> None:
+        self.assertEqual(self.documents(index), DRAFTED)
+        self.assertEqual(self.in_bin(), {})
+        self.assertIn(WANTED, self.note(index, self.prepared))
+        self.claude.assert_not_called()

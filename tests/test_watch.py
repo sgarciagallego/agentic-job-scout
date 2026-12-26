@@ -51,8 +51,12 @@ from rolecrawl.status import status_lines, waits
 
 from .support import (
     CFG,
+    MINUTE,
     PATIENCE,
+    ROLE,
+    Board,
     claude_answers,
+    ended,
     held_files,
     made_up_ai,
     no_wait_for_the_disk,
@@ -61,7 +65,6 @@ from .support import (
     second_writer_after,
     wait_for,
 )
-from .test_undo import MINUTE, ROLE, Board, ended
 
 WHETHER_CLAUDE_ANSWERS = llm.out_of_reach  # the real one, before a board puts a stand-in there
 

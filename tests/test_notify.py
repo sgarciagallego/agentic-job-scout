@@ -42,6 +42,7 @@ from rolecrawl import (
     run,
     schedule,
     settings,
+    status,
     undo,
     unfinished_notes,
     watch,
@@ -408,27 +409,27 @@ class StatusNote(unittest.TestCase):
         self.cfg = CFG | {"tracker_dir": Path(self.tmp.name), "run_times": ["10:00"], "monthly_budget": 0}
 
     def test_a_run_that_stops_says_why_and_keeps_the_last_run_that_finished(self) -> None:
-        publish.write_status(self.cfg, "2026-12-20 10:07", added=3)
-        text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="Claude is signed out.").read_text(
+        status.write_status(self.cfg, "2026-12-20 10:07", added=3)
+        text = status.write_status(self.cfg, "2026-12-21 10:01", problem="Claude is signed out.").read_text(
             encoding="utf-8"
         )
         self.assertIn("- **Last run:** 2026-12-20 10:07, 3 roles added", text)
         self.assertIn("- **Last attempt:** 2026-12-21 10:01, stopped: Claude is signed out.", text)
 
     def test_a_reason_that_opens_with_stopped_says_it_once(self) -> None:
-        note = publish.write_status(self.cfg, "2026-12-21 10:01", problem="Stopped partway: the disk is full.")
+        note = status.write_status(self.cfg, "2026-12-21 10:01", problem="Stopped partway: the disk is full.")
         self.assertIn(
             "- **Last attempt:** 2026-12-21 10:01, stopped partway: the disk is full.", note.read_text(encoding="utf-8")
         )
 
     def test_the_next_run_that_finishes_clears_the_failed_attempt(self) -> None:
-        publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.")
-        text = publish.write_status(self.cfg, "2026-12-22 10:05", added=1).read_text(encoding="utf-8")
+        status.write_status(self.cfg, "2026-12-21 10:01", problem="No network.")
+        text = status.write_status(self.cfg, "2026-12-22 10:05", added=1).read_text(encoding="utf-8")
         self.assertIn("- **Last run:** 2026-12-22 10:05, 1 role added", text)
         self.assertNotIn("- **Last attempt:**", text)
 
     def test_a_first_run_that_stops_says_none_has_finished(self) -> None:
-        text = publish.write_status(self.cfg, "2026-12-21 10:01", problem="No network.").read_text(encoding="utf-8")
+        text = status.write_status(self.cfg, "2026-12-21 10:01", problem="No network.").read_text(encoding="utf-8")
         self.assertIn("- **Last run:** none has finished yet", text)
 
 
@@ -849,7 +850,7 @@ class EveryAlert(unittest.TestCase):
             "notify.not_added": self.cards_not_added,
             "notify.drafts_ready": self.drafts_ready,
             "publish.notify": self.ends_of_a_run,
-            "publish.tell_hung_run": self.hung,
+            "status.tell_hung_run": self.hung,
             "run.tell_of_stop": self.stops,
             "watch.archive": self.held,
             "watch.check_column": self.columns,
@@ -907,7 +908,7 @@ class EveryAlert(unittest.TestCase):
         assert work is not None
         self.addCleanup(common.end_work, work)
         os.utime(common._work_file("run"), (time.time() - common.HUNG_AFTER - 1,) * 2)
-        publish.tell_hung_run(self.cfg, "2026-12-21 10:00")
+        status.tell_hung_run(self.cfg, "2026-12-21 10:00")
 
     def stops(self) -> None:
         for why in self.of_a_run():
@@ -929,8 +930,8 @@ class EveryAlert(unittest.TestCase):
     def columns(self) -> None:
         index, self.watcher.no_column.told = self.role(), set()
         with mock.patch.object(self.watcher, "still", return_value=3600.0):
-            for status in ("Shorlisted", "Someday", "", "A status of my own that goes on for very many words"):
-                self.watcher.check_column(index, ROLE, status, index.stat(), time.time())
+            for said in ("Shorlisted", "Someday", "", "A status of my own that goes on for very many words"):
+                self.watcher.check_column(index, ROLE, said, index.stat(), time.time())
 
     def cut_off(self) -> None:
         self.watcher.cut_drafts.add(ROLE)

@@ -32,7 +32,6 @@ from . import (
     reasons,
     roles,
     settings,
-    status,
     website,
 )
 from . import notify as alerts
@@ -41,7 +40,6 @@ from .common import Config, Job, key, locked, note_lock, today
 from .liveness import EMPLOYER_PAGE, FOUND_ON, employer_page
 from .notify import desktop
 from .settings import matcher, title_matcher
-from .status import save_status, status_lines
 from .yaml_text import frontmatter
 
 log = logging.getLogger(__name__)
@@ -1145,91 +1143,9 @@ DROPS_SHOWN, DROPS_READ = (
 PLACES_SHOWN = 10  # among them: a list much longer than this is not read
 
 
-def write_status(
-    cfg: Config,
-    when: str,
-    added: int | None = None,
-    problem: str = "",
-    failed: int = 0,
-    unresearched: Iterable[str] = (),
-    rules: str = "",
-) -> Path:
-    """Record a run in Status.md beside the tracker: one that finished, or an attempt that stopped and why.
-
-    A notification can fail to arrive, so this is the health signal in the place you already
-    look. A run that stops says why here, and a next run in the past says that the runs themselves
-    have stopped. `failed` is how many reviews failed, `unresearched` why companies were not researched, and `rules`
-    what to say when your rules let nothing through.
-    """
-    system, settings_right = status.ask_system(), False
-    with suppress(OSError, ValueError, SystemExit):
-        settings_right = bool(common.read_config())
-    with locked():  # from reading its lines to writing them, so the watcher's lines are never lost
-        lines = status_lines(status.status_file(cfg))
-        if settings_right:  # what the watcher said of them is over
-            lines.pop(status.SETTINGS, None)
-        if added is None:  # this attempt stopped: keep what the last finished run said
-            lines.setdefault(status.LAST_RUN, "none has finished yet")
-            stopped = problem.startswith("Stopped ")  # a problem can open with the word: said once
-            lines[status.LAST_ATTEMPT] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
-        else:
-            lines[status.LAST_RUN] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
-                f", {reviews_failed(failed)}" if failed else ""
-            )
-            lines[status.LAST_RUN] += "".join(f". {why[0].upper()}{why[1:].rstrip('.')}" for why in unresearched)
-            lines.pop(status.LAST_ATTEMPT, None)
-            lines[status.RULES] = rules
-        return save_status(cfg, lines, system)
-
-
 def reviews_failed(n: int) -> str:
     """ "1 review failed", "2 reviews failed"."""
     return f"{n:,} review{'s' if n != 1 else ''} failed"
-
-
-def tell_hung_run(cfg: Config, when: str) -> bool:
-    """Say in Status.md, and once in an alert, that a run has gone on for too long. Whether one has."""
-    why, first = common.hung_run()
-    if first:
-        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, names.short(why))
-        alerts.heartbeat(cfg, ok=False, detail=why)
-        try:
-            write_status(cfg, when, problem=why)
-        except (OSError, ValueError, common.StateBusyError):
-            log.exception("could not write in the status note that a run goes on for too long")
-    return bool(why)
-
-
-def write_watcher_status(
-    cfg: Config,
-    when: str,
-    drafting: list[str],
-    waiting: str = "",
-    what: str = names.WAITING,
-    settings_wrong: str = "",
-    runs: bool = False,
-) -> Path:
-    """Record in Status.md that the board is being watched, and what is being drafted or why work is waiting.
-
-    `what` says which work waits, in the words of its alert. `settings_wrong` says why a change to config.toml is not in
-    use, and `runs` whether this watcher starts the runs.
-    """
-    system = status.ask_system(watched=True, runs=runs)
-    with locked():  # from reading its lines to writing them, so a run's lines are never lost
-        lines = status_lines(status.status_file(cfg))
-        lines[status.WATCHER] = f"last checked the board at {when}"
-        label = status.WAITS[what]
-        if (label, waiting) != status.waits(lines):  # the same reason keeps the time it was first seen
-            lines |= dict.fromkeys(status.WAITS.values(), "")
-            lines[label] = f"since {when}, {waiting}" if waiting else ""
-        lines[status.DRAFTING] = (
-            f"{', '.join(sorted(drafting))}. A draft usually takes {names.DRAFT_TAKES}." if drafting else ""
-        )
-        lines[status.SETTINGS] = settings_wrong
-        written = save_status(cfg, lines, system, watched=True, runs=runs)
-        with suppress(OSError):  # only to tell it from the watcher of another computer later
-            common.save_state("status.json", {"watcher": when})
-        return written
 
 
 def rated_high(index: Path) -> bool:

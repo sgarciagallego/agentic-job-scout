@@ -32,6 +32,7 @@ from rolecrawl import (
     research,
     roles,
     run,
+    status,
 )
 from rolecrawl.collect import Advert, Outcome, Route
 from rolecrawl.common import StateBusyError, today
@@ -245,7 +246,7 @@ class TheStages(Added):
     NEVER = (
         (publish, "write_run_note"),
         (run, "report_run"),
-        (publish, "write_status"),
+        (status, "write_status"),
         (publish, "notify"),
         (calibrate, "report"),
         (research, "closed_to_home"),

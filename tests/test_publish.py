@@ -639,7 +639,7 @@ class StatusNoteWriters(unittest.TestCase):
         self.assertIn("**Some new roles have no company research.** Research stopped: Claude's usage limit is", said)
         self.assertIn("Moving one into To draft researches its company first.", said)
         self.assertEqual(publish.unresearched(self.cfg, {"unresearched": []}, [Path("Index.md")]), [])
-        path = publish.write_status(self.cfg, "2026-12-21 10:01", added=2, unresearched=[why])
+        path = status.write_status(self.cfg, "2026-12-21 10:01", added=2, unresearched=[why])
         said = "2 roles added. Research stopped: Claude's usage limit is reached for now"
         self.assertIn(said, path.read_text(encoding="utf-8"))
 
@@ -653,9 +653,9 @@ class StatusNoteWriters(unittest.TestCase):
 
     def test_a_watcher_write_between_the_runs_read_and_write_is_kept(self) -> None:
         with second_writer_after(
-            publish, "status_lines", lambda: publish.write_watcher_status(self.cfg, "2026-12-21 10:00", ["Acme"])
+            status, "status_lines", lambda: status.write_watcher_status(self.cfg, "2026-12-21 10:00", ["Acme"])
         ):
-            path = publish.write_status(self.cfg, "2026-12-21 10:01", added=2)
+            path = status.write_status(self.cfg, "2026-12-21 10:01", added=2)
             self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?m)^# ")
         text = path.read_text(encoding="utf-8")  # once the second writer has finished too
         self.assertIn("**Last run:** 2026-12-21 10:01, 2 roles added", text)
@@ -672,9 +672,9 @@ class StatusNoteWriters(unittest.TestCase):
 
     def test_a_run_write_between_the_watchers_read_and_write_is_kept(self) -> None:
         with second_writer_after(
-            publish, "status_lines", lambda: publish.write_status(self.cfg, "2026-12-21 10:01", added=2)
+            status, "status_lines", lambda: status.write_status(self.cfg, "2026-12-21 10:01", added=2)
         ):
-            path = publish.write_watcher_status(self.cfg, "2026-12-21 10:02", [])
+            path = status.write_watcher_status(self.cfg, "2026-12-21 10:02", [])
         text = path.read_text(encoding="utf-8")  # once the second writer has finished too
         self.assertIn("**Last run:** 2026-12-21 10:01, 2 roles added", text)
         self.assertIn("**Watcher:** last checked the board at 2026-12-21 10:02", text)
@@ -701,8 +701,8 @@ class NothingSlowUnderTheLock(unittest.TestCase):
                 run.remember_reviewed([job], {})
                 run.save_verdicts([job])
                 publish.publish(job, cfg)
-                publish.write_status(cfg, "2026-12-21 10:01", added=1)
-                publish.write_watcher_status(cfg, "2026-12-21 10:02", [])
+                status.write_status(cfg, "2026-12-21 10:01", added=1)
+                status.write_watcher_status(cfg, "2026-12-21 10:02", [])
         self.assertEqual(tried, [])
 
     def test_the_check_catches_a_slow_step_under_the_lock(self) -> None:
@@ -1311,7 +1311,7 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
         tracker_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
         cfg = CFG | {"tracker_dir": tracker_dir, "roles_dir": tracker_dir}
         for failed, said in ((0, "1 role added\n"), (1, "1 role added, 1 review failed\n"), (2, "2 reviews failed\n")):
-            text = publish.write_status(cfg, "2026-12-21 09:30", 1, failed=failed).read_text(encoding="utf-8")
+            text = status.write_status(cfg, "2026-12-21 09:30", 1, failed=failed).read_text(encoding="utf-8")
             self.assertIn(said, text)
 
 

@@ -75,13 +75,12 @@ from .publish import (
     notify,
     publish,
     review_failure,
-    tell_hung_run,
     write_run_note,
-    write_status,
 )
 from .review import KEPT, Kept, review
 from .settings import ConfigError
 from .sites import never_read
+from .status import tell_hung_run, write_status
 
 log = logging.getLogger(__name__)
 

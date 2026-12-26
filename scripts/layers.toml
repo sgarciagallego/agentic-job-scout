@@ -135,7 +135,4 @@ modules = [
 # here that is gone, or that breaks it no longer. It cannot tell that one was added, so the review holds the rest: the
 # list only gets shorter, and an import added to it needs a design note of its own.
 [wrong_way]
-imports = [
-    # From a higher layer
-    "publish -> status",
-]
+imports = []

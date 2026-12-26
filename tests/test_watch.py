@@ -929,12 +929,12 @@ class Visibility(MovedCards):
         self.assertRegex(self.status(), r"- \*\*Drafting is waiting:\*\* since .*, Claude is signed out\.")
 
     def test_a_run_and_the_watcher_keep_each_others_lines(self) -> None:
-        from rolecrawl import publish
+        from rolecrawl import status
 
         self.cfg["monthly_budget"] = 0
-        publish.write_status(self.cfg, "2026-12-21 10:05", added=2)
+        status.write_status(self.cfg, "2026-12-21 10:05", added=2)
         self.watcher().look()
-        publish.write_status(self.cfg, "2026-12-22 10:01", problem="No network.")
+        status.write_status(self.cfg, "2026-12-22 10:01", problem="No network.")
         text = self.status()
         for line in (
             "- **Last run:** 2026-12-21 10:05, 2 roles added",

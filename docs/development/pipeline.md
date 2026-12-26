@@ -411,7 +411,7 @@ rolecrawl/                 a clone of the repository
     reasons.py        why your rules left an advert out, in words
     why.py            what became of an advert, from what each stage left
     doctor.py         tries each part of your setup, for ./rolecrawl doctor and the end of init
-    status.py         how things stand: what needs you, the runs, the watcher, the board and the AI
+    status.py         how things stand: what needs you, the runs, the watcher, the board and the AI. It writes Status.md
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep

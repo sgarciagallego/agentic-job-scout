@@ -39,20 +39,21 @@ def read(s: str) -> list[Job]:
         lists = " ".join(x.get("text", "") + " " + x.get("content", "") for x in j.get("lists") or [])
         # The plain text can be empty beside its HTML
         opens, ends = (j.get(f"{part}Plain") or j.get(part) or "" for part in ("description", "additional"))
+        places, setup = c.get("allLocations") or [c.get("location")], j.get("workplaceType")
         listing = listings.job(
             "lever",
             s,
             j["text"],
-            listings.where(c.get("allLocations") or [c.get("location")], j.get("workplaceType")),
+            listings.where(places, "" if setup == "unspecified" else setup),
             listings.epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
             j["hostedUrl"],
-            lever_pay(j),
+            lever_pay(j).removesuffix(" per year"),  # `listings.pay_named` says why
             c.get("commitment"),
             f"{opens}\n{lists}\n{ends}",
             based=[j.get("country") or "", c.get("department") or ""],
         )
         listing = listings.with_links(listing, j.get("description"))
-        before = f"{j.get('descriptionPlain') or ''}\n{lists}"
-        return listings.once_read(listing, pay=lever_pay(j, listings.pay_before), text=before)
+        before = {"loc": listings.where(places, setup), "text": f"{j.get('descriptionPlain') or ''}\n{lists}"}
+        return listings.once_read(listing, pay=lever_pay(j, listings.pay_before), **before)
 
     return sources.read_each(d, one)

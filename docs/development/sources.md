@@ -108,6 +108,7 @@ For a source not listed here, look for a readable form before falling back to HT
 | SPDX, licence expressions (`LicenseRef-`) | <https://raw.githubusercontent.com/spdx/spdx-spec/development/v3.0.1/docs/annexes/spdx-license-expressions.md> | <https://spdx.github.io/spdx-spec/v3.0.1/annexes/spdx-license-expressions/> | 2026-12-22 |
 | RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-22 |
 | RFC 9110, HTTP semantics (Retry-After, section 10.2.3) | <https://www.rfc-editor.org/rfc/rfc9110.txt> | <https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3> | 2026-12-22 |
+| RFC 9111, HTTP caching (which stored answer fits a request, section 4.1) | <https://www.rfc-editor.org/rfc/rfc9111.txt> | <https://www.rfc-editor.org/rfc/rfc9111.html#section-4.1> | 2026-12-26 |
 | RFC 3986, URI generic syntax (the host and the port, section 3.2) | <https://www.rfc-editor.org/rfc/rfc3986.txt> | <https://www.rfc-editor.org/rfc/rfc3986.html#section-3.2> | 2026-12-26 |
 | RFC 6585, additional HTTP status codes (429, section 4) | <https://www.rfc-editor.org/rfc/rfc6585.txt> | <https://www.rfc-editor.org/rfc/rfc6585.html#section-4> | 2026-12-25 |
 | Crawlee for Python, request throttling | Not looked for: the ordinary page was read | <https://crawlee.dev/python/docs/guides/request-throttling> | 2026-12-25 |
@@ -315,8 +316,9 @@ What other tools call an action or a thing. clig.dev and GOV.UK's A to Z style g
 | Greenhouse, Harvest API (application statuses and actions) | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/harvest.html> | 2026-12-21 |
 | Lever, developer documentation (stages, archiving) | Not looked for: the ordinary page was read | <https://hire.lever.co/developer/documentation> | 2026-12-21 |
 | Workable, pipeline stages | None found: HTML only | <https://help.workable.com/hc/en-us/articles/115011967408-Customizing-the-recruiting-pipeline> | 2026-12-21 |
-| schema.org, JobPosting | None found: HTML only | <https://schema.org/JobPosting> | 2026-12-21 |
-| Google Search, job posting structured data | None found: HTML only | <https://developers.google.com/search/docs/appearance/structured-data/job-posting> | 2026-12-21 |
+| schema.org, JobPosting, whose `baseSalary` is a number, an amount or a price | None found: HTML only | <https://schema.org/JobPosting>, <https://schema.org/MonetaryAmount>, <https://schema.org/PriceSpecification> | 2026-12-26 |
+| schema.org, QuantitativeValue and `unitText`, which names no fixed words | None found: HTML only | <https://schema.org/QuantitativeValue>, <https://schema.org/unitText> | 2026-12-26 |
+| Google Search, job posting structured data, with the words of `unitText` (HOUR, DAY, WEEK, MONTH, YEAR) | None found: HTML only | <https://developers.google.com/search/docs/appearance/structured-data/job-posting> | 2026-12-26 |
 | GOV.UK, managing vacancies and applicants; advertise a job | None found: HTML only | <https://www.gov.uk/guidance/managing-vacancies-and-applicants>, <https://www.gov.uk/advertise-job> | 2026-12-21 |
 | Reed and Totaljobs, recruiter pages | None found: HTML only | <https://www.reed.co.uk/recruiter>, <https://www.totaljobs.com/recruiters/> | 2026-12-21 |
 | GOV.UK Design System, button, checkboxes, tag, task list, complete multiple tasks | <https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md>, and `components/button`, `components/checkboxes`, `components/task-list`, `patterns/complete-multiple-tasks` | <https://design-system.service.gov.uk/components/tag/> | 2026-12-21 |
@@ -563,6 +565,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 |---|---|---|---|
 | We Work Remotely, RSS feed: anyone can use it, with a link back | None found: HTML only. It answers 403 to some automated readers | <https://weworkremotely.com/remote-job-rss-feed> | 2026-12-22 |
 | Lever, postings API: what each field of a posting holds | Not looked for: the ordinary page was read | <https://github.com/lever/postings-api/blob/master/README.md> | 2026-12-26 |
+| Ashby, job postings API: the words of `workplaceType` (OnSite, Remote, Hybrid) | Not looked for: the ordinary page was read | <https://developers.ashbyhq.com/docs/public-job-posting-api> | 2026-12-26 |
 | SmartRecruiters, the objects and endpoints of its Posting API | <https://developers.smartrecruiters.com/docs/objects.md>, and `endpoints.md` in the same folder | <https://developers.smartrecruiters.com/docs/objects> | 2026-12-26 |
 | HiBob, salaries: the words for a pay period | <https://apidocs.hibob.com/reference/post_people-id-salaries.md> | <https://apidocs.hibob.com/reference/post_people-id-salaries> | 2026-12-26 |
 | Teamtailor, job boards: the four words for a remote status | Not looked for: the ordinary page was read | <https://partner.teamtailor.com/job_boards> | 2026-12-26 |

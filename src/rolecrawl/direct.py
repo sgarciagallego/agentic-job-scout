@@ -46,8 +46,6 @@ from .web import allowed, at_rest, user_agent, wait_turn
 
 log = logging.getLogger(__name__)
 
-# Sources that are job boards or feeds, not an employer's own board.
-BOARD_SOURCES = {"himalayas", "jobicy", "remotive", "wwr", "remoteok", "arbeitnow", "hn", "workable-search"}
 PROBE_ATS = ("ashby", "greenhouse", "lever", "workable", "recruitee", "teamtailor", "personio", "pinpoint", "hibob")
 MISS_DAYS = 7
 HISTORY_DAYS = 30
@@ -135,7 +133,7 @@ def find_direct(j: Job) -> tuple[Job | None, dict[str, Any] | None]:
             if not jobs:
                 continue
             # Only trust a guessed slug if the same role is on it: "acme" may be another Acme.
-            if match := next((d for d in jobs if same_role(j, d)), None):
+            if match := next((d for d in jobs if d["url"] and same_role(j, d)), None):
                 return match, entry
     return None, None
 
@@ -162,7 +160,7 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
     found_boards: list[dict[str, Any]] = []
     todo = []
     for j in jobs:
-        if j["src"] not in BOARD_SOURCES:
+        if j["src"] not in listings.FEEDS:
             continue
         if entry := ats_of(j["url"]):
             j["via"], j["via_url"], j["direct"] = j["src"], j["url"], True
@@ -185,15 +183,16 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
                 facts["shape"] = match.get("shape", "")
             facts["links"] = list(dict.fromkeys([*j.get("links", []), *match.get("links", [])]))
             via = {"via": j["src"], "via_url": j["url"], "direct": True}
-            keeps = j["src"] in KEEPS_LINK or not match["url"]
+            keeps = j["src"] in KEEPS_LINK
             # Of the copy that the next run finds at the link that stays: with a part of the other one, it would look
             # edited
             kept = j if keeps else match
             facts |= {"fingerprint": listings.fingerprint(kept), "fingerprint_before": kept.get("fingerprint_before")}
-            if j["src"] in KEEPS_LINK:
+            if keeps:
                 j.update(facts, **via, employer_page=match["url"], text_from=entry["ats"])
             else:
-                j.update(facts, **via, url=match["url"] or j["url"], src=entry["ats"])
+                via["via_fingerprint"] = listings.fingerprint(j)
+                j.update(facts, **via, url=match["url"], src=entry["ats"])
         else:
             j["board_only"] = True
             if asked:
@@ -245,7 +244,7 @@ def remember_board_only(jobs: list[Job], workers: int = 8) -> dict[str, Any]:
 def coverage(batch: list[Job]) -> dict[str, int]:
     """How today's roles were found: on an employer's board, on a job board and also direct, or only on a job board."""
     return {
-        "employer": sum(1 for j in batch if j["src"] not in BOARD_SOURCES and not j.get("via")),
+        "employer": sum(1 for j in batch if j["src"] not in listings.FEEDS and not j.get("via")),
         "board_and_direct": sum(1 for j in batch if j.get("via")),
         "board_only": sum(1 for j in batch if j.get("board_only")),
     }

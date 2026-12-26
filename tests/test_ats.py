@@ -162,7 +162,7 @@ RARE: dict[str, tuple[Any, dict[str, Any]]] = {
             "payTransparencySalaryCurrency": "GBP",
             "payTransparencySalaryPayPeriod": "Annual",
         },
-        {"pay": "50000-70000 GBP per year"},
+        {"pay": "50000-70000 GBP"},
     ),
 }
 # The least that an advert has on each platform.
@@ -369,7 +369,7 @@ class LeverPay(unittest.TestCase):
     def test_a_yearly_salary_range_reads_as_its_low_and_high(self) -> None:
         salary = {"min": 40000, "max": 60000, "currency": "USD", "interval": "per-year-salary"}
         job = read("lever", [self.posting(salaryRange=salary)])[0]
-        self.assertEqual(job["pay"], "40000-60000 USD per year")
+        self.assertEqual(job["pay"], "40000-60000 USD")
         self.assertEqual(figures.read(job, "USD", places.rates({})).yearly, (40000, 60000))
 
     def test_an_hourly_wage_is_never_read_as_a_salary(self) -> None:
@@ -449,14 +449,19 @@ class PayInTwoFigures(unittest.TestCase):
     def test_a_lower_end_by_itself_is_where_the_pay_starts_and_never_drops_the_advert(self) -> None:
         for name, job in self.sources(50000, None).items():
             with self.subTest(name):
-                self.assertRegex(job["pay"], r"^from 50000 (GBP|USD)( per year)?$")
+                self.assertRegex(job["pay"], r"^from 50000 (GBP|USD)$")
                 self.assertEqual(self.under_the_floor(job), [])
 
     def test_the_same_figure_at_both_ends_is_given_once_and_is_the_whole_pay(self) -> None:
         for name, job in self.sources(50000, 50000).items():
             with self.subTest(name):
-                self.assertRegex(job["pay"], r"^50000 (GBP|USD)( per year)?$")
+                self.assertRegex(job["pay"], r"^50000 (GBP|USD)$")
                 self.assertEqual(self.under_the_floor(job), ["pay under floor"])
+
+    def test_a_year_that_an_employer_says_beside_a_months_pay_drops_nothing(self) -> None:
+        for name, job in self.sources(3000, 4500).items():
+            with self.subTest(name):
+                self.assertEqual(self.under_the_floor(job), [])
 
     def test_the_pay_of_a_source_that_did_not_name_a_time_before_is_known_as_the_version_before_read_it(self) -> None:
         for ends, figures_before in (((50000, None), "50000"), ((50000, 50000), "50000-50000")):
@@ -498,13 +503,69 @@ class PayInTwoFigures(unittest.TestCase):
                 )
                 self.assertEqual(dropped, [] if passes else ["pay under floor"])
 
-    def test_pay_on_hibob_for_a_time_that_we_do_not_know_keeps_its_currency_beside_the_figures(self) -> None:
-        pay = RARE["hibob"][0]
-        found = one_advert("hibob", pay | {"payTransparencySalaryPayPeriod": "annual"})
-        self.assertEqual(
-            (found["pay"], self.under_the_floor(found, salary_floor=80000)),
-            ("50000-70000 GBP annual", ["pay under floor"]),
-        )
+    def test_pay_on_a_careers_page_is_for_the_time_that_its_markup_names(self) -> None:
+        for unit, low, high, currency, pay, passes in (
+            ("MONTH", 15000, 18000, "CHF", "15000-18000 per month (CHF)", True),
+            ("MONTH", 3000, 4200, "GBP", "3000-4200 per month (GBP)", False),  # £58,800 in 14 months
+            ("HOUR", 25.0, 28.85, "GBP", "25-28.85 per hour (GBP)", True),
+            ("HOUR", 25.0, 28.5, "GBP", "25-28.5 per hour (GBP)", False),
+            ("Day", 200, 230, "GBP", "200-230 per day (GBP)", False),
+            ("WEEK", 800, 900, "GBP", "800-900 per week (GBP)", True),  # not read, so it drops nothing
+            ("YEAR", 50000, 59000, "GBP", "50000-59000 GBP", False),
+            ("YEAR", 50000, None, "GBP", "from 50000 GBP", True),
+            ("Annual", 50000, 59000, "GBP", "50000-59000 GBP", False),
+            ("YEAR", 3000, 4500, "GBP", "3000-4500 GBP", True),  # a month's, so the word is a mistake
+            ("per annum", 50000, 59000, "GBP", "50000-59000 GBP", False),
+            ("per annum", 3000, 4500, "GBP", "3000-4500 GBP", True),
+            ("pro Monat", 3000, 4200, "GBP", "3000-4200 GBP pro Monat", False),
+            ("Monat", 15000, 18000, "CHF", "15000-18000 Monat (CHF)", True),  # no word that we know
+            ("fixed", 15000, 18000, "CHF", "15000-18000 fixed (CHF)", True),
+            (None, 50000, 59000, "GBP", "50000-59000 GBP", False),
+            (None, "55.500", "70.000", "GBP", "55.500-70.000 GBP", True),  # a dot before thousands
+            (None, "50.000", "59.500", "GBP", "50.000-59.500 GBP", False),
+        ):
+            with self.subTest(unit, pay=pay):
+                salary = {"currency": currency, "value": {"minValue": low, "maxValue": high, "unitText": unit}}
+                found = careers_pages.posting_job({"title": "Dev", "baseSalary": salary}, "https://acme.test/1", "Acme")
+                self.assertEqual((found["pay"], self.under_the_floor(found) == []), (pay, passes))
+                before = f"{low}-{high} {currency}" if high else f"{low} {currency}"
+                self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"pay": before}))
+
+    def test_a_careers_page_can_give_its_pay_in_each_form_that_schema_org_allows(self) -> None:
+        pounds: dict[str, Any] = {"salaryCurrency": "GBP"}
+        no_figures: tuple[Any, ...] = ("Competitive", True, [50000], {}, None)
+        forms: list[tuple[dict[str, Any], str, bool]] = [
+            ({"baseSalary": "100000", "salaryCurrency": "USD"}, "100000 USD", True),  # schema.org's own example
+            ({"baseSalary": 50000} | pounds, "50000 GBP", False),
+            ({"baseSalary": 4000} | pounds, "4000 GBP", True),  # too little for a year, and no time is named
+            ({"baseSalary": 50000}, "50000", True),  # nor any currency
+            ({"baseSalary": {"currency": "GBP", "value": 50000.0}}, "50000 GBP", False),
+            ({"baseSalary": {"currency": "GBP", "value": "4000", "unitText": "MONTH"}}, "4000 per month (GBP)", False),
+            ({"baseSalary": {"currency": "GBP", "minValue": 50000, "maxValue": 70000}}, "50000-70000 GBP", True),
+            ({"baseSalary": {"priceCurrency": "GBP", "price": 50000}}, "50000 GBP", False),
+            ({"baseSalary": {"priceCurrency": "GBP", "minPrice": 50000}}, "from 50000 GBP", True),
+            *(({"baseSalary": no_figure} | pounds, "", True) for no_figure in no_figures),
+            ({"baseSalary": {"currency": "GBP", "value": "Competitive"}}, "", True),
+        ]
+        for markup, pay, passes in forms:
+            with self.subTest(markup):
+                found = careers_pages.posting_job({"title": "Dev"} | markup, "https://acme.test/1", "Acme")
+                self.assertEqual((found["pay"], self.under_the_floor(found) == []), (pay, passes))
+                self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"pay": ""}))
+
+    def test_pay_on_hibob_drops_nothing_when_its_time_is_unknown_or_the_figures_are_too_small_for_it(self) -> None:
+        for period, low, high, pay, drops in (
+            ("Annual", 50000, 70000, "50000-70000 GBP", ["pay under floor"]),
+            ("Annual", 3000, 4500, "3000-4500 GBP", []),
+            ("Monat", 50000, 70000, "50000-70000 Monat (GBP)", []),
+        ):
+            with self.subTest(period, pay=pay):
+                ends = {"payTransparencyMinSalary": low, "payTransparencyMaxSalary": high}
+                found = one_advert("hibob", RARE["hibob"][0] | ends | {"payTransparencySalaryPayPeriod": period})
+                self.assertEqual((found["pay"], self.under_the_floor(found, salary_floor=80000)), (pay, drops))
+                self.assertEqual(
+                    found["fingerprint_before"], listings.fingerprint(found | {"pay": f"{low}-{high} GBP"})
+                )
 
 
 class MissingParts(unittest.TestCase):
@@ -534,6 +595,13 @@ class MissingParts(unittest.TestCase):
         for ats, payload, loc in cases:
             with self.subTest(ats, loc=loc):
                 self.assertEqual(read(ats, payload)[0]["loc"], loc)
+
+    def test_lever_names_no_way_to_work_when_its_word_is_unspecified(self) -> None:
+        posting = {"categories": {"location": "Leeds"}, "workplaceType": "unspecified"}
+        found = one_advert("lever", posting)
+        self.assertEqual(found["loc"], "Leeds")
+        self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"loc": "Leeds (unspecified)"}))
+        self.assertEqual(one_advert("lever", posting | {"workplaceType": "hybrid"})["loc"], "Leeds (hybrid)")
 
     def test_smartrecruiters_leaves_a_missing_city_out_of_the_location(self) -> None:
         listed = [{"name": "Frontend Engineer", "id": "1", "location": {"country": "es"}}]

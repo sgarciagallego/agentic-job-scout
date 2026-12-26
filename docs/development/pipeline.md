@@ -257,7 +257,7 @@ A failed review among others is only counted there, as in "4 roles added, 1 revi
 
 Pay comes from the first of these that gives a figure:
 
-1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A range on HiBob, Lever, Pinpoint or Recruitee keeps the time that it names, such as "40000-60000 USD per year". Hourly and monthly ranges are read as rates. When a range names no time, none is added. A lower end with no higher one reads as "from 40000".
+1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A range on HiBob, Lever, Pinpoint, Recruitee or a careers page keeps the time that it names, such as "3000-4000 per month (GBP)". A year is left out there, as an employer can say it beside a month's pay. Hourly and monthly ranges are read as rates. When a range names no time, none is added. A lower end with no higher one reads as "from 40000".
 2. The same company's other adverts that state pay. `pay_min` and `pay_max` are then the lowest and the highest figure named there.
 3. The market rate for that kind of role, where published salary data covers your country and currency. That is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 
@@ -265,7 +265,7 @@ Pay comes from the first of these that gives a figure:
 
 Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA". The words beside a figure, such as "per month" or "salary", are read in English, German, French and Dutch.
 
-A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A sum that is too low for a salary is quoted, except beside a word such as "budget", "allowance" or "towards". A sum that the company pays towards something else, such as relocation, is no salary, however high. A budget in other words can still be quoted as the pay. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
+A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A sum that is too low for a salary is quoted, except beside a word such as "budget", "allowance" or "towards". A sum that the company pays towards something else, such as relocation, is no salary, however high. When that purpose stands in brackets or behind a comma, the sum may be the salary all the same. So it counts when no other pay is as high, and never puts an advert under the floor. A budget in other words can still be quoted as the pay. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
 
 | The advert gives | The note says |
 |---|---|
@@ -303,7 +303,11 @@ Job boards have no way to say what changed, and their dates reset when a job is 
 
 The same advert can appear more than once in a run with slightly different text. It only counts as changed when none of the copies matches. An advert whose text failed to download is never counted as changed. When a job feed's advert is joined with the employer's own, the fingerprint is that of the copy at the link that stays.
 
-When a reader gives the place, the pay or the text in another way, every fingerprint of its adverts changes. So the reader also says how it gave them before, with `listings.once_read`. The first run then knows each advert by its old fingerprint, stores the new one, and sends none to the AI again. An advert whose text its reader left out before is the exception. It is reviewed once more, with its text.
+A job feed can also link straight to the employer's address, in words of its own. So each fingerprint says in `of` whose words it is of, `employer` or the feed's name. It is compared with the copies of that one alone. One of a feed's gives way to the first copy of the employer's, and that is no edit. A change that the employer makes before that run is not noticed, as nothing of theirs was kept to compare it with. One without `of`, from before it was kept, is compared with every copy, and takes its mark from the one that it matches. [Decision 0082](decisions/0082-a-fingerprint-says-whose-words-it-is-of.md) says why.
+
+When a feed's advert moves to the employer's link, a run keeps the fingerprint of the feed's own copy too, under the feed's link.
+
+When a reader gives the place, the pay or the text in another way, every fingerprint of its adverts changes. So the reader also says how it gave them before, with `listings.once_read`. The first run then knows each advert by its old fingerprint, stores the new one, and sends none to the AI again. A second change of the same reader before the next release keeps the `before` of the last released version. An advert whose text its reader left out before is the exception. It is reviewed once more, with its text.
 
 <a id="company-research"></a>
 

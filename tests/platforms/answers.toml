@@ -181,7 +181,7 @@ file = "adverts.json"
 title = "Campaigns Manager"
 loc = "PEX HQ, New York (remote)"
 url = "https://pexcard.pinpointhq.com/en/postings/1a3b7fd0-b88a-469a-8051-08efb1dd6d3f"
-pay = "100000-120000 USD per year"
+pay = "100000-120000 USD"
 employment = "full_time"
 says = ["About the role\nAs our Campaign Marketing Manager", "Partner with Content to turn each research study", "4+ years of B2B or B2C campaign", "The base salary range for this role is"]
 
@@ -189,7 +189,7 @@ says = ["About the role\nAs our Campaign Marketing Manager", "Partner with Conte
 title = "Account Executive (Mid-Market)"
 loc = "PEX HQ, New York (remote)"
 url = "https://pexcard.pinpointhq.com/en/postings/f3614109-955a-4600-9f89-c95912210867"
-pay = "75000-80000 USD per year"
+pay = "75000-80000 USD"
 employment = "full_time"
 says = ["As our Mid-Market Account Executive", "3 to 5 years in B2B sales", "Our benefits are robust"]
 
@@ -206,7 +206,7 @@ title = "Assistant General Manager"
 loc = "Brooklyn, United States (On-site)"
 date = "2026-12-10"
 url = "https://bushburgpropertiesinc.recruitee.com/o/assistant-general-manager"
-pay = "80000-85000 USD per year"
+pay = "80000-85000 USD"
 employment = "fulltime_permanent"
 says = ["The Assistant General Manager supports", "Resident Relations & Customer Service"]
 

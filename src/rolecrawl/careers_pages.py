@@ -60,6 +60,32 @@ def job_postings(html: str) -> list[dict[str, Any]]:
     return found
 
 
+# What Google's page on job postings allows as `unitText`, the time that a salary is for, and a word that means the last
+PERIODS = {time.upper(): per for time, per in listings.PER.items()} | {"ANNUAL": "per year"}
+
+
+def salary(posting: dict[str, Any]) -> tuple[str, str]:
+    """The pay in a posting's markup, and the same as 5.17.5 gave it, for `listings.once_read`.
+
+    schema.org allows a number, an amount or a price. 5.17.5 knew an amount with its figures in a table inside it.
+    """
+    base = posting.get("baseSalary")
+    amount = base if isinstance(base, dict) else {"value": base}
+    table = isinstance(amount.get("value"), dict)
+    ends = amount["value"] if table else amount
+    parts = (("minValue", "minPrice"), ("maxValue", "maxPrice"), ("value", "price"))
+    low, high, exact = (ends.get(value) or ends.get(price) for value, price in parts)
+    first = low or exact
+    if not first or not (table or (isinstance(first, (str, int, float)) and re.search(r"\d", str(first)))):
+        return "", ""  # none, or no figure, such as "Competitive"
+    before = listings.pay_before(first, high or "", amount.get("currency")) if table else ""
+    unit = str(ends.get("unitText") or "").strip()
+    unit = unit.upper() if unit.upper() in PERIODS else unit
+    currency = amount.get("currency") or amount.get("priceCurrency") or posting.get("salaryCurrency")
+    last = high or ("" if low else exact)
+    return listings.pay_named(listings.figure(first), listings.figure(last), currency, unit, PERIODS), before
+
+
 def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
     """One JobPosting as a listing."""
     org = p.get("hiringOrganization")
@@ -76,13 +102,7 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
             places.append(f"Remote ({req['name']})")
     if p.get("jobLocationType") == "TELECOMMUTE" and not any("Remote" in x for x in places):
         places.append("Remote")
-    salary = p.get("baseSalary") or {}
-    value = salary.get("value") if isinstance(salary, dict) else None
-    pay = before = ""
-    if isinstance(value, dict) and (value.get("minValue") or value.get("value")):
-        low, high, exact = (value.get(part) for part in ("minValue", "maxValue", "value"))
-        pay = listings.pay_text(low or exact, high or ("" if low else exact), salary.get("currency"))
-        before = listings.pay_before(low or exact, high or "", salary.get("currency"))
+    pay, before = salary(p)
     kind = p.get("employmentType")
     listing = listings.job(
         "careers",

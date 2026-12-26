@@ -393,13 +393,37 @@ class AFeedThatKeepsItsLink(unittest.TestCase):
                 ):
                     told = [changes.mark_tracked({}, [copy], prints) for copy in (j, tomorrow, later)]
                 self.assertEqual(told, [[], [], ["Acme"]])
-        j, _ = self.resolved("remotive", None, {"url": ""})  # the feed's link stays, so its copy is the one compared
-        self.assertEqual(j["fingerprint"], self.resolved("himalayas")[0]["fingerprint"])
 
     def test_the_copy_at_the_link_that_stays_is_the_one_known_as_the_version_before_read_it(self) -> None:
         both = {"fingerprint_before": "feed"}, {"fingerprint_before": "employer"}
         for src, before in (("remotive", "employer"), ("himalayas", "feed")):
             self.assertEqual(self.resolved(src, *both)[0]["fingerprint_before"], before)
+
+    def test_a_posting_without_a_link_never_stands_in_for_the_feeds(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import direct
+
+        feed, match = listing(src="remotive", url=HIMALAYAS), listing(src="ashby", url=ASHBY)
+        for there, found in (([match | {"url": ""}], None), ([match | {"url": ""}, match], match)):
+            with mock.patch.object(direct, "board", return_value=there):
+                self.assertEqual(direct.find_direct(feed)[0], found)
+
+    def test_an_advert_of_a_feed_that_moves_to_the_employers_link_is_paid_for_once(self) -> None:
+        from rolecrawl import changes
+
+        def feed(text: str) -> dict[str, Any]:
+            return listing(src="remotive", url=HIMALAYAS, text=text, pay="")
+
+        prints: dict[str, dict[str, str]] = {}
+        changes.remember([feed("Old words.") | {"verdict": {"decision": "exclude"}}], prints)
+        # The feed's words change, and by now the employer's job board is known
+        self.assertEqual(len(changes.flag_edited([feed("The feed's short copy.")], {HIMALAYAS}, prints)), 1)
+        j, _ = self.resolved("remotive")
+        changes.remember([j | {"verdict": {"decision": "exclude"}}], prints)
+        seen = {HIMALAYAS, ASHBY}
+        self.assertEqual(changes.flag_edited([feed("The feed's short copy.")], seen, prints), [])
+        self.assertEqual(len(changes.flag_edited([feed("New words.")], seen, prints)), 1)
 
     def test_the_feeds_same_copy_the_next_day_is_no_edit(self) -> None:
         from rolecrawl import changes

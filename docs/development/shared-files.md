@@ -97,7 +97,7 @@ Most files that are damaged stop what needs them, and the message says what to d
 | File | What it is |
 |---|---|
 | `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](../add-an-advert.md#review-a-role-again). An address after `declined: ` is an advert that the AI has declined ([When a review fails](pipeline.md#when-a-review-fails)) |
-| `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
+| `fingerprints.json` | A code made from each reviewed advert's title, location, pay and text, to spot edits. It says whether they are a job feed's words or the employer's ([Edited adverts](pipeline.md#edited-adverts)) |
 | `rated.jsonl` | The AI's verdicts in a run that has not ended, one on each line, under a code made from the whole question ([Money and limits](ai-calls.md)). Only you can read it. A run that ends removes the ones it used, unless a role could not be written. The rest go after 14 days |
 | `older-notes.json` | The AI's answer for each older role that could not be moved yet, under a code made from what it was sent. It goes once the role is moved |
 | `source_health.json` | Whether each job board and feed answered, how many adverts it gave, and in `why` the reason for one that was not read (`web.Refusal`). `until` is the time when its site may be asked again, if the site asked for one |

@@ -1777,7 +1777,7 @@ class SecondTry(unittest.TestCase):
 
     def test_the_site_a_redirect_led_to_is_waited_for_too(self) -> None:
         def refused(_url: str, **_: Any) -> None:
-            pace._note_refused_by("acme.jobs.personio.com")
+            pace.note_refused_by("acme.jobs.personio.com")
 
         with (
             mock.patch.object(collect, "load_companies", return_value=[{"ats": "personio", "slug": "acme"}] * 1),

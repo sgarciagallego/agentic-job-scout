@@ -16,15 +16,15 @@ from datetime import UTC, datetime
 from . import files
 
 _log = logging.getLogger("rolecrawl.common")  # the name that its lines have in the logs
-_HOSTS = files.reference("hosts")
+HOSTS = files.reference("hosts")
 # Your own copy of hosts.toml can be older than an entry here, so the shipped ones are always read too.
-_SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")
+SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")
 _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}  # by site (site_of), so all the addresses of one site share its turns
-_slowed: set[str] = set()  # the sites that second_try lets a run ask once more, at SLOWER times their gap
-_all_slowed = False  # during second_try, every site
-_closes = math.inf  # during second_try, when it ends, by time.monotonic
-_out_of_time = False  # whether an address had no turn left before then
+_slowed: set[str] = set()  # the sites that common.second_try lets a run ask once more, at SLOWER times their gap
+_all_slowed = False  # during common.second_try, every site
+_closes = math.inf  # during common.second_try, when it ends, by time.monotonic
+out_of_time = False  # whether an address had no turn left before then
 SLOWER = 4
 _least_gap = 0.0  # seconds: what unhurried() sets for the whole process
 # What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
@@ -41,7 +41,7 @@ _my_slots = threading.local()  # this thread's last turn on each host, to tell a
 _my_turns = threading.local()  # since this thread last asked: the hosts that turned it away, and whether it had no turn
 
 
-def _forget_old_refusals() -> None:
+def forget_old_refusals() -> None:
     """Let each site that was left alone LEFT_FOR ago be asked again, and count refusals in a row from the start."""
     with _pace_lock:
         long_ago = time.monotonic() - LEFT_FOR
@@ -72,12 +72,12 @@ def had_no_turn() -> bool:
     return missed
 
 
-def _note_refused_by(host: str) -> None:
+def note_refused_by(host: str) -> None:
     _my_turns.refused_by = {*getattr(_my_turns, "refused_by", ()), host}
 
 
 def rest_left(hosts: Iterable[str]) -> float:
-    """The seconds until these hosts may be asked once more (second_try): 0 with none to wait for.
+    """The seconds until these hosts may be asked once more (common.second_try): 0 with none to wait for.
 
     Any other site that was left alone is not waited for, and nor is one that asks for over LONGEST_REST.
     """
@@ -88,16 +88,16 @@ def rest_left(hosts: Iterable[str]) -> float:
 
 
 @contextlib.contextmanager
-def _slower_turns(seconds: float) -> Iterator[float]:
-    """The turns of a second try (see `second_try`): the sites left alone that had their rest have one again."""
-    global _all_slowed, _closes, _out_of_time
+def slower_turns(seconds: float) -> Iterator[float]:
+    """The turns of a second try (see `common.second_try`): the sites left alone that had their rest have one again."""
+    global _all_slowed, _closes, out_of_time
     with _pace_lock:
         now = time.monotonic()
         for host in [h for h in _left if _not_before.get(h, now) <= now]:
             _ask_anew(host)
             _slowed.add(site_of(host))
         _refused_in_a_row.clear()
-        _all_slowed, _closes, _out_of_time = True, now + seconds, False
+        _all_slowed, _closes, out_of_time = True, now + seconds, False
     try:
         yield _closes
     finally:
@@ -107,12 +107,12 @@ def _slower_turns(seconds: float) -> Iterator[float]:
 
 def discover_gap() -> float:
     """The least seconds between two requests to one site while looking for new companies (data/hosts.toml)."""
-    return float(_HOSTS.get("discover_gap", _SHIPPED_HOSTS["discover_gap"]))
+    return float(HOSTS.get("discover_gap", SHIPPED_HOSTS["discover_gap"]))
 
 
 def feed_hours() -> float:
     """The least hours between two readings of the job feeds (data/hosts.toml)."""
-    return float(_HOSTS["feeds"].get("min_hours", _SHIPPED_HOSTS["feeds"]["min_hours"]))
+    return float(HOSTS["feeds"].get("min_hours", SHIPPED_HOSTS["feeds"]["min_hours"]))
 
 
 def unhurried(gap: float) -> None:
@@ -127,7 +127,7 @@ def site_of(host: str) -> str:
     Some job sites give each company an address of its own (`one_site` in data/hosts.toml). To the site, requests to a
     thousand of them are a thousand requests, so they share its pace.
     """
-    names = [*_SHIPPED_HOSTS["one_site"], *_HOSTS.get("one_site", [])]
+    names = [*SHIPPED_HOSTS["one_site"], *HOSTS.get("one_site", [])]
     return next((name for name in names if host.endswith(f".{name}")), host)
 
 
@@ -144,25 +144,25 @@ def _is_left(host: str) -> bool:
     return host in _left or place_of(host) in _left
 
 
-def _left_alone(host: str) -> bool:
+def left_alone(host: str) -> bool:
     """Whether an address is left alone, as `_is_left` says, for a caller that does not hold _pace_lock."""
     with _pace_lock:
         return _is_left(host)
 
 
-def _gap(host: str, delay: float = 0.0) -> float:
+def gap_of(host: str, delay: float = 0.0) -> float:
     """The least seconds between two requests to the site of an address, whose robots.txt asks for `delay`."""
-    site, gaps = site_of(host), _SHIPPED_HOSTS["gaps"] | _HOSTS["gaps"]
-    gap = max(float(gaps.get(host, gaps.get(site, _HOSTS["default_gap"]))), delay, _least_gap)
+    site, gaps = site_of(host), SHIPPED_HOSTS["gaps"] | HOSTS["gaps"]
+    gap = max(float(gaps.get(host, gaps.get(site, HOSTS["default_gap"]))), delay, _least_gap)
     return gap * SLOWER if _all_slowed or site in _slowed else gap
 
 
-def _take_turn(host: str, gap: float) -> bool:
+def take_turn(host: str, gap: float) -> bool:
     """Wait for the next turn on the site of `host`. False when that address is left alone (see `note_refusal`).
 
     False too when the turn would come after the end of a second try.
     """
-    global _out_of_time  # noqa: PLW0603 - it says something of the whole second try
+    global out_of_time  # noqa: PLW0603 - it says something of the whole second try
     site = site_of(host)
     while True:
         with _pace_lock:
@@ -172,7 +172,7 @@ def _take_turn(host: str, gap: float) -> bool:
             pause = _paused.get(host, now) - now
             slot = max(now, _next_slot.get(site, now))
             if max(slot, now + pause) >= _closes:
-                _my_turns.no_turn = _out_of_time = True
+                _my_turns.no_turn = out_of_time = True
                 return False
             if pause <= 0:
                 _next_slot[site] = slot + gap
@@ -189,7 +189,7 @@ def _take_turn(host: str, gap: float) -> bool:
                 return True
 
 
-def _take_robots_turn(host: str) -> bool:
+def take_robots_turn(host: str) -> bool:
     """Note the request for an address's robots.txt as this thread's last turn there. False when it has no turn.
 
     It goes at once. Only one of a site's many addresses waits for the site's next turn, as each has a robots.txt.
@@ -198,7 +198,7 @@ def _take_robots_turn(host: str) -> bool:
         if _is_left(host):
             return False
         _my_slots.__dict__[host] = time.monotonic()
-    return site_of(host) == host or _take_turn(host, _gap(host))
+    return site_of(host) == host or take_turn(host, gap_of(host))
 
 
 def retry_after(e: urllib.error.HTTPError) -> float | None:
@@ -219,8 +219,8 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
 
     The first time, every thread waits as long as it asks. It is left alone after a second refusal, when it asks for
     more than LONGEST_WAIT, or when it says "too many requests" and names no time. A run asks it once more, later
-    (`second_try`). A 503 that names no time is one failed request, as any other error is: a hiccup must not cost a
-    whole job board. After REFUSED_IN_A_ROW addresses of one place, the place is left alone as they are.
+    (`common.second_try`). A 503 that names no time is one failed request, as any other error is: a hiccup must not
+    cost a whole job board. After REFUSED_IN_A_ROW addresses of one place, the place is left alone as they are.
     """
     if e.code not in (429, 503):
         return False
@@ -228,7 +228,7 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
     if wait is None and e.code == 503:
         return False
     host = urllib.parse.urlsplit(e.url or url).netloc.lower()  # where a redirect led, when it was that site
-    _note_refused_by(host)
+    note_refused_by(host)
     with _pace_lock:
         if _is_left(host):
             return False
@@ -251,7 +251,7 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
     return False
 
 
-def _note_answer(url: str) -> None:
+def note_answer(url: str) -> None:
     """Note that an address gave a page, so its place does not refuse everyone."""
     with _pace_lock:
         _refused_in_a_row.pop(place_of(urllib.parse.urlsplit(url).netloc.lower()), None)

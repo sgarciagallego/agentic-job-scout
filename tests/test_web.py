@@ -103,7 +103,7 @@ class Robots(unittest.TestCase):
     def test_an_api_the_shipped_file_names_is_read_with_an_older_copy_of_your_own(self) -> None:
         mine = [{"host": "own.example", "path": "/api", "terms": "https://own.example/terms"}]
         with (
-            mock.patch.dict(pace._HOSTS, {"documented_apis": mine}),
+            mock.patch.dict(pace.HOSTS, {"documented_apis": mine}),
             self.robots("User-agent: *\nDisallow: /\n"),
         ):
             self.assertEqual(common.get("https://himalayas.app/jobs/api/search?q=dev&page=1"), "page")
@@ -331,16 +331,16 @@ class OneSite(unittest.TestCase):
             mock.patch("time.sleep", side_effect=self.clock.sleep) as slept,
         ):
             pace._paused["acme.recruitee.com"] = self.clock.now + 30
-            self.assertTrue(pace._take_turn("bolt.recruitee.com", 0.25))
+            self.assertTrue(pace.take_turn("bolt.recruitee.com", 0.25))
             self.assertEqual(self.clock.now, 1000)
-            self.assertTrue(pace._take_turn("acme.recruitee.com", 0.25))
+            self.assertTrue(pace.take_turn("acme.recruitee.com", 0.25))
             self.assertEqual(self.clock.now, 1030)
         slept.assert_called_once_with(30)  # a wait of its own, and no turn after another until the time is over
 
     def test_a_company_that_asks_for_more_time_than_the_second_try_has_is_not_waited_for(self) -> None:
         with self.second_try(), mock.patch("time.sleep", self.clock.sleep):
             pace._paused["acme.recruitee.com"] = self.clock.now + 1201
-            self.assertFalse(pace._take_turn("acme.recruitee.com", 0.25))
+            self.assertFalse(pace.take_turn("acme.recruitee.com", 0.25))
             self.assertEqual(self.clock.now, 1000)
 
     def test_a_page_read_after_a_redirect_counts_for_the_place_that_gave_it(self) -> None:
@@ -393,19 +393,19 @@ class OneSite(unittest.TestCase):
 
     def test_your_own_older_copy_of_the_settings_keeps_the_pace_that_ships(self) -> None:
         older = {"default_gap": 0.25, "max_gap": 10, "gaps": {"api.lever.co": 2.0}, "feeds": {}}
-        with mock.patch.object(pace, "_HOSTS", older):
+        with mock.patch.object(pace, "HOSTS", older):
             self.assertEqual(pace.site_of("acme.recruitee.com"), "recruitee.com")
             self.assertEqual(pace.discover_gap(), 1.0)
             self.assertEqual(pace.feed_hours(), 6)
-            self.assertEqual(pace._gap("acme.wd1.myworkdayjobs.com"), 1.0)
-            self.assertEqual(pace._gap("api.lever.co"), 2.0)
+            self.assertEqual(pace.gap_of("acme.wd1.myworkdayjobs.com"), 1.0)
+            self.assertEqual(pace.gap_of("api.lever.co"), 2.0)
 
     def test_your_own_copy_can_name_another_site_and_give_one_of_its_addresses_a_gap_of_its_own(self) -> None:
         mine = {"one_site": ["mine.example"], "gaps": {"mine.example": 2.0, "acme.mine.example": 3.0}}
-        with mock.patch.dict(pace._HOSTS, mine):
+        with mock.patch.dict(pace.HOSTS, mine):
             self.assertEqual(pace.site_of("acme.mine.example"), "mine.example")
-            self.assertEqual(pace._gap("bolt.mine.example"), 2.0)
-            self.assertEqual(pace._gap("acme.mine.example"), 3.0)
+            self.assertEqual(pace.gap_of("bolt.mine.example"), 2.0)
+            self.assertEqual(pace.gap_of("acme.mine.example"), 3.0)
 
 
 class SlowSites(unittest.TestCase):
@@ -480,11 +480,11 @@ class RateLimits(unittest.TestCase):
             mock.patch("time.monotonic", lambda: self.clock.now),
             ThreadPoolExecutor(1) as other,
         ):
-            self.assertTrue(pace._take_turn("acme.recruitee.com", 0.25))
-            self.assertTrue(other.submit(pace._take_turn, "acme.recruitee.com", 0.25).result(PATIENCE))
+            self.assertTrue(pace.take_turn("acme.recruitee.com", 0.25))
+            self.assertTrue(other.submit(pace.take_turn, "acme.recruitee.com", 0.25).result(PATIENCE))
             self.assertTrue(refused("30"))
             self.assertTrue(other.submit(refused, "5").result(PATIENCE))
-            self.assertTrue(pace._take_turn("acme.recruitee.com", 0.25))
+            self.assertTrue(pace.take_turn("acme.recruitee.com", 0.25))
             self.assertEqual(self.clock.now, 1030.25)
             self.assertFalse(refused("5"))  # after the wait, so it is the second
 
@@ -499,8 +499,8 @@ class RateLimits(unittest.TestCase):
             mock.patch("time.sleep", refused_meanwhile),
             mock.patch("time.monotonic", lambda: self.clock.now),
         ):
-            self.assertTrue(pace._take_turn("busy.example", 0.25))
-            self.assertFalse(pace._take_turn("busy.example", 0.25))
+            self.assertTrue(pace.take_turn("busy.example", 0.25))
+            self.assertFalse(pace.take_turn("busy.example", 0.25))
 
     def test_a_second_refusal_later_in_the_run_counts_too(self) -> None:
         self.ask(1, "2", refusals=1)
@@ -749,7 +749,7 @@ class RateLimits(unittest.TestCase):
 
         with (
             mock.patch.object(common.OPENER, "open", side_effect=opened),
-            mock.patch.dict(pace._HOSTS, {"default_gap": 0.1}),
+            mock.patch.dict(pace.HOSTS, {"default_gap": 0.1}),
             ThreadPoolExecutor(4) as pool,
         ):
             found = list(pool.map(common.get, [f"https://busy.example/{n}" for n in range(4)]))
@@ -1500,7 +1500,7 @@ class WhyAFetchFailed(unittest.TestCase):
             FakeNet(names, pages),
             mock.patch.object(saved_files, "load_state", return_value={}),
             mock.patch.object(saved_files, "update_state"),
-            mock.patch.dict(pace._HOSTS, {"documented_apis": api}),
+            mock.patch.dict(pace.HOSTS, {"documented_apis": api}),
         ):
             self.assertEqual(common.get("http://new.example/jobs"), "jobs")
             self.assertEqual(common.fetch("http://new.example/private").refused, common.Refusal.ROBOTS)

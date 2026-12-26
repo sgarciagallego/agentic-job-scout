@@ -108,7 +108,7 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
 OPENER = connections.guarded_opener(_WebRedirects())
 
 
-_SHIPPED_APIS = pace._SHIPPED_HOSTS["documented_apis"]
+_SHIPPED_APIS = pace.SHIPPED_HOSTS["documented_apis"]
 _robots_lock = threading.Lock()
 _robots: dict[str, tuple[robots.Robots | None, float]] = {}
 _robots_turns: dict[str, threading.Lock] = {}  # one for each site, so a slow one holds up no other
@@ -183,7 +183,7 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
     """A site's robots.txt and the status it came with: 0 when it gave no answer, or PRIVATE or UNREACHED."""
     parts = urllib.parse.urlsplit(origin)
     host = parts.netloc.lower()
-    if not pace._take_robots_turn(host):
+    if not pace.take_robots_turn(host):
         return "", 429
     req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
     _count_request()
@@ -275,7 +275,7 @@ def _rules(origin: str, found: dict[str, Any]) -> tuple[robots.Robots | None, fl
     if not 200 <= status < 300 or not text.strip():
         return None, 0.0
     rules = robots.Robots(text, "rolecrawl")
-    return rules, min(rules.delay, float(pace._HOSTS["max_gap"]))
+    return rules, min(rules.delay, float(pace.HOSTS["max_gap"]))
 
 
 def _keep_robots(origin: str, found: dict[str, Any]) -> None:
@@ -317,11 +317,11 @@ atexit.register(save_robots)
 
 
 def forget_closed_sites() -> None:
-    """Let a process that runs for weeks ask a site again: one out of reach, or left alone LEFT_FOR ago.
+    """Let a process that runs for weeks ask a site again: one out of reach, or left alone pace.LEFT_FOR ago.
 
     A run leaves such a site until its end. The watcher calls this before each advert it adds.
     """
-    pace._forget_old_refusals()
+    pace.forget_old_refusals()
     _forget_closed_robots()
 
 
@@ -336,22 +336,22 @@ def _forget_closed_robots() -> None:
 def second_try(seconds: float) -> Iterator[float]:
     """Let a run ask the sites it left alone once more, now that they had their rest. Gives when it ends.
 
-    Every request inside keeps SLOWER times the usual gap, and a site that was left alone keeps it from then on. One
-    that asked for a time still to come stays left alone. After `seconds`, no request has a turn.
+    Every request inside keeps pace.SLOWER times the usual gap, and a site that was left alone keeps it from then on.
+    One that asked for a time still to come stays left alone. After `seconds`, no request has a turn.
     """
     try:
-        with pace._slower_turns(seconds) as ends:
+        with pace.slower_turns(seconds) as ends:
             _forget_closed_robots()
             yield ends
     finally:
-        if pace._out_of_time:  # a robots.txt that had no turn is not one the site could not give
+        if pace.out_of_time:  # a robots.txt that had no turn is not one the site could not give
             _forget_closed_robots()
 
 
 def documented_api(url: str) -> bool:
     """Whether an address is a public API, read under the terms its operator publishes (data/hosts.toml)."""
     parts = urllib.parse.urlsplit(url)
-    apis = [*_SHIPPED_APIS, *pace._HOSTS.get("documented_apis", [])]
+    apis = [*_SHIPPED_APIS, *pace.HOSTS.get("documented_apis", [])]
     return any(parts.netloc.lower() == api["host"] and parts.path.startswith(api["path"]) for api in apis)
 
 
@@ -375,12 +375,12 @@ def allowed(url: str) -> bool:
 def wait_turn(url: str) -> bool:
     """Leave at least the site's gap between requests to it, however many threads are fetching.
 
-    A site that asked for time gets it from every thread. False when the site is left alone (see `note_refusal`).
+    A site that asked for time gets it from every thread. False when the site is left alone (see `pace.note_refusal`).
     """
     parts = urllib.parse.urlsplit(url)
     host = parts.netloc.lower()
     _, delay = _robots_for(f"{parts.scheme}://{parts.netloc}")
-    return pace._take_turn(host, pace._gap(host, delay))
+    return pace.take_turn(host, pace.gap_of(host, delay))
 
 
 class Refusal(StrEnum):
@@ -393,7 +393,7 @@ class Refusal(StrEnum):
     TOO_LONG = "too long to check"  # against the site's robots.txt (robots.LONGEST_ADDRESS)
     NOT_PUBLIC = "not a public address"
     UNREACHED = "not reached"  # no connection to the site, or to one it redirects to (UnreachedError)
-    BUSY = "asked for fewer requests"  # so it is left alone for now (note_refusal)
+    BUSY = "asked for fewer requests"  # so it is left alone for now (pace.note_refusal)
     GONE = "not there"  # 404 or 410: a job board that was closed or renamed
     NO_ANSWER = "no answer"  # an error status, no answer in time, a refused redirect or a body over MAX_BODY
     ODD = "an answer rolecrawl cannot read"  # such as a maintenance page in place of a list of jobs
@@ -421,7 +421,7 @@ def _why_not_allowed(url: str) -> Refusal:
     if isinstance(rules, _UnreachedSite):
         return Refusal.UNREACHED
     if isinstance(rules, _ClosedSite):
-        return Refusal.BUSY if pace._left_alone(parts.netloc.lower()) else Refusal.NO_RULES
+        return Refusal.BUSY if pace.left_alone(parts.netloc.lower()) else Refusal.NO_RULES
     return Refusal.TOO_LONG if rules and rules.too_long(url) else Refusal.ROBOTS
 
 
@@ -486,10 +486,10 @@ def _fetch(
                 body = connections.read_capped(r, url)
                 if body is None:
                     return Fetched(None, Refusal.NO_ANSWER)
-                pace._note_answer(r.geturl())  # where a redirect led, as a refusal is noted there
+                pace.note_answer(r.geturl())  # where a redirect led, as a refusal is noted there
                 return Fetched(body.decode("utf-8", "replace"), url=r.geturl())
         except RobotsRefusedError as e:
-            pace._note_refused_by(str(e).lower())
+            pace.note_refused_by(str(e).lower())
             return Fetched(None, e.why)
         except urllib.error.HTTPError as e:
             if polite and pace.note_refusal(url, e) and attempt == 1 and wait_turn(url):

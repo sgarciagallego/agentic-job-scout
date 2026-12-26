@@ -12,6 +12,17 @@ from rolecrawl import changes, listings, roles
 from .support import Answers, Request, listing, own_state_folder, platform_board, saved_answers
 
 
+def tracked(copies: list[dict[str, Any]], url: str, fps: dict[str, Any]) -> list[str]:
+    """The roles whose note is given the day of a change, when Acme's is tracked and these copies are there today."""
+    note = (Path("Acme"), f"---\nadvert: {url}\n---\n")
+    with (
+        mock.patch.object(roles, "read_notes", return_value=[note]),
+        mock.patch.object(roles, "name_of", return_value="Acme"),
+        mock.patch.object(changes, "change_field"),
+    ):
+        return changes.mark_tracked({}, copies, fps)
+
+
 class EditDetection(unittest.TestCase):
     def test_first_sight_records_without_flagging(self) -> None:
         fps: dict[str, Any] = {}
@@ -68,26 +79,16 @@ class AnotherReading(unittest.TestCase):
         now = listings.job("acme", "Acme", "Dev", "London", "", self.URL, pay, text="React.")
         return listings.once_read(now, pay=before) if before else now
 
-    def tracked(self, job: dict[str, Any]) -> list[str]:
-        """The roles whose note is given the day of a change, with this advert there today."""
-        note = (Path("Acme"), f"---\nadvert: {self.URL}\n---\n")
-        with (
-            mock.patch.object(roles, "read_notes", return_value=[note]),
-            mock.patch.object(roles, "name_of", return_value="Acme"),
-            mock.patch.object(changes, "change_field"),
-        ):
-            return changes.mark_tracked({}, [job], self.fps)
-
     def test_the_same_advert_is_not_edited_and_is_known_by_its_new_reading_from_then_on(self) -> None:
         now = self.read("100000 USD per year", before="100000.0 USD")
-        self.assertEqual((changes.flag_edited([now], {self.URL}, self.fps), self.tracked(now)), ([], []))
+        self.assertEqual(changes.flag_edited([now], {self.URL}, self.fps), [])
+        self.assertEqual(tracked([now], self.URL, self.fps), [])
         self.assertEqual({fp["fp"] for fp in self.fps.values()}, {listings.fingerprint(now)})
 
     def test_an_edit_on_that_very_day_is_one(self) -> None:
         edited = self.read("120000 USD per year", before="120000.0 USD")
-        self.assertEqual(
-            (changes.flag_edited([edited], {self.URL}, self.fps), self.tracked(edited)), ([edited], ["Acme"])
-        )
+        self.assertEqual(changes.flag_edited([edited], {self.URL}, self.fps), [edited])
+        self.assertEqual(tracked([edited], self.URL, self.fps), ["Acme"])
 
     def test_a_saved_answer_that_the_version_before_has_read_is_edited_only_when_its_words_change(self) -> None:
         for name, prints in self.STORED.items():
@@ -118,6 +119,65 @@ class AnotherReading(unittest.TestCase):
         for other in (now, listings.once_read(now, text="Vue."), listings.once_read(now, pay="£1")):
             self.assertEqual(changes.flag_edited([other], seen, {}), [])  # no fingerprint, and it had its text
         self.assertEqual(changes.flag_edited([first], set(), {}), [])  # a new one
+
+
+class AFeedAtTheEmployersLink(unittest.TestCase):
+    """A job feed can link to the employer's own address, where a later run finds the employer's words."""
+
+    URL = "https://example.com/1"
+
+    def after(
+        self, *runs: list[dict[str, Any]], first: dict[str, Any] | None = None, marked: bool = True
+    ) -> list[bool]:
+        """Whether each run took the advert for edited, once this copy was reviewed (a feed's) and its role tracked."""
+        fps: dict[str, Any] = {}
+        said = []
+        first = first or self.feed()
+        changes.remember([first | {"verdict": {"decision": "include"}}], fps)
+        tracked([first], self.URL, fps)
+        if not marked:  # as 5.17.5 kept it
+            fps = {name: {k: kept[k] for k in ("fp", "date")} for name, kept in fps.items()}
+        for copies in runs:
+            edited, told = changes.flag_edited(copies, {self.URL}, fps), tracked(copies, self.URL, fps)
+            self.assertEqual(bool(edited), bool(told))
+            changes.remember([j | {"verdict": {"decision": "include"}} for j in edited], fps)
+            said.append(bool(edited))
+        return said
+
+    def feed(self, **said: Any) -> dict[str, Any]:
+        return listing(src="remotive", text="The feed's short copy.", pay="£60,000") | said
+
+    def own(self, **said: Any) -> dict[str, Any]:
+        return listing(src="ashby", text="The employer's whole advert.") | said
+
+    def test_a_second_run_within_six_hours_reads_no_feed_and_the_employers_copy_is_no_edit(self) -> None:
+        self.assertEqual(self.after([self.own()]), [False])
+
+    def test_the_employers_copy_is_no_edit_when_it_comes_beside_the_feeds_or_after_it(self) -> None:
+        self.assertEqual(self.after([self.feed(), self.own()], [self.own()]), [False, False])
+        # Their job board could not be read in the first of these
+        self.assertEqual(self.after([self.feed()], [self.feed(), self.own()], [self.own()]), [False] * 3)
+
+    def test_a_change_by_the_employer_is_an_edit_once_a_run_has_read_their_copy(self) -> None:
+        later = self.own(pay="£70,000")
+        self.assertEqual(self.after([self.feed(), self.own()], [later]), [False, True])
+        # Before that nothing of theirs is kept to compare it with
+        self.assertEqual(self.after([self.feed(), later], [later]), [False, False])
+
+    def test_a_change_by_the_employer_is_seen_beside_a_feed_that_still_has_their_old_words(self) -> None:
+        copied, later = self.own(src="remotive"), self.own(pay="£70,000")
+        self.assertEqual(self.after([copied, later], first=self.own()), [True])
+
+    def test_the_feeds_copy_alone_is_no_edit_on_a_day_when_the_employers_job_board_is_down(self) -> None:
+        self.assertEqual(self.after([self.feed()], [self.own()], first=self.own()), [False, False])
+
+    def test_a_feed_that_changes_its_own_words_is_still_an_edit(self) -> None:
+        self.assertEqual(self.after([self.feed(text="The feed's new copy.")]), [True])
+
+    def test_a_fingerprint_without_the_mark_is_compared_as_before(self) -> None:
+        both = [self.feed(), self.own()]
+        self.assertEqual(self.after(both, [self.own()], [self.own()], marked=False), [False, True, False])
+        self.assertEqual(self.after([self.feed()], first=self.own(), marked=False), [True])
 
 
 class SavingFingerprints(unittest.TestCase):

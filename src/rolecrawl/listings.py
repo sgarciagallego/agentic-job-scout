@@ -141,6 +141,10 @@ def tables(of_places: dict[str, Any]) -> dict[str, re.Pattern[str]]:
 _PLACE_WORDS = tables(vars(places))["_PLACE_WORDS"]
 
 
+# The `src` of an advert from a job feed or a search site, not from an employer's own job board
+FEEDS = {"himalayas", "jobicy", "remotive", "wwr", "remoteok", "arbeitnow", "hn", "workable-search"}
+
+
 def key(job: Job) -> str:
     """Company and title, normalised, to catch the same role posted on several boards.
 

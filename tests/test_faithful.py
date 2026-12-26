@@ -49,6 +49,13 @@ class Facts(unittest.TestCase):
     def test_a_word_that_starts_as_a_month_does_is_none(self) -> None:
         self.assertEqual(faithful.facts("Marketing 5, 5 Junior roles. You may 5"), {"5"})
 
+    def test_a_month_by_itself_in_the_older_text_is_enough_for_one_with_a_year(self) -> None:
+        for given in ("Raised money in 2026 (Feb).", "A post (February) names them, in 2026."):
+            with self.subTest(given):
+                self.assertEqual(faithful.invented("Raised money in February 2026", given), [])
+        self.assertEqual(faithful.invented("Raised in September 2026", "Raised in 2026 (Sept)"), [])
+        self.assertEqual(faithful.invented("Raised in May 2026", "Raised in 2026. It may grow"), ["may"])
+
     def test_the_number_of_a_list_the_name_of_a_note_and_one_of_many_are_none(self) -> None:
         self.assertEqual(faithful.facts("1. First\n2. Second, in [[Roles/Acme 9/Ad|the advert]]. It may help"), set())
         self.assertEqual(faithful.facts("one of the teams"), set())
@@ -133,6 +140,13 @@ class TurnedRound(unittest.TestCase):
         ):
             with self.subTest(given):
                 self.assertEqual(self.found(said, given), (False, False))
+
+    def test_neither_and_nor_deny_and_unchecked_is_a_doubt(self) -> None:
+        given = "Your evidence does not mention Drupal or Joomla."
+        self.assertEqual(self.found("Your evidence mentions neither Drupal nor Joomla", given), (False, False))
+        given = "They have 48 people, by an unchecked profile."
+        self.assertEqual(self.found("They have 48 people", given), (True, False))
+        self.assertEqual(self.found("They have 48 people, unchecked", "They may have 48 people."), (False, False))
 
     def test_a_doubt_or_a_not_that_another_point_has_is_not_missing(self) -> None:
         for given, other in (

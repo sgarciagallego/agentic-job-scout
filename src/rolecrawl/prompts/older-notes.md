@@ -51,8 +51,10 @@ Fields about the job:
   twelve words that start with a small letter, as code joins them into one sentence. Name the
   thing itself, such as "event planning", and never "evidence of event planning" or "evidenced
   event planning". Put a gap in `nice_to_have` when the notes call it a plus or nice to have. Put
-  it in `has_in_part` when they say what {{name}} has of it. Put every other one in `lacks`. Code
-  refuses an answer that names no gap when the old notes name one.
+  it in `has_in_part` when they say what {{name}} has of it. Put every other one in `lacks`. Leave
+  a list empty when it has none, and never write "nothing" in one. When the old notes name a gap,
+  code refuses an answer without one here or in `to_check`. A sentence in `falls_short` alone is
+  not enough.
 - to_check: what the old notes say to check, each as a full question. Give one for each point. A
   gap that only says what to check goes here, and in none of the lists.
 

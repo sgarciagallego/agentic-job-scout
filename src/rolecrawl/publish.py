@@ -16,7 +16,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
@@ -277,8 +277,13 @@ def values_of(job: Job) -> tuple[str, str]:
 
 
 def a_date(value: Any) -> str | None:
-    """A YYYY-MM-DD date, or None for anything else."""
-    return value if isinstance(value, str) and re.match(r"\d{4}-\d{2}-\d{2}$", value) else None
+    """A YYYY-MM-DD date, or None for anything else, such as the 30th of February."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value, re.ASCII):
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
 
 
 def bullets(text: str) -> list[str]:
@@ -429,10 +434,11 @@ def _things(gaps: Iterable[Any] | None) -> str:
     return layout.listed([_EVIDENCE_OF.sub("", str(gap).strip()) for gap in gaps or []])
 
 
-def where_you_fall_short(job: Job, no_extras: str = "the advert names none") -> str:
+def where_you_fall_short(job: Job, none: str = "nothing", no_extras: str = "the advert names none") -> str:
     """Index's sentence on what is missing, then what the advert asks for, in part and in whole, and what is only nice to have.
 
-    `no_extras` is said when none of the last kind is known. Only a review that read the advert knows that it names none.
+    `none` is said for a kind that has no gap, and `no_extras` for the last kind. Only a review that read the advert
+    knows that there is none.
     """
     v = job["verdict"]
     gaps = layout.listed(bullets(v.get("gaps") or ""))
@@ -447,8 +453,8 @@ def where_you_fall_short(job: Job, no_extras: str = "the advert names none") -> 
                 layout.sentence(said),
                 listed(
                     (
-                        f"**Asked for, and you lack:** {_things(v.get('lacks')) or 'nothing'}",
-                        f"**Asked for, and you have in part:** {_things(v.get('has_in_part')) or 'nothing'}",
+                        f"**Asked for, and you lack:** {_things(v.get('lacks')) or none}",
+                        f"**Asked for, and you have in part:** {_things(v.get('has_in_part')) or none}",
                         f"**Nice to have, and you lack:** {_things(v.get('nice_to_have')) or no_extras}",
                     )
                 ),

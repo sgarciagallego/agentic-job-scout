@@ -622,7 +622,7 @@ class WhatTheAIIsAsked(OlderRoles):
     def test_one_that_does_it_twice_leaves_the_role_as_it_was(self) -> None:
         before = self.held()
         self.ai.return_value = ANSWER | {"why_it_fits": "See [this](https://evil.example/x)"}
-        with self.assertRaisesRegex(reformat.FaultError, "twice wrote something .*evil.example/x"):
+        with self.assertRaisesRegex(reformat.RefusedError, "twice wrote something .*evil.example/x"):
             self.move()
         self.assertEqual((self.held(), self.binned(), self.ai.call_count), (before, [], 2))
 
@@ -702,6 +702,81 @@ class WhatTheAIIsAsked(OlderRoles):
                     reformat.ask(self.cfg, old)
 
 
+class AGapThatTheOlderNotesName(OlderRoles):
+    """Index never says that you lack nothing while an older note names a gap."""
+
+    NONE: ClassVar[dict[str, Any]] = {
+        "falls_short": "",
+        "lacks": [],
+        "has_in_part": [],
+        "nice_to_have": [],
+        "to_check": [],
+    }
+
+    def refused(self, answer: dict[str, Any]) -> bool:
+        wrong = [said for said, _ in reformat.faults(ANSWER | answer, reformat.given(reformat.Old.read(self.folder)))]
+        self.assertIn(wrong, ([], ["nothing about the gaps that its notes name"]))
+        return bool(wrong)
+
+    def test_it_is_a_point_of_its_own_and_a_sentence_on_it_or_the_word_nothing_is_none(self) -> None:
+        for answer in (
+            {},
+            {"falls_short": "You have not worked in health or social care"},
+            {"lacks": ["nothing"], "nice_to_have": ["None"], "has_in_part": ["no gaps", "nothing else"]},
+            {"to_check": ["Are the 2 trips paid for?"]},
+        ):
+            with self.subTest(answer):
+                self.assertTrue(self.refused(self.NONE | answer))
+
+    def test_it_is_named_in_any_of_the_lists_or_as_what_to_check(self) -> None:
+        for answer in (
+            {"lacks": ["work in health or social care"]},
+            {"has_in_part": ["Dutch, from a course in 2021"]},
+            {"nice_to_have": ["no work in social care"]},
+            {"to_check": ["Is a course in Dutch enough?"]},
+        ):
+            with self.subTest(answer):
+                self.assertFalse(self.refused(self.NONE | answer))
+
+    def test_the_new_note_never_says_that_you_lack_nothing(self) -> None:
+        for answer, said in (
+            ({"to_check": ["Is a course in Dutch enough?"]}, "- No work in health or social care, which"),
+            ({"to_check": ["Is a course in Dutch enough?"], "lacks": ["nothing"]}, "- Dutch: only a course in 2021"),
+            ({"nice_to_have": ["work in social care"]}, "**Asked for, and you lack:** none noted\n"),
+            (
+                {"nice_to_have": ["work in social care"], "lacks": ["nothing else"]},
+                "**Asked for, and you lack:** none noted\n",
+            ),
+        ):
+            with self.subTest(answer):
+                shutil.rmtree(self.folder)
+                self.role()
+                self.ai.return_value = ANSWER | self.NONE | answer
+                self.move()
+                short = self.body(roles.INDEX)[layout.SHORT]
+                self.assertIn(said, short)
+                self.assertNotRegex(short, "(?i)nothing")
+
+
+class ADayThatDoesNotExist(OlderRoles):
+    """A date you mistyped is text, and stops nothing."""
+
+    def test_an_entry_of_the_log_stays_where_it_is_and_the_table_gives_no_such_date(self) -> None:
+        entry = "- 2026-02-30: rang them"
+        self.save(
+            self.folder / "Application.md", APPLICATION.replace("- 2026-12-01: ready", f"{entry}\n- 2026-12-01: ready")
+        )
+        index = re.sub(r"(?m)^closes: .*$", "closes: 2026-02-30", INDEX)
+        index = index.replace("**Posted:** 2026-11-23", "**Posted:** 2026-11-31")
+        self.assertIn("2026-11-31", index)
+        self.save(self.folder / "Index.md", index.replace("reviewed again on 2026-12-02", "last on 2026-13-01"))
+        self.move()
+        self.assertIn(f"\n{entry}\n", self.note(roles.APPLICATION))
+        glance = self.body(roles.INDEX)[layout.GLANCE]
+        self.assertIn("| **Closes** | Not given |", glance)
+        self.assertIn("Last on 2026-13-01 because", glance)
+
+
 class ADraftOfWhichTheLogSaysNothing(OlderRoles):
     """With documents and no result in the Log, nobody says that there is nothing to reread."""
 
@@ -760,7 +835,7 @@ class WhatAReaderWouldTripOver(OlderRoles):
                 self.assertIn(f'You wrote "{wrong}"', self.ai.call_args.args[1])
         self.ai.side_effect = None
         self.ai.return_value = ANSWER | {"falls_short": "The skills fit is low"}
-        with self.assertRaisesRegex(reformat.FaultError, "the rating where the reason goes"):
+        with self.assertRaisesRegex(reformat.RefusedError, "the rating where the reason goes"):
             self.move()
 
     def test_words_that_the_notes_have_themselves_are_let_through(self) -> None:
@@ -1235,6 +1310,15 @@ class TheStepOfInit(OlderRoles):
         said = self.offer(True, True)  # asked twice more, and then moved in its own words
         self.assertEqual((reformat.waiting(self.cfg)[0], self.ai.call_count), ([], 7))
         self.assertIn("Danish: only a course in 2021", files.note_text(refused / "Index.md"))
+
+    def test_answers_that_are_refused_do_not_stop_the_others(self) -> None:
+        for name in ("Acme, Writer - UK", "Bolt, Writer - UK", "Cove, Writer - UK", "Dove, Writer - UK"):
+            self.role(name)
+        self.ai.return_value = ANSWER | {"why_it_fits": "You did it in 77 days"}
+        said = self.offer(True, False)
+        self.assertIn("What the AI wrote for 5 of them failed the check.", said)
+        self.assertNotIn("in a row", said)
+        self.assertEqual(self.ai.call_count, 10)
 
     def test_with_no_ai_to_ask_it_offers_the_words_they_have(self) -> None:
         self.out.return_value = llm.SignInError("Claude Code is not signed in.")

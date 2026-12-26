@@ -61,6 +61,14 @@ from .support import (
 STARTED = datetime(2026, 12, 23, 18, 30)
 
 
+class ADate(unittest.TestCase):
+    def test_a_day_that_does_not_exist_is_no_date(self) -> None:
+        self.assertEqual(publish.a_date("2028-02-29"), "2028-02-29")
+        for value in ("2026-02-30", "2026-13-01", "0000-01-01", "2026-02-3", "2026-02-03\n", "soon", "", None):
+            with self.subTest(value):
+                self.assertIsNone(publish.a_date(value))
+
+
 class NoteWithResearch(unittest.TestCase):
     def test_research_goes_in_the_first_write(self) -> None:
         verdict = {

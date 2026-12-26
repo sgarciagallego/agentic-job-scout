@@ -468,7 +468,8 @@ It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title an
 | Case | What happens |
 |---|---|
 | The answer has a link, a number or a date that the notes lack | It is asked for once more, with what was wrong. After a second time the role stays as it was |
-| The answer names no gap when the notes name one, or loses a doubt or a "not" | The same (`faithful.turned_round`) |
+| The notes name a gap, and the answer has none in its lists or in what to check | The same. A sentence on it, or the word "nothing" in a list, does not count |
+| The answer loses a doubt or a "not" | The same (`faithful.turned_round`) |
 | The answer speaks of the older notes, or gives the rating as the reason | The same |
 | Answers were refused twice | `init` counts those roles at the end, and offers to move them without the AI. The next `init` asks the AI again |
 | rolecrawl knows that you changed a section of `Company` | It is not sent, and the new note has your words |
@@ -484,7 +485,7 @@ It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title an
 | A role is being drafted, its company is about to be researched again, or a note changed a moment ago | It is left for the next `init` |
 | Writing one of its notes fails, or you save one at that moment | The others get their text back, and yours keeps what you saved (`common.write_together`) |
 | The answer is there, and the notes cannot be written | The answer waits in `older-notes.json`, so it is paid for once |
-| Three roles in a row fail | `init` stops there, and says how many are left |
+| The AI gives no answer or the disk fails for three roles in a row | `init` stops there, and says how many are left. An answer that is refused does not count |
 | You say no to the AI | The notes keep their words, under the new headings |
 | `init --defaults`, also with `--force` | Moves none, as a server runs that after every update |
 

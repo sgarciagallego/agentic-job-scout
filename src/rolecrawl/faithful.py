@@ -25,6 +25,7 @@ _ISO = re.compile(r"\b(\d{4})-(0[1-9]|1[0-2])(?:-(\d\d))?\b(?!-)")
 _MONTHS = [f"{date(2026, n, 1):%B}" for n in range(1, 13)]
 _A_MONTH = "|".join(rf"{m[:3]}(?:{m[3:]}|t)?" if m == "September" else f"{m[:3]}(?:{m[3:]})?" for m in _MONTHS)
 _MONTH = re.compile(rf"\b({_A_MONTH})\b(?=\.? \d)|(?<=\d )({_A_MONTH})\b")  # "May" alone may be another word
+_MONTH_ALONE = re.compile(rf"\b({_A_MONTH})\b")
 _ONES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
 _TEENS = ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
 _TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
@@ -73,8 +74,9 @@ def _links(text: str) -> list[str]:
 
 
 def _known(text: str) -> set[str]:
-    """The facts of a text in each way that another can give them."""
-    return facts(text) | facts(text, ranges=False) | ({"1"} if re.search(r"\bone\b", text, re.I) else set())
+    """The facts of a text in each way that another can give them. "2026 (Feb)" is enough for "February 2026"."""
+    months = {m[:3].lower() for m in _MONTH_ALONE.findall(text)}
+    return facts(text) | facts(text, ranges=False) | months | ({"1"} if re.search(r"\bone\b", text, re.I) else set())
 
 
 def invented(text: str, given: str) -> list[str]:
@@ -92,14 +94,14 @@ _MAYBE = re.compile(
     re.I,
 )
 _DOUBT = re.compile(
-    r"not confirmed|unconfirmed|not verified|unverified|estimate|search summar|unclear|not clear|not certain|not sure"
+    r"not confirmed|unconfirmed|not verified|unverified|unchecked|estimate|search summar|unclear|not clear|not certain|not sure"
     rf"|could(?:n't| not)|cannot be|no source|partial|disagree|conflict|differ\b|{_MAYBE.pattern}",
     re.I,
 )
 _DENIES = re.compile(r"\b(?:not|no|never|without|nobody|none|nothing|cannot)\b|n't\b", re.I)
 # In an answer these deny as well. "You have only a course in it" is "No certificate" in other words
 _DENIES_TOO = re.compile(
-    rf"{_DENIES.pattern}|\b(?:beyond|few|lacks?|lacking|little|missing|only|outside|unable)\b", re.I
+    rf"{_DENIES.pattern}|\b(?:beyond|few|lacks?|lacking|little|missing|neither|nor|only|outside|unable)\b", re.I
 )
 _NOT_THERE = re.compile(  # a sentence that says only that something was not found, was not looked for or could not be read
     r"(?:[^.:]{1,90}: )?(?:otherwise )?(?:(?:not|none|nothing|nobody)\b.*\b(?:found|stated|given|turned up)|no\b.*\b(?:found|turned up)"
@@ -175,6 +177,11 @@ def _still_there(older: str, texts: Iterable[str], words: re.Pattern[str]) -> bo
     """Whether one of these texts has most of an older sentence and a doubt, or a "not", as a red flag on it has."""
     about = _about(older)
     return any(words.search(text) and len(about & _about(text)) >= ENOUGH * len(about) for text in texts)
+
+
+def about_the_same(one: str, other: str) -> bool:
+    """Whether two texts share a number or a word that says something."""
+    return bool(_about(one) & _about(other))
 
 
 def _nearest(sentence: str, older: Iterable[tuple[str, set[str]]]) -> list[str]:

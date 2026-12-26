@@ -71,7 +71,7 @@ COMPANY_FIELDS = (
     *layout.LIGHT_TEXTS.values(),
 )
 THE_COMPANY = "The company"  # the one heading of research from before Company had fixed ones, under roles.EARLIER
-GAP_FIELDS = ("falls_short", "lacks", "has_in_part", "nice_to_have")
+GAP_LISTS = ("lacks", "has_in_part", "nice_to_have")
 # Which of the AI's fields each section of an older Company goes into
 ANSWERED_IN: dict[str, tuple[str, ...]] = {
     "Mission": ("what_it_does",),
@@ -107,8 +107,11 @@ class FaultError(LeftError):
     """The AI or the disk failed for this role, and may for the next one too."""
 
 
-class RefusedError(FaultError):
-    """The AI answered twice, and code could use neither answer. The role can still be moved in the words it has."""
+class RefusedError(LeftError):
+    """The AI answered twice, and code could use neither answer. The role can still be moved in the words it has.
+
+    It says nothing of the next role, whose answer can be a good one.
+    """
 
 
 # ---------- which roles ----------
@@ -321,13 +324,15 @@ def faults(answer: Mapping[str, Any], given: str) -> list[tuple[str, str]]:
                 f"These are not in the old notes: {', '.join(new[:12])}. Write from the old notes alone, without them.",
             )
         )
-    if re.search(r"(?m)^- \*\*Gap:\*\*", given) and all(_empty(answer.get(name)) for name in GAP_FIELDS):
+    gaps = re.findall(r"(?m)^- \*\*Gap:\*\* (.+)", given)
+    checked = any(faithful.about_the_same(gap, str(point)) for gap in gaps for point in answer.get("to_check") or [])
+    if gaps and not checked and not any(_real(answer.get(name)) for name in GAP_LISTS):
         found.append(
             (
                 "nothing about the gaps that its notes name",
                 (
-                    "The old notes name gaps, and your answer has none. Put each in `lacks`, `has_in_part` or "
-                    "`nice_to_have`, and the main one in `falls_short`."
+                    "The old notes name gaps, and your lists have none. Put each in `lacks`, `has_in_part` or "
+                    "`nice_to_have`, or in `to_check` when it only says what to check. `falls_short` alone is not enough."
                 ),
             )
         )
@@ -372,6 +377,14 @@ def _texts(answer: Mapping[str, Any], fields: Collection[str] = ()) -> list[str]
 
 def _empty(value: Any) -> bool:
     return all(layout.nothing(str(v)) for v in value) if isinstance(value, list) else layout.nothing(str(value or ""))
+
+
+_NO_GAP = re.compile(r"\s*(?:nothing|none|no gaps?|n/a)\b(?! of\b)", re.I)
+
+
+def _real(gaps: Any) -> list[str]:
+    """The gaps in a list of an answer, without an entry that only says that there is none."""
+    return [str(gap) for gap in gaps or [] if not layout.nothing(str(gap)) and not _NO_GAP.match(str(gap))]
 
 
 ASKED_AGAIN = "Your last answer cannot be used. {} Write all of it again."
@@ -524,7 +537,7 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
     if said.place_unchecked and not publish.names_a_place(role.value("location")):
         rules += publish.PLACE_UNCHECKED
     if edited := details.get("Advert edited"):
-        rules += f". {layout.sentence(re.sub(r'\d{4}-\d\d-\d\d', lambda m: publish.long_date(m[0]), edited))}"
+        rules += f". {layout.sentence(re.sub(r'\d{4}-\d\d-\d\d', _a_day, edited))}"
     pay_said = _stated(details.get("Pay", ""), role, places.currency(cfg))
     pay_is, pay_from = _pay(pay_said or role.value("pay_advertised"))
     place, place_from = _place(role.value("location"), said)
@@ -552,11 +565,12 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
             roles.inline(str(answer.get(k) or "")) for k in ("hiring_for", "why_it_fits", "values_why")
         )
         what_it_does = layout.sentence(what_it_does)
-        short = roles.inert(publish.where_you_fall_short({"verdict": answer}, no_extras="none noted"))
+    if any(answer.get(name) for name in GAP_LISTS):  # "none noted", as nobody read the advert again
+        short = roles.inert(publish.where_you_fall_short({"verdict": answer}, "none noted", "none noted"))
     else:
-        short = f"The review names these gaps.\n\n{publish.listed(said.gaps)}"
-    if not said.gaps and all(_empty(answer.get(name)) for name in GAP_FIELDS):
-        short = "No gap was written down."
+        main = layout.sentence(roles.inline(str(answer.get("falls_short") or "")))
+        gaps = f"{main or 'The review names these gaps.'}\n\n{publish.listed(said.gaps)}" if said.gaps else main
+        short = gaps or "No gap was written down."
     link = roles.link(cfg, old.name, roles.APPLICATION, roles.APPLICATION)
     fixed = {
         layout.GLANCE: layout.with_more(
@@ -573,10 +587,21 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
     return together(roles.INDEX, top, fixed, body, replaced)
 
 
+def _a_day(m: re.Match[str]) -> str:
+    """A date in a text as a person writes it. One that does not exist stays as it is."""
+    return publish.long_date(m[0]) if publish.a_date(m[0]) else m[0]
+
+
 def _with_what_it_lacks(answer: Mapping[str, Any], said: Said) -> Mapping[str, Any]:
-    """An answer with the older words for each sentence it has nothing for, so no new note denies what is known."""
+    """An answer with the older words for each sentence it has nothing for, so no new note denies what is known.
+
+    Its lists of gaps have only gaps, and not "nothing".
+    """
+    if not answer:
+        return answer
     older = {"hiring_for": said.job, "why_it_fits": said.skills, "values_why": said.values}
-    return dict(answer) | {name: text for name, text in older.items() if answer and _empty(answer.get(name))}
+    older = {name: text for name, text in older.items() if _empty(answer.get(name))}
+    return {**answer, **older, **{name: _real(answer.get(name)) for name in GAP_LISTS}}
 
 
 _LINKS = re.compile(
@@ -785,12 +810,12 @@ def _in_short(said: str) -> str:
 def _log(text: str) -> str:
     """An older Log with a heading for each day, the newest first, and each entry short, the newest first in its day.
 
-    What you wrote below an entry stays below it.
+    What you wrote below an entry stays below it. So does an entry whose day does not exist, which can only be yours.
     """
     entries: list[_Entry] = []
     above: list[str] = []
     for line in text.splitlines():
-        if m := _LOGGED.fullmatch(line):
+        if (m := _LOGGED.fullmatch(line)) and publish.a_date(m[1]):
             entries.append(_Entry(date.fromisoformat(m[1]), m[2], shown=_in_short(m[2])))
         elif line.strip() != roles.NOTHING_LOGGED:
             (entries[-1].below if entries else above).append(line)

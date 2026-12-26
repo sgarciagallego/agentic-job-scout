@@ -14,6 +14,7 @@ from unittest import mock
 
 from rolecrawl import ai, ai_anthropic, files, llm, places, review
 
+from . import NETWORK
 from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing, own_state_folder
 
 
@@ -23,6 +24,7 @@ class GoldenReview(unittest.TestCase):
 
     def setUp(self) -> None:
         self.enterContext(ai_allowed())
+        self.enterContext(NETWORK.let_through())
 
     def test_claude_includes_or_excludes_each_golden_advert_as_recorded(self) -> None:
         from rolecrawl.review import review

@@ -202,6 +202,15 @@ WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation)
 | Google, shell style guide | <https://raw.githubusercontent.com/google/styleguide/gh-pages/shellguide.md> | <https://google.github.io/styleguide/shellguide.html> | 2026-12-23 |
 | Python, `unittest` (a test case on its own) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.rst> | <https://docs.python.org/3/library/unittest.html> | 2026-12-23 |
 | Python, `unittest.mock` (where to patch) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.mock.rst> | <https://docs.python.org/3/library/unittest.mock.html> | 2026-12-23 |
+| Python, `unittest`, `TestCase.addCleanup` (what runs after a test, and in which order) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.rst> | <https://docs.python.org/3/library/unittest.html> | 2026-12-26 |
+| PEP 578 (audit hooks) | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0578.rst> | <https://peps.python.org/pep-0578/> | 2026-12-26 |
+| Python, `sys.addaudithook` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/sys.rst> | <https://docs.python.org/3/library/sys.html> | 2026-12-26 |
+| Python, the audit events of `socket` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/socket.rst> | <https://docs.python.org/3/library/audit_events.html> | 2026-12-26 |
+| Python, `site` (`sitecustomize`) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/site.rst> | <https://docs.python.org/3/library/site.html> | 2026-12-26 |
+| Python, `test` (resources such as the network) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/test.rst> | <https://docs.python.org/3/library/test.html> | 2026-12-26 |
+| pytest-socket | <https://raw.githubusercontent.com/miketheman/pytest-socket/main/README.md> | <https://github.com/miketheman/pytest-socket> | 2026-12-26 |
+| Django, `SimpleTestCase` (`DatabaseOperationForbidden`) | <https://raw.githubusercontent.com/django/django/main/django/test/testcases.py> | <https://github.com/django/django/blob/main/django/test/testcases.py> | 2026-12-26 |
+| Homebrew, the `sitecustomize.py` of its Python | <https://raw.githubusercontent.com/Homebrew/homebrew-core/main/Formula/p/python@3.13.rb> | <https://github.com/Homebrew/homebrew-core/blob/main/Formula/p/python%403.13.rb> | 2026-12-26 |
 | PyPA, writing pyproject.toml | <https://packaging.python.org/en/latest/_sources/guides/writing-pyproject-toml.rst.txt> | <https://packaging.python.org/en/latest/guides/writing-pyproject-toml/> | 2026-12-21 |
 | PyPA, making a PyPI-friendly README (relative paths do not resolve on PyPI) | <https://packaging.python.org/en/latest/_sources/guides/making-a-pypi-friendly-readme.rst.txt> | <https://packaging.python.org/en/latest/guides/making-a-pypi-friendly-readme/> | 2026-12-22 |
 | setuptools, dynamic metadata | <https://setuptools.pypa.io/en/latest/_sources/userguide/pyproject_config.rst.txt> | <https://setuptools.pypa.io/en/latest/userguide/pyproject_config.html> | 2026-12-22 |

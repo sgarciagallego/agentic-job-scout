@@ -104,6 +104,7 @@ class Tiers(unittest.TestCase):
             "tests/test_code_health.py",
             "tests/test_audit.py",
             "tests/__init__.py",
+            "tests/no_network.py",
             "requirements/image.txt",
         ):
             with self.subTest(path):

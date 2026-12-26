@@ -257,7 +257,7 @@ Almost all of rolecrawl is written by AI agents.
 | A call to an AI never starts the checks, which would start more calls. Hooks are off in every call. The hook that runs the checks also exits when rolecrawl started the call. With `ROLECRAWL_NO_AI` set, as the tests set it, no call is made at all | `disableAllHooks` in `ai_claude_code.CC_SETTINGS`; `ROLECRAWL_HEADLESS` in `ai_program.ENV`, `ai_program.switched_off`, `.claude/hooks/check-before-stop.sh` |
 | The verifier can run only the sandbox script | `.claude/hooks/only-the-sandbox.py` |
 | Generated files cannot be edited by hand | `.claude/hooks/refuse-generated-edits.py` |
-| Tests never use the network, an AI or your folders | `tests/__init__.py` |
+| Tests never use the network, an AI or your folders | `tests/__init__.py`, and `tests/no_network.py`, which fails a test that tries to reach another computer |
 | No agent runs in GitHub Actions. It would read untrusted pages with the repository's token in reach | Project rule: no workflow in `.github/workflows/` starts one |
 | The scheduled audits read outside pages and job boards, and their token can write issues. It can change no code. Text from outside reaches an issue only as a code span, on one line. No advert's text reaches one | `permissions` in `.github/workflows/audit.yml`, `code` in `scripts/audit.py` |
 

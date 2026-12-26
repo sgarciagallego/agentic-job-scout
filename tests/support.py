@@ -487,19 +487,9 @@ def closed_port() -> int:
         return int(s.getsockname()[1])
 
 
-def only_here(address: tuple[str, int], *args: Any, **kwargs: Any) -> socket.socket:
-    """socket.create_connection, for this computer alone: no test may reach an AI, whatever address it has."""
-    if address[0] != "127.0.0.1":
-        raise AssertionError(f"a test tried to reach {address[0]}")
-    return CREATE_CONNECTION(address, *args, **kwargs)
-
-
-CREATE_CONNECTION = socket.create_connection
-
-
 @contextlib.contextmanager
 def replaying(*replies: Reply) -> Iterator[Replay]:
-    """A `Replay` that is answering, with no proxy, no other address in reach, and every wait noted in place of made."""
+    """A `Replay` that is answering, with no proxy, and every wait noted in place of made."""
     replay = Replay(*replies)
     clock = SimpleNamespace(monotonic=time.monotonic, sleep=replay.waits.append)
     threading.Thread(target=replay.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
@@ -507,7 +497,6 @@ def replaying(*replies: Reply) -> Iterator[Replay]:
         with (
             ai_allowed(),
             mock.patch.object(ai_http, "time", clock),
-            mock.patch.object(socket, "create_connection", only_here),
             mock.patch.object(urllib.request, "getproxies", dict),
         ):
             yield replay

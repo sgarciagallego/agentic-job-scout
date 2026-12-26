@@ -17,6 +17,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import no_network
+
+# First, so that nothing below or after it reaches another computer unseen. A test that tries fails.
+NETWORK = no_network.start()
 _root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_root / "src"))
 os.environ.setdefault("ROLECRAWL_CONFIG", str(_root / "tests" / "config.toml"))

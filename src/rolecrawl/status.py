@@ -397,9 +397,11 @@ def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str, by_ru
         if due := [name for name, n in starts.items() if n and (by_run or n in TRIES or n % THEN_EACH == 0)]:
             log.error("%s", " ".join(mistakes[name] for name in due))
             alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
-            if alerts.wanted(cfg, names.PROBLEMS) and any([alerts.post(cfg, *alert), alerts.desktop(*alert)]):
-                starts |= dict.fromkeys(due, 0)
-                saved_files.update_state("notices.json", keep, {})
+            ways: list[Callable[[], bool]] = [lambda: alerts.post(cfg, *alert), lambda: alerts.desktop(*alert)]
+            for arrived in ways if alerts.wanted(cfg, names.PROBLEMS) else ():
+                if arrived():  # kept at once, as the next one can take ten seconds
+                    starts |= dict.fromkeys(due, 0)
+                    saved_files.update_state("notices.json", keep, {})
         if not any(starts.values()):
             alerts.leave_word()
     finally:
@@ -409,7 +411,7 @@ def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str, by_ru
 def correct_lists(wrong: Iterable[str], until: str) -> str:
     """Which lists to correct, as an alert says it: by their files' names, with nothing from what they hold."""
     if not os.access(files.user_dir() / "data", os.X_OK):
-        return f"Give your account access to the data folder of your settings. {until} Status.md says where it is."
+        return f"The data folder of your settings cannot be opened. {until} Status.md says what to do."
     which = [f"{name}.toml" for name in wrong]
     return f"Correct {ui.joined(which)}. {until} Status.md says what is wrong in {'it' if len(which) == 1 else 'them'}."
 
@@ -610,7 +612,7 @@ def own_country() -> list[str]:
         cfg = settings_file.config()
     except (OSError, ValueError, SystemExit):  # a mistake in them is said by itself
         return []
-    places.country(cfg)
+    places.country(cfg, places.read())  # as it is now, and not as the watcher loaded it weeks ago
     return []
 
 

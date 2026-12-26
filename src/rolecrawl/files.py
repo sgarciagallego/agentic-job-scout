@@ -799,11 +799,12 @@ def find(relative: str) -> Path:
     mine = user_dir() / relative
     try:
         mine.stat()  # as is_file() no longer tells from Python 3.14 on that the folder cannot be opened
-    except PermissionError as e:
-        folder = ui.short(mine.parent)
-        raise SystemExit(f"{folder} cannot be opened: {e.strerror}. Give your account access to that folder.") from e
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return SHIPPED / relative
+    except OSError as e:  # such as a network drive that is away, so the shipped file would hide yours
+        no_access = isinstance(e, PermissionError)
+        so = "Give your account access to that folder." if no_access else "Check the drive or the link that it is on."
+        raise SystemExit(f"{ui.short(mine.parent)} cannot be opened: {e.strerror}. {so}") from e
     return mine if mine.is_file() else SHIPPED / relative
 
 

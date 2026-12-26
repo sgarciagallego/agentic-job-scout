@@ -920,6 +920,12 @@ class EveryAlert(unittest.TestCase):
             notify.not_added(self.cfg, {ROLE: why})
             notify.not_added(self.cfg, {f"Card {n}": why for n in range(1200)})
         notify.not_added(self.cfg, {"Acme": "one", "Bolt": "another"})
+        for name in saved_files.LOST_WITHOUT:
+            damaged, stub = saved_files.DamagedError(Path(YOURS) / name), self.role(names.ADDING)
+            with mock.patch.object(add, "add_advert", side_effect=damaged):
+                ended = watch.add_card(self.cfg, stub, watch.Card("https://jobs.example/1", "", "", False))
+            self.assertEqual(ended.ended, names.ADD_FAILED)
+            notify.not_added(self.cfg, {ROLE: short(ended.why)})
 
     def ends_of_a_run(self) -> None:
         added, closed = [self.role(more="skills: High\n")] * 1200, [Path()] * 1200

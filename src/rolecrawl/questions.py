@@ -147,7 +147,8 @@ def forget() -> None:
 def country_of(have: dict[str, Any]) -> dict[str, Any]:
     """What places.py knows about the country in these settings, or about the default one."""
     name = have["country"] if have.get("country") in places.COUNTRIES else "United Kingdom"
-    return {"locale": "en-GB", **places.COUNTRIES[name], "currency": places.own_line(name, "currency")}
+    entry = {"locale": "en-GB", "currency": "", **places.COUNTRIES[name]}
+    return entry if have.get("currency") else entry | {"currency": places.own_line(name, "currency")}
 
 
 class Step(NamedTuple):

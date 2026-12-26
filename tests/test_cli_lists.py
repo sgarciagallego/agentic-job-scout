@@ -324,12 +324,22 @@ class ToldOfAStop(Lists):
         for command in self.BY_SCHEDULE.values():
             self.assertTrue(self.start(*command).endswith(f" {said}\n"))
         ((_, message),) = self.alerts()
-        self.assertTrue(message.startswith("Give your account access to the data folder of your settings. "), message)
+        self.assertTrue(message.startswith("The data folder of your settings cannot be opened. "), message)
         note = status.as_said(self.said_now())
         self.assertTrue(note.startswith("**Needs you:** 1 thing."), note)
         self.assertEqual(note.partition("- **Last run")[0].count(said), 1)
         folder.chmod(0o700)
         self.assertNotIn(said, self.look().partition("- **Last run")[0])
+
+    def test_a_line_that_your_country_loses_or_gains_while_the_watcher_runs_is_seen_at_its_next_look(self) -> None:
+        # This process has the shipped list loaded, as a watcher has the one from its start.
+        self.save_config(*self.addresses(), 'country = "Ireland"')
+        shipped = (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8")
+        before, header, ireland = shipped.partition("[countries.Ireland]\n")
+        self.save("places", before + header + re.sub(r'(?m)^currency = "EUR"\n', "", ireland, count=1))
+        self.assertIn("no line for currency in [countries.Ireland]", status.as_said(self.look()))
+        self.save("places", shipped)
+        self.assertNotIn("places.toml", self.look())
 
     def test_a_country_that_only_your_mistaken_list_has_keeps_nobody_from_being_told(self) -> None:
         self.save_config(*self.addresses(), 'country = "Zephyrine"', 'currency = "ZEP"', "fx_to_usd = { ZEP = 0.5 }")
@@ -417,6 +427,16 @@ class TheMemoryOfIt(Lists):
                 tried.append(start)
         self.assertEqual(tried, [1, 2, 5, 20, 60, 120, 180])
         self.assertEqual(self.shown.call_count, 7)
+
+    def test_an_alert_that_reached_your_phone_is_remembered_before_the_one_on_the_screen_is_tried(self) -> None:
+        meanwhile: list[Any] = []
+        self.shown.side_effect = lambda *_: meanwhile.append(
+            self.remembered()["hosts"][1]
+        )  # as that can take 10 seconds
+        self.start("watch", hosts="no gaps")
+        self.assertEqual(meanwhile, [0])
+        self.start("watch", hosts="no gaps")
+        self.assertEqual(self.told(), 1)
 
     def test_a_run_tries_each_time_until_an_alert_has_reached_you(self) -> None:
         self.alert.return_value = False

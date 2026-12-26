@@ -1963,6 +1963,19 @@ class OutOfDateTrackerViews(unittest.TestCase):
                 self.assertEqual(yes.called, asked)
                 self.assertEqual(css.read_text(encoding="utf-8"), then)
 
+    def test_init_goes_on_when_the_folder_of_your_own_templates_cannot_be_opened(self) -> None:
+        from rolecrawl import init
+
+        css = self.tracker.paths(self.cfg)[1]
+        css.parent.mkdir(parents=True)
+        css.write_text("mine", encoding="utf-8")
+        with (
+            mock.patch.object(files, "find", side_effect=SystemExit("templates cannot be opened")),
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
+            init.offer_board_colours(self.cfg, d=False)
+        self.assertIn("templates cannot be opened", said.getvalue())
+
     def test_the_note_with_every_status_is_offered_to_a_board_that_has_none(self) -> None:
         from rolecrawl import init
 

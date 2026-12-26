@@ -149,6 +149,15 @@ class SixQuestions(Session):
             have = {"country": "Kenya", "job_titles": ["data engineer"], "applicant_name": "Jo Lee"}
             self.assertEqual(questions.worked_out(have)["locale"], "en-GB")
 
+    def test_a_country_that_you_added_needs_no_currency_when_your_settings_name_one(self) -> None:
+        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Africa", "places": ["Nairobi"], "eu": False}
+        with mock.patch.dict(places.COUNTRIES, Kenya=kenya):
+            setup = questions.Setup(have={"country": "Kenya", "currency": "EUR"})
+            self.assertEqual(setup.country["places"], ["Nairobi"])
+            with mock.patch.object(asking, "ask", side_effect=lambda _label, now, *_a, **_k: now):  # Enter keeps it
+                parts.ask_currency(setup)
+            self.assertEqual(setup.have["currency"], "EUR")
+
     def test_part_time_needs_a_kind_of_contract_beside_it(self) -> None:
         said = self.answer(self.ANSWERS | {KINDS: ["4", "1, 4"]})
         self.assertIn("Pick the kind of contract too", said)

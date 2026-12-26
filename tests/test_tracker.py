@@ -684,6 +684,12 @@ class Command(unittest.TestCase):
             self.assertIn("because it cannot be read", self.told())
         self.assertEqual(css.read_text(encoding="utf-8"), self.MINE)
 
+    def test_the_snippet_stays_when_the_folder_of_your_own_templates_cannot_be_opened(self) -> None:
+        css = self.snippet(self.MINE)
+        with mock.patch.object(files, "find", side_effect=SystemExit("templates cannot be opened")):
+            self.assertIn("because it cannot be read", self.told())
+        self.assertEqual(css.read_text(encoding="utf-8"), self.MINE)
+
     def run_main(self, *argv: str, base: str = "") -> tuple[str, str, list[str]]:
         import contextlib
         import io

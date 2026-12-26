@@ -33,6 +33,7 @@ from . import (
     evidence_file,
     files,
     gate,
+    job_boards,
     liveness,
     llm,
     names,
@@ -52,7 +53,7 @@ from .log_lines import setup_logging
 from .names import Reason
 from .pay import pay
 from .review import review
-from .saved_files import REVIEWS, StateBusyError, locked, update_state
+from .saved_files import REVIEWS, StateBusyError, load_state, locked, update_state
 from .settings_file import Config, config, keeps_settings
 
 log = logging.getLogger(__name__)
@@ -187,6 +188,10 @@ def add_advert(
     if dry_run:
         return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]), because=broke)
     roles.board_can_be_written(cfg)  # reading the advert took a while, and the review is paid for
+    load_state("seen.json", [])  # one of these that is damaged stops it here too, before the AI is paid
+    load_state("fingerprints.json", {})
+    load_state("market_pay.json", {})
+    job_boards.load_companies()
     review([j], cfg)  # llm.UnavailableError goes up to the caller: nothing is remembered
     reviewed()
     if run.decision(j) not in ("include", "exclude"):

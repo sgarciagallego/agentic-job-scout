@@ -113,7 +113,7 @@ def slug_of(m: re.Match[str], ats: str) -> str:
 def board_of(url: str) -> dict[str, str] | None:
     """The {ats, slug} job board an advert's address belongs to, or None when it is on no board rolecrawl reads."""
     # From the start of the host alone: evil.example/jobs.ashbyhq.com/acme is no page of Ashby's
-    address = re.sub(r"\A(?:(?:https?:)?//)?(?:www\.)?", "", (url or "").strip(), flags=re.I)
+    address = re.sub(r"\A(?:(?:https?:)?//)?(?:www\.)?", "", (url or "").strip("'\"<> \t\r\n"), flags=re.I)
     for pat, ats in BOARD:
         if m := re.match(pat, address, re.I):
             return {"ats": ats, "slug": slug_of(m, ats)}

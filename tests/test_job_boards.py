@@ -88,18 +88,6 @@ BAD_SLUGS = {
 }
 
 
-BAD_SLUGS = {
-    # Each would take its board's address to another host, or to another path on the same host
-    "recruitee": ["x.example/?", "x.example#", "a@x.example", "acme.example", "-acme", "acme-", ""],
-    "hibob": ["x.example/api?", "acme\r\nX-Other: 1"],
-    "teamtailor": ["x.example:8080/", "acme/"],
-    "ashby": ["..", ".", "../x", "a/b", "a?b", "a#b", "a%2F..", "a b", "a@b", ".hidden"],
-    "greenhouse": ["acme/../../x", "acme?x=1"],
-    "smartrecruiters": ["acme/postings/1?", "x" * 101],
-    "workday": ["acme/wd1/../x", "x.example/wd1/site", "acme/wd1", "acme/wdx/site", "acme/wd1/site/extra"],
-}
-
-
 class BoardSlugs(unittest.TestCase):
     """A board's slug becomes part of its address, so only a slug its ATS could have is used."""
 
@@ -243,6 +231,13 @@ class BoardAddresses(unittest.TestCase):
             for before in ("https://example.org/", "https://example.org//", "https://example.org/?to=https://", "x."):
                 with self.subTest(before + board):
                     self.assertIsNone(board_of(before + board))
+
+    def test_quotes_and_brackets_round_an_address_hide_no_board(self) -> None:
+        for left, right in (("'", "'"), ('"', '"'), ("<", ">"), (" '", "' ")):  # as in a note
+            for board in ("https://jobs.ashbyhq.com/acme", "https://jobs.ashbyhq.com/acme/1", "jobs.lever.co/acme"):
+                with self.subTest(left + board + right):
+                    self.assertEqual((board_of(left + board + right) or {}).get("slug"), "acme")
+            self.assertEqual((board_of(f"{left}https://acme.recruitee.com{right}") or {}).get("slug"), "acme")
 
     def test_an_address_in_capitals_names_its_board_and_its_job_too(self) -> None:
         self.assertEqual(board_of("HTTPS://JOBS.ASHBYHQ.COM/Acme/1"), {"ats": "ashby", "slug": "Acme"})

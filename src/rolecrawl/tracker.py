@@ -505,7 +505,7 @@ def css_stays(css: Path) -> str:
     """Why `tracker` leaves the snippet as it is, or "". Your own template replaces one you changed in the vault."""
     try:
         return "you changed it" if css_is_yours(css) and not own_template() else ""
-    except OSError:
+    except (OSError, SystemExit):  # files.find stops when the folder of your templates cannot be opened
         return "it cannot be read"
 
 

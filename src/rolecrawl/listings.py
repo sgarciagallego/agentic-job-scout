@@ -170,7 +170,7 @@ def with_closing(listing: Job, day: Any) -> Job:
 def fingerprint(job: Job) -> str:
     """A short hash of the advert's title, location, pay and text, ignoring links and spacing.
 
-    A listing that direct.resolve gave the employer's text keeps the hash of the copy its feed gave.
+    A listing that direct.resolve made of two copies has the hash of the one at its link.
     """
     if kept := job.get("fingerprint"):
         return str(kept)

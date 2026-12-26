@@ -180,20 +180,17 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
         if match and entry:
             log.info("direct posting for %s, %s: %s", j["co"], j["title"], match["url"])
             facts = {k: match[k] or j[k] for k in ("loc", "pay", "employment", "text", "date")}
-            if closes := match.get("closes"):
-                facts["closes"] = closes
+            facts |= {k: match[k] for k in ("closes",) if match.get(k)}
             if match["text"]:  # the lines of the feed's text are not those of the employer's
                 facts["shape"] = match.get("shape", "")
             facts["links"] = list(dict.fromkeys([*j.get("links", []), *match.get("links", [])]))
             via = {"via": j["src"], "via_url": j["url"], "direct": True}
+            keeps = j["src"] in KEEPS_LINK or not match["url"]
+            # Of the copy that the next run finds at the link that stays: with a part of the other one, it would look
+            # edited
+            facts["fingerprint"] = listings.fingerprint(j if keeps else match)
             if j["src"] in KEEPS_LINK:
-                # Compared with the feed's copy next time, which the employer's words would make look edited
-                kept = {
-                    "fingerprint": listings.fingerprint(j),
-                    "employer_page": match["url"],
-                    "text_from": entry["ats"],
-                }
-                j.update(facts, **via, **kept)
+                j.update(facts, **via, employer_page=match["url"], text_from=entry["ats"])
             else:
                 j.update(facts, **via, url=match["url"] or j["url"], src=entry["ats"])
         else:

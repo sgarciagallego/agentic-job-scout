@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 from rolecrawl import (
     careers_pages,
     one_advert,
+    sources,
+    web,
 )
 
 from .support import (
@@ -37,3 +40,26 @@ class HostilePages(unittest.TestCase):
         page = "greenhouse.io/embed/job_board?" * 7_000
         self.assertLess(seconds(lambda: one_advert.GREENHOUSE_EMBED.search(page)), 1)
         self.assertEqual(one_advert.GREENHOUSE_EMBED.findall("greenhouse.io/embed/job_app?a=1&for=acme"), ["acme"])
+
+
+class OneSite(unittest.TestCase):
+    """A careers page and its links are one site, however their addresses are written."""
+
+    def test_a_careers_page_and_its_links_with_their_usual_port_written_out_are_one_site(self) -> None:
+        links = [
+            "https://acme.example:443/jobs/1",
+            "https://acme.example/jobs/2",
+            "/jobs/3",
+            "https://acme.example:8443/jobs/4",
+        ]
+        with (
+            mock.patch.object(sources, "must", return_value=""),
+            mock.patch.object(careers_pages, "job_links", return_value=links),
+            mock.patch.object(web, "allowed", return_value=True) as allowed,
+            mock.patch.object(web, "fetch", return_value=web.Fetched(None, web.Refusal.BUSY)),
+            self.assertRaises(sources.SourceDownError) as down,
+        ):
+            careers_pages.careers_page("https://acme.example:443/careers")
+        plain = [f"https://acme.example/jobs/{n}" for n in (1, 2, 3)]
+        self.assertEqual([call.args[0] for call in allowed.call_args_list], plain)
+        self.assertEqual(str(down.exception), "https://acme.example/careers")  # whose host is the one to wait for

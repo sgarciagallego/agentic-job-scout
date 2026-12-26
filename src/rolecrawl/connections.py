@@ -130,14 +130,16 @@ def connect_public(
     is for these two steps alone: a site that resets or stalls what follows, such as the TLS handshake, was reached.
     """
     host, port = address
-    if port in REFUSED_PORTS:
+    if port in REFUSED_PORTS or not 0 < port < 65536:  # a system can keep the low 16 bits, which make 65558 port 22
         _log.warning("Refused to connect to %s: port %d is for another service than the web", host, port)
         raise OSError(f"port {port} of {host} is for another service than the web")
     try:
         answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     except OSError as e:
         raise UnreachedError(host) from e
-    if any(not is_public(str(to[0])) or is_at_home(family, to) for family, *_, to in answers):
+    if "%" in host or any(  # % comes before a network card of this computer
+        to[1] != port or not is_public(str(to[0])) or is_at_home(family, to) for family, *_, to in answers
+    ):
         _log.warning("Refused to connect to %s: its address is not public, or is on your own network", host)
         raise NotPublicError(host)
     last: OSError = OSError(f"{host} resolves to no address")
@@ -233,7 +235,7 @@ NO_REDIRECT_OPENER = guarded_opener(_NoRedirects())  # for direct.status, where 
 
 
 def in_time(r: http.client.HTTPResponse, url: str) -> Iterator[bytes]:
-    """A response's body as it arrives, or TimeoutError once it has taken ANSWER_SECONDS.
+    """A response's body as it arrives, or TimeoutError once it has taken ANSWER_SECONDS, or IncompleteRead.
 
     That is for your own addresses, read through Python's own connection. `Limit` stops any other answer sooner.
     `read1` hands over what has arrived. `read` waits for a whole piece, so a site that sends a byte a second
@@ -246,6 +248,8 @@ def in_time(r: http.client.HTTPResponse, url: str) -> Iterator[bytes]:
             host = urllib.parse.urlsplit(url).hostname
             _log.warning("Stopped reading %s: its answer took over %d seconds", host, ANSWER_SECONDS)
             raise TimeoutError
+    if r.length:  # what is still to come of the length that the site gave, which read1 says nothing of
+        raise http.client.IncompleteRead(b"", r.length)
 
 
 def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:

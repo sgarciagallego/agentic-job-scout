@@ -58,7 +58,8 @@ class RobotsRefusedError(Exception):
 
 class UncheckedRequest(urllib.request.Request):  # noqa: S310 - fetch and _robots_for check the scheme
     """A request whose redirects are followed without asking robots.txt: for a robots.txt itself, whose redirects
-    RFC 9309 (2.3.1.2) says to follow, and for a public API read under its operator's terms."""
+    RFC 9309 (2.3.1.2) says to follow, and for a public API read under its operator's terms. One to another site still
+    waits for its turn there."""
 
 
 class _WebRedirects(urllib.request.HTTPRedirectHandler):
@@ -77,7 +78,7 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
     ) -> urllib.request.Request | None:
         newurl = sites.without_own_port(newurl)
         if not sites.is_web(newurl):
-            _log.warning("Refused a redirect from %s to an address that is not http or https", req.host)
+            _log.warning("Refused a redirect from %s to an address that is not plain http or https", req.host)
             raise urllib.error.HTTPError(
                 req.full_url, code, "redirect to a scheme other than http or https", headers, fp
             )
@@ -88,6 +89,9 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
         if new is not None:
             fp.close()  # urllib would read a redirect's whole body, of any size, only to drop it
             if isinstance(req, UncheckedRequest):
+                there = new.host.lower()
+                if there != req.host.lower() and not pace.take_turn(there, pace.gap_of(there)):
+                    raise RobotsRefusedError(new.host, Refusal.BUSY)
                 return UncheckedRequest(new.full_url, headers=dict(new.header_items()))
             if private_site(new.full_url):  # refused as a connection to it is, not as robots.txt's answer
                 raise urllib.error.URLError(connections.NotPublicError(new.host))

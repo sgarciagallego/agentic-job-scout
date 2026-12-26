@@ -90,6 +90,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | W3C, Content Security Policy Level 3 | Not looked for: the ordinary page was read | <https://www.w3.org/TR/CSP3/> | 2026-12-22 |
 | Chromium, proxy support (the `<-loopback>` rule) | Not looked for: the ordinary page was read | <https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md> | 2026-12-22 |
 | RFC 6761, special-use domain names (`.invalid`) | <https://www.rfc-editor.org/rfc/rfc6761.txt> | <https://www.rfc-editor.org/rfc/rfc6761.html> | 2026-12-22 |
+| RFC 4291, IP version 6 addressing (the network's 64 bits, section 2.5.4) | <https://www.rfc-editor.org/rfc/rfc4291.txt> | <https://www.rfc-editor.org/rfc/rfc4291.html#section-2.5.4> | 2026-12-26 |
+| WHATWG, Fetch standard (the ports that browsers refuse) | Not looked for: the ordinary page was read | <https://fetch.spec.whatwg.org/#port-blocking> | 2026-12-26 |
+| curl, `--max-time` | <https://raw.githubusercontent.com/curl/curl/master/docs/cmdline-opts/max-time.md> | <https://curl.se/docs/manpage.html> | 2026-12-26 |
 | OWASP, CSV injection | <https://raw.githubusercontent.com/OWASP/www-community/master/pages/attacks/CSV_Injection.md> | <https://community.owasp.org/attacks/CSV_Injection> | 2026-12-22 |
 | GitHub, CodeQL queries for workflows | <https://docs.github.com/api/article/body?pathname=/en/code-security/reference/code-scanning/codeql/codeql-queries/actions-built-in-queries> | <https://docs.github.com/en/code-security/reference/code-scanning/codeql/codeql-queries/actions-built-in-queries> | 2026-12-22 |
 | zizmor audits | None found: HTML only | <https://docs.zizmor.sh/audits/> | 2026-12-21 |
@@ -105,6 +108,9 @@ For a source not listed here, look for a readable form before falling back to HT
 | SPDX, licence expressions (`LicenseRef-`) | <https://raw.githubusercontent.com/spdx/spdx-spec/development/v3.0.1/docs/annexes/spdx-license-expressions.md> | <https://spdx.github.io/spdx-spec/v3.0.1/annexes/spdx-license-expressions/> | 2026-12-22 |
 | RFC 9309, Robots Exclusion Protocol | <https://www.rfc-editor.org/rfc/rfc9309.txt> | <https://www.rfc-editor.org/rfc/rfc9309.html> | 2026-12-22 |
 | RFC 9110, HTTP semantics (Retry-After, section 10.2.3) | <https://www.rfc-editor.org/rfc/rfc9110.txt> | <https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3> | 2026-12-22 |
+| RFC 3986, URI generic syntax (the host and the port, section 3.2) | <https://www.rfc-editor.org/rfc/rfc3986.txt> | <https://www.rfc-editor.org/rfc/rfc3986.html#section-3.2> | 2026-12-26 |
+| RFC 6585, additional HTTP status codes (429, section 4) | <https://www.rfc-editor.org/rfc/rfc6585.txt> | <https://www.rfc-editor.org/rfc/rfc6585.html#section-4> | 2026-12-25 |
+| Crawlee for Python, request throttling | Not looked for: the ordinary page was read | <https://crawlee.dev/python/docs/guides/request-throttling> | 2026-12-25 |
 | Himalayas, API terms | <https://himalayas.app/api> | <https://himalayas.app/api> | 2026-12-22 |
 
 <a id="the-vault-and-sync-tools"></a>

@@ -12,7 +12,7 @@ from typing import Any
 
 from . import listings, sources, web
 from .listings import Job
-from .sites import never_read
+from .sites import never_read, without_own_port
 from .web import Refusal
 
 log = logging.getLogger(__name__)
@@ -105,6 +105,7 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     redirects to, or that site cannot be reached, SourceDownError carries the jobs that were read: the source answered
     only in part, so no role of it is taken for closed.
     """
+    url = without_own_port(url)
     if never_read(url):  # run.watchlist_boards leaves one out; a row in companies.json reaches here
         log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
         raise sources.SourceDownError(url, why=Refusal.ROBOTS)
@@ -115,7 +116,7 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     host = up.urlsplit(url).netloc
     links = []
     for href in job_links(html):
-        link = up.urljoin(url, href)
+        link = without_own_port(up.urljoin(url, href))
         if up.urlsplit(link).netloc == host and link.rstrip("/") != url.rstrip("/") and link not in links:
             links.append(link)
     closed: Refusal | None = None

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import http.client
+import http.server
 import io
 import ipaddress
 import json
+import socket
 import ssl
+import threading
 import tracemalloc
 import unittest
 import urllib.error
@@ -16,7 +19,7 @@ from unittest import mock
 
 from rolecrawl import connections, files, pace, robots, web
 
-from .support import PUBLIC, Clock, FakeNet, answer, forget_sites, own_state_folder, page
+from .support import PUBLIC, Clock, FakeNet, LocalServer, answer, forget_sites, own_state_folder, page
 
 SMALL_LIMIT = 16 * 1024  # MAX_BODY in these tests, so none of them holds more than a few hundred kilobytes
 
@@ -140,14 +143,24 @@ class PublicAddressesOnly(unittest.TestCase):
                 self.assertEqual(net.connected, [PUBLIC])
 
     def test_a_port_that_browsers_refuse_is_never_connected_to(self) -> None:
-        for port, reached in ((22, False), (25, False), (6667, False), (10080, False), (8080, True), (8443, True)):
+        refused = (0, 22, 25, 6667, 10080, 65536 + 22, 65536 + 8080)
+        for port, reached in (*((port, False) for port in refused), (8080, True), (8443, True), (65535, True)):
             site = f"jobs.example:{port}"
             web._robots[f"http://{site}"] = (None, 0.0)
             pages = {"jobs.example/": page("", 302, Location=f"http://{site}/next"), f"{site}/next": page("next")}
             for url, connected in ((f"http://{site}/next", [PUBLIC]), ("http://jobs.example/", [PUBLIC, PUBLIC])):
                 with self.subTest(url, port=port), FakeNet({"jobs.example": [PUBLIC]}, pages) as net:
-                    self.assertEqual(web.get(url), "next" if reached else None)
+                    found = web.fetch(url)
+                    self.assertEqual(found.body, "next" if reached else None)
+                    self.assertNotEqual(found.refused, web.Refusal.NOT_PUBLIC)  # it is the port, not the address
                     self.assertEqual(net.connected, connected if reached else connected[1:])
+
+    def test_an_answer_with_another_port_and_a_host_that_names_a_network_card_are_never_connected_to(self) -> None:
+        for host, port in (("jobs.example", 22), ("2606:2800:21f:cb07::1%2", 80)):
+            to = (socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC, port))
+            with self.subTest(host), FakeNet({}, {}) as net, mock.patch("socket.getaddrinfo", return_value=[to]):
+                self.assertRaises(connections.NotPublicError, connections.connect_public, (host, 80))
+                self.assertEqual(net.ports, [])
 
     def test_a_redirect_to_a_scheme_other_than_http_or_https_is_refused(self) -> None:
         for target in ("file:///etc/passwd", "ftp://jobs.example/jobs", "data:text/plain,hello", "gopher://x/"):
@@ -429,6 +442,23 @@ class SlowAnswers(unittest.TestCase):
                 net.drip, net.drips_headers = lambda: clock.sleep(0.9), True
                 self.assertEqual(web.get("http://jobs.example/0"), "the end" if answered else None)
 
+    def test_the_try_after_too_many_requests_has_a_limit_of_its_own(self) -> None:
+        web._robots["http://jobs.example"] = (None, 0.0)
+        clock = Clock()
+        pages = {"jobs.example/": page("", 429, **{"Retry-After": "5"})}
+
+        def wait(seconds: float) -> None:
+            clock.sleep(seconds)
+            pages["jobs.example/"] = page("advert")
+
+        with (
+            FakeNet({"jobs.example": [PUBLIC]}, pages) as net,
+            mock.patch("time.monotonic", side_effect=lambda: clock.now),
+            mock.patch("time.sleep", side_effect=wait),
+        ):
+            net.drip, net.drips_headers = lambda: clock.sleep(1.4), True  # nearly all of the 120 seconds
+            self.assertEqual(web.get("http://jobs.example/"), "advert")
+
     def test_a_robots_txt_that_drips_in_closes_the_site_for_the_run(self) -> None:
         clock = Clock()
         rules = page("User-agent: *\nAllow: /\n" + "# padding\n" * 50)
@@ -440,6 +470,53 @@ class SlowAnswers(unittest.TestCase):
             net.drip = lambda: clock.sleep(1)
             self.assertFalse(web.allowed("http://jobs.example/jobs"))
         self.assertLess(clock.now - 1000, 125)
+
+
+class RealSockets(unittest.TestCase):
+    """The limit sits below http.client's buffer, where only a real socket shows that this Python reads through it."""
+
+    def test_an_answer_is_read_whole_and_one_that_is_cut_short_is_none(self) -> None:
+        own_state_folder(self)
+        forget_sites()
+        self.addCleanup(forget_sites)
+        answers = {
+            "/plain": b"Content-Length: 6\r\n\r\nadvert",
+            "/chunked": b"Transfer-Encoding: chunked\r\n\r\n3\r\nadv\r\n3\r\nert\r\n0\r\n\r\n",
+            "/until-the-end": b"\r\nadvert",
+            "/cut-short": b"Content-Length: 600\r\n\r\nadvert",
+            "/chunked-and-cut-short": b"Transfer-Encoding: chunked\r\n\r\n3\r\nadv\r\n",
+        }
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.wfile.write(b"HTTP/1.1 200 OK\r\nConnection: close\r\n" + answers[self.path])
+
+            def log_message(self, *_args: Any) -> None:
+                pass
+
+        server = LocalServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        site = f"http://127.0.0.1:{server.server_port}"
+        web._robots[site] = (None, 0.0)
+        steps, step = [], connections.Limit.step
+
+        def counted(limit: connections.Limit, sock: Any, host: str, do: Any, *args: Any) -> Any:
+            steps.append(do)
+            return step(limit, sock, host, do, *args)
+
+        with (
+            mock.patch.object(connections, "is_public", return_value=True),
+            mock.patch.object(connections, "is_at_home", return_value=False),
+            mock.patch.object(connections.Limit, "step", counted),
+            mock.patch("time.sleep"),
+        ):
+            for path in answers:
+                steps.clear()
+                with self.subTest(path):
+                    self.assertEqual(web.get(site + path), None if "cut-short" in path else "advert")
+                    self.assertGreaterEqual(len(steps), 2)  # connecting, and each read
 
 
 class RefusalLog(unittest.TestCase):

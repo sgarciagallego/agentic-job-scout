@@ -115,6 +115,9 @@ class OwnPort(unittest.TestCase):
             "https://acme.example:/jobs": "https://acme.example/jobs",
             "https://acme.example:0443#top": "https://acme.example#top",
             "http://[2606:2800:21f:cb07::1]:80/": "http://[2606:2800:21f:cb07::1]/",
+            "https://acme.example./jobs": "https://acme.example/jobs",
+            "https://acme.example.:443": "https://acme.example",
+            "https://acme.example.:8443/": "https://acme.example:8443/",
         }.items():
             with self.subTest(written):
                 self.assertEqual(sites.without_own_port(written), plain)
@@ -124,6 +127,25 @@ class OwnPort(unittest.TestCase):
             "https://acme.example:8443/",
             "https://acme.example/a:443/b",
             "https://[2606:2800:21f:cb07::443]/",
+            "https://acme.example/a./b.",
         ):
             with self.subTest(other):
                 self.assertEqual(sites.without_own_port(other), other)
+
+    def test_an_address_that_hides_its_port_or_a_letter_of_its_host_is_no_web_address(self) -> None:
+        from rolecrawl import sites
+
+        odd = "%3A443 :+443 :4_43 :08080 :\uff14\uff14\uff13 %2e"
+        for host in ("%61cme.example", "acme.example: 443", *(f"acme.example{end}" for end in odd.split())):
+            with self.subTest(host):
+                self.assertFalse(sites.is_web(f"https://{host}/jobs"))
+        for url in (
+            "https://acme.example:8443",
+            "HTTP://acme.example/50%25-off:+1",
+            "https://[2606:2800:21f:cb07::1]/",
+            "https://[2606:2800:21f:cb07::1]:8443/",
+            "https://caf%C3%A9.example?at=%3A443",
+            "http://[fe80::1%25eth0]:8080/",  # your own, for notify_url
+        ):
+            with self.subTest(url):
+                self.assertTrue(sites.is_web(url))

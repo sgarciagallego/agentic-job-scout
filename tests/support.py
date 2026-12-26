@@ -1697,7 +1697,7 @@ def answer(body: str = "ok", status: int = 200, url: str = "https://page.example
     resp.__enter__.return_value = resp
     resp.read1.side_effect = io.BytesIO(body.encode()).read1
     resp.read.side_effect = AssertionError("a body is read with read1, so that a slow one is noticed")
-    resp.status = status
+    resp.status, resp.length = status, 0  # nothing is left to come
     return resp
 
 
@@ -1756,6 +1756,7 @@ class FakeNet:
         self.pages = pages
         self.looked_up: list[str] = []
         self.connected: list[str] = []
+        self.ports: list[int] = []  # of each address connected to
         self.streams: list[Stream] = []
         self.endless = False
         self.drip: Callable[[], None] | None = None  # called for each byte of a body sent on its own
@@ -1776,8 +1777,9 @@ class FakeNet:
             raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
         if answer and isinstance(answer[0], list):  # answers given in turn
             answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        kept = port & 0xFFFF  # as glibc does, which refuses no port
         return [
-            (socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in answer
+            (socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, kept)) for ip in answer
         ]
 
     def asked(self) -> Any:
@@ -1815,6 +1817,7 @@ class FakeNet:
                     net.silent(net.limits[-1])
                     raise TimeoutError
                 net.connected.append(sockaddr[0])
+                net.ports.append(sockaddr[1])
 
             def sendall(self, data: bytes) -> None:
                 self.sent += data

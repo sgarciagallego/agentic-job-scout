@@ -189,7 +189,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Drafting, adding and new research each pause when the AI is out of reach for them. All pause until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
 | Requests to a site are paced, and all the addresses of one job site count as one site | `web.wait_turn`, `pace.site_of`, `data/hosts.toml` |
 | A body is read at most 64 KB at a time, and one over 50 MB is no answer | `connections.read_capped` (`MAX_BODY`), in `web.get` |
-| An answer that takes over 120 seconds is none, a robots.txt included. That counts connecting, to every address that a name has. It counts the headers, and every redirect on the way to a page. The pauses between those do not count. Looking up a name, sending, and the first exchange of HTTPS each keep a limit of their own | `connections.Limit` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
+| An answer that takes over 120 seconds is none, a robots.txt included. That counts connecting, to every address that a name has. It counts the headers, and every redirect on the way to a page. The pauses between those do not count. Each site on the way has 120 seconds more for its robots.txt, so a page behind five redirects can take 14 minutes. Looking up a name, sending, and the first exchange of HTTPS each keep a limit of their own | `connections.Limit` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
 | For your own addresses, such as `notify_url`, the 120 seconds are for the body alone | `connections.in_time` |
 | One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `sources.read_each`, `run.publish_each` |
 | A CV file is read up to a limit: 50 MB, 40 pages and 10,000 words. Each part of a Word file is unpacked up to 20 MB. XML that declares a document type is refused, so no entity can grow or name another file. What kind of file it is comes from what it holds | `cv.read`, `cv._part`, `cv._Tree` |
@@ -204,10 +204,10 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 
 | Mitigation | Where |
 |---|---|
-| Only http and https are fetched | `sites.is_web`, in `web.get` and `direct.status` |
+| Only http and https are fetched, and only from a host that is written plainly. One that hides its port, such as `%3A443` or `:+443`, is refused | `sites.is_web`, in `web.get` and `direct.status` |
 | Only public addresses are connected to. Refused are private, loopback, link-local, shared (`100.64.0.0/10`), multicast, unspecified and reserved addresses. So are NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) and 6to4 (`2002::/16`), which can stand for a private one | `connections.is_public` (`TRANSLATED`) |
 | This computer's own addresses are refused, public ones too. So is its IPv6 network, where each device can have a public address: every one whose first 64 bits are the same | `connections.is_at_home` |
-| The ports of other services, such as 22 for SSH and 25 for email, are never connected to. Browsers refuse the same ones ([Fetch](https://fetch.spec.whatwg.org/#port-blocking)) | `connections.REFUSED_PORTS`, in `connections.connect_public` |
+| The ports of other services, such as 22 for SSH and 25 for email, are never connected to. Browsers refuse the same ones ([Fetch](https://fetch.spec.whatwg.org/#port-blocking)). Nor is a port over 65535, as a system can read 65558 as 22 | `connections.REFUSED_PORTS`, in `connections.connect_public` |
 | An IPv4 address written as IPv6 is checked as IPv4. OWASP: "Unmap or canonicalize an address to its native IPv4 form" ([cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)) | `connections.is_public` |
 | Every address a host resolves to is checked, and one that is not public refuses the whole fetch. The socket connects to an address from that same answer, so a second lookup cannot change it | `connections.connect_public`, through `GuardedHTTPConnection` and `GuardedHTTPSConnection` |
 | HTTPS still checks the certificate against the host's name, not the address | `connections.GuardedHTTPSConnection` |
@@ -216,7 +216,7 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 | A status check follows no redirect, and is checked the same way | `connections.NO_REDIRECT_OPENER`, in `direct.status` |
 | robots.txt is itself read under these rules. An older copy stands in for up to 30 days when the site cannot give one, and never for a private address | `web._robots_for` and `web._new_robots`, through `OPENER` |
 | No proxy from the environment, and no FTP, file or data handler | `web.OPENER` and `connections.NO_REDIRECT_OPENER`, built without `build_opener` |
-| robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `web.allowed`, `web.wait_turn`, `web._WebRedirects`; `documented_apis` in `data/hosts.toml` |
+| robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A robots.txt that redirects to another site waits for its turn there too. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `web.allowed`, `web.wait_turn`, `web._WebRedirects`; `documented_apis` in `data/hosts.toml` |
 | An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `sites.NEVER_READ`, in `one_advert.advert`, `web._WebRedirects`, `ai_claude_code.CC_BLOCKED`, `ai_anthropic.web_tools` and `ai_responses.request` |
 | A careers page's links are followed on the same host only | `careers_pages.careers_page` |
 

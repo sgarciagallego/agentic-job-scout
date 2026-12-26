@@ -810,8 +810,10 @@ class ProgramRules:
             "context": f"EVIDENCE\n{line}",
             "model": "a-model",
         }
+        through = more.pop("through", ai.ask)
         with ai_allowed():
-            return ai.ask(self.row, ai.Ask(**question | {"timeout": 20.0} | more))
+            answer: ai.Answer = through(self.row, ai.Ask(**question | {"timeout": 20.0} | more))
+            return answer
 
     def asked(self) -> dict[str, Any]:
         """How the program was started: `args`, `env`, `stdin`, and the `files` of the folder `here` that it started in."""
@@ -823,6 +825,12 @@ class ProgramRules:
         self.assertFalse(Path(asked["here"]).exists())
         for path in (p for p in self.home.rglob("*") if p.is_file()):
             self.assertNotIn("ADVERT", path.read_text(encoding="utf-8"), path)
+
+    def test_an_answer_comes_through_to_the_review_and_is_counted_at_no_cost(self: Any) -> None:
+        with mock.patch.object(llm, "calls_limit", return_value=9):  # the settings are out of reach in here
+            self.assertTrue(self.ask(through=llm._ask))
+        counted = common.load_state("usage.json", {})[llm.month()]
+        self.assertEqual((counted["calls"], counted["usd"]), (1, 0.0))
 
     def test_nothing_of_yours_is_in_an_argument_an_error_or_the_log(self: Any) -> None:
         for case in ("answer", *self.cases):

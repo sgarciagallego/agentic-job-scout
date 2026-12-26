@@ -288,13 +288,15 @@ def cost(usage: ai.Usage, name: str) -> float:
     """What one answer of an AI cost in US dollars, by its token counts.
 
     A model with no price of its own costs what the dearest one there does, so it is never counted as free. A dated
-    version of a model costs what the model does.
+    version of a model costs what the model does. An AI that is part of a plan has no prices at all, and costs nothing here.
     """
     also = sum(cost(part, name) for part in usage.also)
     if usage.usd is not None:
         return usage.usd + also
     table = prices(name)
     models = {model: price for model, price in table.items() if isinstance(price, dict)}
+    if not models:
+        return also
     dearest = max(models.values(), key=lambda price: float(price.get("output", 0)))
     price = models.get(usage.model) or models.get(DATED.sub("", usage.model))
     price = price or models.get("default")  # `default` is in copies of the older file alone

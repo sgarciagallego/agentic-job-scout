@@ -502,6 +502,15 @@ class Budget(unittest.TestCase):
                 usage = ai_anthropic.usage_of("claude-sonnet-5-5", SimpleNamespace(usage=used))
                 self.assertEqual(usage, ai.Usage(model="claude-sonnet-5-5", sent=10, written=5))
 
+    def test_an_answer_of_every_ai_is_counted_and_only_one_that_is_paid_by_use_costs_money(self) -> None:
+        for provider in ai.PROVIDERS.values():
+            with self.subTest(provider.name):
+                own_state_folder(self)
+                llm.record(ai.Usage(model="a-model", sent=1_000_000, written=1_000), provider.name)
+                counted = common.load_state("usage.json", {})[llm.month()]
+                self.assertEqual((counted["calls"], counted["input_tokens"]), (1, 1_000_000))
+                self.assertEqual(counted["usd"] > 0, provider.billed)
+
     def test_an_answer_that_cannot_be_used_is_paid_for_all_the_same(self) -> None:
         price = llm.prices("anthropic")["claude-sonnet-5-5"]["input"]
         used = self.usage(input_tokens=1_000_000, output_tokens=0)

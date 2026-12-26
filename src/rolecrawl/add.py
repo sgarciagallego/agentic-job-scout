@@ -46,19 +46,8 @@ from . import (
     ui,
 )
 from .collect import Outcome, Route
-from .common import (
-    MAX_BODY,
-    REVIEWS,
-    Config,
-    Job,
-    StateBusyError,
-    config,
-    keeps_settings,
-    key,
-    locked,
-    setup_logging,
-    update_state,
-)
+from .common import MAX_BODY, REVIEWS, Config, Job, StateBusyError, config, keeps_settings, key, locked, update_state
+from .log_lines import setup_logging
 from .names import Reason
 from .pay import pay
 from .review import review

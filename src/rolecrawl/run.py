@@ -55,7 +55,6 @@ from .common import (
     read_reviews,
     save_state,
     saved,
-    setup_logging,
     slug_ok,
     start_work_soon,
     today,
@@ -65,6 +64,7 @@ from .files import DISK_FULL, disk_full
 from .gate import gate
 from .liveness import check as check_live
 from .liveness import tracked_boards
+from .log_lines import setup_logging
 from .pay import pay
 from .publish import (
     declined_twice,

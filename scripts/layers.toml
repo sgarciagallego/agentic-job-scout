@@ -117,6 +117,7 @@ modules = [
     "files",
     "fonts",
     "index_note",
+    "log_lines",
     "names",
     "pdf_pages",
     "pictures",

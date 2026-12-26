@@ -102,11 +102,11 @@ from .common import (
     note_lock,
     read_config,
     save_state,
-    setup_logging,
     start_work,
     start_work_soon,
     work_on,
 )
+from .log_lines import setup_logging
 from .names import Plain, Reason, short
 from .schedule import day_list, slots
 from .status import no_column_why, tell_hung_run, write_status, write_watcher_status

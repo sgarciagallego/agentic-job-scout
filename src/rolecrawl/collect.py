@@ -55,11 +55,11 @@ from .common import (
     load_companies,
     load_state,
     save_state,
-    setup_logging,
     slug_ok,
     with_marks,
 )
 from .liveness import ID, board_of
+from .log_lines import setup_logging
 from .settings import matcher, title_matcher
 from .sites import is_web, never_read
 

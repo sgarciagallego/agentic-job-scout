@@ -144,7 +144,6 @@ defines = [
     "ai.*",
     "ai_*.*",
     "cli.crash_report",
-    "common.setup_logging",
     "files.env_file",
     "files.load_env",
     "files.shared_warning",
@@ -154,6 +153,7 @@ defines = [
     "llm.research",
     "llm.verdict",
     "llm.writing",
+    "log_lines.setup_logging",
     "names.SENT", # whose CV and letter never go to the bin
     "render.asked_for",
     "render.fill*",
@@ -384,7 +384,7 @@ calls = [
     "*log.error",
     "*log.exception",
 ]
-defines = ["common.TerminalFormatter", "files.page", "systems.HINTS", "systems.PACKAGES", "systems.hint"]
+defines = ["files.page", "log_lines.TerminalFormatter", "systems.HINTS", "systems.PACKAGES", "systems.hint"]
 sentences = true
 sentences_elsewhere = ["src/rolecrawl/publish.py", "src/rolecrawl/systems.py"]
 

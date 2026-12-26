@@ -30,7 +30,7 @@ import shutil
 import sys
 import time
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from datetime import date
 from pathlib import Path
@@ -883,6 +883,24 @@ NEEDED = {
     "places": ("anywhere", "regions", "currencies", "countries"),
     "tools": ("tools",),
 }
+# What each entry of these tables needs, by the same rule: what is read of every country, and not of your own alone.
+IN_EACH = {
+    "countries": ("code", "places", "region", "short"),
+    "currencies": ("pattern", "symbol", "usd"),
+}
+
+
+def _in_table(part: str, mine: dict[str, Any], shipped: dict[str, Any]) -> Iterator[str]:
+    """What is wrong in the entries of a table: one in another form than those that ship, or one that lacks a line."""
+    forms = {_form(entry) for entry in shipped.values()}
+    for name, entry in mine.items():
+        at = f"{part}.{toml_key(name)}"
+        if part == "gaps" and isinstance(entry, str):  # a gap label's words can be one text, as in your settings
+            continue
+        if forms and _form(entry) not in forms:
+            yield f"{_form(entry)} in place of {min(forms)}".format(at, at)
+        elif lacks := [line for line in IN_EACH.get(part, ()) if line not in entry]:
+            yield f"no line for {ui.joined(lacks)} in [{at}]"
 
 
 def reference(name: str) -> dict[str, Any]:
@@ -900,6 +918,8 @@ def reference(name: str) -> dict[str, Any]:
                 wrong.append(f"no {form if form.startswith('[') else 'line for {}'}".format(part))
         elif _form(yours) != form and not (yours == [] and isinstance(theirs, list)):  # a list can be empty
             wrong.append(f"{_form(yours)} in place of {form}".format(part, part))
+        elif isinstance(theirs, dict) and part != "prices":  # llm.prices checks those of the AI in use alone
+            wrong += _in_table(part, mine[part], theirs)
     if wrong:
         raise SystemExit(
             f"{ui.short(path)} has {ui.joined(wrong)}. Write {'it' if len(wrong) == 1 else 'them'} as in "

@@ -855,10 +855,54 @@ class YourOwnList(unittest.TestCase):
                     "your copy to use that file instead.",
                 )
 
-    def test_every_part_that_is_needed_is_in_the_list_that_ships(self) -> None:
+    def test_an_entry_in_another_form_or_without_a_line_that_each_needs_is_named(self) -> None:
+        kenya = files.read_toml(files.SHIPPED / "data/places.toml")["countries"]["Ireland"] | {"places": ["Kenya"]}
+        needed = "anywhere = []\n[regions]\n"
+        with mock.patch.object(files, "user_dir", return_value=self.folder):
+            for name, text, says in (
+                (
+                    "gap-labels",
+                    "[gaps]\nsalary = 5\n[same_tool]\n",
+                    "gaps.salary as one value in place of gaps.salary as a list",
+                ),
+                ("gap-labels", '[gaps]\n"low pay" = 5\n[same_tool]\n', 'gaps."low pay" as one value in place of'),
+                (
+                    "places",
+                    f'{needed}[currencies]\n[countries]\nKenya = "KE"\n',
+                    "countries.Kenya as one value in place of [countries.Kenya]",
+                ),
+                *(
+                    (
+                        "places",
+                        f"{needed}[currencies]\n[countries.Kenya]\n"
+                        + "".join(f"{k} = {files.toml_value(v)}\n" for k, v in kenya.items() if k != lacks),
+                        f"no line for {lacks} in [countries.Kenya]",
+                    )
+                    for lacks in files.IN_EACH["countries"]
+                ),
+                (
+                    "places",
+                    f"{needed}[countries]\n[currencies.KES]\nusd = 0.01\n",
+                    "no line for pattern and symbol in [currencies.KES]",
+                ),
+            ):
+                mine = self.copy(name, text)
+                with self.subTest(says), self.assertRaises(SystemExit) as stop:
+                    files.reference(name)
+                self.assertIn(f"{mine} has {says}", str(stop.exception.code))
+            self.copy("gap-labels", '[gaps]\nsalary = []\n"low pay" = "low pay"\n[same_tool]\n')
+            self.assertEqual(files.reference("gap-labels")["gaps"], {"salary": [], "low pay": "low pay"})
+            self.copy("hosts", 'default_gap = 1\nmax_gap = 9\n[gaps]\n"acme.example" = "2"\n[feeds]\n')
+            self.assertEqual(files.reference("hosts")["gaps"], {"acme.example": "2"})  # read as a number, as before
+
+    def test_every_part_and_line_that_is_needed_is_in_the_list_that_ships(self) -> None:
         for name, parts in files.NEEDED.items():
+            shipped = files.read_toml(files.SHIPPED / f"data/{name}.toml")
             with self.subTest(name):
-                self.assertLessEqual(set(parts), files.read_toml(files.SHIPPED / f"data/{name}.toml").keys())
+                self.assertLessEqual(set(parts), shipped.keys())
+            for part in files.IN_EACH.keys() & set(parts):
+                for entry in shipped[part].values():
+                    self.assertLessEqual(set(files.IN_EACH[part]), entry.keys())
 
     def test_a_part_with_nothing_in_it_is_enough_and_an_older_copy_is_still_read(self) -> None:
         with mock.patch.object(files, "user_dir", return_value=self.folder):

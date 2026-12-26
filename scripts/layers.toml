@@ -101,6 +101,7 @@ modules = [
     "llm",
     "master_cv",
     "notify",
+    "saved_files",
     "schedule",
     "scratch",
     "settings",

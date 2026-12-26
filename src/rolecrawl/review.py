@@ -18,8 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from . import ai, files, llm, places, settings
-from .common import Config, today
+from .common import Config
 from .listings import Job
+from .saved_files import today
 from .settings import OLD_EMPLOYMENT
 
 log = logging.getLogger(__name__)

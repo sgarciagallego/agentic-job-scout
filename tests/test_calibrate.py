@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import calibrate, common
+from rolecrawl import calibrate, saved_files
 from rolecrawl.common import Config
 
 from .support import CFG, fixture_vault, one_day, own_state_folder
@@ -158,7 +158,7 @@ class TheCommand(unittest.TestCase):
 
     def test_a_vault_that_is_away_is_named_before_a_tracker_to_make(self) -> None:
         own_state_folder(self)
-        common.save_state("seen.json", ["https://example.com/1"])
+        saved_files.save_state("seen.json", ["https://example.com/1"])
         away = self.cfg["tracker_dir"] / "Notes"
         with self.assertRaises(SystemExit) as stop:
             self.printed(

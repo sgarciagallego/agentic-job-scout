@@ -12,7 +12,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from rolecrawl import common, files, ui
+from rolecrawl import files, saved_files, ui
 
 from .support import posix_only
 
@@ -53,9 +53,9 @@ class Packaging(unittest.TestCase):
     def test_package_data_covers_every_shipped_file(self) -> None:
         import fnmatch
 
-        patterns = tomllib.loads((common.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"][
-            "package-data"
-        ]
+        patterns = tomllib.loads((saved_files.ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
+            "setuptools"
+        ]["package-data"]
         shipped = [
             p.relative_to(files.SHIPPED).as_posix()
             for p in files.SHIPPED.rglob("*")

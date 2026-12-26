@@ -19,7 +19,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from . import common
+from . import saved_files
 
 logger = logging.getLogger(__name__)
 # A page being printed, a letter being read by the prose check, and what an AI's program starts in.
@@ -30,7 +30,7 @@ OURS = re.compile(rf"rolecrawl-(?:{PRINT}|{CHECK}|{AI})-[a-z0-9_]{{8}}")
 UNLOCKED = re.compile(r"rolecrawl-render-[a-z0-9_]{8}")
 UNLOCKED_AGE = 3600.0  # seconds
 LOCK = "in-use"  # the file locked on Windows, where a folder cannot be
-# What opens a folder, and never a link to one: 0 on Windows. Read once, as common._take_os_lock is chosen once.
+# What opens a folder, and never a link to one: 0 on Windows. Read once, as saved_files._take_os_lock is chosen once.
 FOLDER = getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
 
 
@@ -41,7 +41,7 @@ def _lock(path: Path, make: bool) -> int:
     else:
         fd = os.open(path / LOCK, os.O_RDWR | (os.O_CREAT if make else 0), 0o600)
     try:
-        common._take_os_lock(fd)
+        saved_files._take_os_lock(fd)
         # Removed by another process, or another folder by now: the lock is on something else.
         if FOLDER and not os.path.samestat(os.fstat(fd), os.lstat(path)):
             raise FileNotFoundError(path)
@@ -63,7 +63,7 @@ def folder(kind: str) -> Iterator[Path]:
         except FileNotFoundError:  # another process, starting at this instant, took it for one left behind
             made.cleanup()
         except OSError as e:
-            if e.errno in common._BUSY:  # the same, and it is being removed now
+            if e.errno in saved_files._BUSY:  # the same, and it is being removed now
                 with suppress(OSError):  # Windows refuses while the other process has the file open
                     made.cleanup()
                 continue

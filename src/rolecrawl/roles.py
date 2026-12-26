@@ -31,8 +31,9 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 from . import cards, files, names, ui, yaml_text
-from .common import Config, config_path, saved, today
+from .common import Config, config_path
 from .listings import Job
+from .saved_files import saved, today
 
 INDEX, AD, COMPANY, APPLICATION, PREPARATION = "Index", "Ad", "Company", "Application", "Preparation"
 NOTES = (INDEX, AD, COMPANY, APPLICATION, PREPARATION)

@@ -15,13 +15,13 @@ from unittest import mock
 from rolecrawl import (
     binned,
     cards,
-    common,
     draft,
     files,
     headings,
     layout,
     properties,
     roles,
+    saved_files,
     watch,
     work_marks,
     yaml_text,
@@ -146,7 +146,7 @@ class AfterNotesGetTheirNewNames(Board):
                     kept = []
                     for init_first in (False, True):
                         self.dated(index, saved)
-                        common.save_state(cards.CARDS, {})
+                        saved_files.save_state(cards.CARDS, {})
                         cards.keep(ROLE, card)
                         watcher = self.start()
                         watcher.seen_before = self.now - looked
@@ -174,7 +174,7 @@ class AfterNotesGetTheirNewNames(Board):
                     self.dated(index, -2 * day)
                     # all that 5.10.0 kept
                     entry = {"status": was, "saved": self.now - 5 * day, "rest": cards.rest_of(before), "link": LINK}
-                    common.save_state(cards.CARDS, {ROLE: entry})
+                    saved_files.save_state(cards.CARDS, {ROLE: entry})
                     if init_first:
                         self.init()
                         self.assertIn("dealbreaker:", files.note_text(index))
@@ -188,7 +188,7 @@ class AfterNotesGetTheirNewNames(Board):
                 index = self.older("Ready to apply", name)  # it was in Applied before the watcher kept any of this
                 binned.mark(self.cfg, name)
                 entry = {"status": "Ready to apply", "saved": index.stat().st_mtime, "link": LINK}
-                common.save_state(cards.CARDS, {name: entry | {"rest": cards.rest_of(files.note_text(index))}})
+                saved_files.save_state(cards.CARDS, {name: entry | {"rest": cards.rest_of(files.note_text(index))}})
                 if not watching:
                     self.drag(index, "Applied")
                     self.now += 60
@@ -256,7 +256,7 @@ class AfterNotesGetTheirNewNames(Board):
         self.drag(index, "Applied")
         day, before = date.fromtimestamp(self.now).isoformat(), index.read_bytes()
         self.now += 3 * 24 * 3600
-        with mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device")):
+        with mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left on device")):
             self.init(index)
         self.assertEqual(index.read_bytes(), before)
         self.assertNotIn("depth:", files.note_text(index.with_name("Company.md")))  # no other note waits for it
@@ -269,7 +269,7 @@ class AfterNotesGetTheirNewNames(Board):
 
     def test_a_card_nothing_is_known_of_is_not_made_known_by_init(self) -> None:
         index = self.older("Applied")
-        common.saved(cards.CARDS).unlink()
+        saved_files.saved(cards.CARDS).unlink()
         self.init()
         self.assertIn("dealbreaker:", files.note_text(index))
         self.assertIsNone(cards.known(ROLE))

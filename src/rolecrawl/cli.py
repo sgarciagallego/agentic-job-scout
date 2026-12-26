@@ -257,7 +257,7 @@ def carry_out(args: list[str]) -> None:
     except Exception as e:  # a bug: a short message for the person, the whole traceback for whoever fixes it
         # Here: loaded by then, as the command that raised it read the state.
         from . import files
-        from .common import DamagedError, StateBusyError
+        from .saved_files import DamagedError, StateBusyError
 
         if isinstance(e, (StateBusyError, DamagedError)):  # not a bug, and it says what to do
             ui.error(str(e))
@@ -317,11 +317,11 @@ def outside_fault(e: Exception) -> str:
 
 def refused_folder(e: Exception) -> Path | None:
     """The one of rolecrawl's own folders that this system would not let it write in, if that is what `e` says."""
-    from . import common, files
+    from . import files, saved_files
 
     if not isinstance(e, OSError) or e.errno not in (errno.EACCES, errno.EPERM, errno.EROFS) or not e.filename:
         return None
-    own = (files.user_dir(), common.DATA, common.STATE, common.CACHE)
+    own = (files.user_dir(), saved_files.DATA, saved_files.STATE, saved_files.CACHE)
     path = Path(os.fsdecode(e.filename))
     # A folder that could not be made can be one above them, as /data/state is above /data/state/rolecrawl.
     if not any(path == o or o in path.parents or path in o.parents for o in own):
@@ -357,7 +357,7 @@ def take_global_options(args: list[str]) -> list[str]:
 
 def places() -> dict[str, Callable[[], str]]:
     """What the names in an answer stand for on this computer, each worked out only when an answer holds it."""
-    from . import common, files, settings, tracker
+    from . import common, files, saved_files, settings, tracker
 
     def update() -> str:
         # The whole path in quotes, as ~ is no home folder there. PowerShell runs a path in quotes only after an &.
@@ -374,7 +374,7 @@ def places() -> dict[str, Callable[[], str]]:
         "update": update,
         "settings": lambda: ui.short(common.config_path()),
         "tracker": lambda: ui.short(tracker.base_path(cfg())),
-        "logs": lambda: ui.short(common.LOGS),
+        "logs": lambda: ui.short(saved_files.LOGS),
         # In the container, a folder of the server: a file written anywhere else goes with the container.
         "csv": files.roles_csv,
     }
@@ -477,7 +477,7 @@ def crash_report(command: str) -> Path:
     from datetime import datetime
 
     from . import files
-    from .common import LOGS
+    from .saved_files import LOGS
 
     files.make_dir(LOGS)
     report = LOGS / f"crash-{datetime.now():%Y-%m-%d-%H%M%S}.log"

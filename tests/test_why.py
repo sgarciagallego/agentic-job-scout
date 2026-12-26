@@ -28,6 +28,7 @@ from rolecrawl import (
     names,
     rename,
     roles,
+    saved_files,
     ui,
     unfinished_notes,
     why,
@@ -57,10 +58,12 @@ class Fixture(unittest.TestCase):
         for patch in (
             mock.patch.object(why, "LISTINGS", self.listings),
             mock.patch.object(why, "REVIEWS", self.reviews),
-            mock.patch.object(common, "today", return_value=TODAY),
+            mock.patch.object(saved_files, "today", return_value=TODAY),
             mock.patch.object(why, "date", mock.Mock(wraps=date, today=lambda: date.fromisoformat(TODAY))),
             mock.patch.object(
-                common, "load_state", side_effect=lambda name, default: self.seen if name == "seen.json" else default
+                saved_files,
+                "load_state",
+                side_effect=lambda name, default: self.seen if name == "seen.json" else default,
             ),
             mock.patch.object(common, "config", side_effect=lambda: self.cfg),
             mock.patch.object(common, "load_companies", return_value=[{"ats": "ashby", "slug": "hopper"}]),
@@ -723,7 +726,7 @@ class NeverSeen(Fixture):
         with (
             mock.patch.object(common, "load_companies", return_value=[board]),
             mock.patch.object(
-                common, "load_state", side_effect=lambda name, _: (health or {}) if "health" in name else []
+                saved_files, "load_state", side_effect=lambda name, _: (health or {}) if "health" in name else []
             ),
         ):
             return self.nothing(asked)
@@ -797,7 +800,7 @@ class ItOnlyLooks(Fixture):
         before = {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in self.root.rglob("*") if p.is_file()}
         with (
             mock.patch.object(common, "get", side_effect=AssertionError("the network")),
-            mock.patch.object(common, "update_state", side_effect=AssertionError("a state file")),
+            mock.patch.object(saved_files, "update_state", side_effect=AssertionError("a state file")),
         ):
             self.why("Kelp")
             self.nothing("Nobody")

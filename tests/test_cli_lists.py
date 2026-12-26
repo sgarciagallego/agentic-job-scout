@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, common, files, notify, run, status, ui, watch
+from rolecrawl import cli, common, files, notify, run, saved_files, status, ui, watch
 
 from .support import LocalServer
 from .test_status import Fixture
@@ -81,7 +81,7 @@ class Lists(Fixture):
         self.enterContext(mock.patch.dict(files.left_out))
         self.saved = self.state / "rolecrawl"  # where a command started below has its own files
         self.saved.mkdir()
-        self.enterContext(mock.patch.object(common, "STATE", self.saved))
+        self.enterContext(mock.patch.object(saved_files, "STATE", self.saved))
         self.note = status.status_file(self.cfg)
 
     def save(self, name: str, text: str = BROKEN) -> Path:
@@ -91,7 +91,7 @@ class Lists(Fixture):
 
     def remembered(self) -> dict[str, Any]:
         """What this computer keeps of the lists that it told you about."""
-        found: dict[str, Any] = common.load_state("notices.json", {}).get("lists", {})
+        found: dict[str, Any] = saved_files.load_state("notices.json", {}).get("lists", {})
         return found
 
     def env(self) -> dict[str, str]:
@@ -500,7 +500,7 @@ class TheMemoryOfIt(Lists):
             self.assertFalse(word.exists())
 
     def test_where_it_cannot_be_remembered_no_alert_is_sent_and_the_rest_is_still_said(self) -> None:
-        with mock.patch.object(common, "save_state", side_effect=OSError(28, "No space left on device")):
+        with mock.patch.object(saved_files, "save_state", side_effect=OSError(28, "No space left on device")):
             for command in ("run", "watch"):
                 self.start(command, hosts="no gaps")
         self.assertEqual((self.told(), self.heartbeat.call_count), (0, 1))

@@ -33,7 +33,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import common, files, names, roles, ui
+from . import files, names, roles, saved_files, ui
 from .common import Config
 from .yaml_text import frontmatter
 
@@ -283,7 +283,7 @@ def _clock_is_behind(old: Sequence[Path], when: datetime) -> bool:
     if changed and max(changed) > (when + _DAY).timestamp():
         return True
     with suppress(OSError, ValueError):
-        looked = _looked(common.load_state(LOOKS, {}))
+        looked = _looked(saved_files.load_state(LOOKS, {}))
         return looked is not None and looked > when.date() + _DAY
     return False
 
@@ -450,7 +450,7 @@ def empty(cfg: Config) -> None:
                     _delete(item, day)
             with suppress(OSError):
                 role.rmdir()  # only when it holds nothing
-    except (OSError, ValueError, common.StateBusyError) as e:
+    except (OSError, ValueError, saved_files.StateBusyError) as e:
         log.warning("the bin was not emptied today: %s", e)
 
 
@@ -467,10 +467,10 @@ def _look_before() -> date | None:
         return {"looked": today.isoformat()}
 
     try:
-        common.update_state(LOOKS, look, {})
+        saved_files.update_state(LOOKS, look, {})
     except ValueError:  # damaged: started again, which only makes what is in the bin wait for another look
-        common.saved(LOOKS).unlink(missing_ok=True)
-        common.update_state(LOOKS, look, {})
+        saved_files.saved(LOOKS).unlink(missing_ok=True)
+        saved_files.update_state(LOOKS, look, {})
     before = looks[-1]
     return None if before is None or before == today else min(before, today - _DAY)
 
@@ -647,7 +647,7 @@ def not_marked(cfg: Config, own: Path, e: OSError, so: str) -> str:
 def unmarked() -> set[str]:
     """The roles whose mark the watcher still owes, as it keeps them in watch.json. None when that is damaged."""
     try:
-        kept = common.load_state("watch.json", {})
+        kept = saved_files.load_state("watch.json", {})
     except ValueError:
         return set()
     owed = kept.get("unmarked") if isinstance(kept, dict) else None

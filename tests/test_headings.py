@@ -14,7 +14,20 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, headings, init, layout, liveness, names, research, restructure, roles, ui
+from rolecrawl import (
+    draft,
+    files,
+    headings,
+    init,
+    layout,
+    liveness,
+    names,
+    research,
+    restructure,
+    roles,
+    saved_files,
+    ui,
+)
 
 from .support import CFG, own_state_folder, vault_hashes, wait_for
 
@@ -242,7 +255,7 @@ class WhileOthersWrite(OldNotes):
         index, stop, held = self.acme / "Index.md", threading.Event(), threading.Event()
 
         def hung() -> None:
-            with common.locked():
+            with saved_files.locked():
                 held.set()
                 wait_for(stop)
 
@@ -250,7 +263,10 @@ class WhileOthersWrite(OldNotes):
         other.start()
         wait_for(held)
         try:
-            with mock.patch.object(common, "LOCK_WAIT", 0.05), mock.patch.object(common, "NOTE_LOCK_WAIT", 0.05):
+            with (
+                mock.patch.object(saved_files, "LOCK_WAIT", 0.05),
+                mock.patch.object(saved_files, "NOTE_LOCK_WAIT", 0.05),
+            ):
                 todo = [index, self.acme / "Ad.md"]
                 with mock.patch.object(headings, "rewrite") as rewrite:
                     self.assertEqual(headings.apply(self.cfg, todo).left, todo)

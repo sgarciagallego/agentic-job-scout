@@ -1,10 +1,9 @@
-"""Shared helpers for the job pipeline: settings, paths, HTTP and state."""
+"""Shared helpers for the job pipeline: settings, HTTP and writing a note."""
 
 from __future__ import annotations
 
 import atexit
 import contextlib
-import copy
 import email.utils
 import errno
 import functools
@@ -25,42 +24,20 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any
 
-from . import files, listings, robots, settings, sites, systems, ui
+from . import files, robots, saved_files, settings, sites, systems, ui
 
-# The project folder holds only the code and the files that ship with it. Everything the pipeline
-# writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
-# macOS, Microsoft's known folders on Windows. So deleting or updating the project never touches it
-# (see docs/files.md, "Where your files live"). On Linux and macOS:
-#   files.user_dir()  ~/.config/rolecrawl       your settings and your copies of shipped files
-#   DATA              ~/.local/share/rolecrawl  what's worth backing up: your boards, the AI's verdicts
-#   STATE             ~/.local/state/rolecrawl  history between runs: seen adverts, fingerprints, logs
-#   CACHE             ~/.cache/rolecrawl        anything a run can fetch again: listings, the registry
-ROOT = files.ROOT
-LEGACY_CONFIG = ROOT / "config.json"  # where settings lived before config.toml
-DATA = files.app_dir("data")
-STATE = files.app_dir("state")
-CACHE = files.app_dir("cache")
-REVIEWS = DATA / "reviews"  # <date>_reviewed.json: the AI's verdicts, kept for calibration
-BACKUPS = DATA / "backups"
-LOGS = STATE / "logs"  # pipeline.log and discover.log
-LISTINGS = CACHE / "listings"  # <date>_listings.json and _discards.jsonl, deleted after keep_run_files_days
+LEGACY_CONFIG = saved_files.ROOT / "config.json"  # where settings lived before config.toml
 # The company job boards each run reads in full: a shared starting list that ships with the code,
 # plus the boards your own runs found, because they follow your job titles.
 COMPANIES = files.SHIPPED / "data" / "companies.json"
-MY_COMPANIES = DATA / "companies.json"
-# Which folder each saved file belongs in; anything not named here is state.
-SAVED_IN = {
-    "companies.json": DATA,
-    "market_pay.json": DATA,
-    "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
-}
+MY_COMPANIES = saved_files.DATA / "companies.json"
 PROJECT_URL = "https://github.com/sgarciagallego/rolecrawl"
 ROBOTS_DAYS = 1  # RFC 9309: a cached robots.txt should not be used for more than 24 hours
 ROBOTS_OLDEST = 30  # days: how old a copy may stand in while the site cannot give a new one, as Google's crawler has it
@@ -193,10 +170,10 @@ def say_one_day(cfg: Config, chosen: bool = False) -> None:
         return
 
     # Where it cannot be noted that this was said, it is not said
-    with contextlib.suppress(OSError, ValueError, StateBusyError):
-        if load_state("notices.json", {}).get("one_run_day"):
+    with contextlib.suppress(OSError, ValueError, saved_files.StateBusyError):
+        if saved_files.load_state("notices.json", {}).get("one_run_day"):
             return
-        update_state("notices.json", lambda said: said | {"one_run_day": True}, {})
+        saved_files.update_state("notices.json", lambda said: said | {"one_run_day": True}, {})
         if not chosen:
             restart = "docker compose restart rolecrawl" if systems.in_image() else f"{files.program()} schedule"
             ui.warn(
@@ -652,14 +629,14 @@ def _new_robots(origin: str, before: dict[str, Any] | None) -> dict[str, Any]:
 def _robots_on_disk() -> dict[str, Any]:
     """robots.json, read again only when it has changed: it holds thousands of sites once companies were looked for."""
     global _robots_file  # noqa: PLW0603 - one copy for the process
-    path = STATE / "robots.json"
+    path = saved_files.STATE / "robots.json"
     with _robots_file_lock:
         try:
             now = (path, path.stat().st_mtime_ns)
         except OSError:
             return {}
         if _robots_file[0] != now:
-            _robots_file = (now, load_state("robots.json", {}))
+            _robots_file = (now, saved_files.load_state("robots.json", {}))
         return _robots_file[1]
 
 
@@ -701,12 +678,13 @@ def save_robots() -> None:
         return
     oldest = time.time() - ROBOTS_OLDEST * 86400
     try:
-        update_state(
+        saved_files.update_state(
             "robots.json",
             lambda now: {o: r for o, r in (now | new).items() if r.get("fetched", 0) > oldest or o in new},
             {},
         )
-    except (StateBusyError, OSError) as e:  # only a cache: the answers are used now, and fetched again next run
+    except (saved_files.StateBusyError, OSError) as e:
+        # only a cache: the answers are used now, and fetched again next run
         _log.warning("robots.txt for %s was not cached: %s", ", ".join(sorted(new)[:3]), e)
     with _robots_lock:
         for origin, found in new.items():
@@ -1116,207 +1094,6 @@ def get_json(url: str, **kw: Any) -> Any:
         return None
 
 
-def saved(name: str) -> Path:
-    """Where a saved file lives: DATA, STATE or CACHE, as SAVED_IN says."""
-    return SAVED_IN.get(name, STATE) / name
-
-
-class DamagedError(ValueError):
-    """A saved file that cannot be read: which it is, and what to do. `summary` names no folder of yours, for an alert."""
-
-    def __init__(self, path: Path) -> None:
-        lost = LOST_WITHOUT.get(path.name, "rolecrawl makes a new one")
-        super().__init__(
-            f"{ui.short(path)} is damaged and cannot be read, so this stopped. Put back a copy of it if you have one. "
-            f"If not, delete it: {lost}."
-        )
-        self.summary = f"{path.name} is damaged and cannot be read. Status.md says what to do."
-
-
-# What a saved file's loss means, for the ones where that costs something.
-LOST_WITHOUT = {
-    "seen.json": "the next run then has the AI rate adverts again that it has rated before",
-    "fingerprints.json": "adverts that were edited since they were rated are then noticed from the next run on",
-    "usage.json": "today's calls and this month's cost are then counted from 0",
-    "companies.json": "the job boards that your runs found are then looked for again",
-}
-
-
-def load_state(name: str, default: Any) -> Any:
-    """Read a saved file, or return `default` if it doesn't exist yet. One that is damaged stops it (DamagedError)."""
-    p = saved(name)
-    if not p.exists():
-        return default
-    try:
-        found = json.loads(files.read_text(p))  # companies.json can be edited by hand
-    except (ValueError, RecursionError) as e:
-        raise DamagedError(p) from e
-    emptied = default is not None and not isinstance(found, type(default))  # such as null, from another tool
-    if emptied and name in LOST_WITHOUT:
-        raise DamagedError(p)
-    return found
-
-
-def save_state(name: str, value: Any, private: bool = False) -> None:
-    """Write a saved file through a temporary file and a rename, so a crash of rolecrawl can't corrupt it.
-
-    A file that a run, the watcher and an add all change (SHARED_STATE) goes through update_state instead.
-    `private`: only you can read it.
-    """
-    files.write_whole(saved(name), json.dumps(value, ensure_ascii=False, indent=1), private)
-
-
-def read_reviews(path: Path) -> list[listings.Job]:
-    """The verdicts in one day's reviews file, or none when there is no file yet.
-
-    A damaged file is renamed to end in .damaged, with a warning, so that it stops nothing and its text is kept.
-    """
-    try:
-        verdicts = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-    except ValueError:
-        verdicts = None
-    if isinstance(verdicts, list) and all(isinstance(j, dict) for j in verdicts):
-        return verdicts
-    aside, n = path.with_name(f"{path.name}.damaged"), 1
-    while aside.exists():
-        n += 1
-        aside = path.with_name(f"{path.name}.damaged-{n}")
-    files.replace(path, aside)
-    _log.warning("%s is damaged, so its verdicts are left out. It is kept as %s", path, aside.name)
-    return []
-
-
-# One lock for the files more than one process reads, changes and writes: a run, the watcher (and the run
-# it starts), and an add (docs/development/decisions/0008-add-an-advert-by-hand.md). It is held
-# only while those files are read and written, never while waiting for the network or Claude.
-LOCK_FILE = "state.lock"  # in STATE; never deleted, or two processes could lock two different files
-LOCK_WAIT = 60  # seconds a second process waits; what the lock guards takes milliseconds
-LOCK_POLL = 0.2
-# The state files saved only through update_state. A test fails if save_state names one of them anywhere else.
-SHARED_STATE = frozenset(
-    {
-        "seen.json",
-        "fingerprints.json",
-        "companies.json",
-        "usage.json",
-        "market_pay.json",
-        "robots.json",
-        "bin.json",
-        "cards.json",
-        "notices.json",
-    }
-)
-
-
-class StateBusyError(Exception):
-    """Another process held the state lock for LOCK_WAIT seconds, so this piece of work stopped."""
-
-
-def _os_lock(system: str = os.name) -> tuple[Callable[[int], None], Callable[[int], None]]:
-    """How this system takes and releases a lock on an open file without waiting: msvcrt on Windows, fcntl elsewhere.
-
-    Only that system's module is imported, so this loads on both. Either releases the lock when the
-    process ends, however it ends. Taking it raises OSError while another process holds it.
-    """
-    import importlib  # here: only the module for this system exists
-
-    if system == "nt":
-        msvcrt = importlib.import_module("msvcrt")
-
-        def take(fd: int) -> None:
-            os.lseek(fd, 0, os.SEEK_SET)  # msvcrt locks bytes from the current position: always byte 0
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-
-        def give_back(fd: int) -> None:
-            os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-
-        return take, give_back
-    fcntl = importlib.import_module("fcntl")
-    return (lambda fd: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)), (lambda fd: fcntl.flock(fd, fcntl.LOCK_UN))
-
-
-_take_os_lock, _give_back_os_lock = _os_lock()
-_BUSY = {errno.EACCES, errno.EAGAIN, errno.EDEADLK}  # what flock and msvcrt.locking raise when it is held
-# Threads of one process take turns through the RLock. Only the thread holding it touches _holder, and only
-# its outermost locked() opens and locks the file: a second lock on the same file from one process would
-# wait on itself.
-_state_lock = threading.RLock()
-_holder: dict[str, int] = {"depth": 0, "fd": -1, "thread": 0}
-
-
-def busy() -> StateBusyError:
-    """The error for a lock held too long, saying what to do."""
-    return StateBusyError(
-        "Another part of rolecrawl, such as a run or the watcher, kept its shared files busy for "
-        f"{LOCK_WAIT} seconds, so this step stopped. Nothing was half written. Try again in a minute."
-    )
-
-
-def _lock_file(deadline: float) -> int:
-    """Open and lock STATE/state.lock, trying every LOCK_POLL seconds until `deadline`. Returns the open file."""
-    files.make_dir(STATE)
-    fd = os.open(STATE / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)  # not inherited by a child process (PEP 446)
-    while True:
-        try:
-            _take_os_lock(fd)
-            return fd
-        except OSError as e:
-            if e.errno not in _BUSY:
-                os.close(fd)
-                raise
-            if time.monotonic() >= deadline:
-                os.close(fd)
-                raise busy() from e
-        time.sleep(LOCK_POLL)
-
-
-@contextmanager
-def locked(wait: float | None = None) -> Iterator[None]:
-    """Hold the state lock: others wait up to `wait` seconds (LOCK_WAIT unless given), then get StateBusyError.
-
-    Re-entrant: a thread already holding it can take it again, and the file stays locked until its
-    outermost locked() ends. Never fetch or call Claude inside it.
-    """
-    wait = LOCK_WAIT if wait is None else wait
-    deadline = time.monotonic() + wait
-    if not _state_lock.acquire(timeout=wait):
-        raise busy()
-    try:
-        if _holder["depth"] == 0:
-            _holder["fd"], _holder["thread"] = _lock_file(deadline), threading.get_ident()
-        _holder["depth"] += 1
-        try:
-            yield
-        finally:
-            _holder["depth"] -= 1
-            if _holder["depth"] == 0:
-                fd, _holder["fd"], _holder["thread"] = _holder["fd"], -1, 0
-                try:
-                    _give_back_os_lock(fd)
-                finally:
-                    os.close(fd)  # closing releases it too, should giving it back fail
-    finally:
-        _state_lock.release()
-
-
-NOTE_LOCK_WAIT = 10.0  # seconds: many times what `init` needs to clean one note
-
-
-@contextmanager
-def note_lock() -> Iterator[None]:
-    """Hold the state lock from reading a note to writing it, so `init` cleaning the notes loses nothing (headings.py).
-    The same goes for watch.json, which the watcher and `init` both change.
-
-    `init` holds it for one note at a time. A lock held for longer is something else, such as a hung run, and must
-    not stop a card's status, a finished draft or its Log from being written. So the work goes on without it then.
-    """
-    with ExitStack() as held:
-        with suppress(StateBusyError):
-            held.enter_context(locked(NOTE_LOCK_WAIT))
-        yield
-
-
 # ---------- writing a note ----------
 
 # In STATE: the text of each note being written, and the text it replaces, for as long as the write takes (decision
@@ -1375,7 +1152,7 @@ class _Saved:
 
 def _saved_text(note: Path) -> Path:
     """Where the text of a note is saved while the note is written."""
-    return STATE / WRITING / f"{hashlib.sha256(os.fsencode(note.absolute())).hexdigest()[:32]}.json"
+    return saved_files.STATE / WRITING / f"{hashlib.sha256(os.fsencode(note.absolute())).hexdigest()[:32]}.json"
 
 
 TOGETHER = ".together.json"  # what the file with the texts of several notes ends in
@@ -1392,7 +1169,7 @@ def write_note(path: Path, text: str, was: bytes | None = ANY) -> None:
     written, and NoteChangedError says so.
     """
     new = text.encode("utf-8")  # text that UTF-8 cannot hold stops here, with nothing touched
-    with note_lock():
+    with saved_files.note_lock():
         old = path.read_bytes() if path.exists() else None
         copy = _saved_text(path)
         if copy.exists() and (left := _Saved.read(copy)) and old not in (left.old, left.new):
@@ -1489,7 +1266,8 @@ def change_note(path: Path, change: Callable[[str], str], make: bool = False) ->
     was typed is never written over. So `change` can be called more than once, and only computes. A note that is not
     there raises FileNotFoundError, or with `make` starts from "".
     """
-    with note_lock():  # from reading the note to writing it, so no other change rolecrawl makes to it is lost
+    # from reading the note to writing it, so no other change rolecrawl makes to it is lost
+    with saved_files.note_lock():
         for left in reversed(range(CHANGE_TRIES)):
             was = None if make and not path.exists() else path.read_bytes()
             old = "" if was is None else files.note_text(path)
@@ -1520,25 +1298,6 @@ def _forget(copy: Path) -> None:
     """Remove a saved text. One that cannot be removed is found again by unfinished_notes, and does no harm."""
     with suppress(OSError):
         copy.unlink(missing_ok=True)
-
-
-def holding_lock() -> bool:
-    """Whether this thread holds the state lock now."""
-    return _holder["depth"] > 0 and _holder["thread"] == threading.get_ident()
-
-
-def update_state(name: str, change: Callable[[Any], Any], default: Any) -> Any:
-    """Read a saved file, apply `change` to it and save what it returns, all under the state lock.
-
-    `change` gets the file as it is now, never a copy read before, so what another process saved
-    meanwhile is kept. It must only compute: no network, no Claude. Returns the value saved.
-    """
-    with locked():
-        before = load_state(name, default)
-        after = change(copy.deepcopy(before))
-        if after != before:  # every write is a change to back up or sync: none when nothing changed
-            save_state(name, after)
-    return after
 
 
 # What a board's slug may hold on each ATS. A slug is put into the board's address, so anything else could point a
@@ -1593,10 +1352,5 @@ def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 new.append(e)
         return mine + new
 
-    update_state("companies.json", add, [])
+    saved_files.update_state("companies.json", add, [])
     return new
-
-
-def today() -> str:
-    """Today's date as YYYY-MM-DD."""
-    return date.today().isoformat()

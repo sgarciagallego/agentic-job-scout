@@ -10,7 +10,7 @@ from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
-from . import common, files, names, notify, roles, settings, ui
+from . import common, files, names, notify, roles, saved_files, settings, ui
 
 RETRY_AFTER = 60.0  # seconds before a note the disk refused is tried again: each try is a revision for a sync tool
 _refused: dict[str, float] = {}  # saved texts that could not be dealt with, by file name, and when
@@ -34,9 +34,9 @@ def finish_writes() -> None:
         if not vault.is_absolute() or not vault.is_dir():  # such as a drive that is not connected: it may come back
             return
         roles.board_is_there(settings.board_in(cfg))
-        with common.locked(common.NOTE_LOCK_WAIT):  # another program may be in the middle of a write
+        with saved_files.locked(saved_files.NOTE_LOCK_WAIT):  # another program may be in the middle of a write
             told = [text for copy in _saved_texts() if (text := _finish_or_log(copy, vault))]
-    except (OSError, RuntimeError, SystemExit, common.StateBusyError):
+    except (OSError, RuntimeError, SystemExit, saved_files.StateBusyError):
         return  # no settings yet, or no lock: the next start tries
     for text in told:  # after the lock, as an alert can wait for the network
         _tell(ui.warn, logging.WARNING, text)
@@ -44,7 +44,7 @@ def finish_writes() -> None:
 
 
 def _saved_texts() -> list[Path]:
-    return sorted((common.STATE / common.WRITING).glob("*.json"))
+    return sorted((saved_files.STATE / common.WRITING).glob("*.json"))
 
 
 def _tell(show: Callable[[str], object], level: int, text: str) -> None:
@@ -145,7 +145,9 @@ def _keep(copy: Path, saved: common._Saved, now: str, so: str = "") -> names.Rea
     note, stamp = saved.note, f"{datetime.now():%Y-%m-%d-%H%M%S}"
     name, n = f"{note.parent.name}, {note.stem}"[:90], 0
     while (
-        kept := common.BACKUPS / "unfinished-notes" / files.safe_name(f"{name} {stamp}{n or ''}", suffix=note.suffix)
+        kept := saved_files.BACKUPS
+        / "unfinished-notes"
+        / files.safe_name(f"{name} {stamp}{n or ''}", suffix=note.suffix)
     ).exists():
         n -= 1
     files.write_private(kept, saved.new.decode("utf-8"))

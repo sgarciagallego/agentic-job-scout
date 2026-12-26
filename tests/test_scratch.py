@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import cli, common, files, scratch
+from rolecrawl import cli, files, saved_files, scratch
 
 from .support import posix_only
 
@@ -120,22 +120,22 @@ class LeftBehind(unittest.TestCase):
 
     @posix_only("on Windows a file inside is locked, and made with the folder")
     def test_a_new_folder_taken_for_one_left_behind_is_made_again(self) -> None:
-        real = common._take_os_lock
+        real = saved_files._take_os_lock
         swept: list[bool] = []
 
         def take(fd: int) -> None:
             if not swept:  # another process sweeps between the folder being made and being locked
                 swept.append(True)
-                with mock.patch.object(common, "_take_os_lock", real):
+                with mock.patch.object(saved_files, "_take_os_lock", real):
                     self.assertEqual(scratch.sweep(), 1)
             real(fd)
 
-        with mock.patch.object(common, "_take_os_lock", take), scratch.folder(scratch.PRINT) as made:
+        with mock.patch.object(saved_files, "_take_os_lock", take), scratch.folder(scratch.PRINT) as made:
             self.assertTrue(made.is_dir())
 
     def test_a_disk_with_no_locks_still_gets_a_folder(self) -> None:
         with (
-            mock.patch.object(common, "_take_os_lock", side_effect=OSError(95, "not supported")),
+            mock.patch.object(saved_files, "_take_os_lock", side_effect=OSError(95, "not supported")),
             scratch.folder(scratch.PRINT) as made,
         ):
             self.assertTrue(made.is_dir())

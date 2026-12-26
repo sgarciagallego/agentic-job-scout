@@ -44,13 +44,12 @@ from .common import (
     get_json,
     got_through,
     load_companies,
-    load_state,
-    save_state,
     slug_ok,
 )
 from .listings import Job, clean
 from .liveness import ID, board_of
 from .log_lines import setup_logging
+from .saved_files import load_state, save_state
 from .settings import matcher, title_matcher
 from .sites import is_web, never_read
 

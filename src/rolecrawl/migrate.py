@@ -33,7 +33,8 @@ from pathlib import Path
 from typing import Any
 
 from . import changes, files, restructure, roles, ui
-from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, write_note
+from .common import Config, config, write_note
+from .saved_files import BACKUPS, LISTINGS, REVIEWS, load_state
 from .yaml_text import frontmatter
 
 MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes

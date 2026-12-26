@@ -34,6 +34,7 @@ from rolecrawl import (
     review,
     roles,
     run,
+    saved_files,
     ui,
     work_marks,
 )
@@ -634,7 +635,7 @@ class PipelineSteps(unittest.TestCase):
         full = OSError(errno.ENOSPC, "No space left on device")
         for saved, fails, why in (
             ("{}", full, "No space left on device"),
-            ("{}", common.DamagedError(state / "companies.json"), "companies.json"),
+            ("{}", saved_files.DamagedError(state / "companies.json"), "companies.json"),
             ("{", None, "discover_last.json"),
             ('{"date": "yesterday"}', None, "yesterday"),
         ):
@@ -733,7 +734,7 @@ class PipelineSteps(unittest.TestCase):
             with self.subTest(option), tempfile.TemporaryDirectory() as tmp:
                 away = Path(tmp) / "Notes"
                 own_state_folder(self)
-                common.save_state("seen.json", ["https://example.com/1"])  # a run has been here before
+                saved_files.save_state("seen.json", ["https://example.com/1"])  # a run has been here before
                 p = Pipeline(tmp, vault=str(away), tracker_dir=away)
                 p.cfg["roles_dir"] = away / "Roles"
                 p.run(option)
@@ -745,7 +746,7 @@ class PipelineSteps(unittest.TestCase):
     def test_a_vault_that_goes_while_the_adverts_are_downloaded_costs_no_review(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             own_state_folder(self)
-            common.save_state("seen.json", ["https://example.com/1"])
+            saved_files.save_state("seen.json", ["https://example.com/1"])
             p = Pipeline(tmp, vault=str(Path(tmp) / "Notes"), tracker_dir=Path(tmp) / "Notes")
             p.cfg["roles_dir"].rmdir()
             p.cfg["roles_dir"] = Path(tmp) / "Notes" / "Roles"
@@ -760,7 +761,7 @@ class PipelineSteps(unittest.TestCase):
     def test_a_vault_that_goes_during_a_run_keeps_the_roles_it_found_for_the_next(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             own_state_folder(self)
-            common.save_state("seen.json", ["https://example.com/1"])
+            saved_files.save_state("seen.json", ["https://example.com/1"])
             p = Pipeline(tmp, vault=str(Path(tmp) / "Notes"))
             p.cfg["roles_dir"].rmdir()
             p.cfg |= {"roles_dir": Path(tmp) / "Notes" / "Roles", "tracker_dir": Path(tmp) / "Notes"}
@@ -1210,8 +1211,8 @@ class SharedFilesInARun(unittest.TestCase):
     """What a run saves at its end keeps what another process saved while it was reviewing."""
 
     def test_remembering_the_batch_keeps_adverts_another_process_saw_meanwhile(self) -> None:
-        from rolecrawl.common import load_state, update_state
         from rolecrawl.listings import key
+        from rolecrawl.saved_files import load_state, update_state
 
         own_state_folder(self)
         update_state("seen.json", lambda now: [*now, "https://example.com/added-by-hand"], [])

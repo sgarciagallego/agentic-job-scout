@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, common, files, notify, run, ui
+from rolecrawl import cli, common, files, notify, run, saved_files, ui
 
 from . import support
 from .support import TEST_CONFIG, own_state_folder
@@ -116,7 +116,7 @@ class AFolderItCannotWriteTo(unittest.TestCase):
         return " ".join(err.getvalue().split())
 
     def test_its_own_folders_and_those_above_them_are_named(self) -> None:
-        for path in (common.STATE / "logs", common.STATE.parent, common.DATA / "companies.json"):
+        for path in (saved_files.STATE / "logs", saved_files.STATE.parent, saved_files.DATA / "companies.json"):
             for code in (errno.EACCES, errno.EROFS):
                 with self.subTest(path=path, code=code):
                     said = self.stop(OSError(code, "no", str(path)))
@@ -126,14 +126,14 @@ class AFolderItCannotWriteTo(unittest.TestCase):
     def test_any_other_file_or_fault_is_still_a_crash(self) -> None:
         for e in (
             PermissionError(errno.EACCES, "no", "/elsewhere/x"),
-            FileNotFoundError(errno.ENOENT, "gone", str(common.STATE / "x.json")),
+            FileNotFoundError(errno.ENOENT, "gone", str(saved_files.STATE / "x.json")),
             OSError(errno.EIO, "broken"),  # with no file to name
         ):
             with self.subTest(e):
                 self.assertIn("a bug", self.stop(e))
 
     def test_a_disk_that_gives_an_error_is_named_and_never_called_a_bug(self) -> None:
-        said = self.stop(OSError(errno.EIO, "broken", str(common.STATE / "seen.json")))
+        said = self.stop(OSError(errno.EIO, "broken", str(saved_files.STATE / "seen.json")))
         self.assertIn("The disk gave an error at", said)
         self.assertIn("seen.json, so this stopped. Check that disk or drive, then run it again.", said)
         self.assertNotIn("a bug", said)
@@ -155,7 +155,7 @@ class AFolderItCannotWriteTo(unittest.TestCase):
         self.assertNotIn("a bug", gone + held + changing)
 
     def test_a_damaged_file_says_what_to_do_and_is_never_called_a_bug(self) -> None:
-        said = self.stop(common.DamagedError(common.STATE / "seen.json"))
+        said = self.stop(saved_files.DamagedError(saved_files.STATE / "seen.json"))
         self.assertIn("seen.json is damaged and cannot be read, so this stopped. Put back a copy of it", said)
         self.assertNotIn("a bug", said)
 
@@ -563,7 +563,7 @@ class GuessedCommand(unittest.TestCase):
     ANSWERED: ClassVar[dict[tuple[str, ...], tuple[str, ...]]] = {
         ("update", "upgrade"): ("-m pip install --upgrade rolecrawl", "rolecrawl init", "upgrading.md#upgrade"),
         ("config", "settings", "edit"): (ui.short(common.config_path()), "rolecrawl init"),
-        ("log", "logs"): (ui.short(common.LOGS), "pipeline.log", "watch.log"),
+        ("log", "logs"): (ui.short(saved_files.LOGS), "pipeline.log", "watch.log"),
         ("start", "restart"): ("rolecrawl schedule sets up",),
         ("stop", "pause"): ("rolecrawl schedule --off turns off", "rolecrawl schedule sets them up again"),
         ("setup", "install"): ("rolecrawl init", "keeps the settings you have"),

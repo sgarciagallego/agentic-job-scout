@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import common, files, names
+from . import files, names, saved_files
 
 # In STATE: one small file for each draft, and one for the watcher. Its lock says that the work is going on, and the
 # system lets go of it however the program ends. What it holds, a 1 and the program's process number, says that the
@@ -18,20 +18,22 @@ WORKING = "working"
 
 
 def _work_file(name: str) -> Path:
-    return common.STATE / WORKING / f"{hashlib.sha256(name.encode('utf-8', 'surrogateescape')).hexdigest()[:32]}.lock"
+    return (
+        saved_files.STATE / WORKING / f"{hashlib.sha256(name.encode('utf-8', 'surrogateescape')).hexdigest()[:32]}.lock"
+    )
 
 
 def start_work(name: str) -> int | None:
     """Say that this program is at work on `name`, until end_work. None when it, or another program, already is."""
-    files.make_dir(common.STATE / WORKING)
+    files.make_dir(saved_files.STATE / WORKING)
     fd = os.open(_work_file(name), os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        common._take_os_lock(fd)
+        saved_files._take_os_lock(fd)
         os.ftruncate(fd, 0)  # work cut off left its number here, and it can be longer than this one
         os.write(fd, b"1%d" % os.getpid())
     except OSError as e:
         os.close(fd)
-        if e.errno in common._BUSY:
+        if e.errno in saved_files._BUSY:
             return None
         raise
     return fd
@@ -50,7 +52,7 @@ def end_work(fd: int, cut: bool = False) -> None:
     try:
         if not cut:
             os.ftruncate(fd, 0)
-        common._give_back_os_lock(fd)
+        saved_files._give_back_os_lock(fd)
     finally:
         os.close(fd)
 
@@ -62,11 +64,11 @@ def work_on(name: str) -> str:
     except FileNotFoundError:
         return ""
     try:
-        common._take_os_lock(fd)
+        saved_files._take_os_lock(fd)
         cut = os.fstat(fd).st_size > 0
-        common._give_back_os_lock(fd)
+        saved_files._give_back_os_lock(fd)
     except OSError as e:
-        if e.errno in common._BUSY:
+        if e.errno in saved_files._BUSY:
             return "going"
         raise
     finally:

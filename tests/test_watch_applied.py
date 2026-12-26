@@ -16,7 +16,19 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, draft, export, files, index_note, liveness, restore, roles, watch, yaml_text
+from rolecrawl import (
+    cards,
+    draft,
+    export,
+    files,
+    index_note,
+    liveness,
+    restore,
+    roles,
+    saved_files,
+    watch,
+    yaml_text,
+)
 
 from .support import MINUTE, ROLE, Board, ended
 
@@ -46,7 +58,7 @@ class TheDayYouApplied(Board):
     @contextlib.contextmanager
     def changed_just_before_the_write(self, index: Path, was: str, now_is: str) -> Iterator[None]:
         """You change a note after the look has read it, and before it is read again to be written."""
-        real = common.note_lock
+        real = saved_files.note_lock
 
         def lock() -> Any:
             if lock_taken.call_count == 1:
@@ -154,7 +166,7 @@ class TheDayYouApplied(Board):
     def test_a_card_already_in_applied_or_with_no_known_status_keeps_an_empty_date(self) -> None:
         there = self.ready("Applied", "Already there")
         unknown = self.ready(name="Not known")
-        common.saved(cards.CARDS).unlink()  # as after an update from a version that kept none
+        saved_files.saved(cards.CARDS).unlink()  # as after an update from a version that kept none
         self.drag(unknown, "Applied")
         self.wait(MINUTE * 2)
         self.watcher = self.start()
@@ -204,20 +216,20 @@ class TheDayYouApplied(Board):
                 self.drag(index, "Not applying")
                 self.wait(MINUTE * 2)
                 if not known:  # archived by a version that kept nothing of its card
-                    common.saved(cards.CARDS).unlink()
+                    saved_files.saved(cards.CARDS).unlink()
                 restore.restore(self.cfg, index.parent.name)
                 self.wait(6)
                 self.assertEqual(self.back_to_applied(index), date_then)
 
     def test_nor_does_one_whose_mark_alone_says_that_it_was_there(self) -> None:
         def lost(_: Path) -> None:
-            common.saved(cards.CARDS).unlink()
+            saved_files.saved(cards.CARDS).unlink()
 
         def from_before_this_version(index: Path) -> None:
-            table = common.load_state(cards.CARDS, {})
+            table = saved_files.load_state(cards.CARDS, {})
             for what in ("applied", "sent", "undated"):
                 del table[index.parent.name][what]
-            common.save_state(cards.CARDS, table)
+            saved_files.save_state(cards.CARDS, table)
 
         def lost_and_moved_by_rolecrawl(index: Path) -> None:
             lost(index)
@@ -239,9 +251,9 @@ class TheDayYouApplied(Board):
         index = self.ready("Applied")
         self.drag(index, "Ready to apply")
         self.wait(6)
-        table = common.load_state(cards.CARDS, {})
+        table = saved_files.load_state(cards.CARDS, {})
         del table[index.parent.name]["undated"]
-        common.save_state(cards.CARDS, table)
+        saved_files.save_state(cards.CARDS, table)
         self.at(13)
         self.drag(index, "Applied")
         self.watcher = self.start()
@@ -308,7 +320,9 @@ class TheDayYouApplied(Board):
 
     def cannot_be_saved(self) -> Any:
         """cards.json takes no writes, as on a full disk."""
-        return mock.patch.object(common, "update_state", side_effect=OSError(errno.ENOSPC, "No space left on device"))
+        return mock.patch.object(
+            saved_files, "update_state", side_effect=OSError(errno.ENOSPC, "No space left on device")
+        )
 
     def test_nor_does_one_that_left_while_nothing_could_be_saved(self) -> None:
         def you(index: Path, to: str) -> None:
@@ -354,7 +368,7 @@ class TheDayYouApplied(Board):
         def archived(index: Path) -> None:
             self.drag(index, "Not applying")
             self.wait(MINUTE * 2)
-            common.saved(cards.CARDS).unlink()
+            saved_files.saved(cards.CARDS).unlink()
             restore.restore(self.cfg, index.parent.name)
 
         def not_saved(index: Path) -> None:
@@ -416,14 +430,14 @@ class TheDayYouApplied(Board):
     def test_nor_is_a_date_you_clear_at_once_written_again_when_that_it_was_could_not_be_saved(self) -> None:
         index = self.ready()
         self.drag(index, "Applied")
-        real, busy = common.update_state, [common.StateBusyError("busy")]
+        real, busy = saved_files.update_state, [saved_files.StateBusyError("busy")]
 
         def once_it_is_there(name: str, change: Any, default: Any) -> Any:
             if name == cards.CARDS and busy and self.applied(index):
                 raise busy.pop()
             return real(name, change, default)
 
-        with mock.patch.object(common, "update_state", side_effect=once_it_is_there):
+        with mock.patch.object(saved_files, "update_state", side_effect=once_it_is_there):
             while busy and self.now < datetime(2026, 12, 10, 12, 5).timestamp():
                 self.wait(2)
         self.assertEqual((busy, self.applied(index)), ([], "2026-12-10"))
@@ -482,14 +496,14 @@ class TheDayYouApplied(Board):
         self.drag(index, "Ready to apply")
         self.wait(10)
         index = self.rename(index, "Bolt, Engineer")
-        real, busy = common.update_state, [common.StateBusyError("busy")]
+        real, busy = saved_files.update_state, [saved_files.StateBusyError("busy")]
 
         def once(name: str, change: Any, default: Any) -> Any:
             if name == cards.CARDS and busy:
                 raise busy.pop()
             return real(name, change, default)
 
-        with mock.patch.object(common, "update_state", side_effect=once):
+        with mock.patch.object(saved_files, "update_state", side_effect=once):
             self.wait(6)
         self.assertEqual(busy, [])
         self.assertEqual(self.back_to_applied(index), "")
@@ -508,7 +522,7 @@ class TheDayYouApplied(Board):
                 self.wait(MINUTE + 10)
                 self.assertEqual(self.applied(index), "2026-12-10")
                 shutil.rmtree(index.parent)  # or the next one, with the same advert, would be taken for it
-                common.saved(cards.CARDS).unlink()
+                saved_files.saved(cards.CARDS).unlink()
 
     def test_two_roles_of_one_name_in_archive_each_keep_their_own_past(self) -> None:
         old = self.ready("Applied")
@@ -912,9 +926,9 @@ class TheDayYouApplied(Board):
 
     def kept(self, index: Path, **values: Any) -> None:
         """Change what cards.json has of a card."""
-        table = common.load_state(cards.CARDS, {})
+        table = saved_files.load_state(cards.CARDS, {})
         table[index.parent.name] |= values
-        common.save_state(cards.CARDS, table)
+        saved_files.save_state(cards.CARDS, table)
 
     def test_a_day_kept_by_a_clock_that_was_ahead_is_never_written(self) -> None:
         index = self.ready()
@@ -964,8 +978,8 @@ class TheDayYouApplied(Board):
                 index = self.ready(name=f"Acme, {damaged}")
                 self.drag(index, "Applied")
                 self.wait(10)
-                kept = common.load_state(cards.CARDS, {})
+                kept = saved_files.load_state(cards.CARDS, {})
                 kept[index.parent.name]["applied"] = damaged
-                common.save_state(cards.CARDS, kept)
+                saved_files.save_state(cards.CARDS, kept)
                 self.wait(MINUTE * 2)
                 self.assertEqual(self.applied(index), "")

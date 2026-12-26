@@ -39,14 +39,16 @@ from . import (
     publish,
     reasons,
     roles,
+    saved_files,
     sites,
     status,
     ui,
     yaml_text,
 )
-from .common import LISTINGS, REVIEWS, Config
+from .common import Config
 from .listings import Job, key
 from .run import FIT_RANK, watchlist_boards
+from .saved_files import LISTINGS, REVIEWS
 from .settings import SETTINGS
 
 WHOLE = 5  # adverts told of in full; with more, each gets one line
@@ -268,7 +270,7 @@ def unread(note: Path, name: str, asked: Asked, where: str = "") -> Tracked:
     company, _, title = name.partition(", ")
     said = f"Its note is only in the cloud or cannot be read, so no more is known: {ui.short(note)}."
     known = {job_name(company, title), job_name(company, title.rpartition(" - ")[0])}
-    fate = Fate(common.today(), name, where or "in your tracker", [said])
+    fate = Fate(saved_files.today(), name, where or "in your tracker", [said])
     return Tracked(fate, (), known, asked.fits(company, title))
 
 
@@ -296,7 +298,7 @@ def card_fate(card: Path, text: str) -> Fate:
     said = [] if at in roles.STUB_STATUSES else [off_the_board(at)]
     if at == names.ADD_FAILED and failed:
         said.append(f"It could not be added: {failed.rstrip('.')}.")
-    return Fate(common.today(), card.stem, where, [*said, f"Its card: {ui.short(card)}."])
+    return Fate(saved_files.today(), card.stem, where, [*said, f"Its card: {ui.short(card)}."])
 
 
 def off_the_board(at: str) -> str:
@@ -424,7 +426,7 @@ class Teller:
     def __init__(self, cfg: Config, days: Days) -> None:
         self.cfg, self.days, self.rules = cfg, days, gate.Rules(cfg)
         self.config = ui.short(common.config_path())
-        self.seen = set(common.load_state("seen.json", []))
+        self.seen = set(saved_files.load_state("seen.json", []))
         self.prints = changes.load()
 
     def fate(self, s: Saved) -> Fate:
@@ -757,7 +759,7 @@ def never_seen(cfg: Config, asked: Asked, days: Days) -> str:
     first, me = min(days.listings, default=""), files.program()
     since = (
         "the adverts of today"
-        if first == common.today()
+        if first == saved_files.today()
         else f"the adverts since {day_words(first).removeprefix('on ')}"
     )
     places = ["your tracker", *([] if asked.link else ["the bin"]), "the AI's verdicts"]
@@ -810,7 +812,7 @@ def said_of_boards(boards: list[dict[str, str]], saved: bool) -> str:
     if len(boards) > 1:
         return f"Runs read {len(boards)} job boards with a name like it, such as {shown}."
     said = f"Every run reads the job board {shown}."
-    last = common.load_state("source_health.json", {}).get(f"{board['ats']}:{board['slug']}")
+    last = saved_files.load_state("source_health.json", {}).get(f"{board['ats']}:{board['slug']}")
     if last and not last["ok"]:
         return f"{said} It did not answer in the last run."
     if last and (saved or not last["count"]):

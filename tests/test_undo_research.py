@@ -15,7 +15,6 @@ from rolecrawl import (
     binned,
     cards,
     collect,
-    common,
     draft,
     evidence_file,
     files,
@@ -27,6 +26,7 @@ from rolecrawl import (
     research,
     restore,
     roles,
+    saved_files,
     undo,
     watch,
 )
@@ -177,7 +177,7 @@ class ResearchedAgain(Board):
 
     def test_research_from_before_this_version_stays_in_the_notes_as_nothing_shows_who_wrote_it(self) -> None:
         index = self.role("Shortlisted", documents=False)
-        common.saved(cards.CARDS).unlink()
+        saved_files.saved(cards.CARDS).unlink()
         self.moved_back(index, "To add")
         self.assertEqual(self.in_bin(), {})
         self.assertIn("Deep Mission", roles.sections(self.note(index, roles.COMPANY))[1][roles.EARLIER])
@@ -499,7 +499,7 @@ class ResearchedAgain(Board):
                     )  # and it is known by its own past
                     self.assertIsNone(cards.known("Bolt, Designer"))
                     shutil.rmtree(index.parent)
-                    common.saved(cards.CARDS).unlink()
+                    saved_files.saved(cards.CARDS).unlink()
 
     def test_nor_to_one_you_give_the_name_while_claude_is_asked(self) -> None:
         for company, ads in (("Bolt", True), ("Acme", True), ("Acme", False)):  # another job of one title there too
@@ -531,7 +531,7 @@ class ResearchedAgain(Board):
                 self.assertEqual(self.notes_of(index), before[0])
                 self.assertEqual(cards.again(ROLE), (False, None))
                 shutil.rmtree(index.parent)
-                common.saved(cards.CARDS).unlink()
+                saved_files.saved(cards.CARDS).unlink()
 
     def test_nor_is_a_date_or_a_move_that_waits_done_to_it(self) -> None:
         for was, to in (("Ready to apply", "Shortlisted"), ("Ready to apply", "Applied")):
@@ -549,7 +549,7 @@ class ResearchedAgain(Board):
                 self.assertEqual(self.notes_of(index), before)
                 self.assertEqual(self.documents(index), DRAFTED)
                 shutil.rmtree(index.parent)
-                common.saved(cards.CARDS).unlink()
+                saved_files.saved(cards.CARDS).unlink()
 
     def before_the_look(self, how: str, index: Path) -> None:
         """What reads or writes a note before the watcher has looked at it as a still one."""
@@ -561,7 +561,7 @@ class ResearchedAgain(Board):
             self.assertTrue(headings.is_kept(self.cfg, index, files.note_text(index), index.stat().st_mtime))
 
     def test_nor_is_an_answer_the_version_before_kept_which_does_not_say_what_it_is_about(self) -> None:
-        full = mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device"))
+        full = mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left on device"))
         nothing: contextlib.AbstractContextManager[Any] = contextlib.nullcontext()
         for how in (
             "a status rolecrawl sets",
@@ -585,7 +585,7 @@ class ResearchedAgain(Board):
                 self.assertEqual(self.note(index, roles.COMPANY), company)
                 self.assertEqual(cards.again(ROLE), (False, None))
                 shutil.rmtree(index.parent)
-                common.saved(cards.CARDS).unlink()
+                saved_files.saved(cards.CARDS).unlink()
 
     def test_nor_does_its_draft_go_to_the_bin_for_a_move_of_the_older_role(self) -> None:
         for how, known in (("a note you are typing in", True), ("a note you are typing in", False), ("init", True)):
@@ -605,7 +605,7 @@ class ResearchedAgain(Board):
                 self.assertEqual(self.documents(index), DRAFTED)
                 self.assertEqual(self.notes_of(index), before)
                 shutil.rmtree(index.parent)
-                common.saved(cards.CARDS).unlink()
+                saved_files.saved(cards.CARDS).unlink()
 
     def correct_the_link(self, index: Path, to: str = f"{LINK}?from=you") -> None:
         text = re.sub(r"(?m)^advert:.*$", f"advert: {to}", self.note(index, "Index"))
@@ -637,7 +637,7 @@ class ResearchedAgain(Board):
                 self.assertNotIn("not certain", self.log_of(index))
                 shutil.rmtree(index.parent)
                 shutil.rmtree(self.root / ".bin")
-                common.saved(cards.CARDS).unlink()
+                saved_files.saved(cards.CARDS).unlink()
 
     def test_a_card_dragged_a_moment_after_you_paste_or_correct_its_link_is_still_your_move(self) -> None:
         for was in ('""', LINK):
@@ -653,7 +653,7 @@ class ResearchedAgain(Board):
                 self.assert_new_research_came(index)
                 shutil.rmtree(index.parent)
                 shutil.rmtree(self.root / ".bin")
-                common.saved(cards.CARDS).unlink()
+                saved_files.saved(cards.CARDS).unlink()
 
     def test_a_role_that_gets_a_deleted_ones_name_brings_what_is_known_of_it_however_new_its_note_is(self) -> None:
         index = self.role("Shortlisted", documents=False)  # with nothing that waits
@@ -706,7 +706,7 @@ class ResearchedAgain(Board):
     def test_an_answer_that_cannot_be_saved_is_held_until_the_notes_have_it(self) -> None:
         index = self.role("Shortlisted", documents=False)
         full = OSError(28, "No space left on device")
-        refused = [mock.patch.object(common, "update_state", side_effect=full)]
+        refused = [mock.patch.object(saved_files, "update_state", side_effect=full)]
         refused.append(mock.patch.object(binned, "put", side_effect=binned.BinError(binned.DISK_FULL)))
 
         def answer(*_: Any) -> dict[str, str]:
@@ -729,7 +729,10 @@ class ResearchedAgain(Board):
         index = self.role("Shortlisted", documents=False)
         self.wait(6)
         self.drag(index, "To add")
-        saved, full = cards.wrote, mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left"))
+        saved, full = (
+            cards.wrote,
+            mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left")),
+        )
 
         def wrote(role: str, sections: dict[str, str]) -> None:
             saved(role, sections)

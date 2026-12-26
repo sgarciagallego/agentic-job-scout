@@ -40,6 +40,7 @@ from rolecrawl import (
     review,
     roles,
     run,
+    saved_files,
     schedule,
     settings,
     status,
@@ -886,7 +887,7 @@ class EveryAlert(unittest.TestCase):
         for now in ("has changed since", "is not in your vault now", "is not there now"):
             with (
                 mock.patch.object(Path, "home", return_value=self.tmp),
-                mock.patch.object(common, "BACKUPS", self.tmp / ".local/share/rolecrawl/backups"),
+                mock.patch.object(saved_files, "BACKUPS", self.tmp / ".local/share/rolecrawl/backups"),
                 mock.patch.object(unfinished_notes, "_saved_texts", return_value=[self.tmp / "copy"]),
                 mock.patch.object(
                     unfinished_notes,
@@ -928,8 +929,8 @@ class EveryAlert(unittest.TestCase):
     def stops(self) -> None:
         for why in self.of_a_run():
             run.report_stop(why)
-        damaged = [common.DamagedError(Path(YOURS) / name) for name in (*common.LOST_WITHOUT, "feeds.json")]
-        for error in (*damaged, common.StateBusyError(YOURS), ValueError(YOURS), OSError(28, YOURS)):
+        damaged = [saved_files.DamagedError(Path(YOURS) / name) for name in (*saved_files.LOST_WITHOUT, "feeds.json")]
+        for error in (*damaged, saved_files.StateBusyError(YOURS), ValueError(YOURS), OSError(28, YOURS)):
             with (
                 mock.patch.object(run, "run", side_effect=error),
                 mock.patch("sys.argv", ["run"]),

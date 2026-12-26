@@ -25,7 +25,6 @@ from rolecrawl import (
     ai_anthropic,
     ai_claude_code,
     ai_program,
-    common,
     draft,
     files,
     llm,
@@ -33,6 +32,7 @@ from rolecrawl import (
     places,
     research,
     review,
+    saved_files,
     scratch,
     sites,
     ui,
@@ -493,7 +493,7 @@ class Budget(unittest.TestCase):
         self.assertAlmostEqual(llm.cost(usage, "anthropic"), 4.0 + 4.0)
         own_state_folder(self)
         llm.record(usage, "anthropic")
-        self.assertEqual(common.load_state("usage.json", {})[llm.month()]["input_tokens"], 1_500_000)
+        self.assertEqual(saved_files.load_state("usage.json", {})[llm.month()]["input_tokens"], 1_500_000)
 
     def test_an_answer_no_other_model_stepped_in_for_is_counted_once(self) -> None:
         used = self.usage(input_tokens=10, output_tokens=5)
@@ -508,7 +508,7 @@ class Budget(unittest.TestCase):
             with self.subTest(provider.name):
                 own_state_folder(self)
                 llm.record(ai.Usage(model="a-model", sent=1_000_000, written=1_000), provider.name)
-                counted = common.load_state("usage.json", {})[llm.month()]
+                counted = saved_files.load_state("usage.json", {})[llm.month()]
                 self.assertEqual((counted["calls"], counted["input_tokens"]), (1, 1_000_000))
                 self.assertEqual(counted["usd"] > 0, provider.billed)
 
@@ -537,7 +537,7 @@ class Budget(unittest.TestCase):
                 self.assertIn(says, str(stop.exception))
                 self.assertNotIn(says, stop.exception.why.short)
                 asked.assert_not_called()
-                self.assertEqual(common.load_state("usage.json", {}), {})
+                self.assertEqual(saved_files.load_state("usage.json", {}), {})
                 before = llm.signed_out(CFG | {"ai_provider": "anthropic", "claude_backend": ""}, ("review",))
                 self.assertIn(says, str(before))  # as a run asks, before it reads a job board
 
@@ -588,12 +588,12 @@ class Budget(unittest.TestCase):
                     llm._ask(ANTHROPIC, QUESTION)
                 self.assertNotIsInstance(failed.exception, llm.UnavailableError)
                 self.assertEqual(llm.spent(), price)
-                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 1)
+                self.assertEqual(llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), 1)
 
     def test_calls_stop_once_the_month_reaches_the_budget(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         answer = self.answer(input_tokens=1_000_000, output_tokens=0)
         client = mock.Mock()
@@ -603,7 +603,7 @@ class Budget(unittest.TestCase):
         with (
             mock.patch.object(llm, "config", return_value={"monthly_budget": 3}),
             mock.patch.object(ai_anthropic, "client", return_value=client),
-            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),  # a usage.json of its own
+            mock.patch.dict(saved_files.SAVED_IN, {"usage.json": Path(tmp.name)}),  # a usage.json of its own
         ):
             llm._ask(ANTHROPIC, QUESTION)  # $2
             llm._ask(ANTHROPIC, QUESTION)  # $4: over, but only known once it's answered
@@ -617,12 +617,12 @@ class Budget(unittest.TestCase):
     def test_claude_is_called_without_the_state_lock_and_its_cost_is_recorded(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         held: list[bool] = []
 
         def answer(**_: Any) -> Any:
-            held.append(common.holding_lock())
+            held.append(saved_files.holding_lock())
             return self.answer(input_tokens=10, output_tokens=0)
 
         client = mock.Mock()
@@ -632,7 +632,7 @@ class Budget(unittest.TestCase):
         with (
             mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
             mock.patch.object(ai_anthropic, "client", return_value=client),
-            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),
+            mock.patch.dict(saved_files.SAVED_IN, {"usage.json": Path(tmp.name)}),
         ):
             llm._ask(ANTHROPIC, QUESTION)
         self.assertEqual(held, [False])
@@ -643,7 +643,7 @@ class Budget(unittest.TestCase):
     def test_a_busy_lock_keeps_a_paid_answer_and_logs_the_cost_left_out(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         answer = self.answer(input_tokens=10, output_tokens=0)
         client = mock.Mock()
@@ -651,7 +651,7 @@ class Budget(unittest.TestCase):
         with (
             mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
             mock.patch.object(ai_anthropic, "client", return_value=client),
-            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            mock.patch.object(llm, "update_state", side_effect=saved_files.busy()),
             self.assertLogs("rolecrawl.llm", "WARNING") as logged,
         ):
             self.addCleanup(llm._uncounted.update, calls=0)  # the busy lock also left this call uncounted
@@ -938,7 +938,7 @@ class CannotBeReached(unittest.TestCase):
                     self.assertNotIn("signed out", str(stop.exception))
                 self.assertEqual(run.call_count, 2)
                 wait.assert_called_once_with(ai_claude_code.RENEW_WAIT)
-                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), counted)
+                self.assertEqual(llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), counted)
 
     def test_a_timeout_never_carries_the_prompt_into_a_note_or_an_alert(self) -> None:
         import subprocess
@@ -1049,7 +1049,7 @@ class EveryAnswerIsChecked(unittest.TestCase):
                 self.assertTrue(second.startswith("the advert\n\n"))
                 self.assertIn(why, second)
                 self.assertNotIn("SECRET", second)
-                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 2)
+                self.assertEqual(llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), 2)
 
     def test_the_second_try_needs_room_in_the_day_and_without_it_you_hear_of_the_limit(self) -> None:
         for by in (ON_YOUR_PLAN, ON_THE_API):
@@ -1071,7 +1071,7 @@ class EveryAnswerIsChecked(unittest.TestCase):
                 ):
                     llm.verdict("rules", "the advert", self.FORM, by=by)
                 self.assertEqual(sent.call_count + started.call_count, 1)
-                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 1)
+                self.assertEqual(llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), 1)
 
     def test_only_an_answer_that_is_there_is_asked_for_again(self) -> None:
         for stdout, stderr, code, fault in (
@@ -1127,7 +1127,7 @@ class EveryAnswerIsChecked(unittest.TestCase):
             mock.patch.object(ai_anthropic, "client", return_value=fake),
         ):
             self.assertEqual(llm.verdict("rules", "the advert", self.FORM, by=ON_THE_API), self.GOOD)
-        month = common.load_state("usage.json", {})[llm.month()]
+        month = saved_files.load_state("usage.json", {})[llm.month()]
         self.assertEqual((month["calls"], month["calls_by_day"][llm.today().isoformat()]), (2, 2))
 
     def test_research_in_a_form_is_checked_too(self) -> None:
@@ -1178,7 +1178,7 @@ class WhatTheAISaid(unittest.TestCase):
 
     def test_no_message_repeats_it_and_one_file_and_the_error_keep_it(self) -> None:
         kept = own_state_folder(self) / "logs" / "ai-error.log"
-        with mock.patch.object(common, "LOGS", kept.parent):
+        with mock.patch.object(saved_files, "LOGS", kept.parent):
             for fault in ai.Fault:
                 own = fault in (ai.Fault.MISSING, ai.Fault.BLOCKED)  # those two hold rolecrawl's own words beside it
                 for provider in ai.PROVIDERS.values():
@@ -1253,7 +1253,7 @@ class WhatTheAISaid(unittest.TestCase):
         ):
             review.review([listing() for _ in range(12)], CFG | {"review_model": "sonet", "evidence_file": evidence})
         self.assertLessEqual(run.call_count, 3)  # those that were under way when the first was refused
-        self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 0)
+        self.assertEqual(llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), 0)
 
 
 class BeforeAnythingIsSent(unittest.TestCase):
@@ -1267,7 +1267,7 @@ class BeforeAnythingIsSent(unittest.TestCase):
             self.assertRaises(llm.ClaudeError) as stop,
         ):
             call(llm.chosen({"ai_provider": "robin"}, "review"))
-        self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 0)
+        self.assertEqual(llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), 0)
         return stop.exception
 
     def test_a_question_longer_than_reaches_the_ai_whole_is_not_sent(self) -> None:
@@ -1357,7 +1357,7 @@ class SwitchedOff(unittest.TestCase):
                         call("rules", "prompt", *more, by=by)
                 run.assert_not_called()
                 anthropic.Anthropic.assert_not_called()
-                self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 0)
+                self.assertEqual(llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), 0)
 
 
 class WhetherClaudeAnswers(unittest.TestCase):
@@ -1392,12 +1392,14 @@ class WhetherClaudeAnswers(unittest.TestCase):
             mock.patch("rolecrawl.ai_program.finished", return_value=out) as run,
         ):
             self.assertIsNone(llm.out_of_reach(CFG | {"draft_model": "", "research_model": ""}, self.ALL))
-            self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 1)
+            self.assertEqual(llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), 1)
             out.stdout = json.dumps({"is_error": True, "result": "You've hit your weekly limit"})
             self.assertIsInstance(
                 llm.out_of_reach(CFG | {"draft_model": "", "research_model": ""}, self.ALL), llm.LimitError
             )
-            self.assertEqual(llm.calls_on(common.load_state("usage.json", {}), llm.today()), 1)  # a refusal is not one
+            self.assertEqual(
+                llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), 1
+            )  # a refusal is not one
         self.assertEqual(run.call_count, 2)
         cmd = run.call_args.args[0]
         self.assertEqual(cmd[cmd.index("--tools") + 1], "")
@@ -1467,7 +1469,7 @@ class WritingWithNoTools(unittest.TestCase):
         from types import SimpleNamespace
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         done = SimpleNamespace(
             stop_reason="end_turn",
@@ -1484,7 +1486,7 @@ class WritingWithNoTools(unittest.TestCase):
         with (
             mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
             mock.patch.object(ai_anthropic, "client", return_value=fake),
-            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),
+            mock.patch.dict(saved_files.SAVED_IN, {"usage.json": Path(tmp.name)}),
         ):
             md = llm.writing("rules", "evidence and findings", by=ON_THE_API, effort="high")
         self.assertEqual(md, "## Gaps for the letter\n\nOne.")
@@ -2101,7 +2103,7 @@ class DailyCallLimit(unittest.TestCase):
         from datetime import date
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -2109,7 +2111,7 @@ class DailyCallLimit(unittest.TestCase):
         self.settings: dict[str, Any] = {"max_calls_per_day": 2, "monthly_budget": 0}
         self.day = date(*self.DAY)
         for patch in (
-            mock.patch.dict(common.SAVED_IN, {"usage.json": self.state}),  # a usage.json of its own
+            mock.patch.dict(saved_files.SAVED_IN, {"usage.json": self.state}),  # a usage.json of its own
             mock.patch.object(llm, "config", side_effect=lambda: self.settings),
             mock.patch.object(llm, "today", side_effect=lambda: self.day),
             mock.patch.object(llm, "month", side_effect=lambda: f"{self.day:%Y-%m}"),
@@ -2564,12 +2566,12 @@ class DailyCallLimit(unittest.TestCase):
     def test_a_busy_lock_lets_a_few_calls_through_uncounted_then_stops_them(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         self.settings["max_calls_per_day"] = 100
         run = self.claude_code()
         with (
-            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            mock.patch.object(llm, "update_state", side_effect=saved_files.busy()),
             self.assertLogs("rolecrawl.llm", "WARNING") as logged,
         ):
             for _ in range(llm.UNCOUNTED_LIMIT):
@@ -2587,12 +2589,12 @@ class DailyCallLimit(unittest.TestCase):
     def test_the_fourth_call_in_a_row_that_cannot_be_counted_is_refused(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         self.settings["max_calls_per_day"] = 0  # no limit for the day, so only this one can stop it
         run = self.claude_code()
         with (
-            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            mock.patch.object(llm, "update_state", side_effect=saved_files.busy()),
             self.assertLogs("rolecrawl.llm", "WARNING"),
         ):
             for _ in range(3):
@@ -2604,12 +2606,12 @@ class DailyCallLimit(unittest.TestCase):
     def test_calls_that_could_not_be_counted_still_count_towards_the_day_limit(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         self.save({"2026-12": {"calls_by_day": {"2026-12-21": 1}}})  # one of the two allowed
         run = self.claude_code()
         with (
-            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            mock.patch.object(llm, "update_state", side_effect=saved_files.busy()),
             self.assertLogs("rolecrawl.llm", "WARNING"),
         ):
             llm.verdict("rules", "advert", {"type": "object"}, by=ON_YOUR_PLAN)
@@ -2620,12 +2622,12 @@ class DailyCallLimit(unittest.TestCase):
     def test_a_busy_lock_still_refuses_a_call_once_the_day_is_at_its_limit(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         self.save({"2026-12": {"calls_by_day": {"2026-12-21": 2}}})
         run = self.claude_code()
         with (
-            mock.patch.object(llm, "update_state", side_effect=common.busy()),
+            mock.patch.object(llm, "update_state", side_effect=saved_files.busy()),
             self.assertRaises(llm.CallLimitError),
         ):
             llm.verdict("rules", "advert", {"type": "object"}, by=ON_YOUR_PLAN)
@@ -2781,7 +2783,7 @@ AI_IMPORTS_OF = {  # and these, for the one module that needs it
         *("socket", "ssl", "threading"),  # a thread only to end a connection when the time is over
         *("urllib.parse", "urllib.request", "common.user_agent"),
     },
-    "ai_program.py": {"common", "subprocess"},
+    "ai_program.py": {"saved_files", "subprocess"},
     "ai_responses.py": {"hashlib"},
 }
 PROGRAMS = "|".join(re.escape(row.program) for row in ai.PROVIDERS.values() if row.program)

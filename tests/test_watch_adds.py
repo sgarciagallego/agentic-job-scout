@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, draft, files, names, roles, watch
+from rolecrawl import cards, draft, files, names, roles, saved_files, watch
 
 from .support import StubBoard, own_state_folder, second_writer_after
 
@@ -394,7 +394,7 @@ class StubCards(StubBoard):
         self.send.assert_called_once()
 
     def test_a_busy_lock_puts_the_stub_back_and_it_is_tried_at_the_next_look(self) -> None:
-        from rolecrawl.common import StateBusyError
+        from rolecrawl.saved_files import StateBusyError
 
         stub = self.stub()
         index = self.role()
@@ -701,7 +701,7 @@ class UnwrittenCards(StubBoard):
         self.assertIn(f'why_failed: "{watch.UNEXPECTED}"', stub.read_text(encoding="utf-8"))
 
     def test_a_busy_lock_still_counts_when_the_card_cannot_be_put_back(self) -> None:
-        from rolecrawl.common import StateBusyError
+        from rolecrawl.saved_files import StateBusyError
 
         self.stub()
         self.refuse("To add", times=99)
@@ -834,7 +834,7 @@ class UnwrittenCards(StubBoard):
     def test_a_card_whose_reason_an_earlier_rolecrawl_saved_is_told_without_its_short_form(self) -> None:
         self.stub(status="Adding")
         due = {"status": "Add failed", "fields": {"why_failed": "It is gone, and here is all of it."}, "told": False}
-        common.save_state("watch.json", {"owed": {"Acme.md": due | {"advert": "https://jobs.example.com/a/1"}}})
+        saved_files.save_state("watch.json", {"owed": {"Acme.md": due | {"advert": "https://jobs.example.com/a/1"}}})
         w = self.watcher()
         w.recover()
         w.tell_not_added()
@@ -853,7 +853,7 @@ class UnwrittenCards(StubBoard):
         ]
         damaged = [json.dumps({"owed": {"good": good} | {str(n): b for n, b in enumerate(bad)}, "from_old": {"A": 1}})]
         damaged += ["", "{", "[]", "null", '{"owed": [1], "from_old": 3, "last_run": null}', "\xff"]
-        path = common.saved("watch.json")
+        path = saved_files.saved("watch.json")
         path.parent.mkdir(parents=True, exist_ok=True)
         for text in damaged:
             with self.subTest(text):
@@ -895,7 +895,7 @@ class BusyLocks(StubBoard):
         return adding
 
     def test_three_busy_locks_in_a_row_fail_the_card_in_fixed_words_with_one_alert(self) -> None:
-        from rolecrawl.common import StateBusyError
+        from rolecrawl.saved_files import StateBusyError
 
         stub = self.stub()
         w = self.watcher()
@@ -914,7 +914,7 @@ class BusyLocks(StubBoard):
         self.assertEqual(adding.call_count, 3)
 
     def test_two_busy_locks_then_a_success_add_the_role_and_start_the_count_again(self) -> None:
-        from rolecrawl.common import StateBusyError
+        from rolecrawl.saved_files import StateBusyError
 
         stub = self.stub()
         w = self.watcher()
@@ -927,7 +927,7 @@ class BusyLocks(StubBoard):
 
     def test_another_failure_or_an_outage_between_busy_locks_starts_the_count_again(self) -> None:
         from rolecrawl import llm
-        from rolecrawl.common import StateBusyError
+        from rolecrawl.saved_files import StateBusyError
 
         self.stub()
         w = self.watcher()
@@ -939,7 +939,7 @@ class BusyLocks(StubBoard):
         self.assertEqual(w.busy, {})
 
     def test_the_count_is_kept_for_each_card_on_its_own(self) -> None:
-        from rolecrawl.common import StateBusyError
+        from rolecrawl.saved_files import StateBusyError
 
         a, b = self.stub("Acme"), self.stub("Bolt", advert="https://jobs.example.com/b/2")
         w = self.watcher()
@@ -949,7 +949,7 @@ class BusyLocks(StubBoard):
         self.assertEqual(w.busy, {b: 2})
 
     def test_a_failed_card_dragged_back_to_to_add_starts_from_zero(self) -> None:
-        from rolecrawl.common import StateBusyError
+        from rolecrawl.saved_files import StateBusyError
 
         stub = self.stub()
         w = self.watcher()
@@ -962,7 +962,7 @@ class BusyLocks(StubBoard):
         self.assertEqual(list(w.busy.values()), [2])
 
     def test_a_restart_forgets_the_count_and_allows_at_most_three_more_tries(self) -> None:
-        from rolecrawl.common import StateBusyError
+        from rolecrawl.saved_files import StateBusyError
 
         stub = self.stub()
         self.busy_then(self.watcher(), [StateBusyError("busy")] * 2)

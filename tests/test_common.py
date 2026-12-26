@@ -34,6 +34,7 @@ from rolecrawl import (
     publish,
     research,
     run,
+    saved_files,
     status,
     ui,
     unfinished_notes,
@@ -62,7 +63,7 @@ class CompanyLists(unittest.TestCase):
             with (
                 mock.patch.object(common, "COMPANIES", shipped),
                 mock.patch.object(common, "MY_COMPANIES", mine),
-                mock.patch.dict(common.SAVED_IN, {"companies.json": mine.parent}),
+                mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = common.add_companies([{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "beta"}])
                 self.assertEqual(added, [{"ats": "lever", "slug": "beta"}])
@@ -124,7 +125,7 @@ class BoardSlugs(unittest.TestCase):
             with (
                 mock.patch.object(common, "COMPANIES", shipped),
                 mock.patch.object(common, "MY_COMPANIES", mine),
-                mock.patch.dict(common.SAVED_IN, {"companies.json": mine.parent}),
+                mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = common.add_companies(
                     [{"ats": "recruitee", "slug": "x.example/?"}, {"ats": "lever", "slug": "beta"}]
@@ -149,7 +150,7 @@ class NoSettings(unittest.TestCase):
 class SavedFiles(unittest.TestCase):
     def test_every_file_with_a_folder_of_its_own_is_listed_in_files_and_folders(self) -> None:
         page = (Path(__file__).parent.parent / "docs" / "files.md").read_text(encoding="utf-8")
-        for name in common.SAVED_IN:
+        for name in saved_files.SAVED_IN:
             with self.subTest(name):
                 self.assertIn(f"| `{name}` |", page)
 
@@ -233,41 +234,41 @@ SRC = Path(__file__).resolve().parent.parent / "src"
 # argv[1] seconds, says "held", holds it for argv[2] seconds, and exits 3 if the lock stayed busy.
 OTHER_PROCESS = """
 import sys, time
-from rolecrawl import common
-common.LOCK_WAIT = float(sys.argv[1])
+from rolecrawl import saved_files
+saved_files.LOCK_WAIT = float(sys.argv[1])
 try:
-    with common.locked():
+    with saved_files.locked():
         print("held", flush=True)
         time.sleep(float(sys.argv[2]))
-except common.StateBusyError:
+except saved_files.StateBusyError:
     sys.exit(3)
 """
 # A second process started while this one holds the lock: it finds it busy at once (exit 4 if not), says
 # "busy", then waits up to 30 seconds for it, says "held" and exits 0.
 WAITS_FOR_IT = """
 import sys
-from rolecrawl import common
-common.LOCK_WAIT = 0
+from rolecrawl import saved_files
+saved_files.LOCK_WAIT = 0
 try:
-    with common.locked():
+    with saved_files.locked():
         sys.exit(4)
-except common.StateBusyError:
+except saved_files.StateBusyError:
     print("busy", flush=True)
-common.LOCK_WAIT = 30
-with common.locked():
+saved_files.LOCK_WAIT = 30
+with saved_files.locked():
     print("held", flush=True)
 """
 # A process killed halfway through changing seen.json, with the lock held.
 KILLED_MIDWAY = """
 import time
-from rolecrawl import common
+from rolecrawl import saved_files
 
 def change(now):
     print("held", flush=True)
     time.sleep(30)
     return now + ["never saved"]
 
-common.update_state("seen.json", change, [])
+saved_files.update_state("seen.json", change, [])
 """
 
 
@@ -281,7 +282,7 @@ class StateLock(unittest.TestCase):
         self.state = Path(tmp.name) / "rolecrawl"
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
-        stack.enter_context(mock.patch.object(common, "STATE", self.state))
+        stack.enter_context(mock.patch.object(saved_files, "STATE", self.state))
         self.env = os.environ | {"XDG_STATE_HOME": tmp.name, "PYTHONPATH": str(SRC)}
 
     def other_process(self, code: str, *args: str) -> subprocess.Popen[str]:
@@ -313,9 +314,9 @@ class StateLock(unittest.TestCase):
         self.other_process(OTHER_PROCESS, "5", "30")
         start = time.monotonic()
         with (
-            mock.patch.object(common, "LOCK_WAIT", 0.6),
-            self.assertRaises(common.StateBusyError) as stop,
-            common.locked(),
+            mock.patch.object(saved_files, "LOCK_WAIT", 0.6),
+            self.assertRaises(saved_files.StateBusyError) as stop,
+            saved_files.locked(),
         ):
             self.fail("took a lock another process holds")
         self.assertGreaterEqual(time.monotonic() - start, 0.6)
@@ -324,12 +325,12 @@ class StateLock(unittest.TestCase):
 
     def test_a_second_process_gets_the_lock_once_the_first_lets_go(self) -> None:
         self.other_process(OTHER_PROCESS, "5", "0.5")
-        with mock.patch.object(common, "LOCK_WAIT", 10), common.locked():
-            self.assertTrue(common.holding_lock())
+        with mock.patch.object(saved_files, "LOCK_WAIT", 10), saved_files.locked():
+            self.assertTrue(saved_files.holding_lock())
 
     # These two run the real lock in two processes: fcntl here, msvcrt on Windows, where CI runs them too.
     def test_a_second_process_waits_and_gives_up_while_the_lock_is_held(self) -> None:
-        with common.locked():
+        with saved_files.locked():
             start = time.monotonic()
             child = subprocess.run(
                 [sys.executable, "-c", OTHER_PROCESS, "1", "0"],
@@ -343,7 +344,7 @@ class StateLock(unittest.TestCase):
         self.assertGreaterEqual(waited, 1)
 
     def test_a_second_process_gets_the_lock_once_this_one_lets_go(self) -> None:
-        with common.locked():
+        with saved_files.locked():
             child = subprocess.Popen(
                 [sys.executable, "-c", WAITS_FOR_IT],
                 env=self.env,
@@ -361,31 +362,31 @@ class StateLock(unittest.TestCase):
         self.assertEqual(child.wait(timeout=30), 0)
 
     def test_a_process_killed_holding_the_lock_leaves_nothing_behind(self) -> None:
-        common.update_state("seen.json", lambda now: [*now, "kept"], [])
+        saved_files.update_state("seen.json", lambda now: [*now, "kept"], [])
         child = self.other_process(KILLED_MIDWAY)
         child.kill()
         child.wait(timeout=60)
         # Free at once. Windows frees a killed process's locked region only when "system resources" allow
         # (Microsoft's LockFileEx), so there it may take a moment.
-        with mock.patch.object(common, "LOCK_WAIT", 5 if sys.platform == "win32" else 0), common.locked():
-            self.assertEqual(common.load_state("seen.json", None), ["kept"])  # the old file, whole
+        with mock.patch.object(saved_files, "LOCK_WAIT", 5 if sys.platform == "win32" else 0), saved_files.locked():
+            self.assertEqual(saved_files.load_state("seen.json", None), ["kept"])  # the old file, whole
         self.assertTrue((self.state / "state.lock").exists())  # never deleted, so every process locks this one
         self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["seen.json", "state.lock"])
 
     def test_the_same_thread_can_take_the_lock_again_and_holds_it_until_the_outer_one_ends(self) -> None:
-        with common.locked():
-            with common.locked():
-                self.assertTrue(common.holding_lock())
-            self.assertTrue(common.holding_lock())
+        with saved_files.locked():
+            with saved_files.locked():
+                self.assertTrue(saved_files.holding_lock())
+            self.assertTrue(saved_files.holding_lock())
             self.assertFalse(self.other_process_can_lock())
-        self.assertFalse(common.holding_lock())
+        self.assertFalse(saved_files.holding_lock())
         self.assertTrue(self.other_process_can_lock())
 
     def test_another_thread_waits_its_turn_then_gives_up(self) -> None:
         holding, done = threading.Event(), threading.Event()
 
         def hold() -> None:
-            with common.locked():
+            with saved_files.locked():
                 holding.set()
                 wait_for(done)
 
@@ -394,21 +395,21 @@ class StateLock(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(done.set)
         wait_for(holding)
-        self.assertFalse(common.holding_lock())  # held, but by the other thread
+        self.assertFalse(saved_files.holding_lock())  # held, but by the other thread
         with (
-            mock.patch.object(common, "LOCK_WAIT", 0.3),
-            self.assertRaises(common.StateBusyError),
-            common.locked(),
+            mock.patch.object(saved_files, "LOCK_WAIT", 0.3),
+            self.assertRaises(saved_files.StateBusyError),
+            saved_files.locked(),
         ):
             self.fail("two threads held the lock at once")
         done.set()
         thread.join()
-        with common.locked():
-            self.assertTrue(common.holding_lock())
+        with saved_files.locked():
+            self.assertTrue(saved_files.holding_lock())
 
     def test_a_process_started_while_the_lock_is_held_waits_and_never_keeps_it(self) -> None:
         # As the watcher starts a run: the child waits while the parent holds the lock, and inherits none of it.
-        with common.locked():
+        with saved_files.locked():
             self.assertFalse(self.other_process_can_lock())
             sleeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], env=self.env)
             self.addCleanup(sleeper.wait)
@@ -428,19 +429,19 @@ class StateLock(unittest.TestCase):
 
         fake = types.SimpleNamespace(LK_NBLCK=2, LK_UNLCK=0, locking=locking)
         with mock.patch.dict(sys.modules, {"msvcrt": fake}):
-            take, give_back = common._os_lock("nt")
+            take, give_back = saved_files._os_lock("nt")
         with (
-            mock.patch.object(common, "_take_os_lock", take),
-            mock.patch.object(common, "_give_back_os_lock", give_back),
+            mock.patch.object(saved_files, "_take_os_lock", take),
+            mock.patch.object(saved_files, "_give_back_os_lock", give_back),
         ):
-            with common.locked(), common.locked():
+            with saved_files.locked(), saved_files.locked():
                 pass
             self.assertEqual(calls, [(0, fake.LK_NBLCK, 1), (0, fake.LK_UNLCK, 1)])
             held_elsewhere["busy"] = True
             with (
-                mock.patch.object(common, "LOCK_WAIT", 0.3),
-                self.assertRaises(common.StateBusyError),
-                common.locked(),
+                mock.patch.object(saved_files, "LOCK_WAIT", 0.3),
+                self.assertRaises(saved_files.StateBusyError),
+                saved_files.locked(),
             ):
                 self.fail("took a lock another process holds")
 
@@ -449,21 +450,21 @@ class StateLock(unittest.TestCase):
             raise OSError(errno.ENOLCK, "No locks available")
 
         with (
-            mock.patch.object(common, "_take_os_lock", no_locks),
+            mock.patch.object(saved_files, "_take_os_lock", no_locks),
             self.assertRaises(OSError) as stop,
-            common.locked(),
+            saved_files.locked(),
         ):
             self.fail("locked without a lock")
-        self.assertNotIsInstance(stop.exception, common.StateBusyError)
-        self.assertFalse(common.holding_lock())
+        self.assertNotIsInstance(stop.exception, saved_files.StateBusyError)
+        self.assertFalse(saved_files.holding_lock())
 
     def test_update_state_changes_the_file_as_it_is_now(self) -> None:
-        common.save_state("robots.json", {"https://a.example": 1})  # what another process saved meanwhile
-        common.update_state("robots.json", lambda now: now | {"https://b.example": 2}, {})
-        self.assertEqual(common.load_state("robots.json", {}), {"https://a.example": 1, "https://b.example": 2})
+        saved_files.save_state("robots.json", {"https://a.example": 1})  # what another process saved meanwhile
+        saved_files.update_state("robots.json", lambda now: now | {"https://b.example": 2}, {})
+        self.assertEqual(saved_files.load_state("robots.json", {}), {"https://a.example": 1, "https://b.example": 2})
 
     def test_update_state_writes_nothing_when_nothing_changed(self) -> None:
-        common.update_state("seen.json", lambda now: now, [])
+        saved_files.update_state("seen.json", lambda now: now, [])
         self.assertFalse((self.state / "seen.json").exists())
 
 
@@ -473,9 +474,9 @@ class RobotsCache(unittest.TestCase):
         held: list[bool] = []
 
         def fetch(*_args: object, **_kwargs: object) -> object:
-            held.append(common.holding_lock())
+            held.append(saved_files.holding_lock())
             # Another process caches another site meanwhile, as a run and an add both may.
-            common.update_state(
+            saved_files.update_state(
                 "robots.json", lambda now: now | {"https://other.example": {"fetched": time.time()}}, {}
             )
             page = mock.MagicMock(status=200)
@@ -489,7 +490,7 @@ class RobotsCache(unittest.TestCase):
             self.assertFalse(common.allowed("https://site.example/private/x"))
         self.assertEqual(held, [False])
         self.assertEqual(
-            sorted(common.load_state("robots.json", {})), ["https://other.example", "https://site.example"]
+            sorted(saved_files.load_state("robots.json", {})), ["https://other.example", "https://site.example"]
         )
 
     def test_what_was_read_is_saved_now_and_then_and_at_the_end_and_a_copy_over_30_days_old_goes(self) -> None:
@@ -500,11 +501,11 @@ class RobotsCache(unittest.TestCase):
         old = {
             f"https://{days}.example": {"text": "", "status": 404, "fetched": now - days * 86400} for days in (29, 31)
         }
-        common.save_state("robots.json", {})
-        common.update_state("robots.json", lambda _: old, {})
+        saved_files.save_state("robots.json", {})
+        saved_files.update_state("robots.json", lambda _: old, {})
 
         def saved() -> list[str]:
-            return sorted(o.removeprefix("https://") for o in common.load_state("robots.json", {}))
+            return sorted(o.removeprefix("https://") for o in saved_files.load_state("robots.json", {}))
 
         for n in range(3):
             common._keep_robots(f"https://new{n}.example", {"text": "", "status": 404, "fetched": now})
@@ -523,7 +524,7 @@ class BusyCaches(unittest.TestCase):
         self.addCleanup(forget_sites)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(common.OPENER, "open", return_value=page))
-            stack.enter_context(mock.patch.object(common, "update_state", side_effect=common.busy()))
+            stack.enter_context(mock.patch.object(saved_files, "update_state", side_effect=saved_files.busy()))
             stack.enter_context(self.assertLogs("rolecrawl.common", "WARNING"))
             self.assertFalse(common.allowed("https://site.example/private/x"))
             self.assertTrue(common.allowed("https://site.example/jobs"))
@@ -547,7 +548,7 @@ class SharedStateFiles(unittest.TestCase):
 
     def test_the_shared_files_are_the_ones_the_design_names(self) -> None:
         self.assertEqual(
-            common.SHARED_STATE,
+            saved_files.SHARED_STATE,
             {
                 "seen.json",
                 "fingerprints.json",
@@ -565,7 +566,7 @@ class SharedStateFiles(unittest.TestCase):
         checked = 0
         for path in sorted((SRC / "rolecrawl").glob("*.py")):
             for function, call in save_state_calls(ast.parse(path.read_text(encoding="utf-8"))):
-                if path.name == "common.py" and function == "update_state":
+                if path.name == "saved_files.py" and function == "update_state":
                     continue
                 checked += 1
                 with self.subTest(f"{path.name}, {function}"):
@@ -573,7 +574,7 @@ class SharedStateFiles(unittest.TestCase):
                     # A literal name, so this test can tell which file it is.
                     self.assertIsInstance(name, ast.Constant)
                     assert isinstance(name, ast.Constant)
-                    self.assertNotIn(name.value, common.SHARED_STATE, "write it through common.update_state")
+                    self.assertNotIn(name.value, saved_files.SHARED_STATE, "write it through saved_files.update_state")
         self.assertGreater(checked, 5)
 
     def test_the_check_catches_a_shared_file_saved_directly(self) -> None:
@@ -583,7 +584,7 @@ class SharedStateFiles(unittest.TestCase):
 
     def test_the_lock_file_is_listed_in_files_and_folders_with_a_local_disk(self) -> None:
         page = (Path(__file__).parent.parent / "docs" / "files.md").read_text(encoding="utf-8")
-        self.assertIn(f"| `{common.LOCK_FILE}` |", page)
+        self.assertIn(f"| `{saved_files.LOCK_FILE}` |", page)
         self.assertIn("local disk", page)
 
 
@@ -708,7 +709,7 @@ class ReviewsFiles(unittest.TestCase):
         for module in (calibrate, run):
             self.enterContext(mock.patch.object(module, "REVIEWS", self.folder))
         self.enterContext(one_day())
-        self.today = self.folder / f"{common.today()}_reviewed.json"
+        self.today = self.folder / f"{saved_files.today()}_reviewed.json"
 
     def save(self, *urls: str) -> None:
         run.save_verdicts([{"url": u, "verdict": {"decision": "exclude", "gaps": "Go"}} for u in urls])
@@ -720,7 +721,7 @@ class ReviewsFiles(unittest.TestCase):
                 with self.assertLogs("rolecrawl.common", "WARNING") as log:
                     self.save("https://example.com/new")
                 self.assertIn(str(self.today), log.output[0])
-                self.assertEqual([j["url"] for j in common.read_reviews(self.today)], ["https://example.com/new"])
+                self.assertEqual([j["url"] for j in saved_files.read_reviews(self.today)], ["https://example.com/new"])
                 self.assertEqual(len(list(self.folder.glob("*.damaged*"))), n + 1)  # each kept, none written over
                 files.write_text(self.today, damaged)
                 with self.assertLogs("rolecrawl.common", "WARNING"):
@@ -760,9 +761,9 @@ class VaultWrites(unittest.TestCase):
         files.write_text(self.note, OLD)
         self.settings(self.vault)
         self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(self.tmp / "config.toml")}))
-        self.enterContext(mock.patch.object(common, "BACKUPS", self.backups))
+        self.enterContext(mock.patch.object(saved_files, "BACKUPS", self.backups))
         self.enterContext(mock.patch.object(unfinished_notes, "_refused", {}))
-        self.enterContext(mock.patch.object(common, "NOTE_LOCK_WAIT", 0.0))
+        self.enterContext(mock.patch.object(saved_files, "NOTE_LOCK_WAIT", 0.0))
         self.alert = self.enterContext(mock.patch.object(notify, "send"))
         self.log = self.enterContext(self.assertLogs("rolecrawl.common", "DEBUG"))
         common._log.debug("so that assertLogs never fails for want of a line")
@@ -929,7 +930,7 @@ class SeveralNotesAtOnce(VaultWrites):
 
     def write(self) -> None:
         notes = [self.folder / f"{name}.md" for name in self.NAMES]
-        with common.locked():
+        with saved_files.locked():
             common.write_together([(p, f"{p.stem}\n{NEW}", p.read_bytes() if p.exists() else None) for p in notes])
 
     def new(self) -> dict[str, bytes]:
@@ -978,7 +979,7 @@ class SeveralNotesAtOnce(VaultWrites):
 
     def test_a_program_really_killed_at_any_of_them_has_them_all_written_at_the_next_start(self) -> None:
         kill = (
-            "import os, sys; from pathlib import Path; from rolecrawl import common, files\n"
+            "import os, sys; from pathlib import Path; from rolecrawl import common, files, saved_files\n"
             "folder, n, real = Path(sys.argv[1]), int(sys.argv[2]), files.write_text\n"
             "def write(path, text, flush=False):\n"
             "    global n\n"
@@ -987,10 +988,10 @@ class SeveralNotesAtOnce(VaultWrites):
             "files.write_text = write\n"
             "notes = [folder / f'{name}.md' for name in sys.argv[4:]]\n"
             "new = sys.stdin.buffer.read().decode()\n"
-            "with common.locked():\n"
+            "with saved_files.locked():\n"
             "    common.write_together([(p, f'{p.stem}\\n{new}', p.read_bytes() if p.exists() else None) for p in notes])\n"
         )
-        env = os.environ | {"PYTHONPATH": str(common.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
+        env = os.environ | {"PYTHONPATH": str(saved_files.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
         for n in range(3):
             for left in (0, 9):
                 with self.subTest(n, left=left):
@@ -1003,14 +1004,14 @@ class SeveralNotesAtOnce(VaultWrites):
                     )
                     self.assertEqual(done.returncode, 9)
                     self.assertNotEqual(self.held(), self.new())
-                    with mock.patch.object(common, "STATE", self.tmp / "xdg" / "rolecrawl"):
+                    with mock.patch.object(saved_files, "STATE", self.tmp / "xdg" / "rolecrawl"):
                         unfinished_notes.finish_writes()
                         self.assertEqual((self.held(), self.saved()), (self.new(), []))
         self.alert.assert_not_called()
 
     def test_one_that_you_saved_meanwhile_leaves_every_one_as_it_is(self) -> None:
         index = self.folder / "Index.md"
-        with common.locked(), self.assertRaises(common.NoteChangedError):
+        with saved_files.locked(), self.assertRaises(common.NoteChangedError):
             common.write_together([(self.note, NEW, OLD.encode()), (index, NEW, b"what it held before you typed")])
         self.assertEqual((self.held(), self.saved()), (self.before, []))
 
@@ -1076,7 +1077,7 @@ class SeveralNotesAtOnce(VaultWrites):
         self.alert.assert_called_once()
 
     def test_a_damaged_file_of_saved_texts_is_dropped(self) -> None:
-        copy = common.STATE / common.WRITING / f"x{common.TOGETHER}"
+        copy = saved_files.STATE / common.WRITING / f"x{common.TOGETHER}"
         files.make_dir(copy.parent)
         for text in ("", "{}", '{"together": [{"note": 1}]}', '{"together": 3}'):
             files.write_text(copy, text)

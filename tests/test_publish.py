@@ -37,6 +37,7 @@ from rolecrawl import (
     review,
     roles,
     run,
+    saved_files,
     status,
     tracker,
     yaml_text,
@@ -454,7 +455,7 @@ class Publishing(unittest.TestCase):
             real = getattr(publish, name)
 
             def watched(*args: Any, real: Any = real) -> Any:
-                self.held.append(common.holding_lock())
+                self.held.append(saved_files.holding_lock())
                 return real(*args)
 
             patch = mock.patch.object(publish, name, side_effect=watched)
@@ -693,8 +694,8 @@ class NothingSlowUnderTheLock(unittest.TestCase):
                 mock.patch.object(run, "REVIEWS", Path(tmp)),
                 mock.patch.object(llm, "cost", return_value=0.5),
             ):
-                for name in common.SHARED_STATE:
-                    common.update_state(name, lambda now: now, {} if name != "seen.json" else [])
+                for name in saved_files.SHARED_STATE:
+                    saved_files.update_state(name, lambda now: now, {} if name != "seen.json" else [])
                 common.add_companies([{"ats": "lever", "slug": "acme"}])
                 llm.record(ai.Usage(model="claude-sonnet-5-5"), "anthropic")
                 changes.save({"a": {"fp": "1"}}, {})
@@ -712,9 +713,9 @@ class NothingSlowUnderTheLock(unittest.TestCase):
         with nothing_slow_under_the_lock() as tried:
             with self.assertRaises(OSError):
                 socket.create_connection(("example.com", 443))  # outside the lock: refused, not counted
-            with common.locked(), self.assertRaises(OSError):
+            with saved_files.locked(), self.assertRaises(OSError):
                 socket.create_connection(("example.com", 443))
-            with common.locked(), self.assertRaises(OSError):
+            with saved_files.locked(), self.assertRaises(OSError):
                 common.connect_public(("example.com", 443))  # a guarded fetch looks the host up first
         self.assertEqual(tried, ["socket.create_connection", "socket.getaddrinfo"])
 
@@ -840,7 +841,7 @@ class ReadersOfTheTracker(unittest.TestCase):
         seen["publish"] = hashes()
         draft.set_status(self.index("Roles/Acme, Frontend Engineer - UK"), names.TO_DRAFT, names.SHORTLISTED)
         seen["set_status"] = hashes()
-        common.save_state("missing.json", {ACME: 1})
+        saved_files.save_state("missing.json", {ACME: 1})
         liveness.check(self.cfg, [], {"ashby:acme": {"ok": True}})
         seen["liveness"] = hashes()
         slot = "tracked:Acme, Frontend Engineer - UK"
@@ -1241,9 +1242,9 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
 
     def test_the_note_names_the_file_with_each_error_and_not_where_this_computer_keeps_it(self) -> None:
         elsewhere = Path(self.enterContext(tempfile.TemporaryDirectory())) / "reviews"
-        with mock.patch.object(common, "REVIEWS", elsewhere):
+        with mock.patch.object(saved_files, "REVIEWS", elsewhere):
             note = self.note(reviewed=0, failed=[not_reviewed(ai.Fault.UNREADABLE)])
-        file = f"`reviews/{common.today()}_reviewed.json`"
+        file = f"`reviews/{saved_files.today()}_reviewed.json`"
         self.assertIn(
             f"The error for each is in {file}, in rolecrawl's data folder on the computer that ran this.", note
         )

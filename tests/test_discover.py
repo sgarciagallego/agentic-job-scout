@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect, common, discover, files, work_marks
+from rolecrawl import collect, common, discover, files, saved_files, work_marks
 from rolecrawl.collect import SourceDownError
 from rolecrawl.common import Refusal
 from tests.support import CFG, PATIENCE, forget_sites, own_state_folder, wait_for
@@ -169,7 +169,7 @@ class Sweeps(unittest.TestCase):
             sweep = discover.Sweep(CFG, {}, deadline)
             sweep.run(rows)
         self.added = [e["slug"] for call in added.call_args_list for e in call.args[0]]
-        saved = common.load_state("registry_status.json", {})
+        saved = saved_files.load_state("registry_status.json", {})
         return {name: s["s"] for name, s in saved.items()}, asked
 
     def test_a_platform_that_refuses_is_left_after_three_and_the_rest_are_never_called_down(self) -> None:
@@ -253,15 +253,15 @@ class Sweeps(unittest.TestCase):
         self.assertIn("workday wd5 could not be asked for now. Job boards left for the next search: 1", said.output[0])
 
     def test_a_company_that_could_not_be_added_is_not_marked_as_checked(self) -> None:
-        common.save_state("registry_status.json", {})
+        saved_files.save_state("registry_status.json", {})
         sweep = discover.Sweep(CFG, {}, math.inf)
         sweep.note([{"ats": "ashby", "slug": "acme"}], "ok", [{"title": "Frontend Engineer"}])
         with (
-            mock.patch.object(discover, "add_companies", side_effect=common.StateBusyError("busy")),
-            self.assertRaises(common.StateBusyError),
+            mock.patch.object(discover, "add_companies", side_effect=saved_files.StateBusyError("busy")),
+            self.assertRaises(saved_files.StateBusyError),
         ):
             sweep.save()
-        self.assertEqual(common.load_state("registry_status.json", {}), {})
+        self.assertEqual(saved_files.load_state("registry_status.json", {}), {})
         with mock.patch.object(discover, "add_companies") as added:
             sweep.save()
             sweep.save()
@@ -285,7 +285,7 @@ class Sweeps(unittest.TestCase):
             sweep.run(rows)
         self.assertTrue(sweep.cut)
         self.assertIn("a run has started", said.output[0])
-        self.assertLess(len(common.load_state("registry_status.json", {})), 1000)
+        self.assertLess(len(saved_files.load_state("registry_status.json", {})), 1000)
         with (
             mock.patch.object(discover, "setup_logging"),
             mock.patch("sys.argv", ["discover"]),
@@ -306,7 +306,7 @@ class Sweeps(unittest.TestCase):
                 mock.patch.object(discover.Sweep, "run", swept),
             ):
                 discover.search(dry=False)
-            self.assertEqual("date" in common.load_state("discover_last.json", {}), not cut)
+            self.assertEqual("date" in saved_files.load_state("discover_last.json", {}), not cut)
 
     def test_a_second_search_and_a_damaged_file_stop_before_any_board_is_asked(self) -> None:
         with (
@@ -320,8 +320,8 @@ class Sweeps(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Another search"):
                 discover.main()
             work_marks.end_work(work)
-            (common.STATE / "robots.json").write_text("{", encoding="utf-8")
-            with self.assertRaises(common.DamagedError):
+            (saved_files.STATE / "robots.json").write_text("{", encoding="utf-8")
+            with self.assertRaises(saved_files.DamagedError):
                 discover.main()
         read.assert_not_called()
         self.assertEqual(work_marks.work_on("discover"), "")
@@ -381,7 +381,7 @@ class Sweeps(unittest.TestCase):
                 left.join(PATIENCE)
         self.assertEqual(asked, ["0", "1"])  # the last board is never asked once the sweep is over
         self.assertEqual(saves, [["0"], ["0"]])  # the save that was cut off, and the one at the end
-        self.assertEqual(list(common.load_state("registry_status.json", {})), ["ashby:0"])
+        self.assertEqual(list(saved_files.load_state("registry_status.json", {})), ["ashby:0"])
 
     def test_the_deadline_ends_it(self) -> None:
         said, asked = self.sweep({"ashby": [[]] * 5}, deadline=0)

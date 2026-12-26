@@ -31,7 +31,6 @@ from . import (
     ai_program,
     answers,
     choose_ai,
-    common,
     draft,
     evidence_file,
     files,
@@ -39,6 +38,7 @@ from . import (
     render,
     research,
     run,
+    saved_files,
     schedule,
     scratch,
     settings,
@@ -227,7 +227,7 @@ def in_which(mistakes: tuple[str, ...]) -> str:
 
 def own_files(vault: Path | None = None) -> list[Check]:
     """The folders rolecrawl keeps its own files in, and the disk they are on, unless your `vault` is on it too."""
-    folders = {"data": common.DATA, "state": common.STATE, "cache": common.CACHE}
+    folders = {"data": saved_files.DATA, "state": saved_files.STATE, "cache": saved_files.CACHE}
     checks = []
     if locked := [name for name, folder in folders.items() if not can_write(folder)]:
         where = ui.joined([ui.short(folders[name]) for name in locked])
@@ -236,9 +236,9 @@ def own_files(vault: Path | None = None) -> list[Check]:
             fix = f"On the server, give the data folder to the container's user. See {files.page('deployment.md#cannot-be-written-to')}"
         text = f"rolecrawl cannot write to its {ui.joined(locked)} folder{'s' if locked[1:] else ''}"
         checks.append(Check(WRONG, text, fix))
-    disk, full = status.made(common.CACHE), None
+    disk, full = status.made(saved_files.CACHE), None
     if not (full := status.disk_full(disk, "the adverts that a run saves", status.ROOM_FOR_ADVERTS)):
-        disk = status.made(common.STATE)
+        disk = status.made(saved_files.STATE)
         full = status.disk_full(disk, "rolecrawl's own files")
     if full and not (vault and on_one_disk(vault, disk)):  # one repair is enough
         checks.append(Check(WRONG, "the disk with rolecrawl's files is full", full.fix, mid(full.what)))

@@ -30,8 +30,9 @@ from pathlib import Path
 from typing import Any
 
 from . import files, names, roles, settings, ui
-from .common import REVIEWS, Config, config, config_path, read_reviews, today
+from .common import Config, config, config_path
 from .publish import BY_HAND, tracked_roles
+from .saved_files import REVIEWS, read_reviews, today
 from .verify_claims import TOOLS, as_written
 
 # data/gap-labels.toml: what else counts as a gap in any field, as word lists, and tools counted as one.

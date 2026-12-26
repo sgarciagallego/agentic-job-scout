@@ -19,7 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import answers, asking, choose_ai, common, cv, draft, files, places, settings, systems, ui
+from . import answers, asking, choose_ai, common, cv, draft, files, places, saved_files, settings, systems, ui
 from .verify_claims import TOOLS, tool_re
 
 COMMAS = "Separate several with commas."
@@ -79,7 +79,7 @@ class Setup:
         }
         try:
             # STOPPED_FILE, as a literal for the test of shared files
-            common.save_state("init_answers.json", now, private=True)
+            saved_files.save_state("init_answers.json", now, private=True)
         except OSError as e:
             return e.strerror or type(e).__name__
         return ""
@@ -91,7 +91,7 @@ class Setup:
     def go_on(self) -> None:
         """Take up the answers of a setup that was stopped, when there is one of the same part and it can be read."""
         try:
-            kept = common.load_state(STOPPED_FILE, {})
+            kept = saved_files.load_state(STOPPED_FILE, {})
             if kept["part"] != self.kind or not kept["settings"]:
                 return
             have = {k: answers.setting(k, v) for k, v in kept["settings"].items()}
@@ -128,7 +128,7 @@ class Setup:
 def forget() -> None:
     """Take the saved answers away, once config.toml holds them."""
     with contextlib.suppress(OSError):  # the settings are written, so a file left here does no harm
-        common.saved(STOPPED_FILE).unlink(missing_ok=True)
+        saved_files.saved(STOPPED_FILE).unlink(missing_ok=True)
 
 
 def country_of(have: dict[str, Any]) -> dict[str, Any]:
@@ -657,7 +657,7 @@ def article(words: str) -> str:
 def remembered_cv() -> Path | None:
     """Where the CV you gave last is, or None when none was or the file is damaged."""
     try:
-        return Path(common.load_state(CV_FILE, {})["path"])
+        return Path(saved_files.load_state(CV_FILE, {})["path"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -665,7 +665,7 @@ def remembered_cv() -> Path | None:
 def remember_cv(path: Path) -> None:
     """Keep where your CV is, to offer it later. Its text is never kept there."""
     with contextlib.suppress(OSError):  # it only saves typing
-        common.save_state("cv.json", {"path": str(path.absolute())}, private=True)
+        saved_files.save_state("cv.json", {"path": str(path.absolute())}, private=True)
 
 
 # ---------- with nobody to ask ----------

@@ -51,6 +51,7 @@ from . import (
     rename,
     restructure,
     roles,
+    saved_files,
     schedule,
     settings,
     systems,
@@ -58,7 +59,8 @@ from . import (
     tracker,
     ui,
 )
-from .common import LEGACY_CONFIG, ROOT
+from .common import LEGACY_CONFIG
+from .saved_files import ROOT
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
 
@@ -425,7 +427,7 @@ def convert_role_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> Non
         "with skills_fit, remote and mission becoming skills, location and values."
     )
     ui.hint(
-        f"The whole Roles folder is copied to {ui.short(common.BACKUPS)} first. Anything you wrote in an Index "
+        f"The whole Roles folder is copied to {ui.short(saved_files.BACKUPS)} first. Anything you wrote in an Index "
         "is kept, under My notes. Until this is done, other commands stop. To undo it afterwards, replace the "
         "Roles folder with the copy."
     )
@@ -459,7 +461,7 @@ def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     if board:
         ui.item("The tracker views: the base file, the CSS snippet and .obsidian/types.json, written again")
     ui.hint(
-        f"The Roles folder and the tracker views are copied to {ui.short(common.BACKUPS)} first, with any edits "
+        f"The Roles folder and the tracker views are copied to {ui.short(saved_files.BACKUPS)} first, with any edits "
         "of your own. A card you move meanwhile stays where you put it. Until this is done, other commands "
         "stop, and the watcher waits."
     )
@@ -656,11 +658,11 @@ def move_flat_notes(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
 def make_folders(cfg: dict[str, Any]) -> list[str]:
     """Make the data, state and cache folders and the ones your settings name; the ones that can't be made."""
     ui.heading("Folders")
-    for folder in (common.DATA, common.REVIEWS, common.STATE, common.LOGS, common.LISTINGS):
+    for folder in (saved_files.DATA, saved_files.REVIEWS, saved_files.STATE, saved_files.LOGS, saved_files.LISTINGS):
         files.make_dir(folder)
-    ui.ok(ui.short(common.DATA), "your job boards and the AI's verdicts: back this up")
-    ui.ok(ui.short(common.STATE), "seen adverts, fingerprints, logs")
-    ui.ok(ui.short(common.CACHE), "adverts a run can fetch again")
+    ui.ok(ui.short(saved_files.DATA), "your job boards and the AI's verdicts: back this up")
+    ui.ok(ui.short(saved_files.STATE), "seen adverts, fingerprints, logs")
+    ui.ok(ui.short(saved_files.CACHE), "adverts a run can fetch again")
     folders = [Path(cfg["evidence_file"]).parent, cfg["roles_dir"], cfg["runs_dir"]]
     if cfg["apps_dir"]:
         folders.append(cfg["apps_dir"])
@@ -822,9 +824,9 @@ def say_what_goes(cfg: dict[str, Any]) -> bool:
 def tracker_copy() -> Path:
     """A new folder in backups/ for a copy of the tracker's views, never one that holds an earlier copy."""
     name = f"tracker-{datetime.now():%Y-%m-%d-%H%M%S}"
-    kept, n = common.BACKUPS / name, 2
+    kept, n = saved_files.BACKUPS / name, 2
     while kept.exists():  # two questions answered within a second
-        kept, n = common.BACKUPS / f"{name}-{n}", n + 1
+        kept, n = saved_files.BACKUPS / f"{name}-{n}", n + 1
     files.make_dir(kept)
     return kept
 
@@ -865,7 +867,7 @@ def offer_tracker_views(cfg: dict[str, Any], d: bool) -> None:
             "Rewriting it takes your changes off the board."
         )
     ui.hint(
-        f"Rewriting it keeps a copy of it, the CSS snippet and .obsidian/types.json in {ui.short(common.BACKUPS)} "
+        f"Rewriting it keeps a copy of it, the CSS snippet and .obsidian/types.json in {ui.short(saved_files.BACKUPS)} "
         f"first. It also makes {names.DRAFT_WHEN_ADDED.key} a checkbox property, in every note of the vault."
     )
     goes = tracker.has_follow_up(text)
@@ -1164,7 +1166,7 @@ def offer_clear_properties(cfg: dict[str, Any], d: bool, force: bool) -> Wanted:
             "for certain. rolecrawl reads both."
         )
     ui.hint(
-        f"It covers Roles, Archive and Runs. Each file is copied to {ui.short(common.BACKUPS)} first. Each change is a new "
+        f"It covers Roles, Archive and Runs. Each file is copied to {ui.short(saved_files.BACKUPS)} first. Each change is a new "
         f"revision for a sync tool. A search or another file of your own that names {old} or one of those tags needs changing too."
     )
     if not force and (d or not yes("Change them now?", d, default=True)):
@@ -1196,7 +1198,7 @@ def rename_column(base: Path) -> None:
     try:
         kept = tracker_copy()
         shutil.copy2(base, kept / base.name)
-        with common.note_lock():
+        with saved_files.note_lock():
             common.write_note(base, tracker.renamed(base.read_bytes().decode("utf-8")))
     except (OSError, ValueError) as e:
         ui.warn(
@@ -1225,7 +1227,7 @@ def offer_remove_headings(cfg: dict[str, Any], d: bool) -> Wanted:
     )
     ui.hint(
         "Taking them out removes that line and the blank line after it, and changes nothing else. It covers Roles, "
-        f"Archive and Runs. Each note is copied to {ui.short(common.BACKUPS)} first. Each change is a new revision for a sync tool."
+        f"Archive and Runs. Each note is copied to {ui.short(saved_files.BACKUPS)} first. Each change is a new revision for a sync tool."
     )
     if others:
         ui.hint(f"{count(len(others), 'note starts', 'notes start')} with another heading, which stays.")
@@ -1243,7 +1245,7 @@ def disk_stop(e: headings.DiskError) -> str:
     )
     again = f"Check the disk has space and can be written to, then run {files.program()} init again."
     if e.note is None:
-        return f"A folder for the copies could not be made in {ui.short(common.BACKUPS)} ({why}), so no note was changed. {again}"
+        return f"A folder for the copies could not be made in {ui.short(saved_files.BACKUPS)} ({why}), so no note was changed. {again}"
     note = ui.short(e.note)
     if e.kept is None:
         return f"{note} could not be copied to the backups folder ({why}), so it was not changed. {before} {again}"

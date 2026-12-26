@@ -879,9 +879,9 @@ class Bugs(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
-        from rolecrawl import cli, common
+        from rolecrawl import cli, saved_files
 
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(common, "LOGS", Path(tmp)):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(saved_files, "LOGS", Path(tmp)):
             err = io.StringIO()
             with (
                 mock.patch.object(cli, "run", side_effect=KeyError("types")),

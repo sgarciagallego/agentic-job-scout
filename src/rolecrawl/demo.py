@@ -103,7 +103,7 @@ def earlier_demo(folder: Path) -> bool:
 
 def keep_apart(folder: Path) -> None:
     """Point every folder and file rolecrawl uses into the demo's own, for this process and what it starts."""
-    if f"{__package__}.common" in sys.modules:  # it looked them up when it was loaded: these would be yours
+    if f"{__package__}.saved_files" in sys.modules:  # it looked them up when it was loaded: these would be yours
         raise RuntimeError("the demo was started after rolecrawl's own folders were looked up")
     hidden = folder / HIDDEN
     os.environ |= {variable: str(hidden / kind) for kind, (variable, _) in files.KINDS.items()}
@@ -214,13 +214,13 @@ def robins_settings(folder: Path) -> str:
 
 def set_up(folder: Path) -> dict[str, Any]:
     """Robin's settings, evidence and master CV, the board, and the note to start from. Returns the settings."""
-    from . import common, tracker
+    from . import common, saved_files, tracker
 
     about = folder / ABOUT
     about.mkdir()
-    files.make_dir(common.LOGS)
+    files.make_dir(saved_files.LOGS)
     logging.basicConfig(  # to the file alone: what a run logs is for later, and the report says it here
-        filename=common.LOGS / "pipeline.log", encoding="utf-8", level=logging.INFO
+        filename=saved_files.LOGS / "pipeline.log", encoding="utf-8", level=logging.INFO
     )
     common.write_note(about / "config.toml", robins_settings(folder))
     for name in ("Evidence.md", "Master CV.html"):
@@ -235,9 +235,9 @@ def set_up(folder: Path) -> dict[str, Any]:
 
 def run_it(cfg: dict[str, Any], adverts: list[dict[str, Any]]) -> None:
     """A whole run over the adverts, as `rolecrawl run --from` does it, with the saved answers in the AI's place."""
-    from . import common, run
+    from . import run, saved_files
 
-    listings = files.make_dir(common.CACHE) / "adverts.json"
+    listings = files.make_dir(saved_files.CACHE) / "adverts.json"
     files.write_text(listings, json.dumps([{k: a[k] for k in run.ADVERT_FIELDS} for a in adverts], ensure_ascii=False))
     run.run(
         argparse.Namespace(
@@ -249,15 +249,15 @@ def run_it(cfg: dict[str, Any], adverts: list[dict[str, Any]]) -> None:
 
 def report(cfg: dict[str, Any], adverts: list[dict[str, Any]]) -> None:
     """What the run did, read from what it saved: the adverts read, left out, rated and put on the board."""
-    from . import common, publish
+    from . import publish, saved_files
 
     by_link = {a["url"]: a for a in adverts}
     dropped = [
         json.loads(x)
-        for f in common.LISTINGS.glob("*_discards.jsonl")
+        for f in saved_files.LISTINGS.glob("*_discards.jsonl")
         for x in f.read_text(encoding="utf-8").splitlines()
     ]
-    rated = [job for f in common.REVIEWS.glob("*_reviewed.json") for job in common.read_reviews(f)]
+    rated = [job for f in saved_files.REVIEWS.glob("*_reviewed.json") for job in saved_files.read_reviews(f)]
     on_board = {role.value("advert") for role in publish.tracked_roles(cfg)}
     told("1. Read", f"{len(adverts)} adverts from {len({a['src'] for a in adverts})} job boards")
     told("2. Filter", f"{len(dropped)} break a rule Robin set, so no AI reads them")
@@ -301,9 +301,9 @@ def draft_one(cfg: dict[str, Any]) -> None:
 
 def why_no_pdf(cfg: dict[str, Any]) -> str:
     """What stops the CV and the letter from being printed, or "" when a page prints: Robin's master CV is tried."""
-    from . import common, pdf_pages, render
+    from . import pdf_pages, render, saved_files
 
-    tried = files.make_dir(common.CACHE) / "print.html"
+    tried = files.make_dir(saved_files.CACHE) / "print.html"
     files.write_text(tried, cfg["master_cv_path"].read_text(encoding="utf-8"))
     try:
         pages, _ = pdf_pages.pdf(str(render.to_pdf(tried, cfg)))

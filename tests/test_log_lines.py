@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files, log_lines
+from rolecrawl import files, log_lines, saved_files
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 FULL = OSError(errno.ENOSPC, "No space left on device")
@@ -96,7 +96,7 @@ class LogFiles(unittest.TestCase):
             with self.subTest(name), mock.patch.object(module, "setup_logging", side_effect=SystemExit) as logs:
                 with mock.patch("sys.argv", [name]), self.assertRaises(SystemExit):
                     run.run(run.options()) if module is run else module.main()
-                logs.assert_called_once_with(common.LOGS / name)
+                logs.assert_called_once_with(saved_files.LOGS / name)
 
 
 class ALogOnAFullDisk(unittest.TestCase):

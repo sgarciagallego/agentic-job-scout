@@ -356,8 +356,7 @@ def cli() -> None:
     """main(), then exit at once: don't wait for any board still hanging past the time limit."""
     main()
     common.save_robots()  # os._exit skips what a process does at its end
-    sys.stdout.flush()
-    sys.stderr.flush()
+    ui.let_go()
     os._exit(0)
 
 

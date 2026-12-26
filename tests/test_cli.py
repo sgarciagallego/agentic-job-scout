@@ -299,6 +299,125 @@ class KeyFileBeforeAnyCommand(unittest.TestCase):
         self.assert_kept_from_claude_code(self.child({}, code=parent))
 
 
+class ReaderGone(unittest.TestCase):
+    """What reads the output can close it early, as `head` does, or a pager that you quit. That is no bug."""
+
+    # Its output is longer than a pipe holds, so it is still writing when the reader has gone.
+    LONG = (
+        "from rolecrawl import cli, status, ui\n"
+        "status.main = lambda: [write('a line ' * 20) for _ in range(5000) for write in (ui.out, ui.say)]\n"
+    )
+
+    def stopped(self, args: list[str], code: str = LONG, stderr: int = subprocess.PIPE) -> tuple[int, bytes]:
+        """The exit code of a command whose output is closed after its first bytes, and what it said on stderr."""
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        child = subprocess.Popen(
+            [sys.executable, "-c", f"{code}cli.main({args})\n"],
+            env=os.environ | {"PYTHONPATH": str(files.SHIPPED.parent), "XDG_STATE_HOME": home.name},
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+        )
+        assert child.stdout
+        child.stdout.read(1)
+        child.stdout.close()
+        said = child.stderr.read() if child.stderr else b""
+        if child.stderr:
+            child.stderr.close()
+        ended = child.wait(timeout=60)
+        self.assertEqual([p.name for p in Path(home.name).rglob("crash-*")], [])
+        return ended, said
+
+    def test_a_command_stops_with_exit_1_no_message_and_no_crash_report(self) -> None:
+        code = self.LONG.replace("(ui.out, ui.say)", "(ui.out,)")
+        self.assertEqual(self.stopped(["status"], code), (1, b""))
+
+    def test_nor_is_there_one_when_its_messages_went_to_the_same_reader(self) -> None:
+        self.assertEqual(self.stopped(["status"], stderr=subprocess.STDOUT), (1, b""))
+
+    def test_help_that_nobody_reads_is_no_error_either(self) -> None:
+        read, write = os.pipe()
+        os.close(read)
+        with os.fdopen(write, "wb") as nobody:
+            done = subprocess.run(
+                [sys.executable, "-m", "rolecrawl", "status", "--help"],
+                env=os.environ | {"PYTHONPATH": str(files.SHIPPED.parent)},
+                stdout=nobody,
+                stderr=subprocess.PIPE,
+                timeout=60,
+                check=False,
+            )
+        self.assertEqual((done.returncode, done.stderr), (1, b""))
+
+    def test_a_command_that_only_logs_goes_on_with_its_work(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done = Path(tmp) / "done"
+            work = f"[logging.warning('a line ' * 20) for _ in range(5000)] and pathlib.Path({str(done)!r}).touch()"
+            code = f"import logging, pathlib\nfrom rolecrawl import cli, status\nstatus.main = lambda: {work}\n"
+            self.assertEqual(self.stopped(["status"], code=code, stderr=subprocess.STDOUT), (0, b""))
+            self.assertTrue(done.exists())
+
+    @unittest.skipUnless(Path("/dev/full").exists(), "only Linux has a device that is always full")
+    def test_a_result_that_no_longer_fits_on_the_disk_is_said_with_no_traceback(self) -> None:
+        with Path("/dev/full").open("wb") as full:
+            done = subprocess.run(
+                [sys.executable, "-m", "rolecrawl", "status", "--help"],
+                env=os.environ | {"PYTHONPATH": str(files.SHIPPED.parent)},
+                stdout=full,
+                stderr=subprocess.PIPE,
+                timeout=60,
+                check=False,
+            )
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn(files.DISK_FULL.encode(), done.stderr)
+        self.assertNotIn(b"Traceback", done.stderr)
+
+    def test_nor_does_a_line_of_the_log_that_nobody_read_leave_a_report(self) -> None:
+        logs = "[logging.warning('a line ' * 20) for _ in range(5000)]"
+        for then in ("ui.result().__enter__()", "discover.cli()"):
+            code = (
+                "import logging\nfrom rolecrawl import cli, common, discover, status, ui\n"
+                "discover.main = common.save_robots = lambda: None\n"
+                f"status.main = lambda: {logs} and {then}\n"
+            )
+            with self.subTest(then):
+                ended, said = self.stopped(["status"], code=code, stderr=subprocess.STDOUT)
+                self.assertEqual((ended, said), (0 if "discover" in then else 1, b""))
+
+    def test_a_fault_that_windows_numbers_alike_is_still_said(self) -> None:
+        fault = OSError(errno.EINVAL, "Invalid argument")  # as when a network drive goes away while a note is read
+        err = io.StringIO()
+        with (
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(cli, "run", side_effect=fault),
+            mock.patch.object(cli, "crash_report", return_value=Path("crash.log")),
+            mock.patch.object(sys, "stderr", err),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            cli.main(["status"])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("crash.log", err.getvalue())
+
+    def test_a_write_that_windows_refuses_so_is_a_reader_that_has_gone(self) -> None:
+        read, write = os.pipe()
+        self.addCleanup(os.close, read)
+        self.addCleanup(os.close, write)
+        refused = OSError(errno.EINVAL, "Invalid argument")
+        with tempfile.TemporaryFile() as file, mock.patch.object(sys, "platform", "win32"):
+            # To a file, as on a network drive that goes away, it is a fault like any other
+            for goes_to, raised in ((write, ui.ReaderGoneError), (file.fileno(), OSError)):
+                stdout = mock.Mock(write=mock.Mock(side_effect=refused), fileno=mock.Mock(return_value=goes_to))
+                with (
+                    self.subTest(raised),
+                    mock.patch.object(sys, "stdout", stdout),
+                    mock.patch.object(sys, "stderr", io.StringIO()),
+                    self.assertRaises(OSError) as stop,
+                ):
+                    ui.out("a line")
+                self.assertIs(type(stop.exception), raised)
+                self.assertEqual(stop.exception.errno, errno.EINVAL)
+
+
 class NoConsole(unittest.TestCase):
     """Under pythonw.exe there is no console: stdout and stderr are None (docs/development/board-and-watcher.md)."""
 

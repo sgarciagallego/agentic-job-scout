@@ -213,7 +213,16 @@ def usage() -> str:
 def main(argv: list[str] | None = None) -> None:
     replace_missing()
     replace_unshowable()
-    args = take_global_options(sys.argv[1:] if argv is None else argv)
+    try:
+        carry_out(take_global_options(sys.argv[1:] if argv is None else argv))
+    except ui.ReaderGoneError:  # nobody is there to read a message
+        raise SystemExit(1) from None
+    finally:
+        ui.let_go()
+
+
+def carry_out(args: list[str]) -> None:
+    """Do what was typed after the options that every command takes. Each stop that is no bug says what to do."""
     if not args or args[0] not in ALONE:
         load_env()  # before any command is imported, so everything it starts finds the keys
     if not args or args[0] in ("-h", "--help", "help"):
@@ -252,7 +261,7 @@ def main(argv: list[str] | None = None) -> None:
         if files.disk_full(e):  # not a bug either
             ui.error(files.DISK_FULL)
             raise SystemExit(1) from None
-        if os.environ.get("ROLECRAWL_DEBUG"):
+        if os.environ.get("ROLECRAWL_DEBUG") or isinstance(e, ui.ReaderGoneError):  # main() stops quietly for it
             raise
         if said := outside_fault(e):
             ui.error(said)

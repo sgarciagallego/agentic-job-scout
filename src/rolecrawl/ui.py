@@ -26,11 +26,13 @@ from __future__ import annotations
 import argparse
 import contextlib
 import difflib
+import errno
 import getpass
 import io
 import itertools
 import os
 import re
+import stat
 import sys
 import textwrap
 import warnings
@@ -72,6 +74,46 @@ _CODES = re.compile(r"\033\[[0-9;]*m")
 _SPACES = re.compile(r"[ \t]+")
 
 
+class ReaderGoneError(BrokenPipeError):
+    """The program that reads the output closed it early, as `head` does, or a pager that you quit. It is no bug."""
+
+
+@contextlib.contextmanager
+def writing() -> Iterator[None]:
+    """For a write to stdout or stderr, and for nothing else: ReaderGoneError when nobody reads it any more."""
+    try:
+        yield
+    except OSError as e:
+        # Windows can say EINVAL for it, as for many real faults: a network drive that goes away under a file, too
+        if isinstance(e, BrokenPipeError) or (sys.platform == "win32" and e.errno == errno.EINVAL and _to_a_pipe()):
+            raise ReaderGoneError(*e.args) from e
+        raise
+
+
+def _to_a_pipe() -> bool:
+    """Whether stdout or stderr goes to another program."""
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(OSError, ValueError):  # a stream with no file, as in a test
+            if stat.S_ISFIFO(os.fstat(stream.fileno()).st_mode):
+                return True
+    return False
+
+
+def let_go() -> None:
+    """Have what is left to write go nowhere where nobody reads it any more, so that Python ends with no traceback.
+
+    The note on SIGPIPE in Python's `signal` module says to do this. Any other fault, such as a full disk, Python says.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(OSError):
+            try:
+                with writing():
+                    stream.flush()
+            except ReaderGoneError:
+                with Path(os.devnull).open("wb") as nowhere:
+                    os.dup2(nowhere.fileno(), stream.fileno())
+
+
 def target() -> TextIO:
     """Where the next line goes: stdout inside `with result():`, stderr for every message."""
     return sys.stdout if _results else sys.stderr
@@ -81,13 +123,15 @@ def target() -> TextIO:
 def result() -> Iterator[None]:
     """Write what's printed in this block to stdout, as the command's result, instead of to stderr."""
     global _results  # noqa: PLW0603 - one switch for the whole module, as print's file= would be for one call
+    with writing():
+        sys.stderr.flush()  # so messages already written stay above the result on a shared screen or log
     before, _results = _results, True
-    sys.stderr.flush()  # so messages already written stay above the result on a shared screen or log
     try:
         yield
     finally:
-        sys.stdout.flush()
         _results = before
+        with writing():
+            sys.stdout.flush()
 
 
 def quiet() -> bool:
@@ -100,7 +144,8 @@ def _emit(text: str = "", essential: bool = False) -> None:
     dropped under --quiet."""
     if not _results and not essential and quiet():
         return
-    print(text, file=target())
+    with writing():
+        print(text, file=target())
 
 
 def out(text: str = "") -> None:
@@ -108,7 +153,8 @@ def out(text: str = "") -> None:
 
     Flushed at once, so a program reading a pipe gets each line as it is written.
     """
-    print(text, file=sys.stdout, flush=True)
+    with writing():
+        print(text, file=sys.stdout, flush=True)
 
 
 def no_colour() -> bool:
@@ -391,9 +437,11 @@ def hint(text: str) -> None:
 def error(text: str) -> None:
     """A message that stops a command, on stderr: ✗ text, the last thing on screen."""
     mark = paint(symbol("✗", "x", sys.stderr), RED, BOLD, stream=sys.stderr)
-    sys.stdout.flush()  # anything already printed as a result comes first, so this stays last
     lines = _fold(text, width(), f"{mark} ") if watched(sys.stderr) else [f"{mark} {text}"]
-    print("\n".join(lines), file=sys.stderr)
+    with contextlib.suppress(OSError):  # a result that cannot be written, as on a full disk, never costs the message
+        sys.stdout.flush()  # anything already printed as a result comes first, so this stays last
+    with writing():
+        print("\n".join(lines), file=sys.stderr)
 
 
 def _prompt(question: str, extra: str) -> str:
@@ -494,6 +542,12 @@ class Parser(argparse.ArgumentParser):
         """The option with its letter from names.SHORT put first, so that no command types one itself."""
         letters = [names.SHORT[a] for a in args if a in names.SHORT and names.SHORT[a] not in args]
         return super().add_argument(*letters, *args, **kwargs)
+
+    def print_help(self, file: Any = None) -> None:
+        """The help, written before the command ends, so that a reader that has gone is known in time."""
+        with writing():
+            super().print_help(file)
+            (file or sys.stdout).flush()
 
     def parse_known_args(self, args: Any = None, namespace: Any = None) -> Any:
         """argparse's reading of the command line, once no full name in it was typed with one hyphen."""

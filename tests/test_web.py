@@ -6,6 +6,7 @@ from __future__ import annotations
 import collections
 import contextlib
 import email.utils
+import http.client
 import io
 import ipaddress
 import json
@@ -22,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, robots, saved_files
+from rolecrawl import common, files, robots, saved_files
 
 from .support import PATIENCE, forget_sites, own_state_folder
 
@@ -745,6 +746,7 @@ class FakeNet:
         self.endless = False
         self.drip: Callable[[], None] | None = None  # called for each byte of a body sent on its own
         self.refuses: OSError | None = None  # what a connection fails with
+        self.limits: list[Any] = []  # the seconds each connection may wait for a read
 
     def getaddrinfo(self, host: str, port: int, *_: Any) -> list[Any]:
         self.looked_up.append(host)
@@ -766,8 +768,8 @@ class FakeNet:
         class Sock:
             sent = b""
 
-            def settimeout(self, _t: Any) -> None:
-                pass
+            def settimeout(self, seconds: Any) -> None:
+                net.limits.append(seconds)
 
             def setsockopt(self, *_: Any) -> None:
                 pass
@@ -829,6 +831,15 @@ NOT_PUBLIC = {
     "6to4": ["2002:c0a8:101::1"],
     "IPv4-mapped IPv6": ["::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254"],
 }
+PUBLIC_TO_PYTHON: dict[str, Any] = {
+    "is_global": True,
+    "is_private": False,
+    "is_loopback": False,
+    "is_link_local": False,
+    "is_multicast": False,
+    "is_reserved": False,
+    "is_unspecified": False,
+}
 
 
 def page(body: str = "page", status: int = 200, **headers: str) -> tuple[int, dict[str, str], bytes]:
@@ -853,6 +864,27 @@ class PublicAddressesOnly(unittest.TestCase):
                     self.assertIsNone(common.get("http://jobs.example/"))
                     self.assertEqual(net.connected, [])
                     self.assertFalse(common.is_public(ip))
+
+    def test_an_address_is_refused_when_python_puts_it_in_any_class_that_is_not_public(self) -> None:
+        # Python's classes overlap, and differ from version to version. So each says no here by itself.
+        for kind, ip in ((ipaddress.IPv4Address, PUBLIC), (ipaddress.IPv6Address, "2606:2800:21f:cb07::1")):
+            with mock.patch.multiple(kind, **PUBLIC_TO_PYTHON):
+                self.assertTrue(common.is_public(ip))
+                for name, said in PUBLIC_TO_PYTHON.items():
+                    with self.subTest(name, ip=ip), mock.patch.object(kind, name, not said):
+                        self.assertFalse(common.is_public(ip))
+
+    def test_an_ipv6_address_that_stands_for_a_private_one_is_refused_even_where_python_calls_it_public(self) -> None:
+        with mock.patch.multiple(ipaddress.IPv6Address, **PUBLIC_TO_PYTHON):
+            for kind in ("NAT64", "6to4", "IPv4-mapped IPv6"):
+                for ip in NOT_PUBLIC[kind]:
+                    with self.subTest(kind=kind, ip=ip):
+                        self.assertFalse(common.is_public(ip))
+
+    def test_what_is_no_address_is_not_public(self) -> None:
+        for text in ("", "jobs.example", "93.184.215", "93.184.215.14/8"):
+            with self.subTest(text):
+                self.assertFalse(common.is_public(text))
 
     def test_an_address_typed_into_the_url_is_refused_the_same_way(self) -> None:
         for url in ("http://127.0.0.1/", "http://[::ffff:127.0.0.1]/", "http://[fe80::1]/", "http://169.254.169.254/"):
@@ -902,6 +934,28 @@ class PublicAddressesOnly(unittest.TestCase):
                 self.assertEqual(net.connected, [PUBLIC])
             for handler in (ftp, local, data):
                 handler.assert_not_called()
+
+    def test_the_check_of_a_redirect_refuses_the_scheme_by_itself(self) -> None:
+        # Python refuses most of these before it asks. This holds the day it does not.
+        asked, headers = urllib.request.Request("http://jobs.example/"), http.client.HTTPMessage()
+        for target in ("file:///etc/passwd", "ftp://jobs.example/jobs", "data:text/plain,hello", "gopher://x/"):
+            with (
+                self.subTest(target=target),
+                self.assertRaisesRegex(urllib.error.HTTPError, "a scheme other than http or https"),
+            ):
+                common._WebRedirects().redirect_request(asked, io.BytesIO(), 302, "Found", headers, target)
+
+    def test_a_status_check_opens_nothing_but_http_and_https(self) -> None:
+        from rolecrawl import direct
+
+        with (
+            mock.patch.object(direct, "allowed", return_value=True),
+            mock.patch.object(direct, "wait_turn", return_value=True),
+            mock.patch.object(common.NO_REDIRECT_OPENER, "open") as opened,
+        ):
+            for url in ("file:///etc/passwd", "ftp://jobs.example/jobs", "data:text/plain,hello"):
+                self.assertIsNone(direct.status(url))
+        opened.assert_not_called()
 
     def test_five_redirects_are_followed_and_a_sixth_is_refused(self) -> None:
         def chain(hops: int) -> dict[str, tuple[int, dict[str, str], bytes]]:
@@ -1032,6 +1086,20 @@ class BodySize(unittest.TestCase):
                 with self.subTest(size=size), FakeNet({"jobs.example": [PUBLIC]}, pages):
                     self.assertEqual(common.get("http://jobs.example/") is not None, expected)
 
+    def test_a_robots_txt_without_an_end_is_read_to_its_own_limit(self) -> None:
+        own_state_folder(self)
+        common._robots.clear()
+        with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/robots.txt": page("User-agent: *\n")}) as net:
+            net.endless = True
+            common.allowed("http://jobs.example/jobs")
+        self.assertLessEqual(net.streams[0].served, robots.LIMIT + common.READ_CHUNK + 64 * 1024)
+
+    def test_the_limits_are_the_ones_that_the_threat_model_gives(self) -> None:
+        model = (files.ROOT / "docs" / "development" / "threat-model.md").read_text(encoding="utf-8")
+        size = f"at most {common.READ_CHUNK >> 10} KB at a time, and one over {common.MAX_BODY >> 20} MB is no answer"
+        self.assertIn(size, model)
+        self.assertIn(f"A body that takes over {common.ANSWER_SECONDS} seconds is no answer", model)
+
     def test_a_large_board_under_the_limit_reads_as_before(self) -> None:
         advert = {"title": "Frontend Engineer", "content": "<p>" + "Build accessible interfaces. " * 400 + "</p>"}
         board = {"jobs": [dict(advert, id=n) for n in range(150)]}  # about 2 MB, read in many chunks
@@ -1066,6 +1134,14 @@ class SlowAnswers(unittest.TestCase):
             self.assertEqual(
                 said, [] if answered else ["Stopped reading jobs.example: its answer took over 120 seconds"]
             )
+
+    def test_each_read_has_a_limit_of_its_own_on_every_connection(self) -> None:
+        from rolecrawl import direct
+
+        with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("advert")}) as net:
+            self.assertEqual(common.get("http://jobs.example/"), "advert")
+            self.assertEqual(direct.status("http://jobs.example/"), 200)
+        self.assertEqual(net.limits, [10, 15, 15])  # seconds, for robots.txt, the page and the status check
 
     def test_a_robots_txt_that_drips_in_closes_the_site_for_the_run(self) -> None:
         clock = Clock()

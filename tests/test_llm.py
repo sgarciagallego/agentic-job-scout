@@ -511,6 +511,14 @@ class Budget(unittest.TestCase):
                 self.assertEqual((counted["calls"], counted["input_tokens"]), (1, 1_000_000))
                 self.assertEqual(counted["usd"] > 0, provider.billed)
 
+    def test_a_price_of_yours_in_another_form_never_makes_a_paid_ai_free(self) -> None:
+        shipped = llm.prices("deepseek")
+        usage = ai.Usage(model=next(iter(shipped)), sent=1_000_000)
+        cost = llm.cost(usage, "deepseek")
+        self.assertGreater(cost, 0)
+        self.own_prices("[prices.deepseek]\n" + "\n".join(f'"{model}" = 0.3' for model in shipped))
+        self.assertEqual(llm.cost(usage, "deepseek"), cost)
+
     def test_an_answer_that_cannot_be_used_is_paid_for_all_the_same(self) -> None:
         price = llm.prices("anthropic")["claude-sonnet-5-5"]["input"]
         used = self.usage(input_tokens=1_000_000, output_tokens=0)

@@ -270,14 +270,15 @@ def spent(when: str | None = None) -> float:
 def prices(name: str) -> dict[str, Any]:
     """What one AI costs, by model, in US dollars for a million tokens, and `web_search` for a search (data/models.toml).
 
-    Your own copy of the file is laid over the shipped one, so a model that was added since keeps its price.
+    Your own copy of the file is laid over the shipped one, so a model that was added since keeps its price. A line of
+    yours that gives a model one number in place of its four prices is passed over, so no mistake there makes a paid AI free.
     """
     shipped = files.read_toml(files.SHIPPED / "data/models.toml")["prices"].get(name, {})
     mine = files.reference("models")
     own = mine.get("prices", {}).get(name, {})
     if name == "anthropic" and "models" in mine:  # a copy from when only Claude had prices here
         own = mine["models"] | ({"web_search": mine["web_search"]} if "web_search" in mine else {}) | own
-    return dict(shipped | own)
+    return dict(shipped | {key: price for key, price in own.items() if isinstance(price, dict) or key == "web_search"})
 
 
 DATED = re.compile(r"-\d{4}-?\d\d-?\d\d$")  # the day of a version, at the end of a model's name

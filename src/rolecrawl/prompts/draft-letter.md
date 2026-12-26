@@ -226,5 +226,5 @@ Return:
 - `sign_off`: the closing line only, such as "Best wishes," or "Kind regards,". The name is
   added for you.
 - `reasons_used`: each reason for wanting the job that the letter relies on, as a short
-  statement {{name}} can check is true for them.
+  sentence to {{name}} that starts with "You", so they can check that it is true for them.
 </answer>

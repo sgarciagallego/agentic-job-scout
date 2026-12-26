@@ -14,6 +14,7 @@ rolecrawl runs on your own computer, and collects nothing about how you use it. 
 | Your AI assistant | The advert, `Evidence.md`, and what your settings say about you | It rates an advert |
 | The AI, for a draft | The same, with your master CV, your name, your writing guides, and what you wrote on the role | It writes your CV and letter |
 | The AI, with web search | The advert, its link, the job title and the employer. Of you: your country, your values and your language | It looks up a company |
+| Your AI assistant | An [older role's](older-roles.md#what-the-ai-gets) company, job title and two of its notes. Of you: your first name, `candidate` and your language | You let `init` move older roles |
 | Job boards, job feeds and other [sources](data-sources.md) | A request that names rolecrawl. Some also get your `search_terms` and your country | It collects adverts, or you add one |
 | Addresses you set yourself | Alerts, to `notify_url` and `heartbeat_url` | Only if you [set them](alerts.md) |
 

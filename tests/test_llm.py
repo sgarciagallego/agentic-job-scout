@@ -502,6 +502,23 @@ class Budget(unittest.TestCase):
                 usage = ai_anthropic.usage_of("claude-sonnet-5-5", SimpleNamespace(usage=used))
                 self.assertEqual(usage, ai.Usage(model="claude-sonnet-5-5", sent=10, written=5))
 
+    def test_an_answer_of_every_ai_is_counted_and_only_one_that_is_paid_by_use_costs_money(self) -> None:
+        for provider in ai.PROVIDERS.values():
+            with self.subTest(provider.name):
+                own_state_folder(self)
+                llm.record(ai.Usage(model="a-model", sent=1_000_000, written=1_000), provider.name)
+                counted = common.load_state("usage.json", {})[llm.month()]
+                self.assertEqual((counted["calls"], counted["input_tokens"]), (1, 1_000_000))
+                self.assertEqual(counted["usd"] > 0, provider.billed)
+
+    def test_a_price_of_yours_in_another_form_never_makes_a_paid_ai_free(self) -> None:
+        shipped = llm.prices("deepseek")
+        usage = ai.Usage(model=next(iter(shipped)), sent=1_000_000)
+        cost = llm.cost(usage, "deepseek")
+        self.assertGreater(cost, 0)
+        self.own_prices("[prices.deepseek]\n" + "\n".join(f'"{model}" = 0.3' for model in shipped))
+        self.assertEqual(llm.cost(usage, "deepseek"), cost)
+
     def test_an_answer_that_cannot_be_used_is_paid_for_all_the_same(self) -> None:
         price = llm.prices("anthropic")["claude-sonnet-5-5"]["input"]
         used = self.usage(input_tokens=1_000_000, output_tokens=0)
@@ -949,6 +966,12 @@ class EveryAnswerIsChecked(unittest.TestCase):
         ("SECRET", "it is not JSON"),
         ("", "it is empty"),
     )
+
+    def test_a_quotation_mark_that_was_escaped_twice_has_no_backslash_left(self) -> None:
+        answer = {"greeting": 'The \\"4Cs\\", in C:\\dir', "parts": [{"want": "a \\\\\u201cb\\\\\u201d"}]}
+        found = llm.usable(json.dumps(answer), {"type": "object"})
+        self.assertEqual(found, {"greeting": 'The "4Cs", in C:\\dir', "parts": [{"want": "a \u201cb\u201d"}]})
+        self.assertEqual(llm.usable('Markdown \\"as it came\\"', None), 'Markdown \\"as it came\\"')
 
     def asked(self, *answers: Any) -> tuple[Any, list[str]]:
         """What a verdict gives when Claude Code answers so, and each prompt it was sent."""

@@ -27,14 +27,20 @@ from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from enum import StrEnum
 from functools import partial
+from html import unescape
 from typing import Any
 
 # Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs, and
 # ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import changes, common, files, names, places, ui
+from . import changes, common, files, names, places, ui, website
 from .common import (
+    BOLD,
+    BOLD_ENDS,
+    ENDS,
+    HEADING,
+    POINT,
     Config,
     Job,
     Refusal,
@@ -52,6 +58,7 @@ from .common import (
     save_state,
     setup_logging,
     slug_ok,
+    with_marks,
 )
 from .liveness import ID, board_of
 from .settings import matcher, title_matcher
@@ -130,12 +137,16 @@ def job(
     `based` is where the employer or its office is, when the board says so apart from the
     role's location. It never drops a listing: an office address isn't a hiring rule. Every reader passes the
     first arguments by position, so their order stays.
+
+    The text does not say where a link in it goes. So the sites it links to are kept apart (with_links).
     """
     if not all(isinstance(part or "", str) for part in (co, title, url, text)):
         raise TypeError("the company, title, link or text of an advert is not text")
     if len(url or "") > MAX_FACT:
         raise ValueError("the link of an advert is too long to be one")
-    return {
+    # The table first, as cleaning would trim one of its characters as a space
+    words, marked = map(printable, with_marks((text or "").translate(WINDOWS_1252)))
+    listing = {
         "src": src,
         "co": printable(co).strip()[:MAX_NAME].rstrip(),
         "title": printable(title).strip()[:MAX_NAME].rstrip(),
@@ -144,14 +155,27 @@ def job(
         "url": printable(url),
         "pay": printable(pay)[:MAX_NAME],
         "employment": printable(employment)[:MAX_NAME],
-        "text": printable(clean((text or "").translate(WINDOWS_1252))),  # first, as clean would trim one as a space
+        "text": words,
         "based": printable(based_in(based))[:MAX_FACT],
+        **({"shape": found} if (found := shape(words, marked)) else {}),
     }
+    return with_links(listing, text)
+
+
+def with_links(listing: Job, *said: Any) -> Job:
+    """A listing with the sites that these parts of its advert link to. One of them can be the company's own (website.py).
+
+    A board can give an advert's text without its links, and its HTML beside it.
+    """
+    html = unescape(unescape(" ".join(part for part in said if isinstance(part, str) and "://" in part)))
+    found = list(dict.fromkeys([*listing.get("links", []), *website.sites(html)]))[:MOST_SITES]
+    return listing | {"links": found} if found else listing
 
 
 # Characters kept of a company, a title, the pay or the employment, and of a place: the rules search each of them with
 # patterns that take longer the longer it is. A place can honestly name every country, in about 3,000 characters.
 MAX_NAME, MAX_FACT = 500, 5_000
+MOST_SITES = 50  # kept of those that one advert links to
 # A page in Windows-1252 read as Latin-1 has these where its euro sign, quotation marks and dashes were.
 WINDOWS_1252 = {c: found for c in range(0x80, 0xA0) if (found := bytes([c]).decode("cp1252", "ignore"))}
 # What no note, screen or file name should hold: control characters but tab and newline, U+FFFE and U+FFFF, which YAML
@@ -168,6 +192,44 @@ PRINTABLE: dict[int, str | None] = {
 def printable(value: Any) -> str:
     """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
     return str(value or "").replace("\r\n", "\n").translate(PRINTABLE)
+
+
+LONGEST_HEADING = 80  # characters: a longer line that is all in bold is a paragraph that somebody stressed
+
+
+def shape(text: str, marked: str) -> str:
+    """Which lines of an advert's text are headings ("#") and which are points of a list ("-"): a character for each.
+
+    The rules and the AI read the text, which has neither: so it stays as it is, and only the Ad note shows them
+    (roles.shaped). `marked` is the text with a mark for each tag (common.with_marks). "" when no line has a shape, or
+    when the two do not match for certain.
+    """
+    found, waiting = [], ""
+    for line, plain in zip(marked.split("\n"), marked.translate(_NO_MARKS).split("\n"), strict=True):
+        said = plain.strip()
+        if len(line) != len(plain):
+            opens = line[: line.find(said[0])] if said else line  # a tag further on starts no line
+            waiting = "-" if POINT in opens else waiting or ("#" if HEADING in opens else "")
+        if not said:  # its tag can stand on a line of its own, and may have nothing in it
+            waiting = "" if ENDS in line else waiting
+            continue
+        found.append((said, waiting or ("#" if len(line) != len(plain) and _all_bold(line, said) else " ")))
+        waiting = ""
+    kept = [line.strip() for line in text.split("\n")]
+    *whole, last = found[: len(kept)] or [("", "")]  # the last can be cut short, at MAX_ADVERT
+    if [said for said, _ in whole] != kept[:-1] or not last[0].startswith(kept[-1]):
+        return ""
+    shapes = "".join(mark for _, mark in (*whole, last))
+    return shapes if shapes.strip() else ""
+
+
+_NO_MARKS = dict.fromkeys(map(ord, (HEADING, POINT, ENDS, BOLD, BOLD_ENDS)))
+
+
+def _all_bold(line: str, said: str) -> bool:
+    """Whether a line is one short text in bold and nothing else, as many adverts write a heading."""
+    bold = re.fullmatch(rf"\s*{BOLD}+([^{BOLD}{BOLD_ENDS}]+){BOLD_ENDS}+[\s:]*", line)
+    return bool(bold) and len(said) <= LONGEST_HEADING and any(map(str.isalpha, said)) and said[-1] not in ".,;"
 
 
 _unread = threading.local()  # `count`: adverts this thread's source gave that could not be read
@@ -427,7 +489,7 @@ def _ashby(s: str) -> list[Job]:
         if j.get("isListed") is False:
             return None
         locs = [j.get("location") or ""] + [x.get("location") or "" for x in j.get("secondaryLocations") or []]
-        return job(
+        listing = job(
             "ashby",
             s,
             j["title"],
@@ -439,6 +501,7 @@ def _ashby(s: str) -> list[Job]:
             j.get("descriptionPlain"),
             based=[ashby_country(j), *(ashby_country(x) for x in j.get("secondaryLocations") or [])],
         )
+        return with_links(listing, j.get("descriptionHtml"))
 
     return read_each(d.get("jobs", []), one)
 
@@ -456,7 +519,7 @@ def _lever(s: str) -> list[Job]:
     def one(j: dict[str, Any]) -> Job:
         c = j.get("categories") or {}
         lists = " ".join(x.get("text", "") + " " + x.get("content", "") for x in j.get("lists") or [])
-        return job(
+        listing = job(
             "lever",
             s,
             j["text"],
@@ -468,6 +531,7 @@ def _lever(s: str) -> list[Job]:
             (j.get("descriptionPlain") or "") + "\n" + lists,
             based=[j.get("country") or "", c.get("department") or ""],
         )
+        return with_links(listing, j.get("description"))
 
     return read_each(d, one)
 
@@ -841,7 +905,7 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
         lo, hi = value.get("minValue") or value.get("value"), value.get("maxValue") or ""
         pay = pay_text(lo, hi, salary.get("currency"))
     kind = p.get("employmentType")
-    return job(
+    listing = job(
         "careers",
         co,
         p.get("title"),
@@ -852,6 +916,7 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
         ", ".join(kind) if isinstance(kind, list) else kind,
         p.get("description"),
     )
+    return with_links(listing, *(str(org.get(k)) for k in ("sameAs", "url") if isinstance(org, dict)))
 
 
 def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
@@ -1108,7 +1173,7 @@ def _pasted(url: str, text: str, company: str) -> Advert:
     co = company.strip() or (entry["slug"].split("/")[0] if entry else host)
     address = normalised(url) if entry or WORKABLE_SHORT.match(url.strip()) else url.strip()
     listing = job("pasted", co, title[:TITLE_MAX], "", "", address)
-    listing["text"] = title + words.partition(first)[2]
+    listing["text"] = title + words.partition(first)[2]  # with your own Markdown in it, so it has no other shape
     return Advert(Outcome.FOUND, listing, Route.PASTED, board=entry)
 
 

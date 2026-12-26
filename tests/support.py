@@ -40,7 +40,7 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render, schedule
+from rolecrawl import ai, ai_http, ai_program, cards, common, files, llm, render, roles, schedule
 from rolecrawl.common import config
 from rolecrawl.status import System
 
@@ -313,6 +313,29 @@ def fixture_vault(root: Path) -> dict[str, Any]:
     (tracker / "Roles" / "No Index Here").mkdir()
     files.write_text(tracker / "Roles" / "No Index Here" / "Ad.md", "# An advert with no Index\n")
     return CFG | {"tracker_dir": tracker, "roles_dir": tracker / "Roles", "runs_dir": tracker / "Runs"}
+
+
+def earlier_layout(cfg: dict[str, Any], index: Path, light: dict[str, str] | None = None) -> None:
+    """Give a role the notes it had before decision 0067, as one that nobody has moved to the new format has them.
+
+    `light` is what the light research found, under the headings its Company note had then.
+    """
+    folder = index.parent
+    text = files.note_text(index).replace("cssclasses:\n  - rolecrawl-index\n", "")
+    top, body = roles.sections(text)
+    old = {
+        roles.SUMMARY: "What the company does.",
+        roles.FIT: "- **Skills (High):** Why it fits.",
+        roles.DETAILS: "- **Pay:** £60k",
+        roles.MY_NOTES: body[roles.MY_NOTES],
+    }
+    top = " · ".join(link for link in top.split(" · ") if not link.endswith("|Preparation]]"))  # a note it did not have
+    files.write_text(index, roles.with_sections(top, old))
+    files.write_text(folder / f"{roles.COMPANY}.md", roles.company_note(light or {}, "light" if light else ""))
+    files.write_text(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, folder.name))
+    (folder / f"{roles.PREPARATION}.md").unlink()
+    if light:
+        cards.wrote(folder.name, light)
 
 
 def vault_hashes(root: Path) -> dict[str, str]:
@@ -810,8 +833,10 @@ class ProgramRules:
             "context": f"EVIDENCE\n{line}",
             "model": "a-model",
         }
+        through = more.pop("through", ai.ask)
         with ai_allowed():
-            return ai.ask(self.row, ai.Ask(**question | {"timeout": 20.0} | more))
+            answer: ai.Answer = through(self.row, ai.Ask(**question | {"timeout": 20.0} | more))
+            return answer
 
     def asked(self) -> dict[str, Any]:
         """How the program was started: `args`, `env`, `stdin`, and the `files` of the folder `here` that it started in."""
@@ -823,6 +848,12 @@ class ProgramRules:
         self.assertFalse(Path(asked["here"]).exists())
         for path in (p for p in self.home.rglob("*") if p.is_file()):
             self.assertNotIn("ADVERT", path.read_text(encoding="utf-8"), path)
+
+    def test_an_answer_comes_through_to_the_review_and_is_counted_at_no_cost(self: Any) -> None:
+        with mock.patch.object(llm, "calls_limit", return_value=9):  # the settings are out of reach in here
+            self.assertTrue(self.ask(through=llm._ask))
+        counted = common.load_state("usage.json", {})[llm.month()]
+        self.assertEqual((counted["calls"], counted["usd"]), (1, 0.0))
 
     def test_nothing_of_yours_is_in_an_argument_an_error_or_the_log(self: Any) -> None:
         for case in ("answer", *self.cases):

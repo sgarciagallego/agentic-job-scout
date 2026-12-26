@@ -333,7 +333,8 @@ def research_it(j: Job, cfg: Config) -> None:
         country = places.country(cfg)["name"]  # country itself is not named, as no change to it would open the role
         j["would_drop"].append(CLOSED)
         j["left_out_because"].append(
-            f"research found it closed to someone living in {country}: {publish.quoted(found.get('hires_from'))}"
+            f"research found it closed to someone living in {country}: "
+            f"{publish.quoted(roles.without_links(found.get('hires_from') or ''))}"
         )
 
 

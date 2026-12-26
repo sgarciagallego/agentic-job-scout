@@ -182,7 +182,7 @@ def rest_of(text: str) -> str:
 
     What init changes in an older note (decision 0044) changes nothing here. The reason counts under its earlier name
     whichever the note has, and rolecrawl's own tag whether or not it is there still: so it was in every note when the
-    version before kept its fingerprints.
+    version before kept its fingerprints. `website`, which came later, counts once there is something in it.
     """
     from .properties import OWN_TAGS  # here: both import this module
     from .publish import PROPERTIES, Role
@@ -193,7 +193,12 @@ def rest_of(text: str) -> str:
     own = OWN_TAGS[roles.INDEX]
     yours = re.sub(rf"(?<![\w/-]){own}(?![\w/-])", " ", _value(text, "tags"))
     values["tags"] = f"{own} {yours}"  # first, wherever it is among them
-    said = [f"{key} {value}" for key, value in sorted(values.items())]
+    if names.INDEX_CLASS in values.get(
+        "cssclasses", ""
+    ):  # rolecrawl's own, which only a note from decision 0067 on has
+        values["cssclasses"] = values["cssclasses"].replace(names.INDEX_CLASS, " ")
+    newer = {"cssclasses", names.WEBSITE.key}
+    said = [f"{key} {value}" for key, value in sorted(values.items()) if key not in newer or _words(value)]
     return _hash(_words(" ".join([*said, text.partition("\n---")[2]])))
 
 
@@ -546,6 +551,15 @@ def wrote(role: str, sections: Mapping[str, str]) -> None:
 def is_ours(role: str, heading: str, text: str) -> bool:
     """Whether a section is word for word what rolecrawl last wrote there. Anything else may hold words of yours."""
     return _dict(_entry(role).get("wrote")).get(heading) == _hash(text.strip())
+
+
+def is_yours(role: str, heading: str, text: str) -> bool:
+    """Whether rolecrawl wrote this section and its words are others now, so some are yours.
+
+    False too for a section it kept nothing of, as in a role from before it did: then nobody knows.
+    """
+    mark = _dict(_entry(role).get("wrote")).get(heading)
+    return mark is not None and mark != _hash(text.strip())
 
 
 # ---------- the file ----------

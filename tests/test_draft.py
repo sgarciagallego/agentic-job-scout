@@ -27,6 +27,7 @@ from rolecrawl import (
     common,
     draft,
     files,
+    layout,
     llm,
     look,
     notify,
@@ -1888,9 +1889,18 @@ class Prompts(unittest.TestCase):
             with self.subTest(name):
                 body = files.prompt_file(name, shipped=True)[1]
                 self.assertEqual(re.findall(r"(?m)^## (.+)$", body), list(sections))
-        # Between them the two steps write every section of both notes, each exactly once.
+        # Between them the two steps write all that the notes and the letter are made from, each exactly once.
         both = [*research.WEB_SECTIONS, *research.WRITING_SECTIONS]
-        self.assertEqual(sorted(both), sorted([*roles.COMPANY_SECTIONS, *roles.PREPARED]))
+        company = layout.HEADINGS[roles.COMPANY]
+        asked = [*company, *layout.PROFILE, *roles.PREPARED, layout.EXAMPLES, research.WEBSITE]
+        self.assertEqual(sorted(both), sorted(asked))
+
+    def test_the_web_step_is_asked_for_the_rows_of_both_tables(self) -> None:
+        body = files.prompt_file(research.WEB_PROMPT, shipped=True)[1]
+        for heading in (layout.GLANCE, layout.BENEFITS):
+            asked = body.partition(f"## {heading}\n")[2].partition("\n## ")[0]
+            rows = re.findall(r"(?m)^- \*\*(.+?):\*\*", asked)
+            self.assertEqual(tuple(rows), layout.ROWS[roles.COMPANY, heading])
 
     def test_no_shipped_prompt_takes_its_examples_from_one_field_or_one_country(self) -> None:
         for path in sorted((files.SHIPPED / "prompts").glob("*.md")):

@@ -1,5 +1,5 @@
 +++
-description = "The writing step of the deep research before an application: the sections of a role's Application note, written from your evidence and what the web step found. It has no tools. The headings are fixed by PREPARED in roles.py (all but THEIR_WORDS, which the web step writes), so keep them."
+description = "The writing step of the deep research before an application: the sections of a role's Preparation note, written from your evidence and what the web step found. It has no tools. The headings are fixed by PREPARED in roles.py (all but THEIR_WORDS, which the web step writes) and EXAMPLES in layout.py, so keep them."
 used_by = "research.py, for the writing step of ./rolecrawl research"
 
 [placeholders]
@@ -109,5 +109,13 @@ First person, plain words. Where the about-you block has an elevator pitch, writ
 its rhythm, its words, its warmth. Under each draft, link the source of the fact it uses.
 
 ## Questions to ask them
-Three or four good questions for an interview, based on the findings. Questions about
-location, remote work, visas or the office belong here, never in the letter.
+Three or four good questions for an interview, based on the findings, as points of a list.
+Write each as {{name}} would ask it. Questions about location, remote work, visas or the
+office belong here, never in the letter.
+
+## Your best examples
+For {{name}} to read before an interview, so write to {{name}} as "you" and never by name. One point
+for each item under "What they want most" marked Strong, the two or three strongest first:
+"- **The item in two to five words:** you ...". In one or two connected sentences, say what you
+did, on which project, and what came of it, so that {{name}} can tell it as a story. Say what
+others did there when the evidence does. Only what the evidence file holds.

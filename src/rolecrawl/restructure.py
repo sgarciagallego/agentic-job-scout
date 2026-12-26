@@ -247,7 +247,7 @@ def convert(folder: Path, cfg: Config) -> None:
         if depth:  # a note this old is from when Claude was the only AI
             note = note.replace(roles.RESEARCHED[depth], roles.BY_CLAUDE[depth], 1)
         if earlier:
-            note += f"\n## {roles.EARLIER}\n\nFrom before the company notes had fixed sections.\n\n{earlier}\n"
+            note += f"\n## {roles.EARLIER}\n\n{roles.with_earlier(earlier)}\n"
         write_note(company_path, note)
     application_path = folder / f"{roles.APPLICATION}.md"
     if not application_path.exists():

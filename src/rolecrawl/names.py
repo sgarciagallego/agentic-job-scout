@@ -36,6 +36,10 @@ class Field:
         return f"note.{self.key}"
 
 
+# On an Index note: the stylesheet shows five of its properties there. publish.py and layout.py write it, and cards.py
+# leaves it out of a card's fingerprint.
+INDEX_CLASS = "rolecrawl-index"
+
 # A status's pill has this class, then the status in lower case with hyphens: tracker.pill makes it so in the
 # base's formula, and templates/job-tracker.css colours each one.
 STATUS_CLASS = "jt-s-"
@@ -102,7 +106,9 @@ def current(status: str) -> str:
 
 MOTIVATION = Field("motivation", "Motivation")  # you: one sentence on why you want the job, read by each draft
 DEALBREAKER = Field("dealbreaker", "Dealbreaker")  # you: why you decided against it, counted by calibrate
-# What that property was called before decision 0044. It is read as well, until a major release drops it.
+# The company's own site: the advert or the research (website.py). What you type there is never changed.
+WEBSITE = Field("website")
+# What `dealbreaker` was called before decision 0044. It is read as well, until a major release drops it.
 WHY_NOT = "why_not"
 
 SHORTLISTED = "Shortlisted"  # a run, add or restore: a new role that fits

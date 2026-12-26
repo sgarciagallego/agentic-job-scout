@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 from rolecrawl import figures, places
 from rolecrawl.gate import Rules, drop_reason
-from rolecrawl.pay import pay
+from rolecrawl.pay import market_rate, pay
 
 from .support import CFG, listing, own_state_folder
 
@@ -69,13 +69,16 @@ class PayFields(unittest.TestCase):
     def test_dollar_range_becomes_pounds(self) -> None:
         p = pay(listing(pay="$90K – $120K • Offers Equity"), [], self.RATES)
         self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (72000, 96000, "Advertised"))
-        self.assertEqual(p["detail"], "Stated in the advert ($90K – $120K • Offers Equity), converted to GBP.")
+        self.assertEqual(
+            p["detail"],
+            "£72,000 to £96,000 a year, converted to GBP. The advert says $90K – $120K • Offers Equity",
+        )
         self.assertEqual(p["pay_advertised"], "$90K – $120K • Offers Equity")
 
     def test_single_figure_has_no_low_end(self) -> None:
         p = pay(listing(pay="Up to £75,000"), [], self.RATES)
         self.assertEqual((p["pay_min"], p["pay_max"]), (None, 75000))
-        self.assertEqual(p["detail"], "Stated in the advert.")
+        self.assertEqual(p["detail"], "Up to £75,000 a year")
 
     def test_company_adverts_used_when_this_one_has_none(self) -> None:
         other = listing(url="https://example.com/2", title="Lead Frontend", pay="£80,000 - £100,000")
@@ -114,7 +117,7 @@ class Dollars(unittest.TestCase):
             with self.subTest(loc):
                 low, high, detail, check = self.range_of(self.CANADA, loc=loc, pay="$70,000 - $84,000")
                 self.assertEqual((low, high), (100000, 120000))
-                self.assertTrue(detail.endswith("converted to CAD."))
+                self.assertIn("converted to CAD", detail)
                 self.assertEqual(check, 'The advert gives only "$", read as US dollars.')
 
     def test_an_advert_that_names_its_dollar_raises_no_doubt(self) -> None:
@@ -147,7 +150,7 @@ class Dollars(unittest.TestCase):
     def test_someone_paid_in_pounds_sees_no_change(self) -> None:
         self.assertEqual(
             self.range_of(self.RATES, pay="$90,000 - $120,000"),
-            (72000, 96000, "Stated in the advert ($90,000 - $120,000), converted to GBP.", ""),
+            (72000, 96000, "£72,000 to £96,000 a year, converted to GBP. The advert says $90,000 - $120,000", ""),
         )
 
 
@@ -158,9 +161,7 @@ class PayByTheDay(unittest.TestCase):
         p = pay(listing(pay="€600 - €700 per day"), [], {"country": "Germany"})
         self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (None, None, "Advertised"))
         self.assertEqual(p["pay_advertised"], "€600 - €700 per day")
-        self.assertEqual(
-            p["detail"], "Stated in the advert (€600 - €700 per day). That is at most €182,000 a year, for 260 days."
-        )
+        self.assertEqual(p["detail"], "€600 - €700 per day. That is at most €182,000 a year, for 260 days")
 
     def test_a_rate_in_the_text_gives_the_adverts_words(self) -> None:
         p = pay(listing(text="We pay €85 per hour."), [], {"country": "Germany"})
@@ -169,13 +170,12 @@ class PayByTheDay(unittest.TestCase):
     def test_a_months_pay_becomes_a_year(self) -> None:
         p = pay(listing(pay="₹25,000 per month"), [], {"country": "India"})
         self.assertEqual(p["pay_max"], 300000)
-        self.assertIn("The year shown is 12 months of it.", p["detail"])
+        self.assertEqual(p["detail"], "Up to ₹300,000 a year, for 12 months. The advert says ₹25,000 per month")
 
     def test_pay_that_cannot_be_read_is_said_to_be_stated(self) -> None:
         p = pay(listing(pay="€50 - €60"), [], {"country": "Germany"})
         self.assertEqual((p["pay_basis"], p["pay_advertised"]), ("Unknown", "€50 - €60"))
-        self.assertIn('could not read it as a year\'s: "€50 - €60"', p["detail"])
-        self.assertNotIn("No pay data", p["detail"])
+        self.assertEqual(p["detail"], 'The advert says "€50 - €60", which rolecrawl could not read as a year\'s pay')
 
 
 class MarketPay(unittest.TestCase):
@@ -210,6 +210,30 @@ class MarketPay(unittest.TestCase):
             p = pay(listing(title="Senior iOS Developer", text="Swift."), [], None)
         self.assertEqual(self.asked, ["senior ios developer", "ios developer"])
         self.assertEqual(p["pay_max"], 90000)
+
+    def test_the_table_has_the_rounded_rate_with_its_credit_and_the_fold_the_exact_figures(self) -> None:
+        page = self.page(74999, n=1454) | {"title": "ios developer", "period": "6 months to 22 Dec 2026"}
+        with self.figures(ios_developer=page):
+            p = pay(listing(title="iOS Developer", text="Swift."), [], None)
+        self.assertEqual(
+            p["detail"],
+            "Not given. The middle half of UK adverts for an ios developer pay about £65,000 to £85,000 "
+            "([ITJobsWatch](https://www.itjobswatch.co.uk), CC BY-NC-SA)",
+        )
+        self.assertEqual(
+            p["more"],
+            "The middle half is £64,999 to £84,999 and the median £74,999, from 1,454 permanent adverts in the "
+            "6 months to 22 Dec 2026. The rate is the market's, not this company's",
+        )
+
+    def test_the_rate_is_about_a_figure_only_when_one_was_rounded(self) -> None:
+        for low, high, said in (
+            (65000, 85000, "pay £65,000 to £85,000"),
+            (64999, 85000, "pay about £65,000 to £85,000"),
+            (65000, 83626, "pay about £65,000 to £85,000"),
+        ):
+            with self.subTest(low=low, high=high):
+                self.assertIn(said, market_rate("t", low, high))
 
     def test_a_tool_in_the_advert_never_changes_the_rate_its_title_gives(self) -> None:
         with self.figures(data_engineer=self.page(70000), software_engineer=self.page(65000)):

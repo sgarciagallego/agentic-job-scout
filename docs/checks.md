@@ -7,9 +7,9 @@ Every draft is checked before its card gets to **Ready to apply**, and again whe
 
 - **"Fails"** means that a new draft is written again, up to three times in all. If it still fails, the card is in Draft failed.
 - **Your own edit** is never written over. If it fails, the card is in Draft failed until you correct the document and save it.
-- **"Warns"** stops nothing. The Log in the role's `Application` note lists what to read again.
+- **"Warns"** stops nothing. "Reread before you send" in the role's `Application` note lists what to read again.
 
-The last line of the Log says what was found. [Drafts and their checks](troubleshooting.md#drafts-and-their-checks) says what to do about each message.
+That part says what failed too, and the Log in the same note says when. [Drafts and their checks](troubleshooting.md#drafts-and-their-checks) says what to do about each message.
 
 <a id="pages-and-printing"></a>
 
@@ -32,7 +32,7 @@ A font that is not installed is named, with the one printed in its place. Nothin
 
 A CV or a letter with a page too many is first set tighter, which makes room for about 15% more words. The lines and gaps get closer, then the text gets half a point smaller, and never under 10 points.
 
-If that is enough, the Log says so: "CV: fitted to 2 pages with compact spacing". Otherwise the document is written again, and shorter, as is a letter with over 330 words for each page.
+If that is enough, the Log says so: "CV: fitted to 2 pages with compact spacing", or that both were set tighter. Otherwise the document is written again, and shorter, as is a letter with over 330 words for each page.
 
 This works for [a theme](your-cv.md#pick-a-theme), and for the styles that came with rolecrawl's own `Master CV.html`. Styles that you have changed or written are never touched.
 
@@ -135,7 +135,7 @@ A new draft is read once more by the AI, in a request that had no part in writin
 
 | Must be true | If not |
 |---|---|
-| The letter answers each of the three things the employer wants most | Fails. One that your evidence lacks may be left out, and the Log says so |
+| The letter answers each of the three things the employer wants most | Fails. One that your evidence lacks may be left out, and the note says so |
 | The reason for applying would not fit another company | Fails, unless it is [your own](#a-reason-that-would-fit-another-company) |
 | Neither document goes against [a limit in your evidence](application-rules.md#the-limits-your-evidence-gives) | Fails when both sentences are really there. Otherwise warns |
 | The reading gave an answer | Fails with "Coverage check". The letter may be fine, so read it yourself |
@@ -146,7 +146,7 @@ rolecrawl then checks two more things itself. The opening may not have a sentenc
 
 ### A reason that would fit another company
 
-- **If you wrote a reason in `motivation`,** the draft passes, as the reason is yours to give. The Log asks you to read it again.
+- **If you wrote a reason in `motivation`,** the draft passes, as the reason is yours to give. The note asks you to read it again.
 - **If `motivation` is empty,** the letter is written again, up to twice, and then the draft fails.
 
 A reason under "My notes" does not count here, as notes may hold none. To make a reason stronger, add a detail about this company, such as something they make that you use. Then move the card back into **To draft**, or change the sentence in the letter yourself.
@@ -157,7 +157,7 @@ A reason under "My notes" does not count here, as notes may hold none. To make a
 
 Many employers have a program put your CV into a form. So rolecrawl reads each PDF as a program would, and compares it with the page. This needs poppler.
 
-| The Log says that a program | Change this in the styles of your master CV |
+| The note says that a program | Change this in the styles of your master CV |
 |---|---|
 | May read "S U M M A RY" for "Summary" | Lower `letter-spacing` to `0.05em` or less |
 | May read "AlexExample" for "Alex Example" | Put more space between the two, or take out a negative `letter-spacing` |
@@ -180,7 +180,7 @@ A document in [a theme](your-cv.md#pick-a-theme) is also marked as one that a sc
 
 ## 📦 Without poppler
 
-[Poppler](install.md#optional-extras) lets the checks read your PDFs. Without it, some are left out, as the tables say. The others read the HTML that the PDF was printed from, and the Log says so once.
+[Poppler](install.md#optional-extras) lets the checks read your PDFs. Without it, some are left out, as the tables say. The others read the HTML that the PDF was printed from, and the note says so once.
 
 Text that a style hides is then checked too. A failure it causes ends with "(in the HTML)": take that text out, or install poppler.
 

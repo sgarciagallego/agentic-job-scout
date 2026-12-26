@@ -33,7 +33,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import ai, binned, changes, direct, export, files, llm, names, places, research, roles, ui
+from . import ai, binned, changes, direct, export, files, layout, llm, names, places, research, roles, ui
 from . import notify as alerts
 from .changes import set_aside
 from .collect import JOB_FEEDS, collect, network_fault
@@ -958,7 +958,7 @@ def report_run(
     """Write the run note and the status, tidy up old files and the bin, and send the alerts."""
     write_run_note(cfg, stats, added, left_out, borderline, started=datetime.fromtimestamp(t0))
     remember_set_aside(stats["failed"])
-    roles.refresh_documents(cfg)  # each role's Application note lists the files saved since
+    layout.refresh_documents(cfg)  # each role's Application note lists the files saved since
     keep_csv_copy(cfg)
     prune(cfg["keep_run_files_days"])
     binned.empty(cfg)

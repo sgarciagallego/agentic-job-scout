@@ -24,6 +24,7 @@ from rolecrawl import (
     common,
     direct,
     gate,
+    layout,
     liveness,
     llm,
     publish,
@@ -53,23 +54,36 @@ VERDICT = {
     "location_evidence": "",
     "employment": "Permanent full-time",
     "eligibility_note": "",
-    "what_they_do": "Widgets.",
     "reason": "Strong React match.",
     "gaps": "",
     "confidence": "High",
     "needs_check": False,
-    "would_change": "",
+    "hiring_for": "A maker of widgets, hiring a frontend engineer.",
+    "why_it_fits": "Your React work is what it asks for.",
+    "falls_short": "Nothing it asks for is missing from your evidence.",
+    "lacks": [],
+    "has_in_part": [],
+    "nice_to_have": [],
+    "to_check": [],
 }
 RESEARCH = {
-    "stands_for": "Widgets for all.",
-    "values": "Care.",
-    "culture": "Calm.",
-    "benefits": "Leave.",
-    "employees_say": "Kind.",
-    "certifications": "None found",
-    "news": "None found",
-    "red_flags": "None found",
+    "what_it_does": "Widgets for all.",
+    "size": "Not found",
+    "stage": "Not found",
     "hires_from": "UK and Ireland",
+    "values": "Care.",
+    "red_flags": [],
+    "team": "Not found",
+    "interview": "Not found",
+    "working_there": "Calm.",
+    "pay": "Not given",
+    "time_off": "30 days",
+    "money": "Not given",
+    "health_and_family": "Not given",
+    "learning": "Not given",
+    "employees_say": "Kind.",
+    "news": [],
+    "not_found": "Its size.",
     "values_fit": "Medium",
     "values_why": "Care.",
     "open_to_home": "Yes",
@@ -165,13 +179,18 @@ class Added(unittest.TestCase):
         assert r.index is not None
         return r.index.read_text(encoding="utf-8")
 
-    def before_you_apply(self, r: add.Result) -> list[str]:
-        return self.points(r, "Before you apply")
+    def your_rules(self, r: add.Result) -> str:
+        """What the role's Index says that your rules make of it."""
+        glance = roles.sections(self.index_text(r))[1][layout.GLANCE]
+        return layout.read_rows(glance, ["Your rules"])[0]["Your rules"]
 
-    def points(self, r: add.Result, section: str) -> list[str]:
-        """A section's points in the role's Index, or none when the note has no such section."""
-        text = roles.sections(self.index_text(r))[1].get(section, "")
-        return [line for line in text.splitlines() if line.startswith("- ")]
+    def in_full(self, r: add.Result) -> str:
+        """The full reasons, which are in the fold below that table."""
+        glance = roles.sections(self.index_text(r))[1][layout.GLANCE]
+        return roles.unfolded(glance, layout.MORE_TITLE)
+
+    def to_check(self, r: add.Result) -> str:
+        return roles.sections(self.index_text(r))[1][layout.CHECK]
 
     def seen(self) -> list[str]:
         return list(common.load_state("seen.json", []))
@@ -283,23 +302,22 @@ class TheStages(Added):
         self.assertEqual(tried, [])
         self.assertEqual(sorted(held), [("advert", False), ("light", False), ("pay", False), ("review", False)])
 
-    def test_a_role_research_finds_closed_keeps_claudes_reason_in_its_fit_section(self) -> None:
+    def test_a_role_research_finds_closed_keeps_why_it_fits_and_says_what_a_run_would_do(self) -> None:
         self.research["open_to_home"] = "No"
-        self.research["hires_from"] = "the US only"
+        self.research["hires_from"] = "the US only ([careers](https://acme.example/careers))"
         r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
-        self.assertIn("**Skills (High):** Strong React match.", self.index_text(r))
-        self.assertIn(
-            "**Added by hand:** A run would have left this out: research found it closed to someone living in "
-            'United Kingdom: "the US only".',
-            self.before_you_apply(r)[0],
+        self.assertIn("Your React work is what it asks for.", roles.sections(self.index_text(r))[1][layout.FITS])
+        self.assertEqual(
+            self.your_rules(r), "A run would have left it out, because it is closed to people where you live"
         )
+        self.assertIn('research found it closed to someone living in United Kingdom: "the US only"', self.in_full(r))
         self.assertEqual(r.would_drop, [add.CLOSED])
 
     def test_max_research_per_run_never_stops_an_add_from_being_researched(self) -> None:
         self.cfg["max_research_per_run"] = 0
         r = self.add_advert()
-        self.assertIn("Widgets for all.", (r.index.parent / "Company.md").read_text(encoding="utf-8"))  # type: ignore[union-attr]
+        self.assertIn("Widgets for all", (r.index.parent / "Company.md").read_text(encoding="utf-8"))  # type: ignore[union-attr]
 
     def test_a_failed_review_writes_nothing_and_remembers_nothing(self) -> None:
         self.verdict = {"decision": "error", "reason": "review failed: boom"}
@@ -316,18 +334,16 @@ class AlwaysPublished(Added):
         self.verdict |= {"decision": "exclude", "reason": "Needs Go."}
         r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
-        self.assertEqual(
-            self.before_you_apply(r)[0],
-            '- **Added by hand:** A run would have left this out: the AI\'s review excluded it: "Needs Go.".',
-        )
+        self.assertEqual(self.your_rules(r), "A run would have left it out, because the review excluded it")
+        self.assertIn('A run would have left it out: the AI\'s review excluded it: "Needs Go."', self.in_full(r))
         self.assertIn('status: "Shortlisted"', self.index_text(r))
         self.assertIn('source: "by hand"', self.index_text(r))
         self.assertIn('source: "ashby"', (r.index.parent / "Ad.md").read_text(encoding="utf-8"))  # type: ignore[union-attr]
 
     def test_claudes_words_are_quoted_with_their_markdown_escaped(self) -> None:
         self.verdict |= {"decision": "exclude", "reason": "**Pay:** see [here](https://x.example) \u201cnow\u201d"}
-        point = self.before_you_apply(self.add_advert())[0]
-        self.assertIn("excluded it: \"\\*\\*Pay:\\*\\* see \\[here\\]\\(x.example\\) 'now'\".", point)
+        said = self.in_full(self.add_advert())
+        self.assertIn("excluded it: \"\\*\\*Pay:\\*\\* see \\[here\\]\\(x.example\\) 'now'\"", said)
 
     def test_a_run_verdict_from_the_same_day_is_kept_beside_the_hand_added_one(self) -> None:
         crawled = board_advert().job
@@ -342,13 +358,15 @@ class AlwaysPublished(Added):
         self.adverts[BOARD_URL] = board_advert(title="Office Manager")
         r = self.add_advert()
         self.assertEqual((r.outcome, r.would_drop), (add.ADDED, ["title"]))
-        self.assertIn("its title has none of your `job_titles`", self.before_you_apply(r)[0])
+        self.assertEqual(self.your_rules(r), "A run would have left it out, for its title")
+        self.assertIn("its title has none of your `job_titles`", self.in_full(r))
 
     def test_every_rule_it_breaks_is_named_with_the_entry_that_matched(self) -> None:
         self.adverts[BOARD_URL] = board_advert(title="Junior Frontend Engineer", employment="Contract")
         r = self.add_advert()
         self.assertEqual(r.would_drop, ["title"])  # what calibration counts: the rule a run would count it under
-        point = self.before_you_apply(r)[0]
+        self.assertEqual(self.your_rules(r), "A run would have left it out, for its title and its kind of contract")
+        point = self.in_full(r)
         self.assertIn('`core_title_exclude` and `title_exclude` have "junior"', point)
         self.assertIn("it is contract work, which your `employment_types` leave out", point)
 
@@ -361,21 +379,21 @@ class AlwaysPublished(Added):
     def test_a_fit_below_tracker_min_fit_is_named_with_the_threshold(self) -> None:
         self.verdict["skills_fit"] = "Low"
         r = self.add_advert()
-        self.assertIn("its skills fit, Low, is under `tracker_min_fit` (Medium)", self.before_you_apply(r)[0])
+        self.assertEqual(self.your_rules(r), "A run would have left it out, for its skills fit")
+        self.assertIn("its skills fit, Low, is under `tracker_min_fit` (Medium)", self.in_full(r))
         self.assertEqual(r.would_drop, [add.BELOW_FIT])
 
     def test_an_advert_a_run_would_add_says_so(self) -> None:
         r = self.add_advert()
-        self.assertIn("- **Added by hand:** A run would have added it too.", self.points(r, "Details"))
-        self.assertFalse(any("Added by hand" in p for p in self.before_you_apply(r)))
+        self.assertEqual((self.your_rules(r), self.in_full(r)), ("Passes", ""))
         self.assertEqual(r.would_drop, [])
 
     def test_pasted_text_with_no_location_says_the_location_rules_were_not_checked(self) -> None:
         self.adverts[PAGE_URL] = pasted_advert()
+        self.verdict |= {"remote": "Unclear", "location": ""}
         r = self.add_advert(PAGE_URL, text=TEXT)
-        points = self.before_you_apply(r)
-        self.assertIn("the advert gives no location", points[0])
-        self.assertTrue(any("`watchlist`" in p for p in self.points(r, "Details")))
+        self.assertIn("Its place was not checked, as the advert gives none", self.your_rules(r))
+        self.assertIn("`watchlist`", self.to_check(r))
         self.assertNotIn("fingerprints.json", [p.name for p in self.state.iterdir()])  # pasted words are no fingerprint
 
     def test_draft_writes_the_index_at_to_draft_in_its_one_write(self) -> None:
@@ -479,7 +497,7 @@ class OnceAPlace(Added):
     def test_entries_that_each_break_a_rule_break_one_together_and_the_first_gives_the_reason(self) -> None:
         r = self.listed(self.PARIS, ("London, United Kingdom", ""))
         self.assertEqual(r.would_drop, ["remote elsewhere"])
-        self.assertIn(r'its location is "Paris, France \(Remote\)"', self.before_you_apply(r)[0])
+        self.assertIn(r'its location is "Paris, France \(Remote\)"', self.in_full(r))
 
     def test_a_rule_broken_by_an_entry_whose_place_passes_is_named_before_a_place_that_does_not(self) -> None:
         text = "3 days a week in the office. You know Go, Rails and PHP. We pay into a 401(k)."
@@ -703,7 +721,7 @@ class Companies(Added):
         self.adverts[PAGE_URL] = page_advert()
         r = self.add_advert(PAGE_URL)
         self.assertEqual(self.companies(), [])
-        self.assertTrue(any("`watchlist`" in p for p in self.points(r, "Details")))
+        self.assertIn("`watchlist`", self.to_check(r))
 
     def test_pasted_text_on_a_board_address_adds_that_board_and_no_watchlist_hint(self) -> None:
         self.adverts[BOARD_URL] = Advert(
@@ -711,18 +729,18 @@ class Companies(Added):
         )
         r = self.add_advert(BOARD_URL, text=TEXT)
         self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
-        self.assertFalse(any("`watchlist`" in p for p in self.points(r, "Details")))
+        self.assertNotIn("`watchlist`", self.to_check(r))
 
     def test_a_board_page_read_for_its_markup_adds_that_board_and_no_watchlist_hint(self) -> None:
         found = page_advert(BOARD_URL)
         self.adverts[BOARD_URL] = Advert(found.outcome, found.job, Route.CAREERS, [], {"ats": "ashby", "slug": "acme"})
         r = self.add_advert(BOARD_URL)
         self.assertEqual(self.companies(), [{"ats": "ashby", "slug": "acme"}])
-        self.assertFalse(any("`watchlist`" in p for p in self.points(r, "Details")))
+        self.assertNotIn("`watchlist`", self.to_check(r))
 
     def test_a_board_advert_never_suggests_watchlist(self) -> None:
         r = self.add_advert()
-        self.assertFalse(any("`watchlist`" in p for p in self.points(r, "Details")))
+        self.assertNotIn("`watchlist`", self.to_check(r))
 
 
 class DryRun(Added):

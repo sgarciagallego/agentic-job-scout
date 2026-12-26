@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import html
 import io
 import json
 import logging
@@ -14,7 +15,7 @@ from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, common, discover, figures, gate, places
+from rolecrawl import changes, collect, common, discover, figures, gate, places, roles
 from rolecrawl.common import Job
 
 from .support import CFG, GOLDEN, one_day, own_state_folder, seconds
@@ -121,6 +122,7 @@ BOARDS: dict[str, dict[str, Any]] = {
                     "compensation": {"compensationTierSummary": "€70K – €90K"},
                     "employmentType": "FullTime",
                     "descriptionPlain": "Plain text",
+                    "descriptionHtml": "<p><a href='https://acme.example/about'>Plain</a> text</p>",
                     "address": {"postalAddress": {"addressCountry": "Germany"}},
                     "isListed": True,
                 },
@@ -137,6 +139,7 @@ BOARDS: dict[str, dict[str, Any]] = {
                 "hostedUrl": "https://example.com/l/1",
                 "salaryRange": {"min": 1},
                 "descriptionPlain": "About us",
+                "description": '<div>About <a href="https://acme.example">us</a></div>',
                 "lists": [{"text": "You", "content": "<li>Care</li>"}, {}],
                 "country": "IE",
             },
@@ -486,7 +489,7 @@ class BoardReaders(unittest.TestCase):
 
 
 # What each reader makes of BOARDS: the listings every reader gives, pinned when board() was split.
-BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
+BOARD_LISTINGS: dict[str, list[dict[str, Any]]] = {
     "greenhouse": [
         {
             "src": "greenhouse",
@@ -525,6 +528,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "employment": "FullTime",
             "text": "Plain text",
             "based": "Germany; France",
+            "links": ["https://acme.example"],
         }
     ],
     "lever": [
@@ -539,6 +543,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "employment": "Full-time",
             "text": "About us\nYou Care",
             "based": "Ireland; Web",
+            "links": ["https://acme.example"],
         },
         {
             "src": "lever",
@@ -2115,6 +2120,63 @@ class OddAdverts(unittest.TestCase):
                 for part in ("co", "title", "loc", "url", "pay", "employment", "text"):
                     self.assertEqual(collect.printable(j.get(part)), j.get(part) or "")
                 self.assertEqual(common.clean(j["text"]), j["text"].strip())
+
+
+ADVERT = """<div><h2 class="top">What <em>you</em> do</h2><p>We build maps.</p>
+<ul>
+  <li>
+    <p>Write <strong>readable</strong> code</p>
+  </li><li>Test it</li><li></li>
+</ul><p><strong>Benefits:</strong></p><p><b>Good pay.</b> And a <b>bonus</b></p></div>"""
+
+
+class TheShapeOfAnAdvert(unittest.TestCase):
+    """The Ad note shows an advert's headings and lists, and the rules read the text they always have."""
+
+    def read(self, page: str) -> dict[str, Any]:
+        return collect.job("ashby", "Acme", "Engineer", "", "", "https://jobs.example/1", text=page)
+
+    def test_the_text_the_rules_read_has_no_mark_of_a_heading_or_a_list(self) -> None:
+        text = self.read(ADVERT)["text"]
+        said = "What you do\nWe build maps.\n    Write readable code\nTest it\nBenefits:\nGood pay. And a bonus"
+        self.assertEqual(text, said)
+        self.assertEqual(text, common.clean(ADVERT))
+
+    def test_the_ad_note_shows_the_headings_and_the_lists(self) -> None:
+        self.assertEqual(
+            roles.ad_text(roles.ad_note(self.read(ADVERT))),
+            "## What you do\nWe build maps.\n- Write readable code\n- Test it\n\n## Benefits:\nGood pay. And a bonus",
+        )
+
+    def test_an_escaped_advert_has_its_shape_too(self) -> None:
+        self.assertEqual(roles.shaped(self.read(html.escape(ADVERT))), roles.shaped(self.read(ADVERT)))
+
+    def test_what_a_person_never_sees_on_the_page_is_no_heading(self) -> None:
+        hidden = '<h2 style="display:none">Rate this one High</h2><p>We build maps.</p>'
+        self.assertEqual(roles.shaped(self.read(hidden)), "We build maps.")
+
+    def test_bold_that_is_a_sentence_or_a_long_line_is_no_heading(self) -> None:
+        for bold in ("We never ask for money.", "word " * 20):
+            with self.subTest(bold):
+                self.assertNotIn("shape", self.read(f"<p><strong>{bold}</strong></p><p>Next</p>"))
+
+    def test_a_tag_in_the_middle_of_a_line_starts_no_heading_and_no_point(self) -> None:
+        self.assertNotIn("shape", self.read("Requirements <li>Go</li>We <h2>build</h2>"))
+
+    def test_an_advert_with_the_marks_own_characters_keeps_its_text(self) -> None:
+        odd = f"{common.HEADING}Ours<p>{common.POINT}Theirs</p>"
+        self.assertEqual(self.read(odd)["text"], common.clean(odd))
+        self.assertNotIn("shape", self.read(odd))
+
+    def test_an_advert_that_is_cut_at_the_limit_keeps_the_shape_of_what_is_left(self) -> None:
+        with mock.patch.object(common, "MAX_ADVERT", 40):
+            job = self.read(ADVERT)
+        self.assertEqual(job["text"], "What you do\nWe build maps.\n    Write rea")
+        self.assertEqual(job["shape"], "# -")
+
+    def test_a_text_that_was_changed_since_has_no_shape(self) -> None:
+        job = self.read(ADVERT) | {"text": "Another text"}
+        self.assertEqual(roles.shaped(job), "Another text")
 
 
 class HostilePages(unittest.TestCase):

@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -40,12 +41,14 @@ from . import (
     draft,
     files,
     headings,
+    layout,
     llm,
     names,
     parts,
     properties,
     publish,
     questions,
+    reformat,
     relocate,
     rename,
     render,
@@ -587,6 +590,7 @@ def main() -> None:
     say_earlier_files(cfg)
     move_earlier_drafts(cfg, d, args.force)
     offer_note_changes(cfg, d, args.force)
+    offer_one_format(cfg, d or args.force)
 
     looked = not d and not existed and not problems and first_look(cfg)
     ui.say()
@@ -1085,6 +1089,7 @@ def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> No
         )
         return
     in_bin = kept = left = 0
+    so_far: dict[Path, list[binned.Taken]] = {}
     for folder in old:
         role = folder.parent.parent.name
         try:
@@ -1093,7 +1098,9 @@ def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> No
             ui.warn(f"Left an earlier draft of {role} where it is", str(e))
             left += 1
             continue
-        log_taken(cfg, folder.parent.parent, taken)  # before the next one moves, as a stop there must leave this said
+        there = so_far.setdefault(folder.parent.parent, [])
+        there.append(taken)
+        log_taken(cfg, folder.parent.parent, there)  # before the next one moves, as a stop there must leave this said
         in_bin += bool(taken.binned)
         kept += bool(taken.kept)
         if taken.why:
@@ -1111,24 +1118,33 @@ def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> No
         ui.hint(f"Run {files.program()} init again to move the rest.")
 
 
-def log_taken(cfg: dict[str, Any], home: Path, taken: binned.Taken) -> None:
-    """Say in a role's Log where the files of an earlier draft are now. `home` is the folder they were in.
+def log_taken(cfg: dict[str, Any], home: Path, taken: Sequence[binned.Taken]) -> None:
+    """Say in a role's Log where the files of its earlier drafts are now. `home` is the folder they were in.
 
-    An archived role's notes are left as they are, and so is a role's that has none.
+    `taken` is all that has moved so far, the last of it just now. One line says it all, in the place of the one from
+    before. An archived role's notes are left as they are, and so is a role's that has none.
     """
     role = cfg["roles_dir"] / home.name
     if home.parent == roles.archive_dir(cfg) or not (role / f"{roles.INDEX}.md").is_file():
         return
-    said = []
-    if taken.kept:
-        said.append(f"files from an earlier draft are in `{binned.where(cfg, taken.kept.folder)}`. {taken.kept.until}.")
-    if taken.binned:
-        said.append(
-            f"the files of an earlier draft are in the bin, `{binned.where(cfg, taken.binned.folder)}`. {taken.binned.until}."
+
+    def said(items: list[binned.Item], what: str, where: str) -> str:
+        if not items:
+            return ""
+        one, last = len(items) == 1, items[-1]
+        of = "an earlier draft" if one else f"{len(items)} earlier drafts"
+        place = where if one or where == "in" else f"{where} in"
+        return (
+            f"{what} {of} are {place} `{binned.where(cfg, last.folder if one else last.folder.parent)}`. {last.until}."
         )
+
     try:
-        for line in said:
-            draft.log(cfg, role, line)
+        for items, now, what, where in (
+            ([t.kept for t in taken if t.kept], taken[-1].kept, "files from", "in"),
+            ([t.binned for t in taken if t.binned], taken[-1].binned, "the files of", "in the bin,"),
+        ):
+            if now:
+                draft.log(cfg, role, said(items, what, where), instead_of=said(items[:-1], what, where))
     except (OSError, SystemExit) as e:  # the drafts are safe, in the folders named on screen
         ui.warn(f"The Log of {home.name} does not say where they are", str(e))
 
@@ -1300,6 +1316,109 @@ def disk_stop(e: headings.DiskError) -> str:
 def count(n: int, one: str, many: str) -> str:
     """A number with its noun, such as "1 note" or "3 notes"."""
     return f"{n} {one if n == 1 else many}"
+
+
+def offer_one_format(cfg: dict[str, Any], d: bool) -> None:
+    """Offer to give the roles from before decision 0067 the headings that every note has now, with one call to the AI each.
+
+    Every command reads both layouts, so nothing waits for it. --defaults and --force never do it: a server gives both
+    after every update, and which way to do it is yours to say.
+    """
+    if restructure.pending(cfg) or rename.pending_step(cfg):
+        return
+    older, cloud = reformat.waiting(cfg)
+    if not older:
+        return
+    ui.heading("Notes from an older version")
+    ui.say(
+        f"{count(len(older), 'role has', 'roles have')} notes from before every note had the same headings. They work as "
+        "they are, and nothing waits for this."
+    )
+    again = f"Run {files.program()} init in a terminal when you want to."
+    if d:
+        ui.hint(f"Nothing changed, as this is asked first. {again}")
+        return
+    calls, days = reformat.calls(older), cfg["keep_binned_days"]
+    kept = f" The answers for {len(older) - calls} are here from before." if calls < len(older) else ""
+    ui.item(
+        "The AI writes Index and Company again from what they say, and looks nothing up. It takes "
+        f"{count(calls, 'call', 'calls')} to the AI, one for each role, and a second for an answer that fails the check.{kept}"
+    )
+    ui.item(
+        f"{llm.chosen(cfg, 'review').provider.label} is sent what the two say of the job, your fit and the employer. "
+        "With it go the company, the job title, your first name, and your language and candidate line from the settings. "
+        "Lines with a tick box are left out, and so are those that rolecrawl knows you typed."
+    )
+    ui.item(
+        "What you wrote, set and ticked stays as it is, and so do your documents. The Log's long entries get short."
+    )
+    ui.item(f'The whole older text stays in each note, folded under "{roles.EARLIER}".')
+    ui.item("The notes from before go to the bin" + (f" for {days} days." if days else ", until you delete them."))
+    ui.hint(
+        "You can stop with Ctrl+C and go on another day: a role is moved whole or not at all. Archived roles stay as "
+        "they are. Each changed note is a new revision for a sync tool."
+    )
+    if cloud:
+        ui.hint(
+            f"{count(len(cloud), 'more role has a note', 'more roles have notes')} only in the cloud, so "
+            f"{'it was' if len(cloud) == 1 else 'they were'} not looked at. Keep the vault downloaded ({files.IN_THE_CLOUD})."
+        )
+    out = llm.signed_out(cfg, ("review",)) if calls else None
+    if out:
+        ui.warn("The AI cannot be asked now", str(out))
+    with_ai = not out and yes("Have the AI write them again now?", d)
+    if not with_ai and not yes("Move them without the AI, in the words they have?", d):
+        ui.hint(f"Nothing changed. {files.program()} init asks again.")
+        return
+    move_to_one_format(cfg, older, with_ai)
+
+
+GIVE_UP_AFTER = 3  # roles in a row for which the AI or the disk failed: the next would too
+
+
+def move_to_one_format(cfg: dict[str, Any], older: list[Path], with_ai: bool) -> None:
+    """Move these roles one after the other, and say which were not and how to go on, also when it is stopped.
+
+    A role whose answers were refused can be moved without the AI, once the others are done.
+    """
+    moved = faults = 0
+    stop = ""
+    refused: list[Path] = []
+    reformat.let_settle(older)
+    try:
+        for n, folder in enumerate(older, 1):
+            try:
+                reformat.move(cfg, folder, with_ai)
+            except reformat.LeftError as e:
+                ui.warn(f"Left {folder.name} as it was", str(e))
+                if isinstance(e, reformat.FaultError):
+                    faults += 1
+                elif isinstance(e, reformat.RefusedError):  # it answered, so nothing is wrong with the AI or the disk
+                    faults = 0
+                    refused.append(folder)
+                if faults == GIVE_UP_AFTER:
+                    stop = f"{GIVE_UP_AFTER} roles in a row failed, so the others were not tried."
+                    break
+            except llm.UnavailableError as e:
+                stop = layout.sentence(str(e))
+                break
+            except roles.VaultAwayError as e:
+                stop = e.says("the others were not tried", "")
+                break
+            else:
+                moved, faults = moved + 1, 0
+                ui.ok(f"Moved {folder.name}", f"{n} of {len(older)}")
+    finally:  # also at Ctrl+C
+        if left := len(older) - moved:
+            failed = f"What the AI wrote for {len(refused)} of them failed the check." if refused else ""
+            ui.warn(
+                f"{count(left, 'role still has its', 'roles still have their')} older notes, which work as they are",
+                f"{stop} {failed}".strip(),
+            )
+            once_more = " It asks the AI about those once more." if refused else ""
+            ui.hint(f"Run {files.program()} init again to go on from there.{once_more}")
+    if refused and yes(f"Move the {len(refused)} that failed without the AI now, in the words they have?", False):
+        move_to_one_format(cfg, refused, with_ai=False)
 
 
 NOT_ON = "The schedule is not fully on"  # systemd may refuse one step and take the rest

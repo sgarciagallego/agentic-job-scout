@@ -37,7 +37,7 @@ COLUMNS = (
     "skills", "values", "confidence", "years_asked", "needs_check", "research",
     "status", "listing", "found", "posted", "closes", "applied", "advert_changed",
     "follow_up", "contact", "referral", "why_not", "tags",
-    "motivation", "dealbreaker",
+    "motivation", "dealbreaker", "website",
 )  # fmt: skip
 WHY_AGAINST = (names.DEALBREAKER.key, names.WHY_NOT)
 # The columns after the role properties: whether the role is in Archive/, and its folder's name.

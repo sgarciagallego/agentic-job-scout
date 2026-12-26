@@ -131,7 +131,7 @@ class DirectPostings(unittest.TestCase):
 
         page = """<html><script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
             {"@type": "JobPosting", "title": "Frontend Engineer", "datePosted": "2026-12-10",
-             "hiringOrganization": {"@type": "Organization", "name": "Acme"},
+             "hiringOrganization": {"@type": "Organization", "name": "Acme", "sameAs": "https://acme.test/", "url": null},
              "jobLocationType": "TELECOMMUTE", "applicantLocationRequirements": [{"@type": "Country", "name": "United Kingdom"}],
              "employmentType": "FULL_TIME", "url": "https://acme.test/jobs/1",
              "baseSalary": {"@type": "MonetaryAmount", "currency": "GBP", "value": {"minValue": 65000, "maxValue": 80000}},
@@ -145,6 +145,7 @@ class DirectPostings(unittest.TestCase):
             ("Acme", "Frontend Engineer", "https://acme.test/jobs/1", "2026-12-10"),
         )
         self.assertEqual(j["loc"], "Remote (United Kingdom)")
+        self.assertEqual(j["links"], ["https://acme.test"])
         self.assertEqual(j["pay"], "65000-80000 GBP")
         self.assertIn("React and TypeScript.", j["text"])
 
@@ -295,13 +296,14 @@ ASHBY = "https://jobs.ashbyhq.com/acme/0b6e3a2c-1111-4c3d-9e8f-123456789abc"
 class AFeedThatKeepsItsLink(unittest.TestCase):
     """Himalayas' terms ask that its link is the one to apply with, so only the employer's text is used."""
 
-    def resolved(self, src: str) -> tuple[dict[str, Any], Any]:
+    def resolved(self, src: str, feeds: Any = None, employers: Any = None) -> tuple[dict[str, Any], Any]:
         from unittest import mock
 
         from rolecrawl import direct
 
-        feed = listing(src=src, url=HIMALAYAS, text="The feed's short copy.", pay="")
+        feed = listing(src=src, url=HIMALAYAS, text="The feed's short copy.", pay="") | (feeds or {})
         match = listing(src="ashby", co="acme", url=ASHBY, text="The employer's whole advert.", pay="£70,000")
+        match |= employers or {}
         with (
             mock.patch.object(direct, "load_state", return_value={}),
             mock.patch.object(direct, "save_state"),
@@ -322,6 +324,14 @@ class AFeedThatKeepsItsLink(unittest.TestCase):
         j, _ = self.resolved("remotive")
         self.assertEqual((j["url"], j["via_url"], j["src"]), (ASHBY, HIMALAYAS, "ashby"))
         self.assertNotIn("employer_page", j)
+
+    def test_the_text_comes_with_its_own_headings_and_the_links_of_both_adverts_are_kept(self) -> None:
+        feed = {"shape": "#", "links": ["https://acme.example"]}
+        match = {"shape": " ", "links": ["https://blog.acme.example", "https://acme.example"]}
+        j, _ = self.resolved("remotive", feed, match)
+        self.assertEqual((j["shape"], j["links"]), (" ", ["https://acme.example", "https://blog.acme.example"]))
+        j, _ = self.resolved("remotive", feed, {"text": ""})  # the feed's text stays, and so do its headings
+        self.assertEqual((j["text"], j["shape"]), ("The feed's short copy.", "#"))
 
     def test_the_feeds_same_copy_the_next_day_is_no_edit(self) -> None:
         from rolecrawl import changes

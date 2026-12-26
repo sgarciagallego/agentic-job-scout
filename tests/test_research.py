@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, collect, common, draft, files, llm, research, roles
+from rolecrawl import cards, collect, common, draft, files, layout, llm, research, roles
 
 from .support import CFG, imported, made_up_ai, one_day, origin, own_state_folder
 
@@ -339,7 +339,7 @@ class CallsWithWebTools(unittest.TestCase):
                 "title": "Engineer",
                 "url": "https://example.com/1",
                 "text": advert,
-                "verdict": {"company_name": claimed, "what_they_do": f"Widgets. {EVIDENCE}"},
+                "verdict": {"company_name": claimed, "hiring_for": f"Widgets. {EVIDENCE}"},
             }
             with (
                 self.subTest(claimed),
@@ -442,14 +442,14 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
         _, company, application = self.research()
         self.assertEqual(company["Mission"], "Something about it.")
         self.assertIn("Light mission. Sam says it is real.", company[roles.EARLIER])
-        self.assertIn("### Mission, until ", company[roles.EARLIER])
+        self.assertRegex(roles.in_earlier(company[roles.EARLIER])[0], "^### Mission, until ")
         self.assertIn("My own reason.", application[roles.EARLIER])
         self.assertEqual((list(company)[-1], list(application)[-1]), (roles.EARLIER, roles.EARLIER))
 
     def test_a_second_section_with_a_heading_of_ours_is_kept(self) -> None:
         self.company.write_text(self.company.read_text(encoding="utf-8") + "\n## Values\n\nMine.\n", encoding="utf-8")
         _, company, _ = self.research()
-        self.assertIn("Light values.\n\nMine.", company[roles.EARLIER])
+        self.assertIn("Light values.\n\nMine.", roles.in_earlier(company[roles.EARLIER])[0])
 
     def test_a_note_with_no_properties_keeps_its_text(self) -> None:
         self.company.write_text("Only my words.\n", encoding="utf-8")
@@ -481,6 +481,28 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
             index.write_text(before if has else before.replace("research: false\n", ""), encoding="utf-8")
             self.research()
             self.assertEqual("\nresearch: true\n" in index.read_text(encoding="utf-8"), has)
+
+    def test_the_website_goes_into_an_empty_property_alone_and_into_no_other_note(self) -> None:
+        index = self.folder / "Index.md"
+        before = index.read_text(encoding="utf-8").replace("example.com/jobs/1", "jobs.example.org/1")
+        site = "https://www.acme.example"
+        web = answer([h for h in research.WEB_SECTIONS if h != research.WEBSITE])
+
+        def researched(note: str, said: str) -> str:
+            index.write_text(note, encoding="utf-8")
+            with self.claude(web=lambda *_, **__: f"{web}\n\n## {research.WEBSITE}\n\n{said}") as (_, writing):
+                research.deep("Acme")
+            self.assertNotIn(research.WEBSITE, writing.call_args.args[1])
+            for note in ("Company", "Application"):
+                self.assertNotIn(site, (self.folder / f"{note}.md").read_text(encoding="utf-8"))
+            return index.read_text(encoding="utf-8").replace("research: true", "research: false")
+
+        filled = before.replace("\ncompany:", f'\nwebsite: "{site}"\ncompany:')
+        self.assertEqual(researched(before, f"{site}/about"), filled)
+        self.assertEqual(researched(filled, "https://acme.other.example"), filled)  # research done again
+        for said in ("Not found", "https://www.linkedin.com/company/acme", f"{site}, or another Acme's"):
+            with self.subTest(said):
+                self.assertEqual(researched(before, said), before)
 
     def test_drafting_never_reads_what_was_replaced(self) -> None:
         self.edit(self.company, ("Light mission.", "Old mission."))
@@ -550,12 +572,21 @@ class DeepResearchInTwoSteps(RoleFolder):
         self.assertNotIn("Planted by a page.", application)
         self.assertEqual(draft.top_wants(application), ['"improve conversion in onboarding flows"'])
 
-    def test_the_notes_keep_every_section_in_the_same_place(self) -> None:
-        with self.claude():
+    def test_a_role_from_before_keeps_its_notes_with_every_section_in_the_same_place(self) -> None:
+        tables = {
+            h: "\n".join(f"- **{row}:** Yes ([a page](https://acme.example))" for row in layout.ROWS[roles.COMPANY, h])
+            for h in (layout.GLANCE, layout.BENEFITS)
+        } | {layout.NEWS: "- **Launch:** Widgets 2, in May.\n- **Certified:** B Corp, since 2025."}
+        with self.claude(
+            web=lambda *_, **__: "\n\n".join(
+                f"## {h}\n\n{tables.get(h, 'Something about it.')}" for h in research.WEB_SECTIONS
+            )
+        ):
             research.deep("Acme")
         _, company = roles.sections((self.folder / "Company.md").read_text(encoding="utf-8"))
         _, application = roles.sections((self.folder / "Application.md").read_text(encoding="utf-8"))
         self.assertEqual(list(company), list(roles.COMPANY_SECTIONS))
+        self.assertEqual(company["Certifications"], "- **Certified:** B Corp, since 2025.")
         self.assertEqual(list(application)[: len(roles.PREPARED)], list(roles.PREPARED))
         for heading in roles.PREPARED:
             with self.subTest(heading):
@@ -603,7 +634,7 @@ class DeepResearchInTwoSteps(RoleFolder):
             research.deep("Acme")
         writing_step.assert_not_called()
         self.assertIn(
-            'the AI\'s web step came back without most of its sections, such as "Mission"', str(stop.exception)
+            'the AI\'s web step came back without most of its sections, such as "At a glance"', str(stop.exception)
         )
         self.assertEqual(self.notes(), before)
 

@@ -35,8 +35,9 @@ A placeholder in double braces, such as `{{language}}`, is filled in when the pr
    - a placeholder listed there that the code leaves unfilled
 4. In `review.md`, keep the field names the AI is asked for (`skills_fit`, `decision`, `gaps` and the rest). The code reads them from the answer in the shape `SCHEMA` in `review.py` fixes. Light research works the same way, with `LIGHT_SCHEMA` in `research.py`. So do the drafting prompts, with the schemas at the top of `draft.py`.
    In `draft-letter.md`, an example you write should be about an invented person. The prompt tells the AI to use nothing from the examples, and a fact of yours belongs in `Evidence.md`.
-5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Application` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). The answer is filed under the heading it comes back with. What a section should contain is yours to change.
-6. Run `./rolecrawl doctor`, which checks your prompts' placeholders.
+5. In `research-web.md` and `research-writing.md`, keep the `##` headings as they are. Each is a section of a role's `Company` or `Preparation` note (`WEB_SECTIONS` and `WRITING_SECTIONS` in `research.py`). "Website" is the exception: its address goes to the property `website` of `Index`. The answer is filed under the heading it comes back with, and code writes every heading and row of the notes themselves (`layout.py`). What a section should contain is yours to change.
+6. In `older-notes.md`, keep the names of the fields. `./rolecrawl init` uses it for [older roles](board-and-watcher.md#older-roles-in-the-format-of-today), and its schema is in `reformat.py`.
+7. Run `./rolecrawl doctor`, which checks your prompts' placeholders.
 
 The review, research and drafting prompts have a `{{language}}` placeholder. It is filled with the language your `locale` setting names, such as "British English" for `en-GB`.
 
@@ -51,6 +52,10 @@ A copy keeps working after an update, but can lack what the shipped prompt now h
 | Prompt | What a copy can lack | Without it | To add it |
 |---|---|---|---|
 | `review.md` and the research prompts | `{{language}}` | The copy keeps the language it names, whatever `locale` says | Put `{{language}}` where the copy names a language, and list it under `[placeholders]` |
+| `review.md` | The part that starts "The fields below go into a note that", down to the end | The AI still fills each field, from its name alone. Notes can be longer, or speak about you and not to you | Copy that part in, over what your copy says of `what_they_do` and `would_change` |
+| `research-web.md` | The shipped headings, from "At a glance" to "Not found" | What the copy asks for goes where it belongs in `Company`. The parts it lacks say "Not found" | Copy the shipped prompt again and make your changes in it |
+| `research-web.md` | "Website" | The research before a draft leaves an empty `website` as it is | Copy the section in, at the end |
+| `research-writing.md` | "Your best examples" | `Preparation` gives your evidence for each want in place of an example you can tell | Copy the section in, at the end |
 | `draft-letter.md` and `draft-cv.md` | `{{language}}` | A letter's language is left to the AI, whatever `locale` says | Copy the lines that hold `{{language}}` from the shipped prompt, its `[placeholders]` line included |
 | `review.md` | The sentence that starts "A role that is Not stated is still eligible on location" | The AI can leave out a role whose advert only says "Remote" | Copy the sentence in, after "A role that is No is not eligible." |
 | `review.md` | The sentence that starts "Working hours in another time zone are No only when" | The AI can leave out a role open to your country because of its hours | Copy the sentence in, and take working hours and "PST hours" out of the sentence before it |

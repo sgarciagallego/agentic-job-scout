@@ -270,14 +270,15 @@ def spent(when: str | None = None) -> float:
 def prices(name: str) -> dict[str, Any]:
     """What one AI costs, by model, in US dollars for a million tokens, and `web_search` for a search (data/models.toml).
 
-    Your own copy of the file is laid over the shipped one, so a model that was added since keeps its price.
+    Your own copy of the file is laid over the shipped one, so a model that was added since keeps its price. A line of
+    yours that gives a model one number in place of its four prices is passed over, so no mistake there makes a paid AI free.
     """
     shipped = files.read_toml(files.SHIPPED / "data/models.toml")["prices"].get(name, {})
     mine = files.reference("models")
     own = mine.get("prices", {}).get(name, {})
     if name == "anthropic" and "models" in mine:  # a copy from when only Claude had prices here
         own = mine["models"] | ({"web_search": mine["web_search"]} if "web_search" in mine else {}) | own
-    return dict(shipped | own)
+    return dict(shipped | {key: price for key, price in own.items() if isinstance(price, dict) or key == "web_search"})
 
 
 DATED = re.compile(r"-\d{4}-?\d\d-?\d\d$")  # the day of a version, at the end of a model's name
@@ -288,13 +289,15 @@ def cost(usage: ai.Usage, name: str) -> float:
     """What one answer of an AI cost in US dollars, by its token counts.
 
     A model with no price of its own costs what the dearest one there does, so it is never counted as free. A dated
-    version of a model costs what the model does.
+    version of a model costs what the model does. An AI that is part of a plan has no prices at all, and costs nothing here.
     """
     also = sum(cost(part, name) for part in usage.also)
     if usage.usd is not None:
         return usage.usd + also
     table = prices(name)
     models = {model: price for model, price in table.items() if isinstance(price, dict)}
+    if not models:
+        return also
     dearest = max(models.values(), key=lambda price: float(price.get("output", 0)))
     price = models.get(usage.model) or models.get(DATED.sub("", usage.model))
     price = price or models.get("default")  # `default` is in copies of the older file alone
@@ -575,6 +578,15 @@ def fitted(value: Any, schema: Mapping[str, Any], name: str = "it") -> Any:
     return {key: fitted(part, parts[key], key) if key in parts else part for key, part in value.items()}
 
 
+def _without_stray_escapes(value: Any) -> Any:
+    """An answer whose quotation marks the AI escaped twice, without the backslash that a reader would see before each."""
+    if isinstance(value, str):
+        return re.sub(r"\\+(?=[\"'\u201c\u201d\u2018\u2019])", "", value)
+    if isinstance(value, list):
+        return [_without_stray_escapes(part) for part in value]
+    return {key: _without_stray_escapes(part) for key, part in value.items()} if isinstance(value, dict) else value
+
+
 def usable(text: str, schema: Mapping[str, Any] | None) -> Any:
     """The answer that `text` holds: the text itself, or with a schema its JSON in that form. Misfit when it is neither."""
     if not text.strip():
@@ -585,7 +597,7 @@ def usable(text: str, schema: Mapping[str, Any] | None) -> Any:
         found = json.loads(text)
     except ValueError:
         raise Misfit("it is not JSON") from None  # its own message can hold a part of the answer
-    return fitted(found, schema)
+    return _without_stray_escapes(fitted(found, schema))
 
 
 class Chosen(NamedTuple):

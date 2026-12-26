@@ -31,7 +31,8 @@ The lock covers these:
 | The AI's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
 | The status note | `Status.md` beside the tracker |
 | A new role's notes, with the check that it is not already tracked | The role's folder in `Roles/` |
-| Each later change to a role's `Index`, `Application` or `Company` note | The same folder |
+| Each later change to a role's `Index`, `Company`, `Application` or `Preparation` note | The same folder |
+| Giving an older role the format of today, all of its notes at once | The same folder, and `older-notes.json` in your state folder |
 | The run note | `Runs/` |
 | Giving older notes the clearer properties or taking their titles out, one note at a time | `Roles/`, `Archive/` and `Runs/` |
 
@@ -52,9 +53,10 @@ To tell these apart, each draft and the watcher lock a small file in `working/`,
 A note is emptied before it is filled, so a full disk or a stopped program could leave it empty. rolecrawl saves the text in your state folder first, in `writing/`, readable only by you. The saved text is removed once the note is whole.
 
 - **A write that fails** leaves the note as it was.
+- **Several notes that belong together** are saved in one file first, as when an older role gets the format of today. If one cannot be written, the ones before it get their old text back. If the program is stopped, the next command writes the rest. A note that you save in that moment keeps your text, and the others go back.
 - **A note that was cut off** is finished when the next command starts, or at the watcher's next look. That takes a few seconds when the watcher starts again by itself.
 - **A note you save while rolecrawl changes it** keeps your text. rolecrawl looks at the note once more just before it writes. If it changed, rolecrawl reads it again and works from that.
-- **A note you changed after a write was cut off** is left as it is. So is one that is no longer in the vault your settings name. One that is not there, because it was moved, deleted or never made, is not made again. A warning and an alert name the note, and the file in your backups folder that has its full text.
+- **A note you changed after a write was cut off** is left as it is. When it is one of several that belong together, the others still get their new text. So is one that is no longer in the vault your settings name. One that is not there, because it was moved, deleted or never made, is not made again. A warning and an alert name the note, and the file in your backups folder that has its full text.
 - **Lines you deleted from the end of a cut note** come back once, as nothing tells them from lines the stop cut off. The message says so.
 - **A note that is only in the cloud** waits until it is downloaded. A vault on a drive that is not connected waits too.
 
@@ -92,6 +94,7 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 | `seen.json` | Every advert already reviewed. To have one reviewed again, [add it](../add-an-advert.md#review-a-role-again). An address after `declined: ` is an advert that the AI has declined ([When a review fails](pipeline.md#when-a-review-fails)) |
 | `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
 | `rated.jsonl` | The AI's verdicts in a run that has not ended, one on each line, under a code made from the whole question ([Money and limits](ai-calls.md)). Only you can read it. A run that ends removes the ones it used, unless a role could not be written. The rest go after 14 days |
+| `older-notes.json` | The AI's answer for each older role that could not be moved yet, under a code made from what it was sent. It goes once the role is moved |
 | `source_health.json` | Whether each job board and feed answered, how many adverts it gave, and in `why` the reason for one that was not read (`common.Refusal`) |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |
 | `direct_misses.json` | Companies with no job board of their own found, left for a week before looking again |
@@ -125,4 +128,4 @@ Keep this folder on a local disk. On a network file system such as NFS, the lock
 
 ## 🔄 Beside a sync tool
 
-rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never touches what you type in `motivation` or under "My notes" in a role's `Index`. Researching a role again does replace the text of its `Company` note and the prepared sections of `Application`. What was there moves to "Earlier research" in the same note, so keep your own remarks in My notes.
+rolecrawl is written to sit beside a sync tool. It waits until a note has been still for three seconds, and writes each new note once. It changes one property at a time, and never touches what you type in `motivation` or under "My notes" in a role's `Index`. Researching a role again does replace the text of its `Company` and `Preparation` notes. What may be yours there is folded under "Earlier research" in the same note, so keep your own remarks in My notes.

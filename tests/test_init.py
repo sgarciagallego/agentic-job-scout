@@ -2433,11 +2433,11 @@ class MovingEarlierDrafts(unittest.TestCase):
         self.assertEqual(len(list((self.root / "Roles/Bolt, Engineer/Earlier documents").glob("*/*.html"))), 1)
         log = (self.root / "Roles/Acme, Engineer/Application.md").read_text(encoding="utf-8")
         self.assertIn(
-            ": the files of an earlier draft are in the bin, `Job search/.bin/Acme, Engineer/2099-12-23-193500 CV and cover letter`. "
+            ": the files of 2 earlier drafts are in the bin, in `Job search/.bin/Acme, Engineer`. "
             "They go for good after 22 January 2100.",
             log,
         )
-        self.assertEqual(log.count("the files of an earlier draft are in the bin"), 2)
+        self.assertEqual(log.count("in the bin"), 1)  # one line for all that moved together
         log = (self.root / "Roles/Bolt, Engineer/Application.md").read_text(encoding="utf-8")
         self.assertIn(
             ": files from an earlier draft are in `Job search/Roles/Bolt, Engineer/Earlier documents/2026-10-01-101500`. "
@@ -2529,7 +2529,7 @@ class MovingEarlierDrafts(unittest.TestCase):
         self.assertEqual(len(list((self.root / "Archive/Acme, Engineer/Earlier documents").glob("*/*.html"))), 2)
         self.assertEqual(list(self.root.rglob(".earlier-drafts")), [])
         log = (self.root / "Roles/Acme, Engineer/Application.md").read_text(encoding="utf-8")
-        self.assertEqual(log.count("earlier draft"), 2)  # its own two, and not the archived role's
+        self.assertIn(": files from 2 earlier drafts", log)  # its own two, and not the archived role's
         self.assertFalse((self.root / "Archive/Acme, Engineer/Application.md").exists())
 
     def test_a_page_of_your_own_among_them_is_never_binned(self) -> None:

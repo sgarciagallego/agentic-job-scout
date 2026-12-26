@@ -1260,7 +1260,8 @@ class Links:
         if opener is None or robots_opener is None:
             sys.path.insert(0, str(ROOT / "src"))
             # The project's own guarded openers (fetching checklist): public addresses only, no proxy.
-            from rolecrawl.common import NO_REDIRECT_OPENER, OPENER
+            from rolecrawl.common import OPENER
+            from rolecrawl.connections import NO_REDIRECT_OPENER
             from rolecrawl.sites import never_read
 
             opener = opener or (lambda r, t: NO_REDIRECT_OPENER.open(r, timeout=t))
@@ -1400,7 +1401,8 @@ def connection_failure(error: Exception, attempt: int) -> Fetched | None:
     A name that does not resolve, a certificate that fails and a refused connection are findings. Anything
     else, such as a timeout, a reset or a name server that is busy (EAI_AGAIN), is tried again, then listed."""
     reason = getattr(error, "reason", error)
-    reason = getattr(reason, "__cause__", None) or reason  # an UnreachedError, from common.connect_public, wraps it
+    # an UnreachedError, from connections.connect_public, wraps it
+    reason = getattr(reason, "__cause__", None) or reason
     if isinstance(reason, socket.gaierror) and reason.errno != socket.EAI_AGAIN:
         return Fetched(broken="has a name that does not resolve")
     if isinstance(reason, ssl.SSLCertVerificationError):

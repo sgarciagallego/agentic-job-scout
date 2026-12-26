@@ -46,7 +46,7 @@ from . import (
     ui,
 )
 from .collect import Outcome, Route
-from .common import MAX_BODY
+from .connections import MAX_BODY
 from .listings import Job, key
 from .log_lines import setup_logging
 from .names import Reason

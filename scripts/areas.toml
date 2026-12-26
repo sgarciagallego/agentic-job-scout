@@ -106,6 +106,7 @@ standards = "[RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html) for robots.
 paths = [
     "src/rolecrawl/collect.py",
     "src/rolecrawl/common.py",
+    "src/rolecrawl/connections.py",
     "src/rolecrawl/direct.py",
     "src/rolecrawl/discover.py",
     "src/rolecrawl/listings.py",

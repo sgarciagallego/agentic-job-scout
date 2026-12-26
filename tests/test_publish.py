@@ -24,6 +24,7 @@ from rolecrawl import (
     ai_program,
     changes,
     common,
+    connections,
     draft,
     export,
     files,
@@ -716,7 +717,7 @@ class NothingSlowUnderTheLock(unittest.TestCase):
             with saved_files.locked(), self.assertRaises(OSError):
                 socket.create_connection(("example.com", 443))
             with saved_files.locked(), self.assertRaises(OSError):
-                common.connect_public(("example.com", 443))  # a guarded fetch looks the host up first
+                connections.connect_public(("example.com", 443))  # a guarded fetch looks the host up first
         self.assertEqual(tried, ["socket.create_connection", "socket.getaddrinfo"])
 
 

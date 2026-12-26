@@ -17,7 +17,22 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, cli, common, files, gate, llm, names, publish, relocate, schedule, status, systems, ui
+from rolecrawl import (
+    cards,
+    cli,
+    common,
+    files,
+    gate,
+    llm,
+    names,
+    publish,
+    relocate,
+    schedule,
+    status,
+    systems,
+    ui,
+    unfinished_notes,
+)
 
 from . import ASK_SYSTEM
 from .support import CFG, NOTHING_SET_UP, in_the_container, only_in_cloud, own_state_folder, posix_only, wait_for
@@ -931,7 +946,7 @@ class TheCommand(Fixture):
     def test_a_look_at_how_things_stand_writes_nothing(self) -> None:
         before = {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
         note = status.status_file(self.cfg)
-        with mock.patch.object(common, "finish_writes") as finish:
+        with mock.patch.object(unfinished_notes, "finish_writes") as finish:
             self.screen()
         self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file() and p != note}, before)
         self.assertEqual([p for p in self.state.rglob("*") if p.is_file()], [common._work_file("watcher")])

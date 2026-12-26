@@ -41,6 +41,7 @@ from rolecrawl import (
     schedule,
     settings,
     undo,
+    unfinished_notes,
     watch,
 )
 from rolecrawl.common import Config
@@ -841,7 +842,7 @@ class EveryAlert(unittest.TestCase):
 
     def try_each(self) -> dict[str, Callable[[], object]]:
         return {
-            "common.finish_writes": self.cut_notes,
+            "unfinished_notes.finish_writes": self.cut_notes,
             "notify.new_roles": self.new_roles,
             "notify.not_added": self.cards_not_added,
             "notify.drafts_ready": self.drafts_ready,
@@ -868,12 +869,16 @@ class EveryAlert(unittest.TestCase):
             with (
                 mock.patch.object(Path, "home", return_value=self.tmp),
                 mock.patch.object(common, "BACKUPS", self.tmp / ".local/share/rolecrawl/backups"),
-                mock.patch.object(common, "_saved_texts", return_value=[self.tmp / "copy"]),
-                mock.patch.object(common, "_finish_or_log", return_value=common._keep(self.tmp / "copy", saved, now)),
+                mock.patch.object(unfinished_notes, "_saved_texts", return_value=[self.tmp / "copy"]),
+                mock.patch.object(
+                    unfinished_notes,
+                    "_finish_or_log",
+                    return_value=unfinished_notes._keep(self.tmp / "copy", saved, now),
+                ),
                 mock.patch.object(files, "read_toml", return_value={"vault": self.cfg["vault"]}),
                 mock.patch.object(settings, "board_in", return_value=self.cfg),
             ):
-                common.finish_writes()
+                unfinished_notes.finish_writes()
 
     def new_roles(self) -> None:
         for n, high in ((1, 0), (1, 1), (1200, 0), (1200, 1), (1200, 1200)):

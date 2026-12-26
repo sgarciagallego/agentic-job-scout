@@ -180,6 +180,7 @@ paths = [
     "src/rolecrawl/roles.py",
     "src/rolecrawl/spent.py",
     "src/rolecrawl/undo.py",
+    "src/rolecrawl/unfinished_notes.py",
     "src/rolecrawl/watch.py",
 ]
 calls = [
@@ -204,12 +205,9 @@ calls = [
 ]
 defines = [
     "common._Saved",
-    "common._finish*",
-    "common._keep",
     "common._saved*",
     "common._undone",
     "common.change_note",
-    "common.finish_writes",
     "common.note_lock",
     "common.write_note",
     "common.write_together",

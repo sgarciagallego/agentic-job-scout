@@ -71,7 +71,16 @@ modules = [
 [[layer]]
 name = "notes"
 what = "Knows the notes in the vault: where those of a role are, what they say, and what has changed since."
-modules = ["binned", "cards", "changes", "layout", "liveness", "roles", "website"]
+modules = [
+    "binned",
+    "cards",
+    "changes",
+    "layout",
+    "liveness",
+    "roles",
+    "unfinished_notes",
+    "website",
+]
 
 [[layer]]
 name = "shared"
@@ -123,13 +132,11 @@ imports = [
     # From a higher layer
     "cards -> properties",
     "cards -> publish",
-    "common -> roles",
     "publish -> status",
     "roles -> draft",
     "status -> cli",
     # In a loop inside one layer
     "check_look -> check_docs",
-    "common -> notify",
     "roles -> binned",
     "roles -> cards",
     "theme -> render",

@@ -548,13 +548,13 @@ def stop_for(step: tuple[str, str] | None) -> None:
 
 def make_ready(name: str, rest: list[str]) -> None:
     """Finish what a stopped command left, and stop when older data still needs moving."""
-    from . import common, rename, scratch  # here, not at the top, so --help never reads the settings
+    from . import rename, scratch, unfinished_notes  # here, not at the top, so --help never reads the settings
 
     scratch.sweep()  # what a print or a check that was killed left behind, a page with your private values above all
     if name != "init":
         stop_for(to_move())
     if name not in READ_ONLY and not asks_for_help(rest):
-        common.finish_writes()  # before any note is read, so none is ever read while it is cut short
+        unfinished_notes.finish_writes()  # before any note is read, so none is ever read while it is cut short
     # The watcher waits for init instead, saying so in its log and Status.md: a service would restart it in a loop.
     if name not in ("init", "migrate", "watch"):
         stop_for(to_convert())

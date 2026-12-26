@@ -16,7 +16,21 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, changes, cli, common, gate, liveness, names, rename, roles, ui, why
+from rolecrawl import (
+    binned,
+    cards,
+    changes,
+    cli,
+    common,
+    gate,
+    liveness,
+    names,
+    rename,
+    roles,
+    ui,
+    unfinished_notes,
+    why,
+)
 
 from .support import CFG, listing, only_in_cloud
 
@@ -794,7 +808,7 @@ class ItOnlyLooks(Fixture):
         with (
             mock.patch.object(sys, "argv", ["rolecrawl"]),
             mock.patch.dict(os.environ),
-            mock.patch.object(common, "finish_writes") as finish,
+            mock.patch.object(unfinished_notes, "finish_writes") as finish,
             self.assertRaises(SystemExit) as stop,
         ):
             cli.run("why", "why", "main", ["Nobody"])

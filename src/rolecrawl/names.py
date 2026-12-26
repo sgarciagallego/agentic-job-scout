@@ -161,7 +161,9 @@ NOT_AGAIN = "a company was not researched again"  # a role moved back into To ad
 RESEARCH_WAITING = "new research is waiting"  # a role's notes could not take it for watch.SAY_IT_WAITS
 NO_COLUMN = "a card is on no column"  # its status is none of the board's, so the Pipeline does not show it
 SETTINGS_WRONG = "your settings need fixing"  # the watcher keeps the ones from before until then
-NOTE_KEPT = "a note could not be finished"  # cut off by a stop, and changed or moved since: common.finish_writes
+NOTE_KEPT = (
+    "a note could not be finished"  # cut off by a stop, and changed or moved since: unfinished_notes.finish_writes
+)
 DRAFT_READY = "draft ready"  # one, by its role's name. More make "3 drafts ready" (notify.drafts_ready)
 ALERTS = (
     RUN_STOPPED,

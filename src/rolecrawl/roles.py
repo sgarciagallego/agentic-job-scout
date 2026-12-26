@@ -686,7 +686,7 @@ def ad_note_again(note: str, text: str) -> str:
 
 
 def shaped(job: Job) -> str:
-    """An advert's text with its headings and lists in Markdown (collect.shape), as a person reads it."""
+    """An advert's text with its headings and lists in Markdown (listings.shape), as a person reads it."""
     text = str(job.get("text") or "").strip()
     lines, shape = text.split("\n"), str(job.get("shape") or "")
     if len(shape) != len(lines):

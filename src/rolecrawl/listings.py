@@ -1,11 +1,21 @@
-"""One advert in the shape that every stage passes on: its text cleaned, and the key that finds it on several boards."""
+"""One advert in the shape that every stage passes on, made from what a source gives.
+
+Each part is cleaned and cut to a length, and the sites that it links to are kept beside it. `key` finds the same role
+on several boards.
+"""
 
 from __future__ import annotations
 
 import bisect
 import html
 import re
+from collections.abc import Iterable
+from datetime import UTC, date, datetime
+from email.utils import parsedate_to_datetime
+from html import unescape
 from typing import Any
+
+from . import places
 
 # A listing as every stage passes it on: src, co, title, loc, date, url, pay, employment and text,
 # plus whatever later stages add (score, verdict, pay_info and so on).
@@ -120,8 +130,6 @@ def _without_hidden(t: str) -> str:
 
 def _place_words() -> re.Pattern[str]:
     """Words in a title that say where a role is, not what it is: every country and region in data/places.toml."""
-    from . import places  # here: places reads its reference file, which most callers of this module never need
-
     names = [p for c in places.COUNTRIES.values() for p in c["places"]]
     names += [t for terms in places.REGIONS.values() for t in terms] + places.ANYWHERE + ["remote", "EU"]
     return re.compile(r"\b(" + "|".join(sorted({re.escape(n.lower()) for n in names}, key=len, reverse=True)) + r")\b")
@@ -143,3 +151,186 @@ def key(job: Job) -> str:
         return re.sub(r"[^a-z0-9]+", " ", bare).strip() or " ".join(whole.split())
 
     return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"
+
+
+def job(
+    src: str,
+    co: Any,
+    title: Any,
+    loc: Any,
+    date: Any,
+    url: Any,
+    pay: Any = "",
+    employment: Any = "",
+    text: Any = "",
+    based: Any = "",
+) -> Job:
+    """One listing in the shared shape; every value from a board is coerced to text, with no control characters.
+
+    A company, title, link or advert text that is there and is not text raises TypeError: written out as text, a
+    list would name a role or a link that does not exist. So does a link over MAX_FACT, which would lead nowhere cut
+    short. `read_each` leaves that advert out and keeps the rest. Any other part that is too long is cut, and the
+    advert goes on with its start.
+
+    `based` is where the employer or its office is, when the board says so apart from the
+    role's location. It never drops a listing: an office address isn't a hiring rule. Every reader passes the
+    first arguments by position, so their order stays.
+
+    The text does not say where a link in it goes. So the sites it links to are kept apart (with_links).
+    """
+    if not all(isinstance(part or "", str) for part in (co, title, url, text)):
+        raise TypeError("the company, title, link or text of an advert is not text")
+    if len(url or "") > MAX_FACT:
+        raise ValueError("the link of an advert is too long to be one")
+    # The table first, as cleaning would trim one of its characters as a space
+    words, marked = map(printable, with_marks((text or "").translate(WINDOWS_1252)))
+    listing = {
+        "src": src,
+        "co": printable(co).strip()[:MAX_NAME].rstrip(),
+        "title": printable(title).strip()[:MAX_NAME].rstrip(),
+        "loc": printable(loc)[:MAX_FACT],
+        "date": posted_on(date),
+        "url": printable(url),
+        "pay": printable(pay)[:MAX_NAME],
+        "employment": printable(employment)[:MAX_NAME],
+        "text": words,
+        "based": printable(based_in(based))[:MAX_FACT],
+        **({"shape": found} if (found := shape(words, marked)) else {}),
+    }
+    return with_links(listing, text)
+
+
+def with_links(listing: Job, *said: Any) -> Job:
+    """A listing with the sites that these parts of its advert link to. One of them can be the company's own (website.py).
+
+    A board can give an advert's text without its links, and its HTML beside it.
+    """
+    html = unescape(unescape(" ".join(part for part in said if isinstance(part, str) and "://" in part)))
+    found = list(dict.fromkeys([*listing.get("links", []), *sites(html)]))[:MOST_SITES]
+    return listing | {"links": found} if found else listing
+
+
+# Characters kept of a company, a title, the pay or the employment, and of a place: the rules search each of them with
+# patterns that take longer the longer it is. A place can honestly name every country, in about 3,000 characters.
+MAX_NAME, MAX_FACT = 500, 5_000
+MOST_SITES = 50  # kept of those that one advert links to
+# A page in Windows-1252 read as Latin-1 has these where its euro sign, quotation marks and dashes were.
+WINDOWS_1252 = {c: found for c in range(0x80, 0xA0) if (found := bytes([c]).decode("cp1252", "ignore"))}
+# What no note, screen or file name should hold: control characters but tab and newline, U+FFFE and U+FFFF, which YAML
+# 1.2 leaves out of its printable characters (5.1), and half of a surrogate pair, which cannot be written as UTF-8.
+UNPRINTABLE = (*range(0x09), *range(0x0E, 0x20), *range(0x7F, 0xA0), *range(0xD800, 0xE000), 0xFFFE, 0xFFFF)
+# What `printable` makes of each character it changes: None leaves it out.
+PRINTABLE: dict[int, str | None] = {
+    **dict.fromkeys(UNPRINTABLE),
+    **dict.fromkeys(map(ord, "\r\v\f"), " "),
+    **WINDOWS_1252,
+}
+
+
+def printable(value: Any) -> str:
+    """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
+    return str(value or "").replace("\r\n", "\n").translate(PRINTABLE)
+
+
+LONGEST_HEADING = 80  # characters: a longer line that is all in bold is a paragraph that somebody stressed
+
+
+def shape(text: str, marked: str) -> str:
+    """Which lines of an advert's text are headings ("#") and which are points of a list ("-"): a character for each.
+
+    The rules and the AI read the text, which has neither: so it stays as it is, and only the Ad note shows them
+    (roles.shaped). `marked` is the text with a mark for each tag (with_marks). "" when no line has a shape, or
+    when the two do not match for certain.
+    """
+    found, waiting = [], ""
+    for line, plain in zip(marked.split("\n"), marked.translate(_NO_MARKS).split("\n"), strict=True):
+        said = plain.strip()
+        if len(line) != len(plain):
+            opens = line[: line.find(said[0])] if said else line  # a tag further on starts no line
+            waiting = "-" if POINT in opens else waiting or ("#" if HEADING in opens else "")
+        if not said:  # its tag can stand on a line of its own, and may have nothing in it
+            waiting = "" if ENDS in line else waiting
+            continue
+        found.append((said, waiting or ("#" if len(line) != len(plain) and _all_bold(line, said) else " ")))
+        waiting = ""
+    kept = [line.strip() for line in text.split("\n")]
+    *whole, last = found[: len(kept)] or [("", "")]  # the last can be cut short, at MAX_ADVERT
+    if [said for said, _ in whole] != kept[:-1] or not last[0].startswith(kept[-1]):
+        return ""
+    shapes = "".join(mark for _, mark in (*whole, last))
+    return shapes if shapes.strip() else ""
+
+
+_NO_MARKS = dict.fromkeys(map(ord, (HEADING, POINT, ENDS, BOLD, BOLD_ENDS)))
+
+
+def _all_bold(line: str, said: str) -> bool:
+    """Whether a line is one short text in bold and nothing else, as many adverts write a heading."""
+    bold = re.fullmatch(rf"\s*{BOLD}+([^{BOLD}{BOLD_ENDS}]+){BOLD_ENDS}+[\s:]*", line)
+    return bool(bold) and len(said) <= LONGEST_HEADING and any(map(str.isalpha, said)) and said[-1] not in ".,;"
+
+
+def posted_on(value: Any) -> str:
+    """A source's posting date as an ISO date (YYYY-MM-DD), or '' when it cannot be read.
+
+    Most sources write ISO 8601, whose first ten characters are the date as the source gave it.
+    RSS feeds (Teamtailor, We Work Remotely) write RFC 822 dates, "Fri, 04 Dec 2026 10:00:00 +0100",
+    read as the calendar date in their own time zone like the ISO ones. Anything else is left
+    empty, which the gate and the role's note treat as a source that gives no date.
+    """
+    text = str(value or "").strip()
+    try:
+        return date.fromisoformat(text[:10]).isoformat()
+    except ValueError:
+        pass
+    try:
+        return parsedate_to_datetime(text).date().isoformat()
+    except (TypeError, ValueError, IndexError, OverflowError):  # a feed is untrusted: any bad date reads as none
+        return ""
+
+
+def based_in(parts: Any) -> str:
+    """The places a board gives for the employer, as one line without repeats or blanks.
+
+    A two-letter country code (Lever's "IN") is spelt out when places.toml knows it, so it
+    isn't read as a word.
+    """
+    codes = {c["code"]: name for name, c in places.COUNTRIES.items()}
+    out: list[str] = []
+    for part in [parts] if isinstance(parts, str) else list(parts or []):
+        text = codes.get(str(part or "").strip(), str(part or "").strip())
+        if text and text not in out:
+            out.append(text)
+    return "; ".join(out)
+
+
+def where(places: Iterable[Any], setup: Any = "", sep: str = ", ") -> str:
+    """A role's location from the parts a board gives, the blank or missing ones left out: "Leeds, UK (Remote)"."""
+    named = sep.join(dict.fromkeys(str(p).strip() for p in places if p is not None and str(p).strip()))
+    return f"{named} ({setup})".strip() if setup else named
+
+
+def pay_text(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
+    """A pay range as one line the pay stage reads ("40000-60000 USD per year"), leaving out missing parts.
+
+    Gives '' when neither end is known, so a range with no figures never reads as pay.
+    """
+    figures = "-".join(str(n) for n in (low, high) if n not in (None, ""))
+    if not figures:
+        return ""
+    return " ".join(str(x) for x in (figures, currency, note) if x)
+
+
+def epoch(v: Any) -> str:
+    try:
+        return datetime.fromtimestamp(int(v), UTC).date().isoformat()
+    except (TypeError, ValueError):
+        return str(v or "")[:10]
+
+
+_SITE = re.compile(r"https?://[^\s<>\"'`\\/?#()\[\]{}|]+", re.I)  # the start of an address, up to its page
+
+
+def sites(text: str) -> list[str]:
+    """Each site that a text has an address on, once, as its scheme and host. The HTML of a page is read as text too."""
+    return list(dict.fromkeys(m[0].rstrip(".,;:!?*_").lower() for m in _SITE.finditer(text)))

@@ -838,24 +838,24 @@ class PostingDates(unittest.TestCase):
 
     def test_an_rfc_822_feed_date_becomes_its_iso_date(self) -> None:
         self.assertEqual(
-            collect.job("x", "Acme", "Dev", "", "Fri, 04 Dec 2026 23:30:00 -0500", "u")["date"], "2026-12-04"
+            listings.job("x", "Acme", "Dev", "", "Fri, 04 Dec 2026 23:30:00 -0500", "u")["date"], "2026-12-04"
         )
 
     def test_an_iso_date_or_timestamp_keeps_its_calendar_date(self) -> None:
         for given in ("2026-12-01", "2026-12-01T09:00:00Z", "2026-12-01 08:00:00 UTC"):
             with self.subTest(given):
-                self.assertEqual(collect.job("x", "Acme", "Dev", "", given, "u")["date"], "2026-12-01")
+                self.assertEqual(listings.job("x", "Acme", "Dev", "", given, "u")["date"], "2026-12-01")
 
     def test_an_unreadable_date_is_left_empty_so_the_gate_treats_its_age_as_unknown(self) -> None:
         for given in ("Posted 3 days ago", "2026-13-45", "Fri, 99 Foo", None):
             with self.subTest(given):
-                listing = collect.job("x", "Acme", "Dev", "", given, "u")
+                listing = listings.job("x", "Acme", "Dev", "", given, "u")
                 self.assertEqual(listing["date"], "")
                 self.assertIsNone(gate.age_days(listing))
 
     def test_a_date_too_large_to_read_is_left_empty_and_never_stops_the_source(self) -> None:
-        with mock.patch.object(collect, "parsedate_to_datetime", side_effect=OverflowError("too large")):
-            self.assertEqual(collect.posted_on("Fri, 04 Dec 99999999999 10:00:00 +0000"), "")
+        with mock.patch.object(listings, "parsedate_to_datetime", side_effect=OverflowError("too large")):
+            self.assertEqual(listings.posted_on("Fri, 04 Dec 99999999999 10:00:00 +0000"), "")
 
     def test_we_work_remotely_pub_dates_are_read_as_iso_dates(self) -> None:
         rss = (
@@ -1136,7 +1136,7 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
     def test_collect_keeps_what_a_failing_feed_gave_and_reports_it_down(self) -> None:
         def arbeitnow(_: object) -> list[dict[str, Any]]:
             raise collect.SourceDownError(
-                "https://feed.example", [collect.job("arbeitnow", "Acme", "Dev", "", "", "https://u")]
+                "https://feed.example", [listings.job("arbeitnow", "Acme", "Dev", "", "", "https://u")]
             )
 
         def none(*_: object) -> list[dict[str, Any]]:
@@ -1677,7 +1677,7 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
         many = [("Town" * 20 + str(n), "France") for n in range(200)]
         found, _, _ = read_advert(FULL, listed_once_a_place(places=many))
         assert found.job is not None
-        self.assertEqual(len(found.job["loc"]), collect.MAX_FACT)
+        self.assertEqual(len(found.job["loc"]), listings.MAX_FACT)
 
 
 def ld_json(*postings: dict[str, Any]) -> str:
@@ -1708,7 +1708,7 @@ class SecondTry(unittest.TestCase):
             name = f"{entry['ats']}:{entry['slug']}"
             self.asked.append(name)
             said = left[name].pop(0)
-            adverts = [collect.job(entry["ats"], name, "Dev", "", "", f"https://{name}/{n}") for n in range(3)]
+            adverts = [listings.job(entry["ats"], name, "Dev", "", "", f"https://{name}/{n}") for n in range(3)]
             if isinstance(said, common.Refusal):
                 raise collect.SourceDownError(f"https://{entry['slug']}.example", why=said)
             if isinstance(said, tuple):  # some of it, and then a refusal
@@ -2070,13 +2070,13 @@ class OddAdverts(unittest.TestCase):
         for char in ("\x00", "\x07", "\x1b", "\x7f", "\x81", "\x9d", "\ufffe", "\uffff", "\ud83d", "\udc00"):
             with self.subTest(repr(char)):
                 odd = f"a{char}b"
-                j = collect.job("x", odd, odd, odd, "", odd, odd, odd, odd, [odd])
+                j = listings.job("x", odd, odd, odd, "", odd, odd, odd, odd, [odd])
                 self.assertEqual({j[k] for k in ("co", "title", "loc", "url", "pay", "employment", "text")}, {"ab"})
                 self.assertEqual(j["based"], "ab")
         for char in ("\r", "\v", "\f"):  # these part two words, so a space takes their place
             with self.subTest(repr(char)):
-                self.assertEqual(collect.job("x", "", f"a{char}b", "", "", "")["title"], "a b")
-        self.assertEqual(collect.job("x", "", "", "", "", "", text="a\r\nb\tc")["text"], "a\nb\tc")
+                self.assertEqual(listings.job("x", "", f"a{char}b", "", "", "")["title"], "a b")
+        self.assertEqual(listings.job("x", "", "", "", "", "", text="a\r\nb\tc")["text"], "a\nb\tc")
         for kept in (
             "Café, São Paulo",
             "日本語",
@@ -2086,10 +2086,10 @@ class OddAdverts(unittest.TestCase):
             "£70,000 – €80,000",
         ):
             with self.subTest(kept):
-                self.assertEqual(collect.job("x", "", kept, "", "", "")["title"], kept)
+                self.assertEqual(listings.job("x", "", kept, "", "", "")["title"], kept)
 
     def test_a_page_in_windows_1252_keeps_its_euro_signs_and_quotation_marks(self) -> None:
-        j = collect.job(
+        j = listings.job(
             "x", "", "We\x92re hiring", "", "", "", "\x8060,000 \x96 \x8070,000", text="<p>\x93Go\x94\x85</p>"
         )
         self.assertEqual((j["title"], j["pay"], j["text"]), ("We’re hiring", "€60,000 – €70,000", "“Go”…"))
@@ -2103,7 +2103,7 @@ class OddAdverts(unittest.TestCase):
             with self.subTest(field):
 
                 def read(parts: dict[str, str] = parts) -> None:
-                    j = collect.job(
+                    j = listings.job(
                         "x", parts["co"], parts["title"], parts["loc"], "", "https://a.example/1", parts["pay"]
                     )
                     self.assertTrue(j["title"].startswith(("Frontend", "Senior")))  # cut, never left out
@@ -2112,14 +2112,14 @@ class OddAdverts(unittest.TestCase):
 
                 self.assertLess(seconds(read), 2)
         with self.assertRaises(ValueError):  # a link that is cut leads nowhere, so read_each leaves that advert out
-            collect.job("x", "Acme", "Dev", "", "", "https://a.example/" + "a" * 5_000)
+            listings.job("x", "Acme", "Dev", "", "", "https://a.example/" + "a" * 5_000)
 
     def test_the_golden_adverts_read_as_they_did(self) -> None:
         for case in GOLDEN:
             j = case["job"]
             with self.subTest(j["url"]):
                 for part in ("co", "title", "loc", "url", "pay", "employment", "text"):
-                    self.assertEqual(collect.printable(j.get(part)), j.get(part) or "")
+                    self.assertEqual(listings.printable(j.get(part)), j.get(part) or "")
                 self.assertEqual(listings.clean(j["text"]), j["text"].strip())
 
 
@@ -2135,7 +2135,7 @@ class TheShapeOfAnAdvert(unittest.TestCase):
     """The Ad note shows an advert's headings and lists, and the rules read the text they always have."""
 
     def read(self, page: str) -> dict[str, Any]:
-        return collect.job("ashby", "Acme", "Engineer", "", "", "https://jobs.example/1", text=page)
+        return listings.job("ashby", "Acme", "Engineer", "", "", "https://jobs.example/1", text=page)
 
     def test_the_text_the_rules_read_has_no_mark_of_a_heading_or_a_list(self) -> None:
         text = self.read(ADVERT)["text"]

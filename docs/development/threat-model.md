@@ -142,8 +142,8 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A PDF's pages are counted by a parser that reads at most 32 MiB and follows at most 32 tables. On a damaged or hostile file it gives no count, never a wrong one, a hang or a traceback | `pdf_pages.page_count` (`MAX_PDF`, `MAX_TABLES`) |
 | The documents server sends its own policy with each draft's HTML. It allows no script and no form, and loads nothing from another site | `deploy/documents.conf` |
 | The board's rating pills show only values the schema allows | `pill` in `tracker.py`; `skills` and `values` come from enums in `review.SCHEMA` |
-| A company, a title, a place and the pay are cut at a length that no rule is slow on | `collect.job` (`MAX_NAME`, `MAX_FACT`) |
-| Control characters are removed from an advert before anything reads it, so none reaches a note's properties, a log or the terminal | `collect.printable`, in `collect.job` |
+| A company, a title, a place and the pay are cut at a length that no rule is slow on | `listings.job` (`MAX_NAME`, `MAX_FACT`) |
+| Control characters are removed from an advert before anything reads it, so none reaches a note's properties, a log or the terminal | `listings.printable`, in `listings.job` |
 | `why` shows adverts from saved files, notes and the AI's reasons. It takes the control characters out of every line again, as an older version or another program may have written the file | `why.say`, `why.point` |
 | A role's name or an advert's link, in a command that rolecrawl gives you to type, can run nothing in a shell | `files.argument`, `why.typed` |
 | Text from a job board is escaped in the run note | `publish.md_text`, `publish.md_url` |

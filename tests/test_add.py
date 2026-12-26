@@ -104,25 +104,25 @@ RESULT_LINE = re.compile(r"^(added|already tracked|would add|failed|skipped)\t[^
 
 def board_advert(url: str = BOARD_URL, title: str = "Frontend Engineer", **over: Any) -> Advert:
     """What collect.advert gives for a posting on a job board rolecrawl reads."""
-    job = collect.job("ashby", "acme", title, "United Kingdom (Remote)", "", url, text=TEXT) | over
+    job = listings.job("ashby", "acme", title, "United Kingdom (Remote)", "", url, text=TEXT) | over
     return Advert(Outcome.FOUND, job, Route.BOARD, [], {"ats": "ashby", "slug": "acme"})
 
 
 def job_in(loc: str, text: str, pay: str = "") -> Any:
     """The entry for one place, as a job board gives it that lists a job once for each."""
-    return collect.job("workable", "acme", "Frontend Engineer", loc, "", BOARD_URL, pay, text=text)
+    return listings.job("workable", "acme", "Frontend Engineer", loc, "", BOARD_URL, pay, text=text)
 
 
 def page_advert(url: str = PAGE_URL, **over: Any) -> Advert:
     """What collect.advert gives for a page with JobPosting markup, on no job board rolecrawl reads."""
-    job = collect.job("careers", "Acme", "Frontend Engineer", "United Kingdom (Remote)", "", url, text=TEXT) | over
+    job = listings.job("careers", "Acme", "Frontend Engineer", "United Kingdom (Remote)", "", url, text=TEXT) | over
     return Advert(Outcome.FOUND, job, Route.CAREERS)
 
 
 def pasted_advert(url: str = PAGE_URL) -> Advert:
     """What collect.advert gives for pasted text: no location, and nothing fetched."""
     return Advert(
-        Outcome.FOUND, collect.job("pasted", "Acme", "Frontend Engineer", "", "", url, text=TEXT), Route.PASTED
+        Outcome.FOUND, listings.job("pasted", "Acme", "Frontend Engineer", "", "", url, text=TEXT), Route.PASTED
     )
 
 
@@ -472,7 +472,7 @@ class OnceAPlace(Added):
     def listed(self, *entries: tuple[str, str], text: str = "We use React.", route: Route = Route.BOARD) -> add.Result:
         """The result for an advert with one entry for each place and pay, held against what a run keeps of them."""
         listed = [job_in(loc, text, pay) for loc, pay in entries]
-        other = collect.job("workable", "acme", "Web Developer", "UK (Remote)", "", BOARD_URL + "9", text=text)
+        other = listings.job("workable", "acme", "Web Developer", "UK (Remote)", "", BOARD_URL + "9", text=text)
         job = collect.pick(BOARD_URL, [*listed, other])
         self.adverts[BOARD_URL] = Advert(Outcome.FOUND, job, route, [*listed, other])
         kept, dropped = gate.gate([dict(j) for j in listed], self.cfg, set(), set())

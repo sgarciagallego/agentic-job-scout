@@ -27,6 +27,7 @@ from . import (
     gate,
     index_note,
     layout,
+    listings,
     names,
     places,
     reasons,
@@ -154,7 +155,7 @@ def company_of(job: Job) -> str:
 def website_of(job: Job) -> str:
     """The company's own home page: from the advert, else as the research answered it, or "" when nobody is sure."""
     company, advert = company_of(job), str(job["url"])
-    links = [str(job.get("employer_page") or ""), *(job.get("links") or []), *website.sites(job.get("text") or "")]
+    links = [str(job.get("employer_page") or ""), *(job.get("links") or []), *listings.sites(job.get("text") or "")]
     answer = (job.get("research") or {}).get(names.WEBSITE.key)
     return website.from_links(company, advert, links) or website.from_answer(company, advert, answer)
 

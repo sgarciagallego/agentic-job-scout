@@ -33,9 +33,10 @@ from pathlib import Path
 from typing import Any
 
 from . import common, files, systems, ui, work_marks
-from .collect import READING, SourceDownError, board, job, must_list, personio_feed, read_each, title_ok, workday_search
+from .collect import READING, SourceDownError, board, must_list, personio_feed, read_each, title_ok, workday_search
 from .common import Config, Refusal, add_companies, config, load_companies, load_state, save_state, slug_ok
 from .gate import Rules
+from .listings import job
 from .log_lines import setup_logging
 
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this

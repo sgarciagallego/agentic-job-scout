@@ -23,18 +23,16 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
-from email.utils import parsedate_to_datetime
+from datetime import date, timedelta
 from enum import StrEnum
 from functools import partial
-from html import unescape
 from typing import Any
 
 # Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs, and
 # ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import changes, common, files, names, places, ui, website, work_marks
+from . import changes, common, files, listings, names, places, ui, work_marks
 from .common import (
     Config,
     Refusal,
@@ -50,7 +48,7 @@ from .common import (
     save_state,
     slug_ok,
 )
-from .listings import BOLD, BOLD_ENDS, ENDS, HEADING, POINT, Job, clean, with_marks
+from .listings import Job, clean
 from .liveness import ID, board_of
 from .log_lines import setup_logging
 from .settings import matcher, title_matcher
@@ -108,123 +106,6 @@ def title_ok(title: str) -> bool:
     return bool(_inc.search(title)) and not (_core_exc if _core.search(title) else _exc).search(title)
 
 
-def job(
-    src: str,
-    co: Any,
-    title: Any,
-    loc: Any,
-    date: Any,
-    url: Any,
-    pay: Any = "",
-    employment: Any = "",
-    text: Any = "",
-    based: Any = "",
-) -> Job:
-    """One listing in the shared shape; every value from a board is coerced to text, with no control characters.
-
-    A company, title, link or advert text that is there and is not text raises TypeError: written out as text, a
-    list would name a role or a link that does not exist. So does a link over MAX_FACT, which would lead nowhere cut
-    short. `read_each` leaves that advert out and keeps the rest. Any other part that is too long is cut, and the
-    advert goes on with its start.
-
-    `based` is where the employer or its office is, when the board says so apart from the
-    role's location. It never drops a listing: an office address isn't a hiring rule. Every reader passes the
-    first arguments by position, so their order stays.
-
-    The text does not say where a link in it goes. So the sites it links to are kept apart (with_links).
-    """
-    if not all(isinstance(part or "", str) for part in (co, title, url, text)):
-        raise TypeError("the company, title, link or text of an advert is not text")
-    if len(url or "") > MAX_FACT:
-        raise ValueError("the link of an advert is too long to be one")
-    # The table first, as cleaning would trim one of its characters as a space
-    words, marked = map(printable, with_marks((text or "").translate(WINDOWS_1252)))
-    listing = {
-        "src": src,
-        "co": printable(co).strip()[:MAX_NAME].rstrip(),
-        "title": printable(title).strip()[:MAX_NAME].rstrip(),
-        "loc": printable(loc)[:MAX_FACT],
-        "date": posted_on(date),
-        "url": printable(url),
-        "pay": printable(pay)[:MAX_NAME],
-        "employment": printable(employment)[:MAX_NAME],
-        "text": words,
-        "based": printable(based_in(based))[:MAX_FACT],
-        **({"shape": found} if (found := shape(words, marked)) else {}),
-    }
-    return with_links(listing, text)
-
-
-def with_links(listing: Job, *said: Any) -> Job:
-    """A listing with the sites that these parts of its advert link to. One of them can be the company's own (website.py).
-
-    A board can give an advert's text without its links, and its HTML beside it.
-    """
-    html = unescape(unescape(" ".join(part for part in said if isinstance(part, str) and "://" in part)))
-    found = list(dict.fromkeys([*listing.get("links", []), *website.sites(html)]))[:MOST_SITES]
-    return listing | {"links": found} if found else listing
-
-
-# Characters kept of a company, a title, the pay or the employment, and of a place: the rules search each of them with
-# patterns that take longer the longer it is. A place can honestly name every country, in about 3,000 characters.
-MAX_NAME, MAX_FACT = 500, 5_000
-MOST_SITES = 50  # kept of those that one advert links to
-# A page in Windows-1252 read as Latin-1 has these where its euro sign, quotation marks and dashes were.
-WINDOWS_1252 = {c: found for c in range(0x80, 0xA0) if (found := bytes([c]).decode("cp1252", "ignore"))}
-# What no note, screen or file name should hold: control characters but tab and newline, U+FFFE and U+FFFF, which YAML
-# 1.2 leaves out of its printable characters (5.1), and half of a surrogate pair, which cannot be written as UTF-8.
-UNPRINTABLE = (*range(0x09), *range(0x0E, 0x20), *range(0x7F, 0xA0), *range(0xD800, 0xE000), 0xFFFE, 0xFFFF)
-# What `printable` makes of each character it changes: None leaves it out.
-PRINTABLE: dict[int, str | None] = {
-    **dict.fromkeys(UNPRINTABLE),
-    **dict.fromkeys(map(ord, "\r\v\f"), " "),
-    **WINDOWS_1252,
-}
-
-
-def printable(value: Any) -> str:
-    """`value` as text a note can hold. A character that separates words, such as a form feed, becomes a space."""
-    return str(value or "").replace("\r\n", "\n").translate(PRINTABLE)
-
-
-LONGEST_HEADING = 80  # characters: a longer line that is all in bold is a paragraph that somebody stressed
-
-
-def shape(text: str, marked: str) -> str:
-    """Which lines of an advert's text are headings ("#") and which are points of a list ("-"): a character for each.
-
-    The rules and the AI read the text, which has neither: so it stays as it is, and only the Ad note shows them
-    (roles.shaped). `marked` is the text with a mark for each tag (listings.with_marks). "" when no line has a shape, or
-    when the two do not match for certain.
-    """
-    found, waiting = [], ""
-    for line, plain in zip(marked.split("\n"), marked.translate(_NO_MARKS).split("\n"), strict=True):
-        said = plain.strip()
-        if len(line) != len(plain):
-            opens = line[: line.find(said[0])] if said else line  # a tag further on starts no line
-            waiting = "-" if POINT in opens else waiting or ("#" if HEADING in opens else "")
-        if not said:  # its tag can stand on a line of its own, and may have nothing in it
-            waiting = "" if ENDS in line else waiting
-            continue
-        found.append((said, waiting or ("#" if len(line) != len(plain) and _all_bold(line, said) else " ")))
-        waiting = ""
-    kept = [line.strip() for line in text.split("\n")]
-    *whole, last = found[: len(kept)] or [("", "")]  # the last can be cut short, at MAX_ADVERT
-    if [said for said, _ in whole] != kept[:-1] or not last[0].startswith(kept[-1]):
-        return ""
-    shapes = "".join(mark for _, mark in (*whole, last))
-    return shapes if shapes.strip() else ""
-
-
-_NO_MARKS = dict.fromkeys(map(ord, (HEADING, POINT, ENDS, BOLD, BOLD_ENDS)))
-
-
-def _all_bold(line: str, said: str) -> bool:
-    """Whether a line is one short text in bold and nothing else, as many adverts write a heading."""
-    bold = re.fullmatch(rf"\s*{BOLD}+([^{BOLD}{BOLD_ENDS}]+){BOLD_ENDS}+[\s:]*", line)
-    return bool(bold) and len(said) <= LONGEST_HEADING and any(map(str.isalpha, said)) and said[-1] not in ".,;"
-
-
 _unread = threading.local()  # `count`: adverts this thread's source gave that could not be read
 
 
@@ -245,40 +126,6 @@ def read_each(adverts: Iterable[Any], read: Callable[[Any], Job | None]) -> list
     return out
 
 
-def posted_on(value: Any) -> str:
-    """A source's posting date as an ISO date (YYYY-MM-DD), or '' when it cannot be read.
-
-    Most sources write ISO 8601, whose first ten characters are the date as the source gave it.
-    RSS feeds (Teamtailor, We Work Remotely) write RFC 822 dates, "Fri, 04 Dec 2026 10:00:00 +0100",
-    read as the calendar date in their own time zone like the ISO ones. Anything else is left
-    empty, which the gate and the role's note treat as a source that gives no date.
-    """
-    text = str(value or "").strip()
-    try:
-        return date.fromisoformat(text[:10]).isoformat()
-    except ValueError:
-        pass
-    try:
-        return parsedate_to_datetime(text).date().isoformat()
-    except (TypeError, ValueError, IndexError, OverflowError):  # a feed is untrusted: any bad date reads as none
-        return ""
-
-
-def based_in(parts: Any) -> str:
-    """The places a board gives for the employer, as one line without repeats or blanks.
-
-    A two-letter country code (Lever's "IN") is spelt out when places.toml knows it, so it
-    isn't read as a word.
-    """
-    codes = {c["code"]: name for name, c in places.COUNTRIES.items()}
-    out: list[str] = []
-    for part in [parts] if isinstance(parts, str) else list(parts or []):
-        text = codes.get(str(part or "").strip(), str(part or "").strip())
-        if text and text not in out:
-            out.append(text)
-    return "; ".join(out)
-
-
 def ashby_country(posting: dict[str, Any]) -> str:
     """The country in an Ashby posting's address, or ''."""
     return str(((posting.get("address") or {}).get("postalAddress") or {}).get("addressCountry") or "")
@@ -290,23 +137,6 @@ def recruitee_location(offer: dict[str, Any]) -> str:
     named = [", ".join(x for x in (s.get("city"), s.get("country")) if x) for s in spots if isinstance(s, dict)]
     where = "; ".join(dict.fromkeys(n for n in named if n)) or str(offer.get("location") or "")
     return f"{where} {'(Remote)' if offer.get('remote') else ''}".strip()
-
-
-def where(places: Iterable[Any], setup: Any = "", sep: str = ", ") -> str:
-    """A role's location from the parts a board gives, the blank or missing ones left out: "Leeds, UK (Remote)"."""
-    named = sep.join(dict.fromkeys(str(p).strip() for p in places if p is not None and str(p).strip()))
-    return f"{named} ({setup})".strip() if setup else named
-
-
-def pay_text(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
-    """A pay range as one line the pay stage reads ("40000-60000 USD per year"), leaving out missing parts.
-
-    Gives '' when neither end is known, so a range with no figures never reads as pay.
-    """
-    figures = "-".join(str(n) for n in (low, high) if n not in (None, ""))
-    if not figures:
-        return ""
-    return " ".join(str(x) for x in (figures, currency, note) if x)
 
 
 def lever_pay(posting: dict[str, Any]) -> str:
@@ -321,19 +151,14 @@ def lever_pay(posting: dict[str, Any]) -> str:
         interval = re.sub(r"-(salary|wage)$", "", str(salary.get("interval") or "")).replace("-", " ")
         currency = salary.get("currency")
         if interval in ("", "per year"):
-            found = pay_text(salary.get("min"), salary.get("max"), currency, interval)
+            found = listings.pay_text(salary.get("min"), salary.get("max"), currency, interval)
         else:
-            found = pay_text(salary.get("min"), salary.get("max"), interval, f"({currency})" if currency else "")
+            found = listings.pay_text(
+                salary.get("min"), salary.get("max"), interval, f"({currency})" if currency else ""
+            )
         if found:
             return found
     return str(posting.get("salaryDescription") or "")
-
-
-def epoch(v: Any) -> str:
-    try:
-        return datetime.fromtimestamp(int(v), UTC).date().isoformat()
-    except (TypeError, ValueError):
-        return str(v or "")[:10]
 
 
 # ---------- company job boards ----------
@@ -450,7 +275,7 @@ def _greenhouse(s: str) -> list[Job]:
 
     def one(j: dict[str, Any]) -> Job:
         pay = "; ".join(
-            pay_text(
+            listings.pay_text(
                 r["min_cents"] // 100,
                 r["max_cents"] // 100 if r.get("max_cents") else None,
                 r.get("currency_type"),
@@ -459,7 +284,7 @@ def _greenhouse(s: str) -> list[Job]:
             for r in j.get("pay_input_ranges") or []
             if r.get("min_cents")
         )
-        return job(
+        return listings.job(
             "greenhouse",
             s,
             j["title"],
@@ -482,11 +307,11 @@ def _ashby(s: str) -> list[Job]:
         if j.get("isListed") is False:
             return None
         locs = [j.get("location") or ""] + [x.get("location") or "" for x in j.get("secondaryLocations") or []]
-        listing = job(
+        listing = listings.job(
             "ashby",
             s,
             j["title"],
-            where(locs, j.get("workplaceType"), "; "),
+            listings.where(locs, j.get("workplaceType"), "; "),
             j.get("publishedAt"),
             j["jobUrl"],
             (j.get("compensation") or {}).get("compensationTierSummary") or "",
@@ -494,7 +319,7 @@ def _ashby(s: str) -> list[Job]:
             j.get("descriptionPlain"),
             based=[ashby_country(j), *(ashby_country(x) for x in j.get("secondaryLocations") or [])],
         )
-        return with_links(listing, j.get("descriptionHtml"))
+        return listings.with_links(listing, j.get("descriptionHtml"))
 
     return read_each(d.get("jobs", []), one)
 
@@ -512,19 +337,19 @@ def _lever(s: str) -> list[Job]:
     def one(j: dict[str, Any]) -> Job:
         c = j.get("categories") or {}
         lists = " ".join(x.get("text", "") + " " + x.get("content", "") for x in j.get("lists") or [])
-        listing = job(
+        listing = listings.job(
             "lever",
             s,
             j["text"],
-            where(c.get("allLocations") or [c.get("location")], j.get("workplaceType")),
-            epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
+            listings.where(c.get("allLocations") or [c.get("location")], j.get("workplaceType")),
+            listings.epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
             j["hostedUrl"],
             lever_pay(j),
             c.get("commitment"),
             (j.get("descriptionPlain") or "") + "\n" + lists,
             based=[j.get("country") or "", c.get("department") or ""],
         )
-        return with_links(listing, j.get("description"))
+        return listings.with_links(listing, j.get("description"))
 
     return read_each(d, one)
 
@@ -534,11 +359,11 @@ def _workable(s: str) -> list[Job]:
     d = must_list(f"https://apply.workable.com/api/v1/widget/accounts/{s}?details=true", "jobs")
 
     def one(j: dict[str, Any]) -> Job:
-        return job(
+        return listings.job(
             "workable",
             s,
             j["title"],
-            where([j.get("city"), j.get("country")], "Remote" if j.get("telecommuting") else ""),
+            listings.where([j.get("city"), j.get("country")], "Remote" if j.get("telecommuting") else ""),
             j.get("published_on"),
             j.get("url"),
             employment=j.get("employment_type"),
@@ -553,7 +378,7 @@ def _recruitee(s: str) -> list[Job]:
     d = must_list(f"https://{s}.recruitee.com/api/offers/", "offers")
 
     def one(j: dict[str, Any]) -> Job:
-        return job(
+        return listings.job(
             "recruitee",
             s,
             j["title"],
@@ -574,12 +399,14 @@ def _pinpoint(s: str) -> list[Job]:
     def one(j: dict[str, Any]) -> Job:
         comp = ""
         if j.get("compensation_minimum"):
-            comp = pay_text(j["compensation_minimum"], j.get("compensation_maximum"), j.get("compensation_currency"))
-        return job(
+            comp = listings.pay_text(
+                j["compensation_minimum"], j.get("compensation_maximum"), j.get("compensation_currency")
+            )
+        return listings.job(
             "pinpoint",
             s,
             j.get("title"),
-            where([(j.get("location") or {}).get("name")], j.get("workplace_type")),
+            listings.where([(j.get("location") or {}).get("name")], j.get("workplace_type")),
             "",  # the feed has a closing date (deadline_at) but no posting date
             j.get("url"),
             comp,
@@ -609,11 +436,11 @@ def _smartrecruiters_job(s: str, j: dict[str, Any], detail: dict[str, Any]) -> J
     loc = j.get("location") or {}
     sections = (detail.get("jobAd") or {}).get("sections") or {}
     text = " ".join((v or {}).get("text", "") for v in sections.values() if isinstance(v, dict))
-    return job(
+    return listings.job(
         "smartrecruiters",
         s,
         j.get("name"),
-        where([loc.get("city"), loc.get("country")], "Remote" if loc.get("remote") else ""),
+        listings.where([loc.get("city"), loc.get("country")], "Remote" if loc.get("remote") else ""),
         j.get("releasedDate"),
         detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{s}/{j.get('id')}",
         employment=(j.get("typeOfEmployment") or {}).get("label"),
@@ -659,11 +486,11 @@ def _workday_detail(s: str, path: str) -> dict[str, Any]:
 def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
     """One Workday posting as a listing, from what the search found (`j`) and its details (`d`)."""
     tenant, wd, site = s.split("/")
-    return job(
+    return listings.job(
         "workday",
         tenant,
         j["title"],
-        where([d.get("location") or j.get("locationsText")], d.get("remoteType")),
+        listings.where([d.get("location") or j.get("locationsText")], d.get("remoteType")),
         workday_date(j.get("postedOn")),
         d.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{j['externalPath']}",
         employment=d.get("timeType") or j.get("timeType"),
@@ -689,7 +516,7 @@ def _teamtailor(s: str) -> list[Job]:
         parts = [x.text for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus"))]
         loc = " ".join(p.strip() for p in parts if p and p.strip())
         out.append(
-            job(
+            listings.job(
                 "teamtailor",
                 s,
                 it.findtext("title"),
@@ -733,7 +560,7 @@ def _personio(s: str) -> list[Job]:
     for p in positions:
         number = p.findtext("id")
         out.append(
-            job(
+            listings.job(
                 "personio",
                 s,
                 p.findtext("name"),
@@ -760,7 +587,7 @@ def _hibob(s: str) -> list[Job]:
         lo, hi = j.get("payTransparencyMinSalary"), j.get("payTransparencyMaxSalary")
         pay = f"{lo}-{hi} {j.get('payTransparencySalaryCurrency') or ''}".strip() if lo and hi else ""
         text = "\n".join(j.get(k) or "" for k in ("description", "responsibilities", "requirements", "benefits"))
-        return job(
+        return listings.job(
             "hibob",
             s,
             j.get("title"),
@@ -783,11 +610,11 @@ def _breezy(s: str) -> list[Job]:
 
     def one(j: dict[str, Any]) -> Job:
         loc = j.get("location") or {}
-        return job(
+        return listings.job(
             "breezy",
             s,
             j.get("name"),
-            where([loc.get("name")], "Remote" if loc.get("is_remote") else ""),
+            listings.where([loc.get("name")], "Remote" if loc.get("is_remote") else ""),
             j.get("published_date"),
             j.get("url"),
             (j.get("salary") or ""),
@@ -896,9 +723,9 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
     pay = ""
     if isinstance(value, dict) and (value.get("minValue") or value.get("value")):
         lo, hi = value.get("minValue") or value.get("value"), value.get("maxValue") or ""
-        pay = pay_text(lo, hi, salary.get("currency"))
+        pay = listings.pay_text(lo, hi, salary.get("currency"))
     kind = p.get("employmentType")
-    listing = job(
+    listing = listings.job(
         "careers",
         co,
         p.get("title"),
@@ -909,7 +736,7 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
         ", ".join(kind) if isinstance(kind, list) else kind,
         p.get("description"),
     )
-    return with_links(listing, *(str(org.get(k)) for k in ("sameAs", "url") if isinstance(org, dict)))
+    return listings.with_links(listing, *(str(org.get(k)) for k in ("sameAs", "url") if isinstance(org, dict)))
 
 
 def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
@@ -1054,7 +881,7 @@ def in_every_place(copies: list[Job]) -> Job:
     def every(part: str, most: int) -> str:
         return "; ".join(dict.fromkeys(j[part] for j in copies if j[part]))[:most]
 
-    joined = {"loc": every("loc", MAX_FACT), "pay": every("pay", MAX_NAME)}
+    joined = {"loc": every("loc", listings.MAX_FACT), "pay": every("pay", listings.MAX_NAME)}
     return copies[0] | joined | {"fingerprint": changes.fingerprint(copies[0])}
 
 
@@ -1132,7 +959,7 @@ def _from_board(entry: dict[str, str], url: str) -> Advert | None:
 # with a space after them, and more may close it, with a space before those. So "C#" and "#1" are no headings.
 _HEADING = re.compile(r"#{1,6}(?:\s+|$)")
 _EMPHASIS = re.compile(r"(\*{1,3})([^*]+)\1|(_{1,3})([^_]+)\3")
-# What ends a line besides a newline. `printable` would make a space of it, or leave it out
+# What ends a line besides a newline. `listings.printable` would make a space of it, or leave it out
 _LINE_ENDS = re.compile(r"\r\n?|[\v\f\x1c-\x1e]")
 
 
@@ -1156,7 +983,9 @@ def _pasted(url: str, text: str, company: str) -> Advert:
     falls back to the board's name and the address is normalised, as a run's crawl of that board names them, so the role
     is known again when a run finds it.
     """
-    words = printable(_LINE_ENDS.sub("\n", clean(text.translate(WINDOWS_1252))))  # in the order that job() has them
+    words = listings.printable(
+        _LINE_ENDS.sub("\n", clean(text.translate(listings.WINDOWS_1252)))
+    )  # in the order that job() has them
     titles = ((line, plain_title(line)) for line in words.splitlines())
     first, title = next((t for t in titles if any(map(str.isalnum, t[1]))), ("", ""))
     if not title:
@@ -1165,7 +994,7 @@ def _pasted(url: str, text: str, company: str) -> Advert:
     host = (up.urlsplit(url).hostname or "").removeprefix("www.")
     co = company.strip() or (entry["slug"].split("/")[0] if entry else host)
     address = normalised(url) if entry or WORKABLE_SHORT.match(url.strip()) else url.strip()
-    listing = job("pasted", co, title[:TITLE_MAX], "", "", address)
+    listing = listings.job("pasted", co, title[:TITLE_MAX], "", "", address)
     listing["text"] = title + words.partition(first)[2]  # with your own Markdown in it, so it has no other shape
     return Advert(Outcome.FOUND, listing, Route.PASTED, board=entry)
 
@@ -1264,14 +1093,14 @@ def himalayas(q: str, page: int) -> list[Job]:
     d = must_list(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country={_home['code']}&page={page}", "jobs")
 
     def one(j: dict[str, Any]) -> Job:
-        return job(
+        return listings.job(
             "himalayas",
             j.get("companyName"),
             j.get("title"),
             ", ".join(j.get("locationRestrictions") or []) or "Worldwide",
-            epoch(j.get("pubDate")),
+            listings.epoch(j.get("pubDate")),
             j.get("applicationLink") or j.get("guid"),
-            pay_text(j["minSalary"], j.get("maxSalary"), j.get("currency")) if j.get("minSalary") else "",
+            listings.pay_text(j["minSalary"], j.get("maxSalary"), j.get("currency")) if j.get("minSalary") else "",
             j.get("employmentType"),
             j.get("description"),
         )
@@ -1287,14 +1116,16 @@ def jobicy(tag: str) -> list[Job]:
     )
 
     def one(j: dict[str, Any]) -> Job:
-        return job(
+        return listings.job(
             "jobicy",
             j["companyName"],
             j["jobTitle"],
             j.get("jobGeo"),
             j.get("pubDate"),
             j["url"],
-            pay_text(j["salaryMin"], j.get("salaryMax"), j.get("salaryCurrency")) if j.get("salaryMin") else "",
+            listings.pay_text(j["salaryMin"], j.get("salaryMax"), j.get("salaryCurrency"))
+            if j.get("salaryMin")
+            else "",
             j.get("jobType"),
             j.get("jobDescription"),
         )
@@ -1307,7 +1138,7 @@ def remotive(_: object) -> list[Job]:
     d = must_list("https://remotive.com/api/remote-jobs", "jobs")
 
     def one(j: dict[str, Any]) -> Job:
-        return job(
+        return listings.job(
             "remotive",
             j["company_name"],
             j["title"],
@@ -1342,7 +1173,7 @@ def wwr(feed: str) -> list[Job]:
             t = it.findtext("title") or ""
             co, _, title = t.partition(": ")
             out.append(
-                job(
+                listings.job(
                     "wwr",
                     co,
                     title or t,
@@ -1384,14 +1215,14 @@ def remoteok(_: object) -> list[Job]:
     def one(j: dict[str, Any]) -> Job | None:
         if "position" not in j:  # the first is their terms, not an advert
             return None
-        return job(
+        return listings.job(
             "remoteok",
             j.get("company"),
             j.get("position"),
             j.get("location") or "Worldwide",
             j.get("date"),
             j.get("url"),
-            pay_text(j["salary_min"], j.get("salary_max"), "USD") if j.get("salary_min") else "",
+            listings.pay_text(j["salary_min"], j.get("salary_max"), "USD") if j.get("salary_min") else "",
             "",
             (j.get("description") or "") + " " + " ".join(j.get("tags") or []),
         )
@@ -1403,12 +1234,12 @@ def arbeitnow(_: object) -> list[Job]:
     def one(j: dict[str, Any]) -> Job | None:
         if not j.get("remote"):
             return None
-        return job(
+        return listings.job(
             "arbeitnow",
             j.get("company_name"),
             j.get("title"),
-            where([j.get("location")], "Remote"),
-            epoch(j.get("created_at")),
+            listings.where([j.get("location")], "Remote"),
+            listings.epoch(j.get("created_at")),
             j.get("url"),
             employment=", ".join(j.get("job_types") or []),
             text=j.get("description"),
@@ -1441,7 +1272,7 @@ def hn_hiring(_: object) -> list[Job]:
         parts = [p.strip() for p in head.split("|")]
         if len(parts) < 3:
             return None
-        return job(
+        return listings.job(
             "hn",
             parts[0][:60],
             " | ".join(parts[1:3])[:120],
@@ -1470,11 +1301,11 @@ def workable_search(q: str) -> list[Job]:
     _load()
 
     def one(j: dict[str, Any]) -> Job:
-        return job(
+        return listings.job(
             "workable-search",
             (j.get("company") or {}).get("title"),
             j.get("title"),
-            where(
+            listings.where(
                 j["locations"] if isinstance(j.get("locations"), list) else [j.get("locations")],
                 j.get("workplace"),
                 "; ",

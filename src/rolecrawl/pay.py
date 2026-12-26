@@ -116,21 +116,25 @@ ADVERTISED, COMPANY, MARKET, UNKNOWN = (
 )
 
 
-def in_words(low: int | None, high: int, code: str) -> str:
-    """A range for a year as a sentence has it: "£60,000 to £75,000 a year", or "Up to £75,000 a year"."""
+def in_words(low: int | None, high: int | None, code: str) -> str:
+    """A range for a year as a sentence has it: "£60,000 to £75,000 a year", "Up to £75,000 a year" or "From" one."""
+    if not high:
+        return f"From {places.money(low, code)} a year"
     start = f"{places.money(low, code)} to" if low else "Up to"
     return f"{start} {places.money(high, code)} a year"
 
 
 def stated(said: figures.Reading, advertised: str, code: str) -> str:
     """The pay that an advert states, for the note: for a year where it can be, with its own words when they differ."""
-    if said.per in ("day", "hour") and said.high:
+    if said.per in ("day", "hour"):
+        if not said.high:
+            return advertised
         most = places.money(said.high * figures.IN_A_YEAR[said.per], code)
         how = "260 days" if said.per == "day" else "40 hours in each of 52 weeks"
         converted = f", converted to {code}" if said.converted else ""
         return f"{advertised}. That is at most {most} a year, for {how}{converted}"
     low, high = said.yearly
-    amount = in_words(low, high or 0, code)
+    amount = in_words(low, high, code)
     if said.converted:
         return f"{amount}, converted to {code}. The advert says {advertised}"
     return f"{amount}, for 12 months. The advert says {advertised}" if said.per == "month" else amount
@@ -171,8 +175,8 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
     advertised = job["pay"].strip()
     said = advert_pay(job, rules)
     low, high = said.yearly
-    if said.high:
-        advertised = advertised or (said.words if said.per != "year" else "")
+    if said.low or said.high:
+        advertised = advertised or (said.words if said.per != "year" or not said.high else "")
         return {
             "pay_min": low,
             "pay_max": high,

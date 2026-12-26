@@ -80,6 +80,20 @@ class PayFields(unittest.TestCase):
         self.assertEqual((p["pay_min"], p["pay_max"]), (None, 75000))
         self.assertEqual(p["detail"], "Up to £75,000 a year")
 
+    def test_a_pay_that_only_says_where_it_starts_has_no_high_end(self) -> None:
+        for field, text, detail in (
+            ("from 50000 GBP per year", "React.", "From £50,000 a year"),
+            ("", "React. Salary: from £50,000.", "From £50,000 a year"),
+            ("€50k+", "React.", "From £40,000 a year, converted to GBP. The advert says €50k+"),
+        ):
+            with self.subTest(field or text):
+                p = pay(listing(pay=field, text=text), [], self.RATES)
+                low = 40000 if "converted" in detail else 50000
+                self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (low, None, "Advertised"))
+                self.assertEqual((p["detail"], p["pay_advertised"]), (detail, field or "from £50,000"))
+        p = pay(listing(pay="from 25 per hour (GBP)"), [], self.RATES)
+        self.assertEqual((p["pay_min"], p["pay_max"], p["detail"]), (None, None, "from 25 per hour (GBP)"))
+
     def test_company_adverts_used_when_this_one_has_none(self) -> None:
         other = listing(url="https://example.com/2", title="Lead Frontend", pay="£80,000 - £100,000")
         p = pay(listing(), [other], self.RATES)

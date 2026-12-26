@@ -53,12 +53,31 @@ _PAY_AFTER = re.compile(r"\s(?:\w+ )?" + _PAY_WORD, re.I)
 # Words that give a figure another purpose, such as "a learning budget of £1000/year". Some do so only after it, as
 # "£50 a month towards your gym" is no pay, and "Fitness coach: £900 per month" is.
 _NOT_PAY = (
-    r"budget|zuschuss|reiskosten|\b(?:(?<!internship )allowance|contribution|reimburse\w*|vouchers?|membership)\b"
+    r"budget|zuschuss|reiskosten|\b(?:(?<!internship )allowance|contribution|reimburse\w*|vouchers?|membership|"
+    r"relocat\w+|sign(?:ing|[- ]?on)|referral)\b"
 )
 _NOT_PAY_BEFORE = re.compile(_NOT_PAY, re.I)
 _NOT_PAY_AFTER = re.compile(
     _NOT_PAY + r"|\b(?:towards?|to spend|to learn|gym|fitness|wellness|well-?being|lunch|meals?|home office|"
     r"for (?:your )?(?:own )?(?:learning|training(?! period)|courses|books|equipment|travel))\b",
+    re.I,
+)
+# Words that say a figure is only where the pay starts, in the same languages: "from £50,000", "£50k+", "ab 50.000 €".
+_STARTS = re.compile(
+    r"(?<![\w-])(?:from|start(?:s|ing)?(?: (?:salary|pay|rate))?(?: (?:at|from|of|is))?|at least|(?:no|not) less than|"
+    r"min(?:imum|imaal|imal|\.)?(?: (?:\w+ )?(?:salary|pay|rate|wage))?(?: (?:of|is))?|minstens|mindestens|"
+    r"(?:more|higher) than|over|above|upwards of|in excess of|ab|vanaf|\u00e0 partir de|d\u00e8s|au moins)"
+    r"\s?:?\s?(?:(?:around|about|approx\.?|circa|ca?\.)\s)?$",
+    re.I,
+)
+_OR_MORE = re.compile(
+    r"\+(?!\w)|\.?\s?\(?(?:or (?:more|above|over|higher|up(?:wards?)?)|and (?:above|up(?:wards?)?)|upwards?|onwards?|"
+    r"min(?:imum|imaal)?)\b(?! to\b)",
+    re.I,
+)
+# "We pay up to £20,000 towards relocation": there "pay" is what the company does, and the figure is no salary.
+_WE_PAY = re.compile(
+    r"\b(?:we|will|can|also|to|['\u2019]ll) (?:\w+ )?pay\b(?:(?!salary|compensation|remuneration|rate)[^.;,]){0,60}$",
     re.I,
 )
 # Where the words beside a figure go on to something else: "£900 per month and a learning budget", but not
@@ -109,6 +128,8 @@ class Figure:
     """One figure or range in an advert: each end with its currency, what it is for ("" when unsaid), and its words.
 
     `about_pay` says that it may be pay, as one "a year" may, and `aside` that its own words give it another purpose.
+    `spent` says that the company pays it for that purpose, so that it is no salary in any case.
+    `open` says that the pay can be more than its last end, as "from £50,000" and "£50k+" do.
     """
 
     ends: tuple[tuple[float, str], ...]
@@ -116,18 +137,21 @@ class Figure:
     words: str
     about_pay: bool
     aside: bool
+    spent: bool
+    open: bool
 
 
 @dataclass(frozen=True)
 class Reading:
     """An advert's pay in your currency: the range for one `per`, and what the advert says word for word.
 
-    `low` and `high` are None when the advert states pay that could not be read, and `words` then quotes it.
-    `converted` says another currency was read, and `sure` that the figure can only be the pay, so the floor may use it.
+    `high` alone is None when the advert names only where the pay starts. Both are when it states pay that could not be
+    read, and `words` then quotes it. Neither is rounded, as an hour's pay is multiplied by 2,080.
+    `converted` says another currency was read, and `sure` that the pay can be no more, so the floor may use it.
     """
 
-    low: int | None = None
-    high: int | None = None
+    low: float | None = None
+    high: float | None = None
     per: str = "year"
     words: str = ""
     converted: bool = False
@@ -139,14 +163,15 @@ class Reading:
         if self.per not in ("year", "month"):
             return None, None
         n = IN_A_YEAR[self.per]
-        return (None if self.low is None else self.low * n), (None if self.high is None else self.high * n)
+        low, high = (None if end is None else round(end * n) for end in (self.low, self.high))
+        return low, high
 
     @property
     def most(self) -> int | None:
         """The most the top of the range can come to in a year, for the floor. None when it is not sure to be the pay."""
         if self.high is None or not self.sure:
             return None
-        return self.high * (MOST_MONTHS if self.per == "month" else IN_A_YEAR[self.per])
+        return round(self.high * (MOST_MONTHS if self.per == "month" else IN_A_YEAR[self.per]))
 
 
 def number(s: str) -> float:
@@ -181,7 +206,11 @@ def figures(text: str, dollar: str = "USD") -> list[Figure]:
         before, behind = text[max(0, m.start() - 80) : m.start()], text[end : end + 80]
         purpose = _NOT_PAY_BEFORE.search(_PART.split(before)[-1]) or _NOT_PAY_AFTER.search(_PART.split(behind)[0])
         aside = bool(purpose) and not lakh  # a "budget" in lakh is how adverts in India name the pay
-        found.append(Figure(tuple(ends), per, text[m.start() : end].strip(), about, aside))
+        starts = _STARTS.search(before) if second is None else None
+        more = _OR_MORE.match(text, m.end()) or _OR_MORE.match(text, end)
+        words = f"{starts[0] if starts else ''}{text[m.start() : max(end, more.end() if more else 0)]}".strip()
+        spent = aside and bool(_WE_PAY.search(before))
+        found.append(Figure(tuple(ends), per, words, about, aside, spent, bool(starts or more)))
     return found
 
 
@@ -236,7 +265,8 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
     says it is pay. Other currencies are read
     from the pay field alone, as adverts often quote US pay in the text, and converted at the rates in `usd`. With
     `own_dollar`, a "$" that names no dollar is yours, and otherwise it is the US one. A yearly figure comes before a
-    rate, unless the rate is in the pay field and the yearly figure is not. A single figure gives no low end.
+    rate, unless the rate is in the pay field and the yearly figure is not. A single figure is the high end, or the
+    low one when its words say that the pay only starts there.
     """
     stated = job["pay"].strip()
     mine = own_dollar and currency in places.OTHER_DOLLARS and unnamed_dollar(job)
@@ -244,9 +274,12 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
     in_text = figures(job["text"][:6000], currency if mine and not stated else "USD")
 
     def reading(found: list[tuple[float, str]], per: str, words: str, sure: bool) -> Reading:
-        ends = sorted({round(places.convert(n, code, currency, usd)) for n, code in found})
-        low = ends[0] if len(ends) > 1 else None
-        return Reading(low, ends[-1], per, words, any(code != currency for _, code in found), sure)
+        ends = sorted({places.convert(n, code, currency, usd) for n, code in found})
+        converted = any(code != currency for _, code in found)
+        tops = [f for f in (*in_field, *in_text) if f.open and f.ends[-1] == max(found)]
+        if tops and len(ends) == 1:
+            return Reading(ends[0], None, per, words or tops[0].words, converted, sure)
+        return Reading(ends[0] if len(ends) > 1 else None, ends[-1], per, words, converted, sure and not tops)
 
     def pick(found: list[tuple[float, str]]) -> list[tuple[float, str]]:
         """The ends in your currency, or else in the first other one."""
@@ -256,7 +289,9 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
         return []
 
     yearly = pick([e for f in in_field for e in _yearly(f, usd, in_text=False)])
-    own_text = [e for f in in_text if f.about_pay for e in _yearly(f, usd, in_text=True) if e[1] == currency]
+    own_text = [
+        e for f in in_text if f.about_pay and not f.spent for e in _yearly(f, usd, in_text=True) if e[1] == currency
+    ]
     other_sums = [n for f in in_text for n, code in _yearly(f, usd, in_text=True) if code == currency]
     rates = [(f, ends) for f in in_field if (ends := pick(_rate(f, usd)))]
     if own_text and not rates and (not yearly or yearly[0][1] == currency):

@@ -243,7 +243,7 @@ Every new `Index` note has these, in this order. Those under "Yours to edit" are
 | | `location` | Where the work is done, such as "Hybrid, Pune, 2 days a week" or "Remote, country not stated" |
 | | `advert` | The advert's link |
 | | `website` | The home page of [the company's own site](#the-companys-website). Empty when nobody is sure of it |
-| Pay | `pay_min`, `pay_max` | For a year, in your currency. An "up to" figure has no `pay_min`, and pay by the day has neither |
+| Pay | `pay_min`, `pay_max` | A year's pay, in your currency. "Up to" leaves out `pay_min`, "from" leaves out `pay_max`, and a day's pay both |
 | | `pay_advertised` | The advert's own words, if it has any |
 | | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
 | Fit and terms | `skills`, `values`, `confidence` | High, Medium or Low. `values` says how well the employer matches your `personal_values` |

@@ -33,7 +33,7 @@ import unittest
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from concurrent.futures import wait
+from concurrent.futures import Future, wait
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
@@ -63,7 +63,7 @@ from rolecrawl import (
     watch,
 )
 from rolecrawl.common import config
-from rolecrawl.status import System
+from rolecrawl.status import System, status_lines, waits
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
 
@@ -1536,3 +1536,149 @@ class Board(unittest.TestCase):
         self.assertEqual(self.in_bin(), {})
         self.assertIn(WANTED, self.note(index, self.prepared))
         self.claude.assert_not_called()
+
+
+# ---------- smaller boards for the tests of the watcher ----------
+
+
+class RoleBoard(unittest.TestCase):
+    """A board of role folders in a temporary folder. No tests of its own."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.roles = Path(self.tmp.name) / "Roles"
+        self.roles.mkdir()
+        self.cfg = CFG | {"roles_dir": self.roles, "draft_workers": 2, "run_times": ["10:00"], "run_days": "daily"}
+        claude_answers(self)
+        no_wait_for_the_disk(self)
+
+    def role(self, name: str, status: str, settled: bool = True) -> Path:
+        index = self.roles / name / "Index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text(f'---\ncompany: "{name}"\nstatus: {status}\n---\n', encoding="utf-8")
+        if settled:
+            long_ago = time.time() - 60
+            os.utime(index, (long_ago, long_ago))
+        return index
+
+    def watcher(self) -> watch.Watcher:
+        w = watch.Watcher(self.cfg)
+        self.addCleanup(w.pool.shutdown)
+        return w
+
+
+class HeldPool:
+    """The adding pool, run by the test: work submitted waits until run_next, so no thread decides the order."""
+
+    def __init__(self) -> None:
+        self.waiting: list[tuple[Future[Any], Any, tuple[Any, ...]]] = []
+
+    def submit(self, fn: Any, *args: Any) -> Future[Any]:
+        future: Future[Any] = Future()
+        self.waiting.append((future, fn, args))
+        return future
+
+    def run_next(self) -> None:
+        future, fn, args = self.waiting.pop(0)
+        try:
+            future.set_result(fn(*args))
+        except BaseException as e:  # noqa: BLE001 - a real pool keeps any exception, for the watcher to find
+            future.set_exception(e)
+
+    def shutdown(self, wait: bool = True) -> None:
+        del wait
+
+
+class StubBoard(unittest.TestCase):
+    """A board in a temporary folder, with Claude's work, the alerts and the clock faked, for cards you add."""
+
+    def setUp(self) -> None:
+        from rolecrawl import add
+        from rolecrawl.collect import Outcome
+
+        self.add, self.Outcome = add, Outcome
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.tracker = Path(self.tmp.name) / "Job Search"
+        self.roles = self.tracker / "Roles"
+        self.roles.mkdir(parents=True)
+        self.cfg = CFG | {
+            "roles_dir": self.roles,
+            "vault": self.tmp.name,
+            "tracker_dir": self.tracker,
+            "apps_dir": None,
+            "roles_folder": "Job Search/Roles",
+            "evidence_file": str(EVIDENCE),
+            "draft_workers": 1,
+        }
+        self.t = 1000.0  # the watcher's own clock, faked: no test waits for real time
+        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)  # it knows each link that was added
+        self.send = self.enter(mock.patch.object(notify, "send"))
+        claude_answers(self)
+        no_wait_for_the_disk(self)
+        self.set_status = self.enter(mock.patch.object(draft, "set_status", wraps=draft.set_status))
+
+    def enter(self, patcher: Any) -> mock.Mock:
+        started: mock.Mock = patcher.start()
+        self.addCleanup(patcher.stop)
+        return started
+
+    def stub(
+        self, name: str = "Acme", status: str = "To add", advert: str = "https://jobs.example.com/a/1", **more: str
+    ) -> Path:
+        """A card you add as Obsidian makes one with the plus on To add, then filled in."""
+        body = more.pop("body", "")
+        keys = {"status": status, "location": "", "advert": advert, "draft_when_added": "", **more}
+        p = self.roles / f"{name}.md"
+        p.write_text(
+            "---\n" + "".join(f"{k}: {v}".rstrip() + "\n" for k, v in keys.items()) + "---\n" + body, encoding="utf-8"
+        )
+        return p
+
+    def role(self, name: str = "Acme, Engineer - UK", archived: bool = False) -> Path:
+        index = self.tracker / ("Archive" if archived else "Roles") / name / "Index.md"
+        index.parent.mkdir(parents=True)
+        index.write_text('---\ncompany: "Acme"\nrole: "Engineer"\nstatus: "Shortlisted"\n---\n', encoding="utf-8")
+        long_ago = time.time() - 60
+        os.utime(index, (long_ago, long_ago))
+        return index
+
+    def watcher(self) -> watch.Watcher:
+        w = watch.Watcher(self.cfg)
+        w.clock = lambda: self.t
+        w.add_pool.shutdown()
+        # Each add runs only when done() says, so whether a look finds it finished never rests on a thread.
+        w.add_pool = HeldPool()  # type: ignore[assignment]
+        self.addCleanup(w.pool.shutdown)
+        return w
+
+    def waiting_line(self) -> str:
+        """Which work waits for the AI, and why, as Status.md says it."""
+        return ": ".join(waits(status_lines(self.tracker / "Status.md")))
+
+    def settled(self, w: watch.Watcher) -> None:
+        """Two looks, STUB_SETTLE apart on the watcher's clock, as when you have finished typing."""
+        w.look()
+        self.t += watch.STUB_SETTLE
+        w.look()
+
+    def done(self, w: watch.Watcher) -> None:
+        """Run the add that started, then let the watcher report it."""
+        assert w.adding is not None
+        pool: HeldPool = w.add_pool  # type: ignore[assignment]
+        self.assertEqual(len(pool.waiting), 1)  # one stub at a time
+        pool.run_next()
+        w.finished_adding()
+        w.tell_not_added()
+
+    def add_advert(self, **result: Any) -> mock.Mock:
+        r = self.add.Result(**({"outcome": self.add.ADDED} | result))
+        return self.enter(mock.patch.object(self.add, "add_advert", return_value=r))
+
+    def status_calls(self, stub: Path) -> list[tuple[str, str, dict[str, Any] | None]]:
+        return [
+            (c.args[1], c.kwargs.get("only_from", c.args[2] if len(c.args) > 2 else None), c.kwargs.get("fields"))
+            for c in self.set_status.call_args_list
+            if c.args[0] == stub
+        ]

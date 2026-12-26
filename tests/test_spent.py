@@ -15,7 +15,7 @@ from unittest import mock
 
 from rolecrawl import binned, cards, collect, common, draft, files, names, roles, spent, watch
 
-from .test_watch import StubBoard
+from .support import StubBoard
 
 ROLE = "Acme, Engineer - UK"
 LINK = "https://jobs.example.com/a/1"
@@ -47,7 +47,7 @@ Pay: £50,000 to £60,000 🎉 [Apply now](https://acme.example/apply)
 
 
 class SpentBoard(StubBoard):
-    """The board of test_watch.StubBoard, with the role that an add makes and a look at what is in the bin."""
+    """The board of support.StubBoard, with the role that an add makes and a look at what is in the bin."""
 
     def setUp(self) -> None:
         self.real_set_status = draft.set_status  # before StubBoard wraps it

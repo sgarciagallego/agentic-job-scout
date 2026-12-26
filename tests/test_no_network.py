@@ -1,9 +1,13 @@
-"""Tests for no_network.py: a test that reaches for another computer fails, whatever the code under it does with the error."""
+"""Tests for no_network.py: a test that reaches for another computer fails, whatever the code under it does with the error.
+
+And for tests/__init__.py, which stops when rolecrawl was loaded before it.
+"""
 
 from __future__ import annotations
 
 import http.client
 import http.server
+import os
 import re
 import socket
 import subprocess
@@ -93,6 +97,41 @@ class Last(unittest.TestCase):
 """
 
 LOOKUP = ("socket.gethostbyname", "api.example")  # what Python tells an audit hook before it asks for a name
+
+
+class TestsComeFirst(unittest.TestCase):
+    """rolecrawl works out its folders as it is loaded, so before tests/__init__.py they would be yours."""
+
+    def started(self, code: str) -> subprocess.CompletedProcess[str]:
+        """What this code does in a process of its own, whose home is empty."""
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        env = {name: value for name, value in os.environ.items() if not name.startswith(("XDG_", "ROLECRAWL_"))}
+        env |= {"HOME": home, "USERPROFILE": home, "PYTHONPATH": str(files.ROOT / "src")}
+        done = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=files.ROOT,
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=60,
+        )
+        self.assertEqual(list(Path(home).iterdir()), [])
+        return done
+
+    def test_rolecrawl_loaded_before_the_tests_is_a_stop_that_says_what_to_do(self) -> None:
+        for first in ("saved_files", "schedule", "check_docs", "watch"):
+            with self.subTest(first):
+                done = self.started(f"from rolecrawl import {first}; import tests; print('went on')")
+                self.assertEqual((done.returncode, done.stdout), (1, ""))
+                self.assertIn("Start the tests with python3 -m unittest, or import tests first.", done.stderr)
+                self.assertNotIn("Traceback", done.stderr)
+
+    def test_with_the_tests_first_its_folders_are_theirs(self) -> None:
+        done = self.started("import tests; from rolecrawl import saved_files; print(saved_files.STATE)")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertIn("rolecrawl-tests-", done.stdout)
 
 
 class NoNetwork(unittest.TestCase):

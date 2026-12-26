@@ -48,7 +48,6 @@ from rolecrawl import (
     binned,
     cards,
     collect,
-    common,
     draft,
     files,
     layout,
@@ -63,6 +62,7 @@ from rolecrawl import (
     systems,
     undo,
     watch,
+    web,
     work_marks,
 )
 from rolecrawl.index_note import Role
@@ -985,12 +985,12 @@ def own_home(folder: Path) -> contextlib.AbstractContextManager[Any]:
 
 
 def forget_sites() -> None:
-    """Empty what common and pace remember of the sites they asked: their rules, turns, refusals and pace."""
+    """Empty what web and pace remember of the sites they asked: their rules, turns, refusals and pace."""
     for kept in (
-        common._robots,
-        common._robots_until,
-        common._robots_turns,
-        common._robots_unsaved,
+        web._robots,
+        web._robots_until,
+        web._robots_turns,
+        web._robots_unsaved,
         pace._next_slot,
         pace._slowed,
         pace._paused,
@@ -999,10 +999,10 @@ def forget_sites() -> None:
         pace._refused_in_a_row,
     ):
         kept.clear()
-    common._robots_saved_at = -math.inf
+    web._robots_saved_at = -math.inf
     pace._least_gap = 0.0  # what a search for new companies sets for its whole process
-    common._robots_file = (None, {})
-    common._last_fetch = threading.local()  # why the last page asked for gave none
+    web._robots_file = (None, {})
+    web._last_fetch = threading.local()  # why the last page asked for gave none
     pace._my_turns = type(pace._my_turns)()  # which sites turned this thread away, for each thread as before
 
 

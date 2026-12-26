@@ -1260,9 +1260,9 @@ class Links:
         if opener is None or robots_opener is None:
             sys.path.insert(0, str(ROOT / "src"))
             # The project's own guarded openers (fetching checklist): public addresses only, no proxy.
-            from rolecrawl.common import OPENER
             from rolecrawl.connections import NO_REDIRECT_OPENER
             from rolecrawl.sites import never_read
+            from rolecrawl.web import OPENER
 
             opener = opener or (lambda r, t: NO_REDIRECT_OPENER.open(r, timeout=t))
             robots_opener = robots_opener or (lambda r, t: OPENER.open(r, timeout=t))
@@ -1500,7 +1500,7 @@ MORE_A_DAY = {"pinpoint": 15}
 CLOSED = ("smartrecruiters",)
 # Platforms that turn away GitHub's network, and not every person's own: listed, not a finding.
 REFUSES_GITHUB = ("workday",)
-CHANGED = ("not there", "an answer rolecrawl cannot read")  # the reasons that no refusal explains (common.Refusal)
+CHANGED = ("not there", "an answer rolecrawl cannot read")  # the reasons that no refusal explains (web.Refusal)
 # Public careers pages, for the platforms that the registry lists none of, or few. HiBob has only these.
 MORE_BOARDS = {"hibob": ("save-my-exams", "proveai"), "breezy": ("breezy", "testlio", "modus-create")}
 # What an advert should have besides its title and link. A run leaves out one without those, and counts it (left_out).
@@ -1568,7 +1568,7 @@ def read_for_real(ctx: Context) -> Reading:
         )
         os.environ.update({"ROLECRAWL_CONFIG": str(ctx.root / "tests" / "config.toml"), "ROLECRAWL_NO_AI": "1"})
         sys.path.insert(0, str(ctx.root / "src"))
-        from rolecrawl import collect, common
+        from rolecrawl import collect, web
 
         log = logging.StreamHandler()
         log.setFormatter(OneLine())
@@ -1577,7 +1577,7 @@ def read_for_real(ctx: Context) -> Reading:
         boards = boards_to_ask(listed, collect.READERS, ctx.now.strftime("%Y-%m-%d"))
         with mock.patch.object(collect, "load_companies", return_value=boards):
             adverts, health = collect.collect()
-        common.save_robots()  # now, while its folder is there
+        web.save_robots()  # now, while its folder is there
         if offline := collect.network_fault(adverts, health):
             raise AuditError(str(offline))
         return Reading(adverts, health, tuple(collect.READERS), collect.JOB_FEEDS, failed)

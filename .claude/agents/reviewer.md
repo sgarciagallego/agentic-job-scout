@@ -9,7 +9,7 @@ Review one change to rolecrawl. You were given the issue's acceptance criteria a
 Check, in this order:
 
 1. **Each acceptance criterion.** For each one, say whether the diff meets it, with the file and line that shows it, or what is missing. A criterion with no test that would fail without the change is not met.
-2. **Correctness.** Bugs the diff introduces: wrong conditions, unhandled errors a user can meet, or a path or encoding that breaks. Also a status changed without `draft.set_status(..., only_from=...)`, a note rewritten whole after it was created, or a request that skips `common.get()`. Read the code the diff calls, not only the diff.
+2. **Correctness.** Bugs the diff introduces: wrong conditions, unhandled errors a user can meet, or a path or encoding that breaks. Also a status changed without `draft.set_status(..., only_from=...)`, a note rewritten whole after it was created, or a request that skips `web.get()`. Read the code the diff calls, not only the diff.
 3. **The standard of each area.** Match each changed file to its areas in `scripts/areas.toml`, and open each area's checklist in `docs/development/checklists/`.
    - For each item the diff could break, find the file and line that keeps it or breaks it. Report what breaks, quoting the item.
    - A ticked box is what the author says, never proof. When you were given the pull request's text, check too that each reason for an empty box is true.

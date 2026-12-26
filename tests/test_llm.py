@@ -2278,8 +2278,8 @@ class DailyCallLimit(unittest.TestCase):
             "os.system, by its name alone": "from os import system\n",
             "httpx": "import httpx\n",
             "requests": "def ask():\n    import requests\n",
-            "rolecrawl's own fetch": "from . import common\ndef ask():\n    common.get('https://example.com')\n",
-            "that fetch, by its name alone": "from .common import get\n",
+            "rolecrawl's own fetch": "from . import web\ndef ask():\n    web.get('https://example.com')\n",
+            "that fetch, by its name alone": "from .web import get\n",
             "a module found by its name": "from importlib import import_module\n",
             "the same, without an import": "def ask():\n    __import__('subprocess').run(command)\n",
             "by way of another module": "from . import files\ndef ask():\n    files.subprocess.run(command)\n",
@@ -2781,7 +2781,7 @@ AI_IMPORTS_OF = {  # and these, for the one module that needs it
     "ai_http.py": {
         *("base64", "contextlib.suppress", "datetime", "email.utils", "http.client", "logging", "math", "random"),
         *("socket", "ssl", "threading"),  # a thread only to end a connection when the time is over
-        *("urllib.parse", "urllib.request", "common.user_agent"),
+        *("urllib.parse", "urllib.request", "web.user_agent"),
     },
     "ai_program.py": {"saved_files", "subprocess"},
     "ai_responses.py": {"hashlib"},

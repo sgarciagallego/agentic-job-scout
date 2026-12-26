@@ -17,7 +17,6 @@ from unittest import mock
 from rolecrawl import (
     ai,
     binned,
-    common,
     demo,
     draft,
     files,
@@ -30,6 +29,7 @@ from rolecrawl import (
     research,
     roles,
     run,
+    web,
 )
 from rolecrawl.pay import pay
 
@@ -133,7 +133,7 @@ def a_full_run(cfg: dict[str, Any]) -> Path:
     ]
     discards: list[dict[str, Any]] = []
     gate.gate(adverts, CFG, set(), set(), discards)
-    boards = {"ashby": (0, ""), "workday": (41, common.Refusal.BUSY), "smartrecruiters": (50, common.Refusal.ROBOTS)}
+    boards = {"ashby": (0, ""), "workday": (41, web.Refusal.BUSY), "smartrecruiters": (50, web.Refusal.ROBOTS)}
     health = {
         f"{ats}:{n}": {"count": 0, "ok": False, "why": str(why)} if n < unread else {"count": 3, "ok": True}
         for ats, (unread, why) in boards.items()

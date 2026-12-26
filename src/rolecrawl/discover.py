@@ -32,15 +32,15 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import common, files, pace, systems, ui, work_marks
+from . import files, pace, systems, ui, web, work_marks
 from .collect import READING, SourceDownError, board, must_list, personio_feed, read_each, title_ok, workday_search
-from .common import Refusal
 from .gate import Rules
 from .job_boards import add_companies, load_companies, slug_ok
 from .listings import job
 from .log_lines import setup_logging
 from .saved_files import load_state, save_state
 from .settings_file import Config, config
+from .web import Refusal
 
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this
 REFRESH_REGISTRY_DAYS = 7
@@ -228,9 +228,9 @@ class Sweep:
         for r in rows:
             if time.time() >= self.deadline:
                 break
-            sent = common.requests_sent()
+            sent = web.requests_sent()
             said, hits = self.ask(r)
-            if said in common.FOR_NOW and common.requests_sent() == sent:  # closed by an earlier answer: not asked
+            if said in web.FOR_NOW and web.requests_sent() == sent:  # closed by an earlier answer: not asked
                 waiting += 1
                 continue
             if said in SILENT:
@@ -359,7 +359,7 @@ def search(dry: bool) -> None:
 def cli() -> None:
     """main(), then exit at once: don't wait for any board still hanging past the time limit."""
     main()
-    common.save_robots()  # os._exit skips what a process does at its end
+    web.save_robots()  # os._exit skips what a process does at its end
     ui.let_go()
     os._exit(0)
 

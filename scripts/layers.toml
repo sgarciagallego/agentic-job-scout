@@ -96,7 +96,6 @@ modules = [
     "ai_http",
     "ai_program",
     "ai_responses",
-    "common",
     "connections",
     "evidence_file",
     "job_boards",
@@ -110,6 +109,7 @@ modules = [
     "settings",
     "settings_file",
     "vault_files",
+    "web",
     "work_marks",
 ]
 

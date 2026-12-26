@@ -21,9 +21,9 @@ HOSTS = files.reference("hosts")
 SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")
 _pace_lock = threading.Lock()
 _next_slot: dict[str, float] = {}  # by site (site_of), so all the addresses of one site share its turns
-_slowed: set[str] = set()  # the sites that common.second_try lets a run ask once more, at SLOWER times their gap
-_all_slowed = False  # during common.second_try, every site
-_closes = math.inf  # during common.second_try, when it ends, by time.monotonic
+_slowed: set[str] = set()  # the sites that web.second_try lets a run ask once more, at SLOWER times their gap
+_all_slowed = False  # during web.second_try, every site
+_closes = math.inf  # during web.second_try, when it ends, by time.monotonic
 out_of_time = False  # whether an address had no turn left before then
 SLOWER = 4
 _least_gap = 0.0  # seconds: what unhurried() sets for the whole process
@@ -77,7 +77,7 @@ def note_refused_by(host: str) -> None:
 
 
 def rest_left(hosts: Iterable[str]) -> float:
-    """The seconds until these hosts may be asked once more (common.second_try): 0 with none to wait for.
+    """The seconds until these hosts may be asked once more (web.second_try): 0 with none to wait for.
 
     Any other site that was left alone is not waited for, and nor is one that asks for over LONGEST_REST.
     """
@@ -89,7 +89,7 @@ def rest_left(hosts: Iterable[str]) -> float:
 
 @contextlib.contextmanager
 def slower_turns(seconds: float) -> Iterator[float]:
-    """The turns of a second try (see `common.second_try`): the sites left alone that had their rest have one again."""
+    """The turns of a second try (see `web.second_try`): the sites left alone that had their rest have one again."""
     global _all_slowed, _closes, out_of_time
     with _pace_lock:
         now = time.monotonic()
@@ -219,7 +219,7 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
 
     The first time, every thread waits as long as it asks. It is left alone after a second refusal, when it asks for
     more than LONGEST_WAIT, or when it says "too many requests" and names no time. A run asks it once more, later
-    (`common.second_try`). A 503 that names no time is one failed request, as any other error is: a hiccup must not
+    (`web.second_try`). A 503 that names no time is one failed request, as any other error is: a hiccup must not
     cost a whole job board. After REFUSED_IN_A_ROW addresses of one place, the place is left alone as they are.
     """
     if e.code not in (429, 503):

@@ -40,7 +40,7 @@ from typing import Any
 from . import ai
 from .ai import Answer, Ask, Failed, Fault, Provider, Signs, Usage, fault_in
 from .ai_program import switched_off
-from .common import user_agent
+from .web import user_agent
 
 CONNECT = 15  # seconds to reach the address and agree on TLS. The rest of the time is the AI's
 WAITS = (2, 8, 30)  # seconds before each more try, when the AI does not say how long

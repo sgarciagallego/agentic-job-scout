@@ -1,4 +1,4 @@
-"""Tests for common.py: cleaning advert text, keys and the company lists."""
+"""Tests for what was in common.py: the text of adverts, job boards, settings, saved files, notes and robots.txt."""
 
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ from unittest import mock
 from rolecrawl import (
     add,
     calibrate,
-    common,
     draft,
     files,
     job_boards,
@@ -40,6 +39,7 @@ from rolecrawl import (
     ui,
     unfinished_notes,
     vault_files,
+    web,
 )
 from rolecrawl.listings import clean, key
 
@@ -261,12 +261,12 @@ class Cleaning(unittest.TestCase):
         self.assertEqual(len(clean("word " * 100_000)), listings.MAX_ADVERT - 1)  # less the space it was cut at
 
     def test_only_web_urls_are_fetched(self) -> None:
-        from rolecrawl import common
-        from rolecrawl.common import get
+        from rolecrawl import web
+        from rolecrawl.web import get
 
         with (
             mock.patch("urllib.request.urlopen") as system,
-            mock.patch.object(common.OPENER, "open") as guarded,
+            mock.patch.object(web.OPENER, "open") as guarded,
         ):
             for polite in (True, False):
                 self.assertIsNone(get("file:///etc/passwd", polite=polite))  # a careers page link never reads a file
@@ -557,8 +557,8 @@ class RobotsCache(unittest.TestCase):
 
         forget_sites()
         self.addCleanup(forget_sites)
-        with mock.patch.object(common.OPENER, "open", side_effect=fetch):
-            self.assertFalse(common.allowed("https://site.example/private/x"))
+        with mock.patch.object(web.OPENER, "open", side_effect=fetch):
+            self.assertFalse(web.allowed("https://site.example/private/x"))
         self.assertEqual(held, [False])
         self.assertEqual(
             sorted(saved_files.load_state("robots.json", {})), ["https://other.example", "https://site.example"]
@@ -579,9 +579,9 @@ class RobotsCache(unittest.TestCase):
             return sorted(o.removeprefix("https://") for o in saved_files.load_state("robots.json", {}))
 
         for n in range(3):
-            common._keep_robots(f"https://new{n}.example", {"text": "", "status": 404, "fetched": now})
+            web._keep_robots(f"https://new{n}.example", {"text": "", "status": 404, "fetched": now})
         self.assertEqual(saved(), ["29.example", "new0.example"])  # one save for the three, within ten seconds
-        common.save_robots()
+        web.save_robots()
         self.assertEqual(saved(), ["29.example", "new0.example", "new1.example", "new2.example"])
 
 
@@ -594,11 +594,11 @@ class BusyCaches(unittest.TestCase):
         forget_sites()
         self.addCleanup(forget_sites)
         with contextlib.ExitStack() as stack:
-            stack.enter_context(mock.patch.object(common.OPENER, "open", return_value=page))
+            stack.enter_context(mock.patch.object(web.OPENER, "open", return_value=page))
             stack.enter_context(mock.patch.object(saved_files, "update_state", side_effect=saved_files.busy()))
             stack.enter_context(self.assertLogs("rolecrawl.common", "WARNING"))
-            self.assertFalse(common.allowed("https://site.example/private/x"))
-            self.assertTrue(common.allowed("https://site.example/jobs"))
+            self.assertFalse(web.allowed("https://site.example/private/x"))
+            self.assertTrue(web.allowed("https://site.example/jobs"))
 
 
 def save_state_calls(tree: ast.AST) -> list[tuple[str, ast.Call]]:
@@ -837,7 +837,7 @@ class VaultWrites(unittest.TestCase):
         self.enterContext(mock.patch.object(saved_files, "NOTE_LOCK_WAIT", 0.0))
         self.alert = self.enterContext(mock.patch.object(notify, "send"))
         self.log = self.enterContext(self.assertLogs("rolecrawl.common", "DEBUG"))
-        common._log.debug("so that assertLogs never fails for want of a line")
+        web._log.debug("so that assertLogs never fails for want of a line")
 
     def settings(self, vault: Path) -> None:
         files.write_text(self.tmp / "config.toml", f"vault = {files.toml_value(str(vault))}\n")

@@ -428,10 +428,8 @@ class EveryFile(unittest.TestCase):
                 self.assertEqual(unknown_names(area), [], "give its new name in scripts/areas.toml, or remove it")
 
     def test_a_name_the_code_does_not_have_is_found(self) -> None:
-        area = cc.Area(
-            "x", "x.md", (), calls=("common.get", "common.invented"), defines=("files.replace", "files.invented*")
-        )
-        self.assertEqual(unknown_names(area), ["common.invented", "files.invented*"])
+        area = cc.Area("x", "x.md", (), calls=("web.get", "web.invented"), defines=("files.replace", "files.invented*"))
+        self.assertEqual(unknown_names(area), ["web.invented", "files.invented*"])
 
 
 class TheMap(unittest.TestCase):
@@ -582,7 +580,7 @@ class TheChecklistsAreAnswered(unittest.TestCase):
         )
 
     def test_a_new_request_or_vault_write_in_any_module_touches_its_area(self) -> None:
-        self.assertEqual(self.in_code("", "common.get(url)\n"), ["Fetching and site terms"])
+        self.assertEqual(self.in_code("", "web.get(url)\n"), ["Fetching and site terms"])
         self.assertEqual(self.in_code("", "write_note(path, text)\n"), ["Vault writes and sync safety"])
         self.assertEqual(self.in_code("", "llm.ask(prompt)\n"), ["Prompts and golden cases"])
         self.assertEqual(self.in_code("", "settings.get(key)\n"), [])

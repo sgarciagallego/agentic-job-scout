@@ -97,7 +97,7 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 | `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
 | `rated.jsonl` | The AI's verdicts in a run that has not ended, one on each line, under a code made from the whole question ([Money and limits](ai-calls.md)). Only you can read it. A run that ends removes the ones it used, unless a role could not be written. The rest go after 14 days |
 | `older-notes.json` | The AI's answer for each older role that could not be moved yet, under a code made from what it was sent. It goes once the role is moved |
-| `source_health.json` | Whether each job board and feed answered, how many adverts it gave, and in `why` the reason for one that was not read (`common.Refusal`) |
+| `source_health.json` | Whether each job board and feed answered, how many adverts it gave, and in `why` the reason for one that was not read (`web.Refusal`) |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |
 | `direct_misses.json` | Companies with no job board of their own found, left for a week before looking again |
 | `registry_status.json` | What each job board said to discovery: `ok`, `busy` for one whose platform refused, and `down` for one with no answer, skipped for a week |

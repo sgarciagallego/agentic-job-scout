@@ -28,10 +28,10 @@ from contextlib import suppress
 from pathlib import Path
 
 from . import files, names
-from .common import get
 from .files import SHIPPED
 from .settings import address_fault
 from .settings_file import Config
+from .web import get
 
 log = logging.getLogger("notify")
 

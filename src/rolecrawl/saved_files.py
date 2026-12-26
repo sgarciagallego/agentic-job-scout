@@ -53,18 +53,19 @@ def saved(name: str) -> Path:
 
 
 class DamagedError(ValueError):
-    """A saved file that cannot be read: which it is, and what to do. `summary` names no folder of yours, for an alert.
+    """A saved file that cannot be read: `what` is wrong, and the `fix`. `short` names no folder of yours, for an alert.
 
     `where` is the place of the damage, when that is known, such as " on line 3".
     """
 
     def __init__(self, path: Path, where: str = "") -> None:
         lost = LOST_WITHOUT.get(path.name, "rolecrawl makes a new one")
-        super().__init__(
-            f"{ui.short(path)} is damaged{where} and cannot be read, so this stopped. "
-            f"{'Correct it there, or put' if where else 'Put'} back a copy of it if you have one. If not, delete it: {lost}."
-        )
-        self.summary = f"{path.name} is damaged and cannot be read. Status.md says what to do."
+        self.what = f"{ui.short(path)} is damaged{where} and cannot be read"
+        or_put = "Correct it there, or put" if where else "Put"
+        self.fix = f"{or_put} back a copy of it if you have one. If not, delete it: {lost}."
+        super().__init__(f"{self.what}, so this stopped. {self.fix}")
+        self.short = f"{path.name} is damaged and cannot be read."
+        self.summary = f"{self.short} Status.md says what to do."
 
 
 # What a saved file's loss means, for the ones where that costs something.

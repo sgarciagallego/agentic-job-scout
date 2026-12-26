@@ -53,6 +53,12 @@ def load_companies() -> list[dict[str, str]]:
     return list(out.values())
 
 
+def never_read() -> list[str]:
+    """The boards in your own list that no run can read: on a platform it does not know, or with a slug none has there."""
+    mine = whole(saved_files.load_state("companies.json", []))
+    return [f"{e['ats']}/{e['slug']}" for e in mine if e["ats"] != "careers" and not slug_ok(e)]
+
+
 def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Add boards to your own companies.json (in DATA) unless either list has them already. Returns the ones added.
 

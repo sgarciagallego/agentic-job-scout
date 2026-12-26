@@ -258,8 +258,14 @@ class BoardReaders(unittest.TestCase):
         self.assertEqual(set(platforms.READERS) - whole, partial, "add it to `whole` here, or to job_boards.PARTIAL")
         self.assertEqual(set(platforms.ONE_POSTING), partial)
 
-    def test_an_unknown_board_type_gives_no_listings_and_asks_for_nothing(self) -> None:
-        self.assertEqual(board("nosuchboard", {}), ([], []))
+    def test_a_board_on_an_unknown_platform_counts_as_not_read_and_asks_for_nothing(self) -> None:
+        with (
+            self.assertLogs("rolecrawl.ats", "WARNING") as said,
+            self.assertRaisesRegex(ValueError, "nosuchboard .* reads no such platform"),
+            mock.patch.object(web, "get", side_effect=AssertionError("something was asked for")),
+        ):
+            platforms.board({"ats": "nosuchboard", "slug": "acme"})
+        self.assertIn("skipped the nosuchboard job board 'acme'", said.output[0])
 
     def test_a_careers_page_is_read_by_careers_page_with_the_company_name(self) -> None:
         listing = [{"title": "Frontend Engineer"}]

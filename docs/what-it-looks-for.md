@@ -103,7 +103,7 @@ A company's job board can go in your own list of job boards instead, which rolec
 | `hibob`, `pinpoint` | Before `.careers.hibob.com` or `.pinpointhq.com` |
 | `workday` | `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site` |
 
-A job board whose slug is wrong is under Sources in the run note, as giving no answer. [Company lists](development/pipeline.md#company-lists) says what a slug may hold.
+A job board whose slug is wrong is under Sources in the run note, as giving no answer. When its platform is misspelt, `./rolecrawl status` names it. [Company lists](development/pipeline.md#company-lists) says what a slug may hold.
 
 ---
 

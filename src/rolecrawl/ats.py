@@ -43,19 +43,22 @@ READERS: dict[str, Callable[[str], list[Job]]] = {
 
 
 def board(entry: dict[str, str]) -> list[Job]:
-    """Every listing on one company's job board, read by the reader for its ATS ([] for an unknown one).
+    """Every listing on one company's job board, read by the reader for its ATS.
 
-    Raises SourceDownError when the board gives no answer, and ValueError when its slug is one its ATS could never
-    have (`job_boards.slug_ok`): the slug becomes part of the address, and could otherwise point it at another host.
+    Raises SourceDownError when the board gives no answer, and ValueError when no reader knows its ATS, or its slug is
+    one its ATS could never have (`job_boards.slug_ok`): the slug becomes part of the address, and could otherwise
+    point it at another host.
     """
     ats, s = entry["ats"], entry["slug"]
     if ats == "careers":
         return careers_pages.careers_page(s, entry.get("name", ""))
-    if ats in READERS and not slug_ok(entry):
-        log.warning("skipped the %s job board %r: its name holds characters no %s address can", ats, s, ats)
-        raise ValueError(f"{ats} job board {s!r} has a name its ATS could never have")
-    read = READERS.get(ats)
-    return read(s) if read else []
+    if not slug_ok(entry):
+        why = (
+            f"its name holds characters no {ats} address can" if ats in READERS else "rolecrawl reads no such platform"
+        )
+        log.warning("skipped the %s job board %r: %s", ats, s, why)
+        raise ValueError(f"{ats} job board {s!r} cannot be read: {why}")
+    return READERS[ats](s)
 
 
 # What reads one posting from its address, on a platform whose reader may leave it out: it searches, or skips titles.

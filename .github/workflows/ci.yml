@@ -158,7 +158,7 @@ jobs:
         run: |
           rolecrawl --help
           python - <<'EOF'
-          from rolecrawl import files, job_boards, places
+          from rolecrawl import common, files, job_boards, places  # common reads data/hosts.toml as it loads
           for name in ("review", "research", "research-web", "research-writing"):
               meta, _ = files.prompt_file(name)
               files.prompt(name, **{key: "x" for key in meta["placeholders"]})
@@ -193,7 +193,7 @@ jobs:
         run: |
           rolecrawl.exe --help
           python - <<'EOF'
-          from rolecrawl import files, job_boards, places
+          from rolecrawl import common, files, job_boards, places  # common reads data/hosts.toml as it loads
           for name in ("review", "research", "research-web", "research-writing"):
               meta, _ = files.prompt_file(name)
               files.prompt(name, **{key: "x" for key in meta["placeholders"]})

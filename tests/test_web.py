@@ -33,6 +33,7 @@ def answer(body: str = "ok", status: int = 200, url: str = "https://page.example
     resp.geturl.return_value = url
     resp.__enter__.return_value = resp
     resp.read1.side_effect = io.BytesIO(body.encode()).read1
+    resp.read.side_effect = AssertionError("a body is read with read1, so that a slow one is noticed")
     resp.status = status
     return resp
 

@@ -115,7 +115,6 @@ fetched = 2026-12-26
 url = "https://api.lever.co/v0/postings/zimperium?mode=json"
 file = "adverts.json"
 
-# #542: the text of `additional` too: "Zimperium is an Equal Opportunity employer."
 [[lever.adverts]]
 title = "Pre-Sales Engineer (Mobile Apps & Cybersecurity) - Mexico"
 loc = "Mexico (Remote), Singapore (Remote) (remote)"
@@ -123,9 +122,8 @@ date = "2026-10-19"
 url = "https://jobs.lever.co/zimperium/5b5d7e84-0776-4dfe-9ec1-4932e8f9da0e"
 employment = "Full time"
 based = "MX; Sales"
-says = ["Zimperium® is the world leader", "Primary Responsibilities", "The Pre-Sales Solution Engineer (SE) supports", "Work as an integral part of the sales team", "Required Skills & Experience"]
+says = ["Zimperium® is the world leader", "Primary Responsibilities", "The Pre-Sales Solution Engineer (SE) supports", "Work as an integral part of the sales team", "Required Skills & Experience", "Zimperium is an Equal Opportunity employer."]
 
-# #542: the text of `additional` too, as above
 [[lever.adverts]]
 title = "Customer Success Manager"
 loc = "Dallas, Texas (onsite)"
@@ -133,9 +131,8 @@ date = "2026-12-01"
 url = "https://jobs.lever.co/zimperium/72897385-c4c1-457f-824e-5a9196444d0c"
 employment = "Full time"
 based = "United States; Customer Success"
-says = ["Zimperium® is the world leader", "Engineer technical success plans"]
+says = ["Zimperium® is the world leader", "Engineer technical success plans", "Zimperium is an Equal Opportunity employer."]
 
-# #542: the text of `description`, which starts with "Zimperium, Inc. is a global leader"
 [[lever.adverts]]
 title = "QA Automation Engineer (SDET) - Dallas, TX Only (Hybrid)"
 loc = "Dallas, Texas (remote)"
@@ -143,6 +140,7 @@ date = "2026-11-20"
 url = "https://jobs.lever.co/zimperium/45e09048-ca09-4d15-ba2e-cddb451e7e41"
 employment = "Full time"
 based = "United States; Engineering"
+says = ["Zimperium, Inc. is a global leader"]
 
 [personio]
 company = "deltavision"

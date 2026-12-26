@@ -58,6 +58,7 @@ class AnotherReading(unittest.TestCase):
     # What 5.17.5 stored for the adverts in tests/platforms/, where a reader has changed since. Nothing for one
     # without a text
     STORED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "lever": ("97be17aa0977a55a", "c8f5583c6a131cd1", ""),
         "recruitee": ("9422f19f3535e35f", "0c619617b5b7dc7e"),
     }
 

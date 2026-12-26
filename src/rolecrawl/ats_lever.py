@@ -36,6 +36,8 @@ def read(s: str) -> list[Job]:
     def one(j: dict[str, Any]) -> Job:
         c = j.get("categories") or {}
         lists = " ".join(x.get("text", "") + " " + x.get("content", "") for x in j.get("lists") or [])
+        # The plain text can be empty beside its HTML
+        opens, ends = (j.get(f"{part}Plain") or j.get(part) or "" for part in ("description", "additional"))
         listing = listings.job(
             "lever",
             s,
@@ -45,9 +47,10 @@ def read(s: str) -> list[Job]:
             j["hostedUrl"],
             lever_pay(j),
             c.get("commitment"),
-            (j.get("descriptionPlain") or "") + "\n" + lists,
+            f"{opens}\n{lists}\n{ends}",
             based=[j.get("country") or "", c.get("department") or ""],
         )
+        listing = listings.once_read(listing, text=(j.get("descriptionPlain") or "") + "\n" + lists)
         return listings.with_links(listing, j.get("description"))
 
     return sources.read_each(d, one)

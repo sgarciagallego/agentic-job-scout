@@ -217,11 +217,11 @@ class StatusChecks(unittest.TestCase):
     def test_checks_on_one_site_are_spaced_by_its_crawl_delay(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, direct
+        from rolecrawl import common, connections, direct
 
         common._robots["https://slow.example"] = (None, 1.0)
         with (
-            mock.patch.object(common.NO_REDIRECT_OPENER, "open", return_value=self.answer(200)),
+            mock.patch.object(connections.NO_REDIRECT_OPENER, "open", return_value=self.answer(200)),
             mock.patch("time.sleep") as slept,
         ):
             direct.status("https://slow.example/a")
@@ -231,13 +231,13 @@ class StatusChecks(unittest.TestCase):
     def test_too_many_requests_waits_as_asked_once_then_the_site_is_left_alone(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, direct
+        from rolecrawl import common, connections, direct
 
         common._robots["https://busy.example"] = (None, 0.0)
         now = [1000.0]
         answers = [self.busy("2"), self.answer(200), self.busy("2")]
         with (
-            mock.patch.object(common.NO_REDIRECT_OPENER, "open", side_effect=answers) as asked,
+            mock.patch.object(connections.NO_REDIRECT_OPENER, "open", side_effect=answers) as asked,
             mock.patch("time.sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)),
             mock.patch("time.monotonic", side_effect=lambda: now[0]),
             self.assertLogs("rolecrawl.common", "WARNING"),

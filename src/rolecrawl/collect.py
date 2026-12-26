@@ -33,7 +33,8 @@ from typing import Any
 from xml.etree import ElementTree
 
 from . import changes, common, files, listings, names, places, ui, work_marks
-from .common import Refusal, allowed, feed_hours, fetch, get, get_json, got_through, load_companies, slug_ok
+from .common import Refusal, allowed, feed_hours, fetch, get, get_json, load_companies, slug_ok
+from .connections import got_through
 from .listings import Job, clean
 from .liveness import ID, board_of
 from .log_lines import setup_logging

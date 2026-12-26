@@ -9,7 +9,7 @@ Use this for a new or changed setting, a change to a list in `src/rolecrawl/data
 
 - [ ] **Anything specific to one person is a setting, never a value in the code.** Names, places, skills, rules and preferences all count.
   Source: project rule, AGENTS.md's Always and Never lists.
-- [ ] **A value that suits everyone is a constant in the code, not a setting.** `watch.STUB_SETTLE`, `saved_files.LOCK_WAIT` and `common.MAX_BODY` are examples.
+- [ ] **A value that suits everyone is a constant in the code, not a setting.** `watch.STUB_SETTLE`, `saved_files.LOCK_WAIT` and `connections.MAX_BODY` are examples.
   Source: project rule, so that a setting is always a choice someone has a reason to make.
 - [ ] **The setting is added to `SETTINGS` in `settings.py`,** with its type, its default (or `REQUIRED`) and a description, which becomes its comment in the template.
   Source: project rule, the docstring of `settings.py`.

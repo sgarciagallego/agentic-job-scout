@@ -6,13 +6,10 @@ import atexit
 import contextlib
 import email.utils
 import http.client
-import ipaddress
 import json
 import logging
 import math
 import re
-import socket
-import ssl
 import threading
 import time
 import urllib.error
@@ -24,7 +21,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import IO, Any
 
-from . import files, robots, saved_files, sites
+from . import connections, files, robots, saved_files, sites
 
 # The company job boards each run reads in full: a shared starting list that ships with the code,
 # plus the boards your own runs found, because they follow your job titles.
@@ -54,133 +51,8 @@ def user_agent() -> str:
     return f"rolecrawl/{version()} (+{PROJECT_URL})"
 
 
-# Every read of another site connects only to public addresses, over http or https (decision 0008).
-# Addresses reach a fetch from adverts, careers pages, feeds and redirects, and rolecrawl runs on your home
-# network, so one of them could otherwise point a fetch at a router or a server there (OWASP SSRF cheat sheet).
 _log = logging.getLogger(__name__)
-MAX_BODY = 50 * 1024 * 1024  # bytes: well above a whole board with every advert's text; past it, no answer
 MAX_REDIRECTS = 5
-ANSWER_SECONDS = 120  # for one whole answer: MAX_BODY needs 3.5 Mbit/s, and a board of 5 MB a tenth of that
-READ_CHUNK = 64 * 1024  # bytes read at a time, so a body is cut off within one chunk of MAX_BODY
-# Named because Python judges them differently from version to version: NAT64 and 6to4 reach IPv4 hosts,
-# a private one included, through a gateway (OWASP's SSRF cheat sheet lists NAT64).
-TRANSLATED = tuple(ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16"))
-
-
-class NotPublicError(OSError):
-    """A host that resolves to an address on a private, local or special-purpose network: never connected to."""
-
-    def __init__(self, host: str) -> None:
-        super().__init__(f"{host} resolves to an address that is not public")
-        self.host = host
-
-
-class UnreachedError(OSError):
-    """A host that no connection was made to: this computer is offline, or nothing answers under that name."""
-
-    def __init__(self, host: str) -> None:
-        super().__init__(f"{host} could not be reached")
-        self.host = host
-
-
-_connected: set[str] = set()  # each host that connect_public made a connection to
-
-
-def is_public(address: str) -> bool:
-    """Whether an IP address is globally reachable, judged in its IPv4 form when it is an IPv4-mapped IPv6 one.
-
-    Every class `ipaddress` knows is checked, not only `is_global`, because Python 3.12 to 3.15 count some
-    multicast, reserved and NAT64 addresses as global.
-    """
-    try:
-        ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(address)
-    except ValueError:
-        return False
-    if isinstance(ip, ipaddress.IPv6Address):
-        if ip.ipv4_mapped:
-            ip = ip.ipv4_mapped
-        elif ip.is_site_local or any(ip in net for net in TRANSLATED):
-            return False
-    special = ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
-    return ip.is_global and not (special or ip.is_reserved or ip.is_unspecified)
-
-
-def connect_public(
-    address: tuple[str, int], timeout: object = None, source_address: tuple[str, int] | None = None
-) -> socket.socket:
-    """A socket connected to the host, refused unless every address it resolves to is public.
-
-    The host is looked up once, and the socket connects to an address from that same answer. So a name that
-    answers differently the second time, or a redirect, cannot reach a private address. It replaces
-    `socket.create_connection` in the guarded connections below, which would look the host up again. UnreachedError
-    is for these two steps alone: a site that resets or stalls what follows, such as the TLS handshake, was reached.
-    """
-    host, port = address
-    try:
-        answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
-    except OSError as e:
-        raise UnreachedError(host) from e
-    if not all(is_public(str(sockaddr[0])) for *_, sockaddr in answers):
-        _log.warning("Refused to connect to %s: it resolves to an address that is not public", host)
-        raise NotPublicError(host)
-    last: OSError = OSError(f"{host} resolves to no address")
-    for family, kind, proto, _, sockaddr in answers:
-        sock = socket.socket(family, kind, proto)
-        try:
-            if timeout is None or isinstance(timeout, int | float):
-                sock.settimeout(timeout)
-            if source_address:
-                sock.bind(source_address)
-            sock.connect(sockaddr)
-        except OSError as e:
-            sock.close()
-            last = e
-            continue
-        _connected.add(host.lower())
-        return sock
-    raise UnreachedError(host) from last
-
-
-def got_through(url: str) -> bool:
-    """Whether this process ever made a connection to the site of an address, whatever the site then answered."""
-    return (urllib.parse.urlsplit(url).hostname or "") in _connected
-
-
-class GuardedHTTPConnection(http.client.HTTPConnection):
-    """An HTTP connection that opens its socket through `connect_public`."""
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        # CPython opens the socket through this private name; GuardedConnections in tests/test_web.py pins it.
-        self._create_connection = connect_public
-
-
-class GuardedHTTPSConnection(http.client.HTTPSConnection):
-    """An HTTPS connection that opens its socket through `connect_public`, then checks the certificate as usual.
-
-    `HTTPSConnection.connect` wraps the socket with `server_hostname` set to the host name, so the
-    certificate is still checked against the name, not the address connected to.
-    """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self._create_connection = connect_public
-
-
-class _GuardedHTTPHandler(urllib.request.HTTPHandler):
-    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
-        return self.do_open(GuardedHTTPConnection, req)
-
-
-class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self) -> None:
-        # The same as urllib's default: the certificate is required and must match the host name.
-        self.tls = ssl.create_default_context()
-        self.tls.set_alpn_protocols(["http/1.1"])
-        super().__init__(context=self.tls)
-
-    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
-        return self.do_open(GuardedHTTPSConnection, req, context=self.tls)
 
 
 class RobotsRefusedError(Exception):
@@ -224,11 +96,11 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
             if isinstance(req, UncheckedRequest):
                 return UncheckedRequest(new.full_url, headers=dict(new.header_items()))
             if private_site(new.full_url):  # refused as a connection to it is, not as robots.txt's answer
-                raise urllib.error.URLError(NotPublicError(new.host))
+                raise urllib.error.URLError(connections.NotPublicError(new.host))
             if not allowed(new.full_url):
                 if (why := _why_not_allowed(new.full_url)) == Refusal.UNREACHED:  # nobody there to have a robots.txt
                     _log.warning("A redirect from %s leads to %s, which could not be reached", req.host, new.host)
-                    raise urllib.error.URLError(UnreachedError(new.host))
+                    raise urllib.error.URLError(connections.UnreachedError(new.host))
                 _log.warning(
                     "Refused a redirect from %s to %s: its robots.txt does not allow it, or could not be read",
                     req.host,
@@ -240,60 +112,7 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
         return new
 
 
-class _NoRedirects(urllib.request.HTTPRedirectHandler):
-    """Follows no redirect: urllib then raises it as an HTTPError with the redirect's status."""
-
-    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
-        return None
-
-
-def _guarded_opener(redirects: urllib.request.HTTPRedirectHandler) -> urllib.request.OpenerDirector:
-    """An opener built by hand, not by `build_opener`: no proxy from the environment, no FTP, files or data URLs."""
-    opener = urllib.request.OpenerDirector()
-    for handler in (
-        urllib.request.UnknownHandler(),
-        _GuardedHTTPHandler(),
-        _GuardedHTTPSHandler(),
-        urllib.request.HTTPDefaultErrorHandler(),
-        redirects,
-        urllib.request.HTTPErrorProcessor(),
-    ):
-        opener.add_handler(handler)
-    return opener
-
-
-OPENER = _guarded_opener(_WebRedirects())
-NO_REDIRECT_OPENER = _guarded_opener(_NoRedirects())  # for direct.status, where a redirect means "no such company"
-
-
-def in_time(r: http.client.HTTPResponse, url: str) -> Iterator[bytes]:
-    """A response's body as it arrives, or TimeoutError once it has taken ANSWER_SECONDS.
-
-    `read1` hands over what has arrived. `read` waits for a whole piece, so a site that sends a byte a second
-    would keep the clock from ever being looked at.
-    """
-    end = time.monotonic() + ANSWER_SECONDS
-    while piece := r.read1(READ_CHUNK):
-        yield piece
-        if time.monotonic() > end:
-            host = urllib.parse.urlsplit(url).hostname
-            _log.warning("Stopped reading %s: its answer took over %d seconds", host, ANSWER_SECONDS)
-            raise TimeoutError
-
-
-def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:
-    """A response's body, read a piece at a time, or None once it passes MAX_BODY, so it never fills the memory."""
-    pieces: list[bytes] = []
-    size = 0
-    for piece in in_time(r, url):
-        size += len(piece)
-        if size > MAX_BODY:
-            _log.warning(
-                "Stopped reading %s: its answer is over %d MB", urllib.parse.urlsplit(url).hostname, MAX_BODY >> 20
-            )
-            return None
-        pieces.append(piece)
-    return b"".join(pieces)
+OPENER = connections._guarded_opener(_WebRedirects())
 
 
 _HOSTS = files.reference("hosts")
@@ -349,7 +168,7 @@ class _UnreachedSite(_ClosedSite):
 def _robots_text(r: http.client.HTTPResponse, origin: str) -> str:
     """A robots.txt's text. One over robots.LIMIT loses the line cut there, as half a rule could close too much."""
     body = b""
-    for piece in in_time(r, origin):
+    for piece in connections.in_time(r, origin):
         body += piece
         if len(body) > robots.LIMIT:
             body = body[: robots.LIMIT + 1]
@@ -410,8 +229,11 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
         return "", e.code
     except urllib.error.URLError as e:
         # The site itself, not one its robots.txt redirects to: that site answered, with no robots.txt to read.
-        if isinstance(e.reason, NotPublicError | UnreachedError) and e.reason.host.lower() == parts.hostname:
-            return "", PRIVATE if isinstance(e.reason, NotPublicError) else UNREACHED
+        if (
+            isinstance(e.reason, connections.NotPublicError | connections.UnreachedError)
+            and e.reason.host.lower() == parts.hostname
+        ):
+            return "", PRIVATE if isinstance(e.reason, connections.NotPublicError) else UNREACHED
         return "", 0
     except Exception:  # noqa: BLE001 - unreachable: treated as RFC 9309 says
         return "", 0
@@ -879,7 +701,7 @@ def _fetch(
         _count_request()
         try:
             with OPENER.open(req, timeout=timeout) if polite else urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - scheme checked by is_web
-                body = read_capped(r, url)
+                body = connections.read_capped(r, url)
                 if body is None:
                     return Fetched(None, Refusal.NO_ANSWER)
                 _note_answer(r.geturl())  # where a redirect led, as a refusal is noted there
@@ -896,8 +718,8 @@ def _fetch(
                 continue
             return Fetched(None, _why_error(e.code, wait))
         except urllib.error.URLError as e:  # urllib wraps the socket's error, NotPublicError included
-            why = Refusal.UNREACHED if isinstance(e.reason, UnreachedError) else Refusal.NO_ANSWER
-            return Fetched(None, Refusal.NOT_PUBLIC if isinstance(e.reason, NotPublicError) else why)
+            why = Refusal.UNREACHED if isinstance(e.reason, connections.UnreachedError) else Refusal.NO_ANSWER
+            return Fetched(None, Refusal.NOT_PUBLIC if isinstance(e.reason, connections.NotPublicError) else why)
         except Exception:  # noqa: BLE001 - any network or HTTP error means "no answer" to the callers
             return Fetched(None, Refusal.NO_ANSWER)
     return Fetched(None, Refusal.NO_ANSWER)

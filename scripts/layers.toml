@@ -97,6 +97,7 @@ modules = [
     "ai_program",
     "ai_responses",
     "common",
+    "connections",
     "evidence_file",
     "llm",
     "master_cv",

@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files, robots, saved_files
+from rolecrawl import common, connections, files, robots, saved_files
 
 from .support import PATIENCE, forget_sites, own_state_folder
 
@@ -677,7 +677,7 @@ class Feeds(unittest.TestCase):
         self.addCleanup(forget_sites)
         self.enterContext(mock.patch.object(common._log, "disabled", True))
         self.enterContext(mock.patch.object(common, "wait_turn", return_value=True))
-        self.enterContext(mock.patch.object(common, "_connected", set()))
+        self.enterContext(mock.patch.object(connections, "_connected", set()))
         self.enterContext(mock.patch.object(collect, "load_companies", return_value=[]))
         names: dict[str, Any] = collections.defaultdict(lambda: None)  # this computer is offline
         before = {"read": time.time() - 7 * 3600}
@@ -863,28 +863,28 @@ class PublicAddressesOnly(unittest.TestCase):
                 with self.subTest(kind=kind, ip=ip), FakeNet({"jobs.example": [ip]}, {"jobs.example/": page()}) as net:
                     self.assertIsNone(common.get("http://jobs.example/"))
                     self.assertEqual(net.connected, [])
-                    self.assertFalse(common.is_public(ip))
+                    self.assertFalse(connections.is_public(ip))
 
     def test_an_address_is_refused_when_python_puts_it_in_any_class_that_is_not_public(self) -> None:
         # Python's classes overlap, and differ from version to version. So each says no here by itself.
         for kind, ip in ((ipaddress.IPv4Address, PUBLIC), (ipaddress.IPv6Address, "2606:2800:21f:cb07::1")):
             with mock.patch.multiple(kind, **PUBLIC_TO_PYTHON):
-                self.assertTrue(common.is_public(ip))
+                self.assertTrue(connections.is_public(ip))
                 for name, said in PUBLIC_TO_PYTHON.items():
                     with self.subTest(name, ip=ip), mock.patch.object(kind, name, not said):
-                        self.assertFalse(common.is_public(ip))
+                        self.assertFalse(connections.is_public(ip))
 
     def test_an_ipv6_address_that_stands_for_a_private_one_is_refused_even_where_python_calls_it_public(self) -> None:
         with mock.patch.multiple(ipaddress.IPv6Address, **PUBLIC_TO_PYTHON):
             for kind in ("NAT64", "6to4", "IPv4-mapped IPv6"):
                 for ip in NOT_PUBLIC[kind]:
                     with self.subTest(kind=kind, ip=ip):
-                        self.assertFalse(common.is_public(ip))
+                        self.assertFalse(connections.is_public(ip))
 
     def test_what_is_no_address_is_not_public(self) -> None:
         for text in ("", "jobs.example", "93.184.215", "93.184.215.14/8"):
             with self.subTest(text):
-                self.assertFalse(common.is_public(text))
+                self.assertFalse(connections.is_public(text))
 
     def test_an_address_typed_into_the_url_is_refused_the_same_way(self) -> None:
         for url in ("http://127.0.0.1/", "http://[::ffff:127.0.0.1]/", "http://[fe80::1]/", "http://169.254.169.254/"):
@@ -951,7 +951,7 @@ class PublicAddressesOnly(unittest.TestCase):
         with (
             mock.patch.object(direct, "allowed", return_value=True),
             mock.patch.object(direct, "wait_turn", return_value=True),
-            mock.patch.object(common.NO_REDIRECT_OPENER, "open") as opened,
+            mock.patch.object(connections.NO_REDIRECT_OPENER, "open") as opened,
         ):
             for url in ("file:///etc/passwd", "ftp://jobs.example/jobs", "data:text/plain,hello"):
                 self.assertIsNone(direct.status(url))
@@ -971,11 +971,11 @@ class PublicAddressesOnly(unittest.TestCase):
 
     def test_a_redirects_own_body_is_never_read_in_full(self) -> None:
         pages = {"jobs.example/": page("", 302, Location="/next"), "jobs.example/next": page("x")}
-        with mock.patch.object(common, "MAX_BODY", SMALL_LIMIT), FakeNet({"jobs.example": [PUBLIC]}, pages) as net:
+        with mock.patch.object(connections, "MAX_BODY", SMALL_LIMIT), FakeNet({"jobs.example": [PUBLIC]}, pages) as net:
             net.endless = True  # every answer sends padding for as long as it is read
             self.assertIsNone(common.get("http://jobs.example/"))  # the page after it is too large
         self.assertLess(net.streams[0].served, 64 * 1024)  # the redirect's own body: its buffered head only
-        self.assertLessEqual(net.streams[1].served, SMALL_LIMIT + common.READ_CHUNK + 64 * 1024)
+        self.assertLessEqual(net.streams[1].served, SMALL_LIMIT + connections.READ_CHUNK + 64 * 1024)
 
     def test_a_proxy_in_the_environment_is_not_used(self) -> None:
         proxies = {"http_proxy": "http://10.0.0.9:3128", "https_proxy": "http://10.0.0.9:3128", "no_proxy": ""}
@@ -985,7 +985,7 @@ class PublicAddressesOnly(unittest.TestCase):
         ):
             self.assertEqual(common.get("http://jobs.example/"), "advert")
             # Made here, as Python leaves a ProxyHandler out while no proxy is set
-            made = common._guarded_opener(common._NoRedirects())
+            made = connections._guarded_opener(connections._NoRedirects())
         self.assertEqual(net.connected, [PUBLIC])
         kinds = (
             urllib.request.ProxyHandler,
@@ -993,7 +993,7 @@ class PublicAddressesOnly(unittest.TestCase):
             urllib.request.FileHandler,
             urllib.request.DataHandler,
         )
-        for opener in (common.OPENER, common.NO_REDIRECT_OPENER, made):
+        for opener in (common.OPENER, connections.NO_REDIRECT_OPENER, made):
             self.assertFalse([h for h in vars(opener)["handlers"] if isinstance(h, kinds)])
 
     def test_https_still_checks_the_certificate_against_the_host_name(self) -> None:
@@ -1034,7 +1034,7 @@ class PublicAddressesOnly(unittest.TestCase):
         with (
             mock.patch("urllib.request.urlopen", return_value=answer("ok")) as system,
             mock.patch.object(common.OPENER, "open") as guarded,
-            mock.patch.object(common.NO_REDIRECT_OPENER, "open") as unredirected,
+            mock.patch.object(connections.NO_REDIRECT_OPENER, "open") as unredirected,
         ):
             self.assertEqual(common.get("http://192.168.1.5/notify", polite=False), "ok")
         system.assert_called_once()
@@ -1049,11 +1049,11 @@ class GuardedConnections(unittest.TestCase):
         self.enterContext(mock.patch.object(common._log, "disabled", True))
 
     def test_both_connections_open_their_socket_only_through_the_check(self) -> None:
-        for kind in (common.GuardedHTTPConnection, common.GuardedHTTPSConnection):
+        for kind in (connections.GuardedHTTPConnection, connections.GuardedHTTPSConnection):
             with (
                 self.subTest(kind=kind.__name__),
                 FakeNet({"inside.example": ["127.0.0.1"]}, {}) as net,
-                self.assertRaises(common.NotPublicError),
+                self.assertRaises(connections.NotPublicError),
             ):
                 kind("inside.example").connect()
             self.assertEqual(net.connected, [])
@@ -1071,17 +1071,17 @@ class BodySize(unittest.TestCase):
 
     def test_a_body_over_the_limit_is_cut_off_and_is_no_answer(self) -> None:
         with (
-            mock.patch.object(common, "MAX_BODY", SMALL_LIMIT),
+            mock.patch.object(connections, "MAX_BODY", SMALL_LIMIT),
             FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("x")}) as net,
         ):
             net.endless = True
             self.assertIsNone(common.get("http://jobs.example/"))
         # Read a chunk at a time and stopped within one chunk of the limit (plus the buffered head).
-        self.assertLessEqual(net.streams[0].served, SMALL_LIMIT + common.READ_CHUNK + 64 * 1024)
+        self.assertLessEqual(net.streams[0].served, SMALL_LIMIT + connections.READ_CHUNK + 64 * 1024)
 
     def test_a_body_just_over_the_limit_is_no_answer_and_one_at_it_is_read(self) -> None:
-        with mock.patch.object(common, "MAX_BODY", SMALL_LIMIT):
-            for size, expected in ((common.MAX_BODY, True), (common.MAX_BODY + 1, False)):
+        with mock.patch.object(connections, "MAX_BODY", SMALL_LIMIT):
+            for size, expected in ((connections.MAX_BODY, True), (connections.MAX_BODY + 1, False)):
                 pages = {"jobs.example/": page("x" * size)}
                 with self.subTest(size=size), FakeNet({"jobs.example": [PUBLIC]}, pages):
                     self.assertEqual(common.get("http://jobs.example/") is not None, expected)
@@ -1092,13 +1092,13 @@ class BodySize(unittest.TestCase):
         with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/robots.txt": page("User-agent: *\n")}) as net:
             net.endless = True
             common.allowed("http://jobs.example/jobs")
-        self.assertLessEqual(net.streams[0].served, robots.LIMIT + common.READ_CHUNK + 64 * 1024)
+        self.assertLessEqual(net.streams[0].served, robots.LIMIT + connections.READ_CHUNK + 64 * 1024)
 
     def test_the_limits_are_the_ones_that_the_threat_model_gives(self) -> None:
         model = (files.ROOT / "docs" / "development" / "threat-model.md").read_text(encoding="utf-8")
-        size = f"at most {common.READ_CHUNK >> 10} KB at a time, and one over {common.MAX_BODY >> 20} MB is no answer"
+        size = f"at most {connections.READ_CHUNK >> 10} KB at a time, and one over {connections.MAX_BODY >> 20} MB is no answer"
         self.assertIn(size, model)
-        self.assertIn(f"A body that takes over {common.ANSWER_SECONDS} seconds is no answer", model)
+        self.assertIn(f"A body that takes over {connections.ANSWER_SECONDS} seconds is no answer", model)
 
     def test_a_large_board_under_the_limit_reads_as_before(self) -> None:
         advert = {"title": "Frontend Engineer", "content": "<p>" + "Build accessible interfaces. " * 400 + "</p>"}
@@ -1177,7 +1177,7 @@ class RefusalLog(unittest.TestCase):
 
     def test_a_body_cut_off_is_logged_by_its_host_without_its_path(self) -> None:
         with (
-            mock.patch.object(common, "MAX_BODY", 1024 * 1024),
+            mock.patch.object(connections, "MAX_BODY", 1024 * 1024),
             FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/apply/jane-doe": page("x" * (1024 * 1024 + 1))}),
             self.assertLogs("rolecrawl.common", "WARNING") as logged,
         ):
@@ -1266,7 +1266,7 @@ class WhyAFetchFailed(unittest.TestCase):
                 ):
                     self.assertEqual(common.fetch("https://wall.example/x").refused, refused)
                     self.assertEqual(net.connected, [PUBLIC])
-                    self.assertTrue(common.got_through("https://wall.example/x"))
+                    self.assertTrue(connections.got_through("https://wall.example/x"))
 
     def test_a_link_that_redirects_to_a_site_that_is_gone_is_unreached_and_not_a_robots_refusal(self) -> None:
         common._robots["http://jobs.example"] = (None, 0.0)

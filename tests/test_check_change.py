@@ -132,6 +132,7 @@ class Tiers(unittest.TestCase):
     def test_a_feat_across_two_modules_or_in_a_fetching_module_is_ask(self) -> None:
         self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/gate.py", "src/rolecrawl/pay.py")), "Ask")
         self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/collect.py")), "Ask")
+        self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/connections.py")), "Ask")
         self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/init.py")), "Ask")
         self.assertEqual(tier_of(change("fix: x", "src/rolecrawl/collect.py")), "Show")
 
@@ -592,6 +593,7 @@ class TheChecklistsAreAnswered(unittest.TestCase):
     def test_the_code_that_defines_what_an_area_protects_touches_it(self) -> None:
         for module, code, area in (
             ("vault_files", "def write_note(path, text):\n    pass\n", "Vault writes and sync safety"),
+            ("connections", "def is_public(address):\n    pass\n", "Fetching and site terms"),
             ("files", "def replace(src, dst):\n    pass\n", "Vault writes and sync safety"),
             ("names", 'APPLIED = "Applied"\n', "The board, notes and alerts"),
             ("llm", "def writing(prompt):\n    pass\n", "Personal data"),

@@ -32,7 +32,7 @@ from types import ModuleType
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files
+from rolecrawl import common, connections, files
 
 from .support import section
 
@@ -1288,7 +1288,7 @@ def unreached(cause: OSError) -> urllib.error.URLError:
     with mock.patch.object(socket, "getaddrinfo", look_up), mock.patch.object(socket, "socket") as made:
         made.return_value.connect.side_effect = cause
         try:
-            common.connect_public(("example.com", 443))
+            connections.connect_public(("example.com", 443))
         except OSError as e:
             return urllib.error.URLError(e)
     raise AssertionError("connect_public made a connection")

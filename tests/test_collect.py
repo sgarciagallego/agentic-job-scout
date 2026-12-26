@@ -1822,7 +1822,7 @@ class SecondTry(unittest.TestCase):
         why = [common.Refusal.NO_ANSWER, common.Refusal.BUSY]
 
         def board(_entry: dict[str, str]) -> list[Job]:
-            common._last_fetch.no_turn = len(why) == 1
+            common._my_turns.no_turn = len(why) == 1
             raise collect.SourceDownError("https://acme.example", why=why.pop(0))
 
         with (

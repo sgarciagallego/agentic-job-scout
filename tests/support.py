@@ -1002,6 +1002,7 @@ def forget_sites() -> None:
     common._least_gap = 0.0  # what a search for new companies sets for its whole process
     common._robots_file = (None, {})
     common._last_fetch = threading.local()  # why the last page asked for gave none
+    common._my_turns = type(common._my_turns)()  # which sites turned this thread away, for each thread as before
 
 
 def own_state_folder(test: unittest.TestCase) -> Path:

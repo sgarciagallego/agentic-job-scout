@@ -133,6 +133,7 @@ _not_before: dict[str, float] = {}  # the earliest time to ask such a site again
 ASK_AGAIN_AFTER = 300  # seconds a run leaves a site that named no time, before it asks once more
 LONGEST_REST = 900  # seconds: a site that asks for more is not asked again in the same run
 _my_slots = threading.local()  # this thread's last turn on each host, to tell a second refusal from the same burst
+_my_turns = threading.local()  # since this thread last asked: the hosts that turned it away, and whether it had no turn
 _robots_lock = threading.Lock()
 _robots: dict[str, tuple[robots.Robots | None, float]] = {}
 _robots_turns: dict[str, threading.Lock] = {}  # one for each site, so a slow one holds up no other
@@ -207,11 +208,7 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
     """A site's robots.txt and the status it came with: 0 when it gave no answer, or PRIVATE or UNREACHED."""
     parts = urllib.parse.urlsplit(origin)
     host = parts.netloc.lower()
-    with _pace_lock:
-        if _is_left(host):
-            return "", 429
-        _my_slots.__dict__[host] = time.monotonic()
-    if site_of(host) != host and not _take_turn(host, _gap(host)):  # one of many addresses, each with a robots.txt
+    if not _take_robots_turn(host):
         return "", 429
     req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
     _count_request()
@@ -349,6 +346,12 @@ def forget_closed_sites() -> None:
 
     A run leaves such a site until its end. The watcher calls this before each advert it adds.
     """
+    _forget_old_refusals()
+    _forget_closed_robots()
+
+
+def _forget_old_refusals() -> None:
+    """Let each site that was left alone LEFT_FOR ago be asked again, and count refusals in a row from the start."""
     with _pace_lock:
         long_ago = time.monotonic() - LEFT_FOR
         for host in [h for h, until in _paused.items() if until <= long_ago]:
@@ -356,7 +359,6 @@ def forget_closed_sites() -> None:
         for host in [h for h, since in _left.items() if since <= long_ago]:
             _ask_anew(host)
         _refused_in_a_row.clear()
-    _forget_closed_robots()
 
 
 def _ask_anew(host: str) -> None:
@@ -374,20 +376,20 @@ def _forget_closed_robots() -> None:
 
 def refused_by() -> set[str]:
     """The hosts that turned this thread away since it last asked, such as one that a redirect led to."""
-    hosts: set[str] = getattr(_last_fetch, "refused_by", set())
-    _last_fetch.refused_by = set()
+    hosts: set[str] = getattr(_my_turns, "refused_by", set())
+    _my_turns.refused_by = set()
     return hosts
 
 
 def had_no_turn() -> bool:
     """Whether this thread went without a turn since it last asked, as the second try was about to end."""
-    missed = bool(getattr(_last_fetch, "no_turn", False))
-    _last_fetch.no_turn = False
+    missed = bool(getattr(_my_turns, "no_turn", False))
+    _my_turns.no_turn = False
     return missed
 
 
 def _note_refused_by(host: str) -> None:
-    _last_fetch.refused_by = {*getattr(_last_fetch, "refused_by", ()), host}
+    _my_turns.refused_by = {*getattr(_my_turns, "refused_by", ()), host}
 
 
 def rest_left(hosts: Iterable[str]) -> float:
@@ -408,6 +410,18 @@ def second_try(seconds: float) -> Iterator[float]:
     Every request inside keeps SLOWER times the usual gap, and a site that was left alone keeps it from then on. One
     that asked for a time still to come stays left alone. After `seconds`, no request has a turn.
     """
+    try:
+        with _slower_turns(seconds) as ends:
+            _forget_closed_robots()
+            yield ends
+    finally:
+        if _out_of_time:  # a robots.txt that had no turn is not one the site could not give
+            _forget_closed_robots()
+
+
+@contextlib.contextmanager
+def _slower_turns(seconds: float) -> Iterator[float]:
+    """The turns of a second try (see `second_try`): the sites left alone that had their rest have one again."""
     global _all_slowed, _closes, _out_of_time
     with _pace_lock:
         now = time.monotonic()
@@ -416,14 +430,11 @@ def second_try(seconds: float) -> Iterator[float]:
             _slowed.add(site_of(host))
         _refused_in_a_row.clear()
         _all_slowed, _closes, _out_of_time = True, now + seconds, False
-    _forget_closed_robots()
     try:
         yield _closes
     finally:
         with _pace_lock:
             _all_slowed, _closes = False, math.inf
-        if _out_of_time:  # a robots.txt that had no turn is not one the site could not give
-            _forget_closed_robots()
 
 
 def discover_gap() -> float:
@@ -489,6 +500,12 @@ def _is_left(host: str) -> bool:
     return host in _left or place_of(host) in _left
 
 
+def _left_alone(host: str) -> bool:
+    """Whether an address is left alone, as `_is_left` says, for a caller that does not hold _pace_lock."""
+    with _pace_lock:
+        return _is_left(host)
+
+
 def _gap(host: str, delay: float = 0.0) -> float:
     """The least seconds between two requests to the site of an address, whose robots.txt asks for `delay`."""
     site, gaps = site_of(host), _SHIPPED_HOSTS["gaps"] | _HOSTS["gaps"]
@@ -511,7 +528,7 @@ def _take_turn(host: str, gap: float) -> bool:
             pause = _paused.get(host, now) - now
             slot = max(now, _next_slot.get(site, now))
             if max(slot, now + pause) >= _closes:
-                _last_fetch.no_turn = _out_of_time = True
+                _my_turns.no_turn = _out_of_time = True
                 return False
             if pause <= 0:
                 _next_slot[site] = slot + gap
@@ -526,6 +543,18 @@ def _take_turn(host: str, gap: float) -> bool:
             if slot >= _paused.get(host, slot):  # else the site asked for time meanwhile: take a later turn
                 _my_slots.__dict__[host] = slot
                 return True
+
+
+def _take_robots_turn(host: str) -> bool:
+    """Note the request for an address's robots.txt as this thread's last turn there. False when it has no turn.
+
+    It goes at once. Only one of a site's many addresses waits for the site's next turn, as each has a robots.txt.
+    """
+    with _pace_lock:
+        if _is_left(host):
+            return False
+        _my_slots.__dict__[host] = time.monotonic()
+    return site_of(host) == host or _take_turn(host, _gap(host))
 
 
 def wait_turn(url: str) -> bool:
@@ -633,8 +662,7 @@ def _why_not_allowed(url: str) -> Refusal:
     if isinstance(rules, _UnreachedSite):
         return Refusal.UNREACHED
     if isinstance(rules, _ClosedSite):
-        with _pace_lock:
-            return Refusal.BUSY if _is_left(parts.netloc.lower()) else Refusal.NO_RULES
+        return Refusal.BUSY if _left_alone(parts.netloc.lower()) else Refusal.NO_RULES
     return Refusal.TOO_LONG if rules and rules.too_long(url) else Refusal.ROBOTS
 
 

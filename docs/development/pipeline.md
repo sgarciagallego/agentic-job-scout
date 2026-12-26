@@ -367,7 +367,7 @@ Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. 
 
 Each module in `src/rolecrawl/` has a layer, and imports only from its own or a lower one. [The file of layers](../../scripts/layers.toml) says in a sentence what belongs in each, so it tells you where a new module goes. The modules of a layer never import each other in a loop. An import inside a function counts as one at the top does.
 
-The imports that still break the rule are listed in that file, and [a test](standards.md#code) stops any other ([decision 0070](decisions/0070-imports-point-one-way.md)). An entry covers every import between its two modules. The test looks for loops with the listed imports left out, so it passes a new loop that goes through one of them. That loop goes when the listed import does.
+[A test](standards.md#code) fails on any import that breaks the rule, and [no import is let off](decisions/0076-no-import-is-let-off.md). It reads the import lines alone. So it does not see a module that is loaded by its name in a string, as `cli.py` loads each command. Nor does it see two modules that share a file or a global.
 
 ```
 rolecrawl/                 a clone of the repository

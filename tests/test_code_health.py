@@ -278,11 +278,8 @@ def chain(start: str, end: str, links: set[tuple[str, str]]) -> list[str]:
     return []
 
 
-def wrong_ways(layers: dict[str, list[str]], listed: list[str], modules: dict[str, str]) -> list[str]:
-    """What breaks the rule of the layers, each with what to do. `layers` go from the highest to the lowest.
-
-    `listed` are the imports let off, each as "importer -> imported".
-    """
+def wrong_ways(layers: dict[str, list[str]], modules: dict[str, str]) -> list[str]:
+    """What breaks the rule of the layers, each with what to do. `layers` go from the highest to the lowest."""
     placed = Counter(module for those in layers.values() for module in those)
     faults = [
         f"{m}: it has no layer. Put it in the lowest one whose sentence is true of it" for m in modules if not placed[m]
@@ -296,25 +293,18 @@ def wrong_ways(layers: dict[str, list[str]], listed: list[str], modules: dict[st
     layer = {module: name for name, those in layers.items() for module in those}
     height = {name: n for n, name in enumerate(reversed(layers))}
     found = imports(modules)
-    let_off = {(a, b) for a, _, b in (entry.partition(" -> ") for entry in listed)}
-    up = {(a, b) for a, b in found if height[layer[a]] < height[layer[b]]}
-    level = {(a, b) for a, b in found - let_off if layer[a] == layer[b]}
+    level = {(a, b) for a, b in found if layer[a] == layer[b]}
     faults = [
         f"{a} -> {b}: {b} is in {layer[b]}, a higher layer than {layer[a]}. Move what {a} needs down, or pass it in"
-        for a, b in sorted(up - let_off)
+        for a, b in sorted(found)
+        if height[layer[a]] < height[layer[b]]
     ]
     loops = {frozenset(way): way for a, b in sorted(level, reverse=True) if (way := chain(b, a, level))}
-    faults += [
+    return faults + [
         f"{' -> '.join([way[-1], *way])}: a loop inside {layer[way[0]]}. Move what they share to a module below them"
         for held, way in loops.items()
         if not any(smaller < held for smaller in loops)  # one import can close many loops: the smallest shows it
     ]
-    for a, b in sorted(let_off):
-        if (a, b) not in found:
-            faults.append(f"{a} -> {b}: that import is gone. Take it off the list in [wrong_way]")
-        elif (a, b) not in up and not chain(b, a, level):
-            faults.append(f"{a} -> {b}: it breaks the rule no longer. Take it off the list in [wrong_way]")
-    return faults
 
 
 class ImportDirection(unittest.TestCase):
@@ -323,19 +313,19 @@ class ImportDirection(unittest.TestCase):
     def setUp(self) -> None:
         self.layers = {"steps": ["draft", "publish"], "notes": ["cards", "roles"], "basics": ["__init__", "names"]}
 
-    def faults(self, sources: dict[str, str], listed: list[str] | None = None) -> list[str]:
+    def faults(self, sources: dict[str, str]) -> list[str]:
         """What the check says of a small package with those layers, where a module not in `sources` is empty."""
         empty = {module: "" for those in self.layers.values() for module in those}
-        return wrong_ways(self.layers, listed or [], empty | sources)
+        return wrong_ways(self.layers, empty | sources)
 
     def test_every_module_has_a_layer_and_imports_only_from_its_own_or_a_lower_one(self) -> None:
-        kept = files.read_toml(ROOT / "scripts" / "layers.toml")
-        layers = {layer["name"]: layer["modules"] for layer in kept["layer"]}
+        kept = files.read_toml(ROOT / "scripts" / "layers.toml")["layer"]
+        layers = {layer["name"]: layer["modules"] for layer in kept}
         modules = {
             ".".join(p.relative_to(files.SHIPPED).with_suffix("").parts): p.read_text(encoding="utf-8")
             for p in sorted(files.SHIPPED.rglob("*.py"))
         }
-        faults = wrong_ways(layers, kept["wrong_way"]["imports"], modules)
+        faults = wrong_ways(layers, modules)
         self.assertEqual(faults, [], "\n".join(["", *faults, "The layers are in scripts/layers.toml."]))
 
     def test_an_import_of_a_lower_layer_or_of_the_same_one_is_fine(self) -> None:
@@ -379,7 +369,6 @@ class ImportDirection(unittest.TestCase):
         }
         (fault,) = self.faults(loop)
         self.assertTrue(fault.startswith("draft -> gate -> publish -> draft: "), fault)
-        self.assertEqual(self.faults(loop, ["publish -> draft"]), [])
 
     def test_an_import_that_closes_many_loops_is_shown_by_the_smallest(self) -> None:
         self.layers = {"shared": ["ai", "common", "llm"]}
@@ -387,19 +376,6 @@ class ImportDirection(unittest.TestCase):
         self.assertEqual(self.faults(rest), [])
         (fault,) = self.faults(rest | {"common": "from . import llm"})
         self.assertTrue(fault.startswith("common -> llm -> common: "), fault)
-
-    def test_a_listed_import_passes_and_the_next_one_beside_it_does_not(self) -> None:
-        up = {"roles": "from . import draft"}
-        self.assertEqual(self.faults(up, ["roles -> draft"]), [])
-        (fault,) = self.faults(up | {"cards": "from . import draft"}, ["roles -> draft"])
-        self.assertTrue(fault.startswith("cards -> draft: "), fault)
-
-    def test_a_listed_import_that_is_gone_or_breaks_nothing_has_to_leave_the_list(self) -> None:
-        for source, reason in (("", "that import is gone"), ("from . import cards", "breaks the rule no longer")):
-            with self.subTest(source):
-                (fault,) = self.faults({"roles": source}, ["roles -> cards"])
-                self.assertTrue(fault.startswith("roles -> cards: "), fault)
-                self.assertIn(reason, fault)
 
     def test_a_module_in_no_layer_in_two_or_in_none_that_exists_is_caught(self) -> None:
         for sources, layers, fault in (
@@ -409,5 +385,5 @@ class ImportDirection(unittest.TestCase):
             ({"draft": ""}, {"steps": ["draft", "gone"]}, "gone: no such module"),
         ):
             with self.subTest(fault):
-                (found,) = wrong_ways(layers, [], sources) if layers else self.faults(sources)
+                (found,) = wrong_ways(layers, sources) if layers else self.faults(sources)
                 self.assertTrue(found.startswith(fault), found)

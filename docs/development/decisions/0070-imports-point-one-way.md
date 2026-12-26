@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-26
+Accepted, 2026-12-26. Changed in part by [0076](0076-no-import-is-let-off.md), which takes the list away now that it is empty.
 
 ## 🧩 Context
 

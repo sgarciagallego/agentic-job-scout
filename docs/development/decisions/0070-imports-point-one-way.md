@@ -3,11 +3,11 @@
 
 ## 🚦 Status
 
-Proposed
+Accepted, 2026-12-26
 
 ## 🧩 Context
 
-`src/rolecrawl/` has 78 modules in one folder, with 549 imports between them. 52 of the modules are tied in one loop, where following the imports leads from any of them to any other. `ai.py`, `files.py` and `ui.py` form a second loop. So a part cannot be split off, or read alone, without the rest.
+`src/rolecrawl/` has 82 modules in one folder, with 595 imports between them. 56 of the modules are tied in one loop, where following the imports leads from any of them to any other. `ai.py`, `files.py` and `ui.py` form a second loop. So a part cannot be split off, or read alone, without the rest.
 
 With the layers set out here, 22 imports break the rule, and 20 of them are inside functions. All but one, from `discover.py` to `init.py`, are part of a loop. Two modules that import each other at the top may fail to load, so one of the imports moves into a function. That also hides it: nothing says when one more is added.
 
@@ -50,10 +50,10 @@ A new layer, or an import added to the list, needs a note of its own.
 |---|---|
 | Import Linter 2.18 | Others test and maintain it. It names the line of each import, and follows chains through modules that have no layer, but here every module has one. It brings six more packages to every contributor's computer, one of them compiled. It says nothing of a listed import that breaks the rule no longer |
 | Layers alone, or the rule on loops alone | The first misses 13 of the 22. The second cannot say where a new module goes, or which of two imports is the wrong one |
-| One order for all 78 modules | Nobody could remember it, and each new module would need its place in it |
+| One order for all 82 modules | Nobody could remember it, and each new module would need its place in it |
 | Wait until the 22 are gone | See 4 |
 
-Import Linter was run once, with the same layers and the same list. It found the same 549 imports, passed, and failed with any one of the 22 taken off.
+Import Linter was run once, with the same layers and the same list. It found the same imports as the test, 549 at the time, passed, and failed with any one of the 22 taken off.
 
 ## 📈 Consequences
 

@@ -27,10 +27,12 @@ modules = [
     "add",
     "calibrate",
     "export",
+    "faithful",
     "headings",
     "migrate",
     "preview",
     "properties",
+    "reformat",
     "relocate",
     "rename",
     "restructure",
@@ -69,7 +71,7 @@ modules = [
 [[layer]]
 name = "notes"
 what = "Knows the notes in the vault: where those of a role are, what they say, and what has changed since."
-modules = ["binned", "cards", "changes", "liveness", "roles"]
+modules = ["binned", "cards", "changes", "layout", "liveness", "roles", "website"]
 
 [[layer]]
 name = "shared"

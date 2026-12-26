@@ -179,3 +179,49 @@ class Rates(unittest.TestCase):
         self.assertEqual(read("", "GBP", "The rate is £50 - £60.").words, "£50 - £60")
         for pay in ("", "Competitive", "Not disclosed"):
             self.assertEqual(read(pay, "GBP").words, "")
+
+    def test_a_sum_for_something_else_is_never_quoted_as_the_pay(self) -> None:
+        for text in (
+            "Wellbeing & learning budget: £1000/year to spend on anything that helps you grow",
+            "28 days of leave, and £1,500 per year to spend on your own learning.",
+            "Monthly lifestyle and wellness contribution (up to £70 a month).",
+            "Health & wellbeing allowance of up to £30 per month",
+            "Private health and dental insurance, £1,000 a year towards the gym and your health",
+            "Competitive salary\nPrivate medical insurance\n£1000/year learning budget",
+            "Enhanced maternity pay\n£500 a year to learn with",
+            "We pay £50 a month towards your gym.",
+            "£1,000 per year learning and development budget",
+            "£50 a month health and wellbeing allowance",
+            "Learning budget (courses, books, conferences): £1,000 a year",
+            "Budget for courses and conferences: £1,000 a year",
+            "Training budget of approx. £1,000 per year",
+        ):
+            with self.subTest(text):
+                self.assertEqual(read("", "GBP", text), figures.Reading())
+        self.assertEqual(read("", "EUR", "Weiterbildungsbudget von ca. 1.000 € pro Jahr"), figures.Reading())
+
+    def test_low_pay_beside_a_budget_is_still_quoted(self) -> None:
+        for text, currency, words in (
+            ("£40 a month for your gym. The rate is £50 - £60.", "GBP", "£50 - £60"),
+            ("We offer £900 per month.\nStatutory sick pay\n£30 a month towards your gym", "GBP", "£900 per month"),
+            ("A salary of £900 per month and a learning budget of £1,000 a year", "GBP", "£900 per month"),
+            ("€950 per month + meal allowance", "EUR", "€950 per month"),
+            ("₹15,000 per month stipend", "INR", "₹15,000 per month"),
+            ("₹2.4 lakh per annum", "INR", "₹2.4 lakh per annum"),
+            ("Stagevergoeding: € 500 per maand", "EUR", "€ 500 per maand"),
+            ("Monatsgehalt: 1.000 €", "EUR", "1.000 €"),
+            ("Werkstudent (100% Home Office): 1.000 € pro Monat", "EUR", "1.000 € pro Monat"),
+            ("€1,050 gross per month including meal allowance", "EUR", "€1,050 gross per month"),
+            ("£800 per month with free lunch", "GBP", "£800 per month"),
+            ("Stagevergoeding van € 500 per maand inclusief reiskosten", "EUR", "€ 500 per maand"),
+            ("Budget: 2.4 LPA", "INR", "2.4 LPA"),
+            ("Stipend: ₹15,000 per month for training period of 3 months", "INR", "₹15,000 per month"),
+            ("Get paid to learn: £900 per month", "GBP", "£900 per month"),
+            ("Apprentice working towards a Level 4 diploma: £900 per month", "GBP", "£900 per month"),
+            ("Fitness Coach (part-time): £800 per month", "GBP", "£800 per month"),
+            ("Love fitness? Earn £900 per month", "GBP", "£900 per month"),
+            ("A learning budget of £1,000 a year and a salary of £900 per month", "GBP", "£900 per month"),
+            ("Internship allowance: £800 per month", "GBP", "£800 per month"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(read("", currency, text).words, words)

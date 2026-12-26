@@ -81,7 +81,7 @@ class Session(unittest.TestCase):
                 if part:
                     init.ask_part(part)
                 else:
-                    self.given = init.settings_file(False)[2]
+                    self.given = init.your_settings(False)[2]
             except KeyboardInterrupt:
                 said.write("stopped")
         return " ".join(said.getvalue().split())

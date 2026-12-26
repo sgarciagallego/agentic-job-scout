@@ -128,7 +128,7 @@ class SettingsStep(unittest.TestCase):
             contextlib.redirect_stderr(said),
         ):
             try:
-                init.settings_file(d)
+                init.your_settings(d)
             except SystemExit as e:
                 said.write(f"\nexit {e.code}")
         return said.getvalue()
@@ -158,7 +158,7 @@ class MadeUpPerson(SettingsStep):
         self.path.unlink(missing_ok=True)
         said = io.StringIO()
         with mock.patch("rolecrawl.common.config_path", return_value=self.path), contextlib.redirect_stderr(said):
-            raw, existed, _ = init.settings_file(True)
+            raw, existed, _ = init.your_settings(True)
         self.assertEqual((raw["applicant_name"], raw["country"], existed), ("Alex Example", "United Kingdom", False))
         self.assertEqual(settings.problems(files.read_toml(self.path)), [])
         self.assertIn("These settings are about a made-up person, Alex Example", " ".join(said.getvalue().split()))
@@ -205,7 +205,7 @@ class FromYourCv(unittest.TestCase):
             mock.patch("rolecrawl.ui.interactive", return_value=False),
             mock.patch.object(common, "config_path", return_value=self.settings),
             mock.patch.object(common, "config", return_value=CFG | {"evidence_file": str(self.evidence)}),
-            mock.patch.object(init, "settings_file", side_effect=AssertionError("asked for settings")),
+            mock.patch.object(init, "your_settings", side_effect=AssertionError("asked for settings")),
             contextlib.redirect_stderr(said),
         ):
             try:
@@ -831,7 +831,7 @@ class SetupHarness:
 
         fakes = {
             "move_renamed_folders": (init, t.fake("move_renamed_folders")),
-            "settings_file": (init, t.fake("settings_file", ({"raw": True}, self.existed, self.given))),
+            "your_settings": (init, t.fake("your_settings", ({"raw": True}, self.existed, self.given))),
             "first_look": (init, t.fake("first_look", False)),
             "move_saved_files": (init, t.fake("move_saved_files")),
             "convert_role_notes": (init, t.fake("convert_role_notes")),
@@ -1041,7 +1041,7 @@ class SetupSteps(unittest.TestCase):
         fakes["load"].assert_called_once_with({"raw": True})
         fakes["at_the_end_of_init"].assert_called_once_with(s.cfg)
         fakes["move_renamed_folders"].assert_called_once_with(True)
-        fakes["settings_file"].assert_called_once_with(True, None)
+        fakes["your_settings"].assert_called_once_with(True, None)
         fakes["move_saved_files"].assert_called_once_with(True)
         fakes["convert_role_notes"].assert_called_once_with(s.cfg, True, False)  # --defaults, without --force
         fakes["rename_statuses"].assert_called_once_with(s.cfg, True, False)
@@ -1462,7 +1462,7 @@ class NextSteps(unittest.TestCase):
         self.assertIn("which each CV is chosen from. 6. Move a card", self.said(blank, **words))
 
 
-SETTINGS_STEPS = ["call move_renamed_folders", "call settings_file", "call settings.load", "call move_saved_files"]
+SETTINGS_STEPS = ["call move_renamed_folders", "call your_settings", "call settings.load", "call move_saved_files"]
 ASKING = [
     "call interactive",
     "print rolecrawl setup",
@@ -2327,7 +2327,7 @@ class ForScripts(unittest.TestCase):
             mock.patch("sys.argv", ["init", "--force"]),
             mock.patch("rolecrawl.ui.interactive", return_value=True),
             mock.patch.object(init, "move_renamed_folders", side_effect=moves.append),
-            mock.patch.object(init, "settings_file", side_effect=StopError),
+            mock.patch.object(init, "your_settings", side_effect=StopError),
             contextlib.redirect_stderr(io.StringIO()),
             self.assertRaises(StopError),
         ):
@@ -2604,7 +2604,7 @@ class InstallHints(unittest.TestCase):
                 contextlib.redirect_stderr(io.StringIO()),
                 self.assertRaises(SystemExit) as stop,
             ):
-                init.settings_file(True)
+                init.your_settings(True)
             self.assertIn("UTF-8", str(stop.exception))
             self.assertEqual(path.read_bytes(), before)
 

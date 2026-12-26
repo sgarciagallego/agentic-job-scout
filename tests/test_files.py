@@ -687,7 +687,7 @@ class EditableFiles(unittest.TestCase):
                 mock.patch("builtins.print"),
             ):
                 os.environ.pop("ROLECRAWL_CONFIG", None)
-                _, existed, _ = init.settings_file(True)
+                _, existed, _ = init.your_settings(True)
             self.assertTrue(existed)
             self.assertFalse(old.exists())
             self.assertEqual(len(list(Path(tmp).glob("config.json.*.bak"))), 1)
@@ -1521,7 +1521,7 @@ class Encoding(unittest.TestCase):
             "watch.daily_run": "the logs",
             "headings.rewrite": "the backups folder",
             "init.backup": "a copy of config.toml",
-            "init.settings_file": "a copy of config.json, from an older version",
+            "init.your_settings": "a copy of config.json, from an older version",
             "init.save": "config.toml",
             "init.rewrite": "config.toml",
             "init.copy_templates": "a new Evidence.md and master CV",

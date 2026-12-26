@@ -219,7 +219,7 @@ def point_schema(path: Path) -> None:
         ui.ok(f"Updated the schema line in {ui.short(path)}", "so your editor checks it against this version")
 
 
-def settings_file(d: bool, given: questions.Given | None = None) -> tuple[dict[str, Any], bool, questions.Given | None]:
+def your_settings(d: bool, given: questions.Given | None = None) -> tuple[dict[str, Any], bool, questions.Given | None]:
     """Your checked settings, written when anything changed, whether they existed before, and the CV you gave."""
     path = common.config_path()  # ROLECRAWL_CONFIG if set, as every other command reads
     legacy = not path.exists() and LEGACY_CONFIG.exists() and "ROLECRAWL_CONFIG" not in os.environ
@@ -511,7 +511,7 @@ def main() -> None:
         take_cv(common.config(), given)
         return
     move_renamed_folders(d or args.force)  # first: your config.toml may be in one of them
-    raw, existed, given = settings_file(d, given)
+    raw, existed, given = your_settings(d, given)
     cfg = settings.load(raw)
     move_saved_files(d or args.force)
     anew = stop_for_vault_away(cfg, d or args.force)

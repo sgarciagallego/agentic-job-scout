@@ -131,10 +131,8 @@ imports = [
     "roles -> draft",
     "status -> cli",
     # In a loop inside one layer
-    "ai -> files",
     "check_look -> check_docs",
     "common -> notify",
-    "common -> schedule",
     "doctor -> init",
     "roles -> binned",
     "roles -> cards",

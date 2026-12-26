@@ -18,7 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
-from . import names, ui
+from . import names, systems, ui
 
 if TYPE_CHECKING:
     from .common import Config  # never at the start, so --help never reads the settings
@@ -375,9 +375,9 @@ def answer(word: str) -> str:
     """What to say to a command typed by guess, with the paths and the steps of this computer, or nothing."""
     if word.startswith(("http://", "https://")):
         return f'To add an advert, run {program()} add "<link>", with its link between the quotes.'
-    from . import common, schedule
+    from . import common
 
-    tables = (GUESSES_IN_IMAGE, GUESSES) if schedule.in_image() else (GUESSES,)
+    tables = (GUESSES_IN_IMAGE, GUESSES) if systems.in_image() else (GUESSES,)
     said = next((said for table in tables for words, said in table.items() if word in words), "")
     held = [field for _, field, _, _ in string.Formatter().parse(said) if field]
     path = common.config_path()

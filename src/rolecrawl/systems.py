@@ -6,12 +6,16 @@ which writes the section "Linux, macOS and Windows" of docs/files.md from DIFFER
 
 Each row has a `key`, and tests/test_systems.py holds a check for every key that compares the row with what
 the code does on each system, faked on Linux. A row with no check fails the tests, so a row is added with
-its check, and a row the code no longer matches fails too. This module imports nothing from the package.
+its check, and a row the code no longer matches fails too.
+
+Below the table is what the code asks about the system it runs on. This module imports nothing from the package.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -192,3 +196,12 @@ DIFFERENCES = (
         "None: alerts go to `notify_url`",
     ),
 )
+
+
+def in_image() -> bool:
+    """Whether this is rolecrawl's own container, where watch --runs starts the runs and nothing can be installed.
+
+    Told by the state folder the Dockerfile sets, together with the file Docker or Podman leaves in a container.
+    """
+    marked = any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
+    return marked and os.environ.get("XDG_STATE_HOME") == "/data/state"

@@ -39,7 +39,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import ai, ai_anthropic, ai_claude_code, ai_program, common, files, names, ui
+from . import ai, ai_anthropic, ai_claude_code, ai_program, common, files, names, systems, ui
 from .common import Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
@@ -237,7 +237,7 @@ def in_short(provider: ai.Provider, fault: ai.Fault, when: str, correct: str) ->
     again = provider.sign_in_short or (key and f"Put a key that works in {key}.")
     if provider.renewed and os.environ.get(provider.renewed):
         again = provider.renew_short
-    elif provider.renewed and files.in_image():  # nobody can sign in there: a token stands in for it
+    elif provider.renewed and systems.in_image():  # nobody can sign in there: a token stands in for it
         again = f"Put {provider.renewed} in .env on the server."
     named = {Fault.NO_KEY: key, Fault.SIGNED_OUT: again, Fault.NO_CREDIT: money, Fault.SPENT: money}
     words = SHORT.get(fault, "") if named.get(fault, "nothing to name") else ""

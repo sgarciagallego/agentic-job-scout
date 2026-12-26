@@ -542,7 +542,7 @@ class GuessedCommand(unittest.TestCase):
             self.assertEqual((code, out), (0, f"{(home / 'Documents' / 'roles.csv').resolve()}\n"), err)
 
     def test_in_the_container_the_spreadsheet_goes_in_a_folder_of_the_server(self) -> None:
-        with mock.patch("rolecrawl.files.in_image", return_value=True):
+        with mock.patch("rolecrawl.systems.in_image", return_value=True):
             offered = re.search(r"export --output (/\w+)/roles\.csv", self.typed("list")[2])
         assert offered
         mounts = re.findall(
@@ -590,7 +590,7 @@ class GuessedCommand(unittest.TestCase):
             "stop": ("docker compose stop", "deployment.md#pause-the-daily-runs"),
             "uninstall": ("docker compose down", "deployment.md#folders"),
         }.items():
-            with self.subTest(word=word), mock.patch("rolecrawl.schedule.in_image", return_value=True):
+            with self.subTest(word=word), mock.patch("rolecrawl.systems.in_image", return_value=True):
                 err = self.typed(word)[2]
                 for part in parts:
                     self.assertIn(part, err)

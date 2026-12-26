@@ -37,6 +37,7 @@ from rolecrawl import (
     schedule,
     settings,
     status,
+    systems,
     tracker,
     ui,
 )
@@ -611,7 +612,7 @@ class EveryDay(Fixture):
         self.not_scheduled()
         self.system = NOTHING_SET_UP._replace(watcher=True)  # as compose.yaml starts it
         with (
-            mock.patch.object(schedule, "in_image", return_value=True),
+            mock.patch.object(systems, "in_image", return_value=True),
             mock.patch.object(render, "browser", side_effect=render.RenderError("none")),
             mock.patch.object(schedule, "cron_runs", side_effect=AssertionError),
         ):
@@ -849,7 +850,7 @@ class AtTheEndOfSetup(Fixture):
         self.not_scheduled()
         self.system = NOTHING_SET_UP._replace(watcher=True)
         with (
-            mock.patch.object(schedule, "in_image", return_value=True),
+            mock.patch.object(systems, "in_image", return_value=True),
             contextlib.redirect_stderr(io.StringIO()) as out,
         ):
             self.assertEqual(doctor.at_the_end_of_init(self.cfg), [])

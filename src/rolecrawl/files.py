@@ -36,7 +36,7 @@ from datetime import date
 from pathlib import Path
 from typing import IO, Any
 
-from . import ai, names, ui
+from . import ai, names, systems, ui
 
 # The files that ship with the code: prompts/, data/, templates/, systemd/, images/ and the settings
 # template and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
@@ -82,15 +82,6 @@ def cmd_only(name: str, path: str | None = None) -> str:
     return ""
 
 
-def in_image() -> bool:
-    """Whether this is rolecrawl's own container, where watch --runs starts the runs and nothing can be installed.
-
-    Told by the state folder the Dockerfile sets, together with the file Docker or Podman leaves in a container.
-    """
-    marked = any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
-    return marked and os.environ.get("XDG_STATE_HOME") == "/data/state"
-
-
 IN_IMAGE = "docker compose run --rm rolecrawl"  # what you type on the server, beside compose.yaml
 # The folders of the container, as compose.yaml mounts them, and where each one is on the server.
 ON_SERVER = {
@@ -105,7 +96,7 @@ ON_SERVER = {
 def on_server(path: Path) -> str:
     """Where a file of the container is on the server, as a sentence. "" anywhere else, where its path says it."""
     top = "/".join(path.parts[:2]).replace("//", "/")
-    if not (in_image() and top in ON_SERVER and shared_with_server(path)):
+    if not (systems.in_image() and top in ON_SERVER and shared_with_server(path)):
         return ""
     return f"On the server, {top} is {ON_SERVER[top]}."
 
@@ -135,12 +126,12 @@ ROLES_CSV = "~/Documents/roles.csv"  # what the help gives as the file of `expor
 
 def roles_csv() -> str:
     """A file to give export's --output. In the container, one in a folder of the server's."""
-    return "/documents/roles.csv" if in_image() else ROLES_CSV
+    return "/documents/roles.csv" if systems.in_image() else ROLES_CSV
 
 
 def keep_watching() -> str:
     """What keeps the board watched, as a command to type. In the container, compose.yaml starts the watcher."""
-    return "docker compose up -d" if in_image() else f"{program()} watch"
+    return "docker compose up -d" if systems.in_image() else f"{program()} watch"
 
 
 def program() -> str:
@@ -155,7 +146,7 @@ def program() -> str:
     """
     if known := os.environ.get("ROLECRAWL_PROGRAM"):  # worked out when the command started (see cli.run)
         return known
-    if in_image():
+    if systems.in_image():
         return IN_IMAGE
     started, launcher = Path(sys.argv[0]), ROOT / "rolecrawl"
     if started.name == "rolecrawl" and started.resolve() != launcher.resolve():

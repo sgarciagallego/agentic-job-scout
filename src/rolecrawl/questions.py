@@ -19,7 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import answers, asking, choose_ai, common, cv, draft, files, places, schedule, settings, ui
+from . import answers, asking, choose_ai, common, cv, draft, files, places, settings, systems, ui
 from .verify_claims import TOOLS, tool_re
 
 COMMAS = "Separate several with commas."
@@ -175,7 +175,7 @@ def the_cv(s: Setup, answer: str) -> Given | None:
 
 def ask_cv(s: Setup) -> None:
     here, give = "on this computer", "You can drag the file onto this window."
-    if files.in_image():
+    if systems.in_image():
         here, give = "on this server", "Put it in the profile folder beside compose.yaml, then type its name here."
     asking.explain(
         f"rolecrawl reads your CV {here}, and starts your evidence file from its own words. A Word file (.docx) "
@@ -427,7 +427,7 @@ def ask_field(s: Setup) -> None:
 
 def ask_notes(s: Setup) -> None:
     now: str = s.have.get("vault", "")
-    server = files.in_image()
+    server = systems.in_image()
     new = "/vault" if server else "~/Notes"
     last = f"{'Your vault' if server else 'A new folder'}: {new}"
     folders = [now] if now else [*map(ui.short, vaults()), new]
@@ -694,7 +694,7 @@ def unasked(have: dict[str, Any]) -> dict[str, Any]:
 
 def new(have: dict[str, Any]) -> dict[str, Any]:
     """A first config.toml with these answers, and the default of everything else in it."""
-    files_go = "/profile" if schedule.in_image() else "~/Career"
+    files_go = "/profile" if systems.in_image() else "~/Career"
     return {
         **unasked(have),
         **files.read_toml(files.SHIPPED / "config.example.toml"),
@@ -717,7 +717,7 @@ def defaults() -> dict[str, Any]:
             "job_titles": titles,
             "strengths": titles,
             "field": "software engineering",
-            "vault": "/vault" if schedule.in_image() else "~/Notes",
+            "vault": "/vault" if systems.in_image() else "~/Notes",
         }
     )
 

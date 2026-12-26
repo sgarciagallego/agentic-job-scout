@@ -31,7 +31,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import ai, files, ui
+from . import ai, files, systems, ui
 
 FOLDER = "~/rolecrawl-demo"
 HIDDEN = ".rolecrawl"  # what rolecrawl keeps for itself: Obsidian shows no folder whose name starts with a dot
@@ -56,7 +56,7 @@ def shipped(name: str) -> str:
 def options() -> argparse.Namespace:
     """The folder to write to, from the command line."""
     folder = "/documents/rolecrawl-demo" if documents_stay() else FOLDER  # any other goes with the container
-    other = "/documents/demo" if files.in_image() else "~/Desktop/rolecrawl-demo"
+    other = "/documents/demo" if systems.in_image() else "~/Desktop/rolecrawl-demo"
     ap = ui.parser(
         "See what rolecrawl does: a made-up person and 8 made-up adverts, from the first rule to a finished CV and "
         "letter. It needs no setup, downloads nothing, asks no AI and reads none of your files.",
@@ -68,7 +68,7 @@ def options() -> argparse.Namespace:
 
 def documents_stay() -> bool:
     """Whether this is a container with a folder of the server's at /documents, as compose.yaml gives it."""
-    return files.in_image() and files.shared_with_server(Path("/documents"))
+    return systems.in_image() and files.shared_with_server(Path("/documents"))
 
 
 def new_folder(typed: str) -> Path:
@@ -177,7 +177,7 @@ def where_it_is(folder: Path) -> str:
 
     Asked before keep_apart, which moves the state folder that a container is known by.
     """
-    if files.in_image() and not files.shared_with_server(folder):
+    if systems.in_image() and not files.shared_with_server(folder):
         return (
             "These files go with this container, as it has no folder of yours. To keep them, start it with one, as in "
             "docker run -v <folder>:/documents."

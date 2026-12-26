@@ -19,7 +19,22 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from unittest import mock
 
-from rolecrawl import ai, check_docs, cli, demo, draft, files, gate, names, places, render, research, review, settings
+from rolecrawl import (
+    ai,
+    check_docs,
+    cli,
+    demo,
+    draft,
+    files,
+    gate,
+    names,
+    places,
+    render,
+    research,
+    review,
+    settings,
+    systems,
+)
 from tests.support import FOLDER_VARIABLES, in_the_container, posix_only
 
 SHIPPED = files.SHIPPED / "data" / "demo"
@@ -366,7 +381,7 @@ class DemoFolder(unittest.TestCase):
     def last_words(self) -> str:
         """What the demo ends with in the container, which keep_apart hides from what comes after it."""
         steps = ("introduce", "set_up", "answered", "run_it", "report", "draft_one", "tidy")
-        here: Any = files.in_image  # the stand-in of in_the_container
+        here: Any = systems.in_image  # the stand-in of in_the_container
         with (
             mock.patch.multiple(demo, **dict.fromkeys(steps, mock.DEFAULT)),
             mock.patch.object(demo, "options", return_value=mock.Mock(folder=str(self.home / "demo"))),

@@ -2723,7 +2723,7 @@ AI_IMPORTS = {
         "re",
     ),
     *("shutil", "sys", "tempfile", "threading", "time", "tomllib", "typing"),
-    *("ai", "ai_anthropic", "ai_http", "ai_program", "files", "scratch"),
+    *("ai", "ai_anthropic", "ai_http", "ai_program", "files", "scratch", "systems"),
     *("sites.NEVER_READ", "sites.NEVER_READ_NAMES", "sites.never_read"),
 }
 AI_IMPORTS_OF = {  # and these, for the one module that needs it

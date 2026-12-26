@@ -20,7 +20,7 @@ from pathlib import Path, PurePosixPath
 # Untrusted XML, as in collect.py: ElementTree fetches nothing, and _Tree refuses the entities a small file can grow by.
 from xml.etree import ElementTree as ET
 
-from . import files, ui
+from . import files, systems, ui
 
 FILE_MOST = 50_000_000  # bytes: a CV with photographs in it is a few million
 PART_MOST = 20_000_000  # bytes of one part of a Word or OpenDocument file, once unpacked
@@ -76,7 +76,7 @@ def words(lines: Iterable[str]) -> int:
 def place(typed: str) -> str:
     """The path of the CV that was given. In the container, a name alone is one in /profile, where setup says to put it."""
     name = typed.strip().strip("'\"")
-    return f"/profile/{name}" if files.in_image() and name and "/" not in name else typed
+    return f"/profile/{name}" if systems.in_image() and name and "/" not in name else typed
 
 
 def _reader(path: Path) -> Callable[[Path], Iterable[str]]:
@@ -87,7 +87,7 @@ def _reader(path: Path) -> Callable[[Path], Iterable[str]]:
         raise UnreadableError(f"{ui.short(path)} is a folder. Give the file of your CV.")
     if not path.is_file():
         put = "put it in the profile folder beside compose.yaml, and give its name, such as cv.docx"
-        how = put if files.in_image() else "drag the file onto this window"
+        how = put if systems.in_image() else "drag the file onto this window"
         raise UnreadableError(f"There is no file at {ui.short(path)}. Check the name, or {how}.")
     if path.stat().st_size > FILE_MOST:
         raise UnreadableError(TOO_MUCH)

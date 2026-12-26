@@ -34,7 +34,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any, ClassVar
 
-from . import files, names, robots, settings, sites, ui
+from . import files, names, robots, settings, sites, systems, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
@@ -196,14 +196,13 @@ def say_one_day(cfg: Config, chosen: bool = False) -> None:
         return
     if not (chosen or ui.watched(sys.stderr)):
         return
-    from . import schedule  # here: schedule imports this module
 
     with contextlib.suppress(OSError, ValueError):  # where it cannot be noted that this was said, it is not said
         if load_state("notices.json", {}).get("one_run_day"):
             return
         save_state("notices.json", {"one_run_day": True})
         if not chosen:
-            restart = "docker compose restart rolecrawl" if schedule.in_image() else f"{files.program()} schedule"
+            restart = "docker compose restart rolecrawl" if systems.in_image() else f"{files.program()} schedule"
             ui.warn(
                 f"Runs start on {days[0]} only",
                 'if you chose that, there is nothing to do, and this is said once. Setup used to read "Monday to Friday" '

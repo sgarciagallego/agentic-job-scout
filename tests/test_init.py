@@ -33,6 +33,7 @@ from rolecrawl import (
     questions,
     roles,
     settings,
+    systems,
     ui,
 )
 
@@ -1323,9 +1324,8 @@ class SetupSteps(unittest.TestCase):
         )
 
     def test_in_the_image_setup_offers_no_schedule_and_names_what_starts_the_runs(self) -> None:
-        from rolecrawl import schedule
 
-        with mock.patch.object(schedule, "in_image", return_value=True):
+        with mock.patch.object(systems, "in_image", return_value=True):
             s = self.setup(existed=True)
         self.assertFalse([e for e in s.trace.events if e.startswith("ask Run it on a schedule")])
         self.assertNotIn("call schedule.install", s.trace.events)

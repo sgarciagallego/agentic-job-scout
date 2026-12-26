@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, cli, common, files, gate, llm, names, publish, relocate, schedule, status, ui
+from rolecrawl import cards, cli, common, files, gate, llm, names, publish, relocate, schedule, status, systems, ui
 
 from . import ASK_SYSTEM
 from .support import CFG, NOTHING_SET_UP, in_the_container, only_in_cloud, own_state_folder, posix_only, wait_for
@@ -401,7 +401,7 @@ class TheWatcher(Fixture):
         ):
             with (
                 self.subTest(says),
-                mock.patch.object(schedule, "in_image", return_value=image),
+                mock.patch.object(systems, "in_image", return_value=image),
                 mock.patch.object(schedule, "can_install", return_value=systemd),
             ):
                 self.assertIn(says, self.problem().fix)

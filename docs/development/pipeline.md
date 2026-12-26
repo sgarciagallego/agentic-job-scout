@@ -430,7 +430,7 @@ rolecrawl/                 a clone of the repository
     export.py         the CSV export of every role
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
     names.py          each name you meet in more than one place: statuses, card fields, result words, alerts
-    systems.py        what differs between Linux, macOS and Windows, for the table above
+    systems.py        what differs between Linux, macOS and Windows, and whether this is the container
     watch.py          acts when you move a card on the board
     undo.py           what moving a card back takes away; cards.py knows where each card was
     spent.py          takes a card you added to the bin, once its role is there

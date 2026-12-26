@@ -16,6 +16,8 @@ from enum import Enum
 from importlib import import_module
 from typing import Any
 
+from . import systems
+
 
 class Fault(Enum):
     """Why an AI gave no answer. llm.py turns each into an error with a message of rolecrawl's own (`llm.WORDS`)."""
@@ -170,9 +172,7 @@ class Provider:
 
 def sign_in(row: Provider) -> str:
     """How to sign in to it again, to follow "To fix it,". In rolecrawl's container, a plan's sign-in is a token."""
-    from . import files  # it imports this module
-
-    if not (files.in_image() and row.sign_in_server):
+    if not (systems.in_image() and row.sign_in_server):
         return row.sign_in
     return row.sign_in_server
 

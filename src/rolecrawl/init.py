@@ -56,6 +56,7 @@ from . import (
     roles,
     schedule,
     settings,
+    systems,
     theme,
     tracker,
     ui,
@@ -537,7 +538,7 @@ def rename_statuses(cfg: dict[str, Any], d: bool, force: bool = False) -> None:
     if rename.pending(cfg):  # a card moved to an old name while this ran, from a device that had not synced yet
         ui.warn("A card reached an old status while this ran", f"run {files.program()} init again to rename it")
     else:
-        step = "docker compose up -d" if schedule.in_image() else f"{files.program()} schedule"
+        step = "docker compose up -d" if systems.in_image() else f"{files.program()} schedule"
         ui.hint(f"Run {step} next, so the watcher restarts on this version.")
 
 
@@ -1431,7 +1432,7 @@ def offer_schedule(cfg: dict[str, Any], d: bool, carried_on: str | None) -> None
     --defaults nothing new is installed, and a schedule already on is kept.
     """
     when = schedule.describe(cfg)
-    if schedule.in_image():
+    if systems.in_image():
         ui.say(f"{when[0].upper()}{when[1:]}. {schedule.IN_IMAGE}")
         return
     if folder := schedule.temporary_copy():
@@ -1503,7 +1504,7 @@ def next_steps(cfg: dict[str, Any], looked: bool = False) -> None:
     master = cfg.get("master_cv_path")
     program = files.program()
     steps = []
-    if not schedule.in_image() and schedule.temporary_copy():
+    if not systems.in_image() and schedule.temporary_copy():
         steps.append(f"Keep rolecrawl, as this copy is temporary. {schedule.make_it_last()}. Your settings stay.")
     evidence = Path(cfg["evidence_file"])
     fill = f"Fill in {ui.short(evidence)}, or start it from your CV: {program} init --from <your CV>"
@@ -1533,7 +1534,7 @@ def next_steps(cfg: dict[str, Any], looked: bool = False) -> None:
         f"Move a card into {names.TO_DRAFT} to have its CV and cover letter drafted. That needs the board watched: "
         + (
             "docker compose up -d starts the daily run and the watcher."
-            if schedule.in_image()
+            if systems.in_image()
             else f"{program} schedule starts the daily run and the watcher, or run {program} watch yourself."
         ),
     ]

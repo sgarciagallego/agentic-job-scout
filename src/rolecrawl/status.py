@@ -635,7 +635,8 @@ def mistaken_lists() -> list[Problem]:
 def damaged_files() -> list[Problem]:
     """Each saved file that is damaged, as most of them stop a run, and the job boards of your own that no run can read."""
     found, mine = [], saved_files.saved("companies.json")
-    for path in sorted({*saved_files.STATE.glob("*.json"), *mine.parent.glob("*.json")}):
+    there = {*saved_files.STATE.glob("*.json"), *mine.parent.glob("*.json")}
+    for path in sorted(path for path in there if path.name not in saved_files.FETCHED_AGAIN):
         with suppress(OSError):  # one that is gone since, or that your account cannot open
             try:
                 saved_files.load_state(path.name, [] if path.name in (mine.name, "seen.json") else {})
@@ -679,12 +680,13 @@ def standing(
     if ai_away and ai_away.what in [p.what for p in lists]:  # your own prices
         ai_away = None
     named = [p.what for p in (ai_away, *lists) if p]  # what can stop a run or a card too, and one repair is enough
+    wrong = lines.get(SETTINGS, "")
     found = [
         disk_full(made(CACHE), "the adverts that a run saves", ROOM_FOR_ADVERTS),
         disk_full(made(STATE), "rolecrawl's own files"),
         *lists,
         *vault.problems,
-        Problem(SETTINGS, *in_two(lines[SETTINGS])) if lines.get(SETTINGS) else None,
+        Problem(SETTINGS, *in_two(wrong)) if wrong and not any(what in wrong for what in named) else None,
         long_run(now),
         ai_away,
         None if any(what in stopped_why(lines) for what in named) else stopped_run(lines, now),

@@ -48,7 +48,7 @@ jobs:
       matrix:
         python: ["3.12", "3.13", "3.14", "3.15"] # requires-python is >=3.12
     env:
-      ROLECRAWL_TEST_WATCHDOG: "600" # on 3.15 for the whole suite, which is one process there
+      ROLECRAWL_TEST_WATCHDOG: "600"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,6 +67,8 @@ jobs:
         timeout-minutes: 20
       - if: matrix.python == '3.15'
         run: coverage run -m unittest
+        env:
+          ROLECRAWL_TEST_WATCHDOG: "900" # for the whole suite, which takes 5 to 7 minutes, and more on a slow machine
         timeout-minutes: 20
       # It fails if coverage falls under the floor in pyproject.toml, which only ever goes up (ratchet it when
       # the figure rises).

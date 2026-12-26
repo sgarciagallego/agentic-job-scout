@@ -34,7 +34,7 @@ from . import (
     work_marks,
 )
 from .connections import got_through
-from .job_boards import load_companies
+from .job_boards import load_companies, readable
 from .listings import Job
 from .log_lines import setup_logging
 from .saved_files import load_state, save_state
@@ -92,8 +92,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
     refused_by: dict[str, set[str]] = {}  # the hosts that could have refused, for each source that failed
 
     def run(t: Task) -> Read:
-        sent = begin_source()
-        ok, why = True, ""
+        sent, ok, why = begin_source(), True, ""
         try:
             out = t[0](t[1])
         except sources.SourceDownError as e:
@@ -104,7 +103,8 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
             if not got_through(str(e)):
                 unreached.add(name(t))
         except Exception:  # noqa: BLE001 - one bad source never stops the run
-            log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
+            if not isinstance(t[1], dict) or readable(t[1]):  # ats.board has said why another was not asked
+                log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
             out, ok = [], False
         whole = [j for j in out if j["url"] and j["title"]]
         unasked = why == Refusal.BUSY and web.requests_sent() == sent  # as its site rests since before

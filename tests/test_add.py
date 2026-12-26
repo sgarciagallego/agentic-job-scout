@@ -34,12 +34,14 @@ from rolecrawl import (
     names,
     one_advert,
     pace,
+    pay,
     publish,
     research,
     roles,
     run,
     saved_files,
     status,
+    web,
 )
 from rolecrawl.one_advert import Advert, Outcome, Route
 from rolecrawl.saved_files import StateBusyError, today
@@ -252,7 +254,7 @@ class ADamagedFile(Added):
 
     def test_nothing_is_paid_for_when_a_file_that_is_saved_after_the_review_is_damaged(self) -> None:
         self.cfg["roles_dir"].mkdir(parents=True)
-        for name in ("companies.json", "seen.json", "fingerprints.json", "market_pay.json"):
+        for name in ("companies.json", "seen.json", "fingerprints.json"):
             path = saved_files.saved(name)
             files.write_text(path, '["half')
             with self.subTest(name), self.assertRaisesRegex(saved_files.DamagedError, name):
@@ -267,6 +269,20 @@ class ADamagedFile(Added):
         for name in ("companies.json", "fingerprints.json"):
             files.write_text(saved_files.saved(name), '["half')
         self.assertEqual(self.add_advert(PAGE_URL).outcome, add.ADDED)
+
+    def test_one_that_only_the_estimate_of_the_pay_reads_stops_nothing_either(self) -> None:
+        self.cfg["roles_dir"].mkdir(parents=True)
+        for name in ("robots.json", "market_pay.json"):
+            files.write_text(saved_files.saved(name), '["half')
+        self.adverts = {PAGE_URL: pasted_advert()}  # which names no pay
+        with (
+            mock.patch.object(add, "pay", pay.pay),
+            mock.patch.dict(web._robots, clear=True),
+            mock.patch.object(web, "_fetch_robots", return_value=("", 503)) as asked,
+            self.assertLogs("rolecrawl.saved_files", "WARNING"),
+        ):
+            self.assertEqual(self.add_advert(PAGE_URL).outcome, add.ADDED)
+        asked.assert_called()
 
 
 class ASiteThatRests(Added):

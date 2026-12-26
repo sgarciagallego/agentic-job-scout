@@ -30,7 +30,7 @@ import re
 import sys
 import textwrap
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import permutations
 from pathlib import Path
 from typing import Any, Literal
@@ -299,7 +299,9 @@ SETTINGS: dict[str, Setting] = {
     "keep_binned_days": S(
         "number", 30, "days that what rolecrawl takes away waits in the bin, before it is deleted for good; 0 keeps it"
     ),
-    "fx_to_usd": S("money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }"),
+    "fx_to_usd": S(
+        "money", {}, "exchange rate overrides, US dollars per unit, such as { GBP = 1.27 }", tuple(places.CURRENCIES)
+    ),
 }
 
 # The settings that shape a CV and letter (theme.py). None is asked for by init, as each default works.
@@ -629,8 +631,8 @@ def _check_money(key: str, value: Any, s: Setting) -> list[str]:
     for code, rate in value.items():
         if code.startswith("_"):
             continue
-        if code not in places.CURRENCIES:
-            problems += _bad(key, s, f"{code!r} is an unknown currency: use one of {', '.join(places.CURRENCIES)}")
+        if code not in s.choices:
+            problems += _bad(key, s, f"{code!r} is an unknown currency: use one of {', '.join(s.choices)}")
         elif isinstance(rate, bool) or not isinstance(rate, int | float) or rate <= 0:
             problems += _bad(key, s, f"the rate for {code} should be a positive number")
     return problems
@@ -665,9 +667,11 @@ def rule_regex(rule: dict[str, Any]) -> re.Pattern[str]:
     return re.compile(rule.get("pattern") or "(?!)", re.I)
 
 
-def problems(raw: dict[str, Any]) -> list[str]:
-    """Every mistake in a config, as sentences. An empty list means it's fine."""
+def problems(raw: dict[str, Any], ref: dict[str, Any] | None = None) -> list[str]:
+    """Every mistake in a config, as sentences. An empty list means it's fine. `ref` is as in places.country."""
     out = []
+    known = ref or {"countries": places.COUNTRIES, "currencies": places.CURRENCIES}
+    named = {"country": known["countries"], "fx_to_usd": known["currencies"]}
     old = sorted(k for k in raw if k in OLD)
     if old:
         out.append(f"old setting names ({', '.join(old)}): run {files.program()} init to update them")
@@ -681,7 +685,7 @@ def problems(raw: dict[str, Any]) -> list[str]:
             if s.default is REQUIRED:
                 out.append(f"{k}: missing ({s.help})")
             continue
-        out += _check(k, raw[k], s)
+        out += _check(k, raw[k], replace(s, choices=tuple(named[k])) if k in named else s)
     days = raw.get("office_days_max", 5)
     if isinstance(days, int) and not 1 <= days <= 5:
         out.append(f"office_days_max: {days} should be 1 to 5")
@@ -701,8 +705,8 @@ def problems(raw: dict[str, Any]) -> list[str]:
     out += csv_file_problems(raw.get("tracker_csv_file"))
     out += ai_problems(raw)
     cur = raw.get("currency") or ""
-    if cur and str(cur).upper() not in places.CURRENCIES:
-        out.append(f"currency: {cur!r} is unknown: use one of {', '.join(places.CURRENCIES)}")
+    if cur and str(cur).upper() not in known["currencies"]:
+        out.append(f"currency: {cur!r} is unknown: use one of {', '.join(known['currencies'])}")
     return out
 
 
@@ -1006,9 +1010,9 @@ def resolve(c: dict[str, Any]) -> dict[str, Any]:
     return c
 
 
-def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
+def load(raw: dict[str, Any], where: str = "config.toml", ref: dict[str, Any] | None = None) -> dict[str, Any]:
     """Check a config and return it with defaults and paths, or stop with every mistake listed."""
-    found = problems(raw)
+    found = problems(raw, ref)
     if found:
         # Built from setting names alone, never from the problems' text, which quotes the values.
         named = sorted({k for k in [*SETTINGS, *raw, *OLD] if any(p.startswith(f"{k}:") for p in found)})

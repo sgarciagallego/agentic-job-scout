@@ -308,7 +308,7 @@ class Sweeps(unittest.TestCase):
                 discover.search(dry=False)
             self.assertEqual("date" in saved_files.load_state("discover_last.json", {}), not cut)
 
-    def test_a_second_search_and_a_damaged_file_stop_before_any_board_is_asked(self) -> None:
+    def test_a_second_search_stops_before_any_board_is_asked(self) -> None:
         with (
             mock.patch.object(discover, "setup_logging"),
             mock.patch.object(discover, "config", return_value=CFG),
@@ -320,11 +320,17 @@ class Sweeps(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Another search"):
                 discover.main()
             work_marks.end_work(work)
-            (saved_files.STATE / "robots.json").write_text("{", encoding="utf-8")
-            with self.assertRaises(saved_files.DamagedError):
-                discover.main()
         read.assert_not_called()
         self.assertEqual(work_marks.work_on("discover"), "")
+
+    def test_a_damaged_registry_is_downloaded_again(self) -> None:
+        self.addCleanup(saved_files.saved("registry.json").unlink)
+        files.write_text(saved_files.saved("registry.json"), '{"rows": [')
+        row = {"ats": "ashby", "slug": "acme", "name": "Acme"}
+        with mock.patch.object(discover, "registry", return_value=[row]) as downloaded:
+            for _ in range(2):
+                self.assertEqual(discover.cached_registry(), [row])
+        downloaded.assert_called_once()
 
     def test_a_lost_network_never_marks_the_registry_as_down(self) -> None:
         for why in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES):

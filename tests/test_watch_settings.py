@@ -25,6 +25,7 @@ from rolecrawl import (
     places,
     roles,
     settings_file,
+    status,
     verify_claims,
     wanted_jobs,
     watch,
@@ -104,39 +105,101 @@ class SettingsThatChange(Board):
         self.assertNotEqual(wanted_jobs.QUERIES, before)
         self.assertEqual(wanted_jobs.QUERIES, ["lighthouse keeper"])
 
-    def test_a_country_and_a_currency_that_you_add_to_your_own_list_can_be_chosen_without_a_restart(self) -> None:
-        self.addCleanup(watch.load_places_again)  # the last of all, so with the list that the other tests use
+    def own_places(self) -> Path:
+        """Where your own places.toml goes, with the shipped tables back in use at the end."""
+        for module in (places, listings, figures):
+            self.enterContext(mock.patch.dict(vars(module)))
         mine = Path(self.enterContext(tempfile.TemporaryDirectory()), "data", "places.toml")
         self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(mine.parent.parent)}))
         mine.parent.mkdir()
+        return mine
+
+    def run_due(self) -> mock.Mock:
+        """What starts a run, with one due from now on."""
+        self.watcher.runs = True
+        self.enterContext(mock.patch.object(self.watcher, "due", return_value="2026-12-26 18:00"))
+        started = self.enterContext(mock.patch("rolecrawl.watch.subprocess.Popen"))
+        started.return_value.poll.return_value = None
+        return started
+
+    def test_a_country_and_a_currency_that_you_add_to_your_own_list_can_be_chosen_without_a_restart(self) -> None:
+        mine = self.own_places()
         shipped = (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8")
         ireland = files.read_toml(files.SHIPPED / "data/places.toml")["countries"]["Ireland"]
         kenya = ireland | {"places": ["Kenya", "Nairobi"], "currency": "KES", "short": "Kenya", "code": "KE"}
         kes = "[currencies.KES]\npattern = 'KSh'\nsymbol = \"KSh\"\nusd = 0.0077\n"
-        for lacks in ("eu", ""):  # a line that is missing, which stops the next advert, and then the whole of it
-            entry = "".join(f"{k} = {files.toml_value(v)}\n" for k, v in kenya.items() if k != lacks)
-            self.write(mine, f"{shipped}\n{kes}\n[countries.Kenya]\n{entry}")
-            if lacks:
-                self.change('country = "Kenya"\ncurrency = "KES"')
-            self.watcher.add_paused_until = self.now + 1800
-            self.looks()
-            self.assertEqual((self.watcher.cfg["country"], self.told(names.SETTINGS_WRONG)), ("Kenya", []))
-            self.assertEqual(self.watcher.add_paused_until, 0)
-            with self.assertRaisesRegex(SystemExit, "no line for eu") if lacks else contextlib.nullcontext():
-                self.assertEqual(places.country(self.watcher.cfg)["currency"], "KES")
+        entry = "".join(f"{k} = {files.toml_value(v)}\n" for k, v in kenya.items())
+        self.write(mine, f"{shipped}\n{kes}\n[countries.Kenya]\n{entry}")
+        self.change('country = "Kenya"\ncurrency = "KES"\nfx_to_usd = { KES = 0.008 }')
+        self.watcher.add_paused_until = self.now + 1800
+        self.looks()
+        self.assertEqual((self.watcher.cfg["country"], self.told(names.SETTINGS_WRONG)), ("Kenya", []))
+        self.assertEqual(self.watcher.add_paused_until, 0)
+        self.assertEqual(places.country(self.watcher.cfg)["currency"], "KES")
         there, plain = ({"co": "Acme", "title": f"Engineer{place}"} for place in (", Nairobi", ""))
         self.assertEqual(listings.key(there), listings.key(plain))  # its places are known in a title too
         self.assertEqual(figures.figures("KSh 90,000 a year")[0].ends, ((90000, "KES"),))  # and its money in pay
 
-    def test_a_mistake_in_your_own_places_toml_keeps_the_one_from_before(self) -> None:
-        mine = Path(self.enterContext(tempfile.TemporaryDirectory()), "data", "places.toml")
-        self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(mine.parent.parent)}))
-        mine.parent.mkdir()
-        self.write(mine, "countries = [")
-        self.change("draft_workers = 5")
+    def test_a_mistake_in_your_own_places_toml_changes_nothing_and_the_run_that_is_due_waits_for_it(self) -> None:
+        mine, started = self.own_places(), self.run_due()
+        started.side_effect = AssertionError("no run starts that would stop at once")
+        shipped = (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8")
+        self.change('country = "Ireland"')
+        self.watcher.runs = False
         self.looks()
-        self.assertEqual((self.watcher.cfg["draft_workers"], self.told(names.SETTINGS_WRONG)), (5, []))
-        self.assertIn("Ireland", places.COUNTRIES)
+        self.watcher.runs = True
+        before = [dict(vars(module)) for module in (places, listings, figures)]
+        head, _, ireland = shipped.partition("[countries.Ireland]\n")
+        for wrong, says in (
+            ("countries = [", "has a mistake on line 1: "),
+            (re.sub(r"(?ms)^anywhere = \[.*?\]$", "anywhere = [1]", shipped), "anywhere that is no list of texts"),
+            (
+                shipped.replace('Europe = ["Europe"', 'Europe = [5, "Europe"', 1),
+                "regions.Europe that is no list of texts",
+            ),
+            (head + "[countries.Ireland]\n" + ireland.replace("eu = true\n", "", 1), "no line for eu in"),
+            (head + "[countries.Eire]\n" + ireland, "has no country 'Ireland'"),
+        ):
+            with self.subTest(says):
+                self.alert.reset_mock()
+                self.write(mine, wrong)
+                self.change('country = "Ireland"\ndraft_workers = 5')
+                self.looks()
+                self.assertEqual([dict(vars(module)) for module in (places, listings, figures)], before)
+                self.assertNotEqual(self.watcher.cfg["draft_workers"], 5)
+                (said,) = self.told(names.SETTINGS_WRONG)
+                self.assertTrue(said.startswith("Your last change to places.toml cannot be used."), said)
+                self.assertIn("**Needs you:** 1 thing.", self.status_note())
+                self.assertRegex(status.as_said(self.status_note()), rf"places\.toml .*{re.escape(says)}")
+                self.write(mine, shipped)
+                self.change('country = "Ireland"')
+                with mock.patch.object(self.watcher, "daily_run"):
+                    self.looks()
+                self.assertNotIn("**Settings:**", self.status_note())
+        started.side_effect = None
+        self.looks()
+        started.assert_called_once()
+
+    def test_a_mistake_is_told_at_once_and_the_run_that_is_due_waits_for_it_while_a_draft_is_going(self) -> None:
+        going = threading.Event()
+        self.addCleanup(going.set)
+        self.generate.side_effect = lambda *_args, **_known: draft.Outcome() if going.wait(9) else None
+        self.role("To draft")
+        self.looks()
+        for broken in ("draft_workers = 'Kelp'", 'country = "Atlantis"'):
+            with self.subTest(broken):
+                self.alert.reset_mock()
+                self.watcher.run = None
+                self.change(broken)
+                self.watcher.look()  # still being saved, perhaps
+                started = self.run_due()
+                self.looks()
+                self.assertEqual((started.call_count, len(self.told(names.SETTINGS_WRONG))), (0, 1))
+                self.change("")
+                self.looks()
+                started.assert_called_once()
+                self.assertTrue(self.watcher.drafting)
+                self.watcher.runs = False
 
     def test_a_file_that_is_half_saved_is_left_until_it_is_still(self) -> None:
         self.write(self.file, "salary_flo")

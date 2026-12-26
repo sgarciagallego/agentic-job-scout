@@ -53,10 +53,15 @@ def load_companies() -> list[dict[str, str]]:
     return list(out.values())
 
 
+def readable(entry: dict[str, str]) -> bool:
+    """Whether ats.board can read this board at all, by its platform and its slug."""
+    return entry["ats"] == "careers" or slug_ok(entry)
+
+
 def never_read() -> list[str]:
     """The boards in your own list that no run can read: on a platform it does not know, or with a slug none has there."""
     mine = whole(saved_files.load_state("companies.json", []))
-    return [f"{e['ats']}/{e['slug']}" for e in mine if e["ats"] != "careers" and not slug_ok(e)]
+    return [f"{e['ats']}/{e['slug']}" for e in mine if not readable(e)]
 
 
 def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:

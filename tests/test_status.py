@@ -1141,6 +1141,12 @@ class DamagedFiles(Fixture):
             files.write_text(path, right)
             self.assertEqual(self.standing().problems, [])
 
+    def test_one_that_is_fetched_again_needs_nobody(self) -> None:
+        for name in saved_files.FETCHED_AGAIN:
+            files.write_text(saved_files.saved(name), '["half')
+        with self.assertNoLogs("rolecrawl", "WARNING"):
+            self.assertEqual(self.standing().problems, [])
+
     def test_one_that_holds_nothing_of_use_is_damaged_too(self) -> None:
         for name in saved_files.LOST_WITHOUT:
             files.write_text(saved_files.saved(name), "null")

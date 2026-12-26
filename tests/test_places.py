@@ -239,7 +239,7 @@ class RemotePlaces(unittest.TestCase):
         self.assertEqual(drops("Canada", "You must be based in London."), {})
 
     def test_every_shared_name_is_listed_for_one_of_its_countries(self) -> None:
-        for name, owners in places.SHARED.items():
+        for name, owners in places.SHARED_NAMES.items():
             with self.subTest(name):
                 self.assertLessEqual(set(owners), set(places.COUNTRIES))
                 self.assertGreater(len(owners), 1)
@@ -261,11 +261,10 @@ class RemotePlaces(unittest.TestCase):
         self.assertEqual(len(gate([listing(loc="Remote", text=text)], CFG, set(), set())[0]), 1)
 
     def test_your_copy_of_places_without_the_newer_lists_uses_the_shipped_ones(self) -> None:
-        with mock.patch.object(places, "_REF", {}):
-            self.assertIn("Kenya", places.names("elsewhere"))
-            self.assertIn("Ohio", places.names("states")["United States"])
-        with mock.patch.object(places, "_REF", {"elsewhere": ["Atlantis"]}):
-            self.assertEqual(places.names("elsewhere"), ["Atlantis"])
+        made = places.tables({"currencies": {}})
+        self.assertIn("Kenya", made["ELSEWHERE"])
+        self.assertIn("Ohio", made["STATES"]["United States"])
+        self.assertEqual(places.tables({"currencies": {}, "elsewhere": ["Atlantis"]})["ELSEWHERE"], ["Atlantis"])
 
 
 class Languages(unittest.TestCase):
@@ -311,6 +310,6 @@ class Languages(unittest.TestCase):
             )
             mine = files.reference("places")
             self.assertNotIn("en-GB", mine["languages"])  # a copy made before the table, plus one of its own
-            names = places.languages(mine)
+            names = places.tables(mine)["LANGUAGES"]
         self.assertEqual(names["en-GB"], "British English")
         self.assertEqual(names["en-ZA"], "South African English")

@@ -75,6 +75,8 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 
 [Files and folders](../files.md) is the short list, for users.
 
+Most files that are damaged stop what needs them, and the message says what to do. `robots.json`, `market_pay.json` and `registry.json` never stop anything. They hold only what a site said, so a damaged one counts as empty and is fetched again.
+
 ### Worth backing up: `~/.local/share/rolecrawl/`
 
 | File | What it is |

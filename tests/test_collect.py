@@ -441,6 +441,13 @@ class OddAdverts(unittest.TestCase):
         self.assertEqual((jobs, health), ([], {"count": 0, "ok": False, "why": web.Refusal.ODD}))
         self.assertEqual(said, ["could not read greenhouse:acme: its answer was in a form rolecrawl does not know"])
 
+    def test_a_board_that_no_run_can_read_is_said_to_be_that_alone(self) -> None:
+        for ats, slug in (("ashbyy", "bolt"), ("ashby", "bolt/../x")):
+            with self.subTest(ats):
+                jobs, health, (said, *more) = self.collected(ats, {}, slug)
+                self.assertEqual((jobs, health, more), ([], {"count": 0, "ok": False}, []))
+                self.assertTrue(said.startswith(f"skipped the {ats} job board {slug!r}: "), said)
+
     def test_a_careers_page_keeps_its_other_adverts(self) -> None:
         page = "https://careers.acme.example/jobs"
         html = ld_json(

@@ -27,50 +27,45 @@ def read() -> dict[str, Any]:
     return files.reference("places")
 
 
-# The tables themselves are in data/places.toml (or your copy of it), with a comment on each field.
-_REF = read()
-CURRENCIES: dict[str, dict[str, Any]] = _REF["currencies"]
-REGIONS: dict[str, list[str]] = _REF["regions"]
-ANYWHERE: list[str] = _REF["anywhere"]
-COUNTRIES: dict[str, dict[str, Any]] = _REF["countries"]
+def tables(ref: dict[str, Any]) -> dict[str, Any]:
+    """Each table below by its name, made of places.toml as `ref` has it.
 
-
-def languages(ref: dict[str, Any]) -> dict[str, str]:
-    """Locale codes and the language each names: the shipped [languages], with any of your own on top.
-
-    Your copy of places.toml may predate [languages], so the shipped names stay underneath it.
+    Your copy can be older than some parts of the file, which come from the shipped one. Its languages are added to the
+    shipped ones.
     """
-    shipped: dict[str, str] = files.read_toml(files.SHIPPED / "data/places.toml").get("languages", {})
-    mine: dict[str, str] = ref.get("languages", {})
-    return shipped | mine
+    shipped, currencies = files.read_toml(files.SHIPPED / "data/places.toml"), ref["currencies"]
+    return {name.upper(): ref.get(name, part) for name, part in shipped.items()} | {
+        "_REF": ref,
+        "LANGUAGES": shipped["languages"] | ref.get("languages", {}),
+        "SYMBOL_PATTERNS": {code: c["pattern"] for code, c in currencies.items()},
+        "OTHER_DOLLARS": [code for code, c in currencies.items() if c["symbol"].endswith("$") and code != "USD"],
+    }
 
 
+# The tables themselves are in data/places.toml (or your copy of it), with a comment on each field.
+_LOADED = tables(read())
+_REF: dict[str, Any] = _LOADED["_REF"]
+CURRENCIES: dict[str, dict[str, Any]] = _LOADED["CURRENCIES"]
+REGIONS: dict[str, list[str]] = _LOADED["REGIONS"]
+ANYWHERE: list[str] = _LOADED["ANYWHERE"]
+COUNTRIES: dict[str, dict[str, Any]] = _LOADED["COUNTRIES"]
 # Locale codes and the language each names, for the review and research prompts.
-LANGUAGES: dict[str, str] = languages(_REF)
+LANGUAGES: dict[str, str] = _LOADED["LANGUAGES"]
 # How each currency is written before a number in adverts, as a regular expression.
-SYMBOL_PATTERNS: dict[str, str] = {code: c["pattern"] for code, c in CURRENCIES.items()}
-
-
-def names(key: str) -> Any:
-    """A list of names from your copy of places.toml, or the shipped one when your copy was made before the list."""
-    return _REF[key] if key in _REF else files.read_toml(files.SHIPPED / "data/places.toml")[key]
-
-
+SYMBOL_PATTERNS: dict[str, str] = _LOADED["SYMBOL_PATTERNS"]
 # Names that are surely outside every listed country, the countries that share a name, and states by country.
-ELSEWHERE: list[str] = names("elsewhere")
-SHARED: dict[str, list[str]] = names("shared_names")
-STATES: dict[str, list[str]] = names("states")
-STATE_CODES: dict[str, list[str]] = names("state_codes")
-SAME_TOWN: list[list[str]] = names("same_town")
+ELSEWHERE: list[str] = _LOADED["ELSEWHERE"]
+SHARED_NAMES: dict[str, list[str]] = _LOADED["SHARED_NAMES"]
+STATES: dict[str, list[str]] = _LOADED["STATES"]
+STATE_CODES: dict[str, list[str]] = _LOADED["STATE_CODES"]
+SAME_TOWN: list[list[str]] = _LOADED["SAME_TOWN"]
 # Where paper is US Letter, where an official source speaks against a photo on a CV, and how each language writes a date.
-LETTER_PAPER: list[str] = names("letter_paper")
-NO_PHOTO: list[str] = names("no_photo")
-DATES: dict[str, dict[str, Any]] = names("dates")
-ALSO_CALLED: dict[str, list[str]] = names("also_called")  # read by init's question alone, never in an advert
-
-
+LETTER_PAPER: list[str] = _LOADED["LETTER_PAPER"]
+NO_PHOTO: list[str] = _LOADED["NO_PHOTO"]
+DATES: dict[str, dict[str, Any]] = _LOADED["DATES"]
+ALSO_CALLED: dict[str, list[str]] = _LOADED["ALSO_CALLED"]  # read by init's question alone, never in an advert
 # Currencies written with a "$" besides the US dollar, so a plain "$" may mean one of them.
-OTHER_DOLLARS = [code for code, c in CURRENCIES.items() if c["symbol"].endswith("$") and code != "USD"]
+OTHER_DOLLARS: list[str] = _LOADED["OTHER_DOLLARS"]
 
 
 def find_country(answer: str) -> str | None:
@@ -111,7 +106,7 @@ def area(name: str) -> tuple[set[str], bool]:
 def homes_of(town: str) -> set[str]:
     """The countries this file puts a town in; none for the many towns it does not name."""
     listed = {n for n, entry in COUNTRIES.items() if town.lower() in {p.lower() for p in every_name(entry["places"])}}
-    return listed | {home for name, homes in SHARED.items() if name.lower() == town.lower() for home in homes}
+    return listed | {home for name, homes in SHARED_NAMES.items() if name.lower() == town.lower() for home in homes}
 
 
 CLOCK = Path("/etc/localtime")  # a link to the time zone's file (localtime(5)), on macOS too; Windows has none
@@ -145,21 +140,28 @@ def floor(cfg: dict[str, Any]) -> int:
     return int(cfg.get("salary_floor") or cfg.get("salary_floor_gbp") or 0)
 
 
-def own_line(name: str, line: str, ref: dict[str, Any] = _REF) -> Any:
+def not_there(what: str) -> SystemExit:
+    """A stop for what your settings name and your copy of places.toml has lost, as the settings themselves are checked."""
+    mine = ui.short(files.user_dir() / "data" / "places.toml")
+    return SystemExit(f"{mine} has no {what}. Put it back there, or choose another with {files.program()} init.")
+
+
+def own_line(name: str, line: str, ref: dict[str, Any] | None = None) -> Any:
     """What your country's entry says there, or a stop. files.IN_EACH leaves it out, as no other country's is read."""
-    if line not in ref["countries"][name]:
+    entry = (ref or _REF)["countries"][name]
+    if line not in entry:
         mine, shipped = (ui.short(folder / "data" / "places.toml") for folder in (files.user_dir(), files.SHIPPED))
         raise SystemExit(
             f"{mine} has no line for {line} in [countries.{files.toml_key(name)}]. Write it as in {shipped}."
         )
-    return ref["countries"][name][line]
+    return entry[line]
 
 
-def country(cfg: dict[str, Any], ref: dict[str, Any] = _REF) -> dict[str, Any]:
-    """The configured country's entry, with its name and the currency in use, from `ref`: places.toml as it was loaded."""
-    name, known = cfg.get("country") or "United Kingdom", ref["countries"]
+def country(cfg: dict[str, Any], ref: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The configured country's entry, with its name and the currency in use, from `ref` or the tables in use."""
+    name, known = cfg.get("country") or "United Kingdom", (ref or _REF)["countries"]
     if name not in known:
-        raise SystemExit(f"country {name!r} is unknown: use one of {', '.join(known)}")
+        raise not_there(f"country {name!r}")
     own = {"eu": own_line(name, "eu", ref), "currency": currency(cfg, ref)}
     return {"name": name, "jobicy": "", **known[name], **own}
 
@@ -198,11 +200,11 @@ def long_date(day: date, locale: str) -> str:
     return str(known["form"]).format(day=day.day, month=known["months"][day.month - 1], year=day.year)
 
 
-def currency(cfg: dict[str, Any], ref: dict[str, Any] = _REF) -> str:
+def currency(cfg: dict[str, Any], ref: dict[str, Any] | None = None) -> str:
     """The currency for pay: `currency` if set, otherwise the country's own."""
     code: str = (cfg.get("currency") or own_line(cfg.get("country") or "United Kingdom", "currency", ref)).upper()
-    if code not in ref["currencies"]:
-        raise SystemExit(f"currency {code!r} is unknown: use one of {', '.join(ref['currencies'])}")
+    if code not in (ref or _REF)["currencies"]:
+        raise not_there(f"currency {code!r}")
     return code
 
 
@@ -241,7 +243,7 @@ def other_regions(c: dict[str, Any]) -> list[str]:
 
 def not_yours(c: dict[str, Any], places: list[str]) -> list[str]:
     """These places without the names that your country has too: London, for someone in Canada."""
-    return [p for p in places if c["name"] not in SHARED.get(p, [])]
+    return [p for p in places if c["name"] not in SHARED_NAMES.get(p, [])]
 
 
 def locations_blocked(c: dict[str, Any]) -> list[str]:

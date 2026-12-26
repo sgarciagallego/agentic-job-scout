@@ -76,19 +76,29 @@ LOST_WITHOUT = {
     "companies.json": "the job boards that your runs found are then looked for again",
 }
 
+FETCHED_AGAIN = frozenset({"market_pay.json", "registry.json", "robots.json"})  # copies of what a site said
+
 
 def load_state(name: str, default: Any) -> Any:
-    """Read a saved file, or return `default` if it doesn't exist yet. One that is damaged stops it (DamagedError)."""
+    """Read a saved file, or return `default` if it doesn't exist yet or is a damaged one of FETCHED_AGAIN.
+
+    Any other that is damaged stops it (DamagedError).
+    """
     p = saved(name)
     if not p.exists():
         return default
     try:
         found = json.loads(files.read_text(p))
     except (ValueError, RecursionError) as e:
-        # People edit one of them by hand, where the line is of use
-        line = e.lineno if name == "companies.json" and isinstance(e, json.JSONDecodeError) else 0
-        raise DamagedError(p, f" on line {line}" if line else "") from e
+        if name not in FETCHED_AGAIN:
+            # People edit one of them by hand, where the line is of use
+            line = e.lineno if name == "companies.json" and isinstance(e, json.JSONDecodeError) else 0
+            raise DamagedError(p, f" on line {line}" if line else "") from e
+        found = None
     emptied = default is not None and not isinstance(found, type(default))  # such as null, from another tool
+    if emptied and name in FETCHED_AGAIN:
+        _log.warning("%s is damaged, so what it held is fetched again", name)
+        return default
     if emptied and name in LOST_WITHOUT:
         raise DamagedError(p)
     return found

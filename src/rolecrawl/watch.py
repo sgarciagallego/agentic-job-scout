@@ -41,14 +41,13 @@ A note is left alone until it has been still for a few seconds, so a sync tool h
 writing it. Your own moves always win: a status is only changed if it is still the one the
 work started from.
 
-When config.toml or the key file changes, it reads both again once no card is being worked on.
-While config.toml has a mistake it keeps the settings from before, and tells you.
+When config.toml, your places.toml or the key file changes, it reads them again once no card is being
+worked on. While one of the first two has a mistake it keeps the settings from before, and tells you.
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib
 import logging
 import os
 import re
@@ -63,6 +62,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import partial
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from . import (
@@ -484,10 +484,20 @@ class Watcher:
         """Use config.toml, places.toml and the key file as they are now, once one has changed and no card is worked on.
 
         No other card is started while they wait, or it would be made with settings you have replaced. With a mistake
-        in config.toml the settings from before stay in use, which Status.md and one alert say.
+        in config.toml or places.toml all that was in use stays, which Status.md and one alert say at once, and no run
+        starts until it is right.
         """
         if not self.settings.changed(self.clock()):
             return
+        try:
+            cfg, tables = as_they_are()
+        except (OSError, ValueError, SystemExit) as e:
+            self.settings.taken()
+            self.tell_settings_wrong(getattr(e, "summary", str(e)))  # which quotes nothing of yours
+            return
+        if self.settings.wrong:  # a run that waited for this reads them for itself, so it need not wait for the work
+            log.info("your settings have no mistake any more")
+            self.settings.wrong = ""
         if self.drafting or self.adding or self.again:
             if not self.settings.said_wait:
                 log.info(
@@ -497,17 +507,11 @@ class Watcher:
             self.settings.said_wait = True
             return
         self.settings.taken()
-        moved = load_places_again()  # first, as config.toml may name a country that is new there
-        try:
-            cfg = read_config()
-        except (OSError, ValueError, SystemExit) as e:
-            self.tell_settings_wrong(getattr(e, "summary", str(e)))  # which quotes nothing of yours
-            return
-        if self.settings.wrong:
-            log.info("config.toml has no mistake any more")
-            self.settings.wrong = ""
         before, self.settings.keys = self.settings.keys, self.keys_now()
+        moved = any(vars(module)[name] != table for module, made in tables for name, table in made.items())
         if moved or cfg != self.cfg or self.settings.keys != before:
+            for module, made in tables:
+                vars(module).update(made)
             self.use(cfg)
 
     def keys_now(self) -> dict[str, str]:
@@ -540,7 +544,7 @@ class Watcher:
         self.shown = None
 
     def tell_settings_wrong(self, why: str) -> None:
-        """Say in the log, in Status.md and in one alert that config.toml cannot be used, in words that quote none of it."""
+        """Say in the log, in Status.md and in one alert that your settings cannot be used, in words that quote none."""
         first = not self.settings.wrong
         self.settings.wrong = (
             "Your last change is not in use, and the settings from before still are. The runs stop until it is put "
@@ -548,9 +552,8 @@ class Watcher:
         )
         log.warning("%s", self.settings.wrong)
         if first:
-            other = (
-                "Your last change to config.toml cannot be used. No run starts until it is right. Status.md says why."
-            )
+            file = "places.toml" if "places.toml" in why else "config.toml"
+            other = f"Your last change to {file} cannot be used. No run starts until it is right. Status.md says why."
             notify.send(self.cfg, names.ALERT + names.SETTINGS_WRONG, short(why, other))
 
     def show(self) -> None:
@@ -1757,14 +1760,20 @@ def draft_pool(cfg: Config) -> ThreadPoolExecutor:
     return ThreadPoolExecutor(workers(cfg), thread_name_prefix="draft")
 
 
-def load_places_again() -> bool:
-    """Take in places.toml as it is now, and what these modules made of it as they loaded. Whether it says other things."""
-    before = places.COUNTRIES, places.CURRENCIES, places.REGIONS
-    with suppress(OSError, SystemExit):  # one with a mistake: Status.md names it, and the one from before stays in use
-        for module in (places, listings, figures):
-            importlib.reload(module)
-        settings.SETTINGS["country"] = replace(settings.SETTINGS["country"], choices=tuple(places.COUNTRIES))
-    return before != (places.COUNTRIES, places.CURRENCIES, places.REGIONS)
+def as_they_are() -> tuple[Config, list[tuple[ModuleType, dict[str, Any]]]]:
+    """config.toml as it is now, and what each module makes of places.toml. Nothing of it is in use yet.
+
+    A mistake in either raises, also when places.toml only lacks what the country in config.toml needs.
+    """
+    of_places = places.tables(ref := places.read())
+    try:
+        cfg = read_config(ref)
+    except settings.ConfigError:
+        with suppress(settings.ConfigError):  # right by the tables in use? Then places.toml has lost what it names
+            places.country(read_config(), ref)
+        raise
+    places.country(cfg, ref)
+    return cfg, [(places, of_places), *((module, module.tables(of_places)) for module in (figures, listings))]
 
 
 class SettingsFiles:

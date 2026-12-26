@@ -72,8 +72,10 @@ def config() -> Config:
     return cfg
 
 
-def read_config() -> Config:
+def read_config(ref: dict[str, Any] | None = None) -> Config:
     """Load config.toml, check every setting, and add defaults and the absolute paths the stages use.
+
+    `ref` is places.toml as it is to be used, where that is not as it was loaded.
 
     A mistake stops the run with a list of what to fix (see settings.py), rather than
     letting a typo switch a rule off without anyone noticing.
@@ -89,7 +91,7 @@ def read_config() -> Config:
             f"There are no settings at {ui.short(path)}. Run {files.program()} init to make them. If you had settings "
             "before, put your backup of them there instead: your roles and history are kept."
         )
-    loaded = settings.load(files.read_toml(path), ui.short(path))
+    loaded = settings.load(files.read_toml(path), ui.short(path), ref)
     say_overlaps(loaded)
     say_corrections(loaded)
     say_one_day(loaded)

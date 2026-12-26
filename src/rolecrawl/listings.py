@@ -128,14 +128,16 @@ def _without_hidden(t: str) -> str:
     return "".join([*kept, t[at:]])
 
 
-def _place_words() -> re.Pattern[str]:
-    """Words in a title that say where a role is, not what it is: every country and region in data/places.toml."""
-    names = [p for c in places.COUNTRIES.values() for p in c["places"]]
-    names += [t for terms in places.REGIONS.values() for t in terms] + places.ANYWHERE + ["remote", "EU"]
-    return re.compile(r"\b(" + "|".join(sorted({re.escape(n.lower()) for n in names}, key=len, reverse=True)) + r")\b")
+def tables(of_places: dict[str, Any]) -> dict[str, re.Pattern[str]]:
+    """What this module makes of places.tables, by name."""
+    names = [p for c in of_places["COUNTRIES"].values() for p in c["places"]]
+    names += [t for terms in of_places["REGIONS"].values() for t in terms] + of_places["ANYWHERE"] + ["remote", "EU"]
+    words = "|".join(sorted({re.escape(n.lower()) for n in names}, key=len, reverse=True))
+    return {"_PLACE_WORDS": re.compile(rf"\b({words})\b")}
 
 
-_PLACE_WORDS = _place_words()
+# Words in a title that say where a role is, not what it is: every country and region in data/places.toml.
+_PLACE_WORDS = tables(vars(places))["_PLACE_WORDS"]
 
 
 def key(job: Job) -> str:

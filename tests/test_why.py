@@ -723,10 +723,10 @@ class NeverSeen(Fixture):
         self.assertIn("No job board of that name is on the lists that a run reads.", said)
         self.assertIn("watchlist", said)
 
-    def board(self, asked: str, board: dict[str, str], health: dict[str, Any] | None = None) -> str:
-        """What is said of a company whose job board is the only one on the lists."""
+    def board(self, asked: str, *boards: dict[str, str], health: dict[str, Any] | None = None) -> str:
+        """What is said of a company whose job boards are the only ones on the lists."""
         with (
-            mock.patch.object(job_boards, "load_companies", return_value=[board]),
+            mock.patch.object(job_boards, "load_companies", return_value=list(boards)),
             mock.patch.object(
                 saved_files, "load_state", side_effect=lambda name, _: (health or {}) if "health" in name else []
             ),
@@ -753,6 +753,14 @@ class NeverSeen(Fixture):
                 self.assertTrue(said.endswith("add <link>"), said)
         self.assertIn("No job board of that name", self.board("Hop on", {"ats": "ashby", "slug": "hopper"}))
 
+    def test_a_company_whose_job_board_no_run_can_read_is_said_to_be(self) -> None:
+        said = self.board("Bolt", {"ats": "ashbyy", "slug": "bolt"})
+        self.assertIn(f"No run can read ashbyy/bolt in {ui.short(saved_files.saved('companies.json'))}.", said)
+        self.assertNotIn("Every run reads", said)
+        self.assertTrue(said.endswith("add <link>"), said)
+        both = self.board("Bolt", {"ats": "ashbyy", "slug": "bolt"}, {"ats": "ashby", "slug": "bolt"})
+        self.assertIn("Every run reads the job board ashby/bolt.", both)
+
     def test_a_company_on_your_watchlist_is_known_by_the_name_you_gave_it(self) -> None:
         for link in ("https://jobs.ashbyhq.com/xyz", "https://xyz.example/careers"):
             with self.subTest(link):
@@ -762,12 +770,12 @@ class NeverSeen(Fixture):
     def test_what_a_job_board_gave_is_said_only_when_it_answered(self) -> None:
         self.run_of(self.advert(co="Kelp"))
         of = {"ats": "ashby", "slug": "hopper"}
-        down = self.board("Hopper", of, {"ashby:hopper": {"ok": False, "count": 0}})
+        down = self.board("Hopper", of, health={"ashby:hopper": {"ok": False, "count": 0}})
         self.assertIn("It did not answer in the last run.", down)
-        read = self.board("Hopper web", of, {"ashby:hopper": {"ok": True, "count": 12}})
+        read = self.board("Hopper web", of, health={"ashby:hopper": {"ok": True, "count": 12}})
         self.assertIn("The last run took 12 adverts from it, and none fits.", read)
         (self.listings / f"{TODAY}_listings.json").unlink()
-        self.assertNotIn("none fits", self.board("Hopper web", of, {"ashby:hopper": {"ok": True, "count": 12}}))
+        self.assertNotIn("none fits", self.board("Hopper web", of, health={"ashby:hopper": {"ok": True, "count": 12}}))
 
     def test_a_link_on_a_site_that_is_never_read_gets_no_command_that_would_fail(self) -> None:
         link = "https://www.linkedin.com/jobs/view/12345678"

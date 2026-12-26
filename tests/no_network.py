@@ -79,7 +79,7 @@ class Guard:
 class TestsGuard(Guard):
     """The guard of the tests, and of each Python that they start."""
 
-    OUTSIDE = "something outside a test"  # a class's set-up or tear-down, or a thread that outlived its test
+    OUTSIDE = "something outside a test"  # the set-up or tear-down of a class, or a thread that outlived its test
 
     def __init__(self, folder: Path) -> None:
         self.tried: list[str] = []
@@ -96,9 +96,16 @@ class TestsGuard(Guard):
             by_children.unlink()
         return list(dict.fromkeys(here))
 
-    def look(self) -> None:
-        """Fail the test when anything was tried, whatever became of the error."""
+    def told(self, failure: str) -> None:
+        """Strike off what a failure says already, so that one attempt is one failure."""
+        self.tried[:0] = [tried for tried in self.taken() if tried not in failure]
+
+    def look(self, tests: type[unittest.TestCase] | None = None) -> None:
+        """Fail the test when anything was tried, whatever became of the error. Or the class, at the end of its tests."""
         if tried := self.taken():
+            if tests:
+                outside = f"something outside the tests of {tests.__module__}.{tests.__qualname__}"
+                tried = [t.replace(self.OUTSIDE, outside, 1) for t in tried]
             raise ReachedError("\n".join([*tried, WHAT_TO_DO]))
 
     @contextlib.contextmanager
@@ -121,14 +128,32 @@ def start() -> TestsGuard:
 
     guard = TestsGuard(Path(tempfile.mkdtemp(prefix="rolecrawl-no-network-")))
     run_test, start_child = unittest.TestCase.run, subprocess.Popen.__init__
+    clean_up_class = unittest.TestCase.doClassCleanups.__func__  # type: ignore[attr-defined]  # a class method has it
+    failure_text = unittest.TestResult._exc_info_to_string  # type: ignore[attr-defined]  # a private name, which the tests pin
 
     def run(self: unittest.TestCase, result: unittest.TestResult | None = None) -> unittest.TestResult | None:
         self.addCleanup(guard.look)  # added first, so it comes after the test, its tearDown and every other cleanup
         before, guard.who = guard.who, self.id()
+        earlier = guard.taken()  # by the set-up of the class, which is told of it when the class ends
         try:
             return run_test(self, result)
         finally:
             guard.who = before
+            guard.tried[:0] = earlier
+
+    def end_class(cls: type[unittest.TestCase]) -> None:
+        clean_up_class(cls)  # unittest calls it after tearDownClass, and after a setUpClass that failed
+        failures: list[Any] = cls.tearDown_exceptions  # type: ignore[attr-defined]  # what unittest then says of the class
+        guard.told("\n".join(str(error) for _, error, _ in failures))
+        try:
+            guard.look(cls)
+        except ReachedError:
+            failures.append(sys.exc_info())
+
+    def failure_told(self: unittest.TestResult, *args: Any) -> str:
+        text: str = failure_text(self, *args)
+        guard.told(text)
+        return text
 
     def start_guarded(self: subprocess.Popen[Any], *args: Any, **options: Any) -> None:
         if guard.on:
@@ -146,6 +171,8 @@ def start() -> TestsGuard:
             os._exit(1)
 
     unittest.TestCase.run = run  # type: ignore[method-assign]  # every class of tests has it, with nothing to remember
+    unittest.TestCase.doClassCleanups = classmethod(end_class)  # type: ignore[assignment,method-assign]  # as for run
+    unittest.TestResult._exc_info_to_string = failure_told  # type: ignore[attr-defined]  # every kind of failure passes it
     subprocess.Popen.__init__ = start_guarded  # type: ignore[method-assign]  # whatever env a test gives its child
     atexit.register(at_exit)
     sys.addaudithook(guard.hook)  # never taken off: Python has no way to

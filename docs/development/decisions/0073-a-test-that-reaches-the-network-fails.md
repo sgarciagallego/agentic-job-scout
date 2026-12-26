@@ -25,7 +25,7 @@ How established tools do this:
 
 **1. Python itself says who reaches out.** `tests/no_network.py` adds an audit hook ([PEP 578](https://raw.githubusercontent.com/python/peps/main/peps/pep-0578.rst)). Python calls it before each lookup of a host and each connection, whichever library asks. The hook may "raise an exception to abort the operation" ([Python](https://raw.githubusercontent.com/python/cpython/main/Doc/library/sys.rst)). Ours refuses every host but this computer. The error names the host, the test and the line that asked, and says what to do.
 
-**2. A caught error still fails the test.** The hook also writes down each host that was tried. Every test ends by reading that list, after its own clean-up, and fails when there is anything on it. What a thread tried is there too. After the last test no test is left to fail, so the run itself ends with an error.
+**2. A caught error still fails the test.** The hook also writes down each host that was tried. Every test ends by reading that list, after its own clean-up, and fails when there is anything on it. What a thread tried is there too. What the set-up or tear-down of a class tried fails that class, and no test in it. After the last class nothing is left to fail, so the run itself ends with an error. A host that an error already told is struck off the list, so one attempt is one failure.
 
 **3. A Python that a test starts has the hook too.** Python imports a module named `sitecustomize` as it starts ([Python](https://raw.githubusercontent.com/python/cpython/main/Doc/library/site.rst)). A copy of the guard goes into a folder under that name, and `PYTHONPATH` gives that folder to each child. This holds when a test gives the child an environment of its own. The child writes down what it tried, and the test that started it fails.
 
@@ -48,7 +48,7 @@ The test that asked for pay figures has an advert that states its pay. The stand
 
 - A test whose stand-in is on the wrong name fails, and says which site it asked. So code can move between modules with less risk.
 - A test that needs a connection to fail uses a port that nothing listens on, from `support.closed_port`.
-- The guard cannot see a program that is not Python, such as git, a browser or an AI's own program. A Python started with `-I` or `-E` ignores `PYTHONPATH`, so it has no guard either. One test starts such a Python, and it has a stand-in of its own.
+- The guard cannot see a program that is not Python, such as git, a browser or an AI's own program. A Python started with `-I` or `-E` ignores `PYTHONPATH`, so it has no guard either. A test that starts one puts a stand-in inside it.
 - A proxy on this computer would pass a request on unseen. rolecrawl reads other sites through no proxy, and a test checks that.
 - In a child, ours takes the place of a `sitecustomize` that the system has. [Homebrew's](https://raw.githubusercontent.com/Homebrew/homebrew-core/main/Formula/p/python@3.13.rb) sets the paths of installed packages, which the tests do not need.
 - It guards against mistakes, and not against code that means harm. Audit hooks are "not suitable for implementing" a sandbox ([Python](https://raw.githubusercontent.com/python/cpython/main/Doc/library/sys.rst)).

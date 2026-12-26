@@ -50,13 +50,46 @@ class Swallowed(unittest.TestCase):
     def test_reach_in_a_cleanup(self):
         self.addCleanup(reach, "in-a-cleanup.example")
 
-class ZLast(unittest.TestCase):
+class Uncaught(unittest.TestCase):
+    def test_reach(self):
+        socket.gethostbyname("uncaught.example")
+
+class UncaughtInASubTest(unittest.TestCase):
+    def test_reach(self):
+        with self.subTest("a part"):
+            socket.gethostbyname("uncaught.example")
+
+class UncaughtSetUp(unittest.TestCase):
     @classmethod
-    def tearDownClass(cls):
-        reach("after-the-last-test.example")
+    def setUpClass(cls):
+        socket.gethostbyname("uncaught.example")
+
+    def test_never_run(self):
+        self.assertTrue(True)
+
+class UncaughtCleanup(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.addClassCleanup(socket.gethostbyname, "uncaught.example")
 
     def test_a_quiet_one(self):
         self.assertTrue(True)
+
+class Bounds(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        reach("in-the-set-up.example")
+
+    @classmethod
+    def tearDownClass(cls):
+        reach("in-the-tear-down.example")
+
+    def test_a_quiet_one(self):
+        self.assertTrue(True)
+
+class Last(unittest.TestCase):
+    def test_a_quiet_one(self):
+        unittest.addModuleCleanup(reach, "after-the-last-test.example")
 """
 
 LOOKUP = ("socket.gethostbyname", "api.example")  # what Python tells an audit hook before it asks for a name
@@ -128,8 +161,31 @@ class NoNetwork(unittest.TestCase):
         self.assertIn("sample.Swallowed.test_reach_here tried to reach", done.stderr)
         self.assertIn(no_network.WHAT_TO_DO, done.stderr)
 
+    def test_an_error_that_nobody_catches_is_told_once(self) -> None:
+        for name, failed in (
+            ("Uncaught", "failures"),
+            ("UncaughtInASubTest", "failures"),
+            ("UncaughtSetUp", "errors"),
+            ("UncaughtCleanup", "errors"),
+        ):
+            with self.subTest(name):
+                done = self.sample(f"sample.{name}")
+                self.assertEqual(done.returncode, 1, done.stderr)
+                self.assertIn(f"\nFAILED ({failed}=1)\n", done.stderr)
+                self.assertEqual(done.stderr.count("tried to reach uncaught.example"), 1, done.stderr)
+
+    def test_what_the_bounds_of_a_class_tried_fails_the_class_and_no_test(self) -> None:
+        done = self.sample("sample.Bounds", "sample.Last")
+        self.assertEqual(
+            re.findall(r"^(?:FAIL|ERROR): .+", done.stderr, re.M), ["ERROR: tearDownClass (sample.Bounds)"]
+        )
+        for host in ("in-the-set-up", "in-the-tear-down"):
+            self.assertIn(
+                f"something outside the tests of sample.Bounds tried to reach {host}.example, from ", done.stderr
+            )
+
     def test_the_run_fails_when_something_reaches_out_after_the_last_test(self) -> None:
-        done = self.sample("sample.ZLast")
+        done = self.sample("sample.Last")
         self.assertIn("\nOK\n", done.stderr)
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertIn("outside a test tried to reach after-the-last-test.example, from ", done.stderr)

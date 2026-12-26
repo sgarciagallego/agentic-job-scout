@@ -343,6 +343,7 @@ def write_status(
             lines.setdefault(LAST_RUN, "none has finished yet")
             stopped = problem.startswith("Stopped ")  # a problem can open with the word: said once
             lines[LAST_ATTEMPT] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
+            keep_own(attempt=lines[LAST_ATTEMPT])
         else:
             lines[LAST_RUN] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
                 f", {publish.reviews_failed(failed)}" if failed else ""
@@ -456,9 +457,21 @@ def write_watcher_status(
         )
         lines[SETTINGS] = settings_wrong
         written = save_status(cfg, lines, system, watched=True, runs=runs)
-        with suppress(OSError):  # only to tell it from the watcher of another computer later
-            saved_files.save_state("status.json", {"watcher": when})
+        keep_own(watcher=when)
         return written
+
+
+def own_words() -> dict[str, Any]:
+    """What this computer wrote last in Status.md, where another one that shares the vault writes too."""
+    with suppress(OSError, ValueError, TypeError):
+        return dict(saved_files.load_state("status.json", {}))
+    return {}
+
+
+def keep_own(**wrote: str) -> None:
+    """Remember this for own_words, under the lock that it was written with."""
+    with suppress(OSError):
+        saved_files.save_state("status.json", own_words() | wrote)
 
 
 # ---------- the vault, which can be on a drive that hangs ----------
@@ -676,7 +689,7 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
     at, why = when_was(lines.get(LAST_ATTEMPT, ""), now), stopped_why(lines).removesuffix(" Nothing was changed.")
     # What the watcher waits for is said by its own line, and one repair is enough for both
     held = waits(lines)[1]
-    if not why or goes_away(why) or (held and held in why) or (at and corrected(why, at)):
+    if not why or goes_away(why) or (held and held in why) or corrected(lines[LAST_ATTEMPT]):
         return None
     what, fix = in_two(why)
     run = f"The run {on(at, now)}" if at else "The last run"
@@ -685,19 +698,13 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
     return Problem(LAST_ATTEMPT, what, fix or f"{log} To try again, run {files.program()} run.")
 
 
-def corrected(why: str, at: datetime) -> bool:
-    """Whether a run stopped for lists of your own that are right by now, or have a line of their own, by their paths.
+def corrected(attempt: str) -> bool:
+    """Whether a run of this computer stopped for lists of your own. They are right by now, or have a line of their own.
 
-    Another computer that shares the vault can have the same paths. So a list that is right has to have changed since.
+    Another computer that shares the vault can have the same paths, and nothing here says how its lists are.
     """
-    of = [name for name in files.LISTS if ui.short(files.user_dir() / f"data/{name}.toml") in why]
-    return bool(of) and all(files.list_problems(name) or list_saved(name) >= at for name in of)
-
-
-def list_saved(name: str) -> datetime:
-    """When your own copy of a list was saved, or when its folder changed, if you deleted the copy."""
-    path = files.user_dir() / f"data/{name}.toml"
-    return datetime.fromtimestamp(next(p for p in (path, *path.parents) if p.exists()).stat().st_mtime)
+    lists = [ui.short(files.user_dir() / f"data/{name}.toml") for name in files.LISTS]
+    return attempt == own_words().get("attempt") and any(path in attempt for path in lists)
 
 
 def stopped_why(lines: dict[str, str]) -> str:
@@ -853,9 +860,8 @@ def at_work(name: str) -> bool | None:
 
 def of_this_computer(said: datetime, beat: datetime | None) -> bool:
     """Whether the watcher of this computer wrote the Watcher line that gives this time, by its own word in status.json."""
-    with suppress(OSError, ValueError, AttributeError):
-        if wrote := when_said(str(saved_files.load_state("status.json", {}).get("watcher"))):
-            return said <= wrote
+    if wrote := when_said(str(own_words().get("watcher"))):
+        return said <= wrote
     return beat is not None and said - beat <= timedelta(minutes=1)
 
 

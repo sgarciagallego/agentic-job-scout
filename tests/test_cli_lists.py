@@ -471,27 +471,42 @@ class TheMemoryOfIt(Lists):
         self.start("watch", tools="no tools")
         self.assertEqual(self.told(), 1)
 
-    def stopped_for(self, *paths: str) -> bool:
-        """Whether a run that stopped for these lists on 24 December at 18:00 still needs you."""
-        self.lines[status.LAST_ATTEMPT] = f"2026-12-24 18:00, stopped: {' '.join(f'{p} has no [x].' for p in paths)}"
-        return status.LAST_ATTEMPT in [p.label for p in self.standing().problems]
+    def needed(self) -> list[str]:
+        """What needs you now, by the note as it is."""
+        vault = status.Vault(self.cfg).read(status.status_lines(self.note))
+        return [p.label for p in status.standing(self.cfg, vault, self.system).problems]
 
-    def test_a_run_that_stopped_for_a_list_is_over_once_that_list_was_changed_here_and_is_right(self) -> None:
-        hosts, places = (ui.short(self.mine / "data" / f"{name}.toml") for name in ("hosts", "places"))
-        mended = self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
-        before, after = (datetime(2026, 12, day).timestamp() for day in (23, 25))
-        os.utime(self.mine / "data", (before, before))
-        os.utime(mended, (after, after))
-        self.assertFalse(self.stopped_for(hosts))
-        self.assertTrue(self.stopped_for(hosts, places))  # nothing was done about the second
-        os.utime(self.mine / "data", (after, after))  # as when your copy is deleted
-        self.assertFalse(self.stopped_for(hosts, places))
+    def test_a_run_that_stopped_for_a_list_is_over_once_the_list_is_right_however_old_its_file_is(self) -> None:
+        self.now = datetime.now()
+        shipped = (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8")
+        self.start("run", hosts="no gaps")
+        mended = self.save("hosts", shipped)  # an older copy put back, or its rights, leaves the time as it was
+        for path in (mended, mended.parent):
+            os.utime(path, (0, 0))
+        self.assertEqual(self.needed(), [])
+        status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
+        self.assertEqual((self.remembered(), self.needed()), ({}, []))  # and it stays so
 
     def test_a_run_on_another_computer_that_stopped_for_its_own_list_is_not_called_over_here(self) -> None:
-        self.assertTrue(self.stopped_for("~/.config/rolecrawl/data/hosts.toml"))
-        before = datetime(2026, 12, 23).timestamp()
-        os.utime(self.mine / "data", (before, before))
-        self.assertTrue(self.stopped_for(ui.short(self.mine / "data" / "hosts.toml")))  # the same path as there
+        self.now = datetime.now()
+        self.start("run", hosts="no gaps")
+        self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
+        with mock.patch.object(saved_files, "STATE", self.root / "another"):  # with the same paths, and its list right
+            self.assertEqual(self.needed(), [status.LAST_ATTEMPT])
+            status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
+            self.assertEqual(self.needed(), [status.LAST_ATTEMPT])
+        self.assertEqual(self.needed(), [])  # the computer that it stopped on
+
+    def test_a_damaged_word_of_what_was_written_here_calls_nothing_over_and_is_written_again(self) -> None:
+        self.now = datetime.now()
+        for damaged in ("{", "[1]", "null", "3"):
+            files.write_text(self.saved / "status.json", damaged)
+            self.lines[status.LAST_ATTEMPT] = (
+                f"2026-12-24 18:00, stopped: {self.mine / 'data' / 'hosts.toml'} is wrong."
+            )
+            self.assertIn(status.LAST_ATTEMPT, [p.label for p in self.standing().problems], damaged)
+            status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
+            self.assertEqual(saved_files.load_state("status.json", {}), {"watcher": "2026-12-24 16:50"})
 
     def test_the_other_messages_that_are_read_once_are_remembered_beside_it(self) -> None:
         one_day = self.cfg | {"run_days": ["Mon"]}

@@ -25,6 +25,7 @@ name = "tasks"
 what = "Does one whole thing that a person asks for, or that the watcher does for them, by calling the steps."
 modules = [
     "add",
+    "after_update",
     "calibrate",
     "export",
     "faithful",
@@ -96,6 +97,7 @@ modules = [
     "ai_program",
     "ai_responses",
     "common",
+    "evidence_file",
     "llm",
     "master_cv",
     "notify",
@@ -127,14 +129,4 @@ modules = [
     "typefaces",
     "ui",
     "yaml_text",
-]
-
-# The imports that break the rule today. The test fails on an import that breaks the rule and is not here, and on one
-# here that is gone, or that breaks it no longer. It cannot tell that one was added, so the review holds the rest: the
-# list only gets shorter, and an import added to it needs a design note of its own.
-[wrong_way]
-imports = [
-    # From a higher layer
-    "publish -> status",
-    "status -> cli",
 ]

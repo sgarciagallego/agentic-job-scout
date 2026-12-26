@@ -33,6 +33,7 @@ from . import (
     choose_ai,
     common,
     draft,
+    evidence_file,
     files,
     llm,
     render,
@@ -43,6 +44,7 @@ from . import (
     settings,
     status,
     systems,
+    tracker,
     ui,
 )
 from .common import Config
@@ -269,7 +271,7 @@ def your_evidence(cfg: Config) -> Check:
         text = "your evidence is still the template, so no run starts" if still else text
         return Check(WRONG, text, stop.fix, mid(stop.what), later=still)
     try:
-        left = run.unfilled_evidence(cfg)
+        left = evidence_file.unfilled_evidence(cfg)
     except OSError as e:
         fix = f"{ui.short(path)}: {e.strerror}. Let your account read it."
         return Check(WRONG, "your evidence file cannot be read", fix)
@@ -370,8 +372,6 @@ def drafting(master: Check, browser: Check, writers: list[Check]) -> list[Check]
 
 def the_board(cfg: Config, vault: status.Vault) -> list[Check]:
     """Your vault, and what the board needs in it."""
-    from . import tracker  # here: it imports status, through publish
-
     checks = []
     for p in vault.problems:
         if p.label == status.VAULT:

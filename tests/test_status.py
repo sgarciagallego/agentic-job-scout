@@ -211,7 +211,7 @@ class WhatNeedsYou(Fixture):
             (names.WAITING, "2 cards wait: "),
         ):
             with self.subTest(what):
-                publish.write_watcher_status(self.cfg, "2026-12-24 16:40", [], SIGNED_OUT, what)
+                status.write_watcher_status(self.cfg, "2026-12-24 16:40", [], SIGNED_OUT, what)
                 said = status.status_lines(status.status_file(self.cfg))
                 self.assertEqual(status.waits(said), (status.WAITS[what], SIGNED_OUT))
                 self.lines = {
@@ -492,7 +492,7 @@ class TheWatcher(Fixture):
         self.assertNotIn("schedule", self.screen())  # which would start a second one
 
     def test_the_watcher_of_this_computer_is_never_called_another_ones(self) -> None:
-        publish.write_watcher_status(self.cfg, "2026-12-24 16:40", [])
+        status.write_watcher_status(self.cfg, "2026-12-24 16:40", [])
         self.lines = status.status_lines(status.status_file(self.cfg))
         self.stop_watcher(NOW - timedelta(minutes=20))  # its last look was before it wrote
         self.assertEqual(self.standing().watching.state, "not set up")
@@ -543,7 +543,7 @@ class TheNextRun(Fixture):
     def test_a_watcher_that_has_just_started_says_itself_that_it_starts_the_runs(self) -> None:
         self.off()
         (self.logs / "watch.alive").unlink()
-        publish.write_watcher_status(self.cfg, "2026-12-24 16:50", [], runs=True)
+        status.write_watcher_status(self.cfg, "2026-12-24 16:50", [], runs=True)
         text = status.status_file(self.cfg).read_text(encoding="utf-8")
         self.assertIn("- **Next run:** 2026-12-25 07:00\n", text)
 
@@ -657,8 +657,8 @@ class TheNote(Fixture):
         return status.status_file(self.cfg).read_text(encoding="utf-8")
 
     def test_with_nothing_wrong_it_says_so_first(self) -> None:
-        publish.write_status(self.cfg, "2026-12-24 07:04", 4, failed=1)
-        publish.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
+        status.write_status(self.cfg, "2026-12-24 07:04", 4, failed=1)
+        status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
         self.assertEqual(
             self.written().split("\n\n")[:2],
             [
@@ -674,7 +674,7 @@ class TheNote(Fixture):
 
     def test_what_needs_you_comes_first_and_is_not_said_twice(self) -> None:
         self.card("Brightwell", names.DRAFT_FAILED)
-        publish.write_status(self.cfg, "2026-12-24 07:04", problem=SIGNED_OUT)
+        status.write_status(self.cfg, "2026-12-24 07:04", problem=SIGNED_OUT)
         text = self.written()
         self.assertTrue(text.startswith("**Needs you:** 2 things.\n\n- **Last attempt:** 2026-12-24 07:04, stopped: "))
         self.assertIn("- **Draft failed:** 1 draft failed: Brightwell.", text)
@@ -682,28 +682,28 @@ class TheNote(Fixture):
 
     def test_a_run_clears_what_the_watcher_said_of_settings_that_are_right_now(self) -> None:
         wrong = "Your last change is not in use. Put salary right."
-        publish.write_watcher_status(self.cfg, "2026-12-24 16:40", [], settings_wrong=wrong)
+        status.write_watcher_status(self.cfg, "2026-12-24 16:40", [], settings_wrong=wrong)
         self.assertIn("Put salary right", self.written())
         with mock.patch.object(common, "read_config", side_effect=SystemExit("still wrong")):
-            publish.write_status(self.cfg, "2026-12-24 16:45", 4)
+            status.write_status(self.cfg, "2026-12-24 16:45", 4)
             self.assertIn("Put salary right", self.written())
-        publish.write_status(self.cfg, "2026-12-24 16:50", 4)
+        status.write_status(self.cfg, "2026-12-24 16:50", 4)
         self.assertNotIn("Put salary right", self.written())
 
     def test_a_reason_to_wait_keeps_the_time_it_was_first_seen(self) -> None:
         for minute in (40, 50):
-            publish.write_watcher_status(self.cfg, f"2026-12-24 16:{minute}", [], SIGNED_OUT)
+            status.write_watcher_status(self.cfg, f"2026-12-24 16:{minute}", [], SIGNED_OUT)
         self.assertIn(f"- **{WAITING}:** since 2026-12-24 16:40, Claude is signed out.", self.written())
-        publish.write_watcher_status(self.cfg, "2026-12-24 16:55", [], SIGNED_OUT, names.DRAFT_WAITING)
+        status.write_watcher_status(self.cfg, "2026-12-24 16:55", [], SIGNED_OUT, names.DRAFT_WAITING)
         self.assertIn("- **Drafting is waiting:** since 2026-12-24 16:55, Claude is signed out.", self.written())
         self.assertNotIn(WAITING, self.written())
-        publish.write_watcher_status(self.cfg, "2026-12-24 17:00", [])
+        status.write_watcher_status(self.cfg, "2026-12-24 17:00", [])
         self.assertNotIn("waiting", self.written())
 
     def test_a_vault_that_is_away_is_never_written_to(self) -> None:
         self.vault.rename(self.root / "elsewhere")
         with self.assertLogs("rolecrawl.status", "WARNING") as said:
-            publish.write_status(self.cfg, "2026-12-24 07:04", 4)
+            status.write_status(self.cfg, "2026-12-24 07:04", 4)
         self.assertFalse(self.vault.exists())
         self.assertNotIn(str(self.vault), said.output[0])
 
@@ -714,7 +714,7 @@ class TheNote(Fixture):
             "[a](b) *c* %% 5 < 6",
         ):
             with self.subTest(said):
-                publish.write_status(self.cfg, "2026-12-24 07:04", problem=said)
+                status.write_status(self.cfg, "2026-12-24 07:04", problem=said)
                 lines = status.status_lines(status.status_file(self.cfg))
                 self.assertEqual(status.stopped_why(lines), said)
         self.assertIn(r"\[a\]\(b\)", self.written())
@@ -926,6 +926,24 @@ class TheCommand(Fixture):
         files.write_text(file, 'vault = "/x\n')
         with mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(file)}):
             self.assertIn("line 1", self.screen())
+
+    def test_a_mistake_in_your_list_of_market_pay_is_named_as_no_run_can_start(self) -> None:
+        self.assertIn("Nothing needs you.", self.screen())
+        (self.root / "data").mkdir()
+        files.write_text(self.root / "data" / "market-pay.toml", "pages = [")
+        yours = {"ROLECRAWL_HOME": str(self.root), "ROLECRAWL_CONFIG": str(self.config)}
+        done = subprocess.run(  # in a process of its own, as a list is read when its module is loaded
+            [sys.executable, "-c", "from rolecrawl import cli; cli.main()", "status"],
+            env=os.environ | yours | {"XDG_STATE_HOME": str(self.state), "PYTHONPATH": str(files.SHIPPED.parent)},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stdout), (1, ""))
+        self.assertIn("market-pay.toml has a mistake on line 1", done.stderr)
 
     def test_a_step_that_init_has_left_is_named_and_stops_nothing(self) -> None:
         with mock.patch.object(relocate, "pending", return_value=True):

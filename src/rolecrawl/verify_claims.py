@@ -49,7 +49,8 @@ from pathlib import Path
 from typing import Any
 
 from . import files, page_text, roles
-from .common import config, read_evidence
+from .common import config
+from .evidence_file import read_evidence
 from .index_note import Role
 from .settings import rule_regex
 

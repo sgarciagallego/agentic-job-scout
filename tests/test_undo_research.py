@@ -17,6 +17,7 @@ from rolecrawl import (
     collect,
     common,
     draft,
+    evidence_file,
     files,
     headings,
     index_note,
@@ -26,7 +27,6 @@ from rolecrawl import (
     research,
     restore,
     roles,
-    run,
     undo,
     watch,
 )
@@ -1087,7 +1087,7 @@ class ResearchedAgain(Board):
         added = watch.AddEnded("moved")
         with (
             mock.patch.object(watch, "add_card", return_value=added) as add_card,
-            mock.patch.object(run, "stop_for_unfilled_evidence"),
+            mock.patch.object(evidence_file, "stop_for_unfilled_evidence"),
         ):
             self.wait(MINUTE)
             add_card.assert_not_called()

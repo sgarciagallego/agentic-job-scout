@@ -21,7 +21,6 @@ import contextlib
 import copy
 import json
 import logging
-import re
 import socket
 import subprocess
 import sys
@@ -33,7 +32,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import ai, binned, changes, direct, export, files, layout, llm, names, places, research, roles, ui
+from . import ai, binned, changes, direct, evidence_file, export, files, layout, llm, names, places, research, roles, ui
 from . import notify as alerts
 from .changes import set_aside
 from .collect import JOB_FEEDS, collect, network_fault
@@ -76,13 +75,12 @@ from .publish import (
     notify,
     publish,
     review_failure,
-    tell_hung_run,
     write_run_note,
-    write_status,
 )
 from .review import KEPT, Kept, review
 from .settings import ConfigError
 from .sites import never_read
+from .status import tell_hung_run, write_status
 
 log = logging.getLogger(__name__)
 
@@ -467,20 +465,6 @@ def none_reviewed(failed: list[Job], cfg: Config) -> str:
     )
 
 
-def unfilled_evidence(cfg: Config) -> list[str]:
-    """The template's [placeholders] still in the evidence file: with these left in, every review judges nothing."""
-    evidence = Path(cfg["evidence_file"])
-    if not evidence.is_file():
-        why = names.Reason(
-            f"evidence_file in config.toml names {ui.short(evidence)}, and there's no file there. {files.program()} init creates one to fill in.",
-            f"Your evidence file is not where config.toml says. {files.program()} init makes a new one.",
-        )
-        sys.exit(why)
-    template = set(re.findall(r"\[[^\]\n]{4,}\]", files.find("templates/Evidence.md").read_text(encoding="utf-8")))
-    yours = files.own_text(evidence)
-    return sorted(p for p in template if p in yours)
-
-
 class AlreadyRunning(SystemExit):
     """A stop because another run is going on. It sends an alert only when that one has gone on for too long."""
 
@@ -731,7 +715,7 @@ def make_ready(cfg: Config, args: argparse.Namespace) -> None:
         files.make_dir(folder)
     stop_for_flat_notes(cfg)
     if not args.no_review:
-        stop_for_unfilled_evidence(cfg, then=names.ONCE_FIXED)
+        evidence_file.stop_for_unfilled_evidence(cfg, then=names.ONCE_FIXED)
         llm.stop_if_signed_out(cfg, "review")
     if not args.source:
         stop_without_network(preview=args.dry_run or args.no_review)
@@ -777,19 +761,6 @@ def stop_for_flat_notes(cfg: Config) -> None:
             f"folders first: {files.program()} migrate (to preview), then add --apply. Nothing was changed.",
             f"{len(flat)} role note{'s use' if len(flat) != 1 else ' uses'} the older layout. "
             f"Run {files.program()} migrate to see the move, then add --apply.",
-        )
-        sys.exit(why)
-
-
-def stop_for_unfilled_evidence(cfg: Config, then: str = "") -> None:
-    """Stop while the evidence file still has three or more of the template's placeholders. `then` ends the alert."""
-    if (left := unfilled_evidence(cfg)) and len(left) >= 3:
-        why = names.Reason(
-            f"{ui.short(Path(cfg['evidence_file']))} still has {len(left)} of the template's placeholders in "
-            f"square brackets, such as {min((p for p in left if len(p) >= 10), key=len, default=left[0])}. Every advert is rated against this file, so "
-            "replace them with your own facts first. While the file is still the template, "
-            f"{files.program()} init --from <your CV> starts it from your CV. Nothing was changed.",
-            f"Your evidence file still has {len(left)} placeholders. Replace them with your own facts. {then}".strip(),
         )
         sys.exit(why)
 

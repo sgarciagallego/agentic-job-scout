@@ -19,6 +19,7 @@ from typing import Any
 from unittest import mock
 
 from rolecrawl import (
+    after_update,
     ai,
     ai_claude_code,
     ai_http,
@@ -278,7 +279,9 @@ class FindJobs(Fixture):
         step = status.Problem("Setup", "Your role notes use an older layout.", "Run rolecrawl init.")
         first = doctor.look(self.cfg, [step])[0][1][0]
         self.assertEqual((first.mark, first.text, first.fix), (WRONG, "an update left a step for init", step.fix))
-        with mock.patch.object(cli, "init_step", return_value=("Your notes use old names.", "Run rolecrawl init.")):
+        with mock.patch.object(
+            after_update, "init_step", return_value=("Your notes use old names.", "Run rolecrawl init.")
+        ):
             self.assertEqual(self.the_one(WRONG).said, "your notes use old names")
 
     def test_it_runs_when_most_commands_stop_for_init(self) -> None:

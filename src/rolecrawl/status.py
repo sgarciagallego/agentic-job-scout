@@ -15,7 +15,7 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import Future
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -23,8 +23,24 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import ai, common, files, llm, names, roles, schedule, settings, systems, ui
-from .common import CACHE, LOGS, STATE, Config
+from . import (
+    after_update,
+    ai,
+    common,
+    evidence_file,
+    files,
+    llm,
+    names,
+    publish,
+    roles,
+    schedule,
+    settings,
+    systems,
+    tracker,
+    ui,
+)
+from . import notify as alerts
+from .common import CACHE, LOGS, STATE, Config, locked
 from .yaml_text import frontmatter
 
 log = logging.getLogger(__name__)
@@ -242,9 +258,7 @@ CODE = re.compile(r"(`[^`]+`)")  # a command or a name in a message, which the n
 
 def in_markdown(said: str) -> str:
     """A message for the note, with nothing in it but `code` read as Markdown, as it can quote a file's name."""
-    from .publish import md_text  # here: it imports this module
-
-    return "".join(part if i % 2 else md_text(part) for i, part in enumerate(CODE.split(said)))
+    return "".join(part if i % 2 else publish.md_text(part) for i, part in enumerate(CODE.split(said)))
 
 
 def as_said(line: str) -> str:
@@ -291,6 +305,89 @@ def nothing_needed(s: Standing) -> str:
     return "Nothing needs you." + ("" if s.plan.at or s.plan.words.startswith(NOT_KNOWN) else " No run is planned.")
 
 
+def write_status(
+    cfg: Config,
+    when: str,
+    added: int | None = None,
+    problem: str = "",
+    failed: int = 0,
+    unresearched: Iterable[str] = (),
+    rules: str = "",
+) -> Path:
+    """Record a run in Status.md beside the tracker: one that finished, or an attempt that stopped and why.
+
+    A notification can fail to arrive, so this is the health signal in the place you already
+    look. A run that stops says why here, and a next run in the past says that the runs themselves
+    have stopped. `failed` is how many reviews failed, `unresearched` why companies were not researched, and `rules`
+    what to say when your rules let nothing through.
+    """
+    system, settings_right = ask_system(), False
+    with suppress(OSError, ValueError, SystemExit):
+        settings_right = bool(common.read_config())
+    with locked():  # from reading its lines to writing them, so the watcher's lines are never lost
+        lines = status_lines(status_file(cfg))
+        if settings_right:  # what the watcher said of them is over
+            lines.pop(SETTINGS, None)
+        if added is None:  # this attempt stopped: keep what the last finished run said
+            lines.setdefault(LAST_RUN, "none has finished yet")
+            stopped = problem.startswith("Stopped ")  # a problem can open with the word: said once
+            lines[LAST_ATTEMPT] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
+        else:
+            lines[LAST_RUN] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
+                f", {publish.reviews_failed(failed)}" if failed else ""
+            )
+            lines[LAST_RUN] += "".join(f". {why[0].upper()}{why[1:].rstrip('.')}" for why in unresearched)
+            lines.pop(LAST_ATTEMPT, None)
+            lines[RULES] = rules
+        return save_status(cfg, lines, system)
+
+
+def tell_hung_run(cfg: Config, when: str) -> bool:
+    """Say in Status.md, and once in an alert, that a run has gone on for too long. Whether one has."""
+    why, first = common.hung_run()
+    if first:
+        alerts.send(cfg, names.ALERT + names.RUN_STOPPED, names.short(why))
+        alerts.heartbeat(cfg, ok=False, detail=why)
+        try:
+            write_status(cfg, when, problem=why)
+        except (OSError, ValueError, common.StateBusyError):
+            # publish.log, as this function was there: a line in the log keeps the name it had
+            publish.log.exception("could not write in the status note that a run goes on for too long")
+    return bool(why)
+
+
+def write_watcher_status(
+    cfg: Config,
+    when: str,
+    drafting: list[str],
+    waiting: str = "",
+    what: str = names.WAITING,
+    settings_wrong: str = "",
+    runs: bool = False,
+) -> Path:
+    """Record in Status.md that the board is being watched, and what is being drafted or why work is waiting.
+
+    `what` says which work waits, in the words of its alert. `settings_wrong` says why a change to config.toml is not in
+    use, and `runs` whether this watcher starts the runs.
+    """
+    system = ask_system(watched=True, runs=runs)
+    with locked():  # from reading its lines to writing them, so a run's lines are never lost
+        lines = status_lines(status_file(cfg))
+        lines[WATCHER] = f"last checked the board at {when}"
+        label = WAITS[what]
+        if (label, waiting) != waits(lines):  # the same reason keeps the time it was first seen
+            lines |= dict.fromkeys(WAITS.values(), "")
+            lines[label] = f"since {when}, {waiting}" if waiting else ""
+        lines[DRAFTING] = (
+            f"{', '.join(sorted(drafting))}. A draft usually takes {names.DRAFT_TAKES}." if drafting else ""
+        )
+        lines[SETTINGS] = settings_wrong
+        written = save_status(cfg, lines, system, watched=True, runs=runs)
+        with suppress(OSError):  # only to tell it from the watcher of another computer later
+            common.save_state("status.json", {"watcher": when})
+        return written
+
+
 # ---------- the vault, which can be on a drive that hangs ----------
 
 
@@ -307,8 +404,6 @@ class Vault:
 
     def read(self, lines: dict[str, str] | None = None) -> Vault:
         """Read it all, with these lines when they were read before."""
-        from . import cli, tracker  # here: they import this module, or start it
-
         self.lines = lines
         if gone := vault_away(self.cfg, roles.board_is_there):
             self.problems = [gone]
@@ -319,7 +414,7 @@ class Vault:
             self.problems += [p for p in (no_evidence(self.cfg),) if p]
             with suppress(OSError, ValueError, files.InCloud):
                 self.lines = status_lines(status_file(self.cfg))
-            self.step = cli.init_step(self.cfg)
+            self.step = after_update.init_step(self.cfg)
             self.tracker = tracker.base_path(self.cfg)
         with suppress(OSError):
             self.board = board(self.cfg)
@@ -391,11 +486,11 @@ def vault_away(cfg: Config, look: Callable[[Config], bool]) -> Problem | None:
 
 def no_evidence(cfg: Config) -> Problem | None:
     """An evidence file that no run can rate adverts against, in the words that a run stops with."""
-    from .run import stop_for_unfilled_evidence  # here: it imports publish, which imports this module
+    from . import pay  # noqa: F401 - never used, but a mistake in your market-pay.toml stops every run, and this too
 
     try:
         with suppress(OSError):
-            stop_for_unfilled_evidence(cfg)
+            evidence_file.stop_for_unfilled_evidence(cfg)
     except SystemExit as e:  # files.NotTextError too
         return Problem("Your evidence", *in_two(str(e.code).removesuffix(" Nothing was changed.")))
     return None
@@ -827,11 +922,9 @@ def ai_words(cfg: Config) -> str:
 
 def trouble() -> tuple[Config | None, list[Problem]]:
     """Your settings, or None and why there are none to work with, and whether init has a move left to make."""
-    from .cli import to_move  # here: it starts this module
-
     path, me, step = common.config_path(), files.program(), []
     with suppress(OSError):
-        step = [Problem("Setup", *said)] if (said := to_move()) else []
+        step = [Problem("Setup", *said)] if (said := after_update.to_move()) else []
     if not path.is_file():
         return None, step or [Problem("Setup", NOT_SET_UP_HERE, f"Run {me} init to do that.")]
     try:

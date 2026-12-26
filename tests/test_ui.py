@@ -553,7 +553,7 @@ class InOnePiece(unittest.TestCase):
         self.assertLessEqual(max(map(len, plain.splitlines())), 30)
 
     def test_a_path_with_spaces_in_a_stop_is_never_split(self) -> None:
-        from rolecrawl import common, files, ui
+        from rolecrawl import evidence_file, files, ui
 
         with tempfile.TemporaryDirectory(prefix="my  settings ") as folder:
             broken, encoded, missing = (
@@ -564,7 +564,7 @@ class InOnePiece(unittest.TestCase):
             stops: dict[Path, Callable[[], object]] = {
                 broken: lambda: files.read_toml(broken),
                 encoded: lambda: files.read_toml(encoded),
-                missing: lambda: common.read_evidence(missing),
+                missing: lambda: evidence_file.read_evidence(missing),
             }
             for path, stop in stops.items():
                 with self.assertRaises(SystemExit) as stopped:

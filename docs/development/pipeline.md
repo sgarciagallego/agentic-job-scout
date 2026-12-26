@@ -367,7 +367,7 @@ Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. 
 
 Each module in `src/rolecrawl/` has a layer, and imports only from its own or a lower one. [The file of layers](../../scripts/layers.toml) says in a sentence what belongs in each, so it tells you where a new module goes. The modules of a layer never import each other in a loop. An import inside a function counts as one at the top does.
 
-The imports that still break the rule are listed in that file, and [a test](standards.md#code) stops any other ([decision 0070](decisions/0070-imports-point-one-way.md)). An entry covers every import between its two modules. The test looks for loops with the listed imports left out, so it passes a new loop that goes through one of them. That loop goes when the listed import does.
+[A test](standards.md#code) fails on any import that breaks the rule, and [no import is let off](decisions/0076-no-import-is-let-off.md). It reads the import lines alone. So it does not see a module that is loaded by its name in a string, as `cli.py` loads each command. Nor does it see two modules that share a file or a global.
 
 ```
 rolecrawl/                 a clone of the repository
@@ -400,7 +400,9 @@ rolecrawl/                 a clone of the repository
     asking.py         how one question is asked, refused and gone back from
     answers.py        reads and checks each answer to init
     cv.py             reads the CV you have, for init --from
+    evidence_file.py  reads your evidence file, or stops and says what it lacks
     relocate.py, rename.py   init's moves of files and statuses from older versions
+    after_update.py   what an update left for init to do, which stops the other commands
     run.py            stages 1 to 5 and the follow-up checks
     add.py            adds one advert you found, for the command and the board
     discover.py       company discovery, started by run.py after a run when due
@@ -409,7 +411,7 @@ rolecrawl/                 a clone of the repository
     reasons.py        why your rules left an advert out, in words
     why.py            what became of an advert, from what each stage left
     doctor.py         tries each part of your setup, for ./rolecrawl doctor and the end of init
-    status.py         how things stand: what needs you, the runs, the watcher, the board and the AI
+    status.py         how things stand: what needs you, the runs, the watcher, the board and the AI. It writes Status.md
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep

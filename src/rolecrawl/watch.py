@@ -69,6 +69,7 @@ from . import (
     check_docs,
     collect,
     draft,
+    evidence_file,
     files,
     llm,
     names,
@@ -107,9 +108,8 @@ from .common import (
     work_on,
 )
 from .names import Plain, Reason, short
-from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import day_list, slots
-from .status import no_column_why
+from .status import no_column_why, tell_hung_run, write_status, write_watcher_status
 from .unfinished_notes import finish_writes
 from .yaml_text import frontmatter, set_field
 
@@ -1499,7 +1499,7 @@ class Watcher:
             return
         try:
             run.stop_for_flat_notes(self.cfg)
-            run.stop_for_unfilled_evidence(self.cfg)
+            evidence_file.stop_for_unfilled_evidence(self.cfg)
         except SystemExit as e:
             self.wait_to_add(e.code)
             return

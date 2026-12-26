@@ -36,6 +36,7 @@ from rolecrawl import (
     restore,
     run,
     settings,
+    status,
     tracker,
     ui,
     watch,
@@ -146,7 +147,7 @@ def alerts(roles: Path) -> list[list[str]]:
 
 def waiting_line(tracker_dir: Path) -> str:
     """The line of Status.md that says why drafting and adding wait."""
-    note = publish.write_watcher_status(
+    note = status.write_watcher_status(
         CFG | {"tracker_dir": tracker_dir / "waiting"}, "2026-12-21 10:00", [], "Claude cannot be reached."
     )
     return next(line for line in note.read_text(encoding="utf-8").splitlines() if "waiting" in line)

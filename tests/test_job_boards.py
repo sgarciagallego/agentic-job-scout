@@ -69,6 +69,17 @@ class CompanyLists(unittest.TestCase):
                 self.assertIn("Correct it there, or put back" if where else "Put back", str(stop.exception))
             self.assertEqual(files.read_text(mine), held)
 
+    def test_a_list_in_another_encoding_says_so(self) -> None:
+        own_state_folder(self)
+        mine = saved_files.saved("companies.json")
+        for encoding in ("utf-16", "cp1252"):  # as older editors on Windows save one
+            files.write_whole(mine, "[]")
+            mine.write_bytes('[{"ats": "ashby", "slug": "acme", "name": "Café"}]'.encode(encoding))
+            with self.subTest(encoding), self.assertRaises(saved_files.DamagedError) as stop:
+                job_boards.load_companies()
+            self.assertIn(" is damaged, as it is not saved as UTF-8, and cannot be read", str(stop.exception))
+            self.assertIn("Correct it there, or put back", str(stop.exception))
+
     def test_your_list_is_read_though_an_editor_put_a_byte_order_mark_before_it(self) -> None:
         own_state_folder(self)
         mine, board = saved_files.saved("companies.json"), {"ats": "ashby", "slug": "a-company-of-this-test"}

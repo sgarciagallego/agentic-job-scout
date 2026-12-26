@@ -140,10 +140,11 @@ def floor(cfg: dict[str, Any]) -> int:
     return int(cfg.get("salary_floor") or cfg.get("salary_floor_gbp") or 0)
 
 
-def not_there(what: str) -> SystemExit:
-    """A stop for what your settings name and your copy of places.toml has lost, as the settings themselves are checked."""
+def not_there(what: str, instead: str = "") -> SystemExit:
+    """A stop for what your settings name and your copy of places.toml has not, as the settings themselves are checked."""
     mine = ui.short(files.user_dir() / "data" / "places.toml")
-    return SystemExit(f"{mine} has no {what}. Put it back there, or choose another with {files.program()} init.")
+    instead = instead or f"choose another with {files.program()} init"
+    return SystemExit(f"{mine} has no {what}. Add it there, or {instead}.")
 
 
 def own_line(name: str, line: str, ref: dict[str, Any] | None = None) -> Any:
@@ -162,6 +163,8 @@ def country(cfg: dict[str, Any], ref: dict[str, Any] | None = None) -> dict[str,
     name, known = cfg.get("country") or "United Kingdom", (ref or _REF)["countries"]
     if name not in known:
         raise not_there(f"country {name!r}")
+    if (region := known[name]["region"]) not in (ref or _REF)["regions"]:
+        raise not_there(f"region {region!r}", f"correct the region of {name!r}")
     own = {"eu": own_line(name, "eu", ref), "currency": currency(cfg, ref)}
     return {"name": name, "jobicy": "", **known[name], **own}
 

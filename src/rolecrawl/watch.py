@@ -78,6 +78,8 @@ from . import (
     llm,
     names,
     notify,
+    pace,
+    pay,
     places,
     rename,
     restructure,
@@ -482,10 +484,10 @@ class Watcher:
     # ---------- your settings, when they change ----------
 
     def new_settings(self) -> None:
-        """Use config.toml, places.toml and the key file as they are now, once one has changed and no card is worked on.
+        """Use config.toml, your own LISTS and the key file as they are now, once one has changed and no card is worked on.
 
         No other card is started while they wait, or it would be made with settings you have replaced. With a mistake
-        in config.toml or places.toml all that was in use stays, which Status.md and one alert say at once, and no run
+        in config.toml or a list all that was in use stays, which Status.md and one alert say at once, and no run
         starts until it is right.
         """
         if not self.settings.changed(self.clock()):
@@ -560,7 +562,7 @@ class Watcher:
         if saved or self.settings.wrong != said:
             log.warning("%s", self.settings.wrong)
         if first:
-            file = "places.toml" if "places.toml" in why else "config.toml"
+            file = next((f"{name}.toml" for name in LISTS if f"{name}.toml" in why), "config.toml")
             other = f"Your last change to {file} cannot be used. No run starts until it is right. Status.md says why."
             notify.send(self.cfg, names.ALERT + names.SETTINGS_WRONG, short(why, other))
 
@@ -1768,10 +1770,15 @@ def draft_pool(cfg: Config) -> ThreadPoolExecutor:
     return ThreadPoolExecutor(workers(cfg), thread_name_prefix="draft")
 
 
-def as_they_are() -> tuple[Config, list[tuple[ModuleType, dict[str, Any]]]]:
-    """config.toml as it is now, and what each module makes of places.toml. Nothing of it is in use yet.
+# The lists of your own that a card needs. Of the others, models.toml is read at each use, and gap-labels.toml is for
+# calibrate alone.
+LISTS = ("hosts", "market-pay", "places", "tools")
 
-    A mistake in either raises, also when places.toml only lacks what the country in config.toml needs.
+
+def as_they_are() -> tuple[Config, list[tuple[ModuleType, dict[str, Any]]]]:
+    """config.toml as it is now, and what each module makes of your LISTS. Nothing of it is in use yet.
+
+    A mistake in any raises, also when places.toml only lacks what the country in config.toml needs.
     """
     of_places = places.tables(ref := places.read())
     try:
@@ -1781,11 +1788,17 @@ def as_they_are() -> tuple[Config, list[tuple[ModuleType, dict[str, Any]]]]:
             places.country(read_config(), ref)
         raise
     places.country(cfg, ref)
-    return cfg, [(places, of_places), *((module, module.tables(of_places)) for module in (figures, listings))]
+    return cfg, [
+        (places, of_places),
+        *((module, module.tables(of_places)) for module in (figures, listings)),
+        (pace, {"HOSTS": files.reference("hosts")}),
+        (pay, {"_MARKET": files.reference("market-pay")}),
+        (verify_claims, verify_claims.tables(files.reference("tools"))),
+    ]
 
 
 class SettingsFiles:
-    """config.toml, your places.toml and the key file as the watcher last read them, to see when one has changed.
+    """config.toml, your own LISTS and the key file as the watcher last read them, to see when one has changed.
 
     Made before config.toml is first read, so a change made while the watcher starts is seen.
     """
@@ -1802,7 +1815,8 @@ class SettingsFiles:
     def stamps() -> list[tuple[int, int] | None]:
         """The time and size of each, or None for one that is not there."""
         found: list[tuple[int, int] | None] = []
-        for path in (config_path(), files.user_dir() / "data" / "places.toml", files.env_file()):
+        lists = (files.user_dir() / "data" / f"{name}.toml" for name in LISTS)
+        for path in (config_path(), *lists, files.env_file()):
             try:
                 st = path.stat()
             except OSError:

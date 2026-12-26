@@ -341,6 +341,8 @@ class ToldOfAStop(Lists):
         before, header, ireland = shipped.partition("[countries.Ireland]\n")
         self.save("places", before + header + re.sub(r'(?m)^currency = "EUR"\n', "", ireland, count=1))
         self.assertIn("no line for currency in [countries.Ireland]", status.as_said(self.look()))
+        self.save("places", before + header + ireland.replace('region = "Europe"', 'region = "Atlantis"', 1))
+        self.assertIn("has no region 'Atlantis'", status.as_said(self.look()))
         self.save("places", shipped)
         self.assertNotIn("places.toml", self.look())
 
@@ -880,11 +882,12 @@ class TheMemoryOfIt(Lists):
         self.assertEqual((self.told(), self.heartbeat.call_count), (0, 1))
         self.assertIn("- **Your copy of data/hosts.toml:** ", self.note.read_text(encoding="utf-8"))
 
-    def test_a_damaged_memory_stops_neither_the_note_nor_status(self) -> None:
-        for damaged in ("{", "[]", '{"lists": []}', '{"lists": {"hosts": 3}}'):
+    def test_a_damaged_memory_stops_neither_the_alert_nor_the_note_nor_status(self) -> None:
+        for damaged in ("{", "[]", '{"lists": []}', '{"lists": {"hosts": 3}}', '{"lists": {"hosts": ["x"]}}'):
             files.write_text(self.saved / "notices.json", damaged)
             for command in ("run", "watch"):
                 self.note.write_text("", encoding="utf-8")
                 (self.saved / "status.json").unlink(missing_ok=True)  # or the watcher would leave the note for a day
                 self.start(command, hosts="no gaps")
                 self.assertIn("- **Your copy of data/hosts.toml:** ", self.note.read_text(encoding="utf-8"), damaged)
+            self.assertEqual(self.told(), 1, damaged)  # by the first of them, as it is remembered again

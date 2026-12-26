@@ -17,6 +17,7 @@ import tempfile
 import tomllib
 import unittest
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -952,9 +953,44 @@ class YourOwnList(unittest.TestCase):
                 elif pattern != "KSh)|(":  # which goes in, and changes what the rest of it finds
                     self.assertRaises((re.error, OverflowError), figures._pattern, {code: pattern})
 
+    def test_a_language_that_no_date_can_be_written_in_is_named(self) -> None:
+        """By the same verdict as places.long_date gives, where it would stop a letter that is paid for."""
+        months = [f"month {n}" for n in range(1, 13)]
+        welsh = {"form": "{day} {month} {year}", "months": months}
+        right, stops, odd = "a date", "a stop", "no date, and no stop"
+        for name, entry, gives in (
+            ("cy", welsh, right),
+            ("cy-GB", {"form": "{month} {day}"}, right),  # with the months of cy
+            ("CY-gb", {"form": "{month} {day}"}, right),
+            ("br", {"form": "{day} {month}"}, stops),
+            ("br-FR", {"form": "{month} {day}"}, stops),
+            ("br", {"months": months}, stops),
+            ("br", welsh | {"months": months[:11]}, stops),
+            ("br", welsh | {"form": "{day} {mois}"}, stops),
+            ("br", welsh | {"form": "{day} {month"}, stops),
+            ("br", welsh | {"months": "month by month"}, odd),
+            ("br", welsh | {"months": [*months[:11], 12]}, odd),
+        ):
+            dates: dict[str, dict[str, Any]] = {"cy": welsh} | {name: entry}
+            lines = [(f"dates.{code}", said) for code, said in dates.items()]
+            text = "".join(
+                f"[{at}]\n" + "".join(f"{k} = {files.toml_value(v)}\n" for k, v in said.items()) for at, said in lines
+            )
+            with self.subTest(name=name, entry=entry):
+                with mock.patch.object(files, "user_dir", return_value=self.folder):
+                    mine = self.copy("places", f"anywhere = []\n[regions]\n[currencies]\n[countries]\n{text}")
+                    (said_of,) = files.list_problems("places") or [""]
+                wrong = f"{mine} has a form or months that give no date in [dates.{name}]. Write it as in "
+                self.assertTrue(said_of.startswith(wrong) if gives != right else not said_of, said_of)
+                with mock.patch.object(places, "DATES", dates):
+                    if gives == stops:
+                        self.assertRaises((LookupError, ValueError), places.long_date, date(2026, 12, 26), name)
+                    elif gives == right:
+                        self.assertIn("month 12", places.long_date(date(2026, 12, 26), name))
+
     def test_the_lists_are_those_that_the_code_reads(self) -> None:
         code = "\n".join(path.read_text(encoding="utf-8") for path in files.SHIPPED.glob("*.py"))
-        self.assertEqual(sorted(re.findall(r'files\.reference\("([^"]+)"\)', code)), sorted(files.LISTS))
+        self.assertEqual(set(re.findall(r'files\.reference\("([^"]+)"\)', code)), set(files.LISTS))
         for name in files.LISTS:
             self.assertTrue((files.SHIPPED / f"data/{name}.toml").is_file(), name)
 

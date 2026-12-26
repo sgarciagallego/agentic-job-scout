@@ -414,8 +414,13 @@ def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str, by_ru
             starts.setdefault(name, 1 if before != why else count and count + 1)
         return notices | {"lists": told | {name: [why, starts[name]] for name, why in mistakes.items()}}
 
-    try:
-        saved_files.update_state("notices.json", keep, {})  # first: one that nothing remembers would come back for ever
+    try:  # to remember it first, as an alert that nothing remembers would come back for ever
+        try:
+            saved_files.update_state("notices.json", keep, {})
+        except (ValueError, TypeError, AttributeError):  # damaged: without it you are only told once more
+            with saved_files.locked():
+                saved_files.saved("notices.json").unlink(missing_ok=True)
+                saved_files.update_state("notices.json", keep, {})
         if due := [name for name, n in starts.items() if n and (by_run or n in TRIES or n % THEN_EACH == 0)]:
             log.error("%s", " ".join(mistakes[name] for name in due))
             alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)

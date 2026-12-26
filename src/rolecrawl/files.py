@@ -943,6 +943,8 @@ def _in_table(part: str, mine: dict[str, Any], shipped: dict[str, Any]) -> Itera
             yield f"a code that is not letters alone in [{at}]"
         elif part == "currencies" and not _fits_a_figure(name, entry["pattern"]):
             yield f"a pattern that is no regular expression in [{at}]"
+        elif part == "dates" and not _writes_a_date(name, mine):
+            yield f"a form or months that give no date in [{at}]"
 
 
 _KINDS = {str: "text", list: "list of texts", int: "number", float: "number"}  # what a line of IN_EACH can hold
@@ -963,6 +965,19 @@ def _fits_a_figure(code: str, pattern: str) -> bool:
     except (re.error, OverflowError, RecursionError):
         return False
     return True
+
+
+def _writes_a_date(code: str, dates: dict[str, Any]) -> bool:
+    """Whether places.long_date can write a date of each month in this language, whose region takes what it lacks from it."""
+    known = {name.lower(): entry for name, entry in dates.items() if isinstance(entry, dict)}
+    entry = known.get(code.lower().split("-")[0], {}) | known[code.lower()]
+    months = entry.get("months", [])
+    if not _alike(months, [""]) or len(months) != 12:
+        return False
+    try:
+        return all(str(entry["form"]).format(day=1, month=month, year=2026) for month in months)
+    except (LookupError, ValueError, AttributeError, TypeError):  # no form, or one with another name in it
+        return False
 
 
 # Your own lists that this command goes on without, and what is wrong in each. Kept here, as most modules read their

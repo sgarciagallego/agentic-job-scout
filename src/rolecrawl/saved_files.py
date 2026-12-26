@@ -55,7 +55,7 @@ def saved(name: str) -> Path:
 class DamagedError(ValueError):
     """A saved file that cannot be read: `what` is wrong, and the `fix`. `short` names no folder of yours, for an alert.
 
-    `where` is the place of the damage, when that is known, such as " on line 3".
+    `where` is the place of the damage, or its cause, when that is known, such as " on line 3".
     """
 
     def __init__(self, path: Path, where: str = "") -> None:
@@ -91,17 +91,20 @@ def load_state(name: str, default: Any) -> Any:
         found = json.loads(files.read_text(p))
     except (ValueError, RecursionError) as e:
         if name not in FETCHED_AGAIN:
-            # People edit one of them by hand, where the line is of use
-            line = e.lineno if name == "companies.json" and isinstance(e, json.JSONDecodeError) else 0
-            raise DamagedError(p, f" on line {line}" if line else "") from e
+            where = ""
+            if name == "companies.json":  # which people edit by hand
+                if isinstance(e, json.JSONDecodeError):
+                    where = f" on line {e.lineno}"
+                elif isinstance(e, UnicodeDecodeError):
+                    where = ", as it is not saved as UTF-8,"
+            raise DamagedError(p, where) from e
         found = None
-    emptied = default is not None and not isinstance(found, type(default))  # such as null, from another tool
-    if emptied and name in FETCHED_AGAIN:
-        _log.warning("%s is damaged, so what it held is fetched again", name)
-        return default
-    if emptied and name in LOST_WITHOUT:
+    if default is None or isinstance(found, type(default)):
+        return found
+    if name not in FETCHED_AGAIN:  # in another form than rolecrawl's, such as null, from another tool
         raise DamagedError(p)
-    return found
+    _log.warning("%s is damaged, so what it held is fetched again", name)
+    return default
 
 
 def save_state(name: str, value: Any, private: bool = False) -> None:

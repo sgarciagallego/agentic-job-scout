@@ -17,6 +17,8 @@ Use this for any change to Python or shell code, and to its tests. Ruff, mypy an
   Source: PEP 257, 'The one-line docstring should NOT be a "signature" reiterating the function/method parameters' ([PEP 257](https://raw.githubusercontent.com/python/peps/main/peps/pep-0257.rst)).
 - [ ] **New state that changes is passed along or held by an object, not in a module's global.** Where a global is the right choice, such as a cache, a comment says why.
   Source: Google's Python style guide, "Avoid mutable global state" ([Google](https://raw.githubusercontent.com/google/styleguide/gh-pages/pyguide.md)).
+- [ ] **Code that moves to another module takes its checks with it.** The new module is in each area of `scripts/areas.toml` that the code was in, and in the [code map](../pipeline.md#the-code). `FETCHING` in `scripts/check_change.py` names it when it fetches, or says what may be fetched. So does a skill in `.agents/skills/` that named the old one for that code. No test sees one of these that is missing.
+  Source: project rule, [decision 0075](../decisions/0075-moved-code-keeps-its-checks.md).
 - [ ] **Another program is started by the path `files.program_path` finds.**
   Source: project rule, [Linux, macOS and Windows](../standards.md#linux-macos-and-windows).
 - [ ] **It works on Linux, macOS and Windows,** or the page on their differences says where it does not.

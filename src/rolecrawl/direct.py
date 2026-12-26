@@ -188,7 +188,8 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
             keeps = j["src"] in KEEPS_LINK or not match["url"]
             # Of the copy that the next run finds at the link that stays: with a part of the other one, it would look
             # edited
-            facts["fingerprint"] = listings.fingerprint(j if keeps else match)
+            kept = j if keeps else match
+            facts |= {"fingerprint": listings.fingerprint(kept), "fingerprint_before": kept.get("fingerprint_before")}
             if j["src"] in KEEPS_LINK:
                 j.update(facts, **via, employer_page=match["url"], text_from=entry["ats"])
             else:

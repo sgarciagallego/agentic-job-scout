@@ -396,6 +396,11 @@ class AFeedThatKeepsItsLink(unittest.TestCase):
         j, _ = self.resolved("remotive", None, {"url": ""})  # the feed's link stays, so its copy is the one compared
         self.assertEqual(j["fingerprint"], self.resolved("himalayas")[0]["fingerprint"])
 
+    def test_the_copy_at_the_link_that_stays_is_the_one_known_as_the_version_before_read_it(self) -> None:
+        both = {"fingerprint_before": "feed"}, {"fingerprint_before": "employer"}
+        for src, before in (("remotive", "employer"), ("himalayas", "feed")):
+            self.assertEqual(self.resolved(src, *both)[0]["fingerprint_before"], before)
+
     def test_the_feeds_same_copy_the_next_day_is_no_edit(self) -> None:
         from rolecrawl import changes
 

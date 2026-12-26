@@ -24,7 +24,7 @@ def read(s: str) -> list[Job]:
         comp = before = ""
         if low := j.get("compensation_minimum"):
             high, currency, period = (j.get(f"compensation_{part}") for part in ("maximum", "currency", "frequency"))
-            before = listings.pay_text(low, high, currency)
+            before = listings.pay_before(low, high, currency)
             ends = listings.figure(low), listings.figure(high)
             comp = listings.pay_for(*ends, currency, f"per {period}" if period else "")
         text = "".join(j.get(k) or "" for k in ("description", "key_responsibilities", "skills_knowledge_expertise"))

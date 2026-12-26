@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 from . import listings, sources, web
@@ -10,7 +11,7 @@ from .listings import Job
 from .web import Refusal
 
 
-def lever_pay(posting: dict[str, Any]) -> str:
+def lever_pay(posting: dict[str, Any], text: Callable[..., str] = listings.pay_text) -> str:
     """A Lever posting's pay: its salaryRange (min, max, currency, interval), else its salaryDescription.
 
     The interval is kept in words ("per-hour-wage" as "per hour").
@@ -18,7 +19,7 @@ def lever_pay(posting: dict[str, Any]) -> str:
     salary = posting.get("salaryRange")
     if isinstance(salary, dict):
         interval = re.sub(r"-(salary|wage)$", "", str(salary.get("interval") or "")).replace("-", " ")
-        if found := listings.pay_for(salary.get("min"), salary.get("max"), salary.get("currency"), interval):
+        if found := listings.pay_for(salary.get("min"), salary.get("max"), salary.get("currency"), interval, text):
             return found
     return str(posting.get("salaryDescription") or "")
 
@@ -50,7 +51,8 @@ def read(s: str) -> list[Job]:
             f"{opens}\n{lists}\n{ends}",
             based=[j.get("country") or "", c.get("department") or ""],
         )
-        listing = listings.once_read(listing, text=(j.get("descriptionPlain") or "") + "\n" + lists)
-        return listings.with_links(listing, j.get("description"))
+        listing = listings.with_links(listing, j.get("description"))
+        before = f"{j.get('descriptionPlain') or ''}\n{lists}"
+        return listings.once_read(listing, pay=lever_pay(j, listings.pay_before), text=before)
 
     return sources.read_each(d, one)

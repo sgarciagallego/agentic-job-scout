@@ -10,7 +10,7 @@ import bisect
 import hashlib
 import html
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -352,23 +352,36 @@ def where(places: Iterable[Any], setup: Any = "", sep: str = ", ") -> str:
 def pay_text(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
     """A pay range as one line the pay stage reads ("40000-60000 USD per year"), leaving out missing parts.
 
+    A figure at both ends is given once. A lower end by itself is "from 40000", as the pay can be any amount more.
     Gives '' when neither end is known, so a range with no figures never reads as pay.
     """
+    ends = [str(n) if str(n or "").strip("0.") else "" for n in (low, high)]
+    figures = f"from {ends[0]}" if ends[0] and not ends[1] else "-".join(dict.fromkeys(filter(None, ends)))
+    return " ".join(str(x) for x in (figures, currency, note) if x) if figures else ""
+
+
+def pay_before(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
+    """The same as 5.17.5 gave it, for `once_read`."""
     figures = "-".join(str(n) for n in (low, high) if n not in (None, ""))
-    if not figures:
-        return ""
-    return " ".join(str(x) for x in (figures, currency, note) if x)
+    return " ".join(str(x) for x in (figures, currency, note) if x) if figures else ""
 
 
-def pay_for(low: Any, high: Any, currency: Any, per: str) -> str:
+def with_pay(listing: Job, low: Any, high: Any, currency: Any) -> Job:
+    """A listing with the pay that a source gives as two figures, when it names the lower one."""
+    if not low:
+        return listing
+    return once_read(listing | {"pay": pay_text(low, high, currency)[:MAX_NAME]}, pay=pay_before(low, high, currency))
+
+
+def pay_for(low: Any, high: Any, currency: Any, per: str, text: Callable[..., str] = pay_text) -> str:
     """`pay_text` with the time that the pay is for: "80000 USD per year", or "30-45 per hour (USD)".
 
     Only a yearly range keeps its currency beside the figures, so no hourly or monthly rate is taken for a year's
     pay. `per` is "" when the board names no time.
     """
     if per in ("", "per year"):
-        return pay_text(low, high, currency, per)
-    return pay_text(low, high, per, f"({currency})" if currency else "")
+        return text(low, high, currency, per)
+    return text(low, high, per, f"({currency})" if currency else "")
 
 
 def figure(n: Any) -> str:

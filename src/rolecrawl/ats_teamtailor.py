@@ -5,9 +5,9 @@ from __future__ import annotations
 from . import listings, sources
 from .listings import Job
 
-# Its words for a way to work that no rule would know. "temporary" stays as it is: such a role is remote for a time
-# only, so it must not pass for a remote one.
-SETUPS = {"none": "", "fully": "Fully remote"}
+# Its words for a way to work that no rule would know. "none" is what most adverts have, whatever their text says, so
+# it names no way. A "temporary" one is remote for a time only: it must not pass for remote, nor for a short contract.
+SETUPS = {"none": "", "fully": "Fully remote", "temporary": "Hybrid or on-site, from home for a time"}
 
 
 def read(s: str) -> list[Job]:

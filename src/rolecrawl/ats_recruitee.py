@@ -11,20 +11,25 @@ from .listings import Job
 def recruitee_location(offer: dict[str, Any]) -> str:
     """Where a Recruitee offer is: its cities and countries, which `location` often leaves out ("Remote job")."""
     spots = offer.get("locations") or [offer]
-    named = [", ".join(x for x in (s.get("city"), s.get("country")) if x) for s in spots if isinstance(s, dict)]
+    # A city can end with a space, or have its country's name ("Spain, Spain")
+    parts = [[str(s.get(part) or "").strip() for part in ("city", "country")] for s in spots if isinstance(s, dict)]
+    named = [listings.where(p) for p in parts]
     return "; ".join(dict.fromkeys(n for n in named if n)) or str(offer.get("location") or "")
 
 
-def recruitee_setup(offer: dict[str, Any]) -> str:
-    """The way to work that a Recruitee offer names: remote when it can be, or the only other one.
+def location_before(offer: dict[str, Any]) -> str:
+    """The same as 5.17.5 gave it, for `listings.once_read`."""
+    spots = offer.get("locations") or [offer]
+    named = [", ".join(x for x in (s.get("city"), s.get("country")) if x) for s in spots if isinstance(s, dict)]
+    where = "; ".join(dict.fromkeys(n for n in named if n)) or str(offer.get("location") or "")
+    return listings.where([where], "Remote" if offer.get("remote") else "")
 
-    With both of the others it stays empty. The rules read one way from a place, so "Hybrid, On-site" would drop the
-    role for someone who works on site.
-    """
+
+def recruitee_setup(offer: dict[str, Any]) -> str:
+    """The way to work that a Recruitee offer names: remote when it can be, or else the others."""
     if offer.get("remote"):
         return "Remote"
-    ways = [name for way, name in (("hybrid", "Hybrid"), ("on_site", "On-site")) if offer.get(way)]
-    return ways[0] if len(ways) == 1 else ""
+    return " or ".join(way for way in ("hybrid", "on_site") if offer.get(way)).capitalize().replace("_", "-")
 
 
 def recruitee_pay(offer: dict[str, Any]) -> str:
@@ -42,20 +47,18 @@ def read(s: str) -> list[Job]:
     d = sources.must_list(f"https://{s}.recruitee.com/api/offers/", "offers")
 
     def one(j: dict[str, Any]) -> Job:
-        where = recruitee_location(j)
         listing = listings.job(
             "recruitee",
             s,
             j["title"],
-            listings.where([where.replace(" ,", ",")], recruitee_setup(j)),  # a city can end with a space
+            listings.where([recruitee_location(j)], recruitee_setup(j)),
             j.get("published_at"),
             j.get("careers_url"),
             recruitee_pay(j),
             employment=j.get("employment_type_code"),
             text=(j.get("description") or "") + (j.get("requirements") or ""),
         )
-        before = listings.where([where], "Remote" if j.get("remote") else "")
         listing = listings.with_closing(listing, j.get("close_at"))
-        return listings.once_read(listing, pay="", loc=before)
+        return listings.once_read(listing, pay="", loc=location_before(j))
 
     return sources.read_each(d.get("offers", []), one)

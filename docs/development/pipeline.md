@@ -128,7 +128,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A job title of two or three words is found in any order, with up to one other word between them. So "iOS developer" finds "Software Developer, iOS" too. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" survives "platform".
 2. **Within reach:** this applies if you'd take hybrid or on-site work (`work_setup`).
    - A location that names one of your `commutable` places skips the remote rules that follow. A town's other names count, such as Bangalore for Bengaluru, when `same_town` in `data/places.toml` lists them.
-   - A location marked "Hybrid" or "On-site" must be a kind you picked.
+   - A location marked "Hybrid" or "On-site" must be a kind you picked. One marked "Hybrid or on-site" passes with either.
    - A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**.
    - If you left remote out, every other role is dropped as **not in reach**.
 3. **Location:** it must name an acceptable place, and more than a blocked one alone. An empty location names none, so a run drops the advert here.
@@ -257,7 +257,7 @@ A failed review among others is only counted there, as in "4 roles added, 1 revi
 
 Pay comes from the first of these that gives a figure:
 
-1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A range on HiBob, Lever, Pinpoint or Recruitee keeps the time that it names, such as "40000-60000 USD per year". Hourly and monthly ranges are read as rates. When a range names no time, none is added.
+1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A range on HiBob, Lever, Pinpoint or Recruitee keeps the time that it names, such as "40000-60000 USD per year". Hourly and monthly ranges are read as rates. When a range names no time, none is added. A lower end with no higher one reads as "from 40000".
 2. The same company's other adverts that state pay.
 3. The market rate for that kind of role, where published salary data covers your country and currency. That is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 

@@ -40,7 +40,7 @@ from .job_feeds import KEEPS_LINK
 from .listings import Job, key
 from .pace import note_refusal
 from .saved_files import load_state, save_state
-from .sites import is_web
+from .sites import is_web, without_own_port
 from .web import allowed, user_agent, wait_turn
 
 log = logging.getLogger(__name__)
@@ -67,6 +67,7 @@ def status(url: str, timeout: float = 15) -> int | None:
     Paced and checked against robots.txt as web.get is, and connecting only to public addresses. It opens
     through NO_REDIRECT_OPENER only to see redirects: here a redirect means "no such company".
     """
+    url = without_own_port(url)
     if not is_web(url) or not allowed(url) or not wait_turn(url):
         return None
     for attempt in (1, 2):

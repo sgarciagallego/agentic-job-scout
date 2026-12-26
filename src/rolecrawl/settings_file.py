@@ -14,7 +14,7 @@ from typing import Any
 
 from . import files, saved_files, settings, systems, ui
 
-_log = logging.getLogger("rolecrawl.common")  # the name that its lines have in the logs
+_log = logging.getLogger(__name__)
 
 LEGACY_CONFIG = saved_files.ROOT / "config.json"  # where settings lived before config.toml
 Config = dict[str, Any]

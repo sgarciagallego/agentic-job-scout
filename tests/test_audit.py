@@ -1287,6 +1287,7 @@ def unreached(cause: OSError) -> urllib.error.URLError:
 
     with mock.patch.object(socket, "getaddrinfo", look_up), mock.patch.object(socket, "socket") as made:
         made.return_value.connect.side_effect = cause
+        made.return_value.__enter__.return_value = made.return_value
         try:
             connections.connect_public(("example.com", 443))
         except OSError as e:

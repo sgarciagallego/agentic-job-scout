@@ -240,7 +240,7 @@ class StatusChecks(unittest.TestCase):
             mock.patch.object(connections.NO_REDIRECT_OPENER, "open", side_effect=answers) as asked,
             mock.patch("time.sleep", side_effect=lambda s: now.__setitem__(0, now[0] + s)),
             mock.patch("time.monotonic", side_effect=lambda: now[0]),
-            self.assertLogs("rolecrawl.common", "WARNING"),
+            self.assertLogs("rolecrawl.pace", "WARNING"),
         ):
             self.assertEqual(direct.status("https://busy.example/x"), 200)
             self.assertGreaterEqual(now[0], 1002)

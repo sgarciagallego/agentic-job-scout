@@ -381,13 +381,13 @@ class ReviewsFiles(unittest.TestCase):
         for n, damaged in enumerate(('[{"url": "a", "ver', "", "{}", "[1]", "null")):
             with self.subTest(damaged):
                 files.write_text(self.today, damaged)
-                with self.assertLogs("rolecrawl.common", "WARNING") as log:
+                with self.assertLogs("rolecrawl.saved_files", "WARNING") as log:
                     self.save("https://example.com/new")
                 self.assertIn(str(self.today), log.output[0])
                 self.assertEqual([j["url"] for j in saved_files.read_reviews(self.today)], ["https://example.com/new"])
                 self.assertEqual(len(list(self.folder.glob("*.damaged*"))), n + 1)  # each kept, none written over
                 files.write_text(self.today, damaged)
-                with self.assertLogs("rolecrawl.common", "WARNING"):
+                with self.assertLogs("rolecrawl.saved_files", "WARNING"):
                     self.assertIn("What keeps ruling roles out?", calibrate.report(CFG | {"roles_dir": self.folder}))
                 self.assertFalse(self.today.exists())
                 next(self.folder.glob("*.damaged*")).unlink()

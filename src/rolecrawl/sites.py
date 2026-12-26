@@ -6,10 +6,29 @@ import contextlib
 import re
 import urllib.parse
 
+# A host that hides its port or a letter. Python reads %3A443, :+443, :4_43 and :0443 as port 443, so each would pass for
+# one more site. An escape may stand for a letter outside English (RFC 3986, 3.2.2), and urllib writes one in a redirect.
+_ODD_HOST = re.compile(r"(?i)%(?![89a-f][0-9a-f])|:(?!(?:[1-9][0-9]*)?$)[^:]*$")
+
 
 def is_web(url: str) -> bool:
-    """Whether a URL is http or https, the only schemes the pipeline fetches."""
-    return url.lower().startswith(("https://", "http://"))
+    """Whether a URL is http or https, the only schemes the pipeline fetches, with a host that is written plainly.
+
+    An IPv6 address in its brackets is, whatever stands there. Your own can name a network card, as in [fe80::1%eth0],
+    and connections.connect_public refuses anyone else's.
+    """
+    m = re.match(r"(?i)https?://(?:\[[^\[\]/?#]*\])?([^/?#]*)", url)
+    return bool(m and not _ODD_HOST.search(m[1]))
+
+
+def without_own_port(url: str) -> str:
+    """The address without the port that its scheme has anyway: https://x.example:443/jobs is https://x.example/jobs.
+
+    A full stop at the end of the host goes too, as x.example. is the same site.
+    """
+    for scheme, port in (("https", 443), ("http", 80)):
+        url = re.sub(rf"(?i)^({scheme}://[^/?#]*):(0*{port})?(?=[/?#]|$)", r"\1", url)
+    return re.sub(r"(?i)^(https?://[^/?#]*[^/?#.])\.(?=(?::[0-9]+)?(?:[/?#]|$))", r"\1", url)
 
 
 # Sites whose terms ban automated collection, never read by rolecrawl and blocked from the AI's research (ai_*.py).

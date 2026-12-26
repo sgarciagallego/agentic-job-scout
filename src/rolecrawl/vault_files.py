@@ -15,7 +15,7 @@ from typing import Any
 
 from . import files, saved_files, yaml_text
 
-_log = logging.getLogger("rolecrawl.common")  # the name that its lines have in the logs
+_log = logging.getLogger(__name__)
 
 # In STATE: the text of each note being written, and the text it replaces, for as long as the write takes (decision
 # 0023). It is a role's private text, so only you can read it.

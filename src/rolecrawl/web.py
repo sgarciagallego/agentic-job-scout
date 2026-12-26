@@ -44,7 +44,7 @@ def user_agent() -> str:
     return f"rolecrawl/{version()} (+{PROJECT_URL})"
 
 
-_log = logging.getLogger("rolecrawl.common")  # the name that its lines have in the logs
+_log = logging.getLogger(__name__)
 MAX_REDIRECTS = 5
 
 
@@ -58,7 +58,8 @@ class RobotsRefusedError(Exception):
 
 class UncheckedRequest(urllib.request.Request):  # noqa: S310 - fetch and _robots_for check the scheme
     """A request whose redirects are followed without asking robots.txt: for a robots.txt itself, whose redirects
-    RFC 9309 (2.3.1.2) says to follow, and for a public API read under its operator's terms."""
+    RFC 9309 (2.3.1.2) says to follow, and for a public API read under its operator's terms. One to another site still
+    waits for its turn there."""
 
 
 class _WebRedirects(urllib.request.HTTPRedirectHandler):
@@ -75,8 +76,9 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
         headers: http.client.HTTPMessage,
         newurl: str,
     ) -> urllib.request.Request | None:
+        newurl = sites.without_own_port(newurl)
         if not sites.is_web(newurl):
-            _log.warning("Refused a redirect from %s to an address that is not http or https", req.host)
+            _log.warning("Refused a redirect from %s to an address that is not plain http or https", req.host)
             raise urllib.error.HTTPError(
                 req.full_url, code, "redirect to a scheme other than http or https", headers, fp
             )
@@ -87,6 +89,9 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
         if new is not None:
             fp.close()  # urllib would read a redirect's whole body, of any size, only to drop it
             if isinstance(req, UncheckedRequest):
+                there = new.host.lower()
+                if there != req.host.lower() and not pace.take_turn(there, pace.gap_of(there)):
+                    raise RobotsRefusedError(new.host, Refusal.BUSY)
                 return UncheckedRequest(new.full_url, headers=dict(new.header_items()))
             if private_site(new.full_url):  # refused as a connection to it is, not as robots.txt's answer
                 raise urllib.error.URLError(connections.NotPublicError(new.host))
@@ -138,7 +143,7 @@ class _UnreachedSite(_ClosedSite):
 
 def _robots_text(r: http.client.HTTPResponse, origin: str) -> str:
     """A robots.txt's text. One over robots.LIMIT loses the line cut there, as half a rule could close too much."""
-    body = b""
+    body = bytearray()
     for piece in connections.in_time(r, origin):
         body += piece
         if len(body) > robots.LIMIT:
@@ -194,6 +199,9 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
         if pace.note_refusal(req.full_url, e):
             _robots_until[origin] = time.time() + (pace.retry_after(e) or 0.0)
         return "", e.code
+    except RobotsRefusedError as e:  # it redirects to a site that is left alone, so this one waits for that too
+        pace.note_refused_by(str(e).lower())
+        return "", 429
     except urllib.error.URLError as e:
         # The site itself, not one its robots.txt redirects to: that site answered, with no robots.txt to read.
         if (
@@ -470,6 +478,7 @@ def _fetch(
     notify_url, often on your home network: those use the system's opener. A body over MAX_BODY is
     no answer either way.
     """
+    url = sites.without_own_port(url)
     if not sites.is_web(url):
         return Fetched(None, Refusal.NOT_WEB)
     if polite:

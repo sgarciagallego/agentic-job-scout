@@ -1697,7 +1697,7 @@ def answer(body: str = "ok", status: int = 200, url: str = "https://page.example
     resp.__enter__.return_value = resp
     resp.read1.side_effect = io.BytesIO(body.encode()).read1
     resp.read.side_effect = AssertionError("a body is read with read1, so that a slow one is noticed")
-    resp.status = status
+    resp.status, resp.length = status, 0  # nothing is left to come
     return resp
 
 
@@ -1729,7 +1729,7 @@ class Stream(io.RawIOBase):
         return True
 
     def readinto(self, buffer: Any) -> int:
-        if self.drip and self.data.tell() < self.head:
+        if self.drip and self.data.tell() < self.head:  # the headers all at once
             buffer = memoryview(buffer)[: self.head - self.data.tell()]
         elif self.drip:  # one byte of the body at a time
             self.drip()
@@ -1756,11 +1756,16 @@ class FakeNet:
         self.pages = pages
         self.looked_up: list[str] = []
         self.connected: list[str] = []
+        self.ports: list[int] = []  # of each address connected to
         self.streams: list[Stream] = []
         self.endless = False
         self.drip: Callable[[], None] | None = None  # called for each byte of a body sent on its own
+        self.drips_headers = False  # whether `drip` counts for each byte of the headers too
         self.refuses: OSError | None = None  # what a connection fails with
+        self.silent: Callable[[float], None] | None = None  # called with the seconds waited for one that never answers
         self.limits: list[Any] = []  # the seconds each connection may wait for a read
+        # This computer's IPv4 and IPv6 address, or None where it has none.
+        self.own: tuple[str | None, str | None] = ("192.168.1.20", "2a02:c7f:1:1::20")
 
     def getaddrinfo(self, host: str, port: int, *_: Any) -> list[Any]:
         self.looked_up.append(host)
@@ -1772,11 +1777,28 @@ class FakeNet:
             raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
         if answer and isinstance(answer[0], list):  # answers given in turn
             answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        kept = port & 0xFFFF  # as glibc does, which refuses no port
         return [
-            (socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in answer
+            (socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, kept)) for ip in answer
         ]
 
-    def socket(self, *_: Any) -> Any:
+    def asked(self) -> Any:
+        """A socket that sends nothing, and says which address this computer would send from (connections.is_at_home)."""
+        sock = mock.MagicMock()
+        sock.__enter__.return_value = sock
+
+        def connect(to: Any) -> None:
+            own = self.own[":" in to[0] and "." not in to[0]]
+            if own is None:
+                raise OSError(errno.ENETUNREACH, "Network is unreachable")
+            sock.getsockname.return_value = (f"::ffff:{own}" if "::ffff:" in to[0] else own, 40000)
+
+        sock.connect.side_effect = connect
+        return sock
+
+    def socket(self, _family: int = socket.AF_INET, kind: int = socket.SOCK_STREAM, *_: Any) -> Any:
+        if kind == socket.SOCK_DGRAM:
+            return self.asked()
         net = self
 
         class Sock:
@@ -1791,7 +1813,11 @@ class FakeNet:
             def connect(self, sockaddr: Any) -> None:
                 if net.refuses:
                     raise net.refuses
+                if net.silent:
+                    net.silent(net.limits[-1])
+                    raise TimeoutError
                 net.connected.append(sockaddr[0])
+                net.ports.append(sockaddr[1])
 
             def sendall(self, data: bytes) -> None:
                 self.sent += data
@@ -1807,7 +1833,9 @@ class FakeNet:
                 else:
                     head += f"Content-Length: {len(body)}\r\n\r\n"
                 stream = Stream(head.encode(), body, endless=net.endless, drip=net.drip)
+                stream.head = 0 if net.drips_headers else stream.head
                 net.streams.append(stream)
+                self.recv_into = stream.readinto
                 return io.BufferedReader(stream)
 
             def close(self) -> None:

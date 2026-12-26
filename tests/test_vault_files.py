@@ -102,7 +102,7 @@ class VaultWrites(unittest.TestCase):
         self.enterContext(mock.patch.object(unfinished_notes, "_refused", {}))
         self.enterContext(mock.patch.object(saved_files, "NOTE_LOCK_WAIT", 0.0))
         self.alert = self.enterContext(mock.patch.object(notify, "send"))
-        self.log = self.enterContext(self.assertLogs("rolecrawl.common", "DEBUG"))
+        self.log = self.enterContext(self.assertLogs("rolecrawl", "DEBUG"))
         web._log.debug("so that assertLogs never fails for want of a line")
 
     def settings(self, vault: Path) -> None:

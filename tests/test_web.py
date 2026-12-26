@@ -382,6 +382,27 @@ class WhyAFetchFailed(unittest.TestCase):
             self.assertEqual(web.fetch("http://new.example/private").refused, web.Refusal.ROBOTS)
             self.assertEqual(web.get("http://api.example/api"), "list")
 
+    def test_a_robots_txt_that_redirects_to_another_site_waits_for_its_turn_there(self) -> None:
+        pages = {
+            "new.example/robots.txt": page("", 301, Location="http://www.example/robots.txt"),
+            "www.example/robots.txt": page("User-agent: *\nAllow: /\n"),
+            "new.example/jobs": page("jobs"),
+        }
+        for left_alone in (False, True):
+            forget_sites()
+            if left_alone:
+                pace._left["www.example"] = time.monotonic()
+            with (
+                self.subTest(left_alone=left_alone),
+                FakeNet({"new.example": [PUBLIC], "www.example": [PUBLIC]}, pages) as net,
+                mock.patch.object(saved_files, "load_state", return_value={}),
+                mock.patch.object(saved_files, "update_state"),
+            ):
+                self.assertEqual(web.get("http://new.example/jobs"), None if left_alone else "jobs")
+                self.assertEqual(len(net.connected), 1 if left_alone else 3)
+                self.assertEqual("www.example" in pace._next_slot, not left_alone)
+                self.assertEqual(pace.refused_by(), {"www.example"} if left_alone else set())  # so a run waits for it
+
     def test_robots_txt_saying_no_is_its_own_reason(self) -> None:
         rules = robots.Robots("User-agent: *\nDisallow: /", "rolecrawl")
         web._robots["http://jobs.example"] = (rules, 0.0)
@@ -411,7 +432,7 @@ class RobotsCache(unittest.TestCase):
             saved_files.update_state(
                 "robots.json", lambda now: now | {"https://other.example": {"fetched": time.time()}}, {}
             )
-            page = mock.MagicMock(status=200)
+            page = mock.MagicMock(status=200, length=0)
             page.read1.side_effect = [b"User-agent: *\nDisallow: /private\n", b""]
             page.__enter__.return_value = page
             return page
@@ -449,7 +470,7 @@ class RobotsCache(unittest.TestCase):
 class BusyCaches(unittest.TestCase):
     def test_a_busy_lock_leaves_robots_txt_uncached_and_the_rules_still_apply(self) -> None:
         own_state_folder(self)
-        page = mock.MagicMock(status=200)
+        page = mock.MagicMock(status=200, length=0)
         page.read1.side_effect = [b"User-agent: *\nDisallow: /private\n", b""]
         page.__enter__.return_value = page
         forget_sites()
@@ -457,6 +478,6 @@ class BusyCaches(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(web.OPENER, "open", return_value=page))
             stack.enter_context(mock.patch.object(saved_files, "update_state", side_effect=saved_files.busy()))
-            stack.enter_context(self.assertLogs("rolecrawl.common", "WARNING"))
+            stack.enter_context(self.assertLogs("rolecrawl.web", "WARNING"))
             self.assertFalse(web.allowed("https://site.example/private/x"))
             self.assertTrue(web.allowed("https://site.example/jobs"))

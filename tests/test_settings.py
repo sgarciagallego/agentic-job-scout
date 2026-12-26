@@ -562,7 +562,10 @@ class Settings(unittest.TestCase):
     def test_a_command_says_it_once_and_a_log_never_quotes_the_entry(self) -> None:
         cfg = CFG | {"employment_types": ["contract"], "title_exclude": ["contract*"], "employment": ""}
         cfg |= {"core_title_exclude": [], "never": []}
-        with mock.patch.object(settings_file, "_said_overlaps", set()), self.assertLogs("rolecrawl.common") as logs:
+        with (
+            mock.patch.object(settings_file, "_said_overlaps", set()),
+            self.assertLogs("rolecrawl.settings_file") as logs,
+        ):
             settings_file.say_overlaps(cfg)
             settings_file.say_overlaps(cfg)
         self.assertEqual(len(logs.output), 1)
@@ -586,7 +589,10 @@ class Settings(unittest.TestCase):
         self.assertEqual(settings.problems(cfg), [])
         (said,) = settings.corrections(cfg)
         self.assertIn("watchlist: entry 2 (Firm 2) is skipped", said)
-        with mock.patch.object(settings_file, "_said_corrections", set()), self.assertLogs("rolecrawl.common") as logs:
+        with (
+            mock.patch.object(settings_file, "_said_corrections", set()),
+            self.assertLogs("rolecrawl.settings_file") as logs,
+        ):
             settings_file.say_corrections(cfg)
             settings_file.say_corrections(cfg)
         self.assertEqual(len(logs.output), 1)

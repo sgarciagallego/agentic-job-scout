@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import email.utils
 import io
+import math
 import time
 import unittest
 import urllib.error
@@ -55,6 +56,24 @@ class OneSite(unittest.TestCase):
         self.assertEqual(pace.site_of("notrecruitee.com"), "notrecruitee.com")
         self.assertEqual(pace.site_of("acme.recruitee.com"), "recruitee.com")
 
+    def test_an_address_with_the_port_of_its_scheme_written_out_is_the_same_site(self) -> None:
+        self.ask("acme.recruitee.com", "acme.recruitee.com:443", "acme.recruitee.com:8443")
+        same, other = "acme.recruitee.com", "acme.recruitee.com:8443"
+        self.assertEqual([host for host, _ in self.sent], [same, same, same, other, other])  # each robots.txt first
+
+    def test_a_site_that_asked_for_time_is_not_asked_through_a_redirect_or_a_check_with_its_port_written_out(
+        self,
+    ) -> None:
+        from rolecrawl import direct
+
+        pages = {"other.example/": page("", 302, Location="http://busy.example:80/jobs")}
+        with FakeNet({"other.example": [PUBLIC], "busy.example": [PUBLIC]}, pages) as net:
+            web._robots.update({"http://other.example": (None, 0.0), "http://busy.example": (None, 0.0)})
+            pace._left["busy.example"] = time.monotonic()
+            self.assertEqual(web.fetch("http://other.example/").refused, web.Refusal.BUSY)
+            self.assertIsNone(direct.status("http://busy.example:80/jobs"))
+        self.assertEqual(net.looked_up, ["other.example"])
+
     def test_one_address_that_refuses_costs_no_other(self) -> None:
         acme, bolt = "acme.recruitee.com", "bolt.recruitee.com"
         for read in (False, True):  # whether it refuses its robots.txt, or that was read and it refuses a page
@@ -62,13 +81,13 @@ class OneSite(unittest.TestCase):
             self.sent.clear()
             if read:
                 web._robots[f"https://{acme}"] = (None, 0.0)
-            with self.subTest(read), self.assertLogs("rolecrawl.common", "WARNING"):
+            with self.subTest(read), self.assertLogs("rolecrawl.pace", "WARNING"):
                 self.assertEqual(self.ask(acme, bolt, acme, refuse=acme), [None, "page", None])
                 self.assertEqual([host for host, _ in self.sent].count(acme), 1)
 
     def test_many_requests_to_one_company_that_are_refused_at_once_count_as_one(self) -> None:
         busy = urllib.error.HTTPError("https://acme.recruitee.com/x", 429, "x", {}, io.BytesIO())  # type: ignore[arg-type]
-        with self.assertLogs("rolecrawl.common", "WARNING") as said:
+        with self.assertLogs("rolecrawl.pace", "WARNING") as said:
             for _ in range(5):  # threads that had asked it before the first of them was refused
                 self.assertFalse(pace.note_refusal("https://acme.recruitee.com/x", busy))
         self.assertEqual(len(said.output), 1)
@@ -76,7 +95,7 @@ class OneSite(unittest.TestCase):
 
     def test_sites_with_nothing_in_common_but_the_end_of_their_names_are_never_left_alone_together(self) -> None:
         for name in ("acme", "bolt", "core"):
-            with self.assertLogs("rolecrawl.common", "WARNING"):
+            with self.assertLogs("rolecrawl.pace", "WARNING"):
                 self.assertEqual(self.ask(f"{name}.example", refuse=f"{name}.example"), [None])
         self.assertEqual(self.ask("dyno.example"), ["page"])
 
@@ -89,7 +108,7 @@ class OneSite(unittest.TestCase):
             ("recruitee.com", "acme.teamtailor.com"),
             ("jobs.personio.de", "acme.jobs.personio.com"),
         ):
-            with self.subTest(place), self.assertLogs("rolecrawl.common", "WARNING") as said:
+            with self.subTest(place), self.assertLogs("rolecrawl.pace", "WARNING") as said:
                 forget_sites()
                 self.sent.clear()
                 pages = self.ask(*companies(place), other, refuse=place)
@@ -101,13 +120,13 @@ class OneSite(unittest.TestCase):
         for host in ("acme", "bolt", "core", "dyno"):
             web._robots[f"https://{host}.recruitee.com"] = (None, 0.0)
         for bad, good in (("acme", "core"), ("bolt", "core"), ("dyno", "core")):
-            with self.assertLogs("rolecrawl.common", "WARNING"):
+            with self.assertLogs("rolecrawl.pace", "WARNING"):
                 pages = self.ask(f"{bad}.recruitee.com", f"{good}.recruitee.com", refuse=f"{bad}.recruitee.com")
             self.assertEqual(pages, [None, "page"])
 
     def test_the_second_try_asks_a_place_that_was_left_alone_and_gives_up_after_three_again(self) -> None:
         hosts = [f"{name}.recruitee.com" for name in ("acme", "bolt", "core", "dyno", "echo")]
-        with self.assertLogs("rolecrawl.common", "WARNING"):
+        with self.assertLogs("rolecrawl.pace", "WARNING"):
             self.ask(*hosts, refuse="recruitee.com")
             with mock.patch("time.monotonic", lambda: self.clock.now):
                 rest = pace.rest_left(hosts[-1:])  # not asked itself: its place was left
@@ -137,7 +156,7 @@ class OneSite(unittest.TestCase):
         self.assertEqual(self.ask("core.recruitee.com", "acme.recruitee.com", "bolt.recruitee.com"), ["page"] * 3)
 
     def test_refusals_before_the_second_try_do_not_count_in_it(self) -> None:
-        with self.assertLogs("rolecrawl.common", "WARNING"):
+        with self.assertLogs("rolecrawl.pace", "WARNING"):
             self.ask("acme.recruitee.com", "bolt.recruitee.com", refuse="recruitee.com")
             self.clock.now += 300
             with self.second_try():
@@ -145,7 +164,7 @@ class OneSite(unittest.TestCase):
                 self.assertEqual(self.ask("core.recruitee.com"), ["page"])
 
     def test_every_site_goes_slower_in_the_second_try_and_only_the_ones_that_refused_after_it(self) -> None:
-        with self.assertLogs("rolecrawl.common", "WARNING"):
+        with self.assertLogs("rolecrawl.pace", "WARNING"):
             self.ask("busy.example", refuse="busy.example")
         self.clock.now += 300
         for host in ("busy.example", "fine.example"):
@@ -410,6 +429,39 @@ class RateLimits(unittest.TestCase):
         ):
             self.assertIsNone(web.get("http://busy.example/x"))  # http has a robots.txt of its own
         self.assertEqual(asked.call_count, 1)  # a first refusal would be waited out, and asked once more
+
+    def test_a_robots_txt_waits_for_the_rest_that_the_site_asked_for_and_the_wait_forbids_no_page(self) -> None:
+        sent: list[tuple[str, float]] = []
+
+        def opened(req: Any, **_: Any) -> Any:
+            sent.append((req.full_url, self.clock.now - 1000))
+            return answer("" if req.full_url.endswith("/robots.txt") else "page")
+
+        def refused_meanwhile(seconds: float) -> None:
+            self.clock.sleep(seconds)
+            pace._left["busy.example"] = self.clock.now
+
+        robots, page = "http://busy.example/robots.txt", "http://busy.example/x"
+        for sleep, ends, found, asked in (
+            (self.clock.sleep, math.inf, ("page", web.Refusal.NONE), [(robots, 30), (page, 30.25)]),
+            (refused_meanwhile, math.inf, (None, web.Refusal.BUSY), []),
+            (self.clock.sleep, 1020, (None, web.Refusal.NO_RULES), []),  # the second try ends before the rest does
+        ):
+            forget_sites()
+            saved_files.update_state("robots.json", lambda _: {}, {})
+            self.clock.now, sent[:] = 1000.0, []
+            with (
+                self.subTest(asked=asked, ends=ends),
+                mock.patch.object(web.OPENER, "open", side_effect=opened),
+                mock.patch("time.sleep", sleep),
+                mock.patch("time.monotonic", lambda: self.clock.now),
+                mock.patch.object(pace, "_closes", ends),
+            ):
+                pace._paused["busy.example"] = 1030.0  # as https://busy.example asked for 30 seconds
+                got = web.fetch(page)
+                self.assertEqual((got.body, got.refused), found)
+                self.assertEqual(sent, asked)
+                self.assertEqual(pace.out_of_time, ends == 1020)  # so that what it could not ask is forgotten
 
     def test_robots_txt_refused_is_held_to_its_last_copy_for_30_days_and_never_longer(self) -> None:
         for days, read in ((5, "page"), (29, "page"), (31, None)):

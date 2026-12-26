@@ -21,10 +21,10 @@ from rolecrawl import (
     calibrate,
     changes,
     collect,
-    common,
     direct,
     evidence_file,
     gate,
+    job_boards,
     layout,
     listings,
     liveness,
@@ -160,7 +160,7 @@ class Added(unittest.TestCase):
             mock.patch.object(add, "pay", return_value=PAY),
             mock.patch.object(research, "light", side_effect=lambda *_a, **_k: dict(self.research)),
             mock.patch.object(collect, "advert", side_effect=self.read),
-            mock.patch.object(common, "COMPANIES", self.root / "shipped-companies.json"),
+            mock.patch.object(job_boards, "COMPANIES", self.root / "shipped-companies.json"),
         ):
             patch.start()
             self.addCleanup(patch.stop)

@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from . import figures, files, liveness, places, settings, sites, ui
+from . import figures, files, job_boards, places, settings, sites, ui
 
 # Answers that say there is nothing to give. An optional question is left empty, and one that needs an answer comes again.
 NOTHING = (
@@ -943,7 +943,7 @@ def _full(address: str) -> str:
 
 def _site(url: str) -> str:
     """A company's name from its address: Acme for careers.acme.com, and for its page on a job board."""
-    if board := liveness.board_of(url):
+    if board := job_boards.board_of(url):
         return board["slug"].split("/")[0].split(".")[0].replace("-", " ").title()
     host = re.sub(r"^(?:(?:www|careers?|jobs?)\.)+", "", urlsplit(url).hostname or "")
     return host.split(".")[0].title()

@@ -10,62 +10,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from . import names, roles, vault_files, yaml_text
+from . import job_boards, names, roles, vault_files, yaml_text
 from .listings import Job
 from .saved_files import load_state, save_state
 from .settings_file import Config
 
 # Every status before you apply: these are the roles worth knowing have closed.
 CHECKED = (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)
-# Each job board's address. A change here reaches tracked_boards, check and board_of, and through
-# board_of also direct.resolve, run.watchlist_boards and how collect.advert reads one address.
-BOARD = [
-    (r"jobs\.ashbyhq\.com/([^/?#]+)", "ashby"),
-    (r"(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io/([^/?#]+)", "greenhouse"),
-    (r"jobs(?:\.eu)?\.lever\.co/([^/?#]+)", "lever"),
-    # Its short link (apply.workable.com/j/<code>), which is the one its list gives, names no company.
-    (r"apply\.workable\.com/(?!j(?:/|$))([^/?#]+)", "workable"),
-    (r"([a-z0-9-]+)\.recruitee\.com", "recruitee"),
-    (r"([a-z0-9-]+)\.pinpointhq\.com", "pinpoint"),
-    (r"([a-z0-9-]+)\.jobs\.personio\.de", "personio"),
-    (r"([a-z0-9-]+)\.careers\.hibob\.com", "hibob"),
-    (r"([a-z0-9-]+\.wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)", "workday"),
-    # jobs.smartrecruiters.com/<company>/<posting id>-<title>
-    # Its one-click apply pages (jobs.smartrecruiters.com/oneclick-ui/company/<company>/...) name no company first.
-    (r"jobs\.smartrecruiters\.com/(?!oneclick-ui/)([^/?#]+)", "smartrecruiters"),
-    # <company>.teamtailor.com/jobs/<id>-<title>. Only the first label of the host, so a regional or mail host such
-    # as <company>.na.teamtailor.com never reads as a company called "na"; Teamtailor's own sites are left out.
-    (r"(?:^|//)(?!(?:www|app|api|docs|support|partner)\.)([a-z0-9-]+)\.teamtailor\.com(?=[/:?#]|$)", "teamtailor"),
-    # <company>.breezy.hr/p/<id>-<title>; Breezy's own sites are left out.
-    (r"(?:^|//)(?!(?:www|app|api|help|developer|resources)\.)([a-z0-9-]+)\.breezy\.hr(?=[/:?#]|$)", "breezy"),
-]
 EMPLOYER_PAGE = "Employer's own page"  # the label of that link in Index, where the advert's link is a feed's own
 FOUND_ON = "Found on"  # the label of the job feed's link there
-# Boards whose reader lists only some roles, so a role missing from them proves nothing: Workday is only
-# searched, and SmartRecruiters' reader skips titles outside your job_titles.
-PARTIAL = ("workday:", "smartrecruiters:")
-ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{6,}|/j/[A-Z0-9]{6,}", re.I)
-
-
-def slug_of(m: re.Match[str], ats: str) -> str:
-    """Board slug from a URL match; Workday's is tenant/wdN/site, as in companies.json."""
-    if ats == "workday":
-        tenant, wd = m.group(1).split(".")
-        return f"{tenant}/{wd}/{m.group(2)}"
-    return m.group(1)
-
-
-def board_of(url: str) -> dict[str, str] | None:
-    """The {ats, slug} job board an advert's address belongs to, or None when it is on no board rolecrawl reads."""
-    for pat, ats in BOARD:
-        if m := re.search(pat, url or "", re.I):
-            return {"ats": ats, "slug": slug_of(m, ats)}
-    return None
-
-
-def job_ids(url: str) -> set[str]:
-    """The job ids in an advert URL (UUIDs, long numbers), to find the job on its board."""
-    return {m.group(0).lower() for m in ID.finditer(url or "")}
 
 
 def employer_page(text: str) -> str:
@@ -97,14 +50,14 @@ def tracked_boards(cfg: Config) -> list[dict[str, str]]:
     """Job boards of every role in the tracker, so their roles can always be checked."""
     out = []
     for _, text in roles.read_notes(cfg):
-        if entry := board_of(employer_page(text) or yaml_text.frontmatter(text, names.ADVERT.key)):
+        if entry := job_boards.board_of(employer_page(text) or yaml_text.frontmatter(text, names.ADVERT.key)):
             out.append(entry)
     return out
 
 
 def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tuple[int, list[str]]:
     """Mark tracked roles Closed after two misses on a board that answered. Returns (checked, closed)."""
-    live = {i for j in jobs for i in job_ids(j["url"])}
+    live = {i for j in jobs for i in job_boards.job_ids(j["url"])}
     # One advert that could not be read may be the role's own, so that board proves nothing today
     ok_boards = {k.lower() for k, h in health.items() if h["ok"] and not h.get("left_out")}
     misses = load_state("missing.json", {})
@@ -113,10 +66,10 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
         if names.current(yaml_text.frontmatter(text, "status")) not in CHECKED:
             continue
         url = employer_page(text) or yaml_text.frontmatter(text, names.ADVERT.key)
-        entry = board_of(url)
+        entry = job_boards.board_of(url)
         board = f"{entry['ats']}:{entry['slug']}".lower() if entry else None
-        ids = job_ids(url)
-        if not board or board not in ok_boards or not ids or board.startswith(PARTIAL):
+        ids = job_boards.job_ids(url)
+        if not board or board not in ok_boards or not ids or board.startswith(job_boards.PARTIAL):
             continue  # can't check this one today: the board was down, or its reader lists only some roles
         checked += 1
         if ids & live:

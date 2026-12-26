@@ -99,6 +99,7 @@ modules = [
     "common",
     "connections",
     "evidence_file",
+    "job_boards",
     "llm",
     "master_cv",
     "notify",

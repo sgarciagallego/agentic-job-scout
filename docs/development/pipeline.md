@@ -469,7 +469,8 @@ rolecrawl/                 a clone of the repository
     settings_file.py  your settings as a command has them: checked, and kept until its work ends, all but the limits on cost and calls
     vault_files.py    writes a note, with its text saved first, so that one left cut short can be made whole
     connections.py    connects only to public addresses, and stops reading a body that is too long or too slow
-    common.py         HTTP, and the list of company job boards
+    job_boards.py     company job boards: which one an address is on, what its slug may hold, and the two lists of them
+    common.py         fetching from the web: pages and JSON, each site's turns and robots.txt, and why there was no answer
   scripts/            developer tooling: the commit-message check, build_reference.py and more
   tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)
 ```

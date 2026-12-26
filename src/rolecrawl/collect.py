@@ -33,10 +33,10 @@ from typing import Any
 from xml.etree import ElementTree
 
 from . import changes, common, files, listings, names, places, ui, work_marks
-from .common import Refusal, allowed, feed_hours, fetch, get, get_json, load_companies, slug_ok
+from .common import Refusal, allowed, feed_hours, fetch, get, get_json
 from .connections import got_through
+from .job_boards import ID, board_of, load_companies, slug_ok
 from .listings import Job, clean
-from .liveness import ID, board_of
 from .log_lines import setup_logging
 from .saved_files import load_state, save_state
 from .settings import matcher, title_matcher
@@ -634,7 +634,7 @@ def board(entry: dict[str, str]) -> list[Job]:
     """Every listing on one company's job board, read by the reader for its ATS ([] for an unknown one).
 
     Raises SourceDownError when the board gives no answer, and ValueError when its slug is one its ATS could never
-    have (`common.slug_ok`): the slug becomes part of the address, and could otherwise point it at another host.
+    have (`job_boards.slug_ok`): the slug becomes part of the address, and could otherwise point it at another host.
     """
     ats, s = entry["ats"], entry["slug"]
     if ats == "careers":
@@ -831,7 +831,7 @@ def normalised(url: str) -> str:
 
 
 def posting_ids(url: str) -> set[str]:
-    """The job ids `liveness.job_ids` finds in an address's path and gh_jid, each widened to the whole word it sits
+    """The job ids `job_boards.job_ids` finds in an address's path and gh_jid, each widened to the whole word it sits
     in, so 123456abcdef and 123456fedcba are two ids, never one shared "123456"."""
     parts = up.urlsplit(normalised(url))
     where_ids = f"{parts.path}?{parts.query}"
@@ -926,7 +926,7 @@ ONE_POSTING = {"workday": _workday_posting, "smartrecruiters": _smartrecruiters_
 def _from_board(entry: dict[str, str], url: str) -> Advert | None:
     """The advert at `url` read through its board's own reader, or None to try the page itself next.
 
-    A slug read from the address is checked first (`common.slug_ok`), so an odd one never becomes a board's address.
+    A slug read from the address is checked first (`job_boards.slug_ok`), so an odd one never becomes a board's address.
     """
     if not slug_ok(entry):
         return None

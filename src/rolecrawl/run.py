@@ -36,9 +36,9 @@ from . import ai, binned, changes, direct, evidence_file, export, files, layout,
 from . import notify as alerts
 from .changes import set_aside
 from .collect import JOB_FEEDS, collect, network_fault
-from .common import slug_ok
 from .files import DISK_FULL, disk_full
 from .gate import gate
+from .job_boards import slug_ok
 from .listings import Job, key
 from .liveness import check as check_live
 from .liveness import tracked_boards

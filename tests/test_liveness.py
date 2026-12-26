@@ -9,8 +9,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import liveness, vault_files, yaml_text
-from rolecrawl.liveness import BOARD, board_of, slug_of
+from rolecrawl import job_boards, liveness, vault_files, yaml_text
+from rolecrawl.job_boards import BOARD, board_of, slug_of
 from rolecrawl.yaml_text import set_field
 
 from .support import CFG, only_in_cloud
@@ -138,7 +138,7 @@ class BoardAddresses(unittest.TestCase):
         self.assertEqual(board_of("HTTPS://JOBS.ASHBYHQ.COM/Acme/1"), {"ats": "ashby", "slug": "Acme"})
         for job in ("78d7e682-abcd-4bcd-8bcd-0123456789ab", "/j/3f4a5b6c7d"):
             with self.subTest(job):
-                self.assertEqual(liveness.job_ids(f"https://jobs.example/acme/{job}".upper()), {job})
+                self.assertEqual(job_boards.job_ids(f"https://jobs.example/acme/{job}".upper()), {job})
 
     def test_the_boards_recognised_before_are_recognised_as_before(self) -> None:
         cases = {

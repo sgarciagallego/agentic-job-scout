@@ -12,8 +12,8 @@ import hashlib
 import re
 
 from . import names, roles
+from .job_boards import job_ids
 from .listings import Job
-from .liveness import job_ids
 from .saved_files import load_state, today, update_state
 from .settings_file import Config
 from .vault_files import change_field

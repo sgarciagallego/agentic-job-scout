@@ -1547,14 +1547,14 @@ class OneLine(logging.Formatter):
 
 def known_boards() -> tuple[list[dict[str, str]], str]:
     """The registry's job boards, and "". When it fails or has lost a platform: the shipped list's too, and why."""
-    from rolecrawl import common, discover
+    from rolecrawl import discover, job_boards
 
     try:
         listed = discover.registry()
     except SystemExit as e:
-        return common.load_companies(), str(e.code)
+        return job_boards.load_companies(), str(e.code)
     if gone := set(discover.TYPES) - {row["ats"] for row in listed}:
-        return [*listed, *common.load_companies()], f"it lists no job board on {', '.join(sorted(gone))}"
+        return [*listed, *job_boards.load_companies()], f"it lists no job board on {', '.join(sorted(gone))}"
     return listed, ""
 
 

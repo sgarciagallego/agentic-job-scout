@@ -377,6 +377,9 @@ def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str, by_ru
 
     Each mistake is told once, until its list is right. notices.json counts the starts for which nobody was reached.
     """
+    if (telling := work_marks.start_work("lists")) is None:  # a run and the watcher can start in the same seconds
+        alerts.leave_word()  # as the other one is telling you now
+        return
     starts: dict[str, int] = {}
 
     def keep(notices: dict[str, Any]) -> dict[str, Any]:
@@ -386,17 +389,18 @@ def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str, by_ru
             starts.setdefault(name, 1 if before != why else count and count + 1)
         return notices | {"lists": told | {name: [why, starts[name]] for name, why in mistakes.items()}}
 
-    saved_files.update_state(
-        "notices.json", keep, {}
-    )  # first: an alert that nothing remembers would come back for ever
-    if due := [name for name, n in starts.items() if n and (by_run or n in TRIES or n % THEN_EACH == 0)]:
-        log.error("%s", " ".join(mistakes[name] for name in due))
-        alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
-        if alerts.wanted(cfg, names.PROBLEMS) and any([alerts.post(cfg, *alert), alerts.desktop(*alert)]):
-            starts |= dict.fromkeys(due, 0)
-            saved_files.update_state("notices.json", keep, {})
-    if not any(starts.values()):
-        alerts.leave_word()
+    try:
+        saved_files.update_state("notices.json", keep, {})  # first: one that nothing remembers would come back for ever
+        if due := [name for name, n in starts.items() if n and (by_run or n in TRIES or n % THEN_EACH == 0)]:
+            log.error("%s", " ".join(mistakes[name] for name in due))
+            alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
+            if alerts.wanted(cfg, names.PROBLEMS) and any([alerts.post(cfg, *alert), alerts.desktop(*alert)]):
+                starts |= dict.fromkeys(due, 0)
+                saved_files.update_state("notices.json", keep, {})
+        if not any(starts.values()):
+            alerts.leave_word()
+    finally:
+        work_marks.end_work(telling)
 
 
 def correct_lists(wrong: Iterable[str], until: str) -> str:

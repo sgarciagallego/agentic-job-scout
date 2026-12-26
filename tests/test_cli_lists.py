@@ -414,6 +414,21 @@ class TheMemoryOfIt(Lists):
             self.start(command, hosts="no gaps")
             self.assertEqual(self.told(), 0, command)
 
+    def test_a_run_that_starts_while_the_watcher_tells_you_sends_no_second_alert_and_systemd_neither(self) -> None:
+        word = self.root / "told"
+
+        def meanwhile(*_alert: Any) -> bool:
+            self.alert.side_effect = None
+            with mock.patch.dict(os.environ, {"ROLECRAWL_TOLD": str(word)}):
+                self.start("run", hosts="no gaps")
+            return True
+
+        self.alert.side_effect = meanwhile
+        self.start("watch", hosts="no gaps")
+        self.assertEqual((self.told(), word.exists()), (1, True))
+        self.start("run", hosts="no gaps")
+        self.assertEqual(self.told(), 0)
+
     def test_it_goes_every_way_that_is_set_up_and_nowhere_when_you_want_no_alerts_of_problems(self) -> None:
         self.start("watch", hosts="no gaps")
         self.assertEqual((self.told(), self.shown.call_count), (1, 1))

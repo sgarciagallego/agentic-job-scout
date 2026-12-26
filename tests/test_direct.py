@@ -1,4 +1,4 @@
-"""Tests for direct.py and collect.py: postings read straight from companies' own boards."""
+"""Tests for direct.py: the employer's own advert in place of a job board's, and what is known of companies that have none."""
 
 from __future__ import annotations
 

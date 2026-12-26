@@ -24,6 +24,7 @@ from rolecrawl import (
     discover,
     figures,
     gate,
+    job_boards,
     job_feeds,
     listings,
     one_advert,
@@ -350,6 +351,7 @@ class BoardReaders(unittest.TestCase):
     maxDiff = None
 
     def test_each_board_reader_makes_the_same_listings_from_the_same_answer(self) -> None:
+        self.assertEqual(set(BOARDS), set(platforms.READERS))
         for ats, pages in BOARDS.items():
             with self.subTest(ats):
                 jobs, _ = board(ats, pages, slug="acme/wd3/Careers" if ats == "workday" else "acme")
@@ -492,6 +494,16 @@ class BoardReaders(unittest.TestCase):
         for ats, (url, page) in cases.items():
             with self.subTest(ats):
                 self.assertEqual(board(ats, {url: page})[0], [])
+
+    def test_a_platform_gives_a_companys_whole_board_or_is_known_to_give_a_part(self) -> None:
+        """Else an open role that its reader leaves out would be marked Closed."""
+        whole = {
+            *("greenhouse", "ashby", "lever", "workable", "recruitee"),
+            *("pinpoint", "teamtailor", "personio", "hibob", "breezy"),
+        }
+        partial = {ats.removesuffix(":") for ats in job_boards.PARTIAL}
+        self.assertEqual(set(platforms.READERS) - whole, partial, "add it to `whole` here, or to job_boards.PARTIAL")
+        self.assertEqual(set(platforms.ONE_POSTING), partial)
 
     def test_an_unknown_board_type_gives_no_listings_and_asks_for_nothing(self) -> None:
         self.assertEqual(board("nosuchboard", {}), ([], []))

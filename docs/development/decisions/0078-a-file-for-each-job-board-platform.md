@@ -34,6 +34,6 @@ The checks go by the names of files. `check_change.py` holds a list of the modul
 ## 📈 Consequences
 
 - A broken platform is mended in one short file, of 26 to 113 lines.
-- `collect.py` still says which reader belongs to which platform, so a new one needs a line there too.
+- A new platform needs a line in a few lists beside its file. [The page on the pipeline](../pipeline.md#when-a-platform-changes-or-a-new-one-comes) says which.
 - Users see no change, and there is nothing to do.
 - It was checked against the checklists for code, fetching, contributing and documentation. No dependency is added.

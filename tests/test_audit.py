@@ -32,7 +32,7 @@ from types import ModuleType
 from typing import Any
 from unittest import mock
 
-from rolecrawl import connections, files, job_boards, web
+from rolecrawl import connections, files, job_boards, job_feeds, web
 
 from .support import section
 
@@ -1568,6 +1568,7 @@ class PlatformsAudit(unittest.TestCase):
         self.assertIn("1 of 1 `not there`", found["platform:ashby"])
         self.assertIn("6 of 6 `answered with no advert`", found["platform:lever"])
         self.assertIn("its reader in `src/rolecrawl/ats_lever.py`", found["platform:lever"])
+        self.assertIn(f"`src/rolecrawl/{Path(job_feeds.__file__).name}`", found["feed:remotive"])
 
     def test_a_finding_names_a_file_that_reads_the_platform(self) -> None:
         from rolecrawl import ats
@@ -1617,6 +1618,7 @@ class PlatformsAudit(unittest.TestCase):
         found = self.found([], {"ashby:a": lost, "ashby:b": lost, "remotive": lost})
         self.assertEqual(sorted(found), ["feed-left-out:remotive", "platform-left-out:ashby"])
         self.assertIn("2 of 2 `answered with adverts it could not read`", found["platform-left-out:ashby"])
+        self.assertIn(f"`src/rolecrawl/{Path(job_feeds.__file__).name}`", found["feed-left-out:remotive"])
         self.assertIn("remotive: 0 adverts", self.ctx.said[-1])
         some = {"count": 66, "ok": True, "left_out": 34, "usable": 66}
         health = {"ashby:a": some, "ashby:b": lost, "ashby:c": some, "ashby:d": lost, "ashby:e": some}

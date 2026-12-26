@@ -69,7 +69,7 @@ release-please looks for the commit of the last release on `main`. When that com
 
 ## 🔬 CI in detail
 
-`.github/workflows/ci.yml` runs on every push to `main` and every pull request. It also runs every Wednesday at 06:11 UTC, so `main` is tested when nothing has changed. A new runner image or a Python point release can break it with no commit here. A pull request merges only once every job passes, but for the tests on macOS, which [are optional](#when-the-tests-fail-on-macos).
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request. It also runs every Wednesday at 06:11 UTC, so `main` is tested when nothing has changed. A new runner image or a Python point release can break it with no commit here. A pull request merges only once every job passes, but for the tests on macOS, which [are optional](#when-the-tests-fail-on-macos). A newer push to a pull request stops its older run. No push stops a run on `main`, as GitHub marks the commit of a stopped run as failed ([decision 0072](decisions/0072-every-run-on-main-finishes.md)).
 
 | Job | Checks |
 |---|---|
@@ -103,13 +103,15 @@ Most tests that fail only on macOS or Windows expect something that Linux alone 
 
 ### When the tests fail on macOS
 
-`Tests on macos-latest` runs on every pull request, and a pull request may merge without it. "During periods of high demand, jobs that run on macOS runners may take longer to start" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/reference/limits)). When GitHub has no Mac free, it cancels the job before its first step. [Decision 0032](decisions/0032-macos-tests-are-optional-for-merging.md) says why no merge waits for that. The run then shows as failed, so open the job to see which it was:
+`Tests on macos-latest` runs on every pull request, and a pull request may merge without it. "During periods of high demand, jobs that run on macOS runners may take longer to start" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/reference/limits)). When GitHub has no Mac free, it cancels the job before its first step, after about 15 minutes. [Decision 0032](decisions/0032-macos-tests-are-optional-for-merging.md) says why no merge waits for that.
+
+GitHub marks a commit as failed for a cancelled job as for a failed one. "Successful check statuses are `success`, `skipped`, and `neutral`" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)). So open the job to see which it was:
 
 | The macOS job | What it means | What to do |
 |---|---|---|
 | Is still queued | No Mac is free yet | Merge without it |
 | Was cancelled, and has no steps | No Mac came free | Merge without it. To try again, re-run that job from the run's page, "up to 30 days after its initial run" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)) |
-| Was cancelled after its first step, by a newer push | Nothing about the code, unless one of its steps failed | Look at the newer run |
+| Was cancelled after its first step, by a newer push to the pull request | Nothing about the code, unless one of its steps failed | Look at the newer run |
 | Failed, or was cancelled at its limit of 45 minutes | The tests fail or hang on macOS | Read its log: the name of the step says which Python. Fix the cause in the same pull request. If `main` fails there too, open an issue, or use the audit's |
 
 After a merge, the weekly [repository audit](#what-counts-as-a-finding) reads the last macOS results on `main`. It keeps a failure in its issue until a later run passes. A release does not wait for macOS either. So before merging a release pull request, look at the last macOS result on `main`:
@@ -343,8 +345,8 @@ The table of audits says what each one checks. These rules settle the less obvio
 
 **Repository**
 
-- **A cancelled or skipped run counts as neither passed nor failed.** A push to `main` cancels CI's scheduled run, and tests the same code.
-- **An optional check is judged on its own,** by its last result in any run of `ci.yml` on `main`. A failure is a finding, and so is no result in 15 days. A job counts as soon as it ends, though the rest of its run still waits. A job that GitHub cancelled before its first step is no result, and nor is one that a newer push stopped. If its tests had failed on the older Python by then, it is a failure. One stopped at its time limit is a failure, shown as `timed_out`.
+- **A cancelled or skipped run counts as neither passed nor failed.** Someone stopped it, or it had nothing to do.
+- **An optional check is judged on its own,** by its last result in any run of `ci.yml` on `main`. A failure is a finding, and so is no result in 15 days. A job counts as soon as it ends, though the rest of its run still waits. When a run was tried more than once, every try counts, the newest first. A job that GitHub cancelled before its first step is no result, and nor is one that someone stopped. If its tests had failed on the older Python by then, it is a failure. One stopped at its time limit is a failure, shown as `timed_out`.
 - **Runs of a pull request are left out.** GitHub lists them by the name of their branch, so one from a fork's `main` would count as this repository's.
 - **A scheduled run of `ci.yml` that only optional checks kept from passing is not a finding.** If another job failed too, it is.
 - **An audit job is judged by its latest finished run,** among the last 100 runs of `audit.yml`.

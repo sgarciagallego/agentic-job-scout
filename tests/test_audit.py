@@ -64,12 +64,15 @@ def run(run_id: int, conclusion: str | None, days: float, status: str = "complet
 MAC = "Tests on macos-latest"
 
 
-def job(name: str, conclusion: str | None, started: bool = True, minutes: float = 2) -> dict[str, Any]:
+def job(
+    name: str, conclusion: str | None, started: bool = True, minutes: float = 2, attempt: int = 1
+) -> dict[str, Any]:
     """A job as GitHub lists it. One that never had a machine has no steps, as in the runs GitHub cancelled itself."""
     steps = [{"name": "Set up job", "status": "completed", "conclusion": "success"}] if started else []
     return {
         "name": name,
         "conclusion": conclusion,
+        "run_attempt": attempt,
         "steps": steps,
         "started_at": ago(1),
         "completed_at": ago(1 - minutes / (24 * 60)) if conclusion else None,
@@ -185,7 +188,11 @@ class FakeGitHub:
 
     def get_all(self, path: str, key: str | None = None, **params: object) -> list[Any]:
         answer = self.get(path, **params)
-        return list(answer[key] if key else answer)
+        found = list(answer[key] if key else answer)
+        if key == "jobs" and params.get("filter") != "all":  # GitHub then gives those of the last try alone
+            last = max((j.get("run_attempt", 1) for j in found), default=1)
+            return [j for j in found if j.get("run_attempt", 1) == last]
+        return found
 
     def outside(self, url: str, headers: dict[str, str] | None = None, *, text: bool = False) -> Any:
         self.calls.append(("OUTSIDE", url, headers))
@@ -515,6 +522,16 @@ class RepositoryAudit(unittest.TestCase):
 
     def test_a_macos_failure_that_a_later_run_passes_gives_no_finding(self) -> None:
         self.assertEqual(self.ci_runs((run(25, "success", 1), a_mac()), (run(24, "failure", 4), a_mac("failure"))), {})
+
+    def test_a_macos_failure_stays_a_finding_when_the_next_try_of_that_run_had_no_mac(self) -> None:
+        jobs = [job(MAC, "failure"), job(MAC, "cancelled", started=False, attempt=2)]
+        for order in (jobs, jobs[::-1]):  # GitHub does not say which try it lists first
+            found = self.ci_runs((run(24, "failure", 1), {"jobs": order}), (run(11, "success", 8), a_mac()))
+            self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest:failed"])
+
+    def test_a_macos_failure_that_the_next_try_of_that_run_passes_gives_no_finding(self) -> None:
+        jobs = {"jobs": [job(MAC, "failure"), job(MAC, "success", attempt=2)]}
+        self.assertEqual(self.ci_runs((run(24, "success", 1), jobs)), {})
 
     def test_no_mac_in_fifteen_days_is_a_finding(self) -> None:
         waited = (run(24, "failure", 1), a_mac("cancelled", started=False))

@@ -2,8 +2,7 @@
 # what the hooks can't cover: each supported Python, a wheel installed outside the clone, and every
 # commit message in a pull request. Also weekly, as pip runs its CI, so main is tested when nothing
 # has changed: a new runner image or a Python point release can break it with no commit
-# (docs/development/decisions/0015). A push to main cancels a scheduled run through the concurrency
-# group, and tests the same code. The repository audit reports a scheduled run that failed.
+# (docs/development/decisions/0015). The repository audit reports a scheduled run that failed.
 # Every job here is a required check but for the tests on macOS (OPTIONAL_CHECKS in scripts/audit.py).
 name: CI
 
@@ -17,8 +16,10 @@ on:
 permissions:
   contents: read # every job only reads the code
 
+# A newer push to a pull request stops its older run. Each run on main has a group of its own, so it always finishes:
+# GitHub marks the commit of a run that was stopped as failed (decision 0072).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:

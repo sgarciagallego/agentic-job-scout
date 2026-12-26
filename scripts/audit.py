@@ -101,7 +101,7 @@ SCHEDULED = (CI, "codeql.yml", "scorecard.yml")
 SCHEDULE_DAYS = 15
 AUDIT_WORKFLOW = "audit.yml"
 AUDIT_RUNS = 100  # the most that GitHub lists at once: the platforms audit alone runs every day
-NOT_A_RESULT = ("cancelled", "skipped")  # a push to main cancels CI's scheduled run, and tests the same code
+NOT_A_RESULT = ("cancelled", "skipped")  # someone stopped it, GitHub had no machine for it, or it had nothing to do
 PASSED = ("success", "neutral")
 DEPENDABOT = "dependabot[bot]"
 DEPENDABOT_DAYS = 14
@@ -642,8 +642,8 @@ def run_link(repo: str, run_id: object) -> str:
     return f"[run {int(str(run_id))}]({SERVER}/{repo}/actions/runs/{int(str(run_id))})"
 
 
-def jobs_of(ctx: Context, run: dict[str, Any]) -> list[dict[str, Any]]:
-    return ctx.gh.get_all(f"/repos/{ctx.repo}/actions/runs/{int(run['id'])}/jobs", "jobs")
+def jobs_of(ctx: Context, run: dict[str, Any], **params: object) -> list[dict[str, Any]]:
+    return ctx.gh.get_all(f"/repos/{ctx.repo}/actions/runs/{int(run['id'])}/jobs", "jobs", **params)
 
 
 def failed_on_optional_only(ctx: Context, run: dict[str, Any]) -> bool:
@@ -710,7 +710,8 @@ def check_optional(ctx: Context) -> list[Finding]:
         if ctx.now - when(r["created_at"]) <= timedelta(days=SCHEDULE_DAYS)
     ]  # unfinished ones too: one job can have failed while another waits for a machine
     for run in sorted(runs, key=lambda r: when(r["created_at"]), reverse=True):
-        for job in jobs_of(ctx, run):
+        # Every try, the newest first: a failure still counts when GitHub had no Mac for the try after it.
+        for job in sorted(jobs_of(ctx, run, filter="all"), key=lambda j: int(j["run_attempt"]), reverse=True):
             if job.get("name") in names and job["name"] not in latest and (result := optional_result(job)):
                 latest[job["name"]] = (result, run["id"])
         if len(latest) == len(names):

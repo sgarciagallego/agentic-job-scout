@@ -62,19 +62,17 @@ def send(cfg: Config, title: str, message: str, urgent: bool = True, about: str 
     return desktop(title, message, urgent)
 
 
-def post(cfg: Config, title: str, message: str) -> None:
-    """Send one message to notify_url, where that is set."""
-    if muted():
-        return
+def post(cfg: Config, title: str, message: str) -> bool:
+    """Send one message to notify_url, where that is set. Whether it arrived there."""
     url = str(cfg.get("notify_url") or "").strip()
-    if url:
-        body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
-        # A malformed address was named when the settings were read (settings.corrections): here it is only not opened.
-        if (
-            address_fault(url)
-            or get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None
-        ):
-            log.warning("the notification to notify_url could not be sent: %s", title)
+    if muted() or not url:
+        return False
+    body = json.dumps({"title": title, "message": message, "text": f"{title}: {message}"}).encode()
+    # A malformed address was named when the settings were read (settings.corrections): here it is only not opened.
+    if address_fault(url) or get(url, data=body, headers={"Content-Type": "application/json"}, polite=False) is None:
+        log.warning("the notification to notify_url could not be sent: %s", title)
+        return False
+    return True
 
 
 def new_roles(cfg: Config, n: int, high: int) -> None:

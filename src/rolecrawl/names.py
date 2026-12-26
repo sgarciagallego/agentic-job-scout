@@ -165,6 +165,7 @@ NOT_AGAIN = "a company was not researched again"  # a role moved back into To ad
 RESEARCH_WAITING = "new research is waiting"  # a role's notes could not take it for watch.SAY_IT_WAITS
 NO_COLUMN = "a card is on no column"  # its status is none of the board's, so the Pipeline does not show it
 SETTINGS_WRONG = "your settings need fixing"  # the watcher keeps the ones from before until then
+LISTS_WRONG = "your lists need fixing"  # a run or the watcher cannot start, as one of your own has a mistake
 NOTE_KEPT = (
     "a note could not be finished"  # cut off by a stop, and changed or moved since: unfinished_notes.finish_writes
 )
@@ -182,6 +183,7 @@ ALERTS = (
     CANNOT_ARCHIVE,
     NO_COLUMN,
     SETTINGS_WRONG,
+    LISTS_WRONG,
     NOTE_KEPT,
     DRAFT_READY,
 )

@@ -321,6 +321,8 @@ Some drift needs no commit: a setting changed in GitHub's interface, a workflow 
 | `ratchets` | The 2nd of each month at 07:47 | Each of Ruff's five complexity limits fails one lower, so it sits at the worst function. The coverage floor is less than 2 points under the total |
 | `quarterly` | The 3rd of January, April, July and October at 07:53 | Checks nothing itself. It opens "Quarterly review, `<year>` Q`<n>`", assigned to the maintainer, with the checklist in `.github/audit/quarterly-review.md`. It fills in the day the last review was opened, or "none", and links that review if it is still open. It opens one issue a quarter, and never edits or closes it |
 
+GitHub can start a scheduled run hours after its time, so nothing may count on its hour. Do not take a late run for a missing one.
+
 Each audit is a subcommand, a job and a line of the schedule. The rules, such as `SCORECARD_FLOORS`, are constants in `scripts/audit.py`, so changing one is Ask tier.
 
 ### How the audits run

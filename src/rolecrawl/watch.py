@@ -47,6 +47,7 @@ While config.toml has a mistake it keeps the settings from before, and tells you
 
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 import re
@@ -59,6 +60,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -103,7 +105,15 @@ from .common import (
 from .log_lines import setup_logging
 from .names import Plain, Reason, short
 from .schedule import day_list, slots
-from .status import no_column_why, tell_hung_run, write_status, write_watcher_status
+from .status import (
+    no_column_why,
+    tell_hung_run,
+    tell_mistaken_lists,
+    trouble,
+    write_standing,
+    write_status,
+    write_watcher_status,
+)
 from .unfinished_notes import finish_writes
 from .work_marks import HUNG_AFTER, end_work, forget_work, start_work, start_work_soon, work_on
 from .yaml_text import frontmatter, set_field
@@ -2077,7 +2087,8 @@ def last_look() -> float:
         return 0.0
 
 
-def main() -> None:
+def options() -> argparse.Namespace:
+    """The watcher's options from the command line."""
     ap = ui.parser(
         __doc__.splitlines()[0],
         [
@@ -2087,7 +2098,23 @@ def main() -> None:
     )
     ap.add_argument("--runs", action="store_true", help="also start the daily run at run_times")
     ap.add_argument("--once", action="store_true", help="look once, wait for the work that starts, then stop")
-    args = ap.parse_args()
+    return ap.parse_args()
+
+
+def cannot_start(mistakes: dict[str, str]) -> None:
+    """Say that nothing watches the board until these lists of your own are right. cli.run ends the command."""
+    args = options()  # first, as in run.cannot_start
+    if run.attended():
+        return
+    setup_logging(LOGS / "watch.log")
+    if cfg := trouble()[0]:
+        until = f"Nothing acts on your cards{', and no run starts,' if args.runs else ''} until then."
+        alert = partial(tell_mistaken_lists, cfg, mistakes, until)
+        run.each_way({"an alert": alert, "Status.md": partial(write_standing, cfg)})
+
+
+def main() -> None:
+    args = options()
     setup_logging(LOGS / "watch.log")
     read = SettingsFiles()
     cfg = config()

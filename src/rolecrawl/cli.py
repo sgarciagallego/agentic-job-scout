@@ -73,6 +73,10 @@ CHANGE_NONE = ("preview", "status", "doctor")
 # as an older layout hides roles from them.
 READ_ONLY = ("why",)
 
+# The commands that the schedule starts, where nobody sees the terminal. With a mistake in a list of your own that one of
+# them needs, it does no work, and the cannot_start() of its module says so where you look for it.
+SCHEDULED = ("run", "watch")
+
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
 # command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
 # None at present: the last, claims, was removed in 5.0.0 and is in REMOVED.
@@ -482,7 +486,12 @@ def crash_report(command: str) -> Path:
 
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
-    """Start one command, unless older data still needs moving first."""
+    """Start one command, unless older data still needs moving first, or a list of your own that it needs has a mistake."""
+    from . import files
+
+    # These say what is wrong in the list themselves. Any other command stops with the mistake, once it reads the list
+    if name in (*SCHEDULED, "status"):
+        files.leave_out_mistaken_lists()
     if name not in (*ALONE, *CHANGE_NONE):
         make_ready(name, rest)
     # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
@@ -490,11 +499,12 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
     shown = f"{program()} {name}"
     sys.argv = [shown, *rest]
     os.environ["ROLECRAWL_PROG"] = shown  # so each command's --help and usage show how it was started
-    if name == "status":  # it names each mistake in a list of your own. Every other command that needs the list stops
-        from . import files
-
-        files.leave_out_mistaken_lists()
-    getattr(importlib.import_module(f"{__package__}.{module}"), function)()
+    command = importlib.import_module(f"{__package__}.{module}")
+    # What was loaded with a list that ships in place of yours never gets to its work: a run would pay for the wrong rules
+    if name in SCHEDULED and (mistakes := files.put_back_lists()):
+        command.cannot_start(mistakes)  # which ends here for --help and a wrong option
+        sys.exit("\n".join(mistakes.values()))
+    getattr(command, function)()
 
 
 def stop_for(step: tuple[str, str] | None) -> None:

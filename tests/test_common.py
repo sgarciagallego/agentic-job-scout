@@ -557,6 +557,7 @@ class SharedStateFiles(unittest.TestCase):
                 "robots.json",
                 "bin.json",
                 "cards.json",
+                "notices.json",
             },
         )
 

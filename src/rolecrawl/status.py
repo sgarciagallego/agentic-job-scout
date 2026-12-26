@@ -290,6 +290,7 @@ def save_status(
     if not path.exists() or files.note_text(path) != text:  # every write is a revision for a sync tool
         path.parent.mkdir(parents=True, exist_ok=True)
         common.write_note(path, text)
+    forget_right_lists()
     return path
 
 
@@ -361,6 +362,60 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
             # publish.log, as this function was there: a line in the log keeps the name it had
             publish.log.exception("could not write in the status note that a run goes on for too long")
     return bool(why)
+
+
+# The starts at which the alert about a mistaken list is sent, until it reaches you: a computer can wake with no network,
+# and a service is started again every half minute.
+TRIES = (1, 2, 5, 20, 60)
+
+
+def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str) -> None:
+    """Say in one alert, and in the log, which lists of your own to correct. `until` is what does not happen till then.
+
+    Each mistake is told once, until its list is right. notices.json counts the starts for which nobody was reached.
+    """
+    starts: dict[str, int] = {}
+
+    def keep(notices: dict[str, Any]) -> dict[str, Any]:
+        told = notices.get("lists", {})
+        for name, why in mistakes.items():
+            before, count = told.get(name, ("", 0))
+            starts.setdefault(name, 1 if before != why else count and min(count + 1, TRIES[-1] + 1))
+        return notices | {"lists": told | {name: [why, starts[name]] for name, why in mistakes.items()}}
+
+    common.update_state("notices.json", keep, {})  # first: an alert that nothing remembers would come back for ever
+    if due := [name for name, count in starts.items() if count in TRIES]:
+        log.error("%s", " ".join(mistakes[name] for name in due))
+        alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
+        if alerts.wanted(cfg, names.PROBLEMS) and any([alerts.post(cfg, *alert), alerts.desktop(*alert)]):
+            starts |= dict.fromkeys(due, 0)
+            common.update_state("notices.json", keep, {})
+    if not any(starts.values()):
+        alerts.leave_word()
+
+
+def correct_lists(wrong: Iterable[str], until: str) -> str:
+    """Which lists to correct, as an alert says it: by their files' names, with nothing from what they hold."""
+    which = [f"{name}.toml" for name in wrong]
+    return f"Correct {ui.joined(which)}. {until} Status.md says what is wrong in {'it' if len(which) == 1 else 'them'}."
+
+
+def forget_right_lists() -> None:
+    """Forget what was told of each list that is right by now, so that a mistake which comes back is told again."""
+    with suppress(OSError, ValueError, TypeError, AttributeError, common.StateBusyError):  # at the next write, then
+        if told := common.load_state("notices.json", {}).get("lists"):
+            wrong = {name for name in told if files.list_problems(name)}
+            if wrong != told.keys():
+                common.update_state("notices.json", lambda n: n | {"lists": {w: n["lists"][w] for w in wrong}}, {})
+
+
+def write_standing(cfg: Config) -> Path:
+    """Bring Status.md up to date for a watcher that cannot start, once your settings were read and found right."""
+    system = ask_system()
+    with locked():  # from reading its lines to writing them, so a run's lines are never lost
+        lines = status_lines(status_file(cfg))
+        lines.pop(SETTINGS, None)
+        return save_status(cfg, lines, system)
 
 
 def write_watcher_status(
@@ -610,13 +665,28 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
     at, why = when_was(lines.get(LAST_ATTEMPT, ""), now), stopped_why(lines).removesuffix(" Nothing was changed.")
     # What the watcher waits for is said by its own line, and one repair is enough for both
     held = waits(lines)[1]
-    if not why or goes_away(why) or (held and held in why):
+    if not why or goes_away(why) or (held and held in why) or (at and corrected(why, at)):
         return None
     what, fix = in_two(why)
     run = f"The run {on(at, now)}" if at else "The last run"
     what = f"{run} s{what[1:]}" if what.startswith("Stopped ") else f"{run} stopped. {what}"
     log = f"The log can say more: {ui.short(LOGS / 'pipeline.log')}."
     return Problem(LAST_ATTEMPT, what, fix or f"{log} To try again, run {files.program()} run.")
+
+
+def corrected(why: str, at: datetime) -> bool:
+    """Whether a run stopped for lists of your own that are right by now, or have a line of their own, by their paths.
+
+    Another computer that shares the vault can have the same paths. So a list that is right has to have changed since.
+    """
+    of = [name for name in files.LISTS if ui.short(files.user_dir() / f"data/{name}.toml") in why]
+    return bool(of) and all(files.list_problems(name) or list_saved(name) >= at for name in of)
+
+
+def list_saved(name: str) -> datetime:
+    """When your own copy of a list was saved, or when its folder changed, if you deleted the copy."""
+    path = files.user_dir() / f"data/{name}.toml"
+    return datetime.fromtimestamp(next(p for p in (path, *path.parents) if p.exists()).stat().st_mtime)
 
 
 def stopped_why(lines: dict[str, str]) -> str:

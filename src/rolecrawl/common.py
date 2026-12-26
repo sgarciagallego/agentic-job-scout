@@ -112,7 +112,7 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
         return new
 
 
-OPENER = connections._guarded_opener(_WebRedirects())
+OPENER = connections.guarded_opener(_WebRedirects())
 
 
 _HOSTS = files.reference("hosts")

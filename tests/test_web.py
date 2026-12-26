@@ -985,7 +985,7 @@ class PublicAddressesOnly(unittest.TestCase):
         ):
             self.assertEqual(common.get("http://jobs.example/"), "advert")
             # Made here, as Python leaves a ProxyHandler out while no proxy is set
-            made = connections._guarded_opener(connections._NoRedirects())
+            made = connections.guarded_opener(connections._NoRedirects())
         self.assertEqual(net.connected, [PUBLIC])
         kinds = (
             urllib.request.ProxyHandler,

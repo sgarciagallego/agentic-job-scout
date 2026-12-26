@@ -148,7 +148,7 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _guarded_opener(redirects: urllib.request.HTTPRedirectHandler) -> urllib.request.OpenerDirector:
+def guarded_opener(redirects: urllib.request.HTTPRedirectHandler) -> urllib.request.OpenerDirector:
     """An opener built by hand, not by `build_opener`: no proxy from the environment, no FTP, files or data URLs."""
     opener = urllib.request.OpenerDirector()
     for handler in (
@@ -163,7 +163,7 @@ def _guarded_opener(redirects: urllib.request.HTTPRedirectHandler) -> urllib.req
     return opener
 
 
-NO_REDIRECT_OPENER = _guarded_opener(_NoRedirects())  # for direct.status, where a redirect means "no such company"
+NO_REDIRECT_OPENER = guarded_opener(_NoRedirects())  # for direct.status, where a redirect means "no such company"
 
 
 def in_time(r: http.client.HTTPResponse, url: str) -> Iterator[bytes]:

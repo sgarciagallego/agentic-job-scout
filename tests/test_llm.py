@@ -517,6 +517,10 @@ class Budget(unittest.TestCase):
         for text, says in (
             ('[prices.anthropic]\n"claude-sonnet-5-5" = { input = 2.0', "has a mistake on line 2"),
             ('[prices]\nanthropic = ["claude-sonnet-5-5"]\n', "has no table of prices for anthropic"),
+            (
+                "models = []\n",
+                "has a line models that is no table. Remove it, and put your prices of Claude under [prices.anthropic]",
+            ),
             ('[prices.anthropic]\n"claude-sonnet-5-5" = { input = "2.0" }\n', "for claude-sonnet-5-5 of anthropic"),
             ('[prices.anthropic]\nweb_search = "0.01"\n', "for web_search of anthropic"),
             ("[prices.anthropic.web_search]\ninput = 1.0\n", "for web_search of anthropic"),

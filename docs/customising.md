@@ -116,10 +116,11 @@ Keep every part, even one that you leave empty, and every line of a country or a
 ### Add a country
 
 1. In your copy of `data/places.toml`, copy an entry under `[countries]`, and change every field.
-2. Make its `currency` a code under `[currencies]`, and its `region` a name under `[regions]`.
-3. Make its `locale` a code under `[languages]`, or add one there, such as `en-ZA = "South African English"`.
-4. If people also type another name for it, such as Schweiz for Switzerland, add that under `[also_called]`.
-5. Run `./rolecrawl init`, which now lists the country.
+2. Make its `currency` a code under `[currencies]`, or add one there. In its `pattern`, put a backslash before a `$` or a bracket.
+3. Make its `region` a name under `[regions]`.
+4. Make its `locale` a code under `[languages]`, or add one there, such as `en-ZA = "South African English"`.
+5. If people also type another name for it, such as Schweiz for Switzerland, add that under `[also_called]`.
+6. Run `./rolecrawl init`, which now lists the country.
 
 To add a town, put it in the `places` of its country. A job there then passes without a doubt.
 

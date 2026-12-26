@@ -288,6 +288,11 @@ def prices(name: str) -> dict[str, Any]:
             "or delete your copy to use that file instead."
         )
     if name == "anthropic" and "models" in mine:  # a copy from when only Claude had prices here
+        if not isinstance(mine["models"], dict):
+            raise SystemExit(
+                f"{path} has a line models that is no table. Remove it, and put your prices of Claude under "
+                f"[prices.{name}], as in {original}."
+            )
         own = mine["models"] | ({"web_search": mine["web_search"]} if "web_search" in mine else {}) | own
     for key, price in own.items():
         one = {key: price} if key == "web_search" else price if isinstance(price, dict) else {}

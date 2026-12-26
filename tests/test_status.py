@@ -18,6 +18,8 @@ from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import (
+    ai,
+    ai_program,
     cards,
     cli,
     common,
@@ -35,7 +37,16 @@ from rolecrawl import (
 )
 
 from . import ASK_SYSTEM
-from .support import CFG, NOTHING_SET_UP, in_the_container, only_in_cloud, own_state_folder, posix_only, wait_for
+from .support import (
+    CFG,
+    NOTHING_SET_UP,
+    ai_allowed,
+    in_the_container,
+    only_in_cloud,
+    own_state_folder,
+    posix_only,
+    wait_for,
+)
 
 NOW = datetime(2026, 12, 24, 16, 50)  # a Thursday
 SIGNED_OUT = "Claude is signed out. Run `claude`, then /login."
@@ -908,14 +919,18 @@ class YourOwnLists(Fixture):
         files.write_text(path, f"{text or self.MISTAKES[name][0]}\n")
         return path
 
-    def typed(self, *args: str) -> subprocess.CompletedProcess[str]:
-        """A command in a process of its own, as most lists are read when their module is loaded."""
+    def typed(self, *args: str, without: str = "") -> subprocess.CompletedProcess[str]:
+        """A command in a process of its own, as most lists are read when their module is loaded.
+
+        It has a home of its own and finds no program there, so no AI. `without` is a variable that it is not given.
+        """
         self.screen()  # which writes Status.md
         (nothing := self.root / "programs").mkdir(exist_ok=True)
-        here = {"XDG_STATE_HOME": str(self.state), "PYTHONPATH": str(files.SHIPPED.parent), "PATH": str(nothing)}
+        here = {name: str(nothing) for name in ("PATH", "HOME", "USERPROFILE", "NVM_DIR")}
+        here |= {"XDG_STATE_HOME": str(self.state), "PYTHONPATH": str(files.SHIPPED.parent)}
         return subprocess.run(
             [sys.executable, "-c", "from rolecrawl import cli; cli.main()", *args],
-            env=os.environ | here,
+            env={name: value for name, value in (os.environ | here).items() if name != without},
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -958,14 +973,18 @@ class YourOwnLists(Fixture):
                     self.assertIn(f"{ui.short(path)} has {self.MISTAKES[name][1]}", done.stderr)
             path.unlink()
 
-    def test_a_country_from_a_list_with_a_mistake_is_not_called_a_mistake_in_your_settings(self) -> None:
+    def live_in_kenya(self) -> tuple[tuple[str, ...], str]:
+        """Settings with a country and a currency that only your own places.toml has, and what that holds."""
         shipped = (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8")
         ireland = files.read_toml(files.SHIPPED / "data/places.toml")["countries"]["Ireland"] | {"currency": "KES"}
         kenya = "".join(f"{line} = {files.toml_value(value)}\n" for line, value in ireland.items())
         kes = "[currencies.KES]\npattern = 'KSh'\nsymbol = \"KSh\"\nusd = 0.0077\n"
-        yours = f"{shipped}\n{kes}\n[countries.Kenya]\n{kenya}"
         mine = ('country = "Kenya"', 'currency = "KES"', "fx_to_usd = { KES = 0.008 }")
         self.save_config(*mine)
+        return mine, f"{shipped}\n{kes}\n[countries.Kenya]\n{kenya}"
+
+    def test_a_country_from_a_list_with_a_mistake_is_not_called_a_mistake_in_your_settings(self) -> None:
+        mine, yours = self.live_in_kenya()
         self.save("places", yours)
         self.assertEqual(json.loads(self.typed("status", "--json").stdout)["problems"], [])
         path = self.save("places", f"{yours}\nregions = [")
@@ -979,6 +998,54 @@ class YourOwnLists(Fixture):
                 self.assertEqual([what for what in said if "places.toml" not in what], named)
                 self.assertEqual(sum(ui.short(path) in what for what in said), 1)
 
+    def test_nor_is_it_when_the_ai_cannot_be_asked_either(self) -> None:
+        path = self.save("places", f"{self.live_in_kenya()[1]}\nregions = [")
+        done = self.typed("status", "--json", without="ROLECRAWL_NO_AI")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        places, claude = (p["what"] for p in json.loads(done.stdout)["problems"])
+        self.assertIn(ui.short(path), places)
+        self.assertRegex(claude, "^Claude Code .* is missing")
+
+    def test_your_settings_are_read_once_and_no_part_of_it_reads_them_again(self) -> None:
+        self.card("Brightwell", names.TO_DRAFT)
+        self.save("tools")
+        with (
+            ai_allowed(),
+            mock.patch.object(ai_program, "find", side_effect=ai.Failed(ai.Fault.MISSING)),
+            mock.patch.object(common, "read_config", side_effect=SystemExit("a second reading")),
+        ):
+            said = " ".join(self.screen().split())
+        self.assertIn("2 things need you", said)
+        self.assertRegex(said, r"Last run +today at 07:04")
+
+    def test_a_list_left_open_over_several_lines_says_where_to_correct_it(self) -> None:
+        path = self.save("tools", 'tools = [\n  "Rust",\n  "Go"\nalso_words = []')
+        (found,) = status.mistaken_lists()
+        self.assertRegex(found.what, "the list that starts on line 1: .* That was noticed on line 4[.]$")
+        self.assertEqual(found.fix, f"Correct it in {ui.short(path)}.")
+
+    def test_a_file_that_rolecrawl_reads_only_as_it_ships_needs_nothing(self) -> None:
+        for name in ("companies.json", "sample-letter.toml"):
+            files.write_text(self.mine / "data" / name, "[")
+        self.assertEqual((status.mistaken_lists(), files.overrides()), ([], []))
+
+    def test_whatever_a_list_holds_neither_a_run_nor_a_look_of_the_watcher_ends_for_it(self) -> None:
+        self.save("models", "models = []")
+        self.save("tools", f"tools = {'[' * 5000}{']' * 5000}")  # deeper than Python's reader of TOML goes
+        nobody_expected = mock.patch.object(files, "reference", side_effect=RecursionError)
+        for case in (contextlib.nullcontext(), nobody_expected):
+            with self.subTest(case), case:
+                files.leave_out_mistaken_lists()
+                files.left_out.clear()
+                for note in (
+                    status.write_status(self.cfg, "2026-12-24 07:04", 1),
+                    status.write_watcher_status(self.cfg, "2026-12-24 16:50", []),
+                ):
+                    said = note.read_text(encoding="utf-8")
+                    self.assertTrue(said.startswith("**Needs you:** 2 things.\n"), said)
+                    for name in ("models", "tools"):
+                        self.assertIn(f"- **Your copy of data/{name}.toml:** ", said)
+
     def test_the_status_note_names_them_too_until_they_are_put_right(self) -> None:
         status.write_status(self.cfg, "2026-12-24 07:04", 1)
         paths = [self.save("gap-labels"), self.save("tools")]
@@ -991,7 +1058,7 @@ class YourOwnLists(Fixture):
         self.assertTrue(note.startswith("Nothing needs you."), note)
 
     def test_one_that_also_stopped_a_run_or_the_ai_is_named_once(self) -> None:
-        self.save("models", "prices = [")
+        self.save("models", 'prices = [\n  "a"\nb = 1')  # said in two sentences, of which neither is a fix
         (why,) = status.mistakes_in("data/models.toml")
         self.card("Brightwell", names.TO_DRAFT)
         away, last = status.no_ai(self.cfg), {status.LAST_RUN: self.lines[status.LAST_RUN]}

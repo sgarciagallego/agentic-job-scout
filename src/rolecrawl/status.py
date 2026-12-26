@@ -225,8 +225,14 @@ def when_was(line: str, now: datetime) -> datetime | None:
 
 
 def in_two(said: str) -> tuple[str, str]:
-    """A message's first sentence, which says what is wrong, and the rest of it, which says what to do."""
+    """A message's first sentence, which says what is wrong, and the rest of it, which says what to do.
+
+    Where a mistake in a file was noticed is no fix, so that sentence stays with the first.
+    """
     first, _, rest = said.partition(". ")
+    if rest.startswith(files.NOTICED):
+        noticed, _, rest = rest.partition(". ")
+        first = f"{first}. {noticed}"
     return first.rstrip(".") + ".", rest
 
 
@@ -498,24 +504,18 @@ def no_evidence(cfg: Config) -> Problem | None:
 
 
 def mistakes_in(rel: str) -> list[str]:
-    """What stops rolecrawl from reading your own copy of a prompt or a list, for `doctor` too."""
-    mine = files.user_dir() / rel
-    try:
-        if rel.startswith("prompts/"):
-            return files.prompt_problems(Path(rel).stem)
-        if mine.suffix == ".toml":
-            if found := files.list_problems(mine.stem):
-                return found
-            for name in ai.PROVIDERS if mine.stem == "models" else ():
-                llm.prices(name)
-        elif mine.suffix == ".json":
-            json.loads(files.own_text(mine))
-    except SystemExit as e:
-        return [str(e)]
-    except OSError as e:
-        return [f"{ui.short(mine)} cannot be read: {e.strerror}"]
-    except json.JSONDecodeError as e:
-        return [f"{ui.short(mine)} is not JSON any more on line {e.lineno}"]
+    """What stops rolecrawl from reading your own copy of a prompt or a list, for `doctor` too. It never raises."""
+    folder, name = Path(rel).parent.name, Path(rel).stem
+    if folder == "prompts":
+        return files.what_stops(rel, lambda: files.prompt_problems(name))
+    found = files.list_problems(name) if folder == "data" else []
+    return found or (files.what_stops(rel, wrong_prices) if name == "models" else [])
+
+
+def wrong_prices() -> list[str]:
+    """A stop for a price that no answer could be counted with, of any AI. [] when there is none."""
+    for name in ai.PROVIDERS:
+        llm.prices(name)
     return []
 
 
@@ -527,8 +527,7 @@ def mistaken_lists() -> list[Problem]:
     """Each list of your own that has a mistake, in the words that a command stops for it with."""
     return [
         Problem(f"Your copy of {rel}", what, fix or correct_it(rel))
-        for rel in files.overrides()
-        if rel.startswith("data/")
+        for rel in (f"data/{name}.toml" for name in files.own_lists())
         for what, fix in map(in_two, mistakes_in(rel))
     ]
 
@@ -981,6 +980,7 @@ def trouble() -> tuple[Config | None, list[Problem]]:
         return None, [*step, Problem(SETTINGS, *in_two(str(e.code)))]
 
 
+@common.keeps_settings
 def main() -> None:
     ap = ui.parser(
         "Say how things stand: what needs you, the last and next run, the watcher, the board and the AI",
@@ -989,6 +989,7 @@ def main() -> None:
     ap.add_argument("--json", action="store_true", help="print it as JSON, for a program to read")
     args = ap.parse_args()
     cfg, problems = trouble()
+    common.keep_settings(cfg)  # a second reading of config.toml would judge what trouble() leaves unjudged
     s, tracker = None, None
     if cfg:
         signed = beside(lambda: no_ai(cfg))  # its program can take a second to answer

@@ -17,7 +17,6 @@ from rolecrawl import (
     binned,
     cards,
     collect,
-    common,
     draft,
     files,
     layout,
@@ -25,6 +24,7 @@ from rolecrawl import (
     restore,
     roles,
     undo,
+    vault_files,
     watch,
     website,
     work_marks,
@@ -119,7 +119,7 @@ class WhatAMoveBackUndoes(Board):
                 index = self.role("Shortlisted", f"Acme {n}, Engineer", documents=False)
                 files.write_text(index, website.filled(files.note_text(index), typed))
                 self.claude.side_effect = lambda *_: NEW | {"website": "https://www.acme.example/?utm_source=x"}
-                with mock.patch.object(common, "write_note", side_effect=common.write_note) as write:
+                with mock.patch.object(vault_files, "write_note", side_effect=vault_files.write_note) as write:
                     self.moved_back(index, "To add")
                 writes = [call.args[1] for call in write.call_args_list if call.args[0] == index]
                 self.assertEqual([frontmatter(text, "status") for text in writes], ["Adding", "Shortlisted"])

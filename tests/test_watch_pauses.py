@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, llm, names, notify, watch
+from rolecrawl import draft, llm, names, notify, vault_files, watch
 
 from .support import RoleBoard, StubBoard, claude_answers, made_up_ai, own_state_folder
 
@@ -46,8 +46,8 @@ class ClaudeOutOfReach(RoleBoard):
         clock = mock.Mock(wraps=time, time=lambda: self.now, monotonic=lambda: self.now)
         self.enter(mock.patch.object(watch, "time", clock))
         self.writes: list[str] = []
-        self.note_written = common.write_note
-        self.enter(mock.patch.object(common, "write_note", side_effect=self.write))
+        self.note_written = vault_files.write_note
+        self.enter(mock.patch.object(vault_files, "write_note", side_effect=self.write))
         self.index = self.role("Acme", "To draft")
 
     def enter(self, patcher: Any) -> mock.Mock:

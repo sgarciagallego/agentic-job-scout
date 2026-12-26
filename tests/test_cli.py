@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, common, files, notify, run, saved_files, settings_file, ui
+from rolecrawl import cli, files, notify, run, saved_files, settings_file, ui, vault_files
 
 from . import support
 from .support import TEST_CONFIG, own_state_folder
@@ -146,7 +146,7 @@ class AFolderItCannotWriteTo(unittest.TestCase):
             with mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(settings)}):
                 gone = self.stop(FileNotFoundError(errno.ENOENT, "gone", note))
                 held = self.stop(PermissionError(errno.EACCES, "held", note))
-                changing = self.stop(common.NoteChangedError(Path(note)))
+                changing = self.stop(vault_files.NoteChangedError(Path(note)))
         self.assertIn(
             "was moved, renamed or deleted while rolecrawl was using it, so this stopped. Run it again.", gone
         )

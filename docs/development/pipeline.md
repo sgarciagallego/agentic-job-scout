@@ -467,7 +467,8 @@ rolecrawl/                 a clone of the repository
     listings.py       one advert in the shape every stage passes on: each part cleaned and cut, its key, and the sites it links to
     saved_files.py    the files rolecrawl keeps for itself: their folders, how each is read and saved, and the lock on the shared ones
     settings_file.py  your settings as a command has them: checked, and kept until its work ends, all but the limits on cost and calls
-    common.py         HTTP, and writing a note
+    vault_files.py    writes a note, with its text saved first, so that one left cut short can be made whole
+    common.py         HTTP, and the list of company job boards
   scripts/            developer tooling: the commit-message check, build_reference.py and more
   tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)
 ```

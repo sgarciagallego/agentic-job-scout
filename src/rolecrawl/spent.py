@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import binned, cards, common, files, layout, names, roles, ui, yaml_text
+from . import binned, cards, files, layout, names, roles, ui, vault_files, yaml_text
 from .settings_file import Config
 from .yaml_text import frontmatter, set_field
 
@@ -188,4 +188,4 @@ def _log(cfg: Config, home: Path, line: str) -> None:
         old = now or layout.application_note(cfg, home.name)
         return now if layout.is_logged(old, line) else layout.log_line(old, line)
 
-    common.change_note(path, logged, make=True)
+    vault_files.change_note(path, logged, make=True)

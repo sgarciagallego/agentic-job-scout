@@ -1387,7 +1387,7 @@ class Board(unittest.TestCase):
 
         def written(path: Path, text: str, flush: bool = False) -> None:
             write(path, text, flush=flush)
-            if flush:  # only common.write_note asks for it
+            if flush:  # only vault_files.write_note asks for it
                 self.dated(path, 0.1)
 
         return written

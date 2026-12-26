@@ -13,9 +13,10 @@ import re
 
 from . import names, roles
 from .listings import Job
-from .liveness import change_field, job_ids
+from .liveness import job_ids
 from .saved_files import load_state, today, update_state
 from .settings_file import Config
+from .vault_files import change_field
 from .yaml_text import frontmatter
 
 SKIP_STATUS = (names.REJECTED, names.NOT_APPLYING)

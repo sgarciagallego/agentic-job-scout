@@ -302,7 +302,7 @@ def outside_fault(e: Exception) -> str:
         return ""
     if isinstance(e, FileNotFoundError):
         return f"{ui.short(path)} was moved, renamed or deleted while rolecrawl was using it, so this stopped. Run it again."
-    if e.errno == errno.EBUSY:  # common.NoteChangedError, or a write that was cut off and is not finished yet
+    if e.errno == errno.EBUSY:  # vault_files.NoteChangedError, or a write that was cut off and is not finished yet
         return (
             f"{ui.short(path)} was being changed by another program, so it was left as it is and this stopped. "
             "Wait a moment, then run it again."

@@ -26,7 +26,6 @@ from typing import Any, NamedTuple
 from . import (
     after_update,
     ai,
-    common,
     evidence_file,
     files,
     llm,
@@ -40,6 +39,7 @@ from . import (
     systems,
     tracker,
     ui,
+    vault_files,
     work_marks,
 )
 from . import notify as alerts
@@ -292,7 +292,7 @@ def save_status(
     text = note(standing(cfg, Vault(cfg).read(lines), system, watched=watched, runs=runs))
     if not path.exists() or files.note_text(path) != text:  # every write is a revision for a sync tool
         path.parent.mkdir(parents=True, exist_ok=True)
-        common.write_note(path, text)
+        vault_files.write_note(path, text)
     forget_right_lists()
     return path
 

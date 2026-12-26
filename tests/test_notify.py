@@ -28,7 +28,6 @@ from rolecrawl import (
     ai,
     check_docs,
     collect,
-    common,
     draft,
     evidence_file,
     files,
@@ -46,6 +45,7 @@ from rolecrawl import (
     status,
     undo,
     unfinished_notes,
+    vault_files,
     watch,
     work_marks,
 )
@@ -883,7 +883,7 @@ class EveryAlert(unittest.TestCase):
         }
 
     def cut_notes(self) -> None:
-        saved = common._Saved(self.role().with_name("Application.md"), None, b"words")
+        saved = vault_files.Saved(self.role().with_name("Application.md"), None, b"words")
         for now in ("has changed since", "is not in your vault now", "is not there now"):
             with (
                 mock.patch.object(Path, "home", return_value=self.tmp),

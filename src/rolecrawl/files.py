@@ -419,7 +419,7 @@ def write_text(path: Path, text: str, flush: bool = False) -> None:
     code page and CRLF. Every file rolecrawl writes goes through here, so a note synced between Windows
     and Linux never differs only in its encoding or line endings. Reading needs no help: text mode reads
     CRLF as LF everywhere. The write is in place, as decision 0002 keeps it for notes. A file in the vault goes
-    through common.write_note, which calls this with `flush`, so the text is on the disk when it returns.
+    through vault_files.write_note, which calls this with `flush`, so the text is on the disk when it returns.
     """
     if not flush:
         path.write_text(text, encoding="utf-8", newline="\n")

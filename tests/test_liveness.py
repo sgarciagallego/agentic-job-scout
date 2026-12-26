@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import liveness, yaml_text
+from rolecrawl import liveness, vault_files, yaml_text
 from rolecrawl.liveness import BOARD, board_of, slug_of
 from rolecrawl.yaml_text import set_field
 
@@ -73,9 +73,9 @@ class Notes(unittest.TestCase):
             note = Path(tmp) / "Index.md"
             note.write_text('---\nstatus: "Applied"\n---\n', encoding="utf-8")
             with mock.patch("rolecrawl.files.write_text") as write:
-                liveness.change_field(note, "status", "Applied")
+                vault_files.change_field(note, "status", "Applied")
                 write.assert_not_called()
-                liveness.change_field(note, "status", "Rejected")
+                vault_files.change_field(note, "status", "Rejected")
                 write.assert_called_once()
 
     def test_workday_slug_from_advert_url(self) -> None:

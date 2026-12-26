@@ -33,7 +33,6 @@ from . import (
     answers,
     binned,
     calibrate,
-    common,
     cv,
     doctor,
     draft,
@@ -59,6 +58,7 @@ from . import (
     theme,
     tracker,
     ui,
+    vault_files,
 )
 from .saved_files import ROOT
 from .settings_file import LEGACY_CONFIG
@@ -716,7 +716,7 @@ def start_evidence(cfg: dict[str, Any], name: str, lines: list[str]) -> None:
         while target.exists():
             target, n = target.with_name(f"{beside} {n}.md"), n + 1
     try:
-        common.write_note(target, cv.evidence(kept, name))
+        vault_files.write_note(target, cv.evidence(kept, name))
     except OSError as e:
         sys.exit(
             f"{ui.short(target)} could not be written: {e.strerror}. Make its folder writable, then run this again."
@@ -972,7 +972,7 @@ def offer_labels(base: Path, d: bool) -> bool:
         return False
     kept = tracker_copy()
     files.write_text(kept / base.name, text)
-    common.write_note(base, tracker.relabelled(text))
+    vault_files.write_note(base, tracker.relabelled(text))
     ui.ok(f"{base.name} has the new labels", f"a copy of it as it was is in {ui.short(kept)}")
     return True
 
@@ -989,7 +989,7 @@ def offer_board_folder(cfg: dict[str, Any], base: Path, shown: str, d: bool) -> 
         return
     kept = tracker_copy()
     shutil.copy2(base, kept / base.name)
-    common.write_note(base, tracker.showing(base.read_text(encoding="utf-8"), cfg))
+    vault_files.write_note(base, tracker.showing(base.read_text(encoding="utf-8"), cfg))
     ui.ok(f"{base.name} shows {cfg['roles_folder']}", f"a copy of it as it was is in {ui.short(kept)}")
 
 
@@ -1202,7 +1202,7 @@ def rename_column(base: Path) -> None:
         kept = tracker_copy()
         shutil.copy2(base, kept / base.name)
         with saved_files.note_lock():
-            common.write_note(base, tracker.renamed(base.read_bytes().decode("utf-8")))
+            vault_files.write_note(base, tracker.renamed(base.read_bytes().decode("utf-8")))
     except (OSError, ValueError) as e:
         ui.warn(
             f"{base.name} could not be changed, and still names {names.WHY_NOT}",

@@ -106,6 +106,7 @@ modules = [
     "scratch",
     "settings",
     "settings_file",
+    "vault_files",
     "work_marks",
 ]
 

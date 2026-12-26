@@ -1474,7 +1474,7 @@ class Encoding(unittest.TestCase):
                     found.append(f"{path.relative_to(saved_files.ROOT)}:{node.lineno}")
         self.assertEqual(found, [], "write these with files.write_text, which writes UTF-8 with LF everywhere")
 
-    def test_nothing_writes_in_the_vault_but_common_write_note(self) -> None:
+    def test_nothing_writes_in_the_vault_but_the_module_for_it(self) -> None:
         """Every other write of a file is in a function listed here, with where it writes: a new one fails this test."""
         elsewhere = {
             "cli.crash_report": "the logs",
@@ -1482,11 +1482,11 @@ class Encoding(unittest.TestCase):
             "cli.replace_missing": "nowhere: the null device",
             "ui.let_go": "nowhere: the null device",
             "saved_files._lock_file": "the state folder",
-            "common.write_note": "the one way into the vault",
-            "common._undone": "a note write_note could not write",
+            "vault_files.write_note": "the one way into the vault",
+            "vault_files._undone": "a note write_note could not write",
             "unfinished_notes._finish": "a note write_note left cut short",
             "unfinished_notes._finish_together": "the notes write_together left cut short",
-            "common.write_together": "a role's notes, all or none, with their text saved first as write_note does",
+            "vault_files.write_together": "a role's notes, all or none, with their text saved first as write_note does",
             "unfinished_notes._keep": "the backups folder",
             "binned._fill": "the bin: copies of notes, and what is said there about the files, which are no notes of the vault",
             "binned._move": "the bin, for a file from another disk",
@@ -1544,7 +1544,9 @@ class Encoding(unittest.TestCase):
                 used |= here
                 if not here:
                     found.append(f"{path.name}:{line} in {where}")
-        self.assertEqual(found, [], "write a file in the vault with common.write_note, or say here where this goes")
+        self.assertEqual(
+            found, [], "write a file in the vault with vault_files.write_note, or say here where this goes"
+        )
         self.assertEqual(elsewhere.keys() - used, set(), "these write no file now")
 
     def test_a_write_of_a_file_is_found_however_it_is_spelled(self) -> None:

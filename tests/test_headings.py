@@ -20,13 +20,13 @@ from rolecrawl import (
     headings,
     init,
     layout,
-    liveness,
     names,
     research,
     restructure,
     roles,
     saved_files,
     ui,
+    vault_files,
 )
 
 from .support import CFG, own_state_folder, vault_hashes, wait_for
@@ -239,7 +239,7 @@ class WhileOthersWrite(OldNotes):
 
     def test_a_property_and_a_company_note_written_at_that_moment_are_kept(self) -> None:
         index = self.acme / "Index.md"
-        self.at_the_last_moment(index, lambda: liveness.change_field(index, "listing", "Closed"))
+        self.at_the_last_moment(index, lambda: vault_files.change_field(index, "listing", "Closed"))
         self.assertIn("Closed", index.read_text(encoding="utf-8"))
         company = self.acme / "Company.md"
         with (

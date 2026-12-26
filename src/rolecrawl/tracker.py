@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from . import files, names, places, properties, roles, saved_files, ui
-from .common import write_note
 from .settings_file import Config, config
+from .vault_files import write_note
 
 # The board's columns, in order: names.py holds them, with who sets each.
 STATUSES = names.STATUSES

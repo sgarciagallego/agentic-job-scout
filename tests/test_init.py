@@ -21,7 +21,6 @@ from rolecrawl import (
     binned,
     cards,
     changes,
-    common,
     cv,
     doctor,
     draft,
@@ -37,6 +36,7 @@ from rolecrawl import (
     settings_file,
     systems,
     ui,
+    vault_files,
 )
 
 from .support import (
@@ -1003,7 +1003,7 @@ class SetupSteps(unittest.TestCase):
     def test_setup_given_your_cv_starts_evidence_from_it_in_place_of_the_template(self) -> None:
         source = Path(self.enterContext(tempfile.TemporaryDirectory()), "CV.txt")
         source.write_text("Led 4 people at Acme in Berlin.\n" * 6, encoding="utf-8")
-        with mock.patch.object(common, "write_note", files.write_text):  # its state folder is not made here
+        with mock.patch.object(vault_files, "write_note", files.write_text):  # its state folder is not made here
             given = questions.Given(source, cv.read(source))
             s = self.setup("--defaults", "--from", str(source), given=given)
         self.assertIsNone(s.stop)

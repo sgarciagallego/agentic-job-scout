@@ -34,6 +34,7 @@ from . import (
     roles,
     saved_files,
     settings,
+    vault_files,
     website,
 )
 from . import notify as alerts
@@ -507,16 +508,16 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
         return None
     folder.mkdir(parents=True, exist_ok=True)
     ad = roles.ad_note(job)
-    common.write_note(folder / f"{roles.AD}.md", ad)
+    vault_files.write_note(folder / f"{roles.AD}.md", ad)
     light = layout.from_light(job.get("research") or {})
     company = layout.company_note(props["company"], light, ai.no_web(cfg))
-    common.write_note(folder / f"{roles.COMPANY}.md", company)
-    common.write_note(folder / f"{roles.APPLICATION}.md", layout.application_note(cfg, name))
-    common.write_note(folder / f"{roles.PREPARATION}.md", layout.preparation_note())
+    vault_files.write_note(folder / f"{roles.COMPANY}.md", company)
+    vault_files.write_note(folder / f"{roles.APPLICATION}.md", layout.application_note(cfg, name))
+    vault_files.write_note(folder / f"{roles.PREPARATION}.md", layout.preparation_note())
     text = roles.with_sections(top, index_body(job, roles.link(cfg, name, roles.APPLICATION, roles.APPLICATION)))
     cards.added(name)
     cards.told(name, status, text)
-    common.write_note(index, text)
+    vault_files.write_note(index, text)
     cards.wrote(name, {roles.AD: roles.ad_text(ad)} | layout.marks(roles.COMPANY, company))
     return index
 
@@ -886,7 +887,7 @@ def write_run_note(
     text = roles.with_sections(f"---\ndate: {started:%Y-%m-%d}\n---\n", body)
     with note_lock():  # from finding the name free to writing the note
         p = new_run_note(cfg["runs_dir"], started)
-        common.write_note(p, text)
+        vault_files.write_note(p, text)
     return p
 
 

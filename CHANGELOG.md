@@ -4,6 +4,14 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.17.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.17.0...v5.17.1) (2026-12-26)
+
+
+### Fixed
+
+* **files:** name the part that is missing from your own copy of a list ([#487](https://github.com/sgarciagallego/rolecrawl/issues/487)) ([1782417](https://github.com/sgarciagallego/rolecrawl/commit/1782417bf54f2d5188fe909e2c38a4775faa3015)), refs [#486](https://github.com/sgarciagallego/rolecrawl/issues/486)
+* **init:** keep what a running watcher saves while init renames cards ([#484](https://github.com/sgarciagallego/rolecrawl/issues/484)) ([7c9ced2](https://github.com/sgarciagallego/rolecrawl/commit/7c9ced27ea7a88ea8ee98fbd098e1e3c02ff334d)), refs [#483](https://github.com/sgarciagallego/rolecrawl/issues/483)
+
 ## [5.17.0](https://github.com/sgarciagallego/rolecrawl/compare/v5.16.4...v5.17.0) (2026-12-26)
 
 

@@ -196,11 +196,9 @@ def pdf_printer(cfg: Config) -> Check:
 
 def to_install(program: str) -> str:
     """How to install a program, as a sentence. The container has each of them in its image."""
-    from .init import hint  # here: init imports this module
-
     if systems.in_image():
         return "The image has it: build or download the image again, outside the container."
-    return f"To install it: {hint(program)}."
+    return f"To install it: {systems.hint(program)}."
 
 
 # ---------- each group, by what you can do with it ----------
@@ -442,7 +440,7 @@ def every_day(cfg: Config, vault: status.Vault, system: status.System, twice: bo
         checks.append(Check(FINE, "the board is watched"))
     elif watching.state == status.NOT_SET_UP and (plan.at or system.cron):
         checks.append(Check(ASIDE, "nothing watches the board, so the cards you move wait", status.steps().watcher))
-    if render.system() == "linux" and at_a_desktop() and not shutil.which("notify-send"):
+    if systems.system() == "linux" and at_a_desktop() and not shutil.which("notify-send"):
         fix = "To get them, install libnotify, or name an address in notify_url."
         checks.append(Check(ASIDE, "notify-send is not here, so you get no alerts on your desktop", fix))
     return checks
@@ -523,11 +521,10 @@ def asking(by: llm.Chosen) -> Callable[[], Check]:
 def about() -> str:
     """This rolecrawl and what it runs on, as a bug report needs it."""
     from .cli import version  # here: it starts this module
-    from .init import linux  # and init imports it
 
     kind = "the container" if systems.in_image() else "a clone" if (files.ROOT / "rolecrawl").is_file() else "installed"
     system = {"darwin": f"macOS {platform.mac_ver()[0]}", "win32": f"Windows {platform.version()}"}.get(sys.platform)
-    here = linux()
+    here = systems.linux()
     system = system or " ".join(filter(None, (here.get("NAME", platform.system()), here.get("VERSION_ID"))))
     return f"rolecrawl {version()} ({kind}), {system}, Python {platform.python_version()}"
 

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import check_docs, files, init, render
+from rolecrawl import check_docs, files, render, systems
 
 from .support import FOLDER_VARIABLES, LocalServer, browser_or_skip, on_system, posix_only
 
@@ -237,11 +237,11 @@ class FindingABrowser(unittest.TestCase):
             ("darwin", "no Chrome, Chromium or Edge found"),
             ("win32", "no Chrome, Chromium or Edge found"),
         ):
-            unknown = mock.patch.object(init, "linux", return_value={})  # Ubuntu, for one, has advice of its own
+            unknown = mock.patch.object(systems, "linux", return_value={})  # Ubuntu, for one, has advice of its own
             with self.subTest(platform), unknown, self.assertRaises(render.RenderError) as stop:
                 self.found(platform)
             self.assertIn(names, str(stop.exception))
-            self.assertIn(init.HINTS[platform]["browser"], str(stop.exception))
+            self.assertIn(systems.HINTS[platform]["browser"], str(stop.exception))
 
 
 class PrintingAnywhere(unittest.TestCase):

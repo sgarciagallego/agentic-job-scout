@@ -123,17 +123,13 @@ imports = [
     # From a higher layer
     "cards -> properties",
     "cards -> publish",
-    "check_docs -> init",
     "common -> roles",
-    "discover -> init",
     "publish -> status",
-    "render -> init",
     "roles -> draft",
     "status -> cli",
     # In a loop inside one layer
     "check_look -> check_docs",
     "common -> notify",
-    "doctor -> init",
     "roles -> binned",
     "roles -> cards",
     "roles -> liveness",

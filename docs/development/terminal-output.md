@@ -71,7 +71,7 @@ A new code goes here and in [Commands](../commands.md#output-and-exit-codes), wh
 
 Write every message as the [documentation standard](documentation.md#style) asks, with no negative contractions: "cannot", "never" or "no file there", not "can't" or "isn't". A test reads every string in the code, so a message that uses one fails it (`Messages` in `tests/test_documentation.py`).
 
-A message names a file by the path it really has, from `files.py`, never by a typed `~/.config` path. It differs on Windows, and with `ROLECRAWL_HOME`. A message that says how to install a program takes the words from `init.hint(program)`. It gives one command where the system is known (`init.PACKAGES`), and otherwise the ways in `init.HINTS`.
+A message names a file by the path it really has, from `files.py`, never by a typed `~/.config` path. It differs on Windows, and with `ROLECRAWL_HOME`. A message that says how to install a program takes the words from `systems.hint(program)`. It gives one command where the system is known (`systems.PACKAGES`), and otherwise the ways in `systems.HINTS`.
 
 Name the program with `files.program()`, never by typing `./rolecrawl` into a message. It gives `rolecrawl` for a copy installed with pipx or pip, and `./rolecrawl` in a clone, or `python rolecrawl` in a clone on Windows. In the container it gives `docker compose run --rm rolecrawl`, which is typed on the server. The same test checks. Text written into a file that outlives the command follows these rules:
 

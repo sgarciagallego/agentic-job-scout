@@ -269,7 +269,7 @@ class MissingTools(unittest.TestCase):
         import sys
         from unittest import mock
 
-        from rolecrawl import check_docs, init
+        from rolecrawl import check_docs, systems
 
         for platform in ("linux", "darwin", "win32"):
             with (
@@ -282,7 +282,7 @@ class MissingTools(unittest.TestCase):
             ):
                 check_docs.prose_check(["Dear Acme,"])
             run.assert_not_called()
-            self.assertIn(init.HINTS[platform]["node"], str(stop.exception.code))
+            self.assertIn(systems.HINTS[platform]["node"], str(stop.exception.code))
 
     def test_node_that_cannot_start_stops_with_how_to_install_it_and_leaves_no_letter_text_behind(self) -> None:
         import tempfile

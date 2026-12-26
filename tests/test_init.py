@@ -254,7 +254,7 @@ class FromYourCv(unittest.TestCase):
         (self.folder / "CV.pdf").write_bytes(b"%PDF-1.4")
         with mock.patch("rolecrawl.files.program_path", return_value=None):
             said, code = self.run_init("--from", str(self.folder / "CV.pdf"))
-        self.assertIn(f"Reading a PDF needs poppler: {init.hint('poppler')}. Or give the Word file.", str(code))
+        self.assertIn(f"Reading a PDF needs poppler: {systems.hint('poppler')}. Or give the Word file.", str(code))
         self.assertEqual(said, "rolecrawl setup")
         self.assertEqual(self.evidence.read_text(encoding="utf-8"), "Mine.")
 
@@ -2570,22 +2570,22 @@ class InstallHints(unittest.TestCase):
     """Each system is told how to install a program its own way, from one table."""
 
     def test_every_system_has_a_hint_for_every_program(self) -> None:
-        from rolecrawl import init
+        from rolecrawl import systems
 
-        self.assertEqual(set(init.HINTS), {"linux", "darwin", "win32"})
-        programs = {system: set(hints) for system, hints in init.HINTS.items()}
+        self.assertEqual(set(systems.HINTS), {"linux", "darwin", "win32"})
+        programs = {system: set(hints) for system, hints in systems.HINTS.items()}
         self.assertEqual(programs["darwin"], programs["linux"])
         self.assertEqual(programs["win32"], programs["linux"])
 
     def test_the_hint_is_this_systems_and_any_other_unix_gets_linuxs(self) -> None:
-        from rolecrawl import init
+        from rolecrawl import systems
 
         nothing = mock.patch("shutil.which", return_value=None)
         for platform, system in (("linux", "linux"), ("darwin", "darwin"), ("win32", "win32"), ("freebsd14", "linux")):
             with self.subTest(platform), nothing, mock.patch.object(sys, "platform", platform):
-                self.assertEqual(init.hint("poppler"), init.HINTS[system]["poppler"])
-        self.assertIn("brew install poppler", init.HINTS["darwin"]["poppler"])
-        self.assertNotIn("dnf", " ".join(init.HINTS["darwin"].values()) + " ".join(init.HINTS["win32"].values()))
+                self.assertEqual(systems.hint("poppler"), systems.HINTS[system]["poppler"])
+        self.assertIn("brew install poppler", systems.HINTS["darwin"]["poppler"])
+        self.assertNotIn("dnf", " ".join(systems.HINTS["darwin"].values()) + " ".join(systems.HINTS["win32"].values()))
 
     def test_settings_saved_in_another_encoding_are_left_as_they_are_with_how_to_save_them(self) -> None:
         from rolecrawl import init
@@ -2610,13 +2610,13 @@ class InstallHints(unittest.TestCase):
             ("debian", "apt", "sudo apt install chromium", "sudo apt install poppler-utils"),
             ("ubuntu", "apt", "Google Chrome from https://www.google.com/chrome/", "sudo apt install poppler-utils"),
             ("zorin", "apt", "Google Chrome from https://www.google.com/chrome/", "sudo apt install poppler-utils"),
-            ("arch", "pacman", init.HINTS["linux"]["browser"], init.HINTS["linux"]["poppler"]),
+            ("arch", "pacman", systems.HINTS["linux"]["browser"], systems.HINTS["linux"]["poppler"]),
         ):
             with (
                 self.subTest(distro),
                 mock.patch.object(sys, "platform", "linux"),
-                mock.patch.object(init, "linux", return_value={"ID": distro} | made_from.get(distro, {})),
+                mock.patch.object(systems, "linux", return_value={"ID": distro} | made_from.get(distro, {})),
                 mock.patch("shutil.which", side_effect=lambda name, there=there: name if name == there else None),
             ):
-                self.assertIn(browser, init.hint("browser"))
-                self.assertEqual(init.hint("poppler"), poppler)
+                self.assertIn(browser, systems.hint("browser"))
+                self.assertEqual(systems.hint("poppler"), poppler)

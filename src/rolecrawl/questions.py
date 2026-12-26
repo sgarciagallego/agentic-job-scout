@@ -53,7 +53,7 @@ class Setup:
     have: dict[str, Any]
     before: dict[str, Any] = field(default_factory=dict)  # what config.toml holds: nothing in a first setup
     part: str = ""  # the part --only names, or "" for the setup itself
-    how_to_install: Callable[[str], str] = str  # init.hint, for the one program a question may need
+    how_to_install: Callable[[str], str] = str  # systems.hint, for the one program a question may need
     cv: Given | None = None
     name_from: str = ""  # what your name rests on, when you did not type it
     checking: bool = False  # the page to check is on the screen, and a line of it is being changed

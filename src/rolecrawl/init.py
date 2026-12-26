@@ -17,10 +17,8 @@ never overwrites an Evidence.md.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
 import os
-import platform
 import shutil
 import subprocess
 import sys
@@ -51,7 +49,6 @@ from . import (
     reformat,
     relocate,
     rename,
-    render,
     restructure,
     roles,
     schedule,
@@ -64,58 +61,6 @@ from . import (
 from .common import LEGACY_CONFIG, ROOT
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
-
-
-# How to install each program rolecrawl can use, by system. Every message that
-# says how to install one reads it from here, through hint().
-HINTS: dict[str, dict[str, str]] = {
-    "linux": {
-        "browser": "sudo dnf install chromium, or sudo apt install chromium; on Ubuntu, Google Chrome from "
-        "https://www.google.com/chrome/",
-        "poppler": "sudo dnf install poppler-utils, or sudo apt install poppler-utils",
-        "node": "sudo dnf install nodejs, or sudo apt install nodejs",
-        "git": "sudo dnf install git, or sudo apt install git",
-    },
-    "darwin": {
-        "browser": "brew install --cask google-chrome, or download Chrome from https://www.google.com/chrome/",
-        "poppler": "brew install poppler",
-        "node": "brew install node",
-        "git": "xcode-select --install, or brew install git",
-    },
-    "win32": {
-        "browser": "winget install Google.Chrome",
-        "poppler": "conda install -c conda-forge poppler, or scoop install poppler",
-        "node": "winget install OpenJS.NodeJS.LTS",
-        "git": "winget install Git.Git",
-    },
-}
-
-
-# The one command on a Linux whose installer is known. HINTS has each way there is, for any other.
-PACKAGES = {
-    "dnf": {"browser": "chromium", "poppler": "poppler-utils", "node": "nodejs", "git": "git"},
-    "apt": {"browser": "chromium", "poppler": "poppler-utils", "node": "nodejs", "git": "git"},
-}
-
-
-def hint(program: str) -> str:
-    """How to install `program` (a key of HINTS' rows) on this system."""
-    if render.system() == "linux":
-        its = linux()
-        ubuntu = "ubuntu" in (its.get("ID", ""), *its.get("ID_LIKE", "").split())  # Mint and others are made from it
-        if program == "browser" and ubuntu:  # its chromium cannot read a hidden folder
-            return "download Google Chrome from https://www.google.com/chrome/"
-        for installer, packages in PACKAGES.items():
-            if shutil.which(installer):
-                return f"sudo {installer} install {packages[program]}"
-    return HINTS[render.system()][program]
-
-
-def linux() -> dict[str, str]:
-    """What this Linux says it is, by os-release(5)."""
-    with contextlib.suppress(OSError):
-        return platform.freedesktop_os_release()
-    return {}
 
 
 def yes(question: str, use_defaults: bool, default: bool = False) -> bool:
@@ -297,7 +242,7 @@ def settings_file(d: bool, given: questions.Given | None = None) -> tuple[dict[s
         if d:
             show_settings(held, path)
     raw, changes, whole = existing_config(held, d)
-    setup = None if d else questions.Setup(have=dict(raw), before=raw, how_to_install=hint)
+    setup = None if d else questions.Setup(have=dict(raw), before=raw, how_to_install=systems.hint)
     if setup:
         with setup.keeping():
             setup.go_on()
@@ -339,7 +284,7 @@ def first_settings(
         raw = questions.defaults()
         write(path, raw, {}, whole=True)
     else:
-        setup = questions.Setup(have={}, how_to_install=hint, cv=given)
+        setup = questions.Setup(have={}, how_to_install=systems.hint, cv=given)
         with setup.keeping():
             questions.first_setup(setup)
             raw = questions.new(setup.have)
@@ -389,7 +334,7 @@ def ask_part(part: str) -> None:
         sys.exit(f"There are no settings at {ui.short(path)} yet. Run {files.program()} init first.")
     raw = files.read_toml(path)
     settings.load(raw, ui.short(path))  # a stop that lists every mistake
-    setup = questions.Setup(have=dict(raw), before=raw, part=part, how_to_install=hint)
+    setup = questions.Setup(have=dict(raw), before=raw, part=part, how_to_install=systems.hint)
     with setup.keeping():
         parts.go_through(setup)
         changes = changed(raw, setup.have)
@@ -738,7 +683,7 @@ def read_cv(source: str) -> questions.Given:
     try:
         return questions.Given(path, cv.read(path))
     except cv.NoPopplerError:
-        sys.exit(f"Reading a PDF needs poppler: {hint('poppler')}. Or give the Word file. Nothing was changed.")
+        sys.exit(f"Reading a PDF needs poppler: {systems.hint('poppler')}. Or give the Word file. Nothing was changed.")
     except cv.UnreadableError as e:
         sys.exit(f"{e} Nothing was changed.")
     except OSError as e:

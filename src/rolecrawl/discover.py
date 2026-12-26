@@ -32,7 +32,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import common, files, ui
+from . import common, files, systems, ui
 from .collect import READING, SourceDownError, board, job, must_list, personio_feed, read_each, title_ok, workday_search
 from .common import (
     Config,
@@ -86,12 +86,10 @@ log = logging.getLogger(__name__)
 
 def registry() -> list[dict[str, str]]:
     """Shallow, sparse download of just the boards we can read, or a stop that says what to check."""
-    from .init import hint  # init imports most modules, so only when needed
-
     missing = (
         "Finding new companies needs git, which is missing or cannot start where rolecrawl runs. "
         f"{files.cmd_only('git')}"
-        f"Install it ({hint('git')}) and try again."
+        f"Install it ({systems.hint('git')}) and try again."
     )
     git = files.program_path("git")
     if not git:

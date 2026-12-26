@@ -31,7 +31,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from . import ai_program, binned, check_look, files, layout, names, render, roles, scratch, theme, ui
+from . import ai_program, binned, check_look, files, layout, names, render, roles, scratch, systems, theme, ui
 from .common import Config, config
 from .liveness import frontmatter
 from .names import plain
@@ -284,13 +284,11 @@ def without_opening(text: str, page: Path) -> str:
 
 def from_html_warning() -> str:
     """The warning for a check that read the documents' HTML because pdftotext is missing."""
-    from .init import hint  # init imports most modules, this one among them, so only when needed
-
     return (
         "pdftotext (poppler) is missing or failed, so doc_bans, the letter's logistics questions and right_to_work "
         "were checked against the HTML. That includes any text a style hides, marked (in the HTML) when it "
         "fails, and leaves out what secrets_file fills in. Whether a program would read the PDFs as they are written "
-        f"was not checked. For both, install poppler ({hint('poppler')}) and check again."
+        f"was not checked. For both, install poppler ({systems.hint('poppler')}) and check again."
     )
 
 
@@ -424,12 +422,10 @@ PROSE_TIMEOUT = 60  # seconds: it reads one letter, so an answer later than this
 def prose_check(paras: list[str]) -> str:
     """The prose check's report on a cover letter's paragraphs."""
     _load()
-    from .init import hint  # init imports most modules, this one among them, so only when needed
-
     missing = (
         "The cover letter's prose check needs Node.js, which is missing or cannot start where rolecrawl runs. "
         f"{files.cmd_only('node', ai_program.ENV['PATH'])}"
-        f"Install it ({hint('node')}) and check again."
+        f"Install it ({systems.hint('node')}) and check again."
     )
     # On the PATH the check runs with: a scheduled run's own is bare, and ai_program.ENV adds the Node that nvm installed.
     node = files.program_path("node", ai_program.ENV["PATH"])

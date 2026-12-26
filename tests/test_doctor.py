@@ -28,7 +28,6 @@ from rolecrawl import (
     doctor,
     draft,
     files,
-    init,
     names,
     render,
     research,
@@ -84,7 +83,7 @@ class Fixture(Standing):
             (render, "browser", lambda: "/usr/bin/chromium"),
             (ai_program, "check_version", lambda _: None),
             (render, "to_pdf", lambda source, _cfg, **_: source),
-            (init, "linux", lambda: {"ID": "fedora", "NAME": "Fedora Linux", "VERSION_ID": "45"}),
+            (systems, "linux", lambda: {"ID": "fedora", "NAME": "Fedora Linux", "VERSION_ID": "45"}),
         ):
             self.enterContext(mock.patch.object(target, attribute, value))
         self.enterContext(mock.patch("shutil.which", side_effect=self.which))

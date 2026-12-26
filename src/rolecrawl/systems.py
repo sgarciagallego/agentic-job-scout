@@ -13,7 +13,11 @@ Below the table is what the code asks about the system it runs on. This module i
 
 from __future__ import annotations
 
+import contextlib
 import os
+import platform
+import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -198,6 +202,18 @@ DIFFERENCES = (
 )
 
 
+def system() -> str:
+    """sys.platform as one of "linux", "darwin" and "win32": any other Unix is searched as Linux is."""
+    return sys.platform if sys.platform in ("darwin", "win32") else "linux"
+
+
+def linux() -> dict[str, str]:
+    """What this Linux says it is, by os-release(5)."""
+    with contextlib.suppress(OSError):
+        return platform.freedesktop_os_release()
+    return {}
+
+
 def in_image() -> bool:
     """Whether this is rolecrawl's own container, where watch --runs starts the runs and nothing can be installed.
 
@@ -205,3 +221,47 @@ def in_image() -> bool:
     """
     marked = any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
     return marked and os.environ.get("XDG_STATE_HOME") == "/data/state"
+
+
+# How to install each program rolecrawl can use, by system. Every message that
+# says how to install one reads it from here, through hint().
+HINTS: dict[str, dict[str, str]] = {
+    "linux": {
+        "browser": "sudo dnf install chromium, or sudo apt install chromium; on Ubuntu, Google Chrome from "
+        "https://www.google.com/chrome/",
+        "poppler": "sudo dnf install poppler-utils, or sudo apt install poppler-utils",
+        "node": "sudo dnf install nodejs, or sudo apt install nodejs",
+        "git": "sudo dnf install git, or sudo apt install git",
+    },
+    "darwin": {
+        "browser": "brew install --cask google-chrome, or download Chrome from https://www.google.com/chrome/",
+        "poppler": "brew install poppler",
+        "node": "brew install node",
+        "git": "xcode-select --install, or brew install git",
+    },
+    "win32": {
+        "browser": "winget install Google.Chrome",
+        "poppler": "conda install -c conda-forge poppler, or scoop install poppler",
+        "node": "winget install OpenJS.NodeJS.LTS",
+        "git": "winget install Git.Git",
+    },
+}
+
+# The one command on a Linux whose installer is known. HINTS has each way there is, for any other.
+PACKAGES = {
+    "dnf": {"browser": "chromium", "poppler": "poppler-utils", "node": "nodejs", "git": "git"},
+    "apt": {"browser": "chromium", "poppler": "poppler-utils", "node": "nodejs", "git": "git"},
+}
+
+
+def hint(program: str) -> str:
+    """How to install `program` (a key of HINTS' rows) on this system."""
+    if system() == "linux":
+        its = linux()
+        ubuntu = "ubuntu" in (its.get("ID", ""), *its.get("ID_LIKE", "").split())  # Mint and others are made from it
+        if program == "browser" and ubuntu:  # its chromium cannot read a hidden folder
+            return "download Google Chrome from https://www.google.com/chrome/"
+        for installer, packages in PACKAGES.items():
+            if shutil.which(installer):
+                return f"sudo {installer} install {packages[program]}"
+    return HINTS[system()][program]

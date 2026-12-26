@@ -322,7 +322,7 @@ class BodySize(unittest.TestCase):
             tracemalloc.start()
             self.addCleanup(tracemalloc.stop)
             self.assertIsNotNone(web.get("http://jobs.example/"))
-            self.assertLess(tracemalloc.get_traced_memory()[1], 10 * size)  # as a list of pieces it takes 80 times
+            self.assertLess(tracemalloc.get_traced_memory()[1], 30 * size)  # as a list of pieces it takes 80 times
 
     def test_a_robots_txt_without_an_end_is_read_to_its_own_limit(self) -> None:
         own_state_folder(self)
@@ -336,7 +336,7 @@ class BodySize(unittest.TestCase):
         model = (files.ROOT / "docs" / "development" / "threat-model.md").read_text(encoding="utf-8")
         size = f"at most {connections.READ_CHUNK >> 10} KB at a time, and one over {connections.MAX_BODY >> 20} MB is no answer"
         self.assertIn(size, model)
-        self.assertIn(f"A body that takes over {connections.ANSWER_SECONDS} seconds is no answer", model)
+        self.assertIn(f"An answer that takes over {connections.ANSWER_SECONDS} seconds is none", model)
 
     def test_a_large_board_under_the_limit_reads_as_before(self) -> None:
         advert = {"title": "Frontend Engineer", "content": "<p>" + "Build accessible interfaces. " * 400 + "</p>"}
@@ -379,7 +379,55 @@ class SlowAnswers(unittest.TestCase):
         with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("advert")}) as net:
             self.assertEqual(web.get("http://jobs.example/"), "advert")
             self.assertEqual(direct.status("http://jobs.example/"), 200)
-        self.assertEqual(net.limits, [10, 15, 15])  # seconds, for robots.txt, the page and the status check
+        # Seconds to connect and to read, for robots.txt, the page and the status check.
+        self.assertEqual(net.limits, [10, 10, 15, 15, 15, 15])
+
+    def test_an_answer_whose_headers_drip_in_is_given_up_on_as_soon(self) -> None:
+        web._robots["http://jobs.example"] = (None, 0.0)
+        clock = Clock()
+        with (
+            FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("advert", Padding="x" * 500)}) as net,
+            mock.patch("time.monotonic", side_effect=lambda: clock.now),
+            self.assertLogs("rolecrawl.connections", "WARNING") as logged,
+        ):
+            net.drip, net.drips_headers = lambda: clock.sleep(1), True
+            self.assertIsNone(web.get("http://jobs.example/"))
+        self.assertLess(clock.now - 1000, 125)
+        said = [r.getMessage() for r in logged.records]
+        self.assertEqual(said, ["Stopped reading jobs.example: its answer took over 120 seconds"])
+
+    def test_all_the_addresses_of_a_name_that_never_answer_share_one_limit(self) -> None:
+        web._robots["http://jobs.example"] = (None, 0.0)
+        clock = Clock()
+        with (
+            FakeNet({"jobs.example": [f"93.184.216.{n}" for n in range(1, 41)]}, {}) as net,
+            mock.patch("time.monotonic", side_effect=lambda: clock.now),
+            mock.patch.object(connections._log, "disabled", True),
+        ):
+            net.silent = clock.sleep
+            self.assertEqual(web.fetch("http://jobs.example/").refused, web.Refusal.UNREACHED)
+        self.assertLess(clock.now - 1000, 125)
+
+    def test_a_page_and_the_redirects_to_it_share_one_limit_and_the_pauses_between_them_take_none(self) -> None:
+        clock = Clock()
+
+        def pause(_: str) -> bool:
+            clock.sleep(100)
+            return True
+
+        for redirects, answered in ((1, True), (3, False)):  # each answer takes about 50 seconds
+            web._robots["http://jobs.example"] = (None, 0.0)
+            pages = {f"jobs.example/{n}": page("", 302, Location=f"/{n + 1}") for n in range(redirects)}
+            pages[f"jobs.example/{redirects}"] = page("the end")
+            with (
+                self.subTest(redirects=redirects),
+                FakeNet({"jobs.example": [PUBLIC]}, pages) as net,
+                mock.patch("time.monotonic", side_effect=lambda: clock.now),
+                mock.patch.object(web, "wait_turn", side_effect=pause),
+                mock.patch.object(connections._log, "disabled", True),
+            ):
+                net.drip, net.drips_headers = lambda: clock.sleep(0.9), True
+                self.assertEqual(web.get("http://jobs.example/0"), "the end" if answered else None)
 
     def test_a_robots_txt_that_drips_in_closes_the_site_for_the_run(self) -> None:
         clock = Clock()

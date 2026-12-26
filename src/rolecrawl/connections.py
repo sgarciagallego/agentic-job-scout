@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import http.client
 import ipaddress
 import logging
@@ -10,7 +11,7 @@ import ssl
 import time
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 # Every read of another site connects only to public addresses, over http or https (decision 0008).
@@ -89,6 +90,35 @@ def is_at_home(family: int, address: tuple[Any, ...]) -> bool:
     return _ip(own[0]).packed[:8] == _ip(address[0]).packed[:8]  # an IPv4 address has 4 bytes, so all of it
 
 
+class Limit(float):
+    """The seconds that one step of a request may take. In `left`, those that its whole answer has, headers included.
+
+    urllib gives a request's timeout to the redirect that it follows. So the answers of every address that leads to a
+    page share these seconds, and the pauses between them take none.
+    """
+
+    left = float(ANSWER_SECONDS)
+
+    def __new__(cls, seconds: object) -> Limit:
+        if isinstance(seconds, Limit):
+            return seconds
+        return super().__new__(cls, seconds if isinstance(seconds, int | float) else 15)
+
+    def step[T](self, sock: socket.socket, host: str, do: Callable[..., T], *args: Any) -> T:
+        """What `do` gives, a connection or one read, or TimeoutError once either limit is over."""
+        if self.left <= 0:
+            raise TimeoutError
+        sock.settimeout(min(self, self.left))
+        began = time.monotonic()
+        try:
+            return do(*args)
+        finally:
+            self.left -= time.monotonic() - began
+            if self.left <= 0:
+                _log.warning("Stopped reading %s: its answer took over %d seconds", host, ANSWER_SECONDS)
+                raise TimeoutError
+
+
 def connect_public(
     address: tuple[str, int], timeout: object = None, source_address: tuple[str, int] | None = None
 ) -> socket.socket:
@@ -114,11 +144,9 @@ def connect_public(
     for family, kind, proto, _, sockaddr in answers:
         sock = socket.socket(family, kind, proto)
         try:
-            if timeout is None or isinstance(timeout, int | float):
-                sock.settimeout(timeout)
             if source_address:
                 sock.bind(source_address)
-            sock.connect(sockaddr)
+            Limit(timeout).step(sock, host, sock.connect, sockaddr)
         except OSError as e:
             sock.close()
             last = e
@@ -133,29 +161,37 @@ def got_through(url: str) -> bool:
     return (urllib.parse.urlsplit(url).hostname or "") in _connected
 
 
+class _Answer(http.client.HTTPResponse):
+    """An answer whose every read is a step of its request's limit: http.client reads the headers by itself."""
+
+    def __init__(self, sock: socket.socket, *args: Any, limit: Limit, host: str, **kwargs: Any) -> None:
+        super().__init__(sock, *args, **kwargs)
+        read = functools.partial(limit.step, sock, host, sock.recv_into)
+        self.fp.raw.readinto = read  # type: ignore[method-assign]  # of this answer alone, below its buffer
+
+
 class GuardedHTTPConnection(http.client.HTTPConnection):
-    """An HTTP connection that opens its socket through `connect_public`."""
+    """An HTTP connection that opens its socket through `connect_public`, and keeps its request's limits."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # CPython opens the socket through this private name; GuardedConnections in tests/test_connections.py pins it.
         self._create_connection = connect_public
+        read = functools.partial(_Answer, limit=Limit(self.timeout), host=self.host)
+        self.response_class = read  # type: ignore[assignment]  # http.client does no more than call it
 
 
-class GuardedHTTPSConnection(http.client.HTTPSConnection):
-    """An HTTPS connection that opens its socket through `connect_public`, then checks the certificate as usual.
+class GuardedHTTPSConnection(GuardedHTTPConnection, http.client.HTTPSConnection):
+    """The same over HTTPS, which then checks the certificate as usual.
 
     `HTTPSConnection.connect` wraps the socket with `server_hostname` set to the host name, so the
     certificate is still checked against the name, not the address connected to.
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self._create_connection = connect_public
-
 
 class _GuardedHTTPHandler(urllib.request.HTTPHandler):
     def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        req.timeout = Limit(req.timeout)  # which urllib gives to the redirect that it follows
         return self.do_open(GuardedHTTPConnection, req)
 
 
@@ -167,6 +203,7 @@ class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
         super().__init__(context=self.tls)
 
     def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        req.timeout = Limit(req.timeout)
         return self.do_open(GuardedHTTPSConnection, req, context=self.tls)
 
 
@@ -198,6 +235,7 @@ NO_REDIRECT_OPENER = guarded_opener(_NoRedirects())  # for direct.status, where 
 def in_time(r: http.client.HTTPResponse, url: str) -> Iterator[bytes]:
     """A response's body as it arrives, or TimeoutError once it has taken ANSWER_SECONDS.
 
+    That is for your own addresses, read through Python's own connection. `Limit` stops any other answer sooner.
     `read1` hands over what has arrived. `read` waits for a whole piece, so a site that sends a byte a second
     would keep the clock from ever being looked at.
     """

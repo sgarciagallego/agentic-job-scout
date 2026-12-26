@@ -1729,7 +1729,7 @@ class Stream(io.RawIOBase):
         return True
 
     def readinto(self, buffer: Any) -> int:
-        if self.drip and self.data.tell() < self.head:
+        if self.drip and self.data.tell() < self.head:  # the headers all at once
             buffer = memoryview(buffer)[: self.head - self.data.tell()]
         elif self.drip:  # one byte of the body at a time
             self.drip()
@@ -1759,7 +1759,9 @@ class FakeNet:
         self.streams: list[Stream] = []
         self.endless = False
         self.drip: Callable[[], None] | None = None  # called for each byte of a body sent on its own
+        self.drips_headers = False  # whether `drip` counts for each byte of the headers too
         self.refuses: OSError | None = None  # what a connection fails with
+        self.silent: Callable[[float], None] | None = None  # called with the seconds waited for one that never answers
         self.limits: list[Any] = []  # the seconds each connection may wait for a read
         # This computer's IPv4 and IPv6 address, or None where it has none.
         self.own: tuple[str | None, str | None] = ("192.168.1.20", "2a02:c7f:1:1::20")
@@ -1809,6 +1811,9 @@ class FakeNet:
             def connect(self, sockaddr: Any) -> None:
                 if net.refuses:
                     raise net.refuses
+                if net.silent:
+                    net.silent(net.limits[-1])
+                    raise TimeoutError
                 net.connected.append(sockaddr[0])
 
             def sendall(self, data: bytes) -> None:
@@ -1825,7 +1830,9 @@ class FakeNet:
                 else:
                     head += f"Content-Length: {len(body)}\r\n\r\n"
                 stream = Stream(head.encode(), body, endless=net.endless, drip=net.drip)
+                stream.head = 0 if net.drips_headers else stream.head
                 net.streams.append(stream)
+                self.recv_into = stream.readinto
                 return io.BufferedReader(stream)
 
             def close(self) -> None:

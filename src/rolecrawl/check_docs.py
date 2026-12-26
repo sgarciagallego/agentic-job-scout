@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 7, check: test an application's PDFs before you send them.
+"""Stage 8, check: test an application's PDFs before you send them.
 
   ./rolecrawl check "Acme" [more...]
   ./rolecrawl check --claims "Acme"    the claim check alone (verify_claims.py)

@@ -390,6 +390,16 @@ class DraftsCutOff(RoleBoard):
             self.draft_command(side_effect=AssertionError)
         self.assertEqual(self.status(index), "Drafting")
 
+    def test_a_draft_starts_although_the_watcher_looked_at_its_mark_in_that_moment(self) -> None:
+        index = self.role("Acme", "Shortlisted")
+        fd = work_marks.start_work("draft Acme")  # as a look does, for an instant
+        assert fd is not None
+        with (
+            mock.patch.object(research, "find_role", return_value=index.parent),
+            mock.patch("time.sleep", side_effect=lambda _: work_marks.end_work(fd)),
+        ):
+            self.assertRaises(KeyboardInterrupt, self.draft_command, side_effect=KeyboardInterrupt)
+
     def test_a_watcher_starts_although_schedule_show_held_its_lock_for_a_moment(self) -> None:
         with (
             mock.patch("sys.argv", ["watch"]),

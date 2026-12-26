@@ -3,7 +3,7 @@
 Job boards can't say what's new or edited since yesterday, and their posting dates
 reset on reposts, so each reviewed advert's fingerprint (title, location, pay and text)
 is stored in fingerprints.json, in your state folder. A reviewed listing whose fingerprint changes is
-sent back to Claude; a tracked role whose advert changes gets an `advert_changed` date.
+sent back to the AI; a tracked role whose advert changes gets an `advert_changed` date.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def load() -> dict[str, dict[str, str]]:
 def save(fps: dict[str, dict[str, str]], loaded: dict[str, dict[str, str]]) -> None:
     """Store what changed in `fps` since it was `loaded`, merged into the file as it is now.
 
-    A run holds its fingerprints for minutes while Claude reviews. Writing the whole copy back would
+    A run holds its fingerprints for minutes while the AI reviews. Writing the whole copy back would
     undo what another process stored meanwhile, so only the entries this one added, changed or
     removed are applied, under the state lock.
     """
@@ -58,7 +58,7 @@ def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]])
     for url, js in copies.items():
         now, changed = compared(fps.get(url), js)
         if changed or (url not in fps and any(j.get("first_text") for j in js)):
-            for j in js:  # every copy, so whichever one the gate keeps goes back to Claude
+            for j in js:  # every copy, so whichever one the gate keeps goes back to the AI
                 j["edited"] = True
             edited.append(js[0])  # counted once
         else:

@@ -1,4 +1,4 @@
-"""Stage 2, gate: drop listings that break a hard rule, then rank the rest for review.
+"""Stage 2, filter: drop listings that break a hard rule, then rank the rest for review.
 
 No AI here, so this stage is cheap and repeatable. It only drops a listing when a rule is
 clear from the title, location or advert text. Judging must-haves against the evidence is

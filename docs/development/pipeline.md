@@ -262,7 +262,7 @@ Pay comes from the first of these that gives a figure:
 
 Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA". The words beside a figure, such as "per month" or "salary", are read in English, German, French and Dutch.
 
-A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
+A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A sum that is too low for a salary is quoted, except beside a word such as "budget", "allowance" or "towards". A budget in other words can still be quoted as the pay. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
 
 | The advert gives | The note says |
 |---|---|

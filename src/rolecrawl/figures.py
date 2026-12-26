@@ -50,6 +50,25 @@ _PAY_WORD = (
 )
 _ABOUT_PAY = re.compile(_PAY_WORD + r"(?:[^.;,]|,(?=\d)){0,60}$", re.I)
 _PAY_AFTER = re.compile(r"\s(?:\w+ )?" + _PAY_WORD, re.I)
+# Words that give a figure another purpose, such as "a learning budget of £1000/year". Some do so only after it, as
+# "£50 a month towards your gym" is no pay, and "Fitness coach: £900 per month" is.
+_NOT_PAY = (
+    r"budget|zuschuss|reiskosten|\b(?:(?<!internship )allowance|contribution|reimburse\w*|vouchers?|membership)\b"
+)
+_NOT_PAY_BEFORE = re.compile(_NOT_PAY, re.I)
+_NOT_PAY_AFTER = re.compile(
+    _NOT_PAY + r"|\b(?:towards?|to spend|to learn|gym|fitness|wellness|well-?being|lunch|meals?|home office|"
+    r"for (?:your )?(?:own )?(?:learning|training(?! period)|courses|books|equipment|travel))\b",
+    re.I,
+)
+# Where the words beside a figure go on to something else: "£900 per month and a learning budget", but not
+# "£1,000 a year learning and development budget", nor at the full stop of "approx. £1,000".
+_AND = r"(?:,|\b(?:and|plus|with|including|excluding|und|mit|en|inclusief|exclusief|et|avec)\b)"
+_PART = re.compile(
+    r"[;+?!\n]|(?<!\bca)(?<!\bapprox)(?<!\bmax)(?<!\bmin)\.(?!\d)|"
+    rf"^\s?{_AND}|{_AND}(?:\s(?:an?|the|eine[nr]?|een|une?)\b|\s?$)",
+    re.I,
+)
 # Lever's own way: "30-45 per hour (USD)".
 _CODE_LAST = re.compile(r"(\d)( per [\w-]+) \(([A-Z]{3})\)")
 
@@ -80,12 +99,16 @@ _FIGURE = _pattern()
 
 @dataclass(frozen=True)
 class Figure:
-    """One figure or range in an advert: each end with its currency, what it is for ("" when unsaid), and its words."""
+    """One figure or range in an advert: each end with its currency, what it is for ("" when unsaid), and its words.
+
+    `about_pay` says that it may be pay, as one "a year" may, and `aside` that its own words give it another purpose.
+    """
 
     ends: tuple[tuple[float, str], ...]
     per: str
     words: str
     about_pay: bool
+    aside: bool
 
 
 @dataclass(frozen=True)
@@ -148,7 +171,10 @@ def figures(text: str, dollar: str = "USD") -> list[Figure]:
         end = after.end() if after else m.end()
         pay_word = _ABOUT_PAY.search(text[max(0, m.start() - 80) : m.start()]) or _PAY_AFTER.match(text, m.end())
         about = bool(pay_word or "lpa" in scales or (per and any(codes)))
-        found.append(Figure(tuple(ends), per, text[m.start() : end].strip(), about))
+        before, behind = text[max(0, m.start() - 80) : m.start()], text[end : end + 80]
+        purpose = _NOT_PAY_BEFORE.search(_PART.split(before)[-1]) or _NOT_PAY_AFTER.search(_PART.split(behind)[0])
+        aside = bool(purpose) and not lakh  # a "budget" in lakh is how adverts in India name the pay
+        found.append(Figure(tuple(ends), per, text[m.start() : end].strip(), about, aside))
     return found
 
 
@@ -243,4 +269,6 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
             return reading(ends, f.per, f.words, sure=False)
     if re.search(r"\d", stated):
         return Reading(words=stated)
-    return Reading(words=next((f.words for f in in_text if f.about_pay and f.ends[0][1] == currency), ""))
+    # What is left is too little or too much for a year's pay, so it is often a budget to learn, or for a gym.
+    unread = (f.words for f in in_text if f.about_pay and not f.aside and f.ends[0][1] == currency)
+    return Reading(words=next(unread, ""))

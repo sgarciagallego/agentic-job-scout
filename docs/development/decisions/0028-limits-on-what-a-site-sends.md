@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-22
+Accepted, 2026-12-22. Changed in part by [0079](0079-one-limit-for-a-whole-answer.md), which counts the whole answer and not the body alone.
 
 ## 🧩 Context
 

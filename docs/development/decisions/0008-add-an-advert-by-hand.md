@@ -3,7 +3,7 @@
 
 ## 🚦 Status
 
-Accepted, 2026-12-21. Changed in part by [0048](0048-a-spent-card-goes-to-the-bin.md), which puts the spent card in the bin.
+Accepted, 2026-12-21. Changed in part by [0048](0048-a-spent-card-goes-to-the-bin.md), which puts the spent card in the bin, and by [0079](0079-one-limit-for-a-whole-answer.md), which refuses your own IPv6 network.
 
 ## 🧩 Context
 

@@ -39,18 +39,16 @@ to read again. check_docs.py runs this too, among its other checks.
 
 from __future__ import annotations
 
-import html
 import math
 import re
-import sys
 import threading
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any
 
-from . import files, roles, theme, ui
+from . import files, page_text, roles
 from .common import config, read_evidence
 from .publish import Role
 from .settings import rule_regex
@@ -155,31 +153,6 @@ SPEAKER = re.compile(rf"{FIRST_PERSON.pattern}|\b(?:(?i:we|our|ours|ourselves)|[
 GREETING = re.compile(r"(?:Dear|Hello|Hi)(?: (?:Mr|Mrs|Ms|Dr|Prof)\.)?(?: [^\s,.!?:]+){1,5}\s?[,:!]?$")
 
 
-NOT_A_TITLE = "".join(rf"(?<!\b{t}\.)" for t in ("Mr", "Mrs", "Ms", "Dr", "Prof"))  # "Ms. Lee" is no sentence end
-
-
-def text_of(path: Path) -> list[str]:
-    """Visible text of an HTML file, one sentence or list item per entry."""
-    h = path.read_text(encoding="utf-8")
-    h = re.sub(r"(?is)<(style|script|head)\b.*?</\1>", " ", h)
-    if "Cover letter" in path.name:
-        h = theme.OPENING.sub(" ", h, count=1)
-    return sentences(h)
-
-
-def sentences(h: str) -> list[str]:
-    """The text of some HTML, one sentence or list item per entry."""
-    h = re.sub(r'(?is)<span class="todo">.*?</span>', " ", h)
-    h = re.sub(r"(?i)</(p|li|h\d|dd|dt|div|tr)>|<br[^>]*>", "\n", h)
-    t = html.unescape(re.sub(r"<[^>]+>", " ", h))
-    out = []
-    for raw in t.splitlines():
-        line = re.sub(r"\s+", " ", raw).strip()
-        if line:
-            out += [s.strip() for s in re.split(rf"{NOT_A_TITLE}(?<=[.!?])\s+(?=[A-Z])", line) if s.strip()]
-    return out
-
-
 def without_gaps(evidence: str) -> str:
     """Your evidence without its "Known gaps" section: that heading, and all below it up to one of its level or higher.
 
@@ -210,7 +183,7 @@ def sources(folder: Path) -> tuple[str, str]:
     """What claims may rest on (Evidence.md outside Known gaps, the master CV and your own words), and the advert."""
     _load()
     supported = without_gaps(read_evidence(EVIDENCE))
-    master = "\n".join(text_of(MASTER)) if MASTER and MASTER.is_file() else ""
+    master = "\n".join(page_text.text_of(MASTER)) if MASTER and MASTER.is_file() else ""
     # Your own words in config.toml count as evidence too: an interest or value may name a tool or a number.
     own = [_cfg.get("elevator_pitch", ""), *_cfg.get("personal_values", []), *_cfg.get("personal_interests", [])]
     master += "\n" + "\n".join([*own, _cfg.get("right_to_work", "")])
@@ -460,7 +433,7 @@ def one_job_long(opening: str, letter: list[str], supported: str) -> str:
     longest = max((count(m) + bool(m["whole"]) for m in re.finditer(YEARS, yours, re.I)), default=0)
     totals = {count(m) for m in re.finditer(YEARS, supported, re.I) if m["whole"]}
     totals |= {count(m) for m in re.finditer(YEARS_LINE, supported, re.I)}
-    for s in filter(FIRST_PERSON.search, re.split(rf"{NOT_A_TITLE}(?<=[.!?])\s+", opening)):
+    for s in filter(FIRST_PERSON.search, re.split(rf"{page_text.NOT_A_TITLE}(?<=[.!?])\s+", opening)):
         for m in filter(None, (p.search(s) for p in STRETCHES)):
             before = re.sub(r"\bI(?:['’]m| am) an? .*? who\b", "I", re.split(r"[,;:]", s[: m.start("n")])[-1])
             clause = before + re.split(r"[,;:]| and | but ", s[m.start("n") :])[0]
@@ -697,7 +670,7 @@ def years_warnings(s: str, supported: str, skills: dict[str, float], cv: bool) -
 def years_to_mend(markup: str, supported: str, cv: bool) -> list[str]:
     """What to tell an AI of each sentence in its HTML that gives a tool or skill more years than your evidence does."""
     skills, found = skill_years(supported), []
-    for s in sentences(markup):
+    for s in page_text.sentences(markup):
         warnings = years_warnings(without_contacts(s), supported, skills, cv)
         # What follows the years in a warning is advice for you, on what to add to Evidence.md.
         if gives := " and ".join(w.partition(" years, and ")[0] + " years" for w in warnings):
@@ -772,7 +745,7 @@ def check_file(
     own_nums = numbers_in(supported, signs)
     known_nums = own_nums | numbers_in(advert, signs)
     skills = skill_years(supported)
-    letter = text_of(path)
+    letter = page_text.text_of(path)
     for sentence in letter:
         s = without_contacts(sentence)
         # 1. numbers
@@ -794,9 +767,8 @@ def check_file(
     # 4. the opening of a letter, and 6. what it says you lack
     if not cv:
         warns += lacks(letter)
-        from .draft import letter_paragraphs  # imported here: draft imports check_docs, which imports this module
 
-        opening = letter_paragraphs(path.read_text(encoding="utf-8"))[:1]
+        opening = page_text.letter_paragraphs(path.read_text(encoding="utf-8"))[:1]
         if s := one_job_long(" ".join(" ".join(opening).split()), letter, supported):
             fails.append(
                 "the opening says how long one job lasted, which can make a career look that short: say what you did "
@@ -814,29 +786,3 @@ def check_folder(folder: Path, only: Sequence[Path] | None = None) -> dict[str, 
         p.name: check_file(p, supported, advert, _cfg.get("claim_rules", []), employer, _cfg.get("locale", ""))
         for p in (files.named(folder, NAME, " - *.html") if only is None else only)
     }
-
-
-def check_roles(names: list[str]) -> NoReturn:
-    """The claim check alone on each named role's documents, then exit 1 if any claim fails, else 0."""
-    from .check_docs import find, no_cv  # imported here: check_docs imports this module
-
-    bad = False
-    for name in names:
-        folder = find(name)
-        checked = check_folder(folder)
-        with ui.result():  # the report is what was asked for: stdout; anything said while checking stays on stderr
-            ui.heading(folder.name)
-            if not checked:  # pages under another name than applicant_name: nothing was read, so nothing passed
-                ui.fail(no_cv())
-                bad = True
-            for f, (fails, warns) in checked.items():
-                if fails:
-                    ui.fail(f, f"{len(fails)} claim{'s' if len(fails) != 1 else ''} to fix")
-                else:
-                    ui.ok(f)
-                for x in fails:
-                    ui.item(x)
-                for x in warns:
-                    ui.item(f"reread: {x}")
-                bad |= bool(fails)
-    sys.exit(1 if bad else 0)

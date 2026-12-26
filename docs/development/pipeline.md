@@ -441,6 +441,7 @@ rolecrawl/                 a clone of the repository
     scratch.py        temporary folders, and removing those a stopped print left
     check_docs.py     stage 8; verify_claims.py is its claim check
     theme.py          the look that your settings give a CV and letter; typefaces.py finds the fonts they name
+    page_text.py      the words of a CV or letter saved as HTML, as each check reads them
     pdf_pages.py      how many pages a PDF has, what it says, and how full its last page is
     pdf_properties.py whose a PDF is, its title and where its links go
     pictures.py       leaves out what a camera wrote into a photo, such as its place

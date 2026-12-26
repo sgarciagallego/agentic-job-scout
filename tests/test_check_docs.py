@@ -913,7 +913,7 @@ class TextFromTheHtml(unittest.TestCase):
                 self.assertNotIn("hunter2-fake", " ".join(bad + warn))
 
     def test_a_placeholder_with_a_value_reads_as_its_name_and_one_without_stays_for_the_bans(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import page_text
 
         cv = '<p>password: <span class="todo">[password]</span>, phone: [phone]</p><p>Full right to work in the UK.</p>'
         ban = {"pattern": r"\[[a-z]+\]", "message": "a placeholder is left unfilled"}
@@ -923,7 +923,7 @@ class TextFromTheHtml(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "cv.html"
             page.write_text(cv, encoding="utf-8")
-            text = check_docs.html_text(page, ["password"])
+            text = page_text.html_text(page, ["password"])
         self.assertIn("password: password,", text)
         self.assertIn("[phone]", text)
 
@@ -941,7 +941,7 @@ class TextFromTheHtml(unittest.TestCase):
         self.assertTrue(all(isinstance(b, Plain) for b in cannot))
 
     def test_the_html_text_leaves_out_what_never_prints_and_joins_inline_tags(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import page_text
 
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "letter.html"
@@ -949,7 +949,7 @@ class TextFromTheHtml(unittest.TestCase):
                 "<head><title>T</title></head><script>x()</script><p>Ac<b>me</b> &amp; Co</p><li>Leeds</li>",
                 encoding="utf-8",
             )
-            text = check_docs.html_text(page)
+            text = page_text.html_text(page)
         self.assertEqual(text.split(), ["Acme", "&", "Co", "Leeds"])
 
 

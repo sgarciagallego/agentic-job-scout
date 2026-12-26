@@ -26,10 +26,10 @@ import re
 import subprocess
 import sys
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, NoReturn
 
 from . import (
     ai_program,
@@ -38,18 +38,19 @@ from . import (
     files,
     layout,
     names,
+    page_text,
     pdf_pages,
     render,
     roles,
     scratch,
     systems,
-    theme,
     ui,
+    verify_claims,
 )
 from .common import Config, config
 from .names import plain
 from .settings import rule_regex
-from .verify_claims import check_folder, check_roles
+from .verify_claims import check_folder
 from .verify_claims import load_settings as load_claim_settings
 from .yaml_text import frontmatter
 
@@ -120,35 +121,6 @@ def __getattr__(name: str) -> Any:
 
 # The failure for a PDF whose pages cannot be counted: about the file, so a draft is not written again for it.
 UNCOUNTED = "cannot count the pages of the PDF: re-render it, or install poppler for pdfinfo"
-
-# Inline elements, whose tags join the words either side, as a PDF shows them; any other tag breaks the line.
-INLINE = "a|abbr|b|bdi|bdo|cite|code|data|dfn|em|i|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr"
-
-
-def html_text(page: Path, names: Iterable[str] = ()) -> str:
-    """The words in a document's HTML, for the text checks when pdftotext gives none.
-
-    The head, styles, scripts and comments are left out, as they never print. Unlike the PDF's text, this
-    keeps any text a style hides. Each placeholder in `names`, those secrets_file has a value for, becomes
-    its own name, so [password] reads "password": no value is ever put in. Any other [name] stays.
-    """
-    h = render.filled(page.read_text(encoding="utf-8", errors="replace"), {n: n for n in names})
-    h = re.sub(r"(?s)<!--.*?-->", " ", h)
-    h = re.sub(r"(?is)<(head|style|script|template|noscript)\b.*?</\1\s*>", " ", h)
-    h = re.sub(rf"(?i)</?(?:{INLINE})\b[^>]*>", "", h)
-    return html.unescape(re.sub(r"<[^>]*>", "\n", h))
-
-
-def without_opening(text: str, page: Path) -> str:
-    """A letter's text without the date, the company and the job's title that rolecrawl put above its greeting.
-
-    The advert chose the last two, so a word you ban may be in them, and no other draft could leave it out.
-    """
-    opening = theme.OPENING.search(page.read_text(encoding="utf-8", errors="replace"))
-    for line in re.findall(r"(?s)<p\b[^>]*>(.*?)</p>", opening[0]) if opening else []:
-        words = html.unescape(re.sub(r"<[^>]*>", "", line)).split()
-        text = re.sub(r"\s+".join(map(re.escape, words)), " ", text, count=1) if words else text
-    return text
 
 
 def from_html_warning() -> str:
@@ -433,9 +405,10 @@ def check(folder: Path, only: Sequence[Path] | None = None, printed: bool = True
         if text is None:  # no text from pdftotext: the HTML the PDF was printed from stands in, and the report says so
             from_html = printed
             filled = list(render.fillable(_cfg))  # the names only: their values are dropped here, never used
-            text, where = html_text(source_html, filled), " (in the HTML)"  # each PDF here was found by its HTML
+            # Each PDF here was found by its HTML.
+            text, where = page_text.html_text(source_html, filled), " (in the HTML)"
         if label == "Cover letter" and source_html.exists():
-            text = without_opening(text, source_html)
+            text = page_text.without_opening(text, source_html)
         fails = [
             ban["message"]
             for ban in _cfg.get("doc_bans", [])
@@ -502,6 +475,30 @@ def main() -> None:
                 ui.ok("Ready to send" + (f", with {len(warn)} to reread" if warn else ""))
         failed |= bool(bad)
     sys.exit(1 if failed else 0)
+
+
+def check_roles(names: list[str]) -> NoReturn:
+    """The claim check alone on each named role's documents, then exit 1 if any claim fails, else 0."""
+    bad = False
+    for name in names:
+        folder = find(name)
+        checked = verify_claims.check_folder(folder)
+        with ui.result():  # the report is what was asked for: stdout; anything said while checking stays on stderr
+            ui.heading(folder.name)
+            if not checked:  # pages under another name than applicant_name: nothing was read, so nothing passed
+                ui.fail(no_cv())
+                bad = True
+            for f, (fails, warns) in checked.items():
+                if fails:
+                    ui.fail(f, f"{len(fails)} claim{'s' if len(fails) != 1 else ''} to fix")
+                else:
+                    ui.ok(f)
+                for x in fails:
+                    ui.item(x)
+                for x in warns:
+                    ui.item(f"reread: {x}")
+                bad |= bool(fails)
+    sys.exit(1 if bad else 0)
 
 
 if __name__ == "__main__":

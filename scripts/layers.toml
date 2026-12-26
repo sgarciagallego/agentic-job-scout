@@ -57,6 +57,7 @@ modules = [
     "draft",
     "gate",
     "look",
+    "page_text",
     "pay",
     "pdf_properties",
     "publish",
@@ -140,6 +141,4 @@ imports = [
     "roles -> binned",
     "roles -> cards",
     "theme -> render",
-    "verify_claims -> check_docs",
-    "verify_claims -> draft",
 ]

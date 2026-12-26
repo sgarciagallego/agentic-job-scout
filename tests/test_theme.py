@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import draft, files, fonts, pdf_pages, render, safe_html, settings, theme, verify_claims
+from rolecrawl import draft, files, fonts, page_text, pdf_pages, render, safe_html, settings, theme
 
 from .support import CFG, browser_or_skip
 from .test_typefaces import made
@@ -338,7 +338,7 @@ class TheLetter(ThemeCase):
         )
         page = self.root / "Alex Example - Cover letter (Acme).html"
         page.write_text(letter, encoding="utf-8")
-        text = verify_claims.text_of(page)
+        text = page_text.text_of(page)
         self.assertNotIn("Kubernetes", text)
         self.assertIn("I build calm software.", text)
 

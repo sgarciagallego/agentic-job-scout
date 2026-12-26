@@ -124,7 +124,7 @@ def _role_has_all(home: Path, text: str) -> bool:
     ):
         return False
     ad = home / f"{roles.AD}.md"
-    pasted = _letters(html.unescape(html.unescape(roles.stub_body(text))))  # twice, as common.clean does
+    pasted = _letters(html.unescape(html.unescape(roles.stub_body(text))))  # twice, as listings.clean does
     return not pasted or pasted == _letters(roles.ad_text(files.note_text(ad) if ad.is_file() else ""))
 
 

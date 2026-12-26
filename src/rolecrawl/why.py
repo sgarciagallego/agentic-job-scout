@@ -43,7 +43,8 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import LISTINGS, REVIEWS, Config, Job, key
+from .common import LISTINGS, REVIEWS, Config
+from .listings import Job, key
 from .run import FIT_RANK, watchlist_boards
 from .settings import SETTINGS
 

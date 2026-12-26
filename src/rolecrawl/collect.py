@@ -36,16 +36,9 @@ from xml.etree import ElementTree
 
 from . import changes, common, files, names, places, ui, website, work_marks
 from .common import (
-    BOLD,
-    BOLD_ENDS,
-    ENDS,
-    HEADING,
-    POINT,
     Config,
-    Job,
     Refusal,
     allowed,
-    clean,
     config,
     feed_hours,
     fetch,
@@ -56,8 +49,8 @@ from .common import (
     load_state,
     save_state,
     slug_ok,
-    with_marks,
 )
+from .listings import BOLD, BOLD_ENDS, ENDS, HEADING, POINT, Job, clean, with_marks
 from .liveness import ID, board_of
 from .log_lines import setup_logging
 from .settings import matcher, title_matcher
@@ -201,7 +194,7 @@ def shape(text: str, marked: str) -> str:
     """Which lines of an advert's text are headings ("#") and which are points of a list ("-"): a character for each.
 
     The rules and the AI read the text, which has neither: so it stays as it is, and only the Ad note shows them
-    (roles.shaped). `marked` is the text with a mark for each tag (common.with_marks). "" when no line has a shape, or
+    (roles.shaped). `marked` is the text with a mark for each tag (listings.with_marks). "" when no line has a shape, or
     when the two do not match for certain.
     """
     found, waiting = [], ""

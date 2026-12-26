@@ -48,7 +48,7 @@ An advert can carry instructions for the AI, hidden or plain.
 
 | Mitigation | Where |
 |---|---|
-| Text hidden from readers is removed: invisible styles, scripts and zero-width characters | `common.clean` (`HIDDEN`, `INVISIBLE_CHARS`) |
+| Text hidden from readers is removed: invisible styles, scripts and zero-width characters | `listings.clean` (`INVISIBLE`, `INVISIBLE_CHARS`) |
 | The advert goes in a block it cannot close, followed by a line saying it is data | `files.as_data` and `files.DATA`, in `review.advert_block`, `research.light`, `research.deep` and `draft.brief` |
 | The AI answers in a schema, and the code reads only its fields | `review.SCHEMA`, `research.LIGHT_SCHEMA`, the schemas in `draft.py` |
 | The review holds the AI to its own answer on location | `review.settle_location` |
@@ -192,7 +192,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it, and the lines around the parts of a body sent in chunks, have only the limit on each read. The 150 minutes that a run started by the watcher may take cover them | `common.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
 | One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `collect.read_each`, `run.publish_each` |
 | A CV file is read up to a limit: 50 MB, 40 pages and 10,000 words. Each part of a Word file is unpacked up to 20 MB. XML that declares a document type is refused, so no entity can grow or name another file. What kind of file it is comes from what it holds | `cv.read`, `cv._part`, `cv._Tree` |
-| An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `common.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
+| An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `listings.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
 | A redirect's own body is closed unread | `common._WebRedirects` |
 
 OWASP asks for a limit on "the number of requests a single source entity can make", and to "Set timeouts and throttle processing" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)). There is one daily count for everything, and none for each source ([Known gaps](#known-gaps)).

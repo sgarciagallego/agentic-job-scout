@@ -26,6 +26,7 @@ from rolecrawl import (
     evidence_file,
     gate,
     layout,
+    listings,
     liveness,
     llm,
     publish,
@@ -695,7 +696,7 @@ class AddedBefore(Added):
 
     def test_other_text_than_the_role_s_advert_is_said_to_be_another_one(self) -> None:
         code = "```python\nprint(1)\n```"
-        advert = f"Frontend Engineer\n<b>{TEXT}</b> R&amp;D\n{code}\n{'word ' * (common.MAX_ADVERT // 5)}the end"
+        advert = f"Frontend Engineer\n<b>{TEXT}</b> R&amp;D\n{code}\n{'word ' * (listings.MAX_ADVERT // 5)}the end"
         with mock.patch.object(collect, "advert", REAL_ADVERT):
             index = self.add_advert(PAGE_URL, text=advert, company="Acme").index
             assert index is not None

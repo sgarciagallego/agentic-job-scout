@@ -36,7 +36,8 @@ from . import (
 )
 from . import notify as alerts
 from .changes import set_aside
-from .common import Config, Job, key, locked, note_lock, today
+from .common import Config, locked, note_lock, today
+from .listings import Job, key
 from .liveness import EMPLOYER_PAGE, FOUND_ON, employer_page
 from .notify import desktop
 from .settings import matcher, title_matcher

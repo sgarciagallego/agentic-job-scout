@@ -1210,7 +1210,8 @@ class SharedFilesInARun(unittest.TestCase):
     """What a run saves at its end keeps what another process saved while it was reviewing."""
 
     def test_remembering_the_batch_keeps_adverts_another_process_saw_meanwhile(self) -> None:
-        from rolecrawl.common import key, load_state, update_state
+        from rolecrawl.common import load_state, update_state
+        from rolecrawl.listings import key
 
         own_state_folder(self)
         update_state("seen.json", lambda now: [*now, "https://example.com/added-by-hand"], [])

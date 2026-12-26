@@ -27,6 +27,7 @@ from rolecrawl import (
     draft,
     files,
     layout,
+    listings,
     liveness,
     names,
     notify,
@@ -37,7 +38,7 @@ from rolecrawl import (
     ui,
     unfinished_notes,
 )
-from rolecrawl.common import clean, key
+from rolecrawl.listings import clean, key
 
 from .support import (
     CFG,
@@ -204,7 +205,7 @@ class Cleaning(unittest.TestCase):
     def test_only_the_first_200_000_characters_of_an_advert_are_kept(self) -> None:
         image = f'<img src="data:image/png;base64,{"A" * 300_000}">'  # markup counts for nothing
         self.assertEqual(clean(image + "<p>Build with React.</p>"), "Build with React.")
-        self.assertEqual(len(clean("word " * 100_000)), common.MAX_ADVERT - 1)  # less the space it was cut at
+        self.assertEqual(len(clean("word " * 100_000)), listings.MAX_ADVERT - 1)  # less the space it was cut at
 
     def test_only_web_urls_are_fetched(self) -> None:
         from rolecrawl import common

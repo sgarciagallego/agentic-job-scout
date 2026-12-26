@@ -15,8 +15,8 @@ from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, common, discover, figures, gate, places, roles
-from rolecrawl.common import Job
+from rolecrawl import changes, collect, common, discover, figures, gate, listings, places, roles
+from rolecrawl.listings import Job
 
 from .support import CFG, GOLDEN, one_day, own_state_folder, seconds, wait_for
 
@@ -2107,7 +2107,7 @@ class OddAdverts(unittest.TestCase):
                         "x", parts["co"], parts["title"], parts["loc"], "", "https://a.example/1", parts["pay"]
                     )
                     self.assertTrue(j["title"].startswith(("Frontend", "Senior")))  # cut, never left out
-                    common.key(j)
+                    listings.key(j)
                     gate.gate([j], CFG, set(), set(), [])
 
                 self.assertLess(seconds(read), 2)
@@ -2120,7 +2120,7 @@ class OddAdverts(unittest.TestCase):
             with self.subTest(j["url"]):
                 for part in ("co", "title", "loc", "url", "pay", "employment", "text"):
                     self.assertEqual(collect.printable(j.get(part)), j.get(part) or "")
-                self.assertEqual(common.clean(j["text"]), j["text"].strip())
+                self.assertEqual(listings.clean(j["text"]), j["text"].strip())
 
 
 ADVERT = """<div><h2 class="top">What <em>you</em> do</h2><p>We build maps.</p>
@@ -2141,7 +2141,7 @@ class TheShapeOfAnAdvert(unittest.TestCase):
         text = self.read(ADVERT)["text"]
         said = "What you do\nWe build maps.\n    Write readable code\nTest it\nBenefits:\nGood pay. And a bonus"
         self.assertEqual(text, said)
-        self.assertEqual(text, common.clean(ADVERT))
+        self.assertEqual(text, listings.clean(ADVERT))
 
     def test_the_ad_note_shows_the_headings_and_the_lists(self) -> None:
         self.assertEqual(
@@ -2165,12 +2165,12 @@ class TheShapeOfAnAdvert(unittest.TestCase):
         self.assertNotIn("shape", self.read("Requirements <li>Go</li>We <h2>build</h2>"))
 
     def test_an_advert_with_the_marks_own_characters_keeps_its_text(self) -> None:
-        odd = f"{common.HEADING}Ours<p>{common.POINT}Theirs</p>"
-        self.assertEqual(self.read(odd)["text"], common.clean(odd))
+        odd = f"{listings.HEADING}Ours<p>{listings.POINT}Theirs</p>"
+        self.assertEqual(self.read(odd)["text"], listings.clean(odd))
         self.assertNotIn("shape", self.read(odd))
 
     def test_an_advert_that_is_cut_at_the_limit_keeps_the_shape_of_what_is_left(self) -> None:
-        with mock.patch.object(common, "MAX_ADVERT", 40):
+        with mock.patch.object(listings, "MAX_ADVERT", 40):
             job = self.read(ADVERT)
         self.assertEqual(job["text"], "What you do\nWe build maps.\n    Write rea")
         self.assertEqual(job["shape"], "# -")

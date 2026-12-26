@@ -46,7 +46,8 @@ from . import (
 )
 from .add import READ_PROBLEMS
 from .collect import Outcome
-from .common import Config, Job, note_lock
+from .common import Config, note_lock
+from .listings import Job
 from .liveness import employer_page
 from .names import Reason
 from .yaml_text import frontmatter

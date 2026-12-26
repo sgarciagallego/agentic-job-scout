@@ -23,6 +23,7 @@ from rolecrawl import (
     cli,
     common,
     gate,
+    listings,
     liveness,
     names,
     rename,
@@ -164,7 +165,7 @@ class LeftOutByARule(Fixture):
     def test_an_advert_that_gets_through_now_and_was_read_before_is_passed_over(self) -> None:
         advert = self.advert(title="Junior Frontend Engineer")
         self.run_of(advert)
-        self.seen = [common.key(advert)]
+        self.seen = [listings.key(advert)]
         self.cfg = self.cfg | {"title_exclude": [], "core_title_exclude": []}
         said = self.why("Jura")
         self.assertIn("The AI has read an advert of this company and title before, so a run passes over it.", said)
@@ -292,7 +293,7 @@ class ReadByTheAI(Fixture):
 
     def test_an_advert_the_ai_declined_twice_is_said_to_be_left_at_that(self) -> None:
         advert = self.advert(times_declined=2)
-        self.seen = [advert["url"], common.key(advert)]
+        self.seen = [advert["url"], listings.key(advert)]
         self.judged(advert, decision="error", fault="REFUSED")
         said = self.why("Jura")
         self.assertIn("Its review failed today: the AI declined to answer. That was the second time", said)
@@ -301,7 +302,7 @@ class ReadByTheAI(Fixture):
     def test_a_chosen_role_that_is_gone_is_said_to_be_so_without_a_cause(self) -> None:
         advert = self.advert()
         self.judged(advert, decision="include", skills_fit="High")
-        self.seen = [advert["url"], common.key(advert)]
+        self.seen = [advert["url"], listings.key(advert)]
         said = self.why("Jura")
         self.assertIn("The AI chose it today. It is in neither your tracker nor its archive now", said)
         self.assertNotIn("deleted", said)
@@ -309,7 +310,7 @@ class ReadByTheAI(Fixture):
     def test_one_chosen_under_the_highest_fit_may_have_been_left_out_by_the_setting_of_that_day(self) -> None:
         advert = self.advert()
         self.judged(advert, day=YESTERDAY, decision="include", skills_fit="Medium")
-        self.seen = [advert["url"], common.key(advert)]
+        self.seen = [advert["url"], listings.key(advert)]
         self.cfg = self.cfg | {"tracker_min_fit": "Medium"}
         said = self.why("Jura")
         self.assertIn("left out then if tracker_min_fit was higher that day. No note of that day's runs", said)
@@ -333,7 +334,7 @@ class ReadByTheAI(Fixture):
     def test_an_advert_seen_before_gives_what_the_ai_said_then(self) -> None:
         self.judged(self.advert(n=1), day="2026-12-03")
         again = self.advert(n=2)
-        self.seen = [common.key(again)]
+        self.seen = [listings.key(again)]
         self.run_of(again)
         said = self.why("https://jobs.example.com/jura/000002")
         self.assertIn("The AI read it on 3 December, and left it out.", said)
@@ -351,7 +352,7 @@ class ReadByTheAI(Fixture):
     def test_an_advert_passed_over_says_so_when_your_rules_leave_it_out_too(self) -> None:
         self.judged(self.advert(n=1), day="2026-12-03")
         again = self.advert(n=2, loc="Paris, France")
-        self.seen = [common.key(again)]
+        self.seen = [listings.key(again)]
         self.run_of(again)
         said = self.why("https://jobs.example.com/jura/000002")
         self.assertRegex(said, "By your settings now, this leaves it out too: . it is closed to people where you live")
@@ -359,7 +360,7 @@ class ReadByTheAI(Fixture):
 
     def test_an_advert_whose_text_changed_since_the_ai_read_it_is_not_passed_over(self) -> None:
         advert = self.advert()
-        self.seen = [advert["url"], common.key(advert)]
+        self.seen = [advert["url"], listings.key(advert)]
         self.run_of(advert)
         for prints, said in (({}, "has read it before"), ({advert["url"]: {"fp": "x"}}, "The next run can take it")):
             with self.subTest(said), mock.patch.object(changes, "load", return_value=prints):
@@ -367,7 +368,7 @@ class ReadByTheAI(Fixture):
 
     def test_an_edited_advert_is_never_passed_over_whatever_came_of_it(self) -> None:
         advert = self.advert()
-        self.seen = [advert["url"], common.key(advert)]
+        self.seen = [advert["url"], listings.key(advert)]
         self.enterContext(
             mock.patch.object(changes, "load", return_value={advert["url"]: {"fp": "of its text before"}})
         )
@@ -391,7 +392,7 @@ class ReadByTheAI(Fixture):
 
     def test_a_verdict_from_before_the_last_reading_is_no_edited_advert(self) -> None:
         advert = self.advert()
-        self.seen = [advert["url"], common.key(advert)]
+        self.seen = [advert["url"], listings.key(advert)]
         since = {advert["url"]: {"fp": "of its text since", "date": TODAY}}
         self.enterContext(mock.patch.object(changes, "load", return_value=since))
         for verdict, untrue in (
@@ -404,7 +405,7 @@ class ReadByTheAI(Fixture):
 
     def test_one_listed_for_several_places_is_edited_only_when_none_of_them_is_what_was_read(self) -> None:
         copies = [self.advert(loc=place) for place in ("Remote, UK", "Remote, Ireland")]
-        self.seen = [copies[0]["url"], common.key(copies[0])]
+        self.seen = [copies[0]["url"], listings.key(copies[0])]
         read = {copies[0]["url"]: {"fp": changes.fingerprint(copies[1]), "date": YESTERDAY}}
         self.enterContext(mock.patch.object(changes, "load", return_value=read))
         self.run_of(*copies)
@@ -502,7 +503,7 @@ class InTheTracker(Fixture):
         found = f"- **{liveness.FOUND_ON}:** [A feed](https://feed.example/jobs/77)"
         page = "- **Employer's own page:** [Jura](https://jura.example/careers/frontend). The text is from there."
         index.write_text(f"{note}\n## {roles.DETAILS}\n\n{found}\n{page}\n", encoding="utf-8")
-        self.run_of(self.advert(n=2, loc="Remote, Scotland"), known={common.key(self.advert())})
+        self.run_of(self.advert(n=2, loc="Remote, Scotland"), known={listings.key(self.advert())})
         for link in (
             "https://jobs.example.com/jura/000001",
             "https://feed.example/jobs/77?utm_source=mail",
@@ -518,7 +519,7 @@ class InTheTracker(Fixture):
     def test_a_role_is_known_by_its_company_however_a_job_board_writes_it(self) -> None:
         self.role("Acme Health, Frontend Engineer - UK")
         advert = self.advert(co="acmehealth")
-        self.seen = [advert["url"], common.key(advert)]
+        self.seen = [advert["url"], listings.key(advert)]
         self.judged(advert, decision="include", skills_fit="High", company_name="Acme Health")
         self.run_of(advert)
         for asked in ("Acme Health", "acmehealth", advert["url"]):

@@ -42,11 +42,9 @@ from .common import (
     REVIEWS,
     Config,
     DamagedError,
-    Job,
     StateBusyError,
     config,
     keeps_settings,
-    key,
     load_state,
     locked,
     read_reviews,
@@ -58,6 +56,7 @@ from .common import (
 )
 from .files import DISK_FULL, disk_full
 from .gate import gate
+from .listings import Job, key
 from .liveness import check as check_live
 from .liveness import tracked_boards
 from .log_lines import setup_logging

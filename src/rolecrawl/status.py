@@ -23,7 +23,21 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import ai, common, files, llm, names, roles, schedule, settings, systems, ui
+from . import (
+    after_update,
+    ai,
+    common,
+    evidence_file,
+    files,
+    llm,
+    names,
+    roles,
+    schedule,
+    settings,
+    systems,
+    tracker,
+    ui,
+)
 from .common import CACHE, LOGS, STATE, Config
 from .yaml_text import frontmatter
 
@@ -307,8 +321,6 @@ class Vault:
 
     def read(self, lines: dict[str, str] | None = None) -> Vault:
         """Read it all, with these lines when they were read before."""
-        from . import cli, tracker  # here: they import this module, or start it
-
         self.lines = lines
         if gone := vault_away(self.cfg, roles.board_is_there):
             self.problems = [gone]
@@ -319,7 +331,7 @@ class Vault:
             self.problems += [p for p in (no_evidence(self.cfg),) if p]
             with suppress(OSError, ValueError, files.InCloud):
                 self.lines = status_lines(status_file(self.cfg))
-            self.step = cli.init_step(self.cfg)
+            self.step = after_update.init_step(self.cfg)
             self.tracker = tracker.base_path(self.cfg)
         with suppress(OSError):
             self.board = board(self.cfg)
@@ -391,11 +403,11 @@ def vault_away(cfg: Config, look: Callable[[Config], bool]) -> Problem | None:
 
 def no_evidence(cfg: Config) -> Problem | None:
     """An evidence file that no run can rate adverts against, in the words that a run stops with."""
-    from .run import stop_for_unfilled_evidence  # here: it imports publish, which imports this module
+    from . import pay  # noqa: F401 - never used, but a mistake in your market-pay.toml stops every run, and this too
 
     try:
         with suppress(OSError):
-            stop_for_unfilled_evidence(cfg)
+            evidence_file.stop_for_unfilled_evidence(cfg)
     except SystemExit as e:  # files.NotTextError too
         return Problem("Your evidence", *in_two(str(e.code).removesuffix(" Nothing was changed.")))
     return None
@@ -827,11 +839,9 @@ def ai_words(cfg: Config) -> str:
 
 def trouble() -> tuple[Config | None, list[Problem]]:
     """Your settings, or None and why there are none to work with, and whether init has a move left to make."""
-    from .cli import to_move  # here: it starts this module
-
     path, me, step = common.config_path(), files.program(), []
     with suppress(OSError):
-        step = [Problem("Setup", *said)] if (said := to_move()) else []
+        step = [Problem("Setup", *said)] if (said := after_update.to_move()) else []
     if not path.is_file():
         return None, step or [Problem("Setup", NOT_SET_UP_HERE, f"Run {me} init to do that.")]
     try:

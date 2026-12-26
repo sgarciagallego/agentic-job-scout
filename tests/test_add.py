@@ -23,6 +23,7 @@ from rolecrawl import (
     collect,
     common,
     direct,
+    evidence_file,
     gate,
     layout,
     liveness,
@@ -262,7 +263,7 @@ class TheStages(Added):
         trace = Trace()
         steps = [
             (run, "stop_for_flat_notes"),
-            (run, "stop_for_unfilled_evidence"),
+            (evidence_file, "stop_for_unfilled_evidence"),
             (collect, "advert"),
             (publish, "tracked_as"),
             (gate, "broken"),

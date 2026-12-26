@@ -25,6 +25,7 @@ name = "tasks"
 what = "Does one whole thing that a person asks for, or that the watcher does for them, by calling the steps."
 modules = [
     "add",
+    "after_update",
     "calibrate",
     "export",
     "faithful",
@@ -96,6 +97,7 @@ modules = [
     "ai_program",
     "ai_responses",
     "common",
+    "evidence_file",
     "llm",
     "master_cv",
     "notify",
@@ -136,5 +138,4 @@ modules = [
 imports = [
     # From a higher layer
     "publish -> status",
-    "status -> cli",
 ]

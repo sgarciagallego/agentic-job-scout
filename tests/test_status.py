@@ -927,6 +927,24 @@ class TheCommand(Fixture):
         with mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(file)}):
             self.assertIn("line 1", self.screen())
 
+    def test_a_mistake_in_your_list_of_market_pay_is_named_as_no_run_can_start(self) -> None:
+        self.assertIn("Nothing needs you.", self.screen())
+        (self.root / "data").mkdir()
+        files.write_text(self.root / "data" / "market-pay.toml", "pages = [")
+        yours = {"ROLECRAWL_HOME": str(self.root), "ROLECRAWL_CONFIG": str(self.config)}
+        done = subprocess.run(  # in a process of its own, as a list is read when its module is loaded
+            [sys.executable, "-c", "from rolecrawl import cli; cli.main()", "status"],
+            env=os.environ | yours | {"XDG_STATE_HOME": str(self.state), "PYTHONPATH": str(files.SHIPPED.parent)},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual((done.returncode, done.stdout), (1, ""))
+        self.assertIn("market-pay.toml has a mistake on line 1", done.stderr)
+
     def test_a_step_that_init_has_left_is_named_and_stops_nothing(self) -> None:
         with mock.patch.object(relocate, "pending", return_value=True):
             self.assertIn("rolecrawl init to move them", self.screen())

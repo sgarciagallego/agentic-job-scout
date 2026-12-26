@@ -21,7 +21,21 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, calibrate, common, discover, draft, files, init, master_cv, notify, places, roles, ui
+from rolecrawl import (
+    add,
+    calibrate,
+    common,
+    discover,
+    draft,
+    evidence_file,
+    files,
+    init,
+    master_cv,
+    notify,
+    places,
+    roles,
+    ui,
+)
 
 from .support import (
     CFG,
@@ -929,7 +943,7 @@ class ByteOrderMark(unittest.TestCase):
     def test_a_file_you_edit_is_read_as_it_is_without_the_mark(self) -> None:
         self.assertEqual(files.read_toml(self.marked("config.toml", "salary_floor = 1\n")), {"salary_floor": 1})
         evidence = self.marked("Evidence.md", "# Evidence\n")
-        self.assertEqual(common.read_evidence(evidence), "# Evidence\n")
+        self.assertEqual(evidence_file.read_evidence(evidence), "# Evidence\n")
         guide, cv = self.marked("voice.md", "Plain words."), self.marked("cv.html", "<html>")
         self.assertIn(">\nPlain words.\n<", draft.guides({"writing_guides": [str(guide)]}))
         self.assertEqual(master_cv.master_html({"master_cv_path": str(cv)}), "<html>")

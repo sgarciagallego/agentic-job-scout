@@ -30,6 +30,7 @@ from rolecrawl import (
     collect,
     common,
     draft,
+    evidence_file,
     files,
     llm,
     names,
@@ -546,17 +547,17 @@ class StoppedRuns(unittest.TestCase):
         report.assert_not_called()
 
     def test_an_evidence_file_still_holding_the_template_is_caught(self) -> None:
-        from rolecrawl import files, run
+        from rolecrawl import evidence_file, files
 
         with tempfile.TemporaryDirectory() as tmp:
             evidence = Path(tmp) / "Evidence.md"
             evidence.write_text(files.find("templates/Evidence.md").read_text(encoding="utf-8"), encoding="utf-8")
-            self.assertGreater(len(run.unfilled_evidence(CFG | {"evidence_file": str(evidence)})), 3)
+            self.assertGreater(len(evidence_file.unfilled_evidence(CFG | {"evidence_file": str(evidence)})), 3)
             evidence.write_text(
                 "# Evidence\n\nBuilt the checkout at Acme [see the case study](https://example.org).\n",
                 encoding="utf-8",
             )
-            self.assertEqual(run.unfilled_evidence(CFG | {"evidence_file": str(evidence)}), [])
+            self.assertEqual(evidence_file.unfilled_evidence(CFG | {"evidence_file": str(evidence)}), [])
 
 
 class HelpBeforeSetup(unittest.TestCase):
@@ -791,10 +792,10 @@ class EveryAlert(unittest.TestCase):
 
     def of_a_check(self, then: str = "") -> Iterator[str]:
         """Each check before work, which stops a run and holds the cards you add."""
-        yield stop_of(lambda: run.unfilled_evidence(self.cfg))
+        yield stop_of(lambda: evidence_file.unfilled_evidence(self.cfg))
         template = files.find("templates/Evidence.md").read_text(encoding="utf-8")
         files.write_text(Path(self.cfg["evidence_file"]), template)
-        yield stop_of(lambda: run.stop_for_unfilled_evidence(self.cfg, then))
+        yield stop_of(lambda: evidence_file.stop_for_unfilled_evidence(self.cfg, then))
         for many in (1, 12):
             older = [self.cfg["roles_dir"] / f"{YOURS} {n}.md" for n in range(many)]
             for note in older:

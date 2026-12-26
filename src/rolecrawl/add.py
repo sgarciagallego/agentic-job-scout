@@ -30,6 +30,7 @@ from . import (
     changes,
     collect,
     direct,
+    evidence_file,
     files,
     gate,
     liveness,
@@ -182,7 +183,7 @@ def add_advert(
     """
     run.stop_for_flat_notes(cfg)
     if not dry_run:
-        run.stop_for_unfilled_evidence(cfg)
+        evidence_file.stop_for_unfilled_evidence(cfg)
     found = collect.advert(url, text, company)
     if found.outcome != Outcome.FOUND or found.job is None:
         return Result(FAILED, problem=READ_PROBLEMS[found.outcome], read=found.outcome)
@@ -482,7 +483,7 @@ def main() -> None:
     board_hint(cfg)
     run.stop_for_flat_notes(cfg)  # a stop before any address is tried, so stdout stays empty
     if not dry_run:
-        run.stop_for_unfilled_evidence(cfg)
+        evidence_file.stop_for_unfilled_evidence(cfg)
         llm.stop_if_signed_out(cfg, "review")
     failed = 0
     for n, url in enumerate(urls):

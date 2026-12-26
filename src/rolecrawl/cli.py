@@ -7,7 +7,6 @@ Each command is a module's main(), run with the rest of the arguments, so
 from __future__ import annotations
 
 import codecs
-import contextlib
 import errno
 import importlib
 import io
@@ -16,12 +15,9 @@ import string
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import NoReturn
 
 from . import names, systems, ui
-
-if TYPE_CHECKING:
-    from .common import Config  # never at the start, so --help never reads the settings
 
 # command: (module, function, what it does); {program} is what to type to run rolecrawl
 COMMANDS: dict[str, tuple[str, str, str]] = {
@@ -488,59 +484,6 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
     getattr(importlib.import_module(f"{__package__}.{module}"), function)()
 
 
-# Each step that only init can do after an update: what is in the way, and what to run. A command stops for it.
-def to_move() -> tuple[str, str] | None:
-    """Settings or data in the folders of an older version. A run now would start from empty ones: every advert
-    reviewed again, your boards forgotten."""
-    from . import files, relocate  # here and below, not at the top, so --help never reads the settings
-
-    if not relocate.pending():
-        return None
-    where = (
-        f"folders named {files.OLD_APP}"
-        if relocate.renamed()
-        else f"project's {relocate.OLD_STATE.name}/ and {relocate.OLD_RUNS.name}/ folders"
-    )
-    return (
-        f"Your settings or data are still in the {where}, from an older version.",
-        f"Run {program()} init to move them (it shows where first).",
-    )
-
-
-def to_convert(cfg: Config | None = None) -> tuple[str, str] | None:
-    """Role notes in an older layout. A run now would write new roles beside ones that the tracker no longer reads."""
-    from . import restructure
-
-    if not (restructure.pending(cfg, skip_cloud=True) if cfg else restructure.pending_now()):
-        return None
-    return (
-        "Your role notes use an older layout, from before each role had Company and Application notes.",
-        f"Run {program()} init to convert them (it backs them up and asks first).",
-    )
-
-
-def to_rename(cfg: Config | None = None) -> tuple[str, str] | None:
-    """A vault not moved to 5.0.0 yet: its board and its cards still use a name this version has no column for."""
-    from . import rename
-
-    pending = rename.pending_step(cfg, skip_cloud=True) if cfg else rename.pending_now()
-    return ("Your vault still uses a status this version renamed.", rename.message()) if pending else None
-
-
-def init_step(cfg: Config) -> tuple[str, str] | None:
-    """The step that init has left in your vault, for a command that names it and goes on.
-
-    Looked for as the watcher does: a note only in the cloud is left there, and what cannot be read is passed over.
-    """
-    from . import files
-
-    for step in (to_convert, to_rename):
-        with contextlib.suppress(OSError, ValueError, files.InCloud):
-            if said := step(cfg):
-                return said
-    return None
-
-
 def stop_for(step: tuple[str, str] | None) -> None:
     if step:
         sys.exit(f"{step[0]}\n{step[1]} Nothing was changed.")
@@ -548,17 +491,17 @@ def stop_for(step: tuple[str, str] | None) -> None:
 
 def make_ready(name: str, rest: list[str]) -> None:
     """Finish what a stopped command left, and stop when older data still needs moving."""
-    from . import rename, scratch, unfinished_notes  # here, not at the top, so --help never reads the settings
+    from . import after_update, rename, scratch, unfinished_notes  # here, so --help never reads the settings
 
     scratch.sweep()  # what a print or a check that was killed left behind, a page with your private values above all
     if name != "init":
-        stop_for(to_move())
+        stop_for(after_update.to_move())
     if name not in READ_ONLY and not asks_for_help(rest):
         unfinished_notes.finish_writes()  # before any note is read, so none is ever read while it is cut short
     # The watcher waits for init instead, saying so in its log and Status.md: a service would restart it in a loop.
     if name not in ("init", "migrate", "watch"):
-        stop_for(to_convert())
+        stop_for(after_update.to_convert())
     # migrate and tracker go ahead only when init starts them, as its steps; the watcher waits, as above.
     started_by_init = name in ("migrate", "tracker") and os.environ.get(rename.FROM_INIT)
     if name not in ("init", "watch") and not started_by_init:
-        stop_for(to_rename())
+        stop_for(after_update.to_rename())

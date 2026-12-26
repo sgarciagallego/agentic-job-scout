@@ -69,6 +69,7 @@ from . import (
     check_docs,
     collect,
     draft,
+    evidence_file,
     files,
     llm,
     names,
@@ -1499,7 +1500,7 @@ class Watcher:
             return
         try:
             run.stop_for_flat_notes(self.cfg)
-            run.stop_for_unfilled_evidence(self.cfg)
+            evidence_file.stop_for_unfilled_evidence(self.cfg)
         except SystemExit as e:
             self.wait_to_add(e.code)
             return

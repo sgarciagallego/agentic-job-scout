@@ -278,7 +278,7 @@ class StubCards(StubBoard):
         adding = self.add_advert()
         still = "Your evidence file still has 3 placeholders. Replace them with your own facts."
         stop = SystemExit(names.Reason("Evidence.md still has 3 of the template's placeholders.", still))
-        with mock.patch("rolecrawl.run.stop_for_unfilled_evidence", side_effect=stop):
+        with mock.patch("rolecrawl.evidence_file.stop_for_unfilled_evidence", side_effect=stop):
             w = self.watcher()
             self.settled(w)
             self.t += watch.STUB_SETTLE

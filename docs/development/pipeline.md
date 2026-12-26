@@ -400,7 +400,9 @@ rolecrawl/                 a clone of the repository
     asking.py         how one question is asked, refused and gone back from
     answers.py        reads and checks each answer to init
     cv.py             reads the CV you have, for init --from
+    evidence_file.py  reads your evidence file, or stops and says what it lacks
     relocate.py, rename.py   init's moves of files and statuses from older versions
+    after_update.py   what an update left for init to do, which stops the other commands
     run.py            stages 1 to 5 and the follow-up checks
     add.py            adds one advert you found, for the command and the board
     discover.py       company discovery, started by run.py after a run when due

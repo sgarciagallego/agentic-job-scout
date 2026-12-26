@@ -230,15 +230,6 @@ def overlap_hint(o: settings.Overlap) -> str:
     }[o.how]
 
 
-def read_evidence(path: Path) -> str:
-    """The text of your evidence file, or a stop that says how to make one."""
-    if not path.is_file():
-        raise SystemExit(
-            f"evidence_file in config.toml names {ui.short(path)}, and there's no file there. {files.program()} init creates one to fill in."
-        )
-    return files.own_text(path)
-
-
 class LogFormatter(logging.Formatter):
     """Says in a line that the disk is full. A traceback would hide the one thing to do, and is no sign of a bug."""
 

@@ -462,7 +462,9 @@ class NoWayOut(unittest.TestCase):
                 mock.patch.object(render, "safe_page", return_value=f"<p>x</p>{away}"),
                 contextlib.suppress(render.RenderError),  # the page it went to is an error, so there may be no PDF
             ):
-                render.to_pdf(page, {"master_cv_path": None, "secrets_file": ""})
+                # Chromium 156 now and then never ends when a page goes elsewhere as it is printed: 6 times in 340
+                # here, and never in 380 for a page that stays. safe_page takes the refresh out of a real draft.
+                render.to_pdf(page, {"master_cv_path": None, "secrets_file": ""}, limit=30)
             server.shutdown()
         self.assertEqual(asked, [])
 

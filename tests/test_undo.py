@@ -45,7 +45,16 @@ from rolecrawl import (
 )
 from rolecrawl.liveness import frontmatter
 
-from .support import CFG, claude_answers, earlier_layout, in_the_container, made_up_ai, one_day, own_state_folder
+from .support import (
+    CFG,
+    claude_answers,
+    earlier_layout,
+    in_the_container,
+    made_up_ai,
+    no_wait_for_the_disk,
+    one_day,
+    own_state_folder,
+)
 
 ROLE = "Acme, Engineer - UK"
 CV, LETTER = "Alex Example - Acme", "Alex Example - Cover letter (Acme)"
@@ -93,6 +102,7 @@ class Board(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="rolecrawl-undo-"))
         self.addCleanup(shutil.rmtree, tmp, True)
         own_state_folder(self)
+        no_wait_for_the_disk(self)
         self.root = tmp / "Job search"
         for name in ("watch", "cards"):  # what is logged is asserted where it matters, and is no part of the output
             quiet = logging.NullHandler()

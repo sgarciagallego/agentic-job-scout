@@ -1009,6 +1009,29 @@ def own_state_folder(test: unittest.TestCase) -> Path:
     return tmp
 
 
+# Seconds a test waits for another of its own threads: far more than the slowest machine needs, and far less than a whole
+# file of tests may take (ROLECRAWL_TEST_WATCHDOG).
+PATIENCE = 120.0
+
+
+def wait_for(event: threading.Event) -> None:
+    """Wait until another thread of the test sets this event. If it never does, fail, rather than go on too early."""
+    if not event.wait(PATIENCE):
+        event.set()  # the test has failed, so nobody else need wait as long
+        raise AssertionError(f"another thread of this test did not get there in {PATIENCE:.0f} seconds")
+
+
+def no_wait_for_the_disk(test: unittest.TestCase) -> None:
+    """Let the system put what this test writes on the disk when it likes, as only a power cut could tell.
+
+    A test on a board saves up to thousands of small files, and to wait for each one took most of its time. Those of
+    write_note in test_common.py, and of the bin in test_binned.py, still wait.
+    """
+    patch = mock.patch.object(os, "fsync")
+    patch.start()
+    test.addCleanup(patch.stop)
+
+
 @contextlib.contextmanager
 def one_day(*modules: Any) -> Iterator[None]:
     """Hold today's date, so that midnight never falls between two readings of it in one test.
@@ -1043,7 +1066,7 @@ def second_writer_after(target: Any, attribute: str, second: Callable[[], Any]) 
     with mock.patch.object(target, attribute, side_effect=read):
         yield
     for thread in started:
-        thread.join(10)
+        thread.join(PATIENCE)
 
 
 @contextlib.contextmanager

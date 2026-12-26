@@ -20,7 +20,7 @@ from unittest import mock
 from rolecrawl import cards, cli, common, files, gate, llm, names, publish, relocate, schedule, status, ui
 
 from . import ASK_SYSTEM
-from .support import CFG, NOTHING_SET_UP, in_the_container, only_in_cloud, own_state_folder, posix_only
+from .support import CFG, NOTHING_SET_UP, in_the_container, only_in_cloud, own_state_folder, posix_only, wait_for
 
 NOW = datetime(2026, 12, 24, 16, 50)  # a Thursday
 SIGNED_OUT = "Claude is signed out. Run `claude`, then /login."
@@ -303,9 +303,14 @@ class WhatNeedsYou(Fixture):
     def test_a_vault_that_hangs_leaves_the_rest_to_be_said(self) -> None:
         go, real = threading.Event(), status.board
         self.addCleanup(go.set)
+
+        def hangs(cfg: dict[str, Any]) -> status.Board:
+            wait_for(go)
+            return real(cfg)
+
         with (
             mock.patch.object(status, "ANSWER_WITHIN", 0.2),
-            mock.patch.object(status, "board", side_effect=lambda cfg: go.wait(20) and real(cfg)),
+            mock.patch.object(status, "board", side_effect=hangs),
         ):
             said = self.screen()
         self.assertIn("did not answer within", said)
@@ -836,7 +841,7 @@ class TheAI(Fixture):
         go_on = threading.Event()
         self.addCleanup(go_on.set)
         with (
-            mock.patch.object(llm, "signed_out", side_effect=lambda *_: go_on.wait(30)),
+            mock.patch.object(llm, "signed_out", side_effect=lambda *_: wait_for(go_on)),
             mock.patch.object(status, "ANSWER_WITHIN", 0.2),
         ):
             self.assertIsNone(status.in_time(status.beside(lambda: status.no_ai(self.cfg))))

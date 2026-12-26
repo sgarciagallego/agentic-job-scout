@@ -17,7 +17,16 @@ from unittest import mock
 
 from rolecrawl import binned, common, files, roles, settings, ui
 
-from .support import CFG, held_files, index_note, only_in_cloud, own_state_folder, posix_only, windows_only
+from .support import (
+    CFG,
+    PATIENCE,
+    held_files,
+    index_note,
+    only_in_cloud,
+    own_state_folder,
+    posix_only,
+    windows_only,
+)
 
 ROLE = "Acme, Engineer - UK"
 WHAT = "CV and cover letter"
@@ -174,14 +183,14 @@ class PuttingInTheBin(BinCase):
         ready = threading.Barrier(len(old))
 
         def put(p: Path) -> None:
-            ready.wait(10)
+            ready.wait(PATIENCE)
             made.append(binned.put(self.cfg, self.docs, WHAT, WHY, [p]).folder)
 
         threads = [threading.Thread(target=put, args=(p,)) for p in old]
         for t in threads:
             t.start()
         for t in threads:
-            t.join(20)
+            t.join(PATIENCE)
         self.assertEqual(len(set(made)), 8)
         self.assertEqual(sorted(p.name for p in self.bin.rglob("*.html")), [f"{n}.html" for n in range(8)])
 

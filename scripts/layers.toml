@@ -72,6 +72,7 @@ modules = [
     "discover",
     "draft",
     "gate",
+    "job_feeds",
     "liveness",
     "look",
     "page_text",

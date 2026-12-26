@@ -186,38 +186,38 @@ class SlowSites(unittest.TestCase):
 
 class Feeds(unittest.TestCase):
     def test_job_feeds_are_read_at_most_every_six_hours(self) -> None:
-        from rolecrawl import collect
+        from rolecrawl import job_feeds
 
         saved: dict[str, Any] = {}
         with (
-            mock.patch.object(collect, "load_state", side_effect=saved.get),
-            mock.patch.object(collect, "save_state", side_effect=saved.__setitem__),
+            mock.patch.object(job_feeds, "load_state", side_effect=saved.get),
+            mock.patch.object(job_feeds, "save_state", side_effect=saved.__setitem__),
         ):
-            self.assertTrue(collect.feeds_due())
-            self.assertFalse(collect.feeds_due())
+            self.assertTrue(job_feeds.feeds_due())
+            self.assertFalse(job_feeds.feeds_due())
             saved["feeds.json"] = {"read": time.time() - 5 * 3600}
-            self.assertFalse(collect.feeds_due())
+            self.assertFalse(job_feeds.feeds_due())
             saved["feeds.json"] = {"read": time.time() - 7 * 3600}
-            self.assertTrue(collect.feeds_due())
+            self.assertTrue(job_feeds.feeds_due())
             saved["feeds.json"] = {"read": time.time() + 9 * 24 * 3600}  # saved while the clock was ahead
-            self.assertTrue(collect.feeds_due())
-            self.assertFalse(collect.feeds_due())
+            self.assertTrue(job_feeds.feeds_due())
+            self.assertFalse(job_feeds.feeds_due())
 
     def test_a_record_that_also_lists_other_readings_does_no_harm(self) -> None:
-        from rolecrawl import collect
+        from rolecrawl import job_feeds
 
         now = time.time()
         saved: dict[str, Any] = {"feeds.json": {"read": now - 7 * 3600, "reads": [now - n for n in range(9)]}}
         with (
-            mock.patch.object(collect, "load_state", side_effect=saved.get),
-            mock.patch.object(collect, "save_state", side_effect=saved.__setitem__),
+            mock.patch.object(job_feeds, "load_state", side_effect=saved.get),
+            mock.patch.object(job_feeds, "save_state", side_effect=saved.__setitem__),
         ):
-            self.assertTrue(collect.feeds_due())
-            self.assertFalse(collect.feeds_due())
+            self.assertTrue(job_feeds.feeds_due())
+            self.assertFalse(job_feeds.feeds_due())
         self.assertEqual(list(saved["feeds.json"]), ["read"])
 
     def test_feeds_that_no_connection_was_made_to_are_read_by_the_next_run(self) -> None:
-        from rolecrawl import collect
+        from rolecrawl import collect, job_feeds
 
         own_state_folder(self)
         self.addCleanup(forget_sites)
@@ -239,7 +239,7 @@ class Feeds(unittest.TestCase):
             _, health = collect.collect()
         self.assertFalse(any(source["ok"] for source in health.values()))
         self.assertIn(PUBLIC, net.connected)
-        self.assertFalse(collect.feeds_due())
+        self.assertFalse(job_feeds.feeds_due())
 
 
 class WhyAFetchFailed(unittest.TestCase):

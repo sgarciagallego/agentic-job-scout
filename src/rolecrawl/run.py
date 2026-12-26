@@ -35,10 +35,11 @@ from typing import Any
 from . import ai, binned, changes, direct, evidence_file, export, files, layout, llm, names, places, research, roles, ui
 from . import notify as alerts
 from .changes import set_aside
-from .collect import JOB_FEEDS, collect, network_fault
+from .collect import collect, network_fault
 from .files import DISK_FULL, disk_full
 from .gate import gate
 from .job_boards import slug_ok
+from .job_feeds import JOB_FEEDS
 from .listings import Job, key
 from .liveness import check as check_live
 from .liveness import tracked_boards
@@ -623,7 +624,7 @@ def whole_run(args: argparse.Namespace) -> None:
         LISTINGS / f"{today()}_discards.jsonl", "\n".join(json.dumps(d, ensure_ascii=False) for d in discards)
     )
     batch = passed[: args.limit or cfg["max_reviews_per_run"]]
-    # Board listings: swap in the employer's own posting where there is one, or its text alone (collect.KEEPS_LINK).
+    # Board listings: swap in the employer's own posting where there is one, or its text alone (job_feeds.KEEPS_LINK).
     board_only = direct.resolve(batch) if not (args.source or args.dry_run or args.no_review) else []
     log.info(
         "collected %s adverts, %s passed the rules (%s edited since they were reviewed), %s %s (%.0fs)",

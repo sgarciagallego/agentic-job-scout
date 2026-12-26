@@ -1,6 +1,6 @@
 ---
 name: fetching-checklist
-description: Checks a new job source or any outbound request in rolecrawl against robots.txt, pacing and site terms. Use when editing ats*.py, careers_pages.py, collect.py, connections.py, direct.py, discover.py, job_boards.py, listings.py, liveness.py, pace.py, robots.py, sites.py, sources.py, wanted_jobs.py, web.get or data/hosts.toml.
+description: Checks a new job source or any outbound request in rolecrawl against robots.txt, pacing and site terms. Use when editing ats*.py, careers_pages.py, collect.py, connections.py, direct.py, discover.py, job_boards.py, job_feeds.py, listings.py, liveness.py, pace.py, robots.py, sites.py, sources.py, wanted_jobs.py, web.get or data/hosts.toml.
 license: MIT
 ---
 

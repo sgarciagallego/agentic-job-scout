@@ -98,6 +98,7 @@ FETCHING = (
     "direct.py",
     "discover.py",
     "job_boards.py",
+    "job_feeds.py",
     "liveness.py",
     "pace.py",
     "robots.py",

@@ -24,6 +24,7 @@ from rolecrawl import (
     discover,
     figures,
     gate,
+    job_feeds,
     listings,
     pace,
     places,
@@ -882,7 +883,7 @@ class PostingDates(unittest.TestCase):
             "</channel></rss>"
         )
         with mock.patch.object(web, "get", return_value=rss):
-            self.assertEqual(collect.wwr("front-end-programming")[0]["date"], "2026-12-01")
+            self.assertEqual(job_feeds.wwr("front-end-programming")[0]["date"], "2026-12-01")
 
     def test_a_lever_posting_with_no_created_time_has_no_date(self) -> None:
         posting = {"text": "Frontend Engineer", "hostedUrl": "https://example.com/1"}
@@ -924,7 +925,7 @@ class RemoteJobSites(unittest.TestCase):
 
         with (
             mock.patch.object(collect, "load_companies", return_value=[]),
-            mock.patch.object(collect, "feeds_due", return_value=True),
+            mock.patch.object(job_feeds, "feeds_due", return_value=True),
             mock.patch.object(web, "get", side_effect=get),
             mock.patch.object(web, "get_json", side_effect=lambda url, **_: json.loads(get(url) or "null")),
         ):
@@ -949,7 +950,7 @@ class RemoteJobSites(unittest.TestCase):
             ],
         )
         self.assertEqual({j["src"] for j in jobs}, {"wwr"})
-        self.assertEqual({name.split(":")[0] for name in health}, set(collect.JOB_FEEDS))
+        self.assertEqual({name.split(":")[0] for name in health}, set(job_feeds.JOB_FEEDS))
         feeds = ("front-end-programming", "back-end-programming", "full-stack-programming", "devops-sysadmin")
         self.assertEqual(
             sorted(url for url in asked if urlsplit(url).hostname == "weworkremotely.com"),
@@ -992,7 +993,7 @@ class RemoteJobSites(unittest.TestCase):
 
     def test_a_feed_with_no_adverts_has_answered(self) -> None:
         with mock.patch.object(web, "get", return_value="<rss><channel></channel></rss>"):
-            self.assertEqual(collect.wwr("devops-sysadmin"), [])
+            self.assertEqual(job_feeds.wwr("devops-sysadmin"), [])
 
     def test_remotive_with_no_answer_or_no_list_of_jobs_counts_as_down(self) -> None:
         for broken in (None, "not json", "[]", '{"error": "busy"}'):
@@ -1074,22 +1075,22 @@ class MissingParts(unittest.TestCase):
 
     def test_feeds_leave_missing_pay_and_places_out(self) -> None:
         with mock.patch.object(web, "get_json", return_value={"jobs": [{"title": "Dev", "minSalary": 50000}]}):
-            self.assertEqual(collect.himalayas("dev", 1)[0]["pay"], "50000")
+            self.assertEqual(job_feeds.himalayas("dev", 1)[0]["pay"], "50000")
         with mock.patch.object(web, "get_json", return_value=[{"position": "Dev", "url": "u", "salary_min": 50000}]):
-            self.assertEqual(collect.remoteok(None)[0]["pay"], "50000 USD")
+            self.assertEqual(job_feeds.remoteok(None)[0]["pay"], "50000 USD")
         jobicy = {"jobs": [{"companyName": "A", "jobTitle": "Dev", "url": "u", "salaryMin": 50000, "salaryMax": None}]}
         with mock.patch.object(web, "get_json", return_value=jobicy):
-            self.assertEqual(collect.jobicy("")[0]["pay"], "50000")
+            self.assertEqual(job_feeds.jobicy("")[0]["pay"], "50000")
         arbeitnow = {"data": [{"title": "Dev", "url": "u", "remote": True, "location": None}]}
         with mock.patch.object(web, "get_json", side_effect=[arbeitnow, {"data": []}, {"data": []}]):
-            self.assertEqual(collect.arbeitnow(None)[0]["loc"], "(Remote)")
+            self.assertEqual(job_feeds.arbeitnow(None)[0]["loc"], "(Remote)")
         workable = {
             "jobs": [
                 {"title": "Dev", "url": "u", "locations": ["TELECOMMUTE", "United Kingdom"], "workplace": "remote"}
             ]
         }
         with mock.patch.object(web, "get_json", return_value=workable):
-            self.assertEqual(collect.workable_search("dev")[0]["loc"], "TELECOMMUTE; United Kingdom (remote)")
+            self.assertEqual(job_feeds.workable_search("dev")[0]["loc"], "TELECOMMUTE; United Kingdom (remote)")
 
     def test_a_careers_page_salary_with_no_currency_leaves_it_out(self) -> None:
         posting = {"title": "Dev", "baseSalary": {"currency": None, "value": {"minValue": 50000, "maxValue": 60000}}}
@@ -1100,13 +1101,13 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
     """A feed that gave no answer is down, and one that answered with no adverts is not."""
 
     FEEDS: tuple[tuple[str, Any, Any, Any], ...] = (
-        ("himalayas", collect.himalayas, ("dev", 1), {"jobs": []}),
-        ("jobicy", collect.jobicy, ("dev",), {"jobs": []}),
-        ("remotive", collect.remotive, (None,), {"jobs": []}),
-        ("remoteok", collect.remoteok, (None,), []),
-        ("arbeitnow", collect.arbeitnow, (None,), {"data": []}),
-        ("hn_hiring", collect.hn_hiring, (None,), {"hits": []}),
-        ("workable_search", collect.workable_search, ("dev",), {"jobs": []}),
+        ("himalayas", job_feeds.himalayas, ("dev", 1), {"jobs": []}),
+        ("jobicy", job_feeds.jobicy, ("dev",), {"jobs": []}),
+        ("remotive", job_feeds.remotive, (None,), {"jobs": []}),
+        ("remoteok", job_feeds.remoteok, (None,), []),
+        ("arbeitnow", job_feeds.arbeitnow, (None,), {"data": []}),
+        ("hn_hiring", job_feeds.hn_hiring, (None,), {"hits": []}),
+        ("workable_search", job_feeds.workable_search, ("dev",), {"jobs": []}),
     )
 
     def test_no_answer_or_one_without_its_list_is_down_and_an_empty_list_is_not(self) -> None:
@@ -1136,9 +1137,9 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
         story = {"hits": [{"title": "Ask HN: Who is hiring?", "objectID": "7"}]}
         comment = {"parent_id": 7, "objectID": "8", "comment_text": "Acme | Engineer | Remote"}
         cases: tuple[tuple[Any, Any, list[Any]], ...] = (
-            (collect.arbeitnow, None, [{"data": [{"title": "Dev", "url": "u", "remote": True}]}, None]),
-            (collect.hn_hiring, None, [story, {"hits": [comment], "nbPages": 2}, None]),
-            (collect.workable_search, "dev", [{"jobs": [{"title": "Dev", "url": "u"}], "nextPageToken": "t"}, None]),
+            (job_feeds.arbeitnow, None, [{"data": [{"title": "Dev", "url": "u", "remote": True}]}, None]),
+            (job_feeds.hn_hiring, None, [story, {"hits": [comment], "nbPages": 2}, None]),
+            (job_feeds.workable_search, "dev", [{"jobs": [{"title": "Dev", "url": "u"}], "nextPageToken": "t"}, None]),
         )
         for read, args, answers in cases:
             with (
@@ -1161,10 +1162,10 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
         others = ("himalayas", "jobicy", "remotive", "wwr", "remoteok", "hn_hiring", "workable_search")
         with contextlib.ExitStack() as stack:
             for name in others:
-                stack.enter_context(mock.patch.object(collect, name, mock.Mock(side_effect=none, __name__=name)))
-            stack.enter_context(mock.patch.object(collect, "arbeitnow", arbeitnow))
+                stack.enter_context(mock.patch.object(job_feeds, name, mock.Mock(side_effect=none, __name__=name)))
+            stack.enter_context(mock.patch.object(job_feeds, "arbeitnow", arbeitnow))
             stack.enter_context(mock.patch.object(collect, "load_companies", return_value=[]))
-            stack.enter_context(mock.patch.object(collect, "feeds_due", return_value=True))
+            stack.enter_context(mock.patch.object(job_feeds, "feeds_due", return_value=True))
             jobs, health = collect.collect()
         self.assertEqual([j["url"] for j in jobs], ["https://u"])
         self.assertEqual([n for n, h in health.items() if not h["ok"]], ["arbeitnow:None"])
@@ -1173,9 +1174,9 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
     def test_the_collect_command_leaves_the_feeds_for_the_runs_and_says_so(self) -> None:
         own_state_folder(self)
         with contextlib.ExitStack() as stack:
-            fakes = [mock.Mock(return_value=[], __name__=name) for name in collect.JOB_FEEDS]
-            for name, fake in zip(collect.JOB_FEEDS, fakes, strict=True):
-                stack.enter_context(mock.patch.object(collect, name, fake))
+            fakes = [mock.Mock(return_value=[], __name__=name) for name in job_feeds.JOB_FEEDS]
+            for name, fake in zip(job_feeds.JOB_FEEDS, fakes, strict=True):
+                stack.enter_context(mock.patch.object(job_feeds, name, fake))
             stack.enter_context(mock.patch.object(collect, "load_companies", return_value=[]))
             stack.enter_context(mock.patch.object(collect, "setup_logging"))
             stack.enter_context(mock.patch("sys.argv", ["collect"]))
@@ -1740,7 +1741,7 @@ class SecondTry(unittest.TestCase):
         with (
             mock.patch.object(platforms, "board", board),
             mock.patch.object(collect, "load_companies", return_value=companies),
-            mock.patch.object(collect, "feeds_due", return_value=False),
+            mock.patch.object(job_feeds, "feeds_due", return_value=False),
             mock.patch.object(pace, "rest_left", return_value=rest) as rested,
             mock.patch.object(
                 web, "second_try", side_effect=lambda s: contextlib.nullcontext(time.monotonic() + s)
@@ -1984,13 +1985,13 @@ class SecondTry(unittest.TestCase):
     def test_a_feed_is_never_asked_twice(self) -> None:
         feed = mock.Mock(side_effect=sources.SourceDownError("https://f.example"), __name__="remotive")
         with contextlib.ExitStack() as stack:
-            for name in collect.JOB_FEEDS:
+            for name in job_feeds.JOB_FEEDS:
                 fake = feed if name == "remotive" else mock.Mock(return_value=[], __name__=name)
-                stack.enter_context(mock.patch.object(collect, name, fake))
+                stack.enter_context(mock.patch.object(job_feeds, name, fake))
             boards = [{"ats": "ashby", "slug": str(n)} for n in range(9)]
             stack.enter_context(mock.patch.object(collect, "load_companies", return_value=boards))
             stack.enter_context(mock.patch.object(platforms, "board", return_value=[]))
-            stack.enter_context(mock.patch.object(collect, "feeds_due", return_value=True))
+            stack.enter_context(mock.patch.object(job_feeds, "feeds_due", return_value=True))
             collect.collect()
         feed.assert_called_once()
 
@@ -2016,7 +2017,7 @@ class OddAdverts(unittest.TestCase):
         with (
             mock.patch.object(web, "get", side_effect=get),
             mock.patch.object(collect, "load_companies", return_value=[{"ats": ats, "slug": slug}]),
-            mock.patch.object(collect, "feeds_due", return_value=False),
+            mock.patch.object(job_feeds, "feeds_due", return_value=False),
             self.assertLogs("rolecrawl", "WARNING") as logged,
         ):
             logging.getLogger("rolecrawl").warning("nothing else")  # assertLogs fails when nothing is logged
@@ -2054,7 +2055,7 @@ class OddAdverts(unittest.TestCase):
         with (
             mock.patch.object(web, "get_json", return_value={"jobPostings": [*odd, good], "jobPostingInfo": {}}),
             mock.patch.object(collect, "load_companies", return_value=[{"ats": "workday", "slug": "acme/wd5/Careers"}]),
-            mock.patch.object(collect, "feeds_due", return_value=False),
+            mock.patch.object(job_feeds, "feeds_due", return_value=False),
             self.assertLogs("rolecrawl", "WARNING") as logged,
         ):
             jobs, _ = collect.collect()

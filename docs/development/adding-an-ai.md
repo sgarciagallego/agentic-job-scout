@@ -63,7 +63,7 @@ An AI paid by use needs a table in `src/rolecrawl/data/models.toml`, named `[pri
 
 ### The module
 
-Name it `ai_<something>.py`, after the program or the protocol. `ai_anthropic.py` is for Anthropic alone, as Anthropic's own package gives it the key and the address. A module has one function that others call:
+Name it `ai_<something>.py`, after the program or the protocol. `ai_anthropic.py` is for Anthropic alone, as Anthropic's own package gives it the key and the address. Give it a line in the layer `shared` of `scripts/layers.toml`. A module has one function that others call:
 
 ```python
 def ask(provider: Provider, question: Ask) -> Answer:

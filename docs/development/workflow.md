@@ -149,7 +149,7 @@ A test fails when a tracked file has no area. When the file is of a kind the pro
 5. **Add the area** to `scripts/areas.toml`, or the path to an area that fits. Give a new area a checklist, a skill, and a line in the pull request template and the Planned change form. Then run `python3 scripts/build_reference.py`.
 6. **If there is none,** say so in the design note, with where you looked. The project then makes its own rule.
 
-`scripts/areas.toml` is one of the checks, so a change to it is Ask. [Decision 0030](decisions/0030-a-standard-for-every-file.md) is the design note for a pull request whose only Ask change is a path added to an area that exists. A new area or standard needs its own note.
+`scripts/areas.toml` is one of the checks, so a change to it is Ask. [Decision 0030](decisions/0030-a-standard-for-every-file.md) is the design note for a pull request whose only Ask change is a path added to an area that exists. A new area or standard needs its own note. In the same way, [decision 0070](decisions/0070-imports-point-one-way.md) covers a module given a layer in `scripts/layers.toml`, or an import taken off its list.
 
 <a id="review"></a>
 
@@ -183,7 +183,7 @@ Ask changes start with a design note. It keeps the reason for a decision in the 
 - **A check that can run on every change never waits for a timer.**
 - **A check gives no false findings.** Word its rule so that everything it reports needs a fix. One that cannot meet that is a report for a reader, not a check.
 - **A new rule applies to the whole project,** not only to new work, or the old gaps stay. So the project is brought up to it first.
-- **A check is turned on only once the project passes it,** so nothing merges with a check switched off or a list of ignored failures. A check that fails then points at the change in front of it, not at an old gap.
+- **A check is turned on only once the project passes it,** so nothing merges with a check switched off or a list of ignored failures. A check that fails then points at the change in front of it, not at an old gap. The one exception is the list of imports in `scripts/layers.toml`: the check fails on any other, and the list only gets shorter ([decision 0070](decisions/0070-imports-point-one-way.md)).
 - **Checks only get stricter.** To loosen one is an Ask change that says why.
 - **Every source is cited in the form an agent reads fastest,** listed in [Sources](sources.md) with the date it was read. When a source changes, the checklist items that cite it are read again. The monthly links audit reports a link that broke or moved, and a quotation no longer in its source's words. Fix the quotation to the source's words, or the rule when the source no longer supports it.
 - **Ruff's limits on complexity only go down,** as the coverage floor only goes up. Lower one in `pyproject.toml` when a refactor brings the worst case under it, and name the new worst functions in the comment there. The numbers are in that file alone, so no page repeats them. A function over a limit is split before it merges; the limit never goes up for it. The monthly ratchets audit reports a limit above the worst function, and a floor 2 points or more under the total.

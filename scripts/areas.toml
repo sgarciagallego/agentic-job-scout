@@ -379,6 +379,7 @@ paths = [
     "scripts/*.py",
     "scripts/*.sh",
     "scripts/areas.toml",
+    "scripts/layers.toml",
     ".agents/skills/*/SKILL.md",
     ".claude/agents/*.md",
     ".claude/hooks/*.py",

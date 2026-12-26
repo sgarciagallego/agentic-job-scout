@@ -364,6 +364,8 @@ Applied roles are left unchecked, and so are Workday and SmartRecruiters roles. 
 
 ## 🧱 The code
 
+Each module in `src/rolecrawl/` has a layer, and imports only from its own or a lower one. [The file of layers](../../scripts/layers.toml) says in a sentence what belongs in each, so it tells you where a new module goes. The modules of a layer never import each other in a loop. An import inside a function counts as one at the top does. The imports that still break the rule are listed in that file, and [a test](standards.md#code) stops any other ([decision 0070](decisions/0070-imports-point-one-way.md)).
+
 ```
 rolecrawl/                 a clone of the repository
   rolecrawl           the launcher: ./rolecrawl <command> (./rolecrawl alone lists them)

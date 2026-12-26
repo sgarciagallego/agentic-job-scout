@@ -236,6 +236,19 @@ class NoteProperties(unittest.TestCase):
         for said in ("lack:** nothing", "in part:** nothing", "lack:** the advert names none"):
             self.assertIn(said, body[layout.SHORT])
 
+    def test_an_advert_closes_on_the_earlier_of_the_days_that_its_board_and_its_text_give(self) -> None:
+        for board, text, day in (
+            ("2027-01-01", "2026-12-31", "2026-12-31"),  # the board wrote 2027-01-01T04:59:59Z
+            ("2026-12-31", "2027-01-15", "2026-12-31"),
+            ("2026-12-31", "", "2026-12-31"),
+            (None, "2026-12-31", "2026-12-31"),
+            ("", "31 December", None),
+        ):
+            with self.subTest(board=board, text=text):
+                job = reviewed()
+                job |= {"closes": board, "verdict": job["verdict"] | {"closes": text}}
+                self.assertEqual(publish.closing_day(job), day)
+
     def test_a_gap_is_named_by_the_thing_itself(self) -> None:
         job = reviewed()
         job["verdict"] |= {

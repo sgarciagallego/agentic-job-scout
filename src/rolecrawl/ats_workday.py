@@ -50,6 +50,29 @@ def workday_date(posted: str | None) -> str:
     return (date.today() - timedelta(days=int(m.group(1)))).isoformat() if m else ""
 
 
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+_LAST_DAY = re.compile(rf"\b({'|'.join(MONTHS)}) (\d{{1,2}}), (\d{{4}})$")
+
+
+def last_day(said: Any) -> Any:
+    """The day in "End Date: December 31, 2026" as an ISO date. Anything else comes back as it is."""
+    m = _LAST_DAY.search(said) if isinstance(said, str) else None
+    return f"{m[3]}-{MONTHS.index(m[1]) + 1:02}-{int(m[2]):02}" if m else said
+
+
 def read(s: str) -> list[Job]:
     """A Workday career site, searched for your search_terms, with details only for titles that could pass."""
 
@@ -101,7 +124,7 @@ def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
         text=d.get("jobDescription"),
         based=[(d.get("country") or {}).get("descriptor") or ""],
     )
-    return listings.with_closing(listing, d.get("jobPostingEndDateAsText"))
+    return listings.with_closing(listing, last_day(d.get("jobPostingEndDateAsText")))
 
 
 WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath

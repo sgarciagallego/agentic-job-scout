@@ -205,21 +205,28 @@ class BoardReaders(unittest.TestCase):
         found = one_advert("hibob", RARE["hibob"][0])
         self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"pay": "50000-70000 GBP"}))
 
-    def test_the_day_an_advert_closes_is_taken_only_when_it_is_written_as_a_date(self) -> None:
+    def test_the_day_an_advert_closes_is_taken_only_when_it_can_be_one_day_alone(self) -> None:
         fields = {"greenhouse": "application_deadline", "recruitee": "close_at", "pinpoint": "deadline_at"}
         for said, day in (
             ("2026-12-31T20:00:00Z", "2026-12-31"),
             ("2026-12-31 20:00:00 UTC", "2026-12-31"),
             ("12/01/2027", None),
-            ("End Date: December 31, 2026", None),
+            ("31.12.2026", None),
+            ("End Date: February 30, 2027", None),
             (20261231, None),
         ):
             with self.subTest(said):
                 found = [one_advert(ats, {field: said}).get("closes") for ats, field in fields.items()]
-                details = {"jobPostingInfo": {"jobPostingEndDateAsText": said}}
-                address = "https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/Careers/job/Frontend-Engineer_1"
-                postings, _ = board("workday", {address: details}, slug="acme/wd3/Careers")
-                self.assertEqual([*found, postings[0].get("closes")], [day] * 4)
+                self.assertEqual([*found, self.workdays_day(said)], [day] * 4)
+        self.assertEqual(self.workdays_day("End Date: December 31, 2026"), "2026-12-31")
+
+    def workdays_day(self, said: Any) -> str | None:
+        """The day on which a Workday posting closes, whose details say this of it."""
+        details = {"jobPostingInfo": {"jobPostingEndDateAsText": said}}
+        address = "https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/Careers/job/Frontend-Engineer_1"
+        postings, _ = board("workday", {address: details}, slug="acme/wd3/Careers")
+        closes: str | None = postings[0].get("closes")
+        return closes
 
     def test_an_advert_with_the_least_that_one_has_is_read_with_the_rest_empty(self) -> None:
         rest = ("loc", "date", "pay", "employment", "text", "based")

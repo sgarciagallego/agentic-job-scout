@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import files
 
+FONTS = "rolecrawl-fonts/"  # how a page names a font that ships with rolecrawl, which stays the same on every computer
 KINDS = (".otf", ".ttf", ".woff", ".woff2")
 MOST_FILES = 500  # looked at in one fonts/ folder, so a whole collection of fonts does not hold up a print
 SHIPPED = {"Public Sans": "PublicSans", "Newsreader": "Newsreader"}  # a font that comes with rolecrawl: its files' name

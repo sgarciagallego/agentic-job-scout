@@ -28,6 +28,7 @@ from . import (
     files,
     fonts,
     look,
+    master_cv,
     pdf_pages,
     places,
     read_back,
@@ -75,7 +76,7 @@ def chosen() -> tuple[Config, str]:
         why = "master_cv is not set in config.toml"
     elif not mine.is_file():
         why = f"master_cv names {ui.short(mine)}, and there is no such file"
-    elif draft.UNFILLED in render.master_html(cfg):
+    elif draft.UNFILLED in master_cv.master_html(cfg):
         why = f"{ui.short(mine)} is still the template"
     else:
         return cfg, ""
@@ -86,12 +87,12 @@ def chosen() -> tuple[Config, str]:
 def in_theme(cfg: Config, name: str, work: Path) -> Config:
     """The settings with another theme. Styles of your own would win over it, so they are left out of a copy."""
     cfg = {**cfg, "theme": name, "look_set": tuple(dict.fromkeys((*theme.is_set(cfg), "theme")))}
-    master = render.master_html(cfg)
+    master = master_cv.master_html(cfg)
     if theme.applies(cfg, master):
         return cfg
     bare = files.make_dir(work / "bare") / Path(cfg["master_cv_path"]).name
     files.write_text(bare, theme.without_styles(master))
-    return {**cfg, "cv_folder": render.cv_folder(cfg), "master_cv_path": bare}
+    return {**cfg, "cv_folder": master_cv.cv_folder(cfg), "master_cv_path": bare}
 
 
 # ---------- what was printed ----------
@@ -119,7 +120,7 @@ def about(pdf: Path) -> str:
 def notes(cfg: Config, pdf: Path) -> list[str]:
     """What the look does that you may not expect. None of it is wrong, so a draft says none of it."""
     given, set_look, out = theme.is_set(cfg), theme.Look(cfg), []
-    themed = theme.applies(cfg, render.master_html(cfg))
+    themed = theme.applies(cfg, master_cv.master_html(cfg))
     if themed and "accent" in given and set_look.accent_text != set_look.accent:
         out.append(
             f"accent {set_look.accent} is too pale to read as text on white: its contrast is "
@@ -179,7 +180,7 @@ def letter(cfg: Config, work: Path) -> tuple[Shown, list[str]]:
 
 def show(cfg: Config, why: str, name: str = "", every: bool = False) -> tuple[list[Path], bool]:
     """Print a preview and say what is in it. Returns its PDFs, and whether a draft could be made from this CV."""
-    if faults := theme.faults(cfg, render.master_html(cfg)):
+    if faults := theme.faults(cfg, master_cv.master_html(cfg)):
         raise render.RenderError(" ".join(faults))
     who = Path(cfg["master_cv_path"]).name
     wanted = list(theme.THEMES) if every else [name] if name else []
@@ -273,7 +274,7 @@ def looked_at(cfg: Config | None) -> dict[Path, tuple[int, int]]:
     """When each file that shapes the preview was last changed, and its size."""
     paths = [common.config_path()]
     if cfg:
-        folder = render.cv_folder(cfg)
+        folder = master_cv.cv_folder(cfg)
         named = [folder / at for name in ("logo", "photo") if (at := theme.image(cfg, name))]
         inside = sorted((folder / "fonts").iterdir()) if (folder / "fonts").is_dir() else []
         paths += [Path(cfg["master_cv_path"]), Path(cfg["master_cv"] or cfg["master_cv_path"]), *named, *inside]

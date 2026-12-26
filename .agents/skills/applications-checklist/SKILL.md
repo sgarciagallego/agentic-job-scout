@@ -1,6 +1,6 @@
 ---
 name: applications-checklist
-description: Checks a change to rolecrawl's CV and cover letter drafting or their checks. Use when editing draft.py, render.py, check_docs.py, verify_claims.py or the drafting prompts.
+description: Checks a change to rolecrawl's CV and cover letter drafting or their checks. Use when editing draft.py, render.py, master_cv.py, check_docs.py, pdf_pages.py, page_text.py, verify_claims.py or the drafting prompts.
 license: MIT
 ---
 

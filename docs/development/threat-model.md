@@ -127,7 +127,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Mitigation | Where |
 |---|---|
 | What the AI wrote in a draft is read by a parser and written again. An element, an attribute or an address is kept only when a list allows it, or when it stands in your master CV. Nothing that loads, runs, submits or moves the page is on the lists, in CSS and SVG too | `safe_html.cleaned`, in `draft.cv_html` and `render.safe_page` |
-| Your master CV's head is trusted, and still loses scripts, frames, `<base>` and any `<meta>` that acts on the page | `render.parts`, `render.clean_head` |
+| Your master CV's head is trusted, and still loses scripts, frames, `<base>` and any `<meta>` that acts on the page | `master_cv.parts`, `render.clean_head` |
 | A private value is filled in as text only. In an attribute it is left as its placeholder, and the draft fails its check. The one exception is an attribute your master CV has, word for word | `render.safe_page`, `safe_html.in_attributes`, `render.misplaced`, `check_docs.check` |
 | A private value is filled in only when a file that only you write asks for it by name. Those are your master CV, your writing guides, your own words in `config.toml`, and a line you added to a drafting prompt. Your evidence and a role's notes never count. Any other known name in a draft fails its check | `render.asked_for`, `render.fillable`, `render.unasked`, `check_docs.placeholder_fails` |
 | Text that prints nowhere cannot reach the PDF as its title or an image's alternative text. An icon's label is kept only when it is your own, with no placeholder. Attributes that point at another element's text are never kept | `safe_html.LABELS`, `safe_html.FROM_ELSEWHERE` |

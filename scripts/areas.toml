@@ -286,6 +286,7 @@ paths = [
     "src/rolecrawl/check_look.py",
     "src/rolecrawl/fonts.py",
     "src/rolecrawl/look.py",
+    "src/rolecrawl/master_cv.py",
     "src/rolecrawl/page_text.py",
     "src/rolecrawl/pdf_pages.py",
     "src/rolecrawl/pdf_properties.py",
@@ -306,7 +307,11 @@ paths = [
     "tests/masters/*.html",
     "tests/pdfs/*.pdf",
 ]
-defines = ["files.NEEDED", "systems.system"] # what tools.toml cannot do without, and which browsers to look for
+defines = [
+    "files.NEEDED",    # what tools.toml cannot do without, among other lists
+    "systems.system",  # which browsers to look for
+    "typefaces.FONTS", # the folder of the shipped fonts, as a printed page names it
+]
 
 [[area]]
 name = "Fonts"

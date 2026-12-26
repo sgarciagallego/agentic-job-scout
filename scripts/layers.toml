@@ -96,6 +96,7 @@ modules = [
     "ai_responses",
     "common",
     "llm",
+    "master_cv",
     "notify",
     "schedule",
     "scratch",
@@ -140,5 +141,4 @@ imports = [
     # In a loop inside one layer
     "roles -> binned",
     "roles -> cards",
-    "theme -> render",
 ]

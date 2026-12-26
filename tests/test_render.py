@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import files, pdf_pages, render, systems
+from rolecrawl import files, pdf_pages, render, systems, typefaces
 
 from .support import FOLDER_VARIABLES, LocalServer, browser_or_skip, on_system, posix_only
 
@@ -58,8 +58,8 @@ class Printing(unittest.TestCase):
             except OSError as e:  # Windows without Developer Mode
                 self.skipTest(f"no links here: {e}")
             with mock.patch.object(files, "SHIPPED", link):
-                self.assertIsNotNone(render.beside(Path(tmp), render.FONTS + "Newsreader-Regular.woff2"))
-                self.assertIsNone(render.beside(Path(tmp), render.FONTS + "../themes/base.css"))
+                self.assertIsNotNone(render.beside(Path(tmp), typefaces.FONTS + "Newsreader-Regular.woff2"))
+                self.assertIsNone(render.beside(Path(tmp), typefaces.FONTS + "../themes/base.css"))
 
     def test_secrets_come_from_the_private_file_and_none_is_fine(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

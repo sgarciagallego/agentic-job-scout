@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import files, pdf_pages, render, scratch, theme
+from . import files, master_cv, pdf_pages, render, scratch, theme
 from .common import Config
 
 FITTED = re.compile(r"\n/\* Fitted to (\d+) pages? with ([a-z ]+)\. \*/\n.*?(?=</style)", re.DOTALL)
@@ -62,7 +62,7 @@ def fit(page: Path, most: int, cfg: Config) -> None:
     """
     pdf = render.to_pdf(page, cfg)
     text = page.read_text(encoding="utf-8") if page.is_file() else ""
-    if theme.styled_by_hand(render.master_html(cfg)) or not (steps := tighter(text, cfg)):
+    if theme.styled_by_hand(master_cv.master_html(cfg)) or not (steps := tighter(text, cfg)):
         return
     count = pdf_pages.page_count(pdf) or 0
     if 1 < count <= most and theme.MARKED.search(text):

@@ -50,6 +50,7 @@ from . import (
     layout,
     llm,
     look,
+    master_cv,
     names,
     page_text,
     places,
@@ -398,7 +399,7 @@ def letter_html(cfg: Config, company: str, letter: dict[str, Any], role: str = "
     """The cover letter's page: your master CV's header and the look that is set, then the letter."""
     name = cfg["applicant_name"]
     title = f"{name}, Cover letter ({company})"
-    master = render.master_html(cfg)
+    master = master_cv.master_html(cfg)
     try:
         head, _ = master_parts(cfg)
         head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
@@ -422,7 +423,7 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
     title = f"{cfg['applicant_name']}, CV ({company})"
     head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
     # Cleaned as it's saved, not only as it's printed: you open this file, and a server may show it.
-    master = render.master_html(cfg)
+    master = master_cv.master_html(cfg)
     return theme.dressed(head, cfg, master) + safe_html.cleaned(body.strip(), master) + "\n</body>\n</html>\n"
 
 
@@ -687,7 +688,7 @@ def work_left_out(cfg: Config, letter: Path) -> list[str]:
     text = shown(letter.read_text(encoding="utf-8").split('<div class="letter">', 1)[-1])
     given = {same_address(a[0]) for a in ADDRESS.finditer(text)}
     bad = []
-    for address, word in work_places(render.master_html(cfg), render.asked_for(cfg)):
+    for address, word in work_places(master_cv.master_html(cfg), render.asked_for(cfg)):
         missing = [address] if same_address(address) not in given else []
         missing += [f"[{word}]"] if f"[{word}]" not in text else []
         if missing:

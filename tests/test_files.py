@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, calibrate, common, discover, draft, files, init, notify, places, render, roles, ui
+from rolecrawl import add, calibrate, common, discover, draft, files, init, master_cv, notify, places, roles, ui
 
 from .support import (
     CFG,
@@ -932,7 +932,7 @@ class ByteOrderMark(unittest.TestCase):
         self.assertEqual(common.read_evidence(evidence), "# Evidence\n")
         guide, cv = self.marked("voice.md", "Plain words."), self.marked("cv.html", "<html>")
         self.assertIn(">\nPlain words.\n<", draft.guides({"writing_guides": [str(guide)]}))
-        self.assertEqual(render.master_html({"master_cv_path": str(cv)}), "<html>")
+        self.assertEqual(master_cv.master_html({"master_cv_path": str(cv)}), "<html>")
         self.assertEqual(add.pasted(str(self.marked("advert.txt", "Data engineer\n"))), "Data engineer\n")
 
     def test_your_own_copy_of_a_prompt_or_a_list_is_read(self) -> None:

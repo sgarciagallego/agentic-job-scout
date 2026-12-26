@@ -17,13 +17,13 @@ from rolecrawl import (
     ai_claude_code,
     ai_program,
     check_docs,
-    collect,
     draft,
     files,
     names,
     roles,
     settings_file,
     verify_claims,
+    wanted_jobs,
     watch,
 )
 
@@ -42,7 +42,7 @@ class SettingsThatChange(Board):
         clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
         self.enterContext(mock.patch.dict(os.environ, clean | {"ROLECRAWL_CONFIG": str(self.file)}, clear=True))
         self.enterContext(mock.patch.object(files, "env_file", return_value=self.key_file))
-        for module in (collect, check_docs, verify_claims):
+        for module in (wanted_jobs, check_docs, verify_claims):
             self.addCleanup(module.forget_settings)
         self.addCleanup(settings_file.keep_settings, None)
         self.generate = self.stand_in(draft, "generate", return_value=draft.Outcome())
@@ -94,12 +94,12 @@ class SettingsThatChange(Board):
             self.looks()
 
     def test_settings_read_once_by_a_module_are_read_again(self) -> None:
-        before = collect.QUERIES
+        before = wanted_jobs.QUERIES
         self.shipped = re.sub(r"(?ms)^search_terms = \[.*?\]\n", "", self.shipped)
         self.change('search_terms = ["lighthouse keeper"]')
         self.looks()
-        self.assertNotEqual(collect.QUERIES, before)
-        self.assertEqual(collect.QUERIES, ["lighthouse keeper"])
+        self.assertNotEqual(wanted_jobs.QUERIES, before)
+        self.assertEqual(wanted_jobs.QUERIES, ["lighthouse keeper"])
 
     def test_a_file_that_is_half_saved_is_left_until_it_is_still(self) -> None:
         self.write(self.file, "salary_flo")

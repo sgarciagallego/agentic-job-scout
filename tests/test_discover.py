@@ -16,7 +16,7 @@ from typing import Any
 from unittest import mock
 
 from rolecrawl import discover, files, saved_files, web, work_marks
-from rolecrawl.collect import SourceDownError
+from rolecrawl.sources import SourceDownError
 from rolecrawl.web import Refusal
 from tests.support import CFG, PATIENCE, forget_sites, own_state_folder, wait_for
 

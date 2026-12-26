@@ -15,7 +15,21 @@ from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, discover, figures, gate, listings, pace, places, roles, saved_files, web
+from rolecrawl import (
+    changes,
+    collect,
+    discover,
+    figures,
+    gate,
+    listings,
+    pace,
+    places,
+    roles,
+    saved_files,
+    sources,
+    wanted_jobs,
+    web,
+)
 from rolecrawl.listings import Job
 
 from .support import CFG, GOLDEN, one_day, own_state_folder, seconds, wait_for
@@ -24,7 +38,7 @@ from .support import CFG, GOLDEN, one_day, own_state_folder, seconds, wait_for
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
     """The listings a board reader makes from one saved API answer."""
     with (
-        mock.patch.object(collect, "must_json", return_value=payload),
+        mock.patch.object(sources, "must_json", return_value=payload),
         mock.patch.object(web, "get_json", return_value=payload),
     ):
         return collect.board({"ats": ats, "slug": "acme"})
@@ -391,7 +405,7 @@ class BoardReaders(unittest.TestCase):
             ("hibob", "https://acme.careers.hibob.com"),
             ("breezy", "https://acme.breezy.hr/json"),
         ]:
-            with self.subTest(ats), self.assertRaises(collect.SourceDownError) as down:
+            with self.subTest(ats), self.assertRaises(sources.SourceDownError) as down:
                 board(ats, {})
             self.assertEqual(down.exception.args, (first,))
 
@@ -410,9 +424,9 @@ class BoardReaders(unittest.TestCase):
         }
         self.assertEqual({*cases, "workday"}, set(collect.READERS))
         for ats, pages in cases.items():
-            with self.subTest(ats), self.assertRaises(collect.SourceDownError):
+            with self.subTest(ats), self.assertRaises(sources.SourceDownError):
                 board(ats, pages)
-        with mock.patch.object(web, "get_json", return_value={}), self.assertRaises(collect.SourceDownError):
+        with mock.patch.object(web, "get_json", return_value={}), self.assertRaises(sources.SourceDownError):
             collect.board({"ats": "workday", "slug": "acme/wd5/Careers"})
         with mock.patch.object(web, "_last_fetch", threading.local()):
             self.assertEqual(web.why_no_answer(), web.Refusal.ODD)  # the site answered, so the reason is that
@@ -455,7 +469,7 @@ class BoardReaders(unittest.TestCase):
 
         found, _ = board("personio", {english: pages[english]})  # not there, so asking again would change nothing
         self.assertEqual([j["text"] for j in found][1], "")
-        with self.assertRaises(collect.SourceDownError) as down:
+        with self.assertRaises(sources.SourceDownError) as down:
             board("personio", {english: pages[english], own: "<html>Back soon</html>"}, why=web.Refusal.ODD)
         self.assertEqual([j["url"][-1] for j in down.exception.jobs], ["1"])  # the board is asked again for the rest
 
@@ -789,7 +803,7 @@ class SettingsFirst(unittest.TestCase):
 
         out = io.StringIO()
         with (
-            mock.patch.object(collect, "_load", side_effect=SystemExit("config.toml: a mistake")),
+            mock.patch.object(wanted_jobs, "load", side_effect=SystemExit("config.toml: a mistake")),
             mock.patch.object(collect, "collect") as run,
             mock.patch("sys.argv", ["rolecrawl collect"]),
             contextlib.redirect_stdout(out),
@@ -1105,7 +1119,7 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
                 with (
                     self.subTest(feed=name, body=body),
                     mock.patch.object(web, "get", return_value=body),
-                    self.assertRaises(collect.SourceDownError),
+                    self.assertRaises(sources.SourceDownError),
                 ):
                     read(*args)
             with (
@@ -1126,14 +1140,14 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
             with (
                 self.subTest(read.__name__),
                 mock.patch.object(web, "get_json", side_effect=answers),
-                self.assertRaises(collect.SourceDownError) as down,
+                self.assertRaises(sources.SourceDownError) as down,
             ):
                 read(args)
             self.assertEqual(len(down.exception.jobs), 1)
 
     def test_collect_keeps_what_a_failing_feed_gave_and_reports_it_down(self) -> None:
         def arbeitnow(_: object) -> list[dict[str, Any]]:
-            raise collect.SourceDownError(
+            raise sources.SourceDownError(
                 "https://feed.example", [listings.job("arbeitnow", "Acme", "Dev", "", "", "https://u")]
             )
 
@@ -1484,7 +1498,7 @@ class OneAdvertFromABoard(unittest.TestCase):
         with (
             mock.patch("rolecrawl.web.get", side_effect=get),
             mock.patch.object(collect, "workday_search", return_value=search),
-            mock.patch.object(collect, "title_ok", return_value=True),
+            mock.patch.object(wanted_jobs, "title_ok", return_value=True),
         ):
             self.assertEqual(collect.board({"ats": "workday", "slug": "acme/wd3/Careers"}), [found.job])
         self.assertEqual(found.job["url"], detail["externalUrl"])
@@ -1519,7 +1533,7 @@ class OneAdvertFromABoard(unittest.TestCase):
         with (
             mock.patch.object(web, "get", side_effect=get),
             mock.patch("rolecrawl.web.get", side_effect=get),
-            mock.patch.object(collect, "title_ok", return_value=True),
+            mock.patch.object(wanted_jobs, "title_ok", return_value=True),
         ):
             self.assertEqual(collect.board({"ats": "smartrecruiters", "slug": "Acme"}), [found.job])
 
@@ -1715,9 +1729,9 @@ class SecondTry(unittest.TestCase):
             said = left[name].pop(0)
             adverts = [listings.job(entry["ats"], name, "Dev", "", "", f"https://{name}/{n}") for n in range(3)]
             if isinstance(said, web.Refusal):
-                raise collect.SourceDownError(f"https://{entry['slug']}.example", why=said)
+                raise sources.SourceDownError(f"https://{entry['slug']}.example", why=said)
             if isinstance(said, tuple):  # some of it, and then a refusal
-                raise collect.SourceDownError(f"https://{entry['slug']}.example", adverts[: said[0]], said[1])
+                raise sources.SourceDownError(f"https://{entry['slug']}.example", adverts[: said[0]], said[1])
             return adverts[:said]
 
         companies = [dict(zip(("ats", "slug"), name.split(":", 1), strict=True)) for name in left]
@@ -1821,7 +1835,7 @@ class SecondTry(unittest.TestCase):
 
         def board(_entry: dict[str, str]) -> list[Job]:
             pace._my_turns.no_turn = len(why) == 1
-            raise collect.SourceDownError("https://acme.example", why=why.pop(0))
+            raise sources.SourceDownError("https://acme.example", why=why.pop(0))
 
         with (
             mock.patch.object(collect, "board", board),
@@ -1864,7 +1878,7 @@ class SecondTry(unittest.TestCase):
                 self.subTest(why),
                 mock.patch.object(web, "get_json", return_value=None) as got,
                 mock.patch.object(web, "why_no_answer", return_value=why),
-                self.assertRaises(collect.SourceDownError) as down,
+                self.assertRaises(sources.SourceDownError) as down,
             ):
                 collect.board({"ats": "lever", "slug": "acme"})
             self.assertEqual((got.call_count, down.exception.why), (asked, why))
@@ -1885,7 +1899,7 @@ class SecondTry(unittest.TestCase):
             ):
                 try:
                     return collect.board({"ats": "workday", "slug": "acme/wd5/Careers"}), None
-                except collect.SourceDownError as e:
+                except sources.SourceDownError as e:
                     return e.jobs, e.why
 
         jobs, why = answers(web.Refusal.BUSY)
@@ -1906,7 +1920,7 @@ class SecondTry(unittest.TestCase):
                 web, "get_json", lambda url, **_: pages.get(url, {"content": listed} if "?" in url else None)
             ),
             mock.patch.object(web, "why_no_answer", return_value=web.Refusal.BUSY),
-            self.assertRaises(collect.SourceDownError) as down,
+            self.assertRaises(sources.SourceDownError) as down,
         ):
             collect.board({"ats": "smartrecruiters", "slug": "acme"})
         self.assertEqual(["Build it." in j["text"] for j in down.exception.jobs], [True])
@@ -1920,14 +1934,14 @@ class SecondTry(unittest.TestCase):
             for odd in ({"error": "back soon"}, {"jobPostingInfo": None, "jobAd": "x"}, ["x"]):
                 with (
                     self.subTest(ats, odd=odd),
-                    mock.patch.object(collect, "title_ok", return_value=True),
+                    mock.patch.object(wanted_jobs, "title_ok", return_value=True),
                     mock.patch.object(
                         web,
                         "get_json",
                         lambda url, *, listed=listed, odd=odd, **_: listed if "jobs" in url[-5:] or "?" in url else odd,
                     ),
                     mock.patch.object(web, "_last_fetch", threading.local()),
-                    self.assertRaises(collect.SourceDownError) as down,
+                    self.assertRaises(sources.SourceDownError) as down,
                 ):
                     collect.board({"ats": ats, "slug": slug})
                 self.assertEqual((down.exception.jobs, down.exception.why), ([], web.Refusal.ODD))
@@ -1936,15 +1950,15 @@ class SecondTry(unittest.TestCase):
         page = "".join(f'<a href="/jobs/{n}">Engineer</a>' for n in range(3))
         said = [web.Refusal.ROBOTS, web.Refusal.BUSY, web.Refusal.ROBOTS]
         with (
-            mock.patch.object(collect, "must", return_value=page),
+            mock.patch.object(sources, "must", return_value=page),
             mock.patch.object(collect, "job_links", return_value=[f"/jobs/{n}" for n in range(3)]),
             mock.patch.object(web, "allowed", return_value=True),
             mock.patch.object(web, "fetch", side_effect=[web.Fetched(None, why) for why in said]),
-            self.assertRaises(collect.SourceDownError) as down,
+            self.assertRaises(sources.SourceDownError) as down,
         ):
             collect.careers_page("https://acme.example/careers")
         self.assertEqual(down.exception.why, web.Refusal.BUSY)
-        with self.assertLogs("rolecrawl.collect", "WARNING"), self.assertRaises(collect.SourceDownError) as down:
+        with self.assertLogs("rolecrawl.collect", "WARNING"), self.assertRaises(sources.SourceDownError) as down:
             collect.careers_page("https://www.linkedin.com/company/acme/jobs")
         self.assertEqual(down.exception.why, web.Refusal.ROBOTS)
 
@@ -1966,7 +1980,7 @@ class SecondTry(unittest.TestCase):
         self.assertEqual(self.asked[:3], ["lever:late", "lever:gone", "lever:old"])
 
     def test_a_feed_is_never_asked_twice(self) -> None:
-        feed = mock.Mock(side_effect=collect.SourceDownError("https://f.example"), __name__="remotive")
+        feed = mock.Mock(side_effect=sources.SourceDownError("https://f.example"), __name__="remotive")
         with contextlib.ExitStack() as stack:
             for name in collect.JOB_FEEDS:
                 fake = feed if name == "remotive" else mock.Mock(return_value=[], __name__=name)
@@ -1985,7 +1999,7 @@ class SecondTry(unittest.TestCase):
         with (
             mock.patch.object(web, "get_json", side_effect=[found, None, found, found, {"jobPostingInfo": {}}]),
             mock.patch.object(web, "why_no_answer", return_value=web.Refusal.BUSY),
-            self.assertRaises(collect.SourceDownError) as down,
+            self.assertRaises(sources.SourceDownError) as down,
         ):
             collect.board({"ats": "workday", "slug": "acme/wd5/Careers"})
         self.assertEqual((len(down.exception.jobs), down.exception.why), (1, web.Refusal.BUSY))
@@ -2334,7 +2348,7 @@ class OneAdvertNeverFetched(unittest.TestCase):
 
     def test_a_careers_page_on_a_never_read_site_is_never_fetched(self) -> None:
         entry = {"ats": "careers", "slug": "https://www.glassdoor.co.uk/Jobs/acme", "name": "Acme"}
-        with mock.patch.object(web, "get") as fetch, self.assertRaises(collect.SourceDownError):
+        with mock.patch.object(web, "get") as fetch, self.assertRaises(sources.SourceDownError):
             collect.board(entry)
         fetch.assert_not_called()
 

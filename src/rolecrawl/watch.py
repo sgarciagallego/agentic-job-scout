@@ -69,7 +69,6 @@ from . import (
     binned,
     cards,
     check_docs,
-    collect,
     draft,
     evidence_file,
     files,
@@ -84,6 +83,7 @@ from . import (
     ui,
     undo,
     verify_claims,
+    wanted_jobs,
     yaml_text,
 )
 from .collect import Outcome, text_helps
@@ -515,7 +515,7 @@ class Watcher:
         """Work with these settings from now on, as a watcher that is started again would."""
         before, self.cfg = self.cfg, cfg
         keep_settings(cfg)
-        for module in (collect, check_docs, verify_claims):
+        for module in (wanted_jobs, check_docs, verify_claims):
             module.forget_settings()
         log.info("Your settings changed, and are in use from now on.")
         if cfg.get("draft_workers") != before.get("draft_workers"):

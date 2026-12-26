@@ -170,7 +170,7 @@ class DirectPostings(unittest.TestCase):
     def test_a_job_link_that_leads_to_a_closed_site_keeps_the_others_and_reports_the_page_down(self) -> None:
         from unittest import mock
 
-        from rolecrawl import collect, web
+        from rolecrawl import collect, sources, web
 
         page = "".join(f'<a href="/jobs/{n}">{n}</a>' for n in ("engineer-1", "engineer-2", "apply-3"))
         job_page = '<script type="application/ld+json">{"@type": "JobPosting", "title": "Frontend Engineer"}</script>'
@@ -185,7 +185,7 @@ class DirectPostings(unittest.TestCase):
         ):
             for refused in (web.Refusal.ROBOTS, *web.FOR_NOW):
                 found["https://acme.test/jobs/engineer-2"] = web.Fetched(None, refused)
-                with self.subTest(refused), self.assertRaises(collect.SourceDownError) as down:
+                with self.subTest(refused), self.assertRaises(sources.SourceDownError) as down:
                     collect.careers_page("https://acme.test/careers", "Acme")
                 self.assertEqual([j["url"] for j in down.exception.jobs], ["https://acme.test/jobs/engineer-1"])
             found["https://acme.test/jobs/engineer-2"] = web.Fetched(None, web.Refusal.GONE)

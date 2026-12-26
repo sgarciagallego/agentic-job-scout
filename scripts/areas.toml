@@ -114,6 +114,8 @@ paths = [
     "src/rolecrawl/pace.py",
     "src/rolecrawl/robots.py",
     "src/rolecrawl/sites.py",
+    "src/rolecrawl/sources.py",
+    "src/rolecrawl/wanted_jobs.py",
     "src/rolecrawl/web.py",
     "src/rolecrawl/data/companies.json",
     "src/rolecrawl/data/hosts.toml",

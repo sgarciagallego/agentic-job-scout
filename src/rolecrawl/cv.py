@@ -17,7 +17,7 @@ from contextlib import suppress
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 
-# Untrusted XML, as in collect.py: ElementTree fetches nothing, and _Tree refuses the entities a small file can grow by.
+# Untrusted XML, as in sources.py: ElementTree fetches nothing, and _Tree refuses the entities a small file can grow by.
 from xml.etree import ElementTree as ET
 
 from . import files, systems, ui

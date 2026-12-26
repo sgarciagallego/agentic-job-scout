@@ -18,7 +18,8 @@
 # defines: `module.name` of a function, a class or a value. A change to it touches the area too. This is for a
 #   module that defines what the area protects among much else, so its whole path would ask for too much.
 # sentences: true when a changed sentence in the code of src/rolecrawl/ touches the area too, as someone reads
-#   it. sentences_elsewhere: the modules left out, because no command prints their words, only a note or a page.
+#   it. sentences_elsewhere: the modules left out, because a note or a page has their words. A command prints a few of
+#   those of systems.py, so each of these is in `defines`.
 
 [[area]]
 name = "Code and tests"
@@ -83,7 +84,15 @@ paths = [
     "src/rolecrawl/data/places.toml",
     "src/rolecrawl/data/tools.toml",
 ]
-defines = ["common.load_state", "common.save_state", "files.app_dir", "files.set_toml", "files.windows_dir"]
+defines = [
+    "common.load_state",
+    "common.save_state",
+    "files.NEEDED",
+    "files.app_dir",
+    "files.reference",
+    "files.set_toml",
+    "files.windows_dir",
+]
 
 [[area]]
 name = "Fetching and site terms"
@@ -102,6 +111,7 @@ paths = [
     "src/rolecrawl/data/hosts.toml",
 ]
 calls = ["get", "fetch", "common.get", "common.fetch", "direct.status", "urllib.request.*"]
+defines = ["files.NEEDED"] # what hosts.toml cannot do without, among other lists
 
 [[area]]
 name = "Personal data"
@@ -182,6 +192,7 @@ calls = [
     "set_status",
     "draft.set_status",
     "set_field",
+    "yaml_text.set_field",
     "roles.application_note",
     "layout.record",
     "layout.refresh_documents",
@@ -292,6 +303,7 @@ paths = [
     "tests/masters/*.html",
     "tests/pdfs/*.pdf",
 ]
+defines = ["files.NEEDED", "systems.system"] # what tools.toml cannot do without, and which browsers to look for
 
 [[area]]
 name = "Fonts"

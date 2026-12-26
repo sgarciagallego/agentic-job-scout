@@ -14,7 +14,7 @@ your settings folder (app_dir("config"): ~/.config/rolecrawl/ on Linux and macOS
 used instead of the shipped file, and updating the code never overwrites it. Your settings,
 config.toml, live in that folder too.
 
-This module imports only ui.py from the package, for how a path is shown in a message, so any module can use it.
+This module imports only ai.py, names.py, systems.py and ui.py from the package, so nearly any module can use it.
 """
 
 from __future__ import annotations

@@ -1525,7 +1525,7 @@ class Encoding(unittest.TestCase):
 class PagesNamed(unittest.TestCase):
     """A page in docs/ that the package names is there, and holds what it is named for."""
 
-    # A page by its path or its web address, and one that code gives to ui.page() or joins to ui.PAGES
+    # A page by its path or its web address, and one that code gives to files.page() or joins to ui.PAGES
     NAMED = re.compile(r"""(?:\bdocs/|\bpage\(f?["']|PAGES\}|PAGES \+ ")([\w/-]+\.md)(?:#([\w-]+))?""")
 
     def test_every_page_the_package_names_exists_with_the_section_it_links(self) -> None:

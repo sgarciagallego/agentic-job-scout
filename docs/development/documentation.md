@@ -28,7 +28,7 @@ This is part of the definition of done for Show and Ask changes ([Workflow](work
 
 - **Everything new or changed that a user can meet has its reference entry,** in the page for its kind. That means each command, option, setting, status, role property and file location. Settings go in [Configuration](../configuration.md), and the rest in [Reference](../reference.md).
 - **An error message says by itself what to do.** It gets an entry in [Fixing problems](../troubleshooting.md) only when a person needs more than it can hold, such as steps to find the cause. A page that repeats a message hides the entries that help.
-- **A message or `--help` that sends the reader to a page uses `ui.page()` or the page's web address.** An installed copy has no `docs/`. A test checks.
+- **A message or `--help` that sends the reader to a page uses `files.page()` or the page's web address.** An installed copy has no `docs/`. A test checks.
 - **Every new task a user can do has a how-to,** step by step, in the page for its area. A task that is part of every day goes in [Daily use](../daily-use.md) too.
 - **The README and [Daily use](../daily-use.md) are still true.**
 - **The pull request names the pages it changed, and the kind of any new page.**

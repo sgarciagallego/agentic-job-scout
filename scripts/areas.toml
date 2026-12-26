@@ -365,7 +365,7 @@ calls = [
     "*log.error",
     "*log.exception",
 ]
-defines = ["common.TerminalFormatter", "systems.HINTS", "systems.PACKAGES", "systems.hint"]
+defines = ["common.TerminalFormatter", "files.page", "systems.HINTS", "systems.PACKAGES", "systems.hint"]
 sentences = true
 sentences_elsewhere = ["src/rolecrawl/publish.py", "src/rolecrawl/systems.py"]
 

@@ -119,7 +119,7 @@ def ask_ai(have: dict[str, Any], whole: Callable[[], dict[str, Any]]) -> None:
         pick,
         hint="It rates adverts and writes drafts, so it is sent your evidence. A full day is 100 adverts, 10 companies "
         "and 2 applications. Not checked yet means that nobody has tried it on rolecrawl's own test adverts. "
-        f"{ui.page('choosing-an-ai.md')} compares them.",
+        f"{files.page('choosing-an-ai.md')} compares them.",
         told=lambda _typed, picked: f"{title(picked)}.",
     )
     if know := first_know(row):

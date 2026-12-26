@@ -414,7 +414,7 @@ def opening(cfg: Config, master: str, company: str, title: str, today: date | No
 
 def guide(section: str, page: str = "your-cv.md") -> str:
     """Where to read how to give your CV this part of its look, for the end of a message."""
-    return f"See {ui.page(f'{page}#{section}')}."
+    return f"See {files.page(f'{page}#{section}')}."
 
 
 def css_guide() -> str:

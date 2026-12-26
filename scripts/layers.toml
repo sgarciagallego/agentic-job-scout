@@ -140,7 +140,6 @@ imports = [
     "roles -> binned",
     "roles -> cards",
     "theme -> render",
-    "ui -> files",
     "verify_claims -> check_docs",
     "verify_claims -> draft",
 ]

@@ -46,6 +46,11 @@ SHIPPED = Path(str(importlib.resources.files(__package__ or "rolecrawl")))
 ROOT = SHIPPED.parents[1]
 
 
+def page(name: str) -> str:
+    """Where to read a page of docs/: the file in a clone, or its web address, as pip and pipx install no docs."""
+    return f"docs/{name}" if (ROOT / "docs").is_dir() else ui.PAGES + name
+
+
 def command(*args: str) -> tuple[list[str], dict[str, str]]:
     """The command line and environment that run another ./rolecrawl command, from a clone or an install.
 
@@ -955,7 +960,7 @@ def prompt_file(name: str, shipped: bool = False) -> tuple[dict[str, Any], str]:
     m = FRONT.match(text)
     if not m:
         raise SystemExit(
-            f"{ui.short(path)} should start with front matter between +++ lines (see {ui.page('customising.md#prompts')})"
+            f"{ui.short(path)} should start with front matter between +++ lines (see {page('customising.md#prompts')})"
         )
     return parse_toml(path, m.group(1), above=1), text[m.end() :].strip() + "\n"
 

@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from . import figures, liveness, places, settings, sites, ui
+from . import figures, files, liveness, places, settings, sites, ui
 
 # Answers that say there is nothing to give. An optional question is left empty, and one that needs an answer comes again.
 NOTHING = (
@@ -524,7 +524,7 @@ def country(answer: str) -> str:
     if uncovered := next((name for name in places.ELSEWHERE if name.lower() == plain), ""):
         raise ValueError(
             f"rolecrawl does not cover {uncovered} yet. Ask for it at {ui.ISSUES}/new, or add it yourself in one file: "
-            f"{ui.page('customising.md#reference-lists')}. Ctrl+C stops here and keeps your answers so far."
+            f"{files.page('customising.md#reference-lists')}. Ctrl+C stops here and keeps your answers so far."
         )
     homes = [
         name
@@ -544,7 +544,7 @@ def country(answer: str) -> str:
     near = f" Did you mean {known[close[0]]}?" if close and plain not in NO_SLIPS else ""
     raise ValueError(
         f"There's no entry for {answer!r}.{near} Type the country itself, from the list. If yours is not there, stop "
-        f"with Ctrl+C and add it first: {ui.page('customising.md#reference-lists')}"
+        f"with Ctrl+C and add it first: {files.page('customising.md#reference-lists')}"
     )
 
 

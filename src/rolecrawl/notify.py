@@ -27,7 +27,7 @@ import sys
 from contextlib import suppress
 from pathlib import Path
 
-from . import names, ui
+from . import files, names
 from .common import Config, get
 from .files import SHIPPED
 from .settings import address_fault
@@ -155,7 +155,8 @@ def desktop(title: str, message: str, urgent: bool = True) -> bool:
         if "windows" not in _said:
             _said.add("windows")
             log.info(
-                "Windows shows no desktop alerts from rolecrawl: set notify_url to be told (%s)", ui.page("alerts.md")
+                "Windows shows no desktop alerts from rolecrawl: set notify_url to be told (%s)",
+                files.page("alerts.md"),
             )
         return False
     if sys.platform == "darwin":

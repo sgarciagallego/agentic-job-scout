@@ -23,7 +23,7 @@ from difflib import SequenceMatcher
 from itertools import pairwise
 from pathlib import Path
 
-from . import files, fonts, safe_html, ui
+from . import files, fonts, safe_html
 
 WAYS = ((), ("-raw",))
 INLINE = safe_html._names(
@@ -271,7 +271,7 @@ def unread(share: float) -> Fault:
 
 def guide() -> str:
     """Where to read what the styles may be, for a message that asks for a change to them."""
-    return f"See {ui.page('checks.md#what-a-program-reads')}."
+    return f"See {files.page('checks.md#what-a-program-reads')}."
 
 
 def faults(page: str, pdf: Path) -> list[Fault]:

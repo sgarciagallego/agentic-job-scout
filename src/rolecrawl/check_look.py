@@ -40,7 +40,7 @@ NEVER_OPEN = safe_html.VOID | {"html", "body", "p", "li", "dt", "dd"}  # a brows
 
 def guide() -> str:
     """Where to read how it is done, for a message that asks for a change to your styles."""
-    return f"See {ui.page('your-own-css.md#its-fonts-images-and-layout')}."
+    return f"See {files.page('your-own-css.md#its-fonts-images-and-layout')}."
 
 
 def as_printed(text: str, master: str) -> str:

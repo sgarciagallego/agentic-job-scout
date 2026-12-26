@@ -231,7 +231,7 @@ def own_files(vault: Path | None = None) -> list[Check]:
         where = ui.joined([ui.short(folders[name]) for name in locked])
         fix = f"Let your account write to {where}, and check that the disk is not read-only."
         if systems.in_image():
-            fix = f"On the server, give the data folder to the container's user. See {ui.page('deployment.md#cannot-be-written-to')}"
+            fix = f"On the server, give the data folder to the container's user. See {files.page('deployment.md#cannot-be-written-to')}"
         text = f"rolecrawl cannot write to its {ui.joined(locked)} folder{'s' if locked[1:] else ''}"
         checks.append(Check(WRONG, text, fix))
     disk, full = status.made(common.CACHE), None

@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Checklist: code and tests
 
-Use this for any change to Python or shell code, and to its tests. Ruff, mypy and the tests already check layout, naming style, types, complexity, dead code, blind excepts and that each test asserts something ([Standards](../standards.md#code)). This list is what they cannot see. The sources are listed in [Sources](../sources.md#code-files-and-releases).
+Use this for any change to Python or shell code, and to its tests. Ruff, mypy and the tests already check layout, naming style, types, complexity, dead code and blind excepts. They also check the direction of imports, and that each test asserts something ([Standards](../standards.md#code)). This list is what they cannot see. The sources are listed in [Sources](../sources.md#code-files-and-releases).
 
 <a id="the-code"></a>
 

@@ -1,0 +1,146 @@
+# The layers of src/rolecrawl/, the highest first. A module imports only from its own layer or a lower one, and the
+# modules of a layer never import each other in a loop. `ImportDirection` in tests/test_code_health.py reads this file.
+#
+# A new module goes in the lowest layer whose sentence is true of it. If a lower layer needs something from a higher
+# one, move what it needs down, or have the higher one pass it in. Decision 0070 says why.
+
+[[layer]]
+name = "start"
+what = "Where a person starts: the command line, and setting up or checking an installation. No other layer imports it."
+modules = [
+    "__main__",
+    "answers",
+    "asking",
+    "choose_ai",
+    "cli",
+    "demo",
+    "doctor",
+    "init",
+    "parts",
+    "questions",
+]
+
+[[layer]]
+name = "tasks"
+what = "Does one whole thing that a person asks for, or that the watcher does for them, by calling the steps."
+modules = [
+    "add",
+    "calibrate",
+    "export",
+    "faithful",
+    "headings",
+    "migrate",
+    "preview",
+    "properties",
+    "reformat",
+    "relocate",
+    "rename",
+    "restructure",
+    "run",
+    "spent",
+    "status",
+    "tracker",
+    "undo",
+    "watch",
+    "why",
+]
+
+[[layer]]
+name = "steps"
+what = "Does one step for an advert or a role: finds, filters or reviews it, writes its notes, drafts or checks its CV."
+modules = [
+    "check_docs",
+    "check_look",
+    "collect",
+    "direct",
+    "discover",
+    "draft",
+    "gate",
+    "look",
+    "pay",
+    "pdf_properties",
+    "publish",
+    "reasons",
+    "render",
+    "research",
+    "review",
+    "theme",
+    "verify_claims",
+]
+
+[[layer]]
+name = "notes"
+what = "Knows the notes in the vault: where those of a role are, what they say, and what has changed since."
+modules = ["binned", "cards", "changes", "layout", "liveness", "roles", "website"]
+
+[[layer]]
+name = "shared"
+what = "Holds your settings, or does what any part may need: saves a file, reads the web, asks an AI, sends an alert."
+modules = [
+    "ai_anthropic",
+    "ai_claude_code",
+    "ai_codex",
+    "ai_gemini",
+    "ai_http",
+    "ai_program",
+    "ai_responses",
+    "common",
+    "llm",
+    "notify",
+    "schedule",
+    "scratch",
+    "settings",
+]
+
+[[layer]]
+name = "basics"
+what = "Works without your settings: names, files, the terminal, places, and readers of one kind of text or file."
+modules = [
+    "__init__",
+    "ai",
+    "cv",
+    "figures",
+    "files",
+    "fonts",
+    "names",
+    "pictures",
+    "places",
+    "read_back",
+    "robots",
+    "safe_html",
+    "systems",
+    "typefaces",
+    "ui",
+    "yaml_text",
+]
+
+# The imports that break the rule today. The test fails on an import that breaks the rule and is not here, and on one
+# here that is gone, or that breaks it no longer. It cannot tell that one was added, so the review holds the rest: the
+# list only gets shorter, and an import added to it needs a design note of its own.
+[wrong_way]
+imports = [
+    # From a higher layer
+    "cards -> properties",
+    "cards -> publish",
+    "check_docs -> init",
+    "common -> roles",
+    "discover -> init",
+    "publish -> status",
+    "render -> init",
+    "roles -> draft",
+    "status -> cli",
+    # In a loop inside one layer
+    "ai -> files",
+    "check_look -> check_docs",
+    "common -> notify",
+    "common -> schedule",
+    "doctor -> init",
+    "roles -> binned",
+    "roles -> cards",
+    "roles -> liveness",
+    "settings -> common",
+    "theme -> render",
+    "ui -> files",
+    "verify_claims -> check_docs",
+    "verify_claims -> draft",
+]

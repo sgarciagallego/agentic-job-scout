@@ -415,6 +415,7 @@ rolecrawl/                 a clone of the repository
     research.py       company research, light and deep
     website.py        the company's own website, from an advert's links or the research
     layout.py         the one format of every note: its headings, rows and limits of words
+    index_note.py     the properties of a role's Index: which there are, in order, and how each is written and read
     roles.py          a role's folder, and the layout of roles from before that format
     unfinished_notes.py   finishes a note that a stop or a full disk left cut short
     yaml_text.py      reads or sets one property of a note, in each form YAML allows you to type

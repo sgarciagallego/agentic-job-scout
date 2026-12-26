@@ -19,10 +19,10 @@ from rolecrawl import (
     draft,
     files,
     headings,
+    index_note,
     layout,
     llm,
     names,
-    publish,
     research,
     roles,
     run,
@@ -191,7 +191,9 @@ class ResearchedAgain(Board):
         self.moved_back(index, "To add")
         after = index.read_text(encoding="utf-8")
         for key in ("skills", "values", "pay_min", "pay_max", "confidence"):
-            self.assertEqual(publish.Role(index, False, after).get(key), publish.Role(index, False, before).get(key))
+            self.assertEqual(
+                index_note.Role(index, False, after).get(key), index_note.Role(index, False, before).get(key)
+            )
         self.assertIn("It rates their values Low, and `values` in this role's Index is Medium.", self.log_of(index))
         self.assertIn("closed to someone living in", self.log_of(index))
 

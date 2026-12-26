@@ -152,6 +152,7 @@ defines = [
     "llm.research",
     "llm.verdict",
     "llm.writing",
+    "names.SENT", # whose CV and letter never go to the bin
     "render.asked_for",
     "render.fill*",
     "render.secrets",
@@ -172,6 +173,7 @@ paths = [
     "src/rolecrawl/binned.py",
     "src/rolecrawl/cards.py",
     "src/rolecrawl/headings.py",
+    "src/rolecrawl/index_note.py",
     "src/rolecrawl/layout.py",
     "src/rolecrawl/properties.py",
     "src/rolecrawl/publish.py",
@@ -222,6 +224,8 @@ defines = [
     "files.write_text",
     "files.write_whole",
     "liveness.change_field",
+    "names.INDEX_TAG", # in the fingerprint of each card, and what init takes out of an older note
+    "names.SENT",      # whose CV and letter never go to the bin
     "research.still_there",
     "research.write_if_changed",
     "tracker.base_path",
@@ -235,6 +239,7 @@ touches = "What the board, a note, an alert or the CSV file shows"
 standards = "[Nielsen's heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/), [WCAG 2.2](https://www.w3.org/TR/WCAG22/) as [WCAG2ICT](https://www.w3.org/TR/wcag2ict-22/) applies it"
 paths = [
     "src/rolecrawl/tracker.py",
+    "src/rolecrawl/index_note.py",
     "src/rolecrawl/layout.py",
     "src/rolecrawl/publish.py",
     "src/rolecrawl/roles.py",

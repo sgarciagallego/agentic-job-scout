@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, draft, export, files, liveness, publish, roles, watch, yaml_text
+from rolecrawl import cards, common, draft, export, files, index_note, liveness, roles, watch, yaml_text
 
 from .support import MINUTE, ROLE, Board, ended
 
@@ -41,7 +41,7 @@ class TheDayYouApplied(Board):
         return index
 
     def applied(self, index: Path) -> str:
-        return publish.Role(index, False, index.read_text(encoding="utf-8")).value("applied")
+        return index_note.Role(index, False, index.read_text(encoding="utf-8")).value("applied")
 
     @contextlib.contextmanager
     def changed_just_before_the_write(self, index: Path, was: str, now_is: str) -> Iterator[None]:
@@ -84,9 +84,9 @@ class TheDayYouApplied(Board):
         text = index.read_text(encoding="utf-8")
         # As publish writes `found`, and as Obsidian's help shows a date: with no quotes round it
         self.assertIn("\napplied: 2026-12-10\n", text)
-        self.assertIn("applied: 2026-12-10", publish.frontmatter_block({"applied": "2026-12-10"}))
+        self.assertIn("applied: 2026-12-10", index_note.frontmatter_block({"applied": "2026-12-10"}))
         self.assertEqual(yaml_text.frontmatter(text, "applied"), "2026-12-10")
-        out = export.Csv().render([publish.Role(index, False, text)], to_file=False).decode("utf-8")
+        out = export.Csv().render([index_note.Role(index, False, text)], to_file=False).decode("utf-8")
         [row] = csv.DictReader(io.StringIO(out))
         self.assertEqual(row["applied"], "2026-12-10")
 

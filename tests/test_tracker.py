@@ -14,7 +14,7 @@ from unittest import mock
 
 from rolecrawl import common, files, names, roles, tracker
 from rolecrawl.export import COLUMNS
-from rolecrawl.publish import PROPERTIES
+from rolecrawl.index_note import PROPERTIES
 
 from .support import CFG, own_state_folder
 

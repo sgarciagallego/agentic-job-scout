@@ -21,11 +21,11 @@ from pathlib import Path
 
 from . import files, names, roles, ui, yaml_text
 from .common import Config
-from .publish import Role, both_reasons
+from .index_note import Role, both_reasons
 
 # The tag rolecrawl gave each note, by the note's name. Any other tag is yours.
 OWN_TAGS = {
-    roles.INDEX: "job-role",
+    roles.INDEX: names.INDEX_TAG,
     roles.AD: "job-advert",
     roles.COMPANY: "job-company",
     roles.APPLICATION: "job-application",

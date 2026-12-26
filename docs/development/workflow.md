@@ -29,7 +29,7 @@ A change is Ask tier when:
   A `*` stands for one file or folder name, and `/**` for everything under a folder. A design note in `docs/development/decisions/` is not Ask tier on its own: it is how an Ask change starts
 - it deletes a file in `tests/`
 - it changes a schema the AI answers in: `SCHEMA` (`review.py`), `LIGHT_SCHEMA` (`research.py`), or `LETTER_SCHEMA`, `CV_SCHEMA` or `COVERAGE_SCHEMA` (`draft.py`)
-- it adds, removes or changes an entry in `COMMANDS` (`cli.py`), `SETTINGS` (`settings.py`), `STATUSES` (`names.py`) or `PROPERTIES` (`publish.py`); a reworded description does not count
+- it adds, removes or changes an entry in `COMMANDS` (`cli.py`), `SETTINGS` (`settings.py`), `STATUSES` (`names.py`) or `PROPERTIES` (`index_note.py`); a reworded description does not count
 - it changes anything in `pyproject.toml` but the version. That's the `[project]` table, which holds the dependencies, and `[build-system]`. It's also a `[tool.*]` table, which holds the checks' settings and the coverage floor
 - it is a `feat` that touches more than one module in `src/rolecrawl/`, or `init.py`, which asks the user
 - it is a `feat` that touches a module that fetches from the network: `common.py`, `collect.py`, `direct.py`, `discover.py` or `liveness.py`. `sites.py` counts too, as it says what may be fetched

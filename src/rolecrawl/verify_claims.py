@@ -50,7 +50,7 @@ from typing import Any
 
 from . import files, page_text, roles
 from .common import config, read_evidence
-from .publish import Role
+from .index_note import Role
 from .settings import rule_regex
 
 # Read from the settings when first needed, not on import, so --help works whatever config.toml holds.

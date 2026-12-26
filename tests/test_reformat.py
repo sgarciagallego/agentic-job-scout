@@ -16,7 +16,7 @@ from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import binned, cards, common, draft, files, init, layout, llm, names, publish, reformat, roles, ui
-from rolecrawl.publish import Role
+from rolecrawl.index_note import Role
 
 from .support import CFG, Board, made_up_ai, one_day, only_in_cloud, own_state_folder
 

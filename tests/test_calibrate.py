@@ -60,7 +60,7 @@ class AddedByHand(unittest.TestCase):
 
 class NotDecidedYet(unittest.TestCase):
     def test_a_role_that_is_researched_again_is_no_decision_yet(self) -> None:
-        from rolecrawl.publish import Role
+        from rolecrawl.index_note import Role
 
         def role(name: str, status: str) -> Role:
             text = f'---\nstatus: "{status}"\nskills: "High"\nsource: "ashby"\n---\n'
@@ -71,7 +71,7 @@ class NotDecidedYet(unittest.TestCase):
             self.assertIn("Of the 1 role a run added that you have decided on", calibrate.report(CFG))
 
     def test_a_role_you_asked_to_have_drafted_counts_as_one_you_went_ahead_with(self) -> None:
-        from rolecrawl.publish import Role
+        from rolecrawl.index_note import Role
 
         drafts = [
             Role(Path(status) / "Index.md", False, f'---\nstatus: "{status}"\nskills: "High"\nsource: "ashby"\n---\n')

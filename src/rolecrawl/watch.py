@@ -936,7 +936,7 @@ class Watcher:
         """
         never = float("-inf")
         again = self.unmarked.get(name, never)
-        if (status not in binned.SENT and name not in self.unmarked) or self.clock() < again:
+        if (status not in names.SENT and name not in self.unmarked) or self.clock() < again:
             return
         try:
             binned.mark(self.cfg, name)

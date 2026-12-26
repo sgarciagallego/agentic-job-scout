@@ -34,6 +34,7 @@ from . import (
     common,
     draft,
     files,
+    index_note,
     layout,
     llm,
     names,
@@ -54,7 +55,7 @@ log = logging.getLogger("watch")
 UNDO_AFTER = 60.0  # seconds a card stays where it was moved back to before anything is undone, so a slip can be mended
 PASTED = "pasted"  # an Ad note's `source` when you gave the advert's text yourself
 # Where a card at To add goes back to when it is not certain that you moved it there. A role was never at To add before.
-STAYS = (names.SHORTLISTED, *cards.DRAFTED, *binned.SENT)
+STAYS = (names.SHORTLISTED, *cards.DRAFTED, *names.SENT)
 NOT_CERTAIN = "rolecrawl was not certain that you moved it"
 
 # Why a company was not researched again, in fixed words, each with what an alert says after the role's name.
@@ -385,7 +386,7 @@ def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
 
     An advert you pasted is taken from the Ad note: its page is one rolecrawl could not read.
     """
-    role = publish.Role(folder / f"{roles.INDEX}.md", False, index)
+    role = index_note.Role(folder / f"{roles.INDEX}.md", False, index)
     link = frontmatter(index, names.ADVERT.key)
     job: Job = {"co": role.value("company") or folder.name, "title": role.value("role"), "url": link}
     ad = folder / f"{roles.AD}.md"
@@ -471,7 +472,7 @@ def _in_format(cfg: Config, folder: Path, index: str, found: dict[str, Any], not
         path = folder / f"{note}.md"
         return path, files.note_text(path) if path.is_file() else ""
 
-    company = publish.Role(folder / f"{roles.INDEX}.md", False, index).value("company") or folder.name
+    company = index_note.Role(folder / f"{roles.INDEX}.md", False, index).value("company") or folder.name
     profile, had = now(roles.COMPANY)
     prepared, was = now(roles.PREPARATION)
     for path, renewed in (
@@ -538,7 +539,7 @@ def _ad(cfg: Config, folder: Path, index: str, advert: str, notes: _Notes) -> No
     old = files.note_text(path) if path.is_file() else ""
     if not advert.strip() or not old:
         return
-    role = publish.Role(path, False, index)
+    role = index_note.Role(path, False, index)
     title = roles.title_line(role.value("company"), role.value("role"))
     now, before = roles.ad_note_again(old, advert), roles.without_title(old, title)
     if cards.same_words(roles.ad_text(now), roles.ad_text(before)):

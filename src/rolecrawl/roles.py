@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from . import files, names, ui, yaml_text
+from . import cards, files, names, ui, yaml_text
 from .common import Config, Job, config_path, saved, today
 
 INDEX, AD, COMPANY, APPLICATION, PREPARATION = "Index", "Ad", "Company", "Application", "Preparation"
@@ -390,8 +390,6 @@ def board_is_there(cfg: Config) -> bool:
     or a tracker folder with another name. It had something when a role is known, or when a run has remembered adverts,
     as each run writes a note in the tracker folder. init makes a new Roles/ when you took it away yourself.
     """
-    from . import cards  # here: it imports this module
-
     vault, folder = Path(cfg["vault"]), Path(cfg["roles_dir"])
     has_run = saved("seen.json").exists()
     connect = "If it is on a drive or a synced folder, connect it"
@@ -536,7 +534,7 @@ def left_if_gone(cfg: Config) -> Iterator[None]:
 
 def restore(cfg: Config, name: str) -> Path:
     """Bring an archived role back to the board, as Shortlisted. `name` is, or uniquely contains, its folder's name."""
-    from . import binned, cards  # here: they import this module
+    from . import binned  # here: it imports this module
     from .draft import set_status
 
     hits = [d for d in sorted(archive_dir(cfg).glob("*")) if d.is_dir() and name.lower() in d.name.lower()]

@@ -1286,7 +1286,7 @@ class BoardInReference(unittest.TestCase):
         self.assertEqual([s for s in listed if s != "Status"], STATUSES)
 
     def test_every_role_property_is_listed_in_order_and_nothing_else(self) -> None:
-        from rolecrawl.publish import PROPERTIES
+        from rolecrawl.index_note import PROPERTIES
 
         listed = []
         for row in board_section("Role properties").splitlines():

@@ -32,6 +32,7 @@ from . import (
     common,
     files,
     gate,
+    index_note,
     liveness,
     names,
     publish,
@@ -237,7 +238,7 @@ def in_tracker(cfg: Config, asked: Asked) -> Iterator[Tracked]:
         if text is None:
             yield unread(index, roles.name_of(index), asked, "in your archive" if archive in index.parents else "")
             continue
-        role = publish.Role(index, archive in index.parents, text)
+        role = index_note.Role(index, archive in index.parents, text)
         links = (role.get(names.ADVERT.key), liveness.employer_page(text), liveness.found_on(text))
         company, title = role.get("company") or role.name, role.get("role")
         fits = asked.fits(company, title, links)
@@ -269,7 +270,7 @@ def unread(note: Path, name: str, asked: Asked, where: str = "") -> Tracked:
     return Tracked(fate, (), known, asked.fits(company, title))
 
 
-def role_fate(role: publish.Role) -> Fate:
+def role_fate(role: index_note.Role) -> Fate:
     """What to say of a role in the tracker."""
     me, day, note = files.program(), role.get("found"), f"Its note: {ui.short(role.index)}."
     if role.archived:

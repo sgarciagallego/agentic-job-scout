@@ -165,7 +165,7 @@ def _stop_if_away(cfg: Config) -> None:
 def _any_drafted(cfg: Config) -> bool:
     """Whether a card on the board was last known in a column that a draft leads to."""
     known = (cards.known(roles.name_of(index)) for index in roles.index_notes(cfg))
-    return any(card and card.status in (*cards.DRAFTED, *binned.SENT) for card in known)
+    return any(card and card.status in (*cards.DRAFTED, *names.SENT) for card in known)
 
 
 def _say(cfg: Config, home: Path, name: str, item: binned.Item) -> None:

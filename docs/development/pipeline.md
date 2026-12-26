@@ -300,6 +300,8 @@ Job boards have no way to say what changed, and their dates reset when a job is 
 
 The same advert can appear more than once in a run with slightly different text. It only counts as changed when none of the copies matches. An advert whose text failed to download is never counted as changed.
 
+When a reader gives the place, the pay or the text in another way, every fingerprint of its adverts changes. So the reader also says how it gave them before, with `listings.once_read`. The first run then knows each advert by its old fingerprint, stores the new one, and sends none to the AI again.
+
 <a id="company-research"></a>
 
 ## 🏢 Company research
@@ -486,7 +488,7 @@ rolecrawl/                 a clone of the repository
 
 Each platform is read by one file, `ats_<platform>.py` ([decision 0078](decisions/0078-a-file-for-each-job-board-platform.md)). Its `read` takes a slug and gives the adverts. The daily check of the job boards names that file in its finding ([Scheduled audits](releases-and-ci.md#scheduled-audits)).
 
-**When a platform answers in a new form,** [save its answer](#save-an-answer-of-a-platform), then change its file. For Greenhouse, Personio and Workday, look at `light` in `discover.py` too. The search for new companies reads the titles and places of those three there.
+**When a platform answers in a new form,** [save its answer](#save-an-answer-of-a-platform), then change its file. When that changes the place, the pay or the text of an advert, say how it was before too ([Edited adverts](#edited-adverts)). For Greenhouse, Personio and Workday, look at `light` in `discover.py` too. The search for new companies reads the titles and places of those three there.
 
 **A new platform** is such a file, and a line in each list that applies to it:
 

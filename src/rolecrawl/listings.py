@@ -7,6 +7,7 @@ on several boards.
 from __future__ import annotations
 
 import bisect
+import hashlib
 import html
 import re
 from collections.abc import Iterable
@@ -155,6 +156,18 @@ def key(job: Job) -> str:
     return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"
 
 
+def fingerprint(job: Job) -> str:
+    """A short hash of the advert's title, location, pay and text, ignoring links and spacing.
+
+    A listing that direct.resolve gave the employer's text keeps the hash of the copy its feed gave.
+    """
+    if kept := job.get("fingerprint"):
+        return str(kept)
+    raw = " | ".join(str(job.get(f) or "") for f in ("title", "loc", "pay", "text"))
+    norm = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", raw)).strip().lower()
+    return hashlib.sha1(norm.encode(), usedforsecurity=False).hexdigest()[:16]
+
+
 def job(
     src: str,
     co: Any,
@@ -200,6 +213,19 @@ def job(
         **({"shape": found} if (found := shape(words, marked)) else {}),
     }
     return with_links(listing, text)
+
+
+def once_read(listing: Job, **before: Any) -> Job:
+    """A listing with the fingerprint it had when its reader gave its place, pay or text as in `before`.
+
+    A reader that gives one of them in another way needs it. Without it, every advert there that a run has seen would
+    look edited, and go to the AI again (changes.read_before).
+
+    The readers that use it changed after 5.17.5. The first run of a later version stores the new fingerprints, so
+    this can go in 6.0.0, with all that names it.
+    """
+    was = job("", "", "", **({"loc": "", "date": "", "url": ""} | before))
+    return listing | {"fingerprint_before": fingerprint(listing | {part: was[part] for part in before})}
 
 
 def with_links(listing: Job, *said: Any) -> Job:

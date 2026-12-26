@@ -113,7 +113,7 @@ class RemoteJobSites(unittest.TestCase):
         )
         self.assertEqual(sorted(j["text"] for j in jobs), ["Build it well.", "Build it."])
         for reviewed in jobs:  # whichever copy was reviewed, today's adverts hold it, so nothing goes back to Claude
-            stored = {reviewed["url"]: {"fp": changes.fingerprint(reviewed), "date": "2026-12-01"}}
+            stored = {reviewed["url"]: {"fp": listings.fingerprint(reviewed), "date": "2026-12-01"}}
             self.assertEqual(changes.flag_edited(jobs, {reviewed["url"]}, stored), [])
         wanted = CFG | {"job_titles": ["platform engineer"], "title_exclude": [], "advert_must_mention": []}
         self.assertEqual(len(gate.gate(jobs, wanted, set(), set())[0]), 1)

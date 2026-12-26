@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any
 
-from . import changes
+from . import listings
 from .ats import board
 from .connections import NO_REDIRECT_OPENER
 from .job_boards import add_companies, board_of
@@ -186,7 +186,11 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
             via = {"via": j["src"], "via_url": j["url"], "direct": True}
             if j["src"] in KEEPS_LINK:
                 # Compared with the feed's copy next time, which the employer's words would make look edited
-                kept = {"fingerprint": changes.fingerprint(j), "employer_page": match["url"], "text_from": entry["ats"]}
+                kept = {
+                    "fingerprint": listings.fingerprint(j),
+                    "employer_page": match["url"],
+                    "text_from": entry["ats"],
+                }
                 j.update(facts, **via, **kept)
             else:
                 j.update(facts, **via, url=match["url"] or j["url"], src=entry["ats"])

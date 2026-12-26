@@ -867,6 +867,24 @@ class NotesAreWrittenWhole(VaultWrites):
             unfinished_notes.finish_writes()
         self.assertEqual((steps, self.saved()), ([(1, NEW)], []))
 
+    def test_a_note_is_changed_and_written_under_the_lock_so_no_other_change_to_it_is_lost(self) -> None:
+        held: list[tuple[str, bool]] = []
+        write = files.write_text
+
+        def writes(path: Path, text: str, *, flush: bool = False) -> None:
+            held.append(("written", saved_files.holding_lock()))
+            write(path, text, flush=flush)
+
+        def changes(text: str) -> str:
+            held.append(("changed", saved_files.holding_lock()))
+            return text + "More.\n"
+
+        with mock.patch.object(files, "write_text", side_effect=writes):
+            common.write_note(self.note, NEW)
+            common.change_note(self.note, changes)
+        self.assertEqual(self.text(), NEW + "More.\n")
+        self.assertEqual(held, [("written", True), ("changed", True), ("written", True)])
+
     @posix_only("Windows keeps no such mode")
     def test_the_saved_text_is_readable_by_you_alone(self) -> None:
         self.cut()

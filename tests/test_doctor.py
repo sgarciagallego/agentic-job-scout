@@ -440,7 +440,7 @@ class RateThem(Fixture):
             (found,) = doctor.own_copies()
             self.assertIn("is saved in another encoding", found.each[0])
             with mock.patch.object(files, "read_text", side_effect=PermissionError(13, "Permission denied")):
-                self.assertIn("review.md cannot be read: Permission denied", doctor.mistakes_in("prompts/review.md")[0])
+                self.assertIn("review.md cannot be read: Permission denied", status.mistakes_in("prompts/review.md")[0])
             self.assertEqual(doctor.copies_to_mend(), ["your copy of prompts/review.md"])
             (mine / "prompts" / "review.md").unlink()
             (mine / "data").mkdir()
@@ -453,13 +453,17 @@ class RateThem(Fixture):
                     "is not a number, for a-model of openai",
                 ),
                 ("gap-labels.toml", "[gaps]\n", "gap-labels.toml has no [same_tool]"),
-                ("companies.json", '{"', "line 1"),
             ):
                 files.write_text(mine / "data" / name, text)
                 (found,) = doctor.own_copies()
                 self.assertEqual((found.mark, found.text), (WRONG, f"your own copy of data/{name} has a mistake"))
                 self.assertIn(said, found.each[0])
+                (same,) = status.mistaken_lists()
+                self.assertEqual(status.in_two(found.each[0])[0], same.what)
+                self.assertIn(same.fix, (found.fix, status.in_two(found.each[0])[1]))
                 (mine / "data" / name).unlink()
+            files.write_text(mine / "data" / "companies.json", '{"')  # which rolecrawl reads only as it ships
+            self.assertEqual(doctor.own_copies(), [])
 
     def test_your_old_research_deep_prompt_is_named_with_what_replaced_it_and_left_in_place(self) -> None:
         old = self.root / research.OLD_DEEP_PROMPT

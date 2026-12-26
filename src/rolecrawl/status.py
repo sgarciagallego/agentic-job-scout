@@ -225,8 +225,14 @@ def when_was(line: str, now: datetime) -> datetime | None:
 
 
 def in_two(said: str) -> tuple[str, str]:
-    """A message's first sentence, which says what is wrong, and the rest of it, which says what to do."""
+    """A message's first sentence, which says what is wrong, and the rest of it, which says what to do.
+
+    Where a mistake in a file was noticed is no fix, so that sentence stays with the first.
+    """
     first, _, rest = said.partition(". ")
+    if rest.startswith(files.NOTICED):
+        noticed, _, rest = rest.partition(". ")
+        first = f"{first}. {noticed}"
     return first.rstrip(".") + ".", rest
 
 
@@ -486,8 +492,6 @@ def vault_away(cfg: Config, look: Callable[[Config], bool]) -> Problem | None:
 
 def no_evidence(cfg: Config) -> Problem | None:
     """An evidence file that no run can rate adverts against, in the words that a run stops with."""
-    from . import pay  # noqa: F401 - never used, but a mistake in your market-pay.toml stops every run, and this too
-
     try:
         with suppress(OSError):
             evidence_file.stop_for_unfilled_evidence(cfg)
@@ -497,6 +501,35 @@ def no_evidence(cfg: Config) -> Problem | None:
 
 
 # ---------- what needs you ----------
+
+
+def mistakes_in(rel: str) -> list[str]:
+    """What stops rolecrawl from reading your own copy of a prompt or a list, for `doctor` too. It never raises."""
+    folder, name = Path(rel).parent.name, Path(rel).stem
+    if folder == "prompts":
+        return files.what_stops(rel, lambda: files.prompt_problems(name))
+    found = files.list_problems(name) if folder == "data" else []
+    return found or (files.what_stops(rel, wrong_prices) if name == "models" else [])
+
+
+def wrong_prices() -> list[str]:
+    """A stop for a price that no answer could be counted with, of any AI. [] when there is none."""
+    for name in ai.PROVIDERS:
+        llm.prices(name)
+    return []
+
+
+def correct_it(rel: str) -> str:
+    return f"Correct it in {ui.short(files.user_dir() / rel)}."
+
+
+def mistaken_lists() -> list[Problem]:
+    """Each list of your own that has a mistake, in the words that a command stops for it with."""
+    return [
+        Problem(f"Your copy of {rel}", what, fix or correct_it(rel))
+        for rel in (f"data/{name}.toml" for name in files.own_lists())
+        for what, fix in map(in_two, mistakes_in(rel))
+    ]
 
 
 def standing(
@@ -520,16 +553,21 @@ def standing(
         lines.pop(DRAFTING, None)
     runs = schedule.watcher_runs() if runs is None else runs
     plan = next_run(cfg, None if vault.lines is None else lines, system, watching, now, runs)
+    lists = mistaken_lists()
+    if ai_away and ai_away.what in [p.what for p in lists]:  # your own prices
+        ai_away = None
+    named = [p.what for p in (ai_away, *lists) if p]  # what can stop a run or a card too, and one repair is enough
     found = [
         disk_full(made(CACHE), "the adverts that a run saves", ROOM_FOR_ADVERTS),
         disk_full(made(STATE), "rolecrawl's own files"),
+        *lists,
         *vault.problems,
         Problem(SETTINGS, *in_two(lines[SETTINGS])) if lines.get(SETTINGS) else None,
         long_run(now),
         ai_away,
-        None if ai_away and ai_away.what in stopped_why(lines) else stopped_run(lines, now),
+        None if any(what in stopped_why(lines) for what in named) else stopped_run(lines, now),
         Problem(RULES, *in_two(lines[RULES])) if lines.get(RULES) else None,
-        None if ai_away and ai_away.what in waits(lines)[1] else waiting(cards, lines, now),
+        None if any(what in waits(lines)[1] for what in named) else waiting(cards, lines, now),
         watching.problem,
         plan.problem,
         *card_problems(cards),
@@ -929,6 +967,8 @@ def trouble() -> tuple[Config | None, list[Problem]]:
         return None, step or [Problem("Setup", NOT_SET_UP_HERE, f"Run {me} init to do that.")]
     try:
         raw = files.read_toml(path)
+        if "places" in files.left_out:  # what these can be is in your copy, so whether they are right is not known
+            raw = {name: value for name, value in raw.items() if name not in settings.BY_PLACES}
         return settings.load(raw, str(path)), step
     except settings.ConfigError as e:
         mistakes = settings.problems(raw) or [str(e)]
@@ -937,9 +977,11 @@ def trouble() -> tuple[Config | None, list[Problem]]:
         fix = f"The runs stop until you correct it there. {me} init checks it, and asks for what is missing."
         return None, [*step, Problem(SETTINGS, what, fix, tuple(mistakes))]
     except SystemExit as e:  # no TOML
-        return None, [*step, Problem(SETTINGS, *in_two(str(e.code)))]
+        what, fix = in_two(str(e.code))
+        return None, [*step, Problem(SETTINGS, what, fix or "The runs stop until you correct it there.")]
 
 
+@common.keeps_settings
 def main() -> None:
     ap = ui.parser(
         "Say how things stand: what needs you, the last and next run, the watcher, the board and the AI",
@@ -948,6 +990,7 @@ def main() -> None:
     ap.add_argument("--json", action="store_true", help="print it as JSON, for a program to read")
     args = ap.parse_args()
     cfg, problems = trouble()
+    common.keep_settings(cfg)  # a second reading of config.toml would judge what trouble() leaves unjudged
     s, tracker = None, None
     if cfg:
         signed = beside(lambda: no_ai(cfg))  # its program can take a second to answer
@@ -960,6 +1003,8 @@ def main() -> None:
             problems = [Problem("Setup", *vault.step)]
         s.problems[:0] = problems
         problems = s.problems
+    else:
+        problems += mistaken_lists()
     if args.json:
         ui.out(json.dumps(as_json(cfg, s, problems), indent=2, ensure_ascii=False))
         return

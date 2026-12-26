@@ -28,6 +28,7 @@ from rolecrawl import (
     discover,
     draft,
     evidence_file,
+    figures,
     files,
     init,
     master_cv,
@@ -899,6 +900,20 @@ class YourOwnList(unittest.TestCase):
                     f"{needed}[countries]\n[currencies.KES]\nusd = 0.01\n",
                     "no line for pattern and symbol in [currencies.KES]",
                 ),
+                (
+                    "places",
+                    f"{needed}[countries]\n[currencies.KES]\npattern = 'KSh'\nsymbol = 5\nusd = '0.01'\n",
+                    "symbol that is no text and usd that is no number in [currencies.KES]",
+                ),
+                *(
+                    (
+                        "places",
+                        f"{needed}[currencies]\n[countries.Kenya]\n"
+                        + "".join(f"{k} = {files.toml_value(v)}\n" for k, v in (kenya | {"places": odd}).items()),
+                        "places that is no list of texts in [countries.Kenya]",
+                    )
+                    for odd in ("Kenya", 5, [5])
+                ),
             ):
                 mine = self.copy(name, text)
                 with self.subTest(says), self.assertRaises(SystemExit) as stop:
@@ -908,6 +923,41 @@ class YourOwnList(unittest.TestCase):
             self.assertEqual(files.reference("gap-labels")["gaps"], {"salary": [], "low pay": "low pay"})
             self.copy("hosts", 'default_gap = 1\nmax_gap = 9\n[gaps]\n"acme.example" = "2"\n[feeds]\n')
             self.assertEqual(files.reference("hosts")["gaps"], {"acme.example": "2"})  # read as a number, as before
+
+    def test_a_currency_that_no_figure_can_be_looked_for_with_is_named(self) -> None:
+        """By the same verdict as figures.py gives, where it would stop every command as a fault in rolecrawl."""
+        no_code, no_pattern = "code that is not letters alone", "pattern that is no regular expression"
+        for code, pattern, wrong in (
+            ("KES", "KSh", ""),
+            ("KES", r"KSh\(|(?<![A-Za-z])K\$", ""),
+            ("KES", "KSh(", no_pattern),
+            ("KES", "KSh)|(", no_pattern),
+            ("KES", "[]", no_pattern),
+            ("KES", "(?i)ksh", no_pattern),  # right by itself, and wrong inside another
+            ("KES", "(?P<sign>KSh)", no_pattern),
+            ("KES", "KSh{99999999999}", no_pattern),
+            ("K$", "KSh", no_code),
+            ("2KE", "KSh", no_code),
+        ):
+            currency = f"[currencies.{files.toml_key(code)}]"
+            text = f"{currency}\npattern = {files.toml_value(pattern)}\nsymbol = 'KSh'\nusd = 0.01\n"
+            with self.subTest(code=code, pattern=pattern):
+                with mock.patch.object(files, "user_dir", return_value=self.folder):
+                    mine = self.copy("places", f"anywhere = []\n[regions]\n[countries]\n{text}")
+                    (said,) = files.list_problems("places") or [""]
+                self.assertIn(f"{mine} has a {wrong} in {currency}. Write it as in " if wrong else "", said)
+                self.assertEqual(bool(said), bool(wrong))
+                with mock.patch.object(places, "SYMBOL_PATTERNS", {code: pattern}):
+                    if not wrong:
+                        figures._pattern()
+                    elif pattern != "KSh)|(":  # which goes in, and changes what the rest of it finds
+                        self.assertRaises((re.error, OverflowError), figures._pattern)
+
+    def test_the_lists_are_those_that_the_code_reads(self) -> None:
+        code = "\n".join(path.read_text(encoding="utf-8") for path in files.SHIPPED.glob("*.py"))
+        self.assertEqual(sorted(re.findall(r'files\.reference\("([^"]+)"\)', code)), sorted(files.LISTS))
+        for name in files.LISTS:
+            self.assertTrue((files.SHIPPED / f"data/{name}.toml").is_file(), name)
 
     def test_every_part_and_line_that_is_needed_is_in_the_list_that_ships(self) -> None:
         for name, parts in files.NEEDED.items():
@@ -926,6 +976,43 @@ class YourOwnList(unittest.TestCase):
             self.assertEqual(files.reference("tools"), {"tools": []})
             self.copy("models", "[models]\n")  # from when only Claude had prices
             self.assertEqual(files.reference("models"), {"models": {}})
+
+    def test_a_command_can_go_on_without_a_list_that_has_a_mistake_and_keeps_your_other_ones(self) -> None:
+        shipped = files.reference("tools")
+        with mock.patch.object(files, "user_dir", return_value=self.folder), mock.patch.dict(files.left_out):
+            mine = self.copy("tools", 'tools = "Rust"\n')
+            files.write_text(self.folder / "data/gap-labels.toml", "[gaps]\n[same_tool]\n")
+            files.leave_out_mistaken_lists()
+            self.assertEqual(files.reference("tools"), shipped)
+            self.assertEqual(files.reference("gap-labels"), {"gaps": {}, "same_tool": {}})
+            (said,) = files.list_problems("tools")  # it is still named
+            self.assertTrue(said.startswith(f"{mine} has tools as one value"), said)
+
+    def test_a_list_that_your_account_cannot_read_is_named_too(self) -> None:
+        with mock.patch.object(files, "user_dir", return_value=self.folder), mock.patch.dict(files.left_out):
+            mine = self.copy("tools", "tools = []\n")
+            with mock.patch.object(files, "read_text", side_effect=PermissionError(13, "Permission denied")):
+                files.leave_out_mistaken_lists()
+            self.assertEqual(files.left_out, {"tools": f"{mine} cannot be read: Permission denied"})
+            files.left_out.clear()
+            with mock.patch.object(files, "find", side_effect=PermissionError(13, "Permission denied")):  # its folder
+                files.leave_out_mistaken_lists()
+                self.assertEqual(files.reference("tools"), files.read_toml(files.SHIPPED / "data/tools.toml"))
+            self.assertEqual(files.left_out.keys(), set(files.LISTS))
+            self.assertEqual(files.left_out["tools"], f"{mine} cannot be read: Permission denied")
+
+    def test_a_list_is_left_out_by_the_name_it_is_opened_with_and_not_by_that_in_its_folder(self) -> None:
+        def on_macos_or_windows(relative: str) -> Path:
+            """files.find where Tools.toml is opened as tools.toml too."""
+            mine = self.folder / relative
+            return next((p for p in mine.parent.glob("*") if p.name.lower() == mine.name), files.SHIPPED / relative)
+
+        with mock.patch.object(files, "user_dir", return_value=self.folder), mock.patch.dict(files.left_out):
+            self.copy("Tools", 'tools = "Rust"\n')
+            with mock.patch.object(files, "find", on_macos_or_windows):
+                files.leave_out_mistaken_lists()
+                self.assertEqual(files.reference("tools"), files.read_toml(files.SHIPPED / "data/tools.toml"))
+            self.assertEqual(list(files.left_out), ["tools"])
 
 
 class ByteOrderMark(unittest.TestCase):

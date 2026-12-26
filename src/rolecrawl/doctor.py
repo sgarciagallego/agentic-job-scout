@@ -285,8 +285,8 @@ def own_copies() -> list[Check]:
     """Your own copies of the prompts and lists that rolecrawl ships, whose names are its own."""
     checks, fine = [], []
     for rel in files.overrides():
-        if found := mistakes_in(rel):
-            text, fix = f"your own copy of {rel} has a mistake", f"Correct it in {ui.short(files.user_dir() / rel)}."
+        if found := status.mistakes_in(rel):
+            text, fix = f"your own copy of {rel} has a mistake", status.correct_it(rel)
             checks.append(Check(WRONG, text, fix, each=tuple(found), first=f"your copy of {rel}"))
         else:
             fine.append(rel)
@@ -301,27 +301,6 @@ def own_copies() -> list[Check]:
 def copies_to_mend() -> list[str]:
     """What `init` calls each of your own copies that has a mistake, as no advert can be rated until it is mended."""
     return [c.first for c in own_copies() if c.first]
-
-
-def mistakes_in(rel: str) -> list[str]:
-    """What stops rolecrawl from reading your own copy of a prompt or a list."""
-    mine = files.user_dir() / rel
-    try:
-        if rel.startswith("prompts/"):
-            return files.prompt_problems(Path(rel).stem)
-        if mine.suffix == ".toml":
-            files.reference(mine.stem)
-            for name in ai.PROVIDERS if mine.stem == "models" else ():
-                llm.prices(name)
-        elif mine.suffix == ".json":
-            json.loads(files.own_text(mine))
-    except SystemExit as e:
-        return [str(e)]
-    except OSError as e:
-        return [f"{ui.short(mine)} cannot be read: {e.strerror}"]
-    except json.JSONDecodeError as e:
-        return [f"{ui.short(mine)} is not JSON any more on line {e.lineno}"]
-    return []
 
 
 def key_not_used(cfg: Config) -> list[Check]:

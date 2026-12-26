@@ -107,7 +107,9 @@ The gap labels in `data/gap-labels.toml` are word lists, written the same way as
 
 A full copy made before the prices had a table for each AI still works, with its own prices for the models it lists.
 
-Every list is read through `files.reference`, which names what is missing from a copy, or is in another form there. What the code cannot do without is in `NEEDED` and `IN_EACH` in `files.py`. Add to them only what the list has had from its first version, as a copy can be older.
+Every list is read through `files.reference`, which names what is missing from a copy, or is in another form there. For a currency, it also names a code or a `pattern` that `figures.py` could not search with. A new list goes in `LISTS` in `files.py`, so that `status` and `doctor` look at a copy of it.
+
+What the code cannot do without is in `NEEDED` and `IN_EACH` in `files.py`. Add to them only what the list has had from its first version, as a copy can be older.
 
 <a id="check-the-shipped-files"></a>
 

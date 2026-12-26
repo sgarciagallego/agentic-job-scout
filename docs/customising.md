@@ -116,10 +116,12 @@ Keep every part, even one that you leave empty, and every line of a country or a
 ### Add a country
 
 1. In your copy of `data/places.toml`, copy an entry under `[countries]`, and change every field.
-2. Make its `currency` a code under `[currencies]`, and its `region` a name under `[regions]`.
-3. Make its `locale` a code under `[languages]`, or add one there, such as `en-ZA = "South African English"`.
-4. If people also type another name for it, such as Schweiz for Switzerland, add that under `[also_called]`.
-5. Run `./rolecrawl init`, which now lists the country.
+2. Make its `currency` a code under `[currencies]`, or add one there.
+3. Put the `pattern` of a new currency in single quotes, with a backslash before a `$` or a bracket, such as `'R\$'`.
+4. Make its `region` a name under `[regions]`.
+5. Make its `locale` a code under `[languages]`, or add one there, such as `en-ZA = "South African English"`.
+6. If people also type another name for it, such as Schweiz for Switzerland, add that under `[also_called]`.
+7. Run `./rolecrawl init`, which now lists the country.
 
 To add a town, put it in the `places` of its country. A job there then passes without a doubt.
 
@@ -150,6 +152,8 @@ Write each price as a number, without quotes. With a mistake in your copy, rolec
 ## ✅ Check a change
 
 `./rolecrawl doctor` names your copies, and finds a list with a mistake or a placeholder that nothing fills in. It cannot tell whether a new prompt gives better answers, so read the next few reviews or drafts with care.
+
+For lists alone, `./rolecrawl status` is quicker. It names every one that rolecrawl cannot read.
 
 <a id="for-contributors"></a>
 <a id="change-it-for-everyone"></a>

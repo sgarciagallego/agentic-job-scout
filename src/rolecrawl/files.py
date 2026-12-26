@@ -30,7 +30,7 @@ import shutil
 import sys
 import time
 import tomllib
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from datetime import date, datetime
 from pathlib import Path
@@ -829,6 +829,9 @@ _TOML_WORDS = (
 )
 
 
+NOTICED = "That was noticed"  # starts the sentence on where a mistake showed, which is no fix (status.in_two)
+
+
 def _toml_reads(lines: list[str]) -> bool:
     """Whether these lines are TOML with no mistake, and end where a setting does."""
     try:
@@ -858,7 +861,7 @@ def toml_mistake(text: str, e: tomllib.TOMLDecodeError, above: int = 0) -> str:
         lacks = "a closing bracket, a comma or a quote"
         if first == last:
             return f"a mistake {on}: the list there lacks {lacks}."
-        return f"a mistake in the list that starts on line {start}: it lacks {lacks}. That was noticed {on}."
+        return f"a mistake in the list that starts on line {start}: it lacks {lacks}. {NOTICED} {on}."
     if first < last and not (place and place[1]):  # a text left open runs to the end of the file
         on = f"in the {'list' if is_list else 'setting'} that starts on line {start}"
     words = next((ours for theirs, ours in _TOML_WORDS if theirs.match(what)), "")
@@ -902,6 +905,8 @@ NEEDED = {
     "places": ("anywhere", "regions", "currencies", "countries"),
     "tools": ("tools",),
 }
+# The lists of data/ that reference() reads, your own copy first. rolecrawl reads any other file there as it ships.
+LISTS = (*NEEDED, "models")
 # What each entry of these tables needs, by the same rule: what is read of every country, and not of your own alone.
 IN_EACH = {
     "countries": ("code", "places", "region", "short"),
@@ -912,22 +917,56 @@ IN_EACH = {
 def _in_table(part: str, mine: dict[str, Any], shipped: dict[str, Any]) -> Iterator[str]:
     """What is wrong in the entries of a table: one in another form than those that ship, or one that lacks a line."""
     forms = {_form(entry) for entry in shipped.values()}
+    needed = IN_EACH.get(part, ())
+    right = next(iter(shipped.values())) if needed else {}
     for name, entry in mine.items():
         at = f"{part}.{toml_key(name)}"
         if part == "gaps" and isinstance(entry, str):  # a gap label's words can be one text, as in your settings
             continue
         if forms and _form(entry) not in forms:
             yield f"{_form(entry)} in place of {min(forms)}".format(at, at)
-        elif lacks := [line for line in IN_EACH.get(part, ()) if line not in entry]:
+        elif lacks := [line for line in needed if line not in entry]:
             yield f"no line for {ui.joined(lacks)} in [{at}]"
+        elif odd := [line for line in needed if not _alike(entry[line], right[line])]:
+            yield f"{ui.joined([f'{line} that is no {_KINDS[type(right[line])]}' for line in odd])} in [{at}]"
+        elif part == "currencies" and not name.isidentifier():
+            yield f"a code that is not letters alone in [{at}]"
+        elif part == "currencies" and not _fits_a_figure(name, entry["pattern"]):
+            yield f"a pattern that is no regular expression in [{at}]"
+
+
+_KINDS = {str: "text", list: "list of texts", int: "number", float: "number"}  # what a line of IN_EACH can hold
+
+
+def _alike(mine: object, theirs: object) -> bool:
+    """Whether a line of an entry holds what the shipped one does: a text, a list of texts or a number."""
+    if isinstance(theirs, list):
+        return isinstance(mine, list) and all(isinstance(one, str) for one in mine)
+    return isinstance(mine, str) if isinstance(theirs, str) else type(mine) in (int, float)
+
+
+def _fits_a_figure(code: str, pattern: str) -> bool:
+    """Whether figures.py can look for this pattern: there it stands several times, in groups named after the code."""
+    try:
+        re.compile(pattern)
+        re.compile("|".join(f"(?P<{code}{i}>{code}|{pattern})" for i in range(2)))
+    except (re.error, OverflowError, RecursionError):
+        return False
+    return True
+
+
+# Your own lists that this command goes on without, and what is wrong in each. Kept here, as most modules read their
+# list while they load, when nothing can be passed to them.
+left_out: dict[str, str] = {}
 
 
 def reference(name: str) -> dict[str, Any]:
     """data/<name>.toml, or your copy of it. A stop names what a copy lacks of NEEDED, and what has another form there."""
-    path, original = find(f"data/{name}.toml"), SHIPPED / f"data/{name}.toml"
-    mine = read_toml(path)
+    original = SHIPPED / f"data/{name}.toml"
+    path = original if name in left_out else find(f"data/{name}.toml")
     if path == original:
-        return mine
+        return read_toml(original)
+    mine = read_toml(path)
     shipped = read_toml(original)
     wrong = []
     for part, theirs in shipped.items():
@@ -945,6 +984,55 @@ def reference(name: str) -> dict[str, Any]:
             f"{ui.short(original)}, or delete your copy to use that file instead."
         )
     return mine
+
+
+def own_lists() -> list[str]:
+    """Each of LISTS that you have your own copy of, looked for as reference() does, whatever case a folder shows it in."""
+
+    def yours(name: str) -> bool:
+        try:
+            return find(f"data/{name}.toml") != SHIPPED / f"data/{name}.toml"
+        except OSError:  # its folder cannot be looked into, which list_problems says
+            return True
+
+    return [name for name in LISTS if yours(name)]
+
+
+def what_stops(rel: str, look: Callable[[], Iterable[str]]) -> list[str]:
+    """The mistakes that `look` finds in your own copy of a shipped file, or what stopped it from reading the file.
+
+    It raises nothing, whatever the file holds, so what only names a mistake never ends for one.
+    """
+    path = ui.short(user_dir() / rel)
+    try:
+        return list(look())
+    except SystemExit as e:
+        return [str(e)]
+    except OSError as e:
+        return [f"{path} cannot be read: {e.strerror}"]
+    except Exception as e:  # noqa: BLE001 - a run or a look of the watcher goes on, and the mistake is still named
+        what = f"{path} has something in it that rolecrawl cannot read ({type(e).__name__})."
+        return [f"{what} Compare it with {ui.short(SHIPPED / rel)}, or delete your copy to use that file instead."]
+
+
+def list_problems(name: str) -> list[str]:
+    """What stops rolecrawl from reading a list, your own copy when you have one: [] when nothing does."""
+
+    def read() -> list[str]:
+        reference(name)
+        return []
+
+    return [left_out[name]] if name in left_out else what_stops(f"data/{name}.toml", read)
+
+
+def leave_out_mistaken_lists() -> None:
+    """Read the shipped list in place of each of yours that has a mistake, for a command that names them and changes nothing.
+
+    To be called before anything else of rolecrawl is loaded: most lists are read then, and a mistake stops the command.
+    """
+    for name in own_lists():
+        if found := list_problems(name):
+            left_out[name] = found[0]
 
 
 # ---------- prompts ----------
@@ -1091,18 +1179,19 @@ def set_toml(text: str, updates: dict[str, Any], place: Place | None = None) -> 
     return "\n".join(lines) + "\n"
 
 
-EDITABLE = ("prompts", "data", "templates")
+EDITABLE = ("prompts", "templates")  # and the LISTS of data/
 
 
 def overrides() -> list[str]:
-    """The shipped files you have your own copy of, as paths such as prompts/review.md."""
+    """The shipped files that rolecrawl reads your own copy of, as paths such as prompts/review.md."""
     mine = user_dir()
-    return sorted(
+    others = [
         p.relative_to(mine).as_posix()  # / on every system: init matches prompts/ in it
         for folder in EDITABLE
         for p in (mine / folder).glob("*")
         if p.is_file() and (SHIPPED / p.relative_to(mine)).is_file()
-    )
+    ]
+    return sorted([*(f"data/{name}.toml" for name in own_lists()), *others])
 
 
 def prompt_problems(name: str) -> list[str]:

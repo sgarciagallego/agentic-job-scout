@@ -94,8 +94,8 @@ TAG_TARGET = "refs/tags/v*"
 CI = "ci.yml"
 REQUIRED_FROM = (CI, "change-rules.yml")  # every job in these is a required check, but for the next line's
 # How the name of each optional check starts: it runs, and a pull request may merge without it (decision 0032).
-OPTIONAL_CHECKS = ("Tests on macos-latest, ",)
-OPTIONAL_MINUTES = 25  # those jobs' timeout-minutes in ci.yml; a test compares
+OPTIONAL_CHECKS = ("Tests on macos-latest",)
+OPTIONAL_MINUTES = 45  # that job's timeout-minutes in ci.yml; a test compares
 OPTIONAL_RUNS = 100  # the most of CI's runs on main read for them; it stops once each check has a result
 SCHEDULED = (CI, "codeql.yml", "scorecard.yml")
 SCHEDULE_DAYS = 15
@@ -686,10 +686,13 @@ def optional_result(job: dict[str, Any]) -> str:
     """How an optional check's job ended, or "" when that says nothing about the code.
 
     GitHub calls three ends "cancelled": it found no machine, so the job has no steps; a newer push stopped it; or it
-    ran for its whole time limit, which is a failure. Only how long it ran tells the last two apart.
+    ran for its whole time limit, which is a failure. Only how long it ran tells the last two apart. A push can also
+    stop the job after its tests failed on the older Python, and that failure counts.
     """
     conclusion = job.get("conclusion")
     if conclusion == "cancelled" and job.get("steps"):
+        if any(step.get("conclusion") == "failure" for step in job["steps"]):
+            return "failure"
         ran = when(job["completed_at"]) - when(job["started_at"])
         return "timed_out" if ran >= timedelta(minutes=OPTIONAL_MINUTES) else ""
     return "" if conclusion in NOT_A_RESULT else str(conclusion or "")  # none while it waits or runs

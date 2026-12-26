@@ -36,7 +36,7 @@ class Packaging(unittest.TestCase):
 
     def test_classifiers_name_one_operating_system_for_each_system_ci_runs_on(self) -> None:
         # The Python check above reads the first `python: [...]` in ci.yml, which stays
-        # the Linux test job's; this one reads every runner, the macOS and Windows jobs' `os: [...]` included.
+        # the Linux test job's; this one reads every job's runner.
         project = files.read_toml(files.ROOT / "pyproject.toml")["project"]
         listed = sorted(c for c in project["classifiers"] if c.startswith("Operating System ::"))
         ci = (files.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")

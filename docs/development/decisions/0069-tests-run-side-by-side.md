@@ -27,7 +27,9 @@ How established projects do it:
 
 **2. One job in CI still runs every test in one process.** With a process for each file, nothing shows that a test leaves something behind for the next file. The job on Python 3.15 does that, as the fastest one on Linux.
 
-**3. The names of the checks stay the same.** So the ruleset that names them needs no change.
+**3. Both Pythons share one Mac.** They run one after the other, in a job of their own. Of 13 commits to `main` on 25 December, seven were marked as failed only because one of two jobs never got a Mac. In all seven, the other job had one. The tests take about three minutes for each Python.
+
+**4. The names of the required checks stay the same.** So the ruleset that names them needs no change. The tests on macOS are optional ([decision 0032](0032-macos-tests-are-optional-for-merging.md)), so their job could be renamed.
 
 ### Rejected
 

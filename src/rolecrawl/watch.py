@@ -172,6 +172,7 @@ INTERRUPTED = Reason(
 )
 CARD_SAYS = "the card says why."  # of a reason that watch.json has from a rolecrawl that saved no short form of it
 PASTE = f" Paste the advert's text below the properties, then move the card back into {TO_ADD}."
+OR_WAIT = f" To go ahead now, {PASTE[1].lower()}{PASTE[2:]} Or wait until then, and move it back."
 ONCE_REACHED = f" Then move the card back into {TO_ADD}."
 # A busy lock is tried again at the next look, but each try repeats Claude's review and research before it
 # meets the lock. So a card that meets it this many times in a row fails.
@@ -1996,7 +1997,8 @@ def add_card(
         return end(stub, ADDED, f"{r.outcome}: {r.index.parent.name}", {names.ADDED_LINK.key: link})
     problem = r.problem or UNEXPECTED
     if text_helps(r.read) and not card.text:
-        problem = Reason(problem + PASTE, short(problem))  # pasting the text of a page nobody could read gets round it
+        # pasting the text of a page nobody could read gets round it
+        problem = Reason(problem + (OR_WAIT if r.resting else PASTE), short(problem))
     elif r.read == Outcome.UNREACHED:
         problem = Reason(problem + ONCE_REACHED, short(problem))
     return end(stub, ADD_FAILED, problem)

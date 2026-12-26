@@ -330,6 +330,7 @@ class SharedStateFiles(unittest.TestCase):
                 "usage.json",
                 "market_pay.json",
                 "robots.json",
+                "rests.json",
                 "bin.json",
                 "cards.json",
                 "notices.json",

@@ -171,8 +171,9 @@ def _robots_kept(status: int) -> bool:
     return 0 < status < 500 and status != 429
 
 
-# _fetch_robots' status for a site on a private or local network, and for one that no connection was made to
-PRIVATE, UNREACHED = -1, -2
+# _fetch_robots' status for a site on a private or local network, for one that no connection was made to, and for one
+# that was not asked, as it is left alone or no turn was left
+PRIVATE, UNREACHED, NOT_ASKED = -1, -2, -3
 
 
 def requests_sent() -> int:
@@ -189,7 +190,7 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
     parts = urllib.parse.urlsplit(origin)
     host = parts.netloc.lower()
     if not pace.take_robots_turn(host):
-        return "", 429
+        return "", NOT_ASKED
     req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
     _count_request()
     try:
@@ -233,8 +234,10 @@ def _ask_robots(origin: str) -> tuple[robots.Robots | None, float]:
         else:
             found = _new_robots(origin, hit)
         with _robots_lock:
-            _robots[origin] = _rules(origin, found)
-            return _robots[origin]
+            _robots[origin] = rules = _rules(origin, found)
+            if found["status"] == NOT_ASKED:  # so it is asked once its rest is over
+                del _robots[origin]
+            return rules
 
 
 def _new_robots(origin: str, before: dict[str, Any] | None) -> dict[str, Any]:
@@ -325,7 +328,7 @@ atexit.register(save_robots)
 
 
 def forget_closed_sites() -> None:
-    """Let a process that runs for weeks ask a site again: one out of reach, or left alone pace.LEFT_FOR ago.
+    """Let a process that runs for weeks ask a site again: one out of reach, or one that had its rest.
 
     A run leaves such a site until its end. The watcher calls this before each advert it adds.
     """
@@ -430,7 +433,9 @@ def _why_not_allowed(url: str) -> Refusal:
         return Refusal.UNREACHED
     if isinstance(rules, _ClosedSite):
         return Refusal.BUSY if pace.left_alone(parts.netloc.lower()) else Refusal.NO_RULES
-    return Refusal.TOO_LONG if rules and rules.too_long(url) else Refusal.ROBOTS
+    if rules and rules.too_long(url):
+        return Refusal.TOO_LONG
+    return Refusal.BUSY if allowed(url) else Refusal.ROBOTS  # its rest ended since it was turned away
 
 
 def _why_error(status: int, wait: float | None) -> Refusal:

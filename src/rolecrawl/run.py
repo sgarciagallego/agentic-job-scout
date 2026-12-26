@@ -32,7 +32,24 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import ai, binned, changes, direct, evidence_file, export, files, layout, llm, names, places, research, roles, ui
+from . import (
+    ai,
+    binned,
+    changes,
+    direct,
+    evidence_file,
+    export,
+    files,
+    layout,
+    llm,
+    names,
+    places,
+    research,
+    roles,
+    schedule,
+    ui,
+    web,
+)
 from . import notify as alerts
 from .changes import set_aside
 from .collect import collect, network_fault
@@ -89,8 +106,11 @@ DISCOVER_TIMEOUT = 60 * 60  # discovery stops itself at 40 minutes; this is the 
 SEARCH_SAVES_IN = 15  # seconds a search that Ctrl+C stopped gets to save what it found
 
 
-def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Compare today's per-source counts with the last run, and say what broke."""
+def source_health(health: dict[str, dict[str, Any]], next_run: datetime | None = None) -> dict[str, Any]:
+    """Compare today's per-source counts with the last run, and say what broke.
+
+    `busy` has each job board whose site asked to be left alone, and until when, if that is after the next run.
+    """
     if not health:
         return {}
     prev = load_state("source_health.json", {})
@@ -119,6 +139,11 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
         "went_empty": went_empty,
         "down": down,
         "unread": unread,
+        "busy": {
+            n: until if next_run and (until := boards[n].get("until", 0.0)) > next_run.timestamp() else 0.0
+            for n in down
+            if boards[n].get("why") == web.Refusal.BUSY
+        },
         "feeds_down": feeds_down,
         "boards": len(boards),
     }
@@ -682,7 +707,7 @@ def whole_run(args: argparse.Namespace) -> None:
         "unwritten": unwritten,
         "unresearched": unresearched,
         "dropped": dropped,
-        "health": source_health(health),
+        "health": source_health(health, schedule.next_slot(cfg, datetime.now())),
         "discards": discards,
         "adverts": jobs,
         "live": check_live(cfg, jobs, health) if health else (0, []),

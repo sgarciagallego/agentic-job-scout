@@ -1004,8 +1004,11 @@ def forget_sites() -> None:
         pace._left,
         pace._not_before,
         pace._refused_in_a_row,
+        pace._rests,
     ):
         kept.clear()
+    pace._rests_read = ()
+    saved_files.saved(pace.RESTS).unlink(missing_ok=True)
     web._robots_saved_at = -math.inf
     pace._least_gap = 0.0  # what a search for new companies sets for its whole process
     web._robots_file = (None, {})
@@ -1705,10 +1708,13 @@ def answer(body: str = "ok", status: int = 200, url: str = "https://page.example
 
 
 class Clock:
-    """time.monotonic and time.sleep on a clock of their own, so a test waits for nothing."""
+    """time.monotonic and time.sleep on a clock of their own, so a test waits for nothing. `of_day` is its time.time."""
 
     def __init__(self) -> None:
         self.now = 1000.0
+
+    def of_day(self) -> float:
+        return 1_800_000_000 + self.now
 
     def sleep(self, seconds: float) -> None:
         self.now += seconds

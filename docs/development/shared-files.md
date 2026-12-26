@@ -25,6 +25,7 @@ The lock covers these:
 | What | Where |
 |---|---|
 | The adverts already seen, their fingerprints, each site's robots.txt, the month's API use and the day's count of calls | `seen.json`, `fingerprints.json`, `robots.json`, `usage.json` in your state folder |
+| The sites that asked to be left alone, and until when | `rests.json` in your state folder |
 | The last look at the bin | `bin.json` in your state folder |
 | Which messages and mistakes you have been told of | `notices.json` in your state folder |
 | What is known of each card | `cards.json` in your state folder |
@@ -104,6 +105,7 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 | `discover_last.json` | When discovery last ran, and how many job boards it checked and kept |
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |
 | `robots.json` | Each site's robots.txt, read again after a day. A copy stays for 30 days, for when the site cannot give a new one |
+| `rests.json` | Until when each site that asked for fewer requests is left alone, by a run, the watcher and an add ([decision 0077](decisions/0077-a-rest-that-both-programs-keep.md)). It is written when a site refuses, and read without the lock before each request. Without it, a program knows only what a site told it itself |
 | `bin.json` | The day [the bin](../undo.md#the-bin) was last looked at |
 | `cards.json` | For each role on the board, its last known status, when its note was saved with it, and its advert's link. A role with no link has its company and job title here instead. Also, fingerprints of the note's text and of the research rolecrawl wrote. They tell the watcher [that you moved a card back](board-and-watcher.md#how-the-watcher-tells-that-you-moved-a-card-back). For a card you moved to Applied, the day is here too, until the note has it. So is whether the card ever left that column, or a later one, with no date. While a company is researched again, the AI's answer and the advert's text are here too, until the notes have them. All this goes within a day once the role's folder is gone from `Roles/` and `Archive/`. What still waits for its notes stays for up to 30 days, as you may only have renamed the folder. It never goes to a role with another advert. Without this file, rolecrawl cannot tell which research it wrote, so none of that goes to the bin |
 | `feeds.json` | When a run last read the job feeds, so that runs read them at most every six hours. A run that could reach none of them does not count |

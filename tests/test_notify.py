@@ -34,6 +34,8 @@ from rolecrawl import (
     llm,
     names,
     notify,
+    one_advert,
+    pace,
     pdf_pages,
     publish,
     review,
@@ -926,6 +928,13 @@ class EveryAlert(unittest.TestCase):
                 ended = watch.add_card(self.cfg, stub, watch.Card("https://jobs.example/1", "", "", False))
             self.assertEqual(ended.ended, names.ADD_FAILED)
             notify.not_added(self.cfg, {ROLE: short(ended.why)})
+        with (
+            mock.patch.object(pace, "rests_until", return_value=time.time() + 86400),
+            mock.patch.object(one_advert, "advert", return_value=one_advert.Advert(one_advert.Outcome.NO_ANSWER)),
+            mock.patch.object(run, "stop_for_flat_notes"),
+        ):
+            resting = add.add_advert(self.cfg, "https://jobs.example/1", dry_run=True)
+        notify.not_added(self.cfg, {ROLE: short(resting.problem)})
 
     def ends_of_a_run(self) -> None:
         added, closed = [self.role(more="skills: High\n")] * 1200, [Path()] * 1200

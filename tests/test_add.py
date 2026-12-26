@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -30,7 +31,9 @@ from rolecrawl import (
     listings,
     liveness,
     llm,
+    names,
     one_advert,
+    pace,
     publish,
     research,
     roles,
@@ -257,6 +260,48 @@ class ADamagedFile(Added):
             path.unlink()
         self.assertEqual(self.reviewed, [])
         self.assertEqual(self.add_advert().outcome, add.ADDED)
+
+
+class ASiteThatRests(Added):
+    """An advert on a site that is left alone says until when, and how to add it now (decision 0077)."""
+
+    def test_the_time_is_said_whichever_page_was_read_in_place_of_the_job_board(self) -> None:
+        def turned_away(*_: Any) -> Advert:
+            pace.note_refused_by("api.example")
+            return Advert(outcome)
+
+        now = datetime.combine(date.today(), datetime.min.time().replace(hour=14))
+        for outcome, rest, when in (
+            (Outcome.NO_ANSWER, 4 * 3600 + 45 * 60 - 20, "18:45"),  # up to the whole minute, and never before the time
+            (Outcome.NO_POSTING, 86400, "14:00 tomorrow"),
+        ):
+            with (
+                self.subTest(outcome),
+                mock.patch("time.time", now.timestamp),
+                mock.patch.object(one_advert, "advert", side_effect=turned_away),
+                mock.patch.object(pace, "rests_until", lambda hosts, r=rest: now.timestamp() + r if hosts else 0.0),
+                self.assertLogs("rolecrawl.add", "ERROR") as said,
+            ):
+                pace.note_refused_by("other.example")  # by an advert before this one
+                r = self.add_advert()
+                add.tell(BOARD_URL, r)
+                self.assertEqual((r.outcome, r.read), (add.FAILED, outcome))
+                self.assertIn(
+                    f"{BOARD_URL}: This site asked rolecrawl to wait until {when}. To go ahead now, give the advert's "
+                    "text with --text FILE, or run this again then.",
+                    said.output[0],
+                )
+                self.assertEqual(
+                    names.short(r.problem),
+                    f"its site asked rolecrawl to wait until {when}. "
+                    "Paste the advert's text to go ahead now, or try again then.",
+                )
+
+    def test_a_page_that_gave_no_answer_on_a_site_that_never_refused_says_so_as_before(self) -> None:
+        self.adverts[BOARD_URL] = Advert(Outcome.NO_ANSWER)
+        pace.note_refused_by("busy.example")  # by an advert before this one
+        with mock.patch.object(pace, "rests_until", lambda hosts: 1.8e9 if hosts else 0.0):
+            self.assertEqual(self.add_advert().problem, add.READ_PROBLEMS[Outcome.NO_ANSWER])
 
 
 class TheStages(Added):

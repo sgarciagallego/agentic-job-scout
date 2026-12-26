@@ -194,6 +194,24 @@ class SecondTry(unittest.TestCase):
             _, health = collect.collect(feeds=False)
         self.assertEqual(health["ashby:acme"], {"count": 0, "ok": False, "why": web.Refusal.NO_ANSWER})
 
+    def test_a_board_on_a_site_that_rests_says_until_when_and_no_other_does(self) -> None:
+        def board(entry: dict[str, str]) -> list[Job]:
+            if entry["ats"] == "ashby":
+                raise sources.SourceDownError("https://busy.example/x", why=web.Refusal.BUSY)
+            return []
+
+        boards = [{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "bolt"}]
+        until = {"busy.example": time.time() + 7200}
+        with (
+            mock.patch.object(platforms, "board", board),
+            mock.patch.object(collect, "load_companies", return_value=boards),
+            mock.patch.object(pace, "rests_until", lambda hosts: max((until.get(h, 0.0) for h in hosts), default=0.0)),
+            mock.patch.object(collect, "to_ask_again", return_value=[]),
+        ):
+            _, health = collect.collect(feeds=False)
+        self.assertEqual(health["ashby:acme"]["until"], until["busy.example"])
+        self.assertNotIn("until", health["lever:bolt"])
+
     def test_a_search_for_new_companies_sees_every_reading_of_the_boards(self) -> None:
         """A preview of a run and the collect command take no other mark."""
         going: list[bool] = []

@@ -120,7 +120,11 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
             )
             # With nothing readable, the source is as good as down. liveness.check never closes a role for one left out.
             found |= {"ok": ok and bool(whole), "left_out": left_out, "usable": len(whole)}
-        return name(t), whole, found
+        return (
+            name(t),
+            whole,
+            found | ({"until": rest} if (rest := pace.rests_until(refused_by.get(name(t), ()))) else {}),
+        )
 
     # What the last run could not read goes first, so a site that stops answering partway never leaves out the same ones
     last = load_state("source_health.json", {})

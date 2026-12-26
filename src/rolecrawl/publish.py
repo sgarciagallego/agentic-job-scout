@@ -28,6 +28,7 @@ from . import (
     layout,
     listings,
     names,
+    pace,
     places,
     reasons,
     roles,
@@ -795,9 +796,31 @@ def source_lines(h: dict[str, Any]) -> list[str]:
         for kind, whys in sorted(unread.items(), key=lambda x: (-sum(x[1].values()), x[0])):
             for why, n in sorted(whys.items(), key=lambda x: -x[1]):
                 said = NOT_READ.get(why, "an address or an answer that rolecrawl cannot read.")
+                if why == web.Refusal.BUSY:
+                    said = busy_boards(h, kind) or said
                 lines.append(f"- {names.PLATFORMS.get(kind, kind)}, {n} of {h['by_kind'][kind][0]}: {said}")
         lines.append("")
     return lines
+
+
+def busy_boards(h: dict[str, Any], kind: str) -> str:
+    """The job boards of a platform whose site asked for fewer requests, by name, and when each is read again."""
+    untils = {n.partition(":")[2]: until for n, until in h["busy"].items() if n.partition(":")[0] == kind}
+    said = ["the site asked for fewer requests."] if untils else []
+    for when, which in (
+        ("The next run asks these first", [n for n, until in untils.items() if not until]),
+        (read_after(h, kind), [n for n, until in untils.items() if until]),
+    ):
+        if which:
+            more = [f"{len(which) - 20:,} more"] if len(which) > 20 else []
+            said.append(f"{when}: {reasons.both([*map(md_text, which[:20]), *more])}.")
+    return " ".join(said)
+
+
+def read_after(h: dict[str, Any], kind: str) -> str:
+    """When the job boards of a platform are read again, if one was asked to be left alone past the next run, or ""."""
+    until = max((until for n, until in h.get("busy", {}).items() if n.partition(":")[0] == kind), default=0.0)
+    return f"They are read again after {pace.in_words(until)}" if until else ""
 
 
 # What to say of a job board that was not read, by the reason (web.Refusal)
@@ -843,14 +866,18 @@ def missed(h: dict[str, Any]) -> list[str]:
     """Each platform that was mostly not read, for Worth knowing, as its adverts are missing from the run."""
     points = []
     for platform, n, of in platforms_missed(h):
-        whys = next(w for kind, w in h["unread"].items() if names.PLATFORMS.get(kind, kind) == platform)
+        kind, whys = next((k, w) for k, w in h["unread"].items() if names.PLATFORMS.get(k, k) == platform)
         did = [(BOARDS_DID.get(why, "gave no answer"), c) for why, c in whys.items() if why in web.FOR_NOW]
         did.sort(key=lambda x: -x[1])
         said = did[0][0] if len(did) == 1 else reasons.both([f"{c:,} {what}" for what, c in did])
         which = f"All {n:,} of its job boards" if n == of else f"{n:,} of its {of:,} job boards"
+        again = ", and the next run asks them first"
+        if after := read_after(h, kind):
+            rests = sum(bool(until) for name, until in h["busy"].items() if name.partition(":")[0] == kind)
+            again = f". {after}" if rests == n else f"{again}, apart from those that rest for longer"
         points.append(
             f"**{platform} was {'' if n == of else 'mostly '}not read.** {which}{' ' if len(did) == 1 else ': '}{said}. "
-            "Their adverts are missing from this run, and the next run asks them first."
+            f"Their adverts are missing from this run{again}."
         )
     return points
 

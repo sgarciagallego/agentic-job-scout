@@ -37,6 +37,7 @@ from . import (
     llm,
     names,
     one_advert,
+    pace,
     places,
     publish,
     reasons,
@@ -144,7 +145,8 @@ class Result:
     or was already tracked. `problem` says why it failed, in fixed words that quote nothing. For a tracked role it is
     SAME_LINK, as what you gave differs from its advert, or SAME_TITLE, as it may be another employer's. `read` is how
     reading the advert ended, so a caller can ask for its text. `would_drop` names the rules and thresholds
-    a run would have left it out by, and `because` says the same in words.
+    a run would have left it out by, and `because` says the same in words. `resting` is for a site that asked to be left
+    alone, so waiting helps too.
     """
 
     outcome: str
@@ -154,6 +156,7 @@ class Result:
     would_drop: list[str] = field(default_factory=list)
     because: list[str] = field(default_factory=list)
     archived: bool = False
+    resting: bool = False
 
 
 def add_advert(
@@ -177,8 +180,13 @@ def add_advert(
     run.stop_for_flat_notes(cfg)
     if not dry_run:
         evidence_file.stop_for_unfilled_evidence(cfg)
+    pace.refused_by()  # what an earlier advert left there
     found = one_advert.advert(url, text, company)
     if found.outcome != Outcome.FOUND or found.job is None:
+        if until := pace.rests_until(pace.refused_by()):  # the site of its job board, say, though its page was read
+            wait = f"site asked rolecrawl to wait until {pace.in_words(until)}."
+            why = Reason(f"This {wait}", f"its {wait} Paste the advert's text to go ahead now, or try again then.")
+            return Result(FAILED, problem=why, read=found.outcome, resting=True)
         return Result(FAILED, problem=READ_PROBLEMS[found.outcome], read=found.outcome)
     j, given = found.job, url.strip()
     j["by_hand"] = True
@@ -439,6 +447,8 @@ def tell(url: str, r: Result) -> None:
         fix = " Then run this again." if r.read == Outcome.UNREACHED else ""
         if one_advert.text_helps(r.read):
             fix = f" Give its text with {names.TEXT_OPTION} FILE."
+        if r.resting:
+            fix = f" To go ahead now, give the advert's text with {names.TEXT_OPTION} FILE, or run this again then."
         log.error("%s: %s%s", url, r.problem, fix)
     elif r.outcome == TRACKED and r.index:
         restore = (

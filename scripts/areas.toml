@@ -68,6 +68,7 @@ standards = "[TOML](https://toml.io/en/v1.0.0), [XDG folders](https://specificat
 paths = [
     "src/rolecrawl/after_update.py",
     "src/rolecrawl/settings.py",
+    "src/rolecrawl/settings_file.py",
     "src/rolecrawl/init.py",
     "src/rolecrawl/questions.py",
     "src/rolecrawl/parts.py",

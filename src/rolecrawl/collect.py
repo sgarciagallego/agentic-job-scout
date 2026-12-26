@@ -28,7 +28,26 @@ from functools import partial
 from typing import Any
 from xml.etree import ElementTree
 
-from . import changes, files, listings, names, pace, sources, ui, wanted_jobs, web, work_marks
+from . import (
+    ats_ashby,
+    ats_breezy,
+    ats_greenhouse,
+    ats_hibob,
+    ats_pinpoint,
+    ats_recruitee,
+    ats_teamtailor,
+    ats_workable,
+    changes,
+    files,
+    listings,
+    names,
+    pace,
+    sources,
+    ui,
+    wanted_jobs,
+    web,
+    work_marks,
+)
 from .connections import got_through
 from .job_boards import ID, board_of, load_companies, slug_ok
 from .listings import Job, clean
@@ -40,19 +59,6 @@ from .web import Refusal
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
-
-
-def ashby_country(posting: dict[str, Any]) -> str:
-    """The country in an Ashby posting's address, or ''."""
-    return str(((posting.get("address") or {}).get("postalAddress") or {}).get("addressCountry") or "")
-
-
-def recruitee_location(offer: dict[str, Any]) -> str:
-    """Where a Recruitee offer is: its cities and countries, which `location` often leaves out ("Remote job")."""
-    spots = offer.get("locations") or [offer]
-    named = [", ".join(x for x in (s.get("city"), s.get("country")) if x) for s in spots if isinstance(s, dict)]
-    where = "; ".join(dict.fromkeys(n for n in named if n)) or str(offer.get("location") or "")
-    return f"{where} {'(Remote)' if offer.get('remote') else ''}".strip()
 
 
 def lever_pay(posting: dict[str, Any]) -> str:
@@ -114,63 +120,6 @@ def workday_date(posted: str | None) -> str:
     return (date.today() - timedelta(days=int(m.group(1)))).isoformat() if m else ""
 
 
-def _greenhouse(s: str) -> list[Job]:
-    """Greenhouse's job board API, with pay ranges where the board gives them."""
-    d = sources.must_list(
-        f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs?content=true&pay_transparency=true", "jobs"
-    )
-
-    def one(j: dict[str, Any]) -> Job:
-        pay = "; ".join(
-            listings.pay_text(
-                r["min_cents"] // 100,
-                r["max_cents"] // 100 if r.get("max_cents") else None,
-                r.get("currency_type"),
-                f"({r['title']})" if r.get("title") else "",
-            )
-            for r in j.get("pay_input_ranges") or []
-            if r.get("min_cents")
-        )
-        return listings.job(
-            "greenhouse",
-            s,
-            j["title"],
-            (j.get("location") or {}).get("name"),
-            j.get("first_published"),
-            j["absolute_url"],
-            pay,
-            text=j.get("content"),
-            based=[o.get("location") or "" for o in j.get("offices") or []],
-        )
-
-    return sources.read_each(d.get("jobs", []), one)
-
-
-def _ashby(s: str) -> list[Job]:
-    """Ashby's posting API, leaving out postings it marks as unlisted."""
-    d = sources.must_list(f"https://api.ashbyhq.com/posting-api/job-board/{s}?includeCompensation=true", "jobs")
-
-    def one(j: dict[str, Any]) -> Job | None:
-        if j.get("isListed") is False:
-            return None
-        locs = [j.get("location") or ""] + [x.get("location") or "" for x in j.get("secondaryLocations") or []]
-        listing = listings.job(
-            "ashby",
-            s,
-            j["title"],
-            listings.where(locs, j.get("workplaceType"), "; "),
-            j.get("publishedAt"),
-            j["jobUrl"],
-            (j.get("compensation") or {}).get("compensationTierSummary") or "",
-            j.get("employmentType"),
-            j.get("descriptionPlain"),
-            based=[ashby_country(j), *(ashby_country(x) for x in j.get("secondaryLocations") or [])],
-        )
-        return listings.with_links(listing, j.get("descriptionHtml"))
-
-    return sources.read_each(d.get("jobs", []), one)
-
-
 def _lever(s: str) -> list[Job]:
     """Lever's postings API, or its EU instance for a company that the global one does not have."""
     d = web.get_json(url := f"https://api.lever.co/v0/postings/{s}?mode=json")
@@ -199,71 +148,6 @@ def _lever(s: str) -> list[Job]:
         return listings.with_links(listing, j.get("description"))
 
     return sources.read_each(d, one)
-
-
-def _workable(s: str) -> list[Job]:
-    """A Workable account's widget API."""
-    d = sources.must_list(f"https://apply.workable.com/api/v1/widget/accounts/{s}?details=true", "jobs")
-
-    def one(j: dict[str, Any]) -> Job:
-        return listings.job(
-            "workable",
-            s,
-            j["title"],
-            listings.where([j.get("city"), j.get("country")], "Remote" if j.get("telecommuting") else ""),
-            j.get("published_on"),
-            j.get("url"),
-            employment=j.get("employment_type"),
-            text=j.get("description"),
-        )
-
-    return sources.read_each(d.get("jobs", []), one)
-
-
-def _recruitee(s: str) -> list[Job]:
-    """A Recruitee careers site's offers API."""
-    d = sources.must_list(f"https://{s}.recruitee.com/api/offers/", "offers")
-
-    def one(j: dict[str, Any]) -> Job:
-        return listings.job(
-            "recruitee",
-            s,
-            j["title"],
-            recruitee_location(j),
-            j.get("published_at"),
-            j.get("careers_url"),
-            employment=j.get("employment_type_code"),
-            text=(j.get("description") or "") + (j.get("requirements") or ""),
-        )
-
-    return sources.read_each(d.get("offers", []), one)
-
-
-def _pinpoint(s: str) -> list[Job]:
-    """A Pinpoint careers site's postings feed."""
-    d = sources.must_list(f"https://{s}.pinpointhq.com/postings.json", "data")
-
-    def one(j: dict[str, Any]) -> Job:
-        comp = ""
-        if j.get("compensation_minimum"):
-            comp = listings.pay_text(
-                j["compensation_minimum"], j.get("compensation_maximum"), j.get("compensation_currency")
-            )
-        return listings.job(
-            "pinpoint",
-            s,
-            j.get("title"),
-            listings.where([(j.get("location") or {}).get("name")], j.get("workplace_type")),
-            "",  # the feed has a closing date (deadline_at) but no posting date
-            j.get("url"),
-            comp,
-            j.get("employment_type"),
-            (j.get("description") or "")
-            + (j.get("key_responsibilities") or "")
-            + (j.get("skills_knowledge_expertise") or ""),
-        )
-
-    return sources.read_each(d.get("data", []), one)
 
 
 def _smartrecruiters(s: str) -> list[Job]:
@@ -347,26 +231,6 @@ def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
     )
 
 
-def _teamtailor(s: str) -> list[Job]:
-    """A Teamtailor careers site's RSS feed."""
-    out = []
-    for it in sources.must_xml(f"https://{s}.teamtailor.com/jobs.rss", "rss").iter("item"):
-        parts = [x.text for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus"))]
-        loc = " ".join(p.strip() for p in parts if p and p.strip())
-        out.append(
-            listings.job(
-                "teamtailor",
-                s,
-                it.findtext("title"),
-                loc,
-                it.findtext("pubDate"),
-                it.findtext("link"),
-                text=it.findtext("description"),
-            )
-        )
-    return out
-
-
 def personio_text(position: ElementTree.Element) -> str:
     """The words of one Personio advert, or "" when it has none in the language the feed was asked for."""
     combined = position.find("jobDescriptionCombined")
@@ -414,68 +278,20 @@ def _personio(s: str) -> list[Job]:
     return out
 
 
-def _hibob(s: str) -> list[Job]:
-    """A HiBob careers site, from the endpoint its pages load their jobs from."""
-    # HiBob careers sites (slug.careers.hibob.com) load their jobs from this endpoint.
-    d = web.get_json(f"https://{s}.careers.hibob.com/api/job-ad", headers={"companyIdentifier": s})
-    if not isinstance(d, dict) or "jobAdDetails" not in d:  # it can be null for a company with no open jobs
-        raise sources.SourceDownError(f"https://{s}.careers.hibob.com")
-
-    def one(j: dict[str, Any]) -> Job:
-        lo, hi = j.get("payTransparencyMinSalary"), j.get("payTransparencyMaxSalary")
-        pay = f"{lo}-{hi} {j.get('payTransparencySalaryCurrency') or ''}".strip() if lo and hi else ""
-        text = "\n".join(j.get(k) or "" for k in ("description", "responsibilities", "requirements", "benefits"))
-        return listings.job(
-            "hibob",
-            s,
-            j.get("title"),
-            f"{j.get('site') or ''} {j.get('workspaceType') or ''} {j.get('country') or ''}".strip(),
-            j.get("publishedAt"),
-            f"https://{s}.careers.hibob.com/jobs/{j['id']}" if j.get("id") else "",
-            pay=pay,
-            employment=j.get("employmentType") or "",
-            text=text,
-        )
-
-    return sources.read_each(d.get("jobAdDetails") or [], one)
-
-
-def _breezy(s: str) -> list[Job]:
-    """A Breezy HR careers site's JSON feed."""
-    d = sources.must_json(url := f"https://{s}.breezy.hr/json")
-    if not isinstance(d, list):
-        raise sources.SourceDownError(url)
-
-    def one(j: dict[str, Any]) -> Job:
-        loc = j.get("location") or {}
-        return listings.job(
-            "breezy",
-            s,
-            j.get("name"),
-            listings.where([loc.get("name")], "Remote" if loc.get("is_remote") else ""),
-            j.get("published_date"),
-            j.get("url"),
-            (j.get("salary") or ""),
-            (j.get("type") or {}).get("name", ""),
-        )
-
-    return sources.read_each(d, one)
-
-
 # The reader for each ATS a company board can be on; careers pages are read by careers_page.
 READERS: dict[str, Callable[[str], list[Job]]] = {
-    "greenhouse": _greenhouse,
-    "ashby": _ashby,
+    "greenhouse": ats_greenhouse.read,
+    "ashby": ats_ashby.read,
     "lever": _lever,
-    "workable": _workable,
-    "recruitee": _recruitee,
-    "pinpoint": _pinpoint,
+    "workable": ats_workable.read,
+    "recruitee": ats_recruitee.read,
+    "pinpoint": ats_pinpoint.read,
     "smartrecruiters": _smartrecruiters,
     "workday": _workday,
-    "teamtailor": _teamtailor,
+    "teamtailor": ats_teamtailor.read,
     "personio": _personio,
-    "hibob": _hibob,
-    "breezy": _breezy,
+    "hibob": ats_hibob.read,
+    "breezy": ats_breezy.read,
 }
 
 

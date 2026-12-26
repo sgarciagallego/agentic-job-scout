@@ -91,6 +91,7 @@ ASK_PATHS = (
 )
 # A feat touching one of these is Ask tier: it fetches from the network, says what may be fetched, or asks the user.
 FETCHING = (
+    "ats*.py",
     "connections.py",
     "collect.py",
     "direct.py",
@@ -335,7 +336,9 @@ def tier(change: Change) -> tuple[str, list[str]]:
         if len(modules) > 1:
             reasons.append(f"a feat across {len(modules)} modules")
         reasons += [
-            f"a feat in {p}, which fetches or says what may be" for p in change.paths if p.removeprefix(SRC) in FETCHING
+            f"a feat in {p}, which fetches or says what may be"
+            for p in change.paths
+            if matches(p.removeprefix(SRC), FETCHING)
         ]
         reasons += [f"a feat in {p}, which asks the user" for p in change.paths if p.removeprefix(SRC) in ASKS_THE_USER]
     if reasons:

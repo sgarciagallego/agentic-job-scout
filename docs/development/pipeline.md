@@ -408,6 +408,7 @@ rolecrawl/                 a clone of the repository
     discover.py       company discovery, started by run.py after a run when due
     wanted_jobs.py    what your settings ask the job boards for: search words, titles and your country
     sources.py        what a source answered: its adverts, and whether it is down or has none
+    ats_*.py          reads the job boards of one platform each, such as ats_ashby.py
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
     figures.py        how adverts write pay, read for gate.py and pay.py
     reasons.py        why your rules left an advert out, in words

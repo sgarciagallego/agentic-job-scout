@@ -105,7 +105,7 @@ Most tests that fail only on macOS or Windows expect something that Linux alone 
 
 `Tests on macos-latest` runs on every pull request, and a pull request may merge without it. "During periods of high demand, jobs that run on macOS runners may take longer to start" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/actions/reference/limits)). When GitHub has no Mac free, it cancels the job before its first step, after about 15 minutes. [Decision 0032](decisions/0032-macos-tests-are-optional-for-merging.md) says why no merge waits for that.
 
-GitHub marks a commit as failed for a cancelled job as for a failed one. "Successful check statuses are `success`, `skipped`, and `neutral`" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)). So open the job to see which it was:
+GitHub marks a commit as failed for a cancelled job as for a failed one. "Successful check statuses are `success`, `skipped`, and `neutral`" ([GitHub](https://docs.github.com/api/article/body?pathname=/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)). So check first that every other job passed: one that failed is a real failure, with or without a Mac. Then open the macOS job to see which it was:
 
 | The macOS job | What it means | What to do |
 |---|---|---|

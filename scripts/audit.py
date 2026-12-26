@@ -685,9 +685,9 @@ def check_schedules(ctx: Context) -> list[Finding]:
 def optional_result(job: dict[str, Any]) -> str:
     """How an optional check's job ended, or "" when that says nothing about the code.
 
-    GitHub calls three ends "cancelled": it found no machine, so the job has no steps; a newer push stopped it; or it
-    ran for its whole time limit, which is a failure. Only how long it ran tells the last two apart. A push can also
-    stop the job after its tests failed on the older Python, and that failure counts.
+    GitHub calls three ends "cancelled": it found no machine, so the job has no steps; someone stopped it; or it ran
+    for its whole time limit, which is a failure. Only how long it ran tells the last two apart. Someone can also stop
+    the job after its tests failed on the older Python, and that failure counts.
     """
     conclusion = job.get("conclusion")
     if conclusion == "cancelled" and job.get("steps"):

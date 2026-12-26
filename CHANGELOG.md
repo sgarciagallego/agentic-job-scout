@@ -4,6 +4,20 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.17.5](https://github.com/sgarciagallego/rolecrawl/compare/v5.17.4...v5.17.5) (2026-12-26)
+
+
+### Fixed
+
+* **add:** stop for a damaged file before the AI is paid, and name it on the card ([da7457e](https://github.com/sgarciagallego/rolecrawl/commit/da7457e8abac0a2623f43dc9de622b21f633fe62))
+* **direct:** take a link for a company's job board only when it leads to that platform ([da7457e](https://github.com/sgarciagallego/rolecrawl/commit/da7457e8abac0a2623f43dc9de622b21f633fe62))
+* **run:** say what is wrong in your own companies.json, and on which line ([da7457e](https://github.com/sgarciagallego/rolecrawl/commit/da7457e8abac0a2623f43dc9de622b21f633fe62))
+* **run:** say which line your own country lacks in your places.toml ([da7457e](https://github.com/sgarciagallego/rolecrawl/commit/da7457e8abac0a2623f43dc9de622b21f633fe62))
+* **status:** call a stop for a mistaken list over once that list is right, and only where it stopped ([da7457e](https://github.com/sgarciagallego/rolecrawl/commit/da7457e8abac0a2623f43dc9de622b21f633fe62))
+* **status:** keep trying the alert about a mistaken list until it reaches you ([da7457e](https://github.com/sgarciagallego/rolecrawl/commit/da7457e8abac0a2623f43dc9de622b21f633fe62))
+* **status:** name the folder when your account cannot open the one with your own lists ([da7457e](https://github.com/sgarciagallego/rolecrawl/commit/da7457e8abac0a2623f43dc9de622b21f633fe62))
+* **status:** send one alert when a run and the watcher meet the same mistake at once ([da7457e](https://github.com/sgarciagallego/rolecrawl/commit/da7457e8abac0a2623f43dc9de622b21f633fe62))
+
 ## [5.17.4](https://github.com/sgarciagallego/rolecrawl/compare/v5.17.3...v5.17.4) (2026-12-26)
 
 

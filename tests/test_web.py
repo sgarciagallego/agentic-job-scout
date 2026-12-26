@@ -219,12 +219,29 @@ class OneSite(unittest.TestCase):
         self.assertEqual(common.site_of("acme.recruitee.com"), "recruitee.com")
 
     def test_one_address_that_refuses_costs_no_other(self) -> None:
-        with self.assertLogs("rolecrawl.common", "WARNING"):
-            pages = self.ask(
-                "acme.recruitee.com", "bolt.recruitee.com", "acme.recruitee.com", refuse="acme.recruitee.com"
-            )
-        self.assertEqual(pages, [None, "page", None])
-        self.assertEqual([host for host, _ in self.sent].count("acme.recruitee.com"), 1)
+        acme, bolt = "acme.recruitee.com", "bolt.recruitee.com"
+        for read in (False, True):  # whether it refuses its robots.txt, or that was read and it refuses a page
+            forget_sites()
+            self.sent.clear()
+            if read:
+                common._robots[f"https://{acme}"] = (None, 0.0)
+            with self.subTest(read), self.assertLogs("rolecrawl.common", "WARNING"):
+                self.assertEqual(self.ask(acme, bolt, acme, refuse=acme), [None, "page", None])
+                self.assertEqual([host for host, _ in self.sent].count(acme), 1)
+
+    def test_many_requests_to_one_company_that_are_refused_at_once_count_as_one(self) -> None:
+        busy = urllib.error.HTTPError("https://acme.recruitee.com/x", 429, "x", {}, io.BytesIO())  # type: ignore[arg-type]
+        with self.assertLogs("rolecrawl.common", "WARNING") as said:
+            for _ in range(5):  # threads that had asked it before the first of them was refused
+                self.assertFalse(common.note_refusal("https://acme.recruitee.com/x", busy))
+        self.assertEqual(len(said.output), 1)
+        self.assertEqual(self.ask("bolt.recruitee.com"), ["page"])
+
+    def test_sites_with_nothing_in_common_but_the_end_of_their_names_are_never_left_alone_together(self) -> None:
+        for name in ("acme", "bolt", "core"):
+            with self.assertLogs("rolecrawl.common", "WARNING"):
+                self.assertEqual(self.ask(f"{name}.example", refuse=f"{name}.example"), [None])
+        self.assertEqual(self.ask("dyno.example"), ["page"])
 
     def test_three_companies_refused_in_a_row_leave_their_whole_place_alone_and_no_other(self) -> None:
         def companies(place: str) -> list[str]:
@@ -309,12 +326,22 @@ class OneSite(unittest.TestCase):
     def test_a_company_that_asked_for_time_takes_no_turn_from_the_others(self) -> None:
         for host in ("acme", "bolt"):
             common._robots[f"https://{host}.recruitee.com"] = (None, 0.0)
-        with mock.patch("time.monotonic", lambda: self.clock.now), mock.patch("time.sleep", self.clock.sleep):
+        with (
+            mock.patch("time.monotonic", lambda: self.clock.now),
+            mock.patch("time.sleep", side_effect=self.clock.sleep) as slept,
+        ):
             common._paused["acme.recruitee.com"] = self.clock.now + 30
             self.assertTrue(common._take_turn("bolt.recruitee.com", 0.25))
             self.assertEqual(self.clock.now, 1000)
             self.assertTrue(common._take_turn("acme.recruitee.com", 0.25))
             self.assertEqual(self.clock.now, 1030)
+        slept.assert_called_once_with(30)  # a wait of its own, and no turn after another until the time is over
+
+    def test_a_company_that_asks_for_more_time_than_the_second_try_has_is_not_waited_for(self) -> None:
+        with self.second_try(), mock.patch("time.sleep", self.clock.sleep):
+            common._paused["acme.recruitee.com"] = self.clock.now + 1201
+            self.assertFalse(common._take_turn("acme.recruitee.com", 0.25))
+            self.assertEqual(self.clock.now, 1000)
 
     def test_a_page_read_after_a_redirect_counts_for_the_place_that_gave_it(self) -> None:
         common._refused_in_a_row["jobs.personio.com"] = 2
@@ -349,6 +376,16 @@ class OneSite(unittest.TestCase):
                     sites.append({common.site_of(host) for host in asked})
                 self.assertEqual(sites[0], sites[1])
 
+    def test_a_crawl_delay_is_kept_when_it_is_longer_than_the_usual_gap_and_up_to_ten_seconds(self) -> None:
+        for asked, kept in (("0.1", 0.25), ("3", 3), ("3600", 10)):
+            with self.subTest(asked):
+                found = {"text": f"User-agent: *\nCrawl-delay: {asked}\n", "status": 200, "fetched": time.time()}
+                common._robots["https://slow.example"] = common._rules("https://slow.example", found)
+                self.sent.clear()
+                self.ask("slow.example", "slow.example")
+                self.assertEqual(self.sent[1][1] - self.sent[0][1], kept)
+                self.clock.now += 60
+
     def test_the_search_for_new_companies_goes_slower_whatever_the_settings_say(self) -> None:
         common.unhurried(common.discover_gap())
         self.ask("busy.example", "busy.example", "busy.example")
@@ -362,6 +399,13 @@ class OneSite(unittest.TestCase):
             self.assertEqual(common.feed_hours(), 6)
             self.assertEqual(common._gap("acme.wd1.myworkdayjobs.com"), 1.0)
             self.assertEqual(common._gap("api.lever.co"), 2.0)
+
+    def test_your_own_copy_can_name_another_site_and_give_one_of_its_addresses_a_gap_of_its_own(self) -> None:
+        mine = {"one_site": ["mine.example"], "gaps": {"mine.example": 2.0, "acme.mine.example": 3.0}}
+        with mock.patch.dict(common._HOSTS, mine):
+            self.assertEqual(common.site_of("acme.mine.example"), "mine.example")
+            self.assertEqual(common._gap("bolt.mine.example"), 2.0)
+            self.assertEqual(common._gap("acme.mine.example"), 3.0)
 
 
 class SlowSites(unittest.TestCase):
@@ -422,6 +466,41 @@ class RateLimits(unittest.TestCase):
     def test_after_a_second_refusal_nothing_more_is_asked(self) -> None:
         self.assertEqual(self.ask(4, "2"), [None] * 4)
         self.assertEqual(self.sent, [0, 2])
+        self.assertEqual(self.clock.now, 1002)  # nor is anything waited for
+
+    def test_two_refusals_of_requests_sent_together_are_one_and_the_longer_wait_holds(self) -> None:
+        url = "https://acme.recruitee.com/x"
+
+        def refused(wait: str) -> bool:
+            asked = {"Retry-After": wait}
+            return common.note_refusal(url, urllib.error.HTTPError(url, 429, "x", asked, io.BytesIO()))  # type: ignore[arg-type]
+
+        with (
+            mock.patch("time.sleep", self.clock.sleep),
+            mock.patch("time.monotonic", lambda: self.clock.now),
+            ThreadPoolExecutor(1) as other,
+        ):
+            self.assertTrue(common._take_turn("acme.recruitee.com", 0.25))
+            self.assertTrue(other.submit(common._take_turn, "acme.recruitee.com", 0.25).result(PATIENCE))
+            self.assertTrue(refused("30"))
+            self.assertTrue(other.submit(refused, "5").result(PATIENCE))
+            self.assertTrue(common._take_turn("acme.recruitee.com", 0.25))
+            self.assertEqual(self.clock.now, 1030.25)
+            self.assertFalse(refused("5"))  # after the wait, so it is the second
+
+    def test_a_site_that_refuses_another_thread_during_the_wait_for_a_turn_is_not_asked(self) -> None:
+        busy = urllib.error.HTTPError("https://busy.example/x", 429, "x", {}, io.BytesIO())  # type: ignore[arg-type]
+
+        def refused_meanwhile(seconds: float) -> None:
+            self.clock.sleep(seconds)
+            common.note_refusal("https://busy.example/x", busy)
+
+        with (
+            mock.patch("time.sleep", refused_meanwhile),
+            mock.patch("time.monotonic", lambda: self.clock.now),
+        ):
+            self.assertTrue(common._take_turn("busy.example", 0.25))
+            self.assertFalse(common._take_turn("busy.example", 0.25))
 
     def test_a_second_refusal_later_in_the_run_counts_too(self) -> None:
         self.ask(1, "2", refusals=1)
@@ -429,16 +508,20 @@ class RateLimits(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
 
     def test_a_wait_over_a_minute_or_no_time_at_all_leaves_the_site_at_once(self) -> None:
-        for wait in ("61", None, "soon", "²", "Wed, 99 Dec 2026 00:00:00 GMT"):
+        no_date = ("Wed, 99 Dec 2026 00:00:00 GMT", "Wed, 21 Oct 99999999999 07:28:00 GMT")
+        for wait in ("61", None, "soon", "²", *no_date):
             with self.subTest(wait):
                 common._left.clear()
                 self.assertEqual(self.ask(4, wait), [None] * 4)
                 self.assertEqual(len(self.sent), 1)
 
     def test_a_date_is_waited_for(self) -> None:
-        ahead = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=30), usegmt=True)
-        self.assertEqual(self.ask(2, ahead, refusals=1), ["page"] * 2)
-        self.assertTrue(28 <= self.sent[1] <= 30, self.sent)
+        for zone in ("GMT", "-0000"):  # the second says that the time is UTC, and nothing of the site's own zone
+            with self.subTest(zone):
+                common._paused.clear()
+                ahead = email.utils.format_datetime(datetime.now(UTC) + timedelta(seconds=30), usegmt=True)
+                self.assertEqual(self.ask(2, ahead.replace("GMT", zone), refusals=1), ["page"] * 2)
+                self.assertTrue(28 <= self.sent[1] - self.sent[0] <= 30, self.sent)
 
     def test_a_date_gone_by_and_a_zero_ask_again_at_the_usual_pace(self) -> None:
         for wait in ("0", "Wed, 21 Oct 2015 07:28:00 GMT"):
@@ -597,6 +680,36 @@ class RateLimits(unittest.TestCase):
             self.assertEqual(net.looked_up, ["other.example", "hops.example"])  # it was not asked again
             self.assertEqual(common.rest_left(common.refused_by()), common.ASK_AGAIN_AFTER)
 
+    def test_each_thread_is_told_of_every_site_that_refused_it_and_of_no_other(self) -> None:
+        self.addCleanup(common.refused_by)
+
+        def refused(host: str) -> None:
+            busy = urllib.error.HTTPError(f"https://{host}/x", 429, "x", {}, io.BytesIO())  # type: ignore[arg-type]
+            with mock.patch.object(common.OPENER, "open", side_effect=busy):
+                self.assertIsNone(common.get(f"https://{host}/x"))
+
+        common.refused_by()
+        refused("busy.example")
+        with ThreadPoolExecutor(1) as other:
+            self.assertEqual(other.submit(common.refused_by).result(PATIENCE), set())
+        refused("other.example")
+        self.assertEqual(common.refused_by(), {"busy.example", "other.example"})
+
+    def test_a_refusal_counts_as_the_first_again_an_hour_later_and_after_a_rest(self) -> None:
+        self.assertEqual(self.ask(1, "2", refusals=1), ["page"])
+        self.clock.now += 59 * 60
+        with mock.patch("time.monotonic", lambda: self.clock.now):
+            common.forget_closed_sites()
+        self.assertEqual(self.ask(1, "2", refusals=1), [None])  # within the hour it is the second, so it is left alone
+        with mock.patch("time.monotonic", lambda: self.clock.now):
+            self.clock.now += common.rest_left(["busy.example"])
+            with common.second_try(1200):
+                common._robots["https://busy.example"] = (None, 0.0)
+                self.assertEqual(self.ask(1, "2", refusals=1), ["page"])
+            self.clock.now += 61 * 60
+            common.forget_closed_sites()
+        self.assertEqual(self.ask(1, "2", refusals=1), ["page"])
+
     def test_the_watcher_asks_a_site_again_an_hour_later(self) -> None:
         self.ask(1, "600")
         for minutes, asked in ((59, 0), (1, 1)):
@@ -617,6 +730,12 @@ class RateLimits(unittest.TestCase):
             self.assertIsNone(common.get("https://busy.example/x", polite=False))
         self.assertEqual(slept.call_args_list, [mock.call(2), mock.call(2)])
         self.assertEqual(common._left, {})
+
+    def test_your_own_address_that_names_a_date_gone_by_is_asked_again_at_once(self) -> None:
+        asked = {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"}
+        busy = urllib.error.HTTPError("https://busy.example/x", 429, "x", asked, io.BytesIO())  # type: ignore[arg-type]
+        with mock.patch("urllib.request.urlopen", side_effect=[busy, answer("sent")]):
+            self.assertEqual(common.get("https://busy.example/x", polite=False), "sent")
 
     def test_every_thread_waits_for_the_first_ones_refusal(self) -> None:
         sent: list[float] = []

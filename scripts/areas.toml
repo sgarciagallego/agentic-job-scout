@@ -97,6 +97,7 @@ paths = [
     "src/rolecrawl/discover.py",
     "src/rolecrawl/liveness.py",
     "src/rolecrawl/robots.py",
+    "src/rolecrawl/sites.py",
     "src/rolecrawl/data/companies.json",
     "src/rolecrawl/data/hosts.toml",
 ]

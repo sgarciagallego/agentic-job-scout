@@ -55,7 +55,6 @@ from .common import (
     key,
     load_state,
     locked,
-    never_read,
     read_reviews,
     save_state,
     saved,
@@ -84,6 +83,7 @@ from .publish import (
 )
 from .review import KEPT, Kept, review
 from .settings import ConfigError
+from .sites import never_read
 
 log = logging.getLogger(__name__)
 

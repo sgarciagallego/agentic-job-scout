@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from . import common, figures, liveness, places, settings, ui
+from . import figures, liveness, places, settings, sites, ui
 
 # Answers that say there is nothing to give. An optional question is left empty, and one that needs an answer comes again.
 NOTHING = (
@@ -858,7 +858,7 @@ def companies(answer: str) -> list[dict[str, str]]:
             names = [*names[1:], ""]
         for name, url in zip(names, [*pages, ""], strict=True):
             if name:
-                out.append({"name": name, "careers_url": "" if common.never_read(url) else url})
+                out.append({"name": name, "careers_url": "" if sites.never_read(url) else url})
             elif url:
                 out.append({"name": _site(url), "careers_url": page(url)})
     return out
@@ -927,7 +927,7 @@ def page(answer: str) -> str:
     if not ADDRESS.fullmatch(text) and not re.fullmatch(r"(?:[\w-]+\.)+[a-z]{2,}", text, re.I):
         raise ValueError(f"{answer!r} is not a page's address. Type one such as https://acme.com/careers.")
     url = _full(text)
-    if common.never_read(url):
+    if sites.never_read(url):
         raise ValueError(
             f"rolecrawl never reads {urlsplit(url).hostname}. Give the company's own careers page, such as "
             "https://acme.com/careers."

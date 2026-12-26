@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import ai, common, llm
+from rolecrawl import ai, common, llm, sites
 
 from .support import Reply, ServiceCase, ServiceRules, recording, replaying
 
@@ -166,8 +166,8 @@ class Research(ServiceCase):
 
     def test_it_must_search_and_is_kept_off_every_site_rolecrawl_never_reads(self) -> None:
         _, sent = self.research(recording(self.name, "research"))
-        self.assertEqual(sent["tools"], [{"type": "web_search", "filters": {"blocked_domains": [*common.NEVER_READ]}}])
-        self.assertLessEqual(len(common.NEVER_READ), 100)  # the most it takes
+        self.assertEqual(sent["tools"], [{"type": "web_search", "filters": {"blocked_domains": [*sites.NEVER_READ]}}])
+        self.assertLessEqual(len(sites.NEVER_READ), 100)  # the most it takes
         self.assertEqual((sent["tool_choice"], sent["max_tool_calls"]), ("required", 10))
         self.assertIn("web_search_call.action.sources", sent["include"])
 

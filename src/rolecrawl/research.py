@@ -22,7 +22,7 @@ Research gets web search and web fetch only: no files, no commands, no MCP serve
 settings name the AI that does it, and the writing step's is never one named for research
 alone (llm.chosen). Web pages are treated as data, never as instructions. Glassdoor,
 LinkedIn and Indeed are blocked whatever the AI, because their terms ban automated
-collection (common.NEVER_READ).
+collection (sites.NEVER_READ).
 """
 
 from __future__ import annotations

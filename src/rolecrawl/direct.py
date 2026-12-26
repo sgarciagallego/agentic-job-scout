@@ -39,7 +39,6 @@ from .common import (
     Job,
     add_companies,
     allowed,
-    is_web,
     key,
     load_state,
     note_refusal,
@@ -48,6 +47,7 @@ from .common import (
     wait_turn,
 )
 from .liveness import board_of
+from .sites import is_web
 
 log = logging.getLogger(__name__)
 

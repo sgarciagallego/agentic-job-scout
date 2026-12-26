@@ -17,7 +17,7 @@ An AI reads a stranger's advert beside your evidence. So it has to clear all fiv
 
 Test a program against a stand-in for its server that asks it for a shell command. The option that looks right is often not the one that works. For a service, the first two hold when no tool is sent with the question.
 
-It may research companies only if it can be kept off every site in `common.NEVER_READ` and `common.NEVER_READ_NAMES`.
+It may research companies only if it can be kept off every site in `sites.NEVER_READ` and `sites.NEVER_READ_NAMES`.
 
 <a id="what-to-write"></a>
 

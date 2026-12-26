@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from . import ai, files, names, places, ui
+from . import ai, files, names, places, sites, ui
 
 REQUIRED = object()  # marks a setting with no default
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -791,8 +791,6 @@ def address_fault(url: str) -> str:
 
 def corrections(c: dict[str, Any], quote: bool = True) -> list[str]:
     """What to correct in the settings that stops nothing, as sentences. Without `quote`, for a log, no name of yours."""
-    from .common import never_read  # here: common imports this module
-
     older = str(c.get("claude_backend") or "")
     disagree = older and c.get("ai_provider") and ai.OLDER_NAMES.get(older, older) != c["ai_provider"]
     remove = f'claude_backend: not used, as ai_provider is "{c.get("ai_provider")}". Remove the claude_backend line'
@@ -806,7 +804,7 @@ def corrections(c: dict[str, Any], quote: bool = True) -> list[str]:
         f"watchlist: entry {i}{f' ({p["name"]})' if quote else ''} is skipped, as its careers_url is on a site whose "
         "terms ban automated reading. Give the company's own careers page, or move the entry to manual_check"
         for i, p in enumerate(c.get("watchlist") or [], 1)
-        if never_read(str(p["careers_url"]))
+        if sites.never_read(str(p["careers_url"]))
     ]
     return out
 

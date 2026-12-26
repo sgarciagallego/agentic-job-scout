@@ -16,7 +16,7 @@ from typing import Any
 from . import ai_program
 from .ai import PROVIDERS, STEPS, Answer, Ask, Failed, Fault, Provider, fault_in, named
 from .ai_anthropic import SIGNS
-from .common import NEVER_READ, NEVER_READ_NAMES
+from .sites import NEVER_READ, NEVER_READ_NAMES
 
 # The two credentials Claude Code takes from the environment ahead of your plan and CLAUDE_CODE_OAUTH_TOKEN:
 # the bearer token second and the key third, "In non-interactive mode (`-p`), the key is always used when

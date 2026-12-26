@@ -34,6 +34,7 @@ from rolecrawl import (
     research,
     review,
     scratch,
+    sites,
     ui,
 )
 
@@ -308,7 +309,7 @@ class WhatTheApiIsSent(unittest.TestCase):
         first, second = self.sent(
             lambda: llm.research("RULES", "ACME", self.SCHEMA, by=ON_THE_API, max_searches=4), paused, done
         )
-        limits = {"max_uses": 4, "blocked_domains": list(common.NEVER_READ)}
+        limits = {"max_uses": 4, "blocked_domains": list(sites.NEVER_READ)}
         asked = {"role": "user", "content": "ACME\n\nWhen you have finished, call the submit tool with your findings."}
         expected = self.ALWAYS | {
             "max_tokens": 16000,
@@ -1373,7 +1374,7 @@ class BlockedSites(unittest.TestCase):
             llm.research("rules", "research Acme", by=ON_YOUR_PLAN)
         cmd = run.call_args.args[0]
         denied = cmd[cmd.index("--disallowedTools") + 1 :]
-        for site in common.NEVER_READ:
+        for site in sites.NEVER_READ:
             with self.subTest(site):
                 self.assertIn(f"WebFetch(domain:{site})", denied)
                 self.assertIn(f"WebFetch(domain:*.{site})", denied)
@@ -2723,7 +2724,7 @@ AI_IMPORTS = {
     ),
     *("shutil", "sys", "tempfile", "threading", "time", "tomllib", "typing"),
     *("ai", "ai_anthropic", "ai_http", "ai_program", "files", "scratch"),
-    *("common.NEVER_READ", "common.NEVER_READ_NAMES", "common.never_read"),
+    *("sites.NEVER_READ", "sites.NEVER_READ_NAMES", "sites.never_read"),
 }
 AI_IMPORTS_OF = {  # and these, for the one module that needs it
     "ai.py": {"importlib.import_module"},

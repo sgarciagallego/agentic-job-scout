@@ -368,7 +368,7 @@ The table of audits says what each one checks. These rules settle the less obvio
 - **One request at a time to each site,** at least a second apart, and up to eight sites at once. A longer `Crawl-delay` in robots.txt is kept, and a site that asks for over 30 seconds is listed instead.
 - **robots.txt is read first.** The audit never fetches an address it disallows, nor anything from a site whose robots.txt is out of reach.
 - **The user agent names the audit** and links to its script, so a site can see who is asking.
-- **It collects no adverts.** It is a tool for the pages, not part of rolecrawl, and it refuses the sites in `common.NEVER_READ`.
+- **It collects no adverts.** It is a tool for the pages, not part of rolecrawl, and it refuses the sites in `sites.NEVER_READ`.
 
 **Platforms**
 

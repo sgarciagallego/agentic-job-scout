@@ -591,7 +591,7 @@ class NeverRead(unittest.TestCase):
     """Sites whose terms ban bots are never read, and research is blocked from the same list."""
 
     def test_the_list_holds_the_four_sites_and_their_country_domains(self) -> None:
-        from rolecrawl import common
+        from rolecrawl import sites
 
         for site in (
             "linkedin.com",
@@ -603,19 +603,19 @@ class NeverRead(unittest.TestCase):
             "levels.fyi",
         ):
             with self.subTest(site):
-                self.assertIn(site, common.NEVER_READ)
+                self.assertIn(site, sites.NEVER_READ)
 
     def test_research_is_blocked_from_exactly_the_never_read_list(self) -> None:
-        from rolecrawl import ai, ai_anthropic, common
+        from rolecrawl import ai, ai_anthropic, sites
 
         question = ai.Ask(rules="rules", prompt="prompt", model="sonnet", searches=1)
         for tool in ai_anthropic.web_tools(question):
             with self.subTest(tool["name"]):
-                self.assertEqual(tool["blocked_domains"], list(common.NEVER_READ))
+                self.assertEqual(tool["blocked_domains"], list(sites.NEVER_READ))
                 self.assertIn("levels.fyi", tool["blocked_domains"])
 
     def test_a_site_and_its_subdomains_are_never_read_and_a_lookalike_is(self) -> None:
-        from rolecrawl import common
+        from rolecrawl import sites
 
         for url in (
             "https://www.levels.fyi/jobs",
@@ -635,7 +635,7 @@ class NeverRead(unittest.TestCase):
             "https://%69ndeed.fr/",
         ):
             with self.subTest(url):
-                self.assertTrue(common.never_read(url))
+                self.assertTrue(sites.never_read(url))
         for url in (
             "https://notlinkedin.com/",
             "https://linkedin.com.example.org/",
@@ -648,10 +648,10 @@ class NeverRead(unittest.TestCase):
             "https://indeed.acme.io/",
         ):
             with self.subTest(url):
-                self.assertFalse(common.never_read(url))
+                self.assertFalse(sites.never_read(url))
 
     def test_glassdoor_is_never_read_in_any_country(self) -> None:
-        from rolecrawl import common
+        from rolecrawl import sites
 
         endings = [
             "co.in",
@@ -677,8 +677,8 @@ class NeverRead(unittest.TestCase):
         ]
         for ending in endings:
             with self.subTest(ending):
-                self.assertTrue(common.never_read(f"https://www.glassdoor.{ending}/Job/x"))
-                self.assertTrue(common.never_read(f"https://glassdoor.{ending}"))
+                self.assertTrue(sites.never_read(f"https://www.glassdoor.{ending}/Job/x"))
+                self.assertTrue(sites.never_read(f"https://glassdoor.{ending}"))
 
 
 # A rolecrawl process logging one line, as a run or the watcher would: argv[1] is its log file.

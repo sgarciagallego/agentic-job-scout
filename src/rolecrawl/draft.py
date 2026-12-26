@@ -1122,14 +1122,20 @@ class UnsafeTextError(ValueError):
     """Text that would break a note's properties, refused before anything is written."""
 
 
-def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str | bool] | None = None) -> bool:
+def set_status(
+    index: Path,
+    new: str,
+    only_from: str,
+    fields: Mapping[str, str | bool] | None = None,
+    also: Callable[[str], str] | None = None,
+) -> bool:
     """Set a role's status only if it still has the status `only_from`, reading the note again first.
 
     You may have moved the card since the work started, so your move wins. Every status change
     goes through here: a test checks that nothing else writes `status`. `fields` are properties
     set in the same write, so a status and what goes with it are one sync revision. Their text
     must be fixed words with no quotation mark, backslash or line break, as set_field writes it
-    inside quotes as it is.
+    inside quotes as it is. `also` changes the note's text in that write too, where that depends on what the note says.
     """
     for key, value in (fields or {}).items():
         if isinstance(value, str) and any(c in value for c in '"\\\n'):
@@ -1148,6 +1154,7 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
         out = set_field(text, "status", new)
         for key, value in (fields or {}).items():
             out = set_field(out, key, value)
+        out = also(out) if also else out
         if index.stem == roles.INDEX:  # before the write, so a stop between the two never makes it look like yours
             as_it_was = cards.as_known(name)
             cards.told(name, new, out, was=only_from)

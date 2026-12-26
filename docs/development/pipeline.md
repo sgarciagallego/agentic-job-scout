@@ -308,6 +308,7 @@ The same advert can appear more than once in a run with slightly different text.
   - It covers the mission, values, culture, benefits, and what employees say on Hacker News, Reddit and blogs.
   - It lists independent certifications, such as B Corp or ISO 27001, checked in the certifier's own directory.
   - It adds news from the last year, red flags, and where the employer hires. Every point has a source.
+  - It looks for the company's own website, for an advert that does not link to it. Code checks the address (`website.py`).
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
   - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it, and the run note and `Status.md` say why.
@@ -315,7 +316,7 @@ The same advert can appear more than once in a run with slightly different text.
 - **Again (when you ask):** move a role's card back into To add, and the light research is done again ([Moving a card back](../applications.md#moving-a-card-back)).
   - The advert is read again first. The `Ad` note gets its text as it reads now. It stays as it is when you wrote in it, or may have applied for the role.
   - The old research leaves `Company` and `Preparation` only once the new is there. So the next draft researches the role in depth again.
-- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Preparation` note ([Role notes](../board-reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it leaves the role's `Index` as it is, apart from ticking `research` in an older one that has it. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Preparation` note ([Role notes](../board-reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it fills an empty `website` in the role's `Index`, and ticks `research` in an older one that has it. It changes nothing else there. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
 
@@ -408,6 +409,7 @@ rolecrawl/                 a clone of the repository
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep
+    website.py        the company's own website, from an advert's links or the research
     layout.py         the one format of every note: its headings, rows and limits of words
     roles.py          a role's folder, and the layout of roles from before that format
     yaml_text.py      reads a property you typed, in each form YAML allows

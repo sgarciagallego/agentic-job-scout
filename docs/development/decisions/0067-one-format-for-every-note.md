@@ -54,7 +54,14 @@ None of these studies tested notes about jobs. Obsidian shows tables, tick boxes
 
 **We will keep what the letter is written from.** `Preparation` holds it word for word in its folded part, and drafting reads it there. The short text above it comes from the same words.
 
-**We will show four properties in `Index`:** `status`, `motivation`, `dealbreaker` and `applied`. The stylesheet hides the others there, and they stay on the board. Without the stylesheet they all show, as now.
+**We will show five properties in `Index`:** `status`, `motivation`, `dealbreaker` and `applied`, which are yours, and `website`. The stylesheet hides the others there, and they stay on the board. Without the stylesheet they all show, as now.
+
+**We will link each role to the company's own website,** in the new property `website`. A wrong address is worse than none, as you may open it in front of an interviewer. So it stays empty unless one of these is sure:
+
+1. The advert links to one site whose name is the company's.
+2. The research on the company names the site, and code finds that it is no job board, directory or private address.
+
+rolecrawl fills an empty `website`, never changes a filled one, and never opens the address. An older role gets it from the links in its notes, without a call to the AI.
 
 **A test will hold every note to this:** the headings, their order, the rows, and a limit of words for each section.
 
@@ -84,4 +91,5 @@ This is an Ask change: it changes prompts and the schemas an AI answers in. It w
 - rolecrawl has recorded what it wrote in a role's notes only since 24 December 2026. In `Company` notes from before, any line may be yours. So more of a sentence has to be in the new note before it goes from there.
 - The check cannot tell when the AI joins two true facts wrongly. The originals in the bin are for that.
 - `./rolecrawl init --defaults --force` never moves older roles, because servers run it after every update. It would choose for you between the AI and the words the notes have.
+- A company whose site has another name than its own gets a `website` from the research alone. A link to one of its subdomains, such as its blog or careers pages, fills nothing.
 - The board reference, the file reference, the guide to applications and the drafting page for contributors change with it.

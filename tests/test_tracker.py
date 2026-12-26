@@ -492,12 +492,12 @@ class BadgeColours(unittest.TestCase):
         self.assertEqual(rules[box]["background-color"], "var(--background-secondary)")
         self.assertEqual(rules[title], {"color": "var(--text-normal)"})
 
-    def test_an_index_note_shows_the_four_properties_you_fill_in_and_no_other_note_hides_one(self) -> None:
+    def test_an_index_note_shows_what_you_fill_in_and_the_website_and_no_other_note_hides_a_property(self) -> None:
         [(selector, rule)] = [r for r in self.for_notes if r[1].get("display") == "none"]
         self.assertEqual(rule, {"display": "none"})
         self.assertTrue(selector.startswith(f".{layout.CSS_CLASS} .metadata-property:not("))
         shown = re.findall(r'data-property-key="(\w+)"', selector)
-        self.assertEqual(shown, ["status", names.MOTIVATION.key, names.DEALBREAKER.key, "applied"])
+        self.assertEqual(shown, ["status", names.MOTIVATION.key, names.DEALBREAKER.key, "applied", names.WEBSITE.key])
         self.assertLessEqual(set(shown), set(PROPERTIES))
 
     def test_a_card_leaves_out_only_the_two_rows_that_say_nothing_on_a_role(self) -> None:

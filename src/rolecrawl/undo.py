@@ -26,7 +26,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import ai, binned, cards, collect, common, draft, files, layout, llm, names, places, publish, research, roles
+from . import (
+    ai,
+    binned,
+    cards,
+    collect,
+    common,
+    draft,
+    files,
+    layout,
+    llm,
+    names,
+    places,
+    publish,
+    research,
+    roles,
+    website,
+)
 from .add import READ_PROBLEMS
 from .collect import Outcome
 from .common import Config, Job, note_lock
@@ -344,6 +360,7 @@ def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
 
 def _filed(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) -> Ended:
     """Put what came of asking Claude in the role's notes, and move its card on."""
+    site = ""
     if why := answer.get("stays"):
         files.note_text(index)  # a role that is away is logged once it is back
         if not answer.get("said"):
@@ -355,8 +372,10 @@ def _filed(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
             cards.answered(folder.name, dict(answer) | {"said": True})
     else:
         _write(cfg, folder, index, answer)
+        site = research.website_in(files.note_text(index), answer["research"].get(names.WEBSITE.key))
     for was in (names.ADDING, names.TO_ADD):  # To add: dragged there again meanwhile, which asks for nothing new
-        draft.set_status(index, names.SHORTLISTED, only_from=was)
+        # In one write with the status. A card you moved on gets its website from the research before its draft
+        draft.set_status(index, names.SHORTLISTED, only_from=was, also=lambda text: website.filled(text, site))
     return Ended(KEPT, Reason(str(why), str(answer.get("short") or ""))) if why else Ended(DONE)
 
 

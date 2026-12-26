@@ -247,7 +247,7 @@ pay_min, pay_max, pay_basis, pay_advertised,
 skills, values, confidence, years_asked, needs_check, research,
 status, listing, found, posted, closes, applied, advert_changed,
 follow_up, contact, referral, why_not, tags, motivation,
-dealbreaker, archived, folder
+dealbreaker, website, archived, folder
 ```
 
 [Role properties](board-reference.md#role-properties) says what most of them hold. A new one goes in before `archived`, so the columns before it stay where they are.

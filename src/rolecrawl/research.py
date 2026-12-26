@@ -33,10 +33,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from . import ai, binned, cards, files, layout, llm, names, places, roles, ui
+from . import ai, binned, cards, files, layout, llm, names, places, roles, ui, website
 from .common import ANY, Config, change_note, config, keeps_settings, note_lock, read_evidence, write_note
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
-from .liveness import change_field, frontmatter
+from .liveness import frontmatter, set_field
 from .publish import Role, company_of
 
 log = logging.getLogger(__name__)
@@ -138,6 +138,13 @@ LIGHT_SCHEMA = {
             "description": "whether someone living in the candidate's country may do this role from there: No only "
             "when a source you opened says so in words, Not found when nothing says either way",
         },
+        names.WEBSITE.key: {
+            "type": "string",
+            "description": "the address of the home page of the company's own website, alone, such as "
+            "https://www.example.com. Give one you opened, or that a source names as this company's. The candidate opens "
+            "it before an interview, so say 'Not found' when it could be another company's of a similar name. A job "
+            "board, a careers site, a directory or a social network is not its website",
+        },
     },
     "required": [
         *(field for rows in layout.LIGHT_ROWS.values() for field in rows.values()),
@@ -145,6 +152,7 @@ LIGHT_SCHEMA = {
         "values_fit",
         "values_why",
         "open_to_home",
+        names.WEBSITE.key,
     ],
 }
 # With each fact in a row or a sentence of its own, a list of sources at the end would not say which is whose
@@ -290,9 +298,10 @@ def find_role(cfg: Config, name: str) -> Path:
 # Deep research runs in two steps (decision 0010). The web step searches and reads pages and
 # writes these sections: the Company note's, then what the letter needs. It is given the advert and the
 # employer's name, never anything about you.
+WEBSITE = "Website"  # the section with the company's own address, which goes to Index and to no other note
 WEB_PROMPT, WEB_SECTIONS = (
     "research-web",
-    (*layout.HEADINGS[roles.COMPANY], *layout.PROFILE, roles.THEIR_WORDS),
+    (*layout.HEADINGS[roles.COMPANY], *layout.PROFILE, roles.THEIR_WORDS, WEBSITE),
 )
 # What a prompt of your own from before decision 0067 asks for besides: it is read, and nothing misses it.
 EARLIER_WEB_SECTIONS = tuple(h for h in roles.COMPANY_SECTIONS if h not in WEB_SECTIONS)
@@ -426,6 +435,7 @@ def deep(name: str) -> Path:
     if why := ai.no_web(cfg):
         log.info("nothing is looked up on the web for %s: %s", folder.name, why)
     findings = {} if why else find_out(company or "not recorded", title or "not recorded", url, advert)
+    site = website_in(index, findings.pop(WEBSITE, ""))
     still_there(cfg, note)  # before the writing step, so a role you archived costs no second call
     found = findings | write_up(cfg, folder.name, url, advert, evidence, findings)
     still_there(cfg, note)
@@ -434,10 +444,20 @@ def deep(name: str) -> Path:
         file_in_notes(cfg, folder, company or folder.name, findings, found, done, why)
     else:
         file_in_earlier_notes(cfg, folder, found, done, why)
+
+    def researched(text: str) -> str:
+        text = website.filled(text, site)
+        return set_field(text, "research", True) if frontmatter(text, "research") else text  # only older notes have it
+
     # Read again: research can take 25 minutes, and you may have moved the card or edited the note meanwhile.
-    if frontmatter(files.note_text(note), "research"):  # only older notes have it (decision 0039)
-        change_field(note, "research", True)
+    change_note(note, researched)
     return folder / f"{roles.APPLICATION}.md"
+
+
+def website_in(index: str, answer: object) -> str:
+    """The company's own website in what the research answered, for the role with this Index note, or ""."""
+    role = Role(Path(), False, index)
+    return website.from_answer(role.value("company"), role.get(names.ADVERT.key), answer)
 
 
 def file_in_notes(

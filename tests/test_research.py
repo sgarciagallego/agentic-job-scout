@@ -482,6 +482,28 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
             self.research()
             self.assertEqual("\nresearch: true\n" in index.read_text(encoding="utf-8"), has)
 
+    def test_the_website_goes_into_an_empty_property_alone_and_into_no_other_note(self) -> None:
+        index = self.folder / "Index.md"
+        before = index.read_text(encoding="utf-8").replace("example.com/jobs/1", "jobs.example.org/1")
+        site = "https://www.acme.example"
+        web = answer([h for h in research.WEB_SECTIONS if h != research.WEBSITE])
+
+        def researched(note: str, said: str) -> str:
+            index.write_text(note, encoding="utf-8")
+            with self.claude(web=lambda *_, **__: f"{web}\n\n## {research.WEBSITE}\n\n{said}") as (_, writing):
+                research.deep("Acme")
+            self.assertNotIn(research.WEBSITE, writing.call_args.args[1])
+            for note in ("Company", "Application"):
+                self.assertNotIn(site, (self.folder / f"{note}.md").read_text(encoding="utf-8"))
+            return index.read_text(encoding="utf-8").replace("research: true", "research: false")
+
+        filled = before.replace("\ncompany:", f'\nwebsite: "{site}"\ncompany:')
+        self.assertEqual(researched(before, f"{site}/about"), filled)
+        self.assertEqual(researched(filled, "https://acme.other.example"), filled)  # research done again
+        for said in ("Not found", "https://www.linkedin.com/company/acme", f"{site}, or another Acme's"):
+            with self.subTest(said):
+                self.assertEqual(researched(before, said), before)
+
     def test_drafting_never_reads_what_was_replaced(self) -> None:
         self.edit(self.company, ("Light mission.", "Old mission."))
         self.research()

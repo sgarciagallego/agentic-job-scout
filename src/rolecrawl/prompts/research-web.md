@@ -90,3 +90,10 @@ candidate to understand what they care about. A letter uses the advert's own ter
 and duties, so the reader recognises the job, but never quotes the company's sentences back
 to it. End with one line on how formally the company writes about itself, with an example
 of its wording.
+
+## Website
+The address of the home page of the company's own website, alone on its line, such as
+https://www.example.com. Give one you opened, or that a source names as this company's. The
+candidate opens it before an interview, so write "Not found" when it could be another company's
+of a similar name. A job board, a careers site, a directory or a social network is not its
+website.

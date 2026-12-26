@@ -169,6 +169,9 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
         if match and entry:
             log.info("direct posting for %s, %s: %s", j["co"], j["title"], match["url"])
             facts = {k: match[k] or j[k] for k in ("loc", "pay", "employment", "text", "date")}
+            if match["text"]:  # the lines of the feed's text are not those of the employer's
+                facts["shape"] = match.get("shape", "")
+            facts["links"] = list(dict.fromkeys([*j.get("links", []), *match.get("links", [])]))
             via = {"via": j["src"], "via_url": j["url"], "direct": True}
             if j["src"] in KEEPS_LINK:
                 # Compared with the feed's copy next time, which the employer's words would make look edited

@@ -16,6 +16,7 @@ from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import binned, cards, common, draft, files, init, layout, llm, names, publish, reformat, roles, ui
+from rolecrawl.publish import Role
 
 from . import test_undo
 from .support import CFG, made_up_ai, one_day, only_in_cloud, own_state_folder
@@ -338,6 +339,7 @@ class WhatAMoveKeeps(OlderRoles):
         for _ in self.each_way():
             text, body = self.note(roles.INDEX), self.body(roles.INDEX)
             head = INDEX.split("\n---", 1)[0]
+            head = head.replace("\npay_min:", '\nwebsite: "https://fennelbridge.example"\npay_min:')
             self.assertEqual(text.split("\n---", 1)[0], f"{head}\ncssclasses:\n  - {layout.CSS_CLASS}")
             self.assertEqual((body[roles.MY_NOTES], body["People"]), (MINE, "Femke, whom I met."))
             self.assertIn("A line you typed above the first heading.", text)
@@ -347,6 +349,26 @@ class WhatAMoveKeeps(OlderRoles):
             application = self.body(roles.APPLICATION)
             self.assertIn("- My own list of samples", application[layout.DOCUMENTS])
             self.assertEqual(application["The call"], "- [x] Ask about Utrecht\n- [ ] Send the samples")
+
+    def test_the_companys_website_is_found_in_the_older_notes_and_is_empty_when_they_do_not_say(self) -> None:
+        def moved(index: str, company: str = "", ad: str = "") -> str:
+            shutil.rmtree(self.folder)
+            self.folder = self.role(index=index)
+            self.save(self.folder / f"{roles.COMPANY}.md", company)
+            self.save(self.folder / f"{roles.AD}.md", ad)
+            self.move(with_ai=False)
+            self.assertIn("website", self.note(roles.INDEX).split("\n---", 1)[0])
+            return Role(self.folder, False, self.note(roles.INDEX)).value("website")
+
+        elsewhere = INDEX.replace("https://fennelbridge.example", "https://jobs.example.org")
+        self.assertEqual(moved(elsewhere), "")
+        self.assertEqual(moved(elsewhere, COMPANY), "https://fennelbridge.example")
+        self.assertEqual(
+            moved(elsewhere, ad="Read https://www.fennelbridge.example/."), "https://www.fennelbridge.example"
+        )
+        self.assertEqual(moved(elsewhere, COMPANY, "It was https://fennelbridge.org before."), "")
+        yours = elsewhere.replace("\ntags:", "\nwebsite: they have none\ntags:")
+        self.assertEqual(moved(yours, COMPANY), "they have none")
 
     def test_a_tick_you_set_and_a_box_you_put_there_stay(self) -> None:
         for _ in self.each_way():

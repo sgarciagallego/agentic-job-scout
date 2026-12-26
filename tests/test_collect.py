@@ -122,6 +122,7 @@ BOARDS: dict[str, dict[str, Any]] = {
                     "compensation": {"compensationTierSummary": "€70K – €90K"},
                     "employmentType": "FullTime",
                     "descriptionPlain": "Plain text",
+                    "descriptionHtml": "<p><a href='https://acme.example/about'>Plain</a> text</p>",
                     "address": {"postalAddress": {"addressCountry": "Germany"}},
                     "isListed": True,
                 },
@@ -138,6 +139,7 @@ BOARDS: dict[str, dict[str, Any]] = {
                 "hostedUrl": "https://example.com/l/1",
                 "salaryRange": {"min": 1},
                 "descriptionPlain": "About us",
+                "description": '<div>About <a href="https://acme.example">us</a></div>',
                 "lists": [{"text": "You", "content": "<li>Care</li>"}, {}],
                 "country": "IE",
             },
@@ -487,7 +489,7 @@ class BoardReaders(unittest.TestCase):
 
 
 # What each reader makes of BOARDS: the listings every reader gives, pinned when board() was split.
-BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
+BOARD_LISTINGS: dict[str, list[dict[str, Any]]] = {
     "greenhouse": [
         {
             "src": "greenhouse",
@@ -526,6 +528,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "employment": "FullTime",
             "text": "Plain text",
             "based": "Germany; France",
+            "links": ["https://acme.example"],
         }
     ],
     "lever": [
@@ -540,6 +543,7 @@ BOARD_LISTINGS: dict[str, list[dict[str, str]]] = {
             "employment": "Full-time",
             "text": "About us\nYou Care",
             "based": "Ireland; Web",
+            "links": ["https://acme.example"],
         },
         {
             "src": "lever",

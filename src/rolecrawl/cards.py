@@ -182,7 +182,7 @@ def rest_of(text: str) -> str:
 
     What init changes in an older note (decision 0044) changes nothing here. The reason counts under its earlier name
     whichever the note has, and rolecrawl's own tag whether or not it is there still: so it was in every note when the
-    version before kept its fingerprints.
+    version before kept its fingerprints. `website`, which came later, counts once there is something in it.
     """
     from .layout import CSS_CLASS  # here: all three import this module
     from .properties import OWN_TAGS
@@ -196,7 +196,8 @@ def rest_of(text: str) -> str:
     values["tags"] = f"{own} {yours}"  # first, wherever it is among them
     if CSS_CLASS in values.get("cssclasses", ""):  # rolecrawl's own, which only a note from decision 0067 on has
         values["cssclasses"] = values["cssclasses"].replace(CSS_CLASS, " ")
-    said = [f"{key} {value}" for key, value in sorted(values.items()) if key != "cssclasses" or _words(value)]
+    newer = {"cssclasses", names.WEBSITE.key}
+    said = [f"{key} {value}" for key, value in sorted(values.items()) if key not in newer or _words(value)]
     return _hash(_words(" ".join([*said, text.partition("\n---")[2]])))
 
 

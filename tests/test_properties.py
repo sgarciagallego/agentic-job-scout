@@ -664,7 +664,7 @@ class BeforeInitRuns(OlderVault):
     def test_the_export_has_the_reason_in_both_columns_and_the_tags_a_note_has(self) -> None:
         self.write(self.bolt / "Index.md", NEWER["Index"].replace("source:", "tags:\n  - dream\nsource:"))
         header, *rows = export.Csv().render(list(publish.tracked_roles(self.cfg)), False).decode().splitlines()
-        self.assertIn(",why_not,tags,motivation,dealbreaker,archived,folder", header)
+        self.assertIn(",why_not,tags,motivation,dealbreaker,website,archived,folder", header)
         for row, tags in zip(rows, ("job-role", "dream"), strict=True):
             why = '"Too far, and too junior"'
             self.assertIn(f",{why},{tags},Maps save lives,{why},", row)

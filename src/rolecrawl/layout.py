@@ -99,7 +99,7 @@ FOUND_BY_AI = (
 )
 NO_RESEARCH = f"Not researched yet. Moving the role to {names.TO_DRAFT} researches the company first."
 READ_BEFORE = "Read this before an interview. Your side comes only from your evidence."  # Preparation
-CSS_CLASS = "rolecrawl-index"  # on an Index note: the stylesheet shows four of its properties there
+CSS_CLASS = "rolecrawl-index"  # on an Index note: the stylesheet shows five of its properties there
 WORKING_TITLE = "Open the working notes"
 NO_ANSWERS = "No answer was prepared. The gaps are in the working notes below."
 MOST_WANTED = 6  # rows of "What they want most", as the research is asked for

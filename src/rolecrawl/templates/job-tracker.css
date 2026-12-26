@@ -55,10 +55,11 @@
   background-color: var(--background-secondary);
 }
 .callout[data-callout="earlier"] .callout-title { color: var(--text-normal); }
-/* A role's Index note shows the four properties you fill in. The others stay on the board, and in the note's source. */
+/* A role's Index note shows the four properties you fill in, and the company's website. The others stay on the board, and
+   in the note's source. */
 .rolecrawl-index .metadata-property:not(
   [data-property-key="status"], [data-property-key="motivation"],
-  [data-property-key="dealbreaker"], [data-property-key="applied"]
+  [data-property-key="dealbreaker"], [data-property-key="applied"], [data-property-key="website"]
 ) {
   display: none;
 }

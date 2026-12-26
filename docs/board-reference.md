@@ -231,7 +231,7 @@ They have other headings, such as Summary, Fit and Before you apply, and no `Pre
 
 Every new `Index` note has these, in this order. Those under "Yours to edit" are for you, and rolecrawl writes the others.
 
-`Index` shows only the four that are yours. The board has the others, and so does the note on a device without [the board's colours](files.md#in-obsidian).
+`Index` shows only the four that are yours, and `website`. The board has the others, and so does the note on a device without [the board's colours](files.md#in-obsidian).
 
 | Group | Property | Values |
 |---|---|---|
@@ -242,6 +242,7 @@ Every new `Index` note has these, in this order. Those under "Yours to edit" are
 | The role | `company`, `role` | The company's name and the advert's title |
 | | `location` | Where the work is done, such as "Hybrid, Pune, 2 days a week" or "Remote, country not stated" |
 | | `advert` | The advert's link |
+| | `website` | The home page of [the company's own site](#the-companys-website). Empty when nobody is sure of it |
 | Pay | `pay_min`, `pay_max` | For a year, in your currency. An "up to" figure has no `pay_min`, and pay by the day has neither |
 | | `pay_advertised` | The advert's own words, if it has any |
 | | `pay_basis` | Advertised, Company's other adverts, Market rate or Unknown |
@@ -254,6 +255,14 @@ Every new `Index` note has these, in this order. Those under "Yours to edit" are
 | | `source` | The job board, or `by hand` for a role that you added |
 
 Notes from earlier versions can have `years_asked`, `posted`, `needs_check`, `research`, `follow_up`, `contact` and `referral` as well. They stay, and the board does not show them. `tags` is yours: rolecrawl gives no new note a tag.
+
+<a id="the-companys-website"></a>
+
+### The company's website
+
+`website` comes from a link in the advert, when the site's name is the company's. Otherwise the research on the company fills it in. A job board, a careers site or a page such as LinkedIn is never taken for it.
+
+It stays empty when two sites have the company's name, or when the research is not sure. Type the address yourself then, or correct one that is wrong. rolecrawl never changes what is there, and never opens it.
 
 <a id="the-run-note"></a>
 

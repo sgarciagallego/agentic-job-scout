@@ -102,7 +102,9 @@ def current(status: str) -> str:
 
 MOTIVATION = Field("motivation", "Motivation")  # you: one sentence on why you want the job, read by each draft
 DEALBREAKER = Field("dealbreaker", "Dealbreaker")  # you: why you decided against it, counted by calibrate
-# What that property was called before decision 0044. It is read as well, until a major release drops it.
+# The company's own site: the advert or the research (website.py). What you type there is never changed.
+WEBSITE = Field("website")
+# What `dealbreaker` was called before decision 0044. It is read as well, until a major release drops it.
 WHY_NOT = "why_not"
 
 SHORTLISTED = "Shortlisted"  # a run, add or restore: a new role that fits

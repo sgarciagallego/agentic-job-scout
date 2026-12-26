@@ -90,6 +90,7 @@ not_found = "Who owns the company, how it interviews, and what employees say."
 values_fit = "High"
 values_why = "Its rules are to ask the carer first and to say it plainly, which match two things that matter to you: plain language, and testing with the people who use it."
 open_to_home = "Yes"
+website = "https://fennelbridge.example"
 
 
 [[advert]]
@@ -168,6 +169,7 @@ not_found = "Its values, who owns it, and how it interviews."
 values_fit = "Medium"
 values_why = "It asks its crews before it writes a course, which matches testing with the people who use it, though its values were not found."
 open_to_home = "Yes"
+website = "https://larkwater.example"
 
 
 [[advert]]
@@ -246,6 +248,7 @@ not_found = "How it interviews, and what employees say."
 values_fit = "High"
 values_why = "It publishes how disabled visitors can use each museum and tries its lessons in classrooms, which match accessibility and testing with the people who use it."
 open_to_home = "Yes"
+website = "https://quillhaven.example"
 
 
 [[advert]]
@@ -322,6 +325,7 @@ not_found = "How many people work there, how it interviews, and what employees s
 values_fit = "High"
 values_why = "It reads every lesson aloud to three farmers first and publishes what did not work, which matches testing with the people who use it."
 open_to_home = "Yes"
+website = "https://brindlecroft.example"
 
 
 [[advert]]

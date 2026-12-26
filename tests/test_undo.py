@@ -40,8 +40,10 @@ from rolecrawl import (
     run,
     undo,
     watch,
+    website,
     yaml_text,
 )
+from rolecrawl.liveness import frontmatter
 
 from .support import CFG, claude_answers, earlier_layout, in_the_container, made_up_ai, one_day, own_state_folder
 
@@ -357,6 +359,19 @@ class WhatAMoveBackUndoes(Board):
         )
         self.assert_yours_is_there(index)
         self.alert.assert_not_called()
+
+    def test_the_website_it_finds_goes_into_an_empty_property_in_the_same_write_as_the_status(self) -> None:
+        for n, (typed, kept) in enumerate({"": "https://www.acme.example", "https://mine.example": ""}.items()):
+            with self.subTest(typed):
+                index = self.role("Shortlisted", f"Acme {n}, Engineer", documents=False)
+                files.write_text(index, website.filled(files.note_text(index), typed))
+                self.claude.side_effect = lambda *_: NEW | {"website": "https://www.acme.example/?utm_source=x"}
+                with mock.patch.object(common, "write_note", side_effect=common.write_note) as write:
+                    self.moved_back(index, "To add")
+                writes = [call.args[1] for call in write.call_args_list if call.args[0] == index]
+                self.assertEqual([frontmatter(text, "status") for text in writes], ["Adding", "Shortlisted"])
+                self.assertEqual(frontmatter(files.note_text(index), "website"), kept or typed)
+                self.assertEqual(self.status(index), "Shortlisted")
 
     def test_from_ready_to_apply_to_to_add_both_go(self) -> None:
         for was in ("Ready to apply", "Draft failed"):

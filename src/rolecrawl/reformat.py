@@ -45,6 +45,7 @@ from . import (
     research,
     review,
     roles,
+    website,
 )
 from .common import Config
 from .publish import Role
@@ -753,7 +754,16 @@ def _top(cfg: Config, old: Old, above: str, says: str) -> str:
         "employer_page": liveness.employer_page(text),
     }
     parts = (publish.index_links(job, cfg, old.name), says, "\n".join(yours).strip())
-    return "\n\n".join([layout.with_class(head).rstrip("\n"), *filter(None, parts)]) + "\n"
+    head = website.placed(layout.with_class(head), _website(old))
+    return "\n\n".join([head.rstrip("\n"), *filter(None, parts)]) + "\n"
+
+
+def _website(old: Old) -> str:
+    """The company's own website, from the links in its older notes and in its advert, or ""."""
+    said, ad = [*old.text.values()], old.folder / f"{roles.AD}.md"
+    with contextlib.suppress(OSError, files.NotTextError):  # the move needs nothing of the advert
+        said += [] if files.in_cloud(ad) else [files.note_text(ad)]
+    return website.from_links(old.role.value("company"), old.role.get(names.ADVERT.key), website.sites("\n".join(said)))
 
 
 def _feed(text: str) -> str:

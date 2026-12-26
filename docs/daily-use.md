@@ -17,7 +17,7 @@ You need a role on the board ([Quick start](../README.md#quick-start)) and the w
 1. **Open the board:** `Tracker.base` in Obsidian, in its **Pipeline** view. New matches are in Shortlisted.
 2. **Read a card.** It shows how well the job fits, where it is, what it pays, and when the advert closes.
 3. **Open it to read more:**
-   - `Index` has the facts in a table, why the job fits you, where you fall short, and what to check
+   - `Index` has the company's website, the facts in a table, why the job fits you, where you fall short, and what to check
    - `Company` says who the employer is, and if anything is wrong
    - `Ad` is the advert, word for word
 4. **Say why you want it.** Type one rough sentence in `motivation`, which [the letter puts before any other reason](applications.md#say-why-you-want-the-job).

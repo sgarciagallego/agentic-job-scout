@@ -21,7 +21,22 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import ai, cards, common, files, gate, layout, names, places, reasons, roles, settings, status, yaml_text
+from . import (
+    ai,
+    cards,
+    common,
+    files,
+    gate,
+    layout,
+    names,
+    places,
+    reasons,
+    roles,
+    settings,
+    status,
+    website,
+    yaml_text,
+)
 from . import notify as alerts
 from .changes import set_aside
 from .common import Config, Job, key, locked, note_lock, today
@@ -37,7 +52,7 @@ log = logging.getLogger(__name__)
 # keeps their properties as they are.
 PROPERTIES = [
     "status", names.MOTIVATION.key, names.DEALBREAKER.key, "applied",  # yours to edit
-    "company", "role", "location", "advert",                      # the role
+    "company", "role", "location", "advert", names.WEBSITE.key,   # the role
     "pay_min", "pay_max", "pay_advertised", "pay_basis",         # pay, a year, in your currency
     "skills", "values", "confidence", "employment",              # fit and terms
     "closes", "listing", "advert_changed", "found", "source",    # the advert
@@ -216,6 +231,14 @@ def company_of(job: Job) -> str:
         or host_of(job["url"])
         or str(job["src"])
     )
+
+
+def website_of(job: Job) -> str:
+    """The company's own home page: from the advert, else as the research answered it, or "" when nobody is sure."""
+    company, advert = company_of(job), str(job["url"])
+    links = [str(job.get("employer_page") or ""), *(job.get("links") or []), *website.sites(job.get("text") or "")]
+    answer = (job.get("research") or {}).get(names.WEBSITE.key)
+    return website.from_links(company, advert, links) or website.from_answer(company, advert, answer)
 
 
 def note_name(job: Job) -> str:
@@ -533,6 +556,7 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
         "company": company_of(job),
         "role": job["title"],
         names.ADVERT.key: job["url"],
+        names.WEBSITE.key: website_of(job) or None,
         "source": BY_HAND if job.get("by_hand") else job["src"],
         "location": location_of(job),
         "employment": v.get("employment") or "Not stated",

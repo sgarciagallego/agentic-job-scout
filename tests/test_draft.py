@@ -1892,7 +1892,8 @@ class Prompts(unittest.TestCase):
         # Between them the two steps write all that the notes and the letter are made from, each exactly once.
         both = [*research.WEB_SECTIONS, *research.WRITING_SECTIONS]
         company = layout.HEADINGS[roles.COMPANY]
-        self.assertEqual(sorted(both), sorted([*company, *layout.PROFILE, *roles.PREPARED, layout.EXAMPLES]))
+        asked = [*company, *layout.PROFILE, *roles.PREPARED, layout.EXAMPLES, research.WEBSITE]
+        self.assertEqual(sorted(both), sorted(asked))
 
     def test_the_web_step_is_asked_for_the_rows_of_both_tables(self) -> None:
         body = files.prompt_file(research.WEB_PROMPT, shipped=True)[1]

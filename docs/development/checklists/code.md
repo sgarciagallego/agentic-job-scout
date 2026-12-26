@@ -42,5 +42,7 @@ Use this for any change to Python or shell code, and to its tests. Ruff, mypy an
   Source: project rule.
 - [ ] **A test that waits for another of its threads does so through `wait_for`,** in `tests/support.py`. It waits up to two minutes, then fails that test and says why. A CI machine can need more than 5 seconds for one step, and a stand-in that goes on too early fails the next test instead.
   Source: project rule.
+- [ ] **A test with a time limit gives it at least 0.05 seconds.** The clock of Python 3.12 on Windows moves in steps of about 0.016 seconds. A shorter limit can be over before the test has begun.
+  Source: project rule.
 - [ ] **A refactor starts with tests that pin what the code does,** and they pass unchanged after it.
   Source: project rule, [Standards](../standards.md#code).

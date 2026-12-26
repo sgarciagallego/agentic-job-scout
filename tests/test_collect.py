@@ -1801,14 +1801,14 @@ class SecondTry(unittest.TestCase):
         first: dict[str, Any] = {name: (name, [], {"count": 0, "ok": False, "why": common.Refusal.NO_ANSWER})}
 
         def run(_t: Any) -> Any:
-            time.sleep(0.02)
+            time.sleep(0.1)
             return name, [], {"count": 0, "ok": False, "why": common.Refusal.BUSY}
 
         again: list[Any] = [(None, {"ats": "workday"})]
-        for limit, why in ((0.01, common.Refusal.NO_ANSWER), (60, common.Refusal.BUSY)):
+        for limit, why in ((0.05, common.Refusal.NO_ANSWER), (60, common.Refusal.BUSY)):  # a clock can step by 0.016 s
             with self.subTest(limit), mock.patch.object(collect, "SECOND_TRY_SECONDS", limit):
-                second = collect.ask_again(again, first, run, set())
-                self.assertEqual(second[name][2]["why"], why)
+                read = first | collect.ask_again(again, first, run, set())  # one with no turn left is not in the second
+                self.assertEqual(read[name][2]["why"], why)
 
     def test_a_board_with_no_turn_left_keeps_its_first_reason(self) -> None:
         """A turn after the end is refused before the end, when the queue of its site is long."""

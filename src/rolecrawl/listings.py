@@ -16,7 +16,7 @@ from email.utils import parsedate_to_datetime
 from html import unescape
 from typing import Any
 
-from . import places
+from . import figures, places
 
 # A listing as every stage passes it on: src, co, title, loc, date, url, pay, employment and text,
 # plus whatever later stages add (score, verdict, pay_info and so on).
@@ -363,14 +363,14 @@ def pay_text(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
     Gives '' when neither end is known, so a range with no figures never reads as pay.
     """
     ends = [str(n) if str(n or "").strip("0.") else "" for n in (low, high)]
-    figures = f"from {ends[0]}" if ends[0] and not ends[1] else "-".join(dict.fromkeys(filter(None, ends)))
-    return " ".join(str(x) for x in (figures, currency, note) if x) if figures else ""
+    span = f"from {ends[0]}" if ends[0] and not ends[1] else "-".join(dict.fromkeys(filter(None, ends)))
+    return " ".join(str(x) for x in (span, currency, note) if x) if span else ""
 
 
 def pay_before(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
     """The same as 5.17.5 gave it, for `once_read`."""
-    figures = "-".join(str(n) for n in (low, high) if n not in (None, ""))
-    return " ".join(str(x) for x in (figures, currency, note) if x) if figures else ""
+    span = "-".join(str(n) for n in (low, high) if n not in (None, ""))
+    return " ".join(str(x) for x in (span, currency, note) if x) if span else ""
 
 
 def with_pay(listing: Job, low: Any, high: Any, currency: Any) -> Job:
@@ -395,16 +395,25 @@ def pay_for(low: Any, high: Any, currency: Any, per: str, text: Callable[..., st
 def pay_named(low: Any, high: Any, currency: Any, word: str, known: dict[str, str]) -> str:
     """`pay_for` where a source has words of its own for the time, each with ours in `known`.
 
-    A word that is not there stays behind the currency, as the figures say by themselves whether they are a year's.
+    A year is not named. An employer can say it beside a month's pay, and the figures show by themselves whether they
+    are a year's. A word that `figures` does not know goes between them and the currency, so that the floor drops
+    nothing by them.
     """
-    if word and word not in known:
+    per = known.get(word, word)
+    said = next((f.per for f in figures.figures(f"1 GBP {per}")), "")
+    if said == "year":
+        return pay_text(low, high, currency)
+    if said and word not in known:  # such as "pro Monat"
         return pay_text(low, high, currency, word)
-    return pay_for(low, high, currency, known.get(word, ""))
+    return pay_for(low, high, currency, per)
 
 
 def figure(n: Any) -> str:
-    """A figure of pay without decimals that say nothing: "80000" for "80000.00" or 80000.0."""
-    return re.sub(r"\.0+$", "", str(n or ""))
+    """A figure of pay without decimals that say nothing: "80000" for "80000.00" or 80000.0.
+
+    Three digits after a dot are thousands, as in "70.000".
+    """
+    return re.sub(r"\.00?$", "", str(n or ""))
 
 
 def epoch(v: Any) -> str:

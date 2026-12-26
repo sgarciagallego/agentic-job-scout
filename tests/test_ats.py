@@ -162,7 +162,7 @@ RARE: dict[str, tuple[Any, dict[str, Any]]] = {
             "payTransparencySalaryCurrency": "GBP",
             "payTransparencySalaryPayPeriod": "Annual",
         },
-        {"pay": "50000-70000 GBP per year"},
+        {"pay": "50000-70000 GBP"},
     ),
 }
 # The least that an advert has on each platform.
@@ -506,11 +506,17 @@ class PayInTwoFigures(unittest.TestCase):
             ("HOUR", 25.0, 28.5, "GBP", "25-28.5 per hour (GBP)", False),
             ("Day", 200, 230, "GBP", "200-230 per day (GBP)", False),
             ("WEEK", 800, 900, "GBP", "800-900 per week (GBP)", True),  # not read, so it drops nothing
-            ("YEAR", 50000, 59000, "GBP", "50000-59000 GBP per year", False),
-            ("YEAR", 50000, None, "GBP", "from 50000 GBP per year", True),
-            ("per annum", 50000, 59000, "GBP", "50000-59000 GBP per annum", False),
-            ("fixed", 15000, 18000, "CHF", "15000-18000 CHF fixed", False),  # as when nothing is named
+            ("YEAR", 50000, 59000, "GBP", "50000-59000 GBP", False),
+            ("YEAR", 50000, None, "GBP", "from 50000 GBP", True),
+            ("YEAR", 3000, 4500, "GBP", "3000-4500 GBP", True),  # a month's, so the word is a mistake
+            ("per annum", 50000, 59000, "GBP", "50000-59000 GBP", False),
+            ("per annum", 3000, 4500, "GBP", "3000-4500 GBP", True),
+            ("pro Monat", 3000, 4200, "GBP", "3000-4200 GBP pro Monat", False),
+            ("Monat", 15000, 18000, "CHF", "15000-18000 Monat (CHF)", True),  # no word that we know
+            ("fixed", 15000, 18000, "CHF", "15000-18000 fixed (CHF)", True),
             (None, 50000, 59000, "GBP", "50000-59000 GBP", False),
+            (None, "55.500", "70.000", "GBP", "55.500-70.000 GBP", True),  # a dot before thousands
+            (None, "50.000", "59.500", "GBP", "50.000-59.500 GBP", False),
         ):
             with self.subTest(unit, pay=pay):
                 salary = {"currency": currency, "value": {"minValue": low, "maxValue": high, "unitText": unit}}
@@ -541,13 +547,19 @@ class PayInTwoFigures(unittest.TestCase):
                 self.assertEqual((found["pay"], self.under_the_floor(found) == []), (pay, passes))
                 self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"pay": ""}))
 
-    def test_pay_on_hibob_for_a_time_that_we_do_not_know_keeps_its_currency_beside_the_figures(self) -> None:
-        pay = RARE["hibob"][0]
-        found = one_advert("hibob", pay | {"payTransparencySalaryPayPeriod": "annual"})
-        self.assertEqual(
-            (found["pay"], self.under_the_floor(found, salary_floor=80000)),
-            ("50000-70000 GBP annual", ["pay under floor"]),
-        )
+    def test_pay_on_hibob_drops_nothing_when_its_time_is_unknown_or_the_figures_are_too_small_for_it(self) -> None:
+        for period, low, high, pay, drops in (
+            ("Annual", 50000, 70000, "50000-70000 GBP", ["pay under floor"]),
+            ("Annual", 3000, 4500, "3000-4500 GBP", []),
+            ("Monat", 50000, 70000, "50000-70000 Monat (GBP)", []),
+        ):
+            with self.subTest(period, pay=pay):
+                ends = {"payTransparencyMinSalary": low, "payTransparencyMaxSalary": high}
+                found = one_advert("hibob", RARE["hibob"][0] | ends | {"payTransparencySalaryPayPeriod": period})
+                self.assertEqual((found["pay"], self.under_the_floor(found, salary_floor=80000)), (pay, drops))
+                self.assertEqual(
+                    found["fingerprint_before"], listings.fingerprint(found | {"pay": f"{low}-{high} GBP"})
+                )
 
 
 class MissingParts(unittest.TestCase):

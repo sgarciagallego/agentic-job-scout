@@ -7,6 +7,15 @@ from typing import Any
 from . import listings, sources, web
 from .listings import Job
 
+# HiBob's words for the time that pay is for
+PERIODS = {
+    "Annual": "per year",
+    "Monthly": "per month",
+    "Weekly": "per week",
+    "Daily": "per day",
+    "Hourly": "per hour",
+}
+
 
 def read(s: str) -> list[Job]:
     """A HiBob careers site, from the endpoint its pages load their jobs from."""
@@ -16,10 +25,14 @@ def read(s: str) -> list[Job]:
         raise sources.SourceDownError(f"https://{s}.careers.hibob.com")
 
     def one(j: dict[str, Any]) -> Job:
-        lo, hi = j.get("payTransparencyMinSalary"), j.get("payTransparencyMaxSalary")
-        pay = f"{lo}-{hi} {j.get('payTransparencySalaryCurrency') or ''}".strip() if lo and hi else ""
+        lo, hi, currency, period = (
+            j.get(f"payTransparency{part}") or ""
+            for part in ("MinSalary", "MaxSalary", "SalaryCurrency", "SalaryPayPeriod")
+        )
+        pay = listings.pay_for(listings.figure(lo), listings.figure(hi), currency, PERIODS.get(period, period))
+        before = f"{lo}-{hi} {currency}".strip() if lo and hi else ""
         text = "\n".join(j.get(k) or "" for k in ("description", "responsibilities", "requirements", "benefits"))
-        return listings.job(
+        listing = listings.job(
             "hibob",
             s,
             j.get("title"),
@@ -30,5 +43,6 @@ def read(s: str) -> list[Job]:
             employment=j.get("employmentType") or "",
             text=text,
         )
+        return listings.once_read(listing, pay=before)
 
     return sources.read_each(d.get("jobAdDetails") or [], one)

@@ -13,6 +13,7 @@ from rolecrawl import (
     gate,
     job_boards,
     job_feeds,
+    listings,
     places,
     sources,
     web,
@@ -146,8 +147,9 @@ RARE: dict[str, tuple[Any, dict[str, Any]]] = {
             "payTransparencyMinSalary": 50000,
             "payTransparencyMaxSalary": 70000,
             "payTransparencySalaryCurrency": "GBP",
+            "payTransparencySalaryPayPeriod": "Annual",
         },
-        {"pay": "50000-70000 GBP"},
+        {"pay": "50000-70000 GBP per year"},
     ),
 }
 # The least that an advert has on each platform.
@@ -185,6 +187,10 @@ class BoardReaders(unittest.TestCase):
             with self.subTest(ats):
                 found = one_advert(ats, more)
                 self.assertEqual({k: found.get(k) for k in expected}, expected)
+
+    def test_hibobs_pay_without_its_time_is_still_what_the_version_before_read(self) -> None:
+        found = one_advert("hibob", RARE["hibob"][0])
+        self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"pay": "50000-70000 GBP"}))
 
     def test_an_advert_with_the_least_that_one_has_is_read_with_the_rest_empty(self) -> None:
         rest = ("loc", "date", "pay", "employment", "text", "based")
@@ -397,6 +403,8 @@ class MissingParts(unittest.TestCase):
             "data": [{"title": "Dev", "url": "u", "compensation_minimum": 50000, "compensation_currency": "GBP"}]
         }
         self.assertEqual(read("pinpoint", pinpoint)[0]["pay"], "50000 GBP")
+        hibob = {"jobAdDetails": [{"title": "Dev", "payTransparencyMaxSalary": 70000.0}]}
+        self.assertEqual(read("hibob", hibob)[0]["pay"], "70000")
 
     def test_feeds_leave_missing_pay_and_places_out(self) -> None:
         with mock.patch.object(web, "get_json", return_value={"jobs": [{"title": "Dev", "minSalary": 50000}]}):

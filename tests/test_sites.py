@@ -1,0 +1,103 @@
+"""Tests for sites.py: the sites whose terms ban bots."""
+
+from __future__ import annotations
+
+import unittest
+
+
+class NeverRead(unittest.TestCase):
+    """Sites whose terms ban bots are never read, and research is blocked from the same list."""
+
+    def test_the_list_holds_the_four_sites_and_their_country_domains(self) -> None:
+        from rolecrawl import sites
+
+        for site in (
+            "linkedin.com",
+            "lnkd.in",
+            "indeed.com",
+            "indeed.co.uk",
+            "glassdoor.com",
+            "glassdoor.de",
+            "levels.fyi",
+        ):
+            with self.subTest(site):
+                self.assertIn(site, sites.NEVER_READ)
+
+    def test_research_is_blocked_from_exactly_the_never_read_list(self) -> None:
+        from rolecrawl import ai, ai_anthropic, sites
+
+        question = ai.Ask(rules="rules", prompt="prompt", model="sonnet", searches=1)
+        for tool in ai_anthropic.web_tools(question):
+            with self.subTest(tool["name"]):
+                self.assertEqual(tool["blocked_domains"], list(sites.NEVER_READ))
+                self.assertIn("levels.fyi", tool["blocked_domains"])
+
+    def test_a_site_and_its_subdomains_are_never_read_and_a_lookalike_is(self) -> None:
+        from rolecrawl import sites
+
+        for url in (
+            "https://www.levels.fyi/jobs",
+            "https://uk.linkedin.com/jobs/view/1",
+            "HTTPS://WWW.Indeed.Co.UK/x",
+            "https://www.indeed.fr/",
+            "https://www.linkedin.cn/",
+            "https://%6cinkedin.com/",
+            "https://www%2Elinkedin.com/",
+            "https://linkedin.com%3A443/",
+            "https://linkedin.com./",
+            "https://linkedin%E3%80%82com/",
+            "https://linkedin\u3002com/",
+            "https://\uff4c\uff49nkedin.com/",
+            "https://linked\u00adin.com/",
+            "https://me@LinkedIn.com:443/",
+            "https://%69ndeed.fr/",
+        ):
+            with self.subTest(url):
+                self.assertTrue(sites.never_read(url))
+        for url in (
+            "https://notlinkedin.com/",
+            "https://linkedin.com.example.org/",
+            "https://acme.example/linkedin.com",
+            "https://glassdoor.example.com/",
+            "https://glassdoor.com.example.org/",
+            "https://myglassdoor.nl/",
+            "https://glassdoor.software/",
+            "https://levels.nl/",
+            "https://indeed.acme.io/",
+        ):
+            with self.subTest(url):
+                self.assertFalse(sites.never_read(url))
+
+    def test_glassdoor_is_never_read_in_any_country(self) -> None:
+        from rolecrawl import sites
+
+        endings = [
+            "co.in",
+            "nl",
+            "it",
+            "at",
+            "be",
+            "ch",
+            "sg",
+            "co.nz",
+            "com.hk",
+            "com.br",
+            "com.mx",
+            "com.ar",
+            "pt",
+            "se",
+            "pl",
+            "co.za",
+            "dk",
+            "fi",
+            "co.jp",
+            "com.tr",
+        ]
+        for ending in endings:
+            with self.subTest(ending):
+                self.assertTrue(sites.never_read(f"https://www.glassdoor.{ending}/Job/x"))
+                self.assertTrue(sites.never_read(f"https://glassdoor.{ending}"))
+
+
+if __name__ == "__main__":
+    unittest.main()

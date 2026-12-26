@@ -32,8 +32,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from . import ai_program, binned, check_look, files, layout, names, render, roles, scratch, theme, ui
-from .common import Config, config, plain
+from .common import Config, config
 from .liveness import frontmatter
+from .names import plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
 from .verify_claims import load_settings as load_claim_settings
@@ -556,7 +557,7 @@ def check(folder: Path, only: Sequence[Path] | None = None, printed: bool = True
             early_warn.append(plain(label, "not printed to PDF, so its pages were not counted"))
             bad += placeholder_fails(label, source_html, None)
         elif not p.exists():
-            # These are plain: fixed text and numbers only, so a draft alert can show them (common.plain).
+            # These are plain: fixed text and numbers only, so a draft alert can show them (names.plain).
             bad.append(plain(label, "no PDF next to the HTML (export or print it to PDF)", short="{what} has no PDF"))
             continue
         else:

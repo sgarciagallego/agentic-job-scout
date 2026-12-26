@@ -107,7 +107,7 @@ class MovedCards(RoleBoard):
         self.assertNotIn("Leeds", "\n".join(logs.output))
 
     def test_a_failed_draft_alert_names_a_first_failure_built_only_from_fixed_text_and_numbers(self) -> None:
-        from rolecrawl.common import plain
+        from rolecrawl.names import plain
 
         self.role("Acme", "To draft")
         quote = 'Cover letter: asks about location or logistics: "…could I work from Leeds?"'

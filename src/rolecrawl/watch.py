@@ -89,7 +89,6 @@ from .common import (
     LOGS,
     Config,
     DamagedError,
-    Plain,
     StateBusyError,
     change_note,
     config,
@@ -109,7 +108,7 @@ from .common import (
     work_on,
 )
 from .liveness import frontmatter, set_field
-from .names import Reason, short
+from .names import Plain, Reason, short
 from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import day_list, slots
 from .status import no_column_why

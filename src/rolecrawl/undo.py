@@ -308,7 +308,7 @@ def _why(e: BaseException) -> str:
         return e.summary
     if not isinstance(e, OSError):
         return str(e)
-    if common.disk_full(e):
+    if files.disk_full(e):
         return "The disk is full."
     name = Path(str(e.filename)).name if e.filename else "One of its notes"
     held = " Another program may have it open." if isinstance(e, PermissionError) else ""

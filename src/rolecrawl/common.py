@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import IO, Any, ClassVar, Literal, LiteralString
+from typing import IO, Any, ClassVar
 
 from . import files, names, robots, settings, sites, ui
 
@@ -71,28 +71,6 @@ ROBOTS_OLDEST = 30  # days: how old a copy may stand in while the site cannot gi
 # plus whatever later stages add (score, verdict, pay_info and so on).
 Job = dict[str, Any]
 Config = dict[str, Any]
-
-
-class Plain(names.Reason):
-    """A check's failure built only from fixed text and numbers, by `plain`: safe for a log or an alert.
-
-    It quotes nothing from your letter, CV, evidence or settings, so a draft alert can show it.
-    """
-
-
-def plain(
-    label: Literal["CV", "Cover letter"], template: LiteralString, *numbers: int, short: LiteralString = ""
-) -> Plain:
-    """A failure such as "CV: 3 pages, expected at most 2". The templates must be literals, and only numbers fill them.
-
-    `short` is what the alert of a failed draft says of it, and is needed only for what can fail one: "the CV has 3
-    pages, and may have 2".
-    """
-    if not all(type(n) is int for n in numbers):
-        raise TypeError("only whole numbers can fill a plain failure")
-    what = "the CV" if label == "CV" else "the cover letter"
-    told = f"{short.format(*numbers, what=what)}. Its Application note says what to fix." if short else ""
-    return Plain(f"{label}: " + template.format(*numbers), told)
 
 
 def config_path() -> Path:
@@ -266,7 +244,7 @@ class LogFormatter(logging.Formatter):
     """Says in a line that the disk is full. A traceback would hide the one thing to do, and is no sign of a bug."""
 
     def formatException(self, ei: Any) -> str:  # noqa: N802 - the name logging calls it by
-        return "The disk is full." if disk_full(ei[1]) else super().formatException(ei)
+        return "The disk is full." if files.disk_full(ei[1]) else super().formatException(ei)
 
 
 class TerminalFormatter(LogFormatter):
@@ -298,7 +276,7 @@ class LogFile(logging.FileHandler):
     """A log that says nothing of a full disk: Python's own would print a traceback for each line, over the message."""
 
     def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - the name logging calls it by
-        if not disk_full(sys.exc_info()[1]):
+        if not files.disk_full(sys.exc_info()[1]):
             super().handleError(record)
 
 
@@ -1224,17 +1202,6 @@ def get_json(url: str, **kw: Any) -> Any:
         return json.loads(body) if body else None
     except ValueError:
         return None
-
-
-DISK_FULL = names.Reason(
-    "The disk is full, so this stopped. Free some space, then run it again.",
-    "The disk is full. Free some space, and the next run catches up.",
-)
-
-
-def disk_full(e: BaseException | None) -> bool:
-    """Whether an error is the system refusing a write for want of room: a full disk, or your quota on it."""
-    return isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
 
 
 MAX_ADVERT = 200_000  # characters kept of one advert's text: Claude is shown the first 14,000, or 16,000 in research

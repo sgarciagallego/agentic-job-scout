@@ -61,7 +61,8 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import Config, NoteChangedError, change_note, config, disk_full, end_work, keeps_settings, start_work
+from .common import Config, NoteChangedError, change_note, config, end_work, keeps_settings, start_work
+from .files import disk_full
 from .liveness import frontmatter, set_field
 from .publish import Role
 from .verify_claims import names_a_tool, sources, text_of, years_to_mend

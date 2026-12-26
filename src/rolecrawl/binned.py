@@ -241,7 +241,7 @@ def _try(place: Path) -> None:
     except OSError as e:
         raise BinError(
             DISK_FULL
-            if common.disk_full(e)
+            if files.disk_full(e)
             else f"rolecrawl cannot write to {ui.short(nearest)}: {e.strerror or e}. It needs that folder, so it stopped "
             "before any work. Check its permissions and its disk first."
         ) from e
@@ -333,7 +333,7 @@ def _new_folder(parents: Sequence[Path], name: str) -> Path:
             continue
         except OSError as e:
             raise BinError(
-                DISK_FULL if common.disk_full(e) else f"{ui.short(item)} could not be made: {e.strerror}. {STAYED}"
+                DISK_FULL if files.disk_full(e) else f"{ui.short(item)} could not be made: {e.strerror}. {STAYED}"
             ) from e
         else:
             return item
@@ -426,7 +426,7 @@ def _why(e: OSError, name: str) -> str:
     """Why a move failed, and what to do about it."""
     if isinstance(e, PermissionError) and files.held_here():
         return f"{name} is open in another program, so the files stayed where they were. Close it first."
-    return DISK_FULL if common.disk_full(e) else f"{name} could not be moved: {e.strerror or e}. {STAYED}"
+    return DISK_FULL if files.disk_full(e) else f"{name} could not be moved: {e.strerror or e}. {STAYED}"
 
 
 # ---------- emptying it ----------

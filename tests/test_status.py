@@ -250,7 +250,7 @@ class WhatNeedsYou(Fixture):
         self.assertEqual(self.standing().problems, [])
 
     def test_a_full_disk_is_named_before_all_else(self) -> None:
-        self.lines[status.LAST_ATTEMPT] = f"2026-12-24 07:01, stopped: {common.DISK_FULL}"
+        self.lines[status.LAST_ATTEMPT] = f"2026-12-24 07:01, stopped: {files.DISK_FULL}"
         with mock.patch("shutil.disk_usage", return_value=mock.Mock(total=9, free=3_000_000)):
             first, *others = self.standing().problems
         self.assertEqual(first.what, "The disk with the adverts that a run saves has 3 MB left, and it needs 400 MB.")

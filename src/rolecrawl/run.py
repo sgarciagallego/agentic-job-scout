@@ -39,7 +39,6 @@ from .changes import set_aside
 from .collect import JOB_FEEDS, collect, network_fault
 from .common import (
     ALREADY_GOING,
-    DISK_FULL,
     HUNG_AFTER,
     LISTINGS,
     LOGS,
@@ -49,7 +48,6 @@ from .common import (
     Job,
     StateBusyError,
     config,
-    disk_full,
     end_work,
     keeps_settings,
     key,
@@ -64,6 +62,7 @@ from .common import (
     today,
     update_state,
 )
+from .files import DISK_FULL, disk_full
 from .gate import gate
 from .liveness import check as check_live
 from .liveness import tracked_boards

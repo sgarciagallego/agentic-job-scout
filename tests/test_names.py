@@ -24,7 +24,7 @@ from typing import Any
 from unittest import mock
 
 from rolecrawl import add, ai, cli, draft, files, llm, names, notify, publish, run, settings, tracker, ui, watch
-from rolecrawl.common import plain
+from rolecrawl.names import plain
 
 from .support import CFG
 from .test_documentation import outside_code, shipped_messages

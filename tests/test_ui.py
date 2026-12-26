@@ -553,7 +553,7 @@ class InOnePiece(unittest.TestCase):
         self.assertLessEqual(max(map(len, plain.splitlines())), 30)
 
     def test_a_path_with_spaces_in_a_stop_is_never_split(self) -> None:
-        from rolecrawl import common, ui
+        from rolecrawl import common, files, ui
 
         with tempfile.TemporaryDirectory(prefix="my  settings ") as folder:
             broken, encoded, missing = (
@@ -900,7 +900,7 @@ class Bugs(unittest.TestCase):
 
 class FullDisk(unittest.TestCase):
     def test_a_full_disk_says_so_and_is_never_called_a_bug(self) -> None:
-        from rolecrawl import cli, common, run
+        from rolecrawl import cli, files, run
 
         for code in (errno.ENOSPC, errno.EDQUOT):
             err = io.StringIO()
@@ -922,7 +922,7 @@ class FullDisk(unittest.TestCase):
             self.assertRaises(OSError),
         ):
             run.main()
-        told.assert_called_once_with(common.DISK_FULL)
+        told.assert_called_once_with(files.DISK_FULL)
 
 
 class CommandName(unittest.TestCase):

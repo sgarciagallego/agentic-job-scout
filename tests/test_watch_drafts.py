@@ -73,7 +73,7 @@ class DraftsReady(RoleBoard):
     def test_one_that_failed_among_three_has_its_own_alert_and_the_others_make_one(self) -> None:
         for name in self.ends:
             self.role(name, "To draft")
-        self.outcomes["Bolt"] = draft.Outcome(bad=[common.Plain("CV: 3 pages, expected at most 2")])
+        self.outcomes["Bolt"] = draft.Outcome(bad=[names.Plain("CV: 3 pages, expected at most 2")])
         w = self.watcher()
         w.look()
         self.end(w, "Acme", "Bolt", "Crux")

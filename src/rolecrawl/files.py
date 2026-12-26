@@ -539,6 +539,17 @@ def write_whole(path: Path, text: str, private: bool = False) -> None:
     replace(tmp, path)  # waits a moment if another program has the file open, as Windows refuses then
 
 
+DISK_FULL = names.Reason(
+    "The disk is full, so this stopped. Free some space, then run it again.",
+    "The disk is full. Free some space, and the next run catches up.",
+)
+
+
+def disk_full(e: BaseException | None) -> bool:
+    """Whether an error is the system refusing a write for want of room: a full disk, or your quota on it."""
+    return isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
+
+
 def held_here() -> bool:
     """Whether a PermissionError from a rename can mean another program holds the file: on Windows only."""
     return sys.platform == "win32"

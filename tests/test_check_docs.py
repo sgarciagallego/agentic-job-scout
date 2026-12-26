@@ -159,7 +159,7 @@ class ApplicationRules(unittest.TestCase):
         from unittest import mock
 
         from rolecrawl import check_docs
-        from rolecrawl.common import Plain
+        from rolecrawl.names import Plain
 
         with tempfile.TemporaryDirectory() as tmp:
             for doc in (f"{check_docs.NAME} - Acme", f"{check_docs.NAME} - Cover letter (Acme)"):
@@ -209,7 +209,7 @@ class ApplicationRules(unittest.TestCase):
         from unittest import mock
 
         from rolecrawl import check_docs, verify_claims
-        from rolecrawl.common import Plain
+        from rolecrawl.names import Plain
 
         advert = "Our best hires have cut page load times by 47%. Join a team of 300 engineers."
         with tempfile.TemporaryDirectory() as tmp:
@@ -933,7 +933,7 @@ class TextFromTheHtml(unittest.TestCase):
         self.assertFalse(any("pdftotext" in w or "(in the HTML)" in w for w in warn), warn)
 
     def test_a_pdf_that_cannot_be_counted_fails_plainly(self) -> None:
-        from rolecrawl.common import Plain
+        from rolecrawl.names import Plain
 
         bad, _ = self.check("<p>Dear Acme,</p>", "<p>Full right to work in the UK.</p>", pdf=(None, ""))
         cannot = [b for b in bad if "cannot count the pages" in b]

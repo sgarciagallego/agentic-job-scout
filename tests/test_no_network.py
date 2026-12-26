@@ -170,7 +170,7 @@ class NoNetwork(unittest.TestCase):
         ):
             with self.subTest(name):
                 done = self.sample(f"sample.{name}")
-                self.assertEqual(done.returncode, 1, done.stderr)
+                self.assertNotEqual(done.returncode, 0, done.stderr)  # Python 3.12 gives 5 when no test began
                 self.assertIn(f"\nFAILED ({failed}=1)\n", done.stderr)
                 self.assertEqual(done.stderr.count("tried to reach uncaught.example"), 1, done.stderr)
 

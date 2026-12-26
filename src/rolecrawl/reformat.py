@@ -1106,7 +1106,7 @@ def _file(cfg: Config, old: Old, answer: Mapping[str, Any]) -> None:
     aside = binned.put(cfg, old.folder, BINNED, why, there, copies=True)
     if roles.APPLICATION in new:
         line = (
-            "moved the notes to the headings of today. The older ones are in the bin, "
+            "moved these notes to the format that every role has. The older ones are in the bin, "
             f"`{binned.where(cfg, aside.folder)}`. {aside.until}."
         )
         new[roles.APPLICATION] = layout.log_line(new[roles.APPLICATION], line)

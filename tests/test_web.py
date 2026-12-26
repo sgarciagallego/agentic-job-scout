@@ -353,10 +353,11 @@ class OneSite(unittest.TestCase):
         self.assertEqual([at for _, at in self.sent][1:], [0, 1, 2])
 
     def test_your_own_older_copy_of_the_settings_keeps_the_pace_that_ships(self) -> None:
-        older = {"default_gap": 0.25, "max_gap": 10, "gaps": {"api.lever.co": 2.0}, "feeds": {"min_hours": 6}}
+        older = {"default_gap": 0.25, "max_gap": 10, "gaps": {"api.lever.co": 2.0}, "feeds": {}}
         with mock.patch.object(common, "_HOSTS", older):
             self.assertEqual(common.site_of("acme.recruitee.com"), "recruitee.com")
             self.assertEqual(common.discover_gap(), 1.0)
+            self.assertEqual(common.feed_hours(), 6)
             self.assertEqual(common._gap("acme.wd1.myworkdayjobs.com"), 1.0)
             self.assertEqual(common._gap("api.lever.co"), 2.0)
 

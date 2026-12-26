@@ -99,7 +99,7 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-_LIST = files.reference("tools")  # data/tools.toml
+_LIST = files.reference("tools", "tools")  # data/tools.toml
 TOOLS: list[str] = _LIST["tools"]
 # Those that are ordinary words too. Your own copy of the file may be older and have no such list.
 ALSO_WORDS: frozenset[str] = frozenset(_LIST.get("also_words", []))

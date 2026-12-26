@@ -441,8 +441,12 @@ class RateThem(Fixture):
             self.assertEqual(doctor.copies_to_mend(), ["your copy of prompts/review.md"])
             (mine / "prompts" / "review.md").unlink()
             (mine / "data").mkdir()
-            for name, said in (("models.toml", "models.toml has a mistake on line 1"), ("companies.json", "line 1")):
-                files.write_text(mine / "data" / name, '{"')
+            for name, text, said in (
+                ("models.toml", '{"', "models.toml has a mistake on line 1"),
+                ("models.toml", 'prices = ["a"]', "prices as a list in place of [prices]"),
+                ("companies.json", '{"', "line 1"),
+            ):
+                files.write_text(mine / "data" / name, text)
                 (found,) = doctor.own_copies()
                 self.assertEqual((found.mark, found.text), (WRONG, f"your own copy of data/{name} has a mistake"))
                 self.assertIn(said, found.each[0])

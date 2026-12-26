@@ -29,7 +29,7 @@ from .gate import Rules, advert_pay, in_your_country
 from .settings import matcher
 
 # data/market-pay.toml: where the salary source applies, and which of its pages fits a title.
-_MARKET = files.reference("market-pay")
+_MARKET = files.reference("market-pay", "country", "currency", "min_salaries", "pages")
 SENIOR = re.compile(r"\b(senior|sr\.?|lead|staff|principal)\b", re.I)
 
 

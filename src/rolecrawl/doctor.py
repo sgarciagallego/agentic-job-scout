@@ -309,7 +309,7 @@ def mistakes_in(rel: str) -> list[str]:
         if rel.startswith("prompts/"):
             return files.prompt_problems(Path(rel).stem)
         if mine.suffix == ".toml":
-            files.read_toml(mine)
+            files.reference(mine.stem)
         elif mine.suffix == ".json":
             json.loads(files.own_text(mine))
     except SystemExit as e:

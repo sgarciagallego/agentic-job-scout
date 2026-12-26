@@ -863,9 +863,39 @@ def parse_toml(path: Path, text: str, above: int = 0) -> dict[str, Any]:
         raise SystemExit(f"{ui.short(path)} has {toml_mistake(text, e, above)}") from e
 
 
-def reference(name: str) -> dict[str, Any]:
-    """data/<name>.toml, or your copy of it."""
-    return read_toml(find(f"data/{name}.toml"))
+def _form(part: object) -> str:
+    """The form of a part of a list, with {} for its name: [{}] as TOML has a table, [[{}]] for one of several."""
+    if isinstance(part, dict):
+        return "[{}]"
+    if isinstance(part, list):
+        return "[[{}]]" if part and all(isinstance(one, dict) for one in part) else "{} as a list"
+    return "{} as one value"
+
+
+def reference(name: str, *needed: str) -> dict[str, Any]:
+    """data/<name>.toml, or your copy of it. A stop names what a copy lacks of `needed`, and what has another form there.
+
+    Ask only for parts that the list has had from its first version, as a copy can be older than the others.
+    """
+    path, original = find(f"data/{name}.toml"), SHIPPED / f"data/{name}.toml"
+    mine = read_toml(path)
+    if path == original:
+        return mine
+    shipped = read_toml(original)
+    wrong = []
+    for part, theirs in shipped.items():
+        form, yours = _form(theirs), mine.get(part)
+        if part not in mine:
+            if part in needed:
+                wrong.append(f"no {form if form.startswith('[') else 'line for {}'}".format(part))
+        elif _form(yours) != form and not (yours == [] and isinstance(theirs, list)):  # a list can be empty
+            wrong.append(f"{_form(yours)} in place of {form}".format(part, part))
+    if wrong:
+        raise SystemExit(
+            f"{ui.short(path)} has {ui.joined(wrong)}. Write {'it' if len(wrong) == 1 else 'them'} as in "
+            f"{ui.short(original)}, or delete your copy to use that file instead."
+        )
+    return mine
 
 
 # ---------- prompts ----------

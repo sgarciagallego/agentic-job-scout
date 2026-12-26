@@ -789,6 +789,73 @@ class ReadingToml(unittest.TestCase):
         self.assertIn("UTF-8", str(stop.exception.code))
 
 
+class YourOwnList(unittest.TestCase):
+    """Your copy of a list in data/ is read as a command starts, so a part it lacks is told before any work is done."""
+
+    def setUp(self) -> None:
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.folder / "data").mkdir()
+
+    def copy(self, name: str, text: str) -> str:
+        """Your copy of a list with this in it, and nothing else: its path as a message names it."""
+        for old in (self.folder / "data").iterdir():
+            old.unlink()
+        path = self.folder / f"data/{name}.toml"
+        files.write_text(path, text)
+        return ui.short(path)
+
+    def test_init_stops_naming_your_copy_and_each_part_that_it_lacks(self) -> None:
+        for name, text, lacks in (
+            ("gap-labels", '[gaps]\nseniority = ["senior*"]\n', "no [same_tool]"),
+            ("hosts", "default_gap = 1\n[feeds]\n", "no line for max_gap and no [gaps]"),
+            ("market-pay", 'country = "GB"\ncurrency = "GBP"\nmin_salaries = 9\n', "no [[pages]]"),
+            ("places", "anywhere = []\n[currencies]\n[countries]\n", "no [regions]"),
+            ("tools", 'also_words = ["Swift"]\n', "no line for tools"),
+        ):
+            with self.subTest(name):
+                mine = self.copy(name, text)
+                done = subprocess.run(
+                    [sys.executable, "-m", "rolecrawl", "init", "--help"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    check=False,
+                    env=os.environ | {"ROLECRAWL_HOME": str(self.folder), "PYTHONPATH": str(files.SHIPPED.parent)},
+                )
+                self.assertEqual(done.returncode, 1)
+                self.assertIn(f"{mine} has {lacks}. Write", done.stderr)
+                self.assertNotIn("a bug", done.stderr)
+
+    def test_a_part_in_another_form_is_named_with_the_form_it_needs(self) -> None:
+        with mock.patch.object(files, "user_dir", return_value=self.folder):
+            for name, text, says in (
+                ("gap-labels", 'gaps = ["senior*"]\n[same_tool]\n', "gaps as a list in place of [gaps]"),
+                ("gap-labels", "gaps = []\n[same_tool]\n", "gaps as a list in place of [gaps]"),
+                ("market-pay", '[pages]\npage = "nurse"\n', "[pages] in place of [[pages]]"),
+                ("market-pay", 'country = ["GB"]\n', "country as a list in place of country as one value"),
+                ("places", 'languages = ["en-ZA"]\n', "languages as a list in place of [languages]"),
+                ("tools", 'tools = "Rust"\n', "tools as one value in place of tools as a list"),
+            ):
+                mine = self.copy(name, text)
+                with self.subTest(text), self.assertRaises(SystemExit) as stop:
+                    files.reference(name)
+                self.assertEqual(
+                    stop.exception.code,
+                    f"{mine} has {says}. Write it as in {ui.short(files.SHIPPED / 'data' / name)}.toml, or delete "
+                    "your copy to use that file instead.",
+                )
+
+    def test_a_part_with_nothing_in_it_is_enough_and_an_older_copy_is_still_read(self) -> None:
+        with mock.patch.object(files, "user_dir", return_value=self.folder):
+            self.copy("gap-labels", "[gaps]\n[same_tool]\n")
+            self.assertEqual(files.reference("gap-labels", "gaps", "same_tool"), {"gaps": {}, "same_tool": {}})
+            self.copy("tools", "tools = []\n")  # from before also_words
+            self.assertEqual(files.reference("tools", "tools"), {"tools": []})
+            self.copy("models", "[models]\n")  # from when only Claude had prices
+            self.assertEqual(files.reference("models"), {"models": {}})
+
+
 class ByteOrderMark(unittest.TestCase):
     """Windows PowerShell 5 and older Notepads begin a UTF-8 file with a mark that nobody can see."""
 

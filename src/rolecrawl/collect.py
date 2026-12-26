@@ -47,6 +47,7 @@ from .common import (
     allowed,
     clean,
     config,
+    feed_hours,
     fetch,
     get,
     get_json,
@@ -1523,7 +1524,7 @@ def feeds_due() -> bool:
     """
     last = float(load_state("feeds.json", {}).get("read", 0))
     # A time still to come was saved while the clock was ahead, and would hold the feeds until then.
-    if 0 <= time.time() - last < files.reference("hosts")["feeds"]["min_hours"] * 3600:
+    if 0 <= time.time() - last < feed_hours() * 3600:
         return False
     save_state("feeds.json", {"read": time.time()})
     return True

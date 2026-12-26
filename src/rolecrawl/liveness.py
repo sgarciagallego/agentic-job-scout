@@ -8,11 +8,9 @@ network blip can't close a role. Only the `listing` property of a note is change
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Any
 
-from . import names, roles, yaml_text
-from .common import change_note
+from . import names, roles, vault_files, yaml_text
 from .listings import Job
 from .saved_files import load_state, save_state
 from .settings_file import Config
@@ -68,11 +66,6 @@ def board_of(url: str) -> dict[str, str] | None:
 def job_ids(url: str) -> set[str]:
     """The job ids in an advert URL (UUIDs, long numbers), to find the job on its board."""
     return {m.group(0).lower() for m in ID.finditer(url or "")}
-
-
-def change_field(note: Path, field: str, value: str | bool) -> None:
-    """Set one property in a note as it is now, so no other change to it is lost."""
-    change_note(note, lambda text: yaml_text.set_field(text, field, value))
 
 
 def employer_page(text: str) -> str:
@@ -134,7 +127,7 @@ def check(cfg: Config, jobs: list[Job], health: dict[str, dict[str, Any]]) -> tu
             state = "Closed" if misses[url] >= 2 else "Open"
         if yaml_text.frontmatter(text, "listing") != state:
             with roles.left_if_gone(cfg):
-                change_field(p, "listing", state)
+                vault_files.change_field(p, "listing", state)
                 if state == "Closed":
                     closed.append(roles.name_of(p))
     save_state("missing.json", misses)

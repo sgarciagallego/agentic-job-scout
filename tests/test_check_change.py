@@ -591,7 +591,7 @@ class TheChecklistsAreAnswered(unittest.TestCase):
 
     def test_the_code_that_defines_what_an_area_protects_touches_it(self) -> None:
         for module, code, area in (
-            ("common", "def write_note(path, text):\n    pass\n", "Vault writes and sync safety"),
+            ("vault_files", "def write_note(path, text):\n    pass\n", "Vault writes and sync safety"),
             ("files", "def replace(src, dst):\n    pass\n", "Vault writes and sync safety"),
             ("names", 'APPLIED = "Applied"\n', "The board, notes and alerts"),
             ("llm", "def writing(prompt):\n    pass\n", "Personal data"),
@@ -609,7 +609,7 @@ class TheChecklistsAreAnswered(unittest.TestCase):
     def test_a_change_beside_a_definition_does_not_touch_its_area(self) -> None:
         before = 'def write_note(path, text):\n    """Save it."""\n    save(path)\n\nX = 1\n'
         after = 'X = 2\n\n# moved\ndef write_note(path, text):\n    """Save the note."""\n    save(path)\n'
-        self.assertEqual(self.in_code(before, after, "src/rolecrawl/common.py"), ["Fetching and site terms"])
+        self.assertEqual(self.in_code(before, after, "src/rolecrawl/vault_files.py"), [])
         self.assertEqual(self.in_code("", "def write_note(path, text):\n    pass\n"), [])  # another module's own
 
     def test_text_that_only_moves_between_modules_is_no_change(self) -> None:

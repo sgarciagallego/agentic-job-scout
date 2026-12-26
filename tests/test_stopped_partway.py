@@ -20,12 +20,10 @@ from unittest import mock
 from rolecrawl import (
     ai,
     cards,
-    common,
     draft,
     files,
     headings,
     layout,
-    liveness,
     llm,
     publish,
     restructure,
@@ -36,6 +34,7 @@ from rolecrawl import (
     spent,
     undo,
     unfinished_notes,
+    vault_files,
 )
 
 from .support import CFG, listing
@@ -235,7 +234,7 @@ class SomebodyTypingAtThatMoment(unittest.TestCase):
             ),
             "a property": (
                 self.index,
-                lambda: liveness.change_field(self.index, "listing", "Closed"),
+                lambda: vault_files.change_field(self.index, "listing", "Closed"),
                 'listing: "Closed"',
             ),
         }
@@ -278,7 +277,7 @@ class SomebodyTypingAtThatMoment(unittest.TestCase):
                     files.write_text(self.index, INDEX.replace("Shortlisted", status) + MINE * len(left))
 
             with self.subTest(what), mock.patch.object(files, "write_private", side_effect=saved):
-                with contextlib.suppress(common.NoteChangedError):
+                with contextlib.suppress(vault_files.NoteChangedError):
                     self.assertFalse(draft.set_status(self.index, "Ready to apply", only_from="Drafting"))
                 self.assertEqual(cards.known(self.home.name), known)
 
@@ -301,10 +300,10 @@ class SomebodyTypingAtThatMoment(unittest.TestCase):
 
     def test_a_note_that_changes_every_time_is_left_alone_with_an_error(self) -> None:
         files.write_text(self.index, INDEX)
-        with self.typed(self.index, times=99), self.assertRaises(common.NoteChangedError):
-            liveness.change_field(self.index, "listing", "Closed")
+        with self.typed(self.index, times=99), self.assertRaises(vault_files.NoteChangedError):
+            vault_files.change_field(self.index, "listing", "Closed")
         text = self.index.read_text(encoding="utf-8")
-        self.assertEqual(text, INDEX + MINE * common.CHANGE_TRIES)
+        self.assertEqual(text, INDEX + MINE * vault_files.CHANGE_TRIES)
         self.assertEqual(unfinished_notes._saved_texts(), [])
 
     def test_a_note_that_has_gone_is_not_made_again(self) -> None:
@@ -363,7 +362,7 @@ class ARoleThatMovesWhileTheBoardIsRead(unittest.TestCase):
                 home.with_name("Away").rename(home)
 
     def test_a_role_renamed_before_its_note_is_changed_is_left_for_the_next_run(self) -> None:
-        home, change = self.cfg["roles_dir"], common.change_note
+        home, change = self.cfg["roles_dir"], vault_files.change_note
 
         def renamed(path: Path, *args: Any, **more: Any) -> bool:
             if path.parent == home / "Bolt" and path.parent.exists():
@@ -374,7 +373,7 @@ class ARoleThatMovesWhileTheBoardIsRead(unittest.TestCase):
             self.assertEqual(layout.refresh_documents(self.cfg), 2)
         self.assertEqual(sorted(p.name for p in home.iterdir()), ["Acme", "Cog", "Zinc"])
         with roles.left_if_gone(self.cfg):
-            liveness.change_field(home / "Bolt" / "Index.md", "listing", "Closed")
+            vault_files.change_field(home / "Bolt" / "Index.md", "listing", "Closed")
 
     @unittest.skipIf(sys.platform == "win32", "making a link there needs a right that few have")
     def test_a_link_to_nothing_is_an_error_in_the_end_and_never_a_wait_for_good(self) -> None:

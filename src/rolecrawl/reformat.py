@@ -9,7 +9,7 @@ Nothing of the older notes goes. together() puts their whole text word for word 
 judges what of it the new notes have already. Copies go to the bin. faults() refuses an answer that says something the
 older notes do not, or the opposite of what they say.
 
-A role is moved whole or not at all (common.write_together). What the AI answered is kept until then, so a role that
+A role is moved whole or not at all (vault_files.write_together). What the AI answered is kept until then, so a role that
 has to wait is never paid for twice. The watcher takes none of it for a change of yours (headings.is_kept).
 """
 
@@ -28,7 +28,6 @@ from typing import Any
 from . import (
     binned,
     cards,
-    common,
     draft,
     faithful,
     files,
@@ -46,6 +45,7 @@ from . import (
     review,
     roles,
     saved_files,
+    vault_files,
     website,
 )
 from .index_note import Role
@@ -963,7 +963,7 @@ def move(cfg: Config, folder: Path, with_ai: bool = True) -> None:
     """
     try:
         _move(cfg, folder, with_ai)
-    except common.NoteChangedError as e:
+    except vault_files.NoteChangedError as e:
         raise LeftError("one of its notes was changed at that moment") from e
     except (binned.BinError, files.PathTooLong, saved_files.StateBusyError) as e:
         raise LeftError(str(e).rstrip(".")) from e
@@ -1029,7 +1029,7 @@ def _file(cfg: Config, old: Old, answer: Mapping[str, Any]) -> None:
         new[roles.APPLICATION] = layout.log_line(new[roles.APPLICATION], line)
     # Index last: it says which layout the role has
     order = [note for note in (roles.PREPARATION, roles.COMPANY, roles.APPLICATION, roles.INDEX) if note in new]
-    common.write_together([(old.folder / f"{note}.md", new[note], old.raw[note]) for note in order])
+    vault_files.write_together([(old.folder / f"{note}.md", new[note], old.raw[note]) for note in order])
     cards.after_a_rewrite(old.name, files.note_text(index), index.stat().st_mtime)
     cards.wrote(old.name, _ours(old, new, drafted, answer))
 

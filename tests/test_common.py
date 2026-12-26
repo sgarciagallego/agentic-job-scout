@@ -28,7 +28,6 @@ from rolecrawl import (
     files,
     layout,
     listings,
-    liveness,
     names,
     notify,
     publish,
@@ -39,6 +38,7 @@ from rolecrawl import (
     status,
     ui,
     unfinished_notes,
+    vault_files,
 )
 from rolecrawl.listings import clean, key
 
@@ -718,7 +718,7 @@ class NotesInAnotherEncoding(unittest.TestCase):
         readers: dict[str, tuple[Path, Callable[[], object]]] = {
             "a command that lists the roles": (index, lambda: list(publish.tracked_roles(self.cfg))),
             "a new status": (index, lambda: draft.set_status(index, "Drafting", only_from="To draft")),
-            "a property": (index, lambda: liveness.change_field(index, "research", True)),
+            "a property": (index, lambda: vault_files.change_field(index, "research", True)),
             "a line in the Log": (application, lambda: draft.log(self.cfg, self.folder, "a line")),
             "the list of documents": (application, lambda: layout.refresh_documents(self.cfg)),
         }
@@ -810,7 +810,7 @@ class VaultWrites(unittest.TestCase):
         files.write_text(self.tmp / "config.toml", f"vault = {files.toml_value(str(vault))}\n")
 
     def saved(self) -> list[Path]:
-        return list((self.state / common.WRITING).iterdir()) if (self.state / common.WRITING).exists() else []
+        return list((self.state / vault_files.WRITING).iterdir()) if (self.state / vault_files.WRITING).exists() else []
 
     def kept(self) -> list[Path]:
         return [p for p in self.backups.rglob("*") if p.is_file()]
@@ -844,7 +844,7 @@ class VaultWrites(unittest.TestCase):
     def cut(self, leaves: bytes = b"", note: Path | None = None, new: str = NEW) -> None:
         """Leave a note as a program killed in the middle of writing it does."""
         with self.disk(leaves, back=False), self.assertRaises(OSError):
-            common.write_note(note or self.note, new)
+            vault_files.write_note(note or self.note, new)
         self.assertEqual(len(self.saved()), 1)
 
 
@@ -852,13 +852,13 @@ class NotesAreWrittenWhole(VaultWrites):
     """write_note: a write that fails leaves the note as it was."""
 
     def test_a_note_is_written_and_its_saved_text_is_gone_afterwards(self) -> None:
-        common.write_note(self.note, NEW)
+        vault_files.write_note(self.note, NEW)
         self.assertEqual(self.note.read_bytes(), NEW.encode())
         self.assertEqual(self.saved(), [])
 
     def test_the_saved_text_is_on_the_disk_before_the_note_is_emptied_and_the_note_before_that_goes(self) -> None:
         with self.flushed(self.text) as steps:
-            common.write_note(self.note, NEW)
+            vault_files.write_note(self.note, NEW)
         self.assertEqual(steps, [(1, OLD), (1, NEW)])
 
     def test_a_note_that_is_finished_later_is_on_the_disk_before_its_saved_text_goes(self) -> None:
@@ -880,8 +880,8 @@ class NotesAreWrittenWhole(VaultWrites):
             return text + "More.\n"
 
         with mock.patch.object(files, "write_text", side_effect=writes):
-            common.write_note(self.note, NEW)
-            common.change_note(self.note, changes)
+            vault_files.write_note(self.note, NEW)
+            vault_files.change_note(self.note, changes)
         self.assertEqual(self.text(), NEW + "More.\n")
         self.assertEqual(held, [("written", True), ("changed", True), ("written", True)])
 
@@ -892,7 +892,7 @@ class NotesAreWrittenWhole(VaultWrites):
         self.assertEqual(self.saved()[0].parent.stat().st_mode & 0o777, 0o700)
 
     def test_every_writer_of_a_note_leaves_it_as_it_was_on_a_full_disk(self) -> None:
-        from rolecrawl import draft, liveness, migrate, research, restructure, tracker
+        from rolecrawl import draft, migrate, research, restructure, tracker
 
         cfg = CFG | {"vault": str(self.vault), "tracker_dir": self.vault, "roles_dir": self.vault / "Roles"}
         cfg |= {"roles_folder": "Roles", "apps_dir": None}
@@ -908,7 +908,7 @@ class NotesAreWrittenWhole(VaultWrites):
         writers: dict[str, Callable[[], object]] = {
             "research": lambda: research.write_if_changed(self.note, NEW),
             "roles": lambda: layout.refresh_documents(cfg),
-            "liveness": lambda: liveness.change_field(index, "listing", "Closed"),
+            "liveness": lambda: vault_files.change_field(index, "listing", "Closed"),
             "draft": lambda: draft.set_status(index, "Drafting", only_from="To draft"),
             "publish": lambda: status.save_status(cfg, {"Last run": "today"}, NOTHING_SET_UP),
             "tracker": lambda: tracker.write(cfg),
@@ -923,51 +923,51 @@ class NotesAreWrittenWhole(VaultWrites):
 
     def test_a_new_note_that_is_refused_leaves_no_file(self) -> None:
         with self.disk(b"---\n"), self.assertRaises(OSError):
-            common.write_note(self.folder / "Company.md", NEW)
+            vault_files.write_note(self.folder / "Company.md", NEW)
         self.assertEqual([p.name for p in self.folder.iterdir()], ["Application.md"])
         self.assertEqual(self.saved(), [])
 
     def test_a_text_that_cannot_be_saved_first_leaves_the_note_untouched(self) -> None:
         os.utime(self.note, (1_000_000, 1_000_000))
         with mock.patch.object(files, "to_disk", side_effect=FULL), self.assertRaises(OSError):
-            common.write_note(self.note, NEW)
+            vault_files.write_note(self.note, NEW)
         self.assertEqual((self.text(), self.note.stat().st_mtime), (OLD, 1_000_000))
         self.assertEqual(self.saved(), [])
 
     def test_text_that_utf8_cannot_hold_leaves_the_note_untouched(self) -> None:
         with self.assertRaises(UnicodeEncodeError):
-            common.write_note(self.note, NEW + "\ud83d")
+            vault_files.write_note(self.note, NEW + "\ud83d")
         self.assertEqual(self.text(), OLD)
 
     def test_ctrl_c_in_the_middle_of_a_write_puts_the_note_back(self) -> None:
         with self.disk(b"---", KeyboardInterrupt()), self.assertRaises(KeyboardInterrupt):
-            common.write_note(self.note, NEW)
+            vault_files.write_note(self.note, NEW)
         self.assertEqual(self.text(), OLD)
         self.assertEqual(self.saved(), [])
 
     def test_a_note_whose_folder_moved_at_that_moment_is_not_made_again(self) -> None:
         self.folder.rename(self.vault / "Moved")
         with self.assertRaises(FileNotFoundError):
-            common.write_note(self.note, NEW)
+            vault_files.write_note(self.note, NEW)
         self.assertFalse(self.folder.exists())
         self.assertEqual(self.saved(), [])
 
     def test_a_file_system_that_cannot_flush_still_takes_a_note(self) -> None:
         with mock.patch.object(os, "fsync", side_effect=OSError(errno.EINVAL, "Invalid argument")):
-            common.write_note(self.note, NEW)
+            vault_files.write_note(self.note, NEW)
         self.assertEqual(self.text(), NEW)
 
     def test_a_note_still_cut_short_is_not_written_from_what_is_left_of_it(self) -> None:
         self.cut(NEW.encode()[:10])
         with self.assertRaises(OSError):
-            common.write_note(self.note, self.text() + "a line")
+            vault_files.write_note(self.note, self.text() + "a line")
         unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW)
 
     def test_the_text_a_damaged_name_or_encoding_holds_is_saved_as_it_is(self) -> None:
         self.note.write_bytes(b"caf\xe9\n")
         with self.disk(b""), self.assertRaises(OSError):
-            common.write_note(self.note, NEW)
+            vault_files.write_note(self.note, NEW)
         self.assertEqual(self.note.read_bytes(), b"caf\xe9\n")
 
 
@@ -987,7 +987,7 @@ class SeveralNotesAtOnce(VaultWrites):
     def write(self) -> None:
         notes = [self.folder / f"{name}.md" for name in self.NAMES]
         with saved_files.locked():
-            common.write_together([(p, f"{p.stem}\n{NEW}", p.read_bytes() if p.exists() else None) for p in notes])
+            vault_files.write_together([(p, f"{p.stem}\n{NEW}", p.read_bytes() if p.exists() else None) for p in notes])
 
     def new(self) -> dict[str, bytes]:
         return {name: f"{name}\n{NEW}".encode() for name in self.NAMES}
@@ -1019,7 +1019,7 @@ class SeveralNotesAtOnce(VaultWrites):
         self.assertEqual(steps, [(1, list(self.NAMES[:n])) for n in range(4)])
 
     def test_those_finished_later_are_on_the_disk_before_their_saved_text_goes(self) -> None:
-        stopped = mock.patch.object(common, "_undone", return_value=False)
+        stopped = mock.patch.object(vault_files, "_undone", return_value=False)
         with self.failing_at(1, FULL), stopped, self.assertRaises(OSError):
             self.write()
         with self.flushed(self.written) as steps:
@@ -1035,7 +1035,7 @@ class SeveralNotesAtOnce(VaultWrites):
 
     def test_a_program_really_killed_at_any_of_them_has_them_all_written_at_the_next_start(self) -> None:
         kill = (
-            "import os, sys; from pathlib import Path; from rolecrawl import common, files, saved_files\n"
+            "import os, sys; from pathlib import Path; from rolecrawl import files, saved_files, vault_files\n"
             "folder, n, real = Path(sys.argv[1]), int(sys.argv[2]), files.write_text\n"
             "def write(path, text, flush=False):\n"
             "    global n\n"
@@ -1045,7 +1045,7 @@ class SeveralNotesAtOnce(VaultWrites):
             "notes = [folder / f'{name}.md' for name in sys.argv[4:]]\n"
             "new = sys.stdin.buffer.read().decode()\n"
             "with saved_files.locked():\n"
-            "    common.write_together([(p, f'{p.stem}\\n{new}', p.read_bytes() if p.exists() else None) for p in notes])\n"
+            "    vault_files.write_together([(p, f'{p.stem}\\n{new}', p.read_bytes() if p.exists() else None) for p in notes])\n"
         )
         env = os.environ | {"PYTHONPATH": str(saved_files.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
         for n in range(3):
@@ -1067,8 +1067,8 @@ class SeveralNotesAtOnce(VaultWrites):
 
     def test_one_that_you_saved_meanwhile_leaves_every_one_as_it_is(self) -> None:
         index = self.folder / "Index.md"
-        with saved_files.locked(), self.assertRaises(common.NoteChangedError):
-            common.write_together([(self.note, NEW, OLD.encode()), (index, NEW, b"what it held before you typed")])
+        with saved_files.locked(), self.assertRaises(vault_files.NoteChangedError):
+            vault_files.write_together([(self.note, NEW, OLD.encode()), (index, NEW, b"what it held before you typed")])
         self.assertEqual((self.held(), self.saved()), (self.before, []))
 
     def saving_at(self, n: int, name: str, mine: bytes | None) -> Any:
@@ -1090,7 +1090,7 @@ class SeveralNotesAtOnce(VaultWrites):
             with (
                 self.subTest(n, name=name),
                 self.saving_at(n, name, b"Mine now.\n"),
-                self.assertRaises(common.NoteChangedError) as e,
+                self.assertRaises(vault_files.NoteChangedError) as e,
             ):
                 self.write()
             self.assertEqual(e.exception.filename, str(self.folder / f"{name}.md"))
@@ -1120,7 +1120,7 @@ class SeveralNotesAtOnce(VaultWrites):
     def test_one_that_you_changed_after_a_stop_stays_and_its_new_text_is_in_the_backups(self) -> None:
         with (
             self.failing_at(1, FULL),
-            mock.patch.object(common, "_undone", return_value=False),
+            mock.patch.object(vault_files, "_undone", return_value=False),
             self.assertRaises(OSError),
         ):
             self.write()
@@ -1133,7 +1133,7 @@ class SeveralNotesAtOnce(VaultWrites):
         self.alert.assert_called_once()
 
     def test_a_damaged_file_of_saved_texts_is_dropped(self) -> None:
-        copy = saved_files.STATE / common.WRITING / f"x{common.TOGETHER}"
+        copy = saved_files.STATE / vault_files.WRITING / f"x{vault_files.TOGETHER}"
         files.make_dir(copy.parent)
         for text in ("", "{}", '{"together": [{"note": 1}]}', '{"together": 3}'):
             files.write_text(copy, text)

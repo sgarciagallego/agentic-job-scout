@@ -22,10 +22,10 @@ from rolecrawl import (
     export,
     files,
     index_note,
-    liveness,
     restore,
     roles,
     saved_files,
+    vault_files,
     watch,
     yaml_text,
 )
@@ -681,7 +681,7 @@ class TheDayYouApplied(Board):
             self.drag(index, "Applied", lambda t: t.replace("Maps save lives", "I was a nurse"))
 
         def rolecrawl(index: Path) -> None:  # a run, for an advert that has changed
-            liveness.change_field(index, "advert_changed", "2026-12-16")
+            vault_files.change_field(index, "advert_changed", "2026-12-16")
 
         def a_property_of_yours(index: Path) -> None:
             self.drag(index, "Applied", lambda t: t.replace("\napplied:", "\nrecruiter: Ana\napplied:"))

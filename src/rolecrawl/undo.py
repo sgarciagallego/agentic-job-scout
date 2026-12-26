@@ -31,7 +31,6 @@ from . import (
     binned,
     cards,
     collect,
-    common,
     draft,
     files,
     index_note,
@@ -42,6 +41,7 @@ from . import (
     publish,
     research,
     roles,
+    vault_files,
     website,
 )
 from .add import READ_PROBLEMS
@@ -197,7 +197,7 @@ def _log(cfg: Config, folder: Path, line: str, letter_gone: bool = False) -> boo
         return text if there else roles.log_line(text, line)
 
     try:
-        common.change_note(path, logged, make=True)
+        vault_files.change_note(path, logged, make=True)
     except (OSError, ValueError, SystemExit) as e:
         log.warning("the Log of %s could not be written: %s", folder.name, e)
         return False

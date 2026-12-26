@@ -129,7 +129,7 @@ CI finds the areas of the changed files, and fails until the box of each one is 
 A short reason is enough when it is true. "N/A" or "does not apply" alone gives none, so CI refuses it. A name may be in bold or code font, but one struck through does not count.
 
 - **To see which you owe,** run `scripts/check_change.py` as [Which tier](#which-tier) shows. It names each area, what touched it and the line to tick.
-- **A path does not show everything.** So a changed sentence in the code counts as terminal output too, since someone reads it. A call that fetches, writes to the vault or asks the AI counts in any module. So does a change to the code that defines what an area protects, such as `common.write_note`. Text that is only moved does not.
+- **A path does not show everything.** So a changed sentence in the code counts as terminal output too, since someone reads it. A call that fetches, writes to the vault or asks the AI counts in any module. So does a change to the code that defines what an area protects, such as `vault_files.write_note`. Text that is only moved does not.
 - **You answer for what a script cannot see.** Personal data handled in a new way is one example. A label of one word is another. Tick those boxes too.
 - **Tick a box only after going through its list.** The [reviewer](#review) checks the change, not the box.
 - **release-please's and Dependabot's pull requests are exempt.** Nobody writes their text.

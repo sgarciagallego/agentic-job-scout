@@ -30,9 +30,9 @@ from functools import partial
 from pathlib import Path
 
 from . import binned, files, properties, roles, ui
-from .common import CHANGE_TRIES, NoteChangedError, write_note
 from .saved_files import BACKUPS, note_lock
 from .settings_file import Config, config
+from .vault_files import CHANGE_TRIES, NoteChangedError, write_note
 from .yaml_text import frontmatter
 
 # Folders in the vault whose Markdown files are not notes of it: a copy in the bin stays as it went there.

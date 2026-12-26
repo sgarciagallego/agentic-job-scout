@@ -1,6 +1,6 @@
 ---
 name: vault-writes-checklist
-description: Checks a rolecrawl change that writes, moves or deletes a note in the user's Obsidian vault, for sync safety. Use when editing publish.py, index_note.py, roles.py, restore.py, status.py, watch.py, draft.py's status changes, research.py's writes or tracker.py.
+description: Checks a rolecrawl change that writes, moves or deletes a note in the user's Obsidian vault, for sync safety. Use when editing vault_files.py, publish.py, index_note.py, roles.py, restore.py, status.py, watch.py, draft.py's status changes, research.py's writes or tracker.py.
 license: MIT
 ---
 

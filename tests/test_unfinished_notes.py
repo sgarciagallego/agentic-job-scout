@@ -42,9 +42,9 @@ class CutNotesAreFinished(VaultWrites):
 
     def test_a_program_really_killed_in_the_middle_of_a_write_loses_nothing(self) -> None:
         kill = (
-            "import os, sys; from pathlib import Path; from rolecrawl import common, files\n"
+            "import os, sys; from pathlib import Path; from rolecrawl import files, vault_files\n"
             "def write(path, text, flush=False): path.write_bytes(text.encode()[:12]); os._exit(9)\n"
-            "files.write_text = write; common.write_note(Path(sys.argv[1]), sys.stdin.buffer.read().decode())\n"
+            "files.write_text = write; vault_files.write_note(Path(sys.argv[1]), sys.stdin.buffer.read().decode())\n"
         )
         env = os.environ | {"PYTHONPATH": str(saved_files.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
         done = subprocess.run([sys.executable, "-c", kill, str(self.note)], input=NEW.encode(), env=env, check=False)

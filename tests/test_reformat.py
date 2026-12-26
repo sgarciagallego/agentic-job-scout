@@ -18,7 +18,6 @@ from unittest import mock
 from rolecrawl import (
     binned,
     cards,
-    common,
     draft,
     files,
     init,
@@ -30,6 +29,7 @@ from rolecrawl import (
     roles,
     saved_files,
     ui,
+    vault_files,
 )
 from rolecrawl.index_note import Role
 
@@ -1342,7 +1342,9 @@ class TheStepOfInit(OlderRoles):
 
     def test_an_answer_from_before_is_not_counted_as_a_call(self) -> None:
         self.role("Acme, Writer - UK")
-        with mock.patch.object(common, "write_together", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+        with mock.patch.object(
+            vault_files, "write_together", side_effect=OSError(errno.ENOSPC, "No space left on device")
+        ):
             self.assertIn("2 roles still have their older notes", self.offer(True))
         said = self.offer(True)
         self.assertIn("It takes 0 calls to the AI", said)

@@ -10,7 +10,7 @@ from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
-from . import common, files, names, notify, roles, saved_files, settings, settings_file, ui
+from . import common, files, names, notify, roles, saved_files, settings, settings_file, ui, vault_files
 
 RETRY_AFTER = 60.0  # seconds before a note the disk refused is tried again: each try is a revision for a sync tool
 _refused: dict[str, float] = {}  # saved texts that could not be dealt with, by file name, and when
@@ -44,7 +44,7 @@ def finish_writes() -> None:
 
 
 def _saved_texts() -> list[Path]:
-    return sorted((saved_files.STATE / common.WRITING).glob("*.json"))
+    return sorted((saved_files.STATE / vault_files.WRITING).glob("*.json"))
 
 
 def _tell(show: Callable[[str], object], level: int, text: str) -> None:
@@ -60,7 +60,7 @@ def _finish_or_log(copy: Path, vault: Path) -> str:
     if time.monotonic() - _refused.get(copy.name, float("-inf")) < RETRY_AFTER:
         return ""
     try:
-        told = (_finish_together if copy.name.endswith(common.TOGETHER) else _finish)(copy, vault)
+        told = (_finish_together if copy.name.endswith(vault_files.TOGETHER) else _finish)(copy, vault)
     except Exception as e:  # noqa: BLE001 - one bad file must never stop a command
         if copy.name not in _refused:
             _tell(ui.warn, logging.WARNING, _waits(copy, e))
@@ -75,7 +75,7 @@ def _waits(copy: Path, e: Exception) -> str:
     """One line for a note that cannot be finished yet, naming it, or its saved text when that cannot be read."""
     saved = None
     with suppress(OSError):
-        saved = next(iter(common._Saved.read_together(copy)), None) or common._Saved.read(copy)
+        saved = next(iter(vault_files._Saved.read_together(copy)), None) or vault_files._Saved.read(copy)
     name = f"{saved.note.parent.name}/{saved.note.name}" if saved else ui.short(copy)
     why = getattr(e, "strerror", None) or type(e).__name__
     return (
@@ -86,7 +86,7 @@ def _waits(copy: Path, e: Exception) -> str:
 
 def _finish(copy: Path, vault: Path) -> str:
     """Deal with one saved text. Returns what to tell the person, or "" when there is nothing to tell."""
-    saved = common._Saved.read(copy)
+    saved = vault_files._Saved.read(copy)
     if saved is None:  # cut off itself, and it is whole on the disk before its note is touched: so the note is well
         copy.unlink(missing_ok=True)
         return ""
@@ -117,7 +117,7 @@ def _finish_together(copy: Path, vault: Path) -> str:
 
     One that somebody changed since is left as it is, with its new text in the backups folder.
     """
-    all_of = common._Saved.read_together(copy)
+    all_of = vault_files._Saved.read_together(copy)
     if any(files.in_cloud(saved.note) for saved in all_of):
         return ""
     wrote, others = False, []
@@ -127,7 +127,7 @@ def _finish_together(copy: Path, vault: Path) -> str:
             others.append((saved, "is not in your vault now", ""))
         elif not target.parent.is_dir():  # the role was archived, renamed or deleted since
             others.append((saved, "is not there now", ""))
-        elif (now := common._held(target)) == saved.old or (now is not None and saved.cut(now)):
+        elif (now := vault_files._held(target)) == saved.old or (now is not None and saved.cut(now)):
             files.write_text(target, saved.new.decode("utf-8"), flush=True)
             wrote = True
         elif now != saved.new:
@@ -140,7 +140,7 @@ def _finish_together(copy: Path, vault: Path) -> str:
     return told[0] if told else ""
 
 
-def _keep(copy: Path, saved: common._Saved, now: str, so: str = "") -> names.Reason:
+def _keep(copy: Path, saved: vault_files._Saved, now: str, so: str = "") -> names.Reason:
     """Move a saved text to the backups folder, and say where, and what the note is `now`."""
     note, stamp = saved.note, f"{datetime.now():%Y-%m-%d-%H%M%S}"
     name, n = f"{note.parent.name}, {note.stem}"[:90], 0

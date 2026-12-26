@@ -15,14 +15,12 @@ from unittest import mock
 from rolecrawl import (
     calibrate,
     cards,
-    common,
     export,
     files,
     headings,
     index_note,
     init,
     layout,
-    liveness,
     names,
     properties,
     publish,
@@ -31,6 +29,7 @@ from rolecrawl import (
     roles,
     saved_files,
     tracker,
+    vault_files,
 )
 
 from .support import CFG, own_state_folder, vault_hashes
@@ -320,7 +319,7 @@ class OlderVault(unittest.TestCase):
 class WhatInitChanges(OlderVault):
     def test_every_note_and_the_board_change_once_and_a_second_init_asks_nothing(self) -> None:
         before = {p: p.read_bytes() for p in self.tracker.rglob("*") if p.is_file()}
-        with mock.patch.object(headings, "write_note", side_effect=common.write_note) as write:
+        with mock.patch.object(headings, "write_note", side_effect=vault_files.write_note) as write:
             yes, said = self.offer()
         yes.assert_called_once_with("Change them now?", False, default=True)
         for folder in (self.acme, self.bolt):
@@ -363,7 +362,7 @@ class WhatInitChanges(OlderVault):
     def test_a_note_with_a_title_too_is_copied_and_written_once(self) -> None:
         titled = OLDER["Company"].replace(OPENING, f"# Acme\n\n{OPENING}")
         self.write(self.acme / "Company.md", titled)
-        with mock.patch.object(headings, "write_note", side_effect=common.write_note) as write:
+        with mock.patch.object(headings, "write_note", side_effect=vault_files.write_note) as write:
             yes, _ = self.offer()
         self.assertEqual(yes.call_count, 2)
         self.assertEqual(self.text(self.acme, "Company"), NEWER["Company"])
@@ -420,7 +419,7 @@ class WhatInitChanges(OlderVault):
     def test_a_property_rolecrawl_sets_at_that_moment_is_kept(self) -> None:
         index = self.acme / "Index.md"
         real = Path.write_bytes
-        a_run = threading.Thread(target=liveness.change_field, args=(index, "listing", "Closed"))
+        a_run = threading.Thread(target=vault_files.change_field, args=(index, "listing", "Closed"))
         waited = []
 
         def copied(path: Path, raw: bytes) -> int:
@@ -564,7 +563,7 @@ class TheBoard(OlderVault):
 
     def test_a_board_that_cannot_be_changed_is_said_and_stops_nothing(self) -> None:
         was = self.board.read_bytes()
-        real = common.write_note
+        real = vault_files.write_note
 
         def held(path: Path, text: str) -> None:
             if path == self.board:
@@ -572,7 +571,7 @@ class TheBoard(OlderVault):
             real(path, text)
 
         for where, what in (
-            (mock.patch.object(common, "write_note", held), "Permission denied"),
+            (mock.patch.object(vault_files, "write_note", held), "Permission denied"),
             (mock.patch("shutil.copy2", side_effect=OSError(28, "No space left on device")), "No space"),
             (mock.patch.object(init, "tracker_copy", side_effect=OSError(30, "Read-only file system")), "Read-only"),
         ):

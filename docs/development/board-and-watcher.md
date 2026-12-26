@@ -484,7 +484,7 @@ It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title an
 | There are documents, and the Log does not say how their checks went | "Reread before you send" says that this is not known, and how to have them checked again |
 | A note has headings of both layouts, as you can use any name | It is an older one, unless it has most of the headings that only the new layout has (`layout.is_fixed`) |
 | A role is being drafted, its company is about to be researched again, or a note changed a moment ago | It is left for the next `init` |
-| Writing one of its notes fails, or you save one at that moment | The others get their text back, and yours keeps what you saved (`common.write_together`) |
+| Writing one of its notes fails, or you save one at that moment | The others get their text back, and yours keeps what you saved (`vault_files.write_together`) |
 | The answer is there, and the notes cannot be written | The answer waits in `older-notes.json`, so it is paid for once |
 | The AI gives no answer or the disk fails for three roles in a row | `init` stops there, and says how many are left. An answer that is refused does not count |
 | You say no to the AI | The notes keep their words, under the new headings |

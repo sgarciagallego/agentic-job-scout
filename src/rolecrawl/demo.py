@@ -214,7 +214,7 @@ def robins_settings(folder: Path) -> str:
 
 def set_up(folder: Path) -> dict[str, Any]:
     """Robin's settings, evidence and master CV, the board, and the note to start from. Returns the settings."""
-    from . import common, saved_files, settings_file, tracker
+    from . import saved_files, settings_file, tracker, vault_files
 
     about = folder / ABOUT
     about.mkdir()
@@ -222,14 +222,14 @@ def set_up(folder: Path) -> dict[str, Any]:
     logging.basicConfig(  # to the file alone: what a run logs is for later, and the report says it here
         filename=saved_files.LOGS / "pipeline.log", encoding="utf-8", level=logging.INFO
     )
-    common.write_note(about / "config.toml", robins_settings(folder))
+    vault_files.write_note(about / "config.toml", robins_settings(folder))
     for name in ("Evidence.md", "Master CV.html"):
-        common.write_note(about / name, shipped(name))
-    common.write_note(folder / START, shipped(START))
+        vault_files.write_note(about / name, shipped(name))
+    vault_files.write_note(folder / START, shipped(START))
     cfg = settings_file.config()
     tracker.write(cfg)
     snippet = tracker.CSS.removesuffix(".css")
-    common.write_note(folder / ".obsidian" / "appearance.json", json.dumps({"enabledCssSnippets": [snippet]}))
+    vault_files.write_note(folder / ".obsidian" / "appearance.json", json.dumps({"enabledCssSnippets": [snippet]}))
     return cfg
 
 

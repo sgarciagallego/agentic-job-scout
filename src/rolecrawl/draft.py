@@ -63,11 +63,11 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import NoteChangedError, change_note
 from .files import disk_full
 from .index_note import Role
 from .page_text import text_of
 from .settings_file import Config, config, keeps_settings
+from .vault_files import NoteChangedError, change_note
 from .verify_claims import names_a_tool, sources, years_to_mend
 from .work_marks import end_work, start_work
 from .yaml_text import frontmatter, set_field

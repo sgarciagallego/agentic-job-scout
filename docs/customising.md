@@ -109,7 +109,7 @@ It is from an older version and no longer read. [Move your changes](development/
 
 ## 📇 Change a list
 
-Start from a copy of the whole file, except for the prices. A comment above each part says what its fields mean.
+Start from a copy of the whole file, except for the prices. A comment above each part says what its fields mean. Keep every part, even one that you leave empty: rolecrawl stops when a part that it needs is missing, and names it.
 
 ### Add a country
 

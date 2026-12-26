@@ -657,7 +657,7 @@ def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:
     return b"".join(pieces)
 
 
-_HOSTS = files.reference("hosts")
+_HOSTS = files.reference("hosts", "default_gap", "max_gap", "gaps", "feeds")
 # Your own copy of hosts.toml can be older than an entry here, so the shipped ones are always read too.
 _SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")
 _SHIPPED_APIS = _SHIPPED_HOSTS["documented_apis"]
@@ -972,6 +972,11 @@ def second_try(seconds: float) -> Iterator[float]:
 def discover_gap() -> float:
     """The least seconds between two requests to one site while looking for new companies (data/hosts.toml)."""
     return float(_HOSTS.get("discover_gap", _SHIPPED_HOSTS["discover_gap"]))
+
+
+def feed_hours() -> float:
+    """The least hours between two readings of the job feeds (data/hosts.toml)."""
+    return float(_HOSTS["feeds"].get("min_hours", _SHIPPED_HOSTS["feeds"]["min_hours"]))
 
 
 def unhurried(gap: float) -> None:

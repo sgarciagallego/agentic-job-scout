@@ -1599,7 +1599,7 @@ class PlatformsAudit(unittest.TestCase):
 
     def test_what_each_reader_gives_today_is_no_finding(self) -> None:
         """Else a part that a platform never gave would be a finding every day."""
-        from tests.test_collect import BOARD_LISTINGS
+        from tests.test_ats import BOARD_LISTINGS
 
         for platform, listings in BOARD_LISTINGS.items():
             boards = [f"b{n}" for n in range(3)]

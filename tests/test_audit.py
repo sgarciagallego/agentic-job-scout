@@ -1567,6 +1567,14 @@ class PlatformsAudit(unittest.TestCase):
         self.assertEqual(sorted(found), ["feed:remotive", "platform:ashby", "platform:lever"])
         self.assertIn("1 of 1 `not there`", found["platform:ashby"])
         self.assertIn("6 of 6 `answered with no advert`", found["platform:lever"])
+        self.assertIn("its reader in `src/rolecrawl/ats_lever.py`", found["platform:lever"])
+
+    def test_a_finding_names_a_file_that_reads_the_platform(self) -> None:
+        from rolecrawl import collect
+
+        for platform in collect.READERS:
+            with self.subTest(platform):
+                self.assertTrue((files.ROOT / audit.reader(platform).strip("`")).is_file())
 
     def test_job_boards_that_stop_partway_are_a_finding_when_most_do(self) -> None:
         """As when a second answer that a reader needs is gone: the adverts that did come in would hide it."""

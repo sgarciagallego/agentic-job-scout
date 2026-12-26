@@ -1603,7 +1603,7 @@ def check_platforms(ctx: Context) -> list[Finding]:
         total = {"left_out": lost, "usable": sum(map(whole, parts.values()))}
         ctx.said.append(f"{feed}: {whole(total):,} adverts ({in_counts(parts)})")
         if mostly_left_out(total):
-            found.append(left_out_finding("feed-left-out", feed, parts))
+            found.append(left_out_finding("feed-left-out", feed, parts, code("src/rolecrawl/collect.py")))
         elif not whole(total):
             found.append(
                 Finding(
@@ -1613,6 +1613,11 @@ def check_platforms(ctx: Context) -> list[Finding]:
                 )
             )
     return found
+
+
+def reader(platform: str) -> str:
+    """The file that reads the job boards of a platform."""
+    return code(f"src/rolecrawl/ats_{platform}.py")
 
 
 def whole(health: dict[str, Any]) -> int:
@@ -1626,11 +1631,11 @@ def mostly_left_out(health: dict[str, Any]) -> bool:
     return bool(lost) and lost >= MOSTLY * (whole(health) + lost)
 
 
-def left_out_finding(kind: str, name: str, health: dict[str, dict[str, Any]]) -> Finding:
+def left_out_finding(kind: str, name: str, health: dict[str, dict[str, Any]], read_in: str) -> Finding:
     return Finding(
         key(kind, name),
         f"Most adverts on {code(name)} are left out: {in_counts(health)}. Their title or link is gone, or a part has "
-        "a new form. Compare an answer with its reader in `src/rolecrawl/collect.py`.",
+        f"a new form. Compare an answer with its reader in {read_in}.",
     )
 
 
@@ -1666,14 +1671,14 @@ def platform_findings(ctx: Context, reading: Reading, platform: str) -> list[Fin
         return []
     gave = [h for h in boards.values() if whole(h) or h.get("left_out")]
     if most_boards(sum(map(mostly_left_out, gave)), len(gave)):
-        return [left_out_finding("platform-left-out", platform, boards)]
+        return [left_out_finding("platform-left-out", platform, boards, reader(platform))]
     cut = sum(bool(whole(h) and h.get("why")) for h in boards.values())
     if platform not in REFUSES_GITHUB and most_boards(cut, len(boards)):
         return [
             Finding(
                 key("platform-cut", platform),
                 f"Most job boards on {code(platform)} stop before every advert is read: {in_counts(boards)}. Its reader "
-                "in `src/rolecrawl/collect.py` asks for something more after the first answer. Compare that answer.",
+                f"in {reader(platform)} asks for something more after the first answer. Compare that answer.",
             )
         ]
     if not adverts:
@@ -1682,7 +1687,7 @@ def platform_findings(ctx: Context, reading: Reading, platform: str) -> list[Fin
                 key("platform", platform),
                 f"No advert could be read on {code(platform)}: {in_counts(boards)}. Every user is missing its adverts, "
                 "unless it refuses this network alone. Read one of its job boards from another, such as your own "
-                "machine's. Then fix its reader in `src/rolecrawl/collect.py`, or add it to `CLOSED` or "
+                f"machine's. Then fix its reader in {reader(platform)}, or add it to `CLOSED` or "
                 "`REFUSES_GITHUB` in `scripts/audit.py`.",
             )
         ]
@@ -1722,7 +1727,7 @@ def parts_lost(platform: str, adverts: list[dict[str, Any]]) -> list[Finding]:
                 Finding(
                     key("platform-part", platform, part),
                     f"Adverts on {code(platform)} have lost their {code(part)}: on {lost} of {len(by_board)} job "
-                    "boards, under half have one. Compare an answer with its reader in `src/rolecrawl/collect.py`.",
+                    f"boards, under half have one. Compare an answer with its reader in {reader(platform)}.",
                 )
             )
     return found

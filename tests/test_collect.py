@@ -16,6 +16,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 
 from rolecrawl import (
+    ats_workday,
     changes,
     collect,
     discover,
@@ -333,7 +334,7 @@ def board(
     with (
         mock.patch.object(web, "get", side_effect=get),
         mock.patch("rolecrawl.web.get", side_effect=get),
-        mock.patch.object(collect, "workday_search", return_value=WORKDAY_FOUND),
+        mock.patch.object(ats_workday, "workday_search", return_value=WORKDAY_FOUND),
         mock.patch.object(web, "why_no_answer", return_value=why),  # for a page not in `pages`
     ):
         jobs = collect.board({"ats": ats, "slug": slug, **entry})
@@ -378,7 +379,7 @@ class BoardReaders(unittest.TestCase):
         with (
             mock.patch("rolecrawl.web.get", side_effect=get),
             mock.patch.object(web, "why_no_answer", return_value=web.Refusal.GONE),
-            mock.patch.object(collect, "workday_search", return_value=WORKDAY_FOUND) as search,
+            mock.patch.object(ats_workday, "workday_search", return_value=WORKDAY_FOUND) as search,
         ):
             collect.board({"ats": "workday", "slug": "acme/wd3/Careers"})
         search.assert_called_once_with("acme/wd3/Careers")
@@ -1470,7 +1471,7 @@ class OneAdvertFromABoard(unittest.TestCase):
         )
 
     def test_a_workday_advert_is_read_from_the_details_address_built_from_its_path(self) -> None:
-        self.enterContext(one_day(collect))
+        self.enterContext(one_day(ats_workday))
         detail = {
             "title": "Frontend Engineer",
             "location": "London",
@@ -1497,7 +1498,7 @@ class OneAdvertFromABoard(unittest.TestCase):
         _asked_crawl, get = answered({api: {"jobPostingInfo": detail}})
         with (
             mock.patch("rolecrawl.web.get", side_effect=get),
-            mock.patch.object(collect, "workday_search", return_value=search),
+            mock.patch.object(ats_workday, "workday_search", return_value=search),
             mock.patch.object(wanted_jobs, "title_ok", return_value=True),
         ):
             self.assertEqual(collect.board({"ats": "workday", "slug": "acme/wd3/Careers"}), [found.job])

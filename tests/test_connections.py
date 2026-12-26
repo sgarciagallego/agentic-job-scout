@@ -7,6 +7,7 @@ import io
 import ipaddress
 import json
 import ssl
+import tracemalloc
 import unittest
 import urllib.error
 import urllib.request
@@ -286,6 +287,15 @@ class BodySize(unittest.TestCase):
                 pages = {"jobs.example/": page("x" * size)}
                 with self.subTest(size=size), FakeNet({"jobs.example": [PUBLIC]}, pages):
                     self.assertEqual(web.get("http://jobs.example/") is not None, expected)
+
+    def test_a_body_that_comes_a_byte_at_a_time_takes_little_more_memory_than_its_own_size(self) -> None:
+        size = 100_000
+        with FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("x" * size)}) as net:
+            net.drip = lambda: None
+            tracemalloc.start()
+            self.addCleanup(tracemalloc.stop)
+            self.assertIsNotNone(web.get("http://jobs.example/"))
+            self.assertLess(tracemalloc.get_traced_memory()[1], 10 * size)  # as a list of pieces it takes 80 times
 
     def test_a_robots_txt_without_an_end_is_read_to_its_own_limit(self) -> None:
         own_state_folder(self)

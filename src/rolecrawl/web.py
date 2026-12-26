@@ -138,7 +138,7 @@ class _UnreachedSite(_ClosedSite):
 
 def _robots_text(r: http.client.HTTPResponse, origin: str) -> str:
     """A robots.txt's text. One over robots.LIMIT loses the line cut there, as half a rule could close too much."""
-    body = b""
+    body = bytearray()
     for piece in connections.in_time(r, origin):
         body += piece
         if len(body) > robots.LIMIT:

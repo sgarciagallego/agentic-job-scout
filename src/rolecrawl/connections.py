@@ -183,14 +183,12 @@ def in_time(r: http.client.HTTPResponse, url: str) -> Iterator[bytes]:
 
 def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:
     """A response's body, read a piece at a time, or None once it passes MAX_BODY, so it never fills the memory."""
-    pieces: list[bytes] = []
-    size = 0
+    body = bytearray()  # not a list of the pieces, which takes 80 times the memory when a site sends a byte at a time
     for piece in in_time(r, url):
-        size += len(piece)
-        if size > MAX_BODY:
+        body += piece
+        if len(body) > MAX_BODY:
             _log.warning(
                 "Stopped reading %s: its answer is over %d MB", urllib.parse.urlsplit(url).hostname, MAX_BODY >> 20
             )
             return None
-        pieces.append(piece)
-    return b"".join(pieces)
+    return bytes(body)

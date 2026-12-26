@@ -34,10 +34,10 @@ REFUSED_PORTS = frozenset({
 
 
 class NotPublicError(OSError):
-    """A host that resolves to an address on a private, local or special-purpose network: never connected to."""
+    """A host that resolves to an address on a private, local or special-purpose network, or on yours: never read."""
 
     def __init__(self, host: str) -> None:
-        super().__init__(f"{host} resolves to an address that is not public")
+        super().__init__(f"{host} resolves to an address that is not public, or is on your own network")
         self.host = host
 
 
@@ -52,6 +52,12 @@ class UnreachedError(OSError):
 _connected: set[str] = set()  # each host that connect_public made a connection to
 
 
+def _ip(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """An IP address, in its IPv4 form when it is an IPv4-mapped IPv6 one, or ValueError for any other text."""
+    ip = ipaddress.ip_address(address)
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
 def is_public(address: str) -> bool:
     """Whether an IP address is globally reachable, judged in its IPv4 form when it is an IPv4-mapped IPv6 one.
 
@@ -59,22 +65,34 @@ def is_public(address: str) -> bool:
     multicast, reserved and NAT64 addresses as global.
     """
     try:
-        ip: ipaddress.IPv4Address | ipaddress.IPv6Address = ipaddress.ip_address(address)
+        ip = _ip(address)
     except ValueError:
         return False
-    if isinstance(ip, ipaddress.IPv6Address):
-        if ip.ipv4_mapped:
-            ip = ip.ipv4_mapped
-        elif ip.is_site_local or any(ip in net for net in TRANSLATED):
-            return False
+    if isinstance(ip, ipaddress.IPv6Address) and (ip.is_site_local or any(ip in net for net in TRANSLATED)):
+        return False
     special = ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast
     return ip.is_global and not (special or ip.is_reserved or ip.is_unspecified)
+
+
+def is_at_home(family: int, address: tuple[Any, ...]) -> bool:
+    """Whether an address is this computer's own, or on its IPv6 network, where every device can have a public one.
+
+    The system says which address it would send from, and nothing is sent. That is the same address when it is this
+    computer's own. On the same IPv6 network the first 64 bits are the same.
+    """
+    try:
+        with socket.socket(family, socket.SOCK_DGRAM) as asked:
+            asked.connect(address)
+            own = asked.getsockname()
+    except OSError:
+        return False  # this computer has no way to such an address
+    return _ip(own[0]).packed[:8] == _ip(address[0]).packed[:8]  # an IPv4 address has 4 bytes, so all of it
 
 
 def connect_public(
     address: tuple[str, int], timeout: object = None, source_address: tuple[str, int] | None = None
 ) -> socket.socket:
-    """A socket connected to the host, refused unless every address it resolves to is public.
+    """A socket connected to the host, refused unless every address it resolves to is public, and none is yours.
 
     The host is looked up once, and the socket connects to an address from that same answer. So a name that
     answers differently the second time, or a redirect, cannot reach a private address. It replaces
@@ -89,8 +107,8 @@ def connect_public(
         answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     except OSError as e:
         raise UnreachedError(host) from e
-    if not all(is_public(str(sockaddr[0])) for *_, sockaddr in answers):
-        _log.warning("Refused to connect to %s: it resolves to an address that is not public", host)
+    if any(not is_public(str(to[0])) or is_at_home(family, to) for family, *_, to in answers):
+        _log.warning("Refused to connect to %s: its address is not public, or is on your own network", host)
         raise NotPublicError(host)
     last: OSError = OSError(f"{host} resolves to no address")
     for family, kind, proto, _, sockaddr in answers:

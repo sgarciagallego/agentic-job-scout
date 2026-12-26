@@ -67,6 +67,23 @@ class PublicAddressesOnly(unittest.TestCase):
                     self.assertEqual(net.connected, [])
                     self.assertFalse(connections.is_public(ip))
 
+    def test_an_address_of_this_computer_or_of_its_ipv6_network_is_refused_and_its_neighbours_are_read(self) -> None:
+        own = ("81.2.69.10", "2a02:c7f:1:1::20")
+        at_home = ("81.2.69.10", "::ffff:81.2.69.10", "2a02:c7f:1:1::20", "2a02:c7f:1:1:ffff::1")
+        # The same provider gives these to somebody else.
+        for ip in (*at_home, "81.2.69.11", "::ffff:81.2.69.11", "2a02:c7f:1:2::20"):
+            with self.subTest(ip), FakeNet({"jobs.example": [ip]}, {"jobs.example/": page("advert")}) as net:
+                net.own = own
+                refused = web.fetch("http://jobs.example/").refused
+                self.assertEqual(refused, web.Refusal.NOT_PUBLIC if ip in at_home else web.Refusal.NONE)
+                self.assertEqual(net.connected, [] if ip in at_home else [ip])
+
+    def test_a_site_with_an_ipv6_address_too_is_read_by_a_computer_that_has_none(self) -> None:
+        names = {"jobs.example": [PUBLIC, "2606:2800:21f:cb07::1"]}
+        with FakeNet(names, {"jobs.example/": page("advert")}) as net:
+            net.own = ("192.168.1.20", None)
+            self.assertEqual(web.get("http://jobs.example/"), "advert")
+
     def test_an_address_is_refused_when_python_puts_it_in_any_class_that_is_not_public(self) -> None:
         # Python's classes overlap, and differ from version to version. So each says no here by itself.
         for kind, ip in ((ipaddress.IPv4Address, PUBLIC), (ipaddress.IPv6Address, "2606:2800:21f:cb07::1")):
@@ -393,10 +410,8 @@ class RefusalLog(unittest.TestCase):
         ):
             self.assertIsNone(web.get(url))
         self.assertEqual(
-            logged.output,
-            [
-                "WARNING:rolecrawl.connections:Refused to connect to jobs.example: it resolves to an address that is not public"
-            ],
+            [r.getMessage() for r in logged.records],
+            ["Refused to connect to jobs.example: its address is not public, or is on your own network"],
         )
 
     def test_a_body_cut_off_is_logged_by_its_host_without_its_path(self) -> None:

@@ -1761,6 +1761,8 @@ class FakeNet:
         self.drip: Callable[[], None] | None = None  # called for each byte of a body sent on its own
         self.refuses: OSError | None = None  # what a connection fails with
         self.limits: list[Any] = []  # the seconds each connection may wait for a read
+        # This computer's IPv4 and IPv6 address, or None where it has none.
+        self.own: tuple[str | None, str | None] = ("192.168.1.20", "2a02:c7f:1:1::20")
 
     def getaddrinfo(self, host: str, port: int, *_: Any) -> list[Any]:
         self.looked_up.append(host)
@@ -1776,7 +1778,23 @@ class FakeNet:
             (socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in answer
         ]
 
-    def socket(self, *_: Any) -> Any:
+    def asked(self) -> Any:
+        """A socket that sends nothing, and says which address this computer would send from (connections.is_at_home)."""
+        sock = mock.MagicMock()
+        sock.__enter__.return_value = sock
+
+        def connect(to: Any) -> None:
+            own = self.own[":" in to[0] and "." not in to[0]]
+            if own is None:
+                raise OSError(errno.ENETUNREACH, "Network is unreachable")
+            sock.getsockname.return_value = (f"::ffff:{own}" if "::ffff:" in to[0] else own, 40000)
+
+        sock.connect.side_effect = connect
+        return sock
+
+    def socket(self, _family: int = socket.AF_INET, kind: int = socket.SOCK_STREAM, *_: Any) -> Any:
+        if kind == socket.SOCK_DGRAM:
+            return self.asked()
         net = self
 
         class Sock:

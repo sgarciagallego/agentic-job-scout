@@ -54,6 +54,7 @@ from .support import (
     claude_answers,
     held_files,
     made_up_ai,
+    no_wait_for_the_disk,
     only_in_cloud,
     own_state_folder,
     second_writer_after,
@@ -73,6 +74,7 @@ class RoleBoard(unittest.TestCase):
         self.roles.mkdir()
         self.cfg = CFG | {"roles_dir": self.roles, "draft_workers": 2, "run_times": ["10:00"], "run_days": "daily"}
         claude_answers(self)
+        no_wait_for_the_disk(self)
 
     def role(self, name: str, status: str, settled: bool = True) -> Path:
         index = self.roles / name / "Index.md"
@@ -3298,6 +3300,7 @@ class StubBoard(unittest.TestCase):
         self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)  # it knows each link that was added
         self.send = self.enter(mock.patch.object(notify, "send"))
         claude_answers(self)
+        no_wait_for_the_disk(self)
         self.set_status = self.enter(mock.patch.object(draft, "set_status", wraps=draft.set_status))
 
     def enter(self, patcher: Any) -> mock.Mock:

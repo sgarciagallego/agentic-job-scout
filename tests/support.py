@@ -1009,6 +1009,17 @@ def own_state_folder(test: unittest.TestCase) -> Path:
     return tmp
 
 
+def no_wait_for_the_disk(test: unittest.TestCase) -> None:
+    """Let the system put what this test writes on the disk when it likes, as only a power cut could tell.
+
+    A test on a board saves up to thousands of small files, and to wait for each one took most of its time. Those of
+    write_note in test_common.py, and of the bin in test_binned.py, still wait.
+    """
+    patch = mock.patch.object(os, "fsync")
+    patch.start()
+    test.addCleanup(patch.stop)
+
+
 @contextlib.contextmanager
 def one_day(*modules: Any) -> Iterator[None]:
     """Hold today's date, so that midnight never falls between two readings of it in one test.

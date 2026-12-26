@@ -53,7 +53,7 @@ To tell these apart, each draft and the watcher lock a small file in `working/`,
 A note is emptied before it is filled, so a full disk or a stopped program could leave it empty. rolecrawl saves the text in your state folder first, in `writing/`, readable only by you. The saved text is removed once the note is whole.
 
 - **A write that fails** leaves the note as it was.
-- **Several notes that belong together** are saved in one file first, as when an older role gets the format of today. If one cannot be written, the ones before it get their old text back. If the program is stopped, the next command writes the rest.
+- **Several notes that belong together** are saved in one file first, as when an older role gets the format of today. If one cannot be written, the ones before it get their old text back. If the program is stopped, the next command writes the rest. A note that you save in that moment keeps your text, and the others go back.
 - **A note that was cut off** is finished when the next command starts, or at the watcher's next look. That takes a few seconds when the watcher starts again by itself.
 - **A note you save while rolecrawl changes it** keeps your text. rolecrawl looks at the note once more just before it writes. If it changed, rolecrawl reads it again and works from that.
 - **A note you changed after a write was cut off** is left as it is. So is one that is no longer in the vault your settings name. One that is not there, because it was moved, deleted or never made, is not made again. A warning and an alert name the note, and the file in your backups folder that has its full text.

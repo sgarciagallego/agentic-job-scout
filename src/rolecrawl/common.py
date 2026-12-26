@@ -1859,6 +1859,9 @@ def write_together(notes: Sequence[tuple[Path, str, bytes | None]]) -> None:
     something else by now, nothing is written, and NoteChangedError names it. As in write_note, the texts are saved
     first, here in one file. So a write that fails puts back the notes before it, and finish_writes writes the rest
     when the program was stopped. Hold locked() from reading the notes to the end of this.
+
+    You can save one of them while the others are written. So each is compared once more just before its own write,
+    and before it is put back: one that you saved keeps what you wrote, and the others go back as after a failed write.
     """
     all_of = [_Saved(path.absolute(), was, text.encode("utf-8")) for path, text, was in notes]
     copy = _saved_text(notes[0][0]).with_suffix(TOGETHER)
@@ -1872,10 +1875,12 @@ def write_together(notes: Sequence[tuple[Path, str, bytes | None]]) -> None:
     touched: list[_Saved] = []
     try:
         for saved in all_of:
+            if _held(saved.note) != saved.old:
+                raise NoteChangedError(saved.note)
             touched.append(saved)
             files.write_text(saved.note, saved.new.decode("utf-8"), flush=True)
     except BaseException:  # Ctrl+C too
-        back = [_undone(saved.note, saved.old) for saved in touched]
+        back = [_taken_back(saved) for saved in touched]
         if all(back):
             _forget(copy)
         else:
@@ -1884,6 +1889,18 @@ def write_together(notes: Sequence[tuple[Path, str, bytes | None]]) -> None:
             )
         raise
     _forget(copy)
+
+
+def _taken_back(saved: _Saved) -> bool:
+    """Leave a note as it was before write_together, unless you saved it since. Whether it needs nothing more."""
+    try:
+        now = _held(saved.note)
+    except OSError:
+        return False
+    if now in (saved.old, saved.new) or (now is not None and saved.cut(now)):
+        return _undone(saved.note, saved.old)
+    _log.warning("%s was saved while rolecrawl wrote it, so it keeps what was saved", saved.note)
+    return True
 
 
 def _held(note: Path) -> bytes | None:

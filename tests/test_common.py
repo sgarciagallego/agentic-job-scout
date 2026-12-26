@@ -1145,6 +1145,52 @@ class SeveralNotesAtOnce(VaultWrites):
             common.write_together([(self.note, NEW, OLD.encode()), (index, NEW, b"what it held before you typed")])
         self.assertEqual((self.held(), self.saved()), (self.before, []))
 
+    def saving_at(self, n: int, name: str, mine: bytes | None) -> Any:
+        """You save the note called `name`, or with None delete it, once `n` notes are written."""
+        real = files.write_text
+        taken: list[Path] = []
+
+        def write(path: Path, text: str, flush: bool = False) -> None:
+            real(path, text, flush)
+            taken.append(path)
+            if len(taken) == n:
+                note = self.folder / f"{name}.md"
+                note.unlink() if mine is None else note.write_bytes(mine)
+
+        return mock.patch.object(files, "write_text", side_effect=write)
+
+    def test_one_that_you_save_before_its_turn_keeps_your_text_and_the_others_go_back(self) -> None:
+        for n, name in ((1, "Application"), (1, "Index"), (2, "Index")):
+            with (
+                self.subTest(n, name=name),
+                self.saving_at(n, name, b"Mine now.\n"),
+                self.assertRaises(common.NoteChangedError) as e,
+            ):
+                self.write()
+            self.assertEqual(e.exception.filename, str(self.folder / f"{name}.md"))
+            self.assertEqual((self.held(), self.saved()), (self.before | {name: b"Mine now.\n"}, []))
+            (self.folder / f"{name}.md").write_bytes(self.before[name])
+
+    def test_one_that_you_save_after_its_turn_is_not_put_back_over_your_text(self) -> None:
+        for mine in (b"Mine now.\n", f"Application\n{NEW}And mine.\n".encode()):
+            real = files.write_text
+
+            def write(path: Path, text: str, flush: bool = False, mine: bytes = mine, real: Any = real) -> None:
+                if path.stem == "Index":  # its write fails, and by now you have saved the one before it
+                    (self.folder / "Application.md").write_bytes(mine)
+                    raise FULL
+                real(path, text, flush)
+
+            with (
+                self.subTest(mine),
+                mock.patch.object(files, "write_text", side_effect=write),
+                self.assertRaises(OSError),
+            ):
+                self.write()
+            self.assertIn("it keeps what was saved", self.log.output[-1])
+            self.assertEqual((self.held(), self.saved()), (self.before | {"Application": mine}, []))
+            (self.folder / "Application.md").write_bytes(self.before["Application"])
+
     def test_one_that_you_changed_after_a_stop_stays_and_its_new_text_is_in_the_backups(self) -> None:
         with (
             self.failing_at(1, FULL),

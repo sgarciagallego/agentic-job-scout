@@ -158,7 +158,7 @@ class ApplicationRules(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
-        from rolecrawl import check_docs
+        from rolecrawl import check_docs, pdf_pages
         from rolecrawl.names import Plain
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -166,7 +166,7 @@ class ApplicationRules(unittest.TestCase):
                 for suffix in (".html", ".pdf"):
                     (Path(tmp) / (doc + suffix)).write_text("x", encoding="utf-8")
             with (
-                mock.patch.object(check_docs, "pdf", return_value=(3, "Could I work remotely from Leeds?")),
+                mock.patch.object(pdf_pages, "pdf", return_value=(3, "Could I work remotely from Leeds?")),
                 mock.patch.object(check_docs, "check_folder", return_value={}),
                 mock.patch.object(check_docs, "PROSE", None),
                 mock.patch.dict(check_docs._cfg, {"cv_pages": 2, "letter_pages": 1, "doc_bans": []}),
@@ -183,7 +183,7 @@ class ApplicationRules(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
-        from rolecrawl import check_docs
+        from rolecrawl import check_docs, pdf_pages
 
         report = "Sentences: 9, longest 44, over 30 words: 5\nTells: delve"
         with tempfile.TemporaryDirectory() as tmp:
@@ -191,7 +191,7 @@ class ApplicationRules(unittest.TestCase):
                 for suffix in (".html", ".pdf"):
                     (Path(tmp) / (doc + suffix)).write_text("<body><p>I plan rotas.</p></body>", encoding="utf-8")
             with (
-                mock.patch.object(check_docs, "pdf", return_value=(1, "I plan rotas.")),
+                mock.patch.object(pdf_pages, "pdf", return_value=(1, "I plan rotas.")),
                 mock.patch.object(check_docs, "check_folder", return_value={}),
                 mock.patch.object(check_docs, "PROSE", ["/plugins/prose-check.mjs"]),
                 mock.patch.object(check_docs, "prose_check", return_value=report),
@@ -208,7 +208,7 @@ class ApplicationRules(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
-        from rolecrawl import check_docs, verify_claims
+        from rolecrawl import check_docs, pdf_pages, verify_claims
         from rolecrawl.names import Plain
 
         advert = "Our best hires have cut page load times by 47%. Join a team of 300 engineers."
@@ -219,7 +219,7 @@ class ApplicationRules(unittest.TestCase):
             for doc in (cv, letter):
                 doc.with_suffix(".pdf").write_text("x", encoding="utf-8")
             with (
-                mock.patch.object(check_docs, "pdf", return_value=(1, "")),
+                mock.patch.object(pdf_pages, "pdf", return_value=(1, "")),
                 mock.patch.object(verify_claims, "sources", return_value=("Built React sites.", advert)),
                 mock.patch.object(check_docs, "PROSE", None),
                 mock.patch.dict(check_docs._cfg, {"cv_pages": 1, "letter_pages": 1, "doc_bans": []}),
@@ -569,9 +569,9 @@ def updated(data: bytes, count: int, loop: bool = False) -> bytes:
 
     With `loop`, the new table's /Prev names itself instead of the table before it.
     """
-    from rolecrawl import check_docs
+    from rolecrawl import pdf_pages
 
-    before = int(check_docs.XREF_START.findall(data[-2048:])[-1])
+    before = int(pdf_pages.XREF_START.findall(data[-2048:])[-1])
     root = re.search(rb"/Root (\d+)", data[data.rindex(b"trailer") :])
     assert root
     catalogue = re.search(rb"\n%s 0 obj\n(.*?)endobj" % root.group(1), data, re.S)
@@ -590,55 +590,55 @@ class PageCount(unittest.TestCase):
     """Pages are counted built in, from the PDF's page tree, on every system (decision 0012)."""
 
     def count(self, data: bytes) -> int | None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "CV.pdf"
             path.write_bytes(data)
-            return check_docs.page_count(path)
+            return pdf_pages.page_count(path)
 
     def test_a_pdf_chromium_printed_is_counted_from_the_root_of_its_page_tree(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
-        self.assertEqual(check_docs.page_count(CHROMIUM_PDF), 12)  # not the 8 or the 4 of the nodes below it
+        self.assertEqual(pdf_pages.page_count(CHROMIUM_PDF), 12)  # not the 8 or the 4 of the nodes below it
 
     def test_a_pdf_with_object_streams_is_not_counted_built_in(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
-        self.assertIsNone(check_docs.page_count(OBJECT_STREAMS_PDF))
+        self.assertIsNone(pdf_pages.page_count(OBJECT_STREAMS_PDF))
 
     @unittest.skipUnless(shutil.which("pdfinfo"), "needs pdfinfo, from poppler")
     def test_the_count_agrees_with_pdfinfo_on_the_committed_pdfs(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
         found = shutil.which("pdfinfo")
-        self.assertEqual(check_docs.page_count(CHROMIUM_PDF), pdfinfo_pages(CHROMIUM_PDF))
+        self.assertEqual(pdf_pages.page_count(CHROMIUM_PDF), pdfinfo_pages(CHROMIUM_PDF))
         with mock.patch.object(
             shutil, "which", side_effect=lambda name, **_: found if name.startswith("pdfinfo") else None
         ):
-            self.assertEqual(check_docs.pdf(str(OBJECT_STREAMS_PDF)), (pdfinfo_pages(OBJECT_STREAMS_PDF), None))
+            self.assertEqual(pdf_pages.pdf(str(OBJECT_STREAMS_PDF)), (pdfinfo_pages(OBJECT_STREAMS_PDF), None))
 
     @unittest.skipUnless(POPPLER, "needs poppler: another pdftotext may not give the place of each word")
     def test_how_full_the_last_page_is_comes_from_where_its_words_are(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
-        used = check_docs.last_page_used(str(LAST_PAGE_PDF))
+        used = pdf_pages.last_page_used(str(LAST_PAGE_PDF))
         assert used is not None
-        self.assertTrue(0 < used < check_docs.LAST_PAGE_LEAST, used)
-        full = check_docs.last_page_used(str(CHROMIUM_PDF))
+        self.assertTrue(0 < used < pdf_pages.LAST_PAGE_LEAST, used)
+        full = pdf_pages.last_page_used(str(CHROMIUM_PDF))
         assert full is not None
-        self.assertGreaterEqual(full, check_docs.LAST_PAGE_LEAST)
+        self.assertGreaterEqual(full, pdf_pages.LAST_PAGE_LEAST)
 
     @unittest.skipUnless(POPPLER, "needs poppler: another pdftotext may not give the place of each word")
     def test_a_footer_on_each_page_does_not_hide_a_nearly_empty_last_page(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
-        used = check_docs.last_page_used(str(FOOTER_PDF))
+        used = pdf_pages.last_page_used(str(FOOTER_PDF))
         assert used is not None
-        self.assertTrue(0 < used < check_docs.LAST_PAGE_LEAST, used)
+        self.assertTrue(0 < used < pdf_pages.LAST_PAGE_LEAST, used)
 
     def test_only_a_footer_is_left_out_and_never_a_line_that_repeats_above_other_text(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
         def page(*lines: tuple[str, int]) -> str:
             words = "".join(
@@ -658,24 +658,24 @@ class PageCount(unittest.TestCase):
             with (
                 self.subTest(last=last, foot=foot),
                 mock.patch.object(files, "program_path", return_value="pdftotext"),  # read as if poppler is there
-                mock.patch.object(check_docs, "_output", return_value="".join(pages)),
+                mock.patch.object(pdf_pages, "_output", return_value="".join(pages)),
             ):
-                self.assertEqual(check_docs.last_page_used("CV.pdf"), used)
+                self.assertEqual(pdf_pages.last_page_used("CV.pdf"), used)
 
     def test_how_full_the_last_page_is_stays_unknown_without_poppler_or_words_or_a_second_page(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
-        self.assertIsNone(check_docs.last_page_used(str(OBJECT_STREAMS_PDF)))  # two pages with no words
+        self.assertIsNone(pdf_pages.last_page_used(str(OBJECT_STREAMS_PDF)))  # two pages with no words
         word = '<page width="1"><word xMin="1.0" yMin="40.0" xMax="2.0" yMax="90.5">x</word></page>'
         for said in (None, "", word):
             with (
                 self.subTest(said),
                 mock.patch.object(files, "program_path", return_value="pdftotext"),
-                mock.patch.object(check_docs, "_output", return_value=said),
+                mock.patch.object(pdf_pages, "_output", return_value=said),
             ):
-                self.assertIsNone(check_docs.last_page_used("CV.pdf"))
+                self.assertIsNone(pdf_pages.last_page_used("CV.pdf"))
         with mock.patch.object(files, "program_path", return_value=None):
-            self.assertIsNone(check_docs.last_page_used(str(LAST_PAGE_PDF)))
+            self.assertIsNone(pdf_pages.last_page_used(str(LAST_PAGE_PDF)))
 
     def test_an_incremental_update_is_read_through_prev_and_its_newest_count_wins(self) -> None:
         self.assertEqual(self.count(updated(CHROMIUM_PDF.read_bytes(), 3)), 3)
@@ -706,17 +706,17 @@ class PageCount(unittest.TestCase):
         self.assertIsNone(self.count(updated(CHROMIUM_PDF.read_bytes(), 5, loop=True)))
 
     def test_a_pdf_over_the_limit_is_not_read(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
-        with mock.patch.object(check_docs, "MAX_PDF", 1000):
-            self.assertIsNone(check_docs.page_count(CHROMIUM_PDF))
+        with mock.patch.object(pdf_pages, "MAX_PDF", 1000):
+            self.assertIsNone(pdf_pages.page_count(CHROMIUM_PDF))
 
     def test_a_missing_file_or_a_folder_cannot_be_counted(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertIsNone(check_docs.page_count(Path(tmp) / "gone.pdf"))
-            self.assertIsNone(check_docs.page_count(Path(tmp)))
+            self.assertIsNone(pdf_pages.page_count(Path(tmp) / "gone.pdf"))
+            self.assertIsNone(pdf_pages.page_count(Path(tmp)))
 
 
 def found_only(**programs: str) -> mock._patch[mock.MagicMock]:
@@ -728,19 +728,19 @@ class PdfTools(unittest.TestCase):
     """poppler is optional: pdftotext gives the text, pdfinfo counts what the built-in count cannot."""
 
     def test_without_poppler_the_pages_are_still_counted_and_the_text_is_unknown(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
         with found_only(), mock.patch("subprocess.run") as run:
-            self.assertEqual(check_docs.pdf(str(CHROMIUM_PDF)), (12, None))
+            self.assertEqual(pdf_pages.pdf(str(CHROMIUM_PDF)), (12, None))
         run.assert_not_called()
 
     def test_poppler_is_started_by_its_full_path_with_a_list_of_arguments(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
         done = subprocess.CompletedProcess([], 0, "Pages:          2\n", "")
         tools = {"pdfinfo": "/opt/poppler/pdfinfo", "pdftotext": "/opt/poppler/pdftotext"}
         with found_only(**tools), mock.patch("subprocess.run", return_value=done) as run:
-            pages, _ = check_docs.pdf(str(OBJECT_STREAMS_PDF))
+            pages, _ = pdf_pages.pdf(str(OBJECT_STREAMS_PDF))
         self.assertEqual(pages, 2)
         commands = [c.args[0] for c in run.call_args_list]
         self.assertEqual(
@@ -755,7 +755,7 @@ class PdfTools(unittest.TestCase):
             self.assertTrue(c.kwargs["timeout"])
 
     def test_a_poppler_tool_that_hangs_fails_to_start_or_reports_an_error_gives_nothing(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
         failed = subprocess.CompletedProcess([], 1, "Pages: 2\nsome text", "Syntax Error")
         for outcome in (subprocess.TimeoutExpired(["pdfinfo"], 60), PermissionError(13, "denied"), failed):
@@ -764,7 +764,7 @@ class PdfTools(unittest.TestCase):
                 found_only(pdfinfo="/opt/pdfinfo", pdftotext="/opt/pdftotext"),
                 mock.patch("subprocess.run", side_effect=[outcome, outcome]),
             ):
-                self.assertEqual(check_docs.pdf(str(OBJECT_STREAMS_PDF)), (None, None))
+                self.assertEqual(pdf_pages.pdf(str(OBJECT_STREAMS_PDF)), (None, None))
 
 
 class TextFromTheHtml(unittest.TestCase):
@@ -786,7 +786,7 @@ class TextFromTheHtml(unittest.TestCase):
         most: dict[str, int] | None = None,
         printed: bool = True,
     ) -> tuple[list[str], list[str]]:
-        from rolecrawl import check_docs
+        from rolecrawl import check_docs, pdf_pages
 
         with tempfile.TemporaryDirectory() as tmp:
             secret = Path(tmp) / "secrets.toml"
@@ -796,7 +796,7 @@ class TextFromTheHtml(unittest.TestCase):
                 (Path(tmp) / f"{name}.pdf").write_bytes(b"%PDF-1.4")
                 os.utime(Path(tmp) / f"{name}.html", (0, 0))  # older than its PDF
             with (
-                mock.patch.object(check_docs, "pdf", return_value=pdf),
+                mock.patch.object(pdf_pages, "pdf", return_value=pdf),
                 mock.patch.object(check_docs, "check_folder", return_value={}),
                 mock.patch.object(check_docs, "PROSE", None),
                 mock.patch.dict(
@@ -854,11 +854,11 @@ class TextFromTheHtml(unittest.TestCase):
         self.assertIn(f"CV: {check_docs.UNCOUNTED}", bad)
 
     def test_a_nearly_empty_last_page_is_a_warning_and_never_a_failure(self) -> None:
-        from rolecrawl import check_docs
+        from rolecrawl import pdf_pages
 
         text = "Full right to work in the UK"
         for used, warns in ((5, True), (24, True), (25, False), (None, False)):
-            with self.subTest(used), mock.patch.object(check_docs, "last_page_used", return_value=used):
+            with self.subTest(used), mock.patch.object(pdf_pages, "last_page_used", return_value=used):
                 bad, warn = self.check(self.LETTER, "<p>CV</p>", pdf=(2, text), most={"cv_pages": 2, "letter_pages": 2})
                 self.assertEqual(any("the last page is only" in w for w in warn), warns, warn)
                 self.assertFalse([b for b in bad if "page" in b])

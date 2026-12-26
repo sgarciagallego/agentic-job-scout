@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import check_docs, files, render, systems
+from rolecrawl import files, pdf_pages, render, systems
 
 from .support import FOLDER_VARIABLES, LocalServer, browser_or_skip, on_system, posix_only
 
@@ -520,7 +520,7 @@ class PrintingForReal(unittest.TestCase):
             except render.RenderError as e:
                 code = results[-1].returncode if results else "none: it did not start"
                 self.fail(f"{found} printed no PDF (exit code {code}): {e}")
-            pages = check_docs.page_count(pdf)
+            pages = pdf_pages.page_count(pdf)
             self.assertEqual(pages, 1, f"{found} printed a PDF of {pdf.stat().st_size} bytes")
             if shutil.which("pdfinfo"):
                 info = real(

@@ -1455,7 +1455,7 @@ class PagesOfYourOwn(DraftCase):
         )
 
     def test_a_new_draft_is_not_failed_for_a_page_of_your_own(self) -> None:
-        from rolecrawl import check_docs, verify_claims
+        from rolecrawl import check_docs, pdf_pages, verify_claims
 
         new = [self.folder / f"Alex Example - {name}.html" for name in ("Acme", "Cover letter (Acme)")]
         yours = self.folder / "Alex Example - Acme short version.html"
@@ -1473,7 +1473,7 @@ class PagesOfYourOwn(DraftCase):
             mock.patch.object(verify_claims, "EVIDENCE", Path(self.cfg["evidence_file"])),
             mock.patch.object(verify_claims, "MASTER", None),
             mock.patch.object(check_docs, "PROSE", []),
-            mock.patch.object(check_docs, "pdf", side_effect=pdf),
+            mock.patch.object(pdf_pages, "pdf", side_effect=pdf),
             mock.patch.object(check_docs, "own_rules", return_value=([], [])),
         ):
             bad, _ = check_docs.check(self.folder, new)
@@ -1763,7 +1763,7 @@ class SafeDocumentNames(WholeDraft):
 
     def draft_and_check(self, company: str, applicant: str = "Alex Example") -> tuple[list[str], list[str]]:
         """Draft the role for `company` as `applicant`, then run the real checks on what was saved."""
-        from rolecrawl import check_docs, verify_claims
+        from rolecrawl import check_docs, pdf_pages, verify_claims
 
         self.index.write_text(
             self.index.read_text(encoding="utf-8").replace('company: "Acme"', f'company: "{company}"'), encoding="utf-8"
@@ -1781,7 +1781,7 @@ class SafeDocumentNames(WholeDraft):
             mock.patch.object(verify_claims, "EVIDENCE", Path(self.cfg["evidence_file"])),
             mock.patch.object(verify_claims, "MASTER", None),
             mock.patch.object(check_docs, "PROSE", []),
-            mock.patch.object(check_docs, "pdf", side_effect=pdf),
+            mock.patch.object(pdf_pages, "pdf", side_effect=pdf),
             mock.patch.object(check_docs, "own_rules", return_value=([], [])),
             mock.patch.dict(
                 check_docs._cfg,
@@ -1857,7 +1857,7 @@ class SafeDocumentNames(WholeDraft):
         self.assertIn("Aux_. Smith - Acme.html", self.saved())
 
     def test_the_checks_find_documents_saved_under_your_name_as_you_typed_it(self) -> None:
-        from rolecrawl import check_docs, verify_claims
+        from rolecrawl import check_docs, pdf_pages, verify_claims
 
         cv = self.folder / "Alex [Sam] Example - Acme.html"
         cv.write_text("<p>I moved 9,876 product pages.</p>", encoding="utf-8")
@@ -1869,7 +1869,7 @@ class SafeDocumentNames(WholeDraft):
             mock.patch.object(verify_claims, "EVIDENCE", Path(self.cfg["evidence_file"])),
             mock.patch.object(verify_claims, "MASTER", None),
             mock.patch.object(check_docs, "PROSE", []),
-            mock.patch.object(check_docs, "pdf", return_value=(check_docs._cfg["cv_pages"], "")),
+            mock.patch.object(pdf_pages, "pdf", return_value=(check_docs._cfg["cv_pages"], "")),
             mock.patch.object(check_docs, "own_rules", return_value=([], [])),
         ):
             claims = verify_claims.check_folder(self.folder)

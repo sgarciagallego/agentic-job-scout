@@ -301,12 +301,12 @@ def draft_one(cfg: dict[str, Any]) -> None:
 
 def why_no_pdf(cfg: dict[str, Any]) -> str:
     """What stops the CV and the letter from being printed, or "" when a page prints: Robin's master CV is tried."""
-    from . import check_docs, common, render
+    from . import common, pdf_pages, render
 
     tried = files.make_dir(common.CACHE) / "print.html"
     files.write_text(tried, cfg["master_cv_path"].read_text(encoding="utf-8"))
     try:
-        pages, _ = check_docs.pdf(str(render.to_pdf(tried, cfg)))
+        pages, _ = pdf_pages.pdf(str(render.to_pdf(tried, cfg)))
     except (render.RenderError, OSError) as e:
         return str(e)
     finally:

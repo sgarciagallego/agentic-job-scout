@@ -22,13 +22,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import (
-    check_docs,
     check_look,
     common,
     draft,
     files,
     fonts,
     look,
+    pdf_pages,
     places,
     read_back,
     render,
@@ -106,7 +106,7 @@ def paper(pdf: Path) -> str:
 
 def about(pdf: Path) -> str:
     """A PDF in a few words: its pages, its paper and its fonts, as far as each can be read."""
-    pages, on = check_docs.page_count(pdf), paper(pdf)
+    pages, on = pdf_pages.page_count(pdf), paper(pdf)
     named = list(dict.fromkeys(fonts.shown(name) for name in fonts.printed(pdf)))
     said = (
         f"{pages} page{'s' * (pages != 1)}" if pages else "",

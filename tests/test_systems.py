@@ -385,15 +385,15 @@ def browser(platform: str) -> str:
 
 def pdf_text(platform: str) -> str:
     """pdftotext's text when it is found, and else none, which check answers by reading the HTML."""
-    from rolecrawl import check_docs, systems
+    from rolecrawl import pdf_pages, systems
 
     pdf = str(ROOT / "tests" / "pdfs" / "chromium-twelve-pages.pdf")
     done = subprocess.CompletedProcess([], 0, "text", "")
     with mock.patch.object(sys, "platform", platform), mock.patch("subprocess.run", return_value=done):
         with mock.patch("shutil.which", return_value="/x/pdftotext"):
-            given = check_docs.pdf(pdf)[1]
+            given = pdf_pages.pdf(pdf)[1]
         with mock.patch("shutil.which", return_value=None):
-            missing = check_docs.pdf(pdf)[1]
+            missing = pdf_pages.pdf(pdf)[1]
         hint = systems.hint("poppler")
     if (given, missing) != ("text", None):
         return "something else"

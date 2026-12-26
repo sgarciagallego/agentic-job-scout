@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import check_docs, draft, files, fonts, render, safe_html, settings, theme, verify_claims
+from rolecrawl import draft, files, fonts, pdf_pages, render, safe_html, settings, theme, verify_claims
 
 from .support import CFG, browser_or_skip
 from .test_typefaces import made
@@ -353,7 +353,7 @@ class PrintedForReal(ThemeCase):
                     page = self.root / f"{name}.html"
                     page.write_text(self.documents(cfg)[0], encoding="utf-8")
                     pdf = render.to_pdf(page, cfg)
-                    self.assertEqual(check_docs.page_count(pdf), 1)
+                    self.assertEqual(pdf_pages.page_count(pdf), 1)
                     box = re.search(rb"/MediaBox\s*\[0 0 ([\d.]+)", pdf.read_bytes())
                     assert box is not None
                     self.assertEqual(round(float(box[1])), width)

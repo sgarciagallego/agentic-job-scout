@@ -21,13 +21,13 @@ from unittest import mock
 
 from rolecrawl import (
     ai,
-    check_docs,
     cli,
     demo,
     draft,
     files,
     gate,
     names,
+    pdf_pages,
     places,
     render,
     research,
@@ -544,7 +544,7 @@ class PrintedOrNot(unittest.TestCase):
             with (
                 self.subTest(pages=pages),
                 mock.patch.object(render, "to_pdf", side_effect=printed) as to_pdf,
-                mock.patch.object(check_docs, "pdf", return_value=(pages, None)),
+                mock.patch.object(pdf_pages, "pdf", return_value=(pages, None)),
             ):
                 self.assertEqual(demo.why_no_pdf(self.cfg()), why)
                 page = to_pdf.call_args.args[0]

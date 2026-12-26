@@ -112,6 +112,7 @@ modules = [
     "files",
     "fonts",
     "names",
+    "pdf_pages",
     "pictures",
     "places",
     "read_back",
@@ -136,7 +137,6 @@ imports = [
     "roles -> draft",
     "status -> cli",
     # In a loop inside one layer
-    "check_look -> check_docs",
     "roles -> binned",
     "roles -> cards",
     "theme -> render",

@@ -286,6 +286,7 @@ paths = [
     "src/rolecrawl/check_look.py",
     "src/rolecrawl/fonts.py",
     "src/rolecrawl/look.py",
+    "src/rolecrawl/pdf_pages.py",
     "src/rolecrawl/pdf_properties.py",
     "src/rolecrawl/pictures.py",
     "src/rolecrawl/preview.py",

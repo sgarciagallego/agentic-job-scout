@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import check_docs, check_look, draft, fonts, render
+from rolecrawl import check_docs, check_look, draft, fonts, pdf_pages, render
 
 from .support import CFG, browser_or_skip
 from .test_typefaces import made
@@ -47,7 +47,7 @@ class LookCase(unittest.TestCase):
         for page in (cv, letter):
             page.with_suffix(".pdf").write_bytes(b" ".join(b"/FontName /AAAAAA+%s" % f.encode() for f in fonts.split()))
         with (
-            mock.patch.object(check_docs, "pdf", return_value=(1, "I build calm software.")),
+            mock.patch.object(pdf_pages, "pdf", return_value=(1, "I build calm software.")),
             mock.patch.object(check_docs, "check_folder", return_value={}),
             mock.patch.object(check_docs, "PROSE", None),
             mock.patch.dict(check_docs._cfg, {**self.cfg, "doc_bans": [], "right_to_work": ""}),
@@ -389,7 +389,7 @@ class ABoxAroundTheCv(LookCase):
         printed = {self.master.stem: "as-drafted", f"alone {self.master.stem}": "alone"}
         with (
             mock.patch.object(render, "to_pdf"),
-            mock.patch.object(check_docs, "page_count", side_effect=lambda pdf: pages[printed[pdf.stem]]),
+            mock.patch.object(pdf_pages, "page_count", side_effect=lambda pdf: pages[printed[pdf.stem]]),
         ):
             return check_look.before_drafting(self.cfg, *draft.master_parts(self.cfg))
 

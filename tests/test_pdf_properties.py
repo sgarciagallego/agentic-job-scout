@@ -8,7 +8,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from rolecrawl import check_docs, fonts, pdf_properties, render, theme
+from rolecrawl import fonts, pdf_pages, pdf_properties, render, theme
 
 from .support import CFG, browser_or_skip
 
@@ -81,9 +81,9 @@ class Properties(unittest.TestCase):
                 done = Path(tmp) / "a.pdf"
                 done.write_bytes(pdf.read_bytes())
                 self.assertTrue(pdf_properties.finish(done, "Alex Example"))
-                self.assertEqual(check_docs.page_count(done), check_docs.page_count(pdf))
+                self.assertEqual(pdf_pages.page_count(done), pdf_pages.page_count(pdf))
                 self.assertEqual(fonts.printed(done), fonts.printed(pdf))
-                self.assertEqual(check_docs.last_page_used(str(done)), check_docs.last_page_used(str(pdf)))
+                self.assertEqual(pdf_pages.last_page_used(str(done)), pdf_pages.last_page_used(str(pdf)))
                 before, _ = pdf_properties._objects(pdf.read_bytes())
                 after, _ = pdf_properties._objects(done.read_bytes())  # which reads each object where the table says
                 self.assertEqual(len(after), len(before) + 1)

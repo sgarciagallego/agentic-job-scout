@@ -20,7 +20,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import files, fonts, places, read_back, render, safe_html, scratch, theme, typefaces, ui
+from . import files, fonts, pdf_pages, places, read_back, render, safe_html, scratch, theme, typefaces, ui
 from .common import Config
 
 FONT_TYPES = tuple(kind for kind, media in render.MEDIA.items() if media.startswith("font/"))
@@ -372,8 +372,6 @@ def as_drafted(cfg: Config, head: str, body: str, work: Path) -> tuple[Path, str
     boxes change nothing. It stops the draft only when the box is what takes the master CV over cv_pages. In any
     other case a tailored CV, which is shorter, may still fit. A theme has no such box.
     """
-    from .check_docs import page_count  # here, as check_docs imports this module
-
     master, who = render.master_html(cfg), Path(cfg["master_cv_path"]).name
     drafted, alone = work / who, work / f"alone {who}"  # so that a stop while it prints names the file you know
     pdf = drafted.with_suffix(".pdf")
@@ -387,7 +385,7 @@ def as_drafted(cfg: Config, head: str, body: str, work: Path) -> tuple[Path, str
         return pdf, "", warnings
     files.write_text(alone, master)
     render.to_pdf(alone, cfg)
-    inside, by_itself = page_count(pdf), page_count(alone.with_suffix(".pdf"))
+    inside, by_itself = pdf_pages.page_count(pdf), pdf_pages.page_count(alone.with_suffix(".pdf"))
     if not inside or not by_itself or inside <= by_itself:
         return pdf, "", warnings
     cure = "Close the box above the first <h2>."

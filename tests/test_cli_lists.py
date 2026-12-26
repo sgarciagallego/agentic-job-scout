@@ -662,12 +662,78 @@ class TheMemoryOfIt(Lists):
                 self.assertEqual(write.call_count, 2)
             self.now = began + timedelta(days=5)
 
+    def test_two_computers_whose_watchers_cannot_start_write_nothing_for_hours_while_nothing_changes(self) -> None:
+        began = self.now
+        with mock.patch.object(vault_files, "write_note", wraps=vault_files.write_note) as write:
+            for hours in range(13):  # until the next run is due, which the note says too
+                self.now = began + hours * timedelta(hours=1, minutes=1)
+                self.start("watch", hosts="no gaps")
+                self.watcher_elsewhere(hosts="no gaps")
+        self.assertEqual(write.call_count, 2)
+
     def test_the_same_mistake_that_comes_back_the_same_day_is_written_in_the_note_again(self) -> None:
         for _ in range(2):
             self.start("watch", hosts="no gaps")
             self.assertIn(status.NO_START, self.note.read_text(encoding="utf-8"))
             self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
             self.assertNotIn(status.NO_START, self.look())  # a watcher at work, as the list is right
+
+    def test_a_line_that_was_taken_out_of_the_note_or_a_note_that_is_not_true_any_more_is_written_within_the_hour(
+        self,
+    ) -> None:
+        self.start("watch", hosts="no gaps")
+        said = self.note.read_text(encoding="utf-8")
+        for spoilt in (re.sub(rf"(?m)^- \*\*{status.NO_START}.*\n", "", said), f"- **Disk:** it is full\n{said}"):
+            with self.subTest(spoilt[:20]):
+                files.write_text(self.note, spoilt)
+                for minutes, there in ((59, spoilt), (2, None)):
+                    self.now += timedelta(minutes=minutes)
+                    self.start("watch", hosts="no gaps")
+                    note = self.note.read_text(encoding="utf-8")
+                    self.assertEqual(note == spoilt, there == spoilt)
+                self.assertIn(status.NO_START, note)
+                self.assertNotIn("it is full", note)
+
+    def test_a_note_is_not_written_each_minute_while_its_memory_cannot_be_opened(self) -> None:
+        self.start("watch", hosts="no gaps")
+        real = saved_files.load_state
+
+        def closed(name: str, *rest: Any) -> Any:
+            if name == "status.json":
+                raise PermissionError(errno.EACCES, "no", name)
+            return real(name, *rest)
+
+        with (
+            mock.patch.object(saved_files, "load_state", side_effect=closed),
+            mock.patch.object(vault_files, "write_note", wraps=vault_files.write_note) as write,
+        ):
+            for _ in range(9):
+                self.now += timedelta(minutes=1)
+                self.start("watch", hosts="no gaps")
+        self.assertLessEqual(write.call_count, 1)
+
+    def test_a_stop_of_a_computer_whose_clock_is_hours_ahead_or_behind_stays(self) -> None:
+        began = self.now
+        for hours in (-7, 7):
+            with self.subTest(hours):
+                self.now = began + timedelta(hours=hours)
+                self.watcher_elsewhere(hosts="no gaps")
+                with mock.patch.object(saved_files, "STATE", self.root / "another"):
+                    self.start("run", hosts="no gaps")
+                self.now = began
+                self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
+                note = self.look()
+                for label in (status.NO_START, status.LAST_ATTEMPT):
+                    self.assertIn(f"- **{label}:**", note)
+                self.assertIn(status.LAST_ATTEMPT, self.needed())
+                (self.root / "another" / "status.json").unlink()
+
+    def test_a_stop_of_this_computer_stays_until_a_run_here_ends_well(self) -> None:
+        why = f"evidence_file in config.toml names {self.cfg['evidence_file']}, and there's no file there."
+        status.write_status(self.cfg, f"{self.now:{status.WRITTEN}}", problem=why)
+        self.now += timedelta(days=9)
+        self.assertIn(status.LAST_ATTEMPT, self.look())
+        self.assertIn(status.LAST_ATTEMPT, self.needed())
 
     def test_a_list_that_is_half_mended_is_written_in_the_note_again(self) -> None:
         for why in ("no gaps", "no feeds"):
@@ -731,6 +797,7 @@ class TheMemoryOfIt(Lists):
             f"evidence_file in config.toml names {self.cfg['evidence_file']}, and there's no file there.",
             f"{ui.short(self.mine / 'prompts' / 'review.md')} should start with front matter between +++ lines.",
             "prompts/review.md uses {{nmae}}, which is missing from [placeholders]",
+            r"~\AppData\Roaming\rolecrawl\prompts\review.md should start with front matter between +++ lines.",
         ):
             with self.subTest(why):
                 when = f"{self.now:{status.WRITTEN}}"

@@ -72,8 +72,10 @@ COMPUTER, WHOSE = "computer", " %%computer {}%%"
 # Also as a version that does not know it writes it back: with a backslash between the signs
 MARK = re.compile(r"\s*%\\?%\s*computer\b")
 MARKED = re.compile(MARK.pattern + r"\s+([0-9a-f]{6})\s*%\\?%\s*$")
-# A watcher that is tried again every half minute writes its line once a day. How old another computer's stops can be
-AGAIN, GONE = timedelta(days=1), {NO_START: timedelta(days=2), LAST_ATTEMPT: timedelta(days=7)}
+# A watcher that cannot start is tried every half minute: it looks at the note once an hour, and renews its line once a
+# day. GONE is how old a line can be, for "Last attempt" one of another computer.
+LOOKS, AGAIN = timedelta(hours=1), timedelta(days=1)
+GONE = {NO_START: timedelta(days=2), LAST_ATTEMPT: timedelta(days=7)}
 WRITTEN = "%Y-%m-%d %H:%M"  # how the note gives a time
 TIME = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d")
 STALE = timedelta(minutes=30)  # a Watcher line older than this is of a watcher that has stopped
@@ -450,21 +452,27 @@ def forget_right_lists() -> None:
 def write_no_start(cfg: Config, mistakes: dict[str, str]) -> None:
     """Say in Status.md that the watcher here cannot start for these lists, once your settings were found right.
 
-    Once a day for the same mistakes, whatever the note says: two that cannot start would write over each other.
+    For the same mistakes, it looks at the note once an hour. For a day, it leaves a line of another computer there, or
+    a note that another one's watcher keeps: the two would write over each other.
     """
     now, which, why = datetime.now(), [f"{name}.toml" for name in mistakes], " ".join(mistakes.values())
     them = "it" if len(which) == 1 else "them"
+    said = f" for {ui.joined(which)}. Correct {them} on the computer where {files.program()} status names {them}."
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
         at, _, before = str(own_words().get("no_start", "")).partition(", ")
-        if before == why and (last := when_was(at, now)) and now - last <= AGAIN:
+        last = when_was(at, now) if before == why else None
+        if last and now - last <= LOOKS:
             return
-        lines = status_lines(status_file(cfg)) | {
-            NO_START: f"it stopped at {now:{WRITTEN}} for {ui.joined(which)}. "
-            f"Correct {them} on the computer where {files.program()} status names {them}.",
-            whose(NO_START): this_computer(),
-        }
+        lines, system = status_lines(status_file(cfg)), ask_system()
+        theirs, line, seen = elsewhere(lines, NO_START), lines.get(NO_START, ""), watcher(Board(), lines, system, now)
+        since = when_was(line, now)
+        stays = not theirs and line.endswith(said) and since and now - since <= AGAIN
+        if last and now - last <= AGAIN and (theirs or (stays and seen.elsewhere and seen.state == RUNNING)):
+            return
+        if not stays:
+            lines |= {NO_START: f"it stopped at {now:{WRITTEN}}{said}", whose(NO_START): this_computer()}
         lines.pop(SETTINGS, None)
-        if status_lines(save_status(cfg, lines, ask_system())).get(NO_START) == lines[NO_START]:  # the vault was there
+        if status_lines(save_status(cfg, lines, system)).get(NO_START) == lines[NO_START]:  # the vault was there
             keep_own(no_start=f"{now:{WRITTEN}}, {why}")
 
 
@@ -718,8 +726,8 @@ def standing(
     if watching.state in (STOPPED, NOT_SET_UP):
         lines.pop(DRAFTING, None)
     for label, kept in GONE.items():
-        at = when_was(lines.get(label, ""), now)
-        if (label == NO_START or lines.get(whose(label))) and not (at and now - at <= kept):
+        at = when_said(lines.get(label, ""))  # by a clock that can be hours ahead of this one, or behind
+        if (label == NO_START or elsewhere(lines, label)) and not (at and abs(now - at) <= kept):
             lines.pop(label, None)
     runs = schedule.watcher_runs() if runs is None else runs
     plan = next_run(cfg, None if vault.lines is None else lines, system, watching, now, runs)
@@ -798,7 +806,7 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
 
 def for_own_files(cfg: Config, why: str) -> bool:
     """Whether a run stopped for what one computer has, and another may not: also your copy of a prompt or your evidence."""
-    return looked_at(why) or any(words in why for words in ("prompts/", Path(cfg["evidence_file"]).name))
+    return looked_at(why) or any(words in why for words in ("prompts/", "prompts\\", Path(cfg["evidence_file"]).name))
 
 
 def looked_at(why: str) -> bool:

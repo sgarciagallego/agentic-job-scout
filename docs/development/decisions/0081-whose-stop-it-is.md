@@ -28,10 +28,10 @@ How established tools do it:
 
 **Two lines have one, and only their own computer takes them away:**
 
-- **"Last attempt",** for a run that stopped for one of that computer's own files. That is a list, your copy of a prompt, your evidence file or a damaged saved file. Its next run that ends well takes the line away. For a list or a saved file, so does a look once the file is right. Any other reason, such as no network, has no code.
-- **"A watcher cannot start",** for a list of yours. It goes when that computer's watcher starts, or once it is two days old. The watcher is tried again every half minute, and each write is a revision for a sync tool. So it writes the note once a day for the same mistakes, whatever the note says. Two that cannot start would otherwise write over each other all day.
+- **"Last attempt",** for a run that stopped for one of that computer's own files. That is a list, your copy of a prompt, your evidence file or a damaged saved file. Its next run that ends well takes the line away. For a list or a saved file, a look counts it as over once the file is right. Any other reason, such as no network, has no code.
+- **"A watcher cannot start",** for a list of yours. It goes when that computer's watcher starts, or once it is two days old. The watcher is tried again every half minute, and each write is a revision for a sync tool. So it looks at the note once an hour, and writes its line again when it is not there. For a day, it leaves the line of another computer, or two that cannot start would write over each other.
 
-**A stop with a code goes after a week.** The code is lost with `status.json`, and a computer would then take its own stop for another's for good.
+**A stop of another computer goes after a week.** The code is lost with `status.json`, and a computer would then take its own stop for another's for good. The clocks of two computers can be hours apart, so a time ahead counts as one behind does.
 
 We rejected:
 

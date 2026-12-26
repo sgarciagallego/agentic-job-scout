@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -521,6 +522,44 @@ class WatcherWaits(Vault):
             w = self.watcher()
             w.look()
         self.assertIn(rename.message(), wrote.call_args.args[3])
+
+
+class BothSaveWatchJson(Vault):
+    """init renames beside a watcher that runs. Both change watch.json, and neither loses what the other saved in it."""
+
+    def once_read(self, module: Any, other: Callable[[], object]) -> threading.Thread:
+        """Start `other` when `module` has read watch.json and is about to write it, with the time to go first."""
+        thread = threading.Thread(target=other)
+
+        def save(name: str, data: dict[str, Any]) -> None:
+            thread.start()
+            thread.join(0.5)  # it ends in this time, unless it waits for its turn
+            self.save(name, data)
+
+        patch = mock.patch.object(module, "save_state", save)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return thread
+
+    def watcher(self) -> watch.Watcher:
+        w = watch.Watcher(self.cfg)
+        self.addCleanup(w.pool.shutdown)
+        self.addCleanup(w.add_pool.shutdown)
+        return w
+
+    def test_init_keeps_what_the_watcher_saves_meanwhile(self) -> None:
+        w = self.watcher()
+        thread = self.once_read(rename, lambda: w.save(cut_drafts=["Crux"]))
+        rename.apply(self.cfg)
+        thread.join()
+        self.assertEqual(self.state["watch.json"], {"from_old": {"Acme": "", "Bolt": ""}, "cut_drafts": ["Crux"]})
+
+    def test_the_watcher_keeps_what_init_saves_meanwhile(self) -> None:
+        w = self.watcher()
+        thread = self.once_read(watch, lambda: rename.apply(self.cfg))
+        w.save(cut_drafts=["Crux"])
+        thread.join()
+        self.assertEqual(self.state["watch.json"], {"from_old": {"Acme": "", "Bolt": ""}, "cut_drafts": ["Crux"]})
 
 
 class PendingRule(Vault):

@@ -1109,8 +1109,11 @@ class Watcher:
         self.save(from_old=self.from_old)
 
     def save(self, **changes: Any) -> None:
-        """Change what watch.json holds, one thread at a time."""
-        with self.saving:
+        """Change what watch.json holds, one thread at a time, and never while init changes it too (rename.apply).
+
+        `saving` is always taken first, and never by code that holds the state lock, so the two never wait on each other.
+        """
+        with self.saving, note_lock():
             save_state("watch.json", watch_state() | changes)
 
     def archive(self, folder: Path) -> None:

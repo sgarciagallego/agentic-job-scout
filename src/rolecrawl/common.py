@@ -1616,6 +1616,7 @@ NOTE_LOCK_WAIT = 10.0  # seconds: many times what `init` needs to clean one note
 @contextmanager
 def note_lock() -> Iterator[None]:
     """Hold the state lock from reading a note to writing it, so `init` cleaning the notes loses nothing (headings.py).
+    The same goes for watch.json, which the watcher and `init` both change.
 
     `init` holds it for one note at a time. A lock held for longer is something else, such as a hung run, and must
     not stop a card's status, a finished draft or its Log from being written. So the work goes on without it then.

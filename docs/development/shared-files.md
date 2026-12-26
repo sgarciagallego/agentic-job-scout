@@ -13,7 +13,7 @@ A run and the watcher are separate programs, and both save some of the same file
 - Each change is made to the file as it is at that moment, never to a copy read earlier. So a run that reviews for ten minutes keeps what the watcher saved meanwhile.
 - A program that finds the lock taken tries again for up to a minute. Then that step stops with a message to try again in a minute. Nothing is half written.
 - Two saves only keep a copy to save time: robots.txt and salary figures. When the lock stays busy, the work carries on without that copy.
-- A change to a role's notes or a run note waits ten seconds at most, then goes ahead without the lock. So a run that hangs never stops a card or a finished draft.
+- A change to a role's notes, a run note or `watch.json` waits ten seconds at most, then goes ahead without the lock. So a run that hangs never stops a card or a finished draft.
 - An answer from the AI is kept even when the lock stays busy while its cost is recorded. The log says how much `usage.json` is missing.
 - A call to the AI goes ahead when the lock stays busy while it is counted, and is added to the next count. After three such calls, calls stop until one is counted.
 - If a program crashes or is stopped while it holds the lock, your computer releases it, and the next one carries on. On Windows that can take a moment: it ["depends upon available system resources"](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex).
@@ -27,6 +27,7 @@ The lock covers these:
 | The adverts already seen, their fingerprints, each site's robots.txt, the month's API use and the day's count of calls | `seen.json`, `fingerprints.json`, `robots.json`, `usage.json` in your state folder |
 | The last look at the bin | `bin.json` in your state folder |
 | What is known of each card | `cards.json` in your state folder |
+| What the watcher has done and has yet to do. `init` adds the cards whose old status it renames | `watch.json` in your state folder |
 | The job boards your runs found, and published salary figures | `companies.json`, `market_pay.json` in your data folder |
 | The AI's verdicts for the day | `reviews/<date>_reviewed.json` in your data folder |
 | The status note | `Status.md` beside the tracker |

@@ -100,7 +100,7 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 | `older-notes.json` | The AI's answer for each older role that could not be moved yet, under a code made from what it was sent. It goes once the role is moved |
 | `source_health.json` | Whether each job board and feed answered, how many adverts it gave, and in `why` the reason for one that was not read (`web.Refusal`). `until` is the time when its site may be asked again, if the site asked for one |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |
-| `direct_misses.json` | Companies with no job board of their own found, left for a week before looking again |
+| `direct_misses.json` | Companies with no job board of their own found, left for a week before looking again. One is not written down while a site that may hold it is left alone |
 | `registry_status.json` | What each job board said to discovery: `ok`, `busy` for one whose platform refused, and `down` for one with no answer, skipped for a week |
 | `discover_last.json` | When discovery last ran, and how many job boards it checked and kept |
 | `missing.json` | Tracked roles missing from their job board, counted until a second miss marks them Closed |

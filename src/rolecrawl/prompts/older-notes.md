@@ -15,16 +15,19 @@ found out about the employer. Nobody looks anything up now. So write only what t
 
 - Never add a fact, a number, a date or a link. Code compares your answer with the old notes and
   refuses one that has something new.
-- Keep a number, a date and a name exactly as they are written.
+- Keep a number with its unit, a date and a name exactly as they are written, such as "$20 million"
+  or "5%". Do not count things yourself.
 - Keep the link of a fact right after it, as a Markdown link, in every field about the employer.
   The short ones that fill a table need it most: "About 200 people ([Example News](https://...))".
   A link does not count as a word.
-- Keep each doubt in the same words, beside its fact: "not confirmed", "by one estimate" or "seen
-  only in a search summary". Without them, a guess would read as a fact. When one doubt is about
-  several facts, say it once, after the last of them.
+- Keep each doubt in the same words, beside its fact: "not confirmed", "by one estimate",
+  "reportedly", "may" or "seen only in a search summary". Without them, a guess would read as a
+  fact. When one doubt is about several facts, say it once, after the last of them.
+- Keep each "not", "no", "never" and "without" where the old notes have one. Code refuses an answer
+  that loses one of these, or a doubt.
 - When two facts disagree, keep both.
-- What you leave out is not lost, as the code keeps it under the new notes. So choose what
-  {{name}} needs first.
+- What you leave out is not lost, as the whole of the old notes stays below the new ones. So choose
+  what {{name}} needs first.
 
 {{name}} reads one note, and knows of no older one. So never write "the old notes", "the notes say"
 or anything like it: say what is so. Code refuses an answer that does.
@@ -48,7 +51,8 @@ Fields about the job:
   twelve words that start with a small letter, as code joins them into one sentence. Name the
   thing itself, such as "event planning", and never "evidence of event planning" or "evidenced
   event planning". Put a gap in `nice_to_have` when the notes call it a plus or nice to have. Put
-  it in `has_in_part` when they say what {{name}} has of it. Put every other one in `lacks`.
+  it in `has_in_part` when they say what {{name}} has of it. Put every other one in `lacks`. Code
+  refuses an answer that names no gap when the old notes name one.
 - to_check: what the old notes say to check, each as a full question. Give one for each point. A
   gap that only says what to check goes here, and in none of the lists.
 

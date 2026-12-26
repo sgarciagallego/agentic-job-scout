@@ -93,6 +93,7 @@ WORDS: dict[tuple[str, str], int] = {
 NOT_FOUND, NOT_GIVEN, NONE = "Not found", "Not given", "None"
 NOT_LOOKED_UP = "Not looked up yet."
 NOT_DRAFTED = f"Not drafted yet. Moving the card to {names.TO_DRAFT} drafts the CV and cover letter."
+NOT_KNOWN = "The Log does not say what the checks of these documents found."
 NO_REASON = "Not drafted yet."
 FOUND_BY_AI = (
     "Found on the web by the AI, so check anything you will rely on. A link shows where a fact came from."  # Company
@@ -206,7 +207,14 @@ def _promoted(text: str) -> str:
 # ---------- which layout a role has ----------
 
 
-# The headings that a note has only in this format, and that you would hardly give a section of your own
+# The headings that rolecrawl gave each note before this format. Some of them are in it still
+OLDER_HEADINGS: dict[str, tuple[str, ...]] = {
+    roles.INDEX: (roles.SUMMARY, roles.FIT, roles.GAPS, roles.BEFORE, roles.DETAILS),
+    roles.COMPANY: tuple(roles.COMPANY_SECTIONS),
+    roles.APPLICATION: (*roles.PREPARED, roles.DOCUMENTS, roles.LOG),
+    roles.PREPARATION: (),
+}
+# The headings that a note has only in this format
 _NEW_HEADINGS: dict[str, set[str]] = {
     roles.INDEX: {GLANCE, FITS, SHORT, CHECK, NEXT},
     roles.COMPANY: {GLANCE, INTERVIEW, WORKING, NEWS},
@@ -216,8 +224,17 @@ _NEW_HEADINGS: dict[str, set[str]] = {
 
 
 def is_fixed(note: str, text: str) -> bool:
-    """Whether the text of this note of a role has the fixed headings: one that no older layout has is enough."""
-    return bool(roles.sections(text)[1].keys() & _NEW_HEADINGS[note])
+    """Whether the text of this note of a role has the fixed headings.
+
+    One heading that no older layout has is enough, unless the note has one that only an older layout has as well. Then
+    either can be a section of your own, such as "At a glance" in an older note or "Details" in a new one, and it is
+    fixed when it has most of the new ones.
+    """
+    there = roles.sections(text)[1].keys()
+    new = len(there & _NEW_HEADINGS[note])
+    if there & (set(OLDER_HEADINGS[note]) - set(HEADINGS[note])):
+        return new * 2 > len(_NEW_HEADINGS[note])
+    return new > 0
 
 
 def fixed(folder: Path) -> bool:
@@ -227,9 +244,9 @@ def fixed(folder: Path) -> bool:
     has the older ones: you can have put the notes from before back, and left Preparation where it was.
     """
     text = _note(folder, roles.INDEX)
-    if roles.sections(text)[1].keys() & {roles.SUMMARY, roles.FIT, roles.BEFORE, roles.DETAILS}:
+    if is_fixed(roles.INDEX, text) or roles.sections(text)[1].keys() & set(OLDER_HEADINGS[roles.INDEX]):
         return is_fixed(roles.INDEX, text)
-    return is_fixed(roles.INDEX, text) or (folder / f"{roles.PREPARATION}.md").is_file()
+    return (folder / f"{roles.PREPARATION}.md").is_file()
 
 
 # ---------- what a note keeps when some of it is written again ----------
@@ -788,7 +805,7 @@ def _reread(name: str, existing: str, new: Drafted, keep: bool) -> str:
         if m and (m[2] in items or _is_our_item(name, m[2])):
             done[m[2]] = m[1]
             earlier.append(m[2])
-        elif line.strip() and not line.startswith(">") and line.strip() not in (NOT_DRAFTED, f"{NONE}."):
+        elif line.strip() and not line.startswith((">", NOT_KNOWN)) and line.strip() not in (NOT_DRAFTED, f"{NONE}."):
             yours.append(line)
     items = list(dict.fromkeys([*(earlier if keep else ()), *items]))
     parts = []

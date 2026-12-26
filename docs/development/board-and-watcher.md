@@ -463,21 +463,26 @@ It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title an
 
 ### Older roles in the format of today
 
-`reformat.py` moves them, as [decision 0067](decisions/0067-one-format-for-every-note.md) says. The AI writes `Index` and `Company` again, in one call without tools that holds what those notes say and nothing else. Code moves the rest word for word.
+`reformat.py` moves them, as [decision 0067](decisions/0067-one-format-for-every-note.md) says. The AI writes `Index` and `Company` again, in one call without tools. Code moves the rest word for word, and folds the whole older text of each note under "Earlier research" (`reformat.together`). It does not judge what the new note has already. We tried rules for that, and each of them dropped something.
 
 | Case | What happens |
 |---|---|
 | The answer has a link, a number or a date that the notes lack | It is asked for once more, with what was wrong. After a second time the role stays as it was |
+| The answer names no gap when the notes name one, or loses a doubt or a "not" | The same (`faithful.turned_round`) |
 | The answer speaks of the older notes, or gives the rating as the reason | The same |
-| A sentence of the older notes is not in the new ones | It is folded under "Earlier research". A sentence counts as there with each of its numbers, dates, names and quotations, and most of its other words |
-| A link is all that is missing of a sentence | It joins the sources there |
-| rolecrawl does not know who wrote a line of `Company` | More of the line has to be in the new note before it goes |
-| You ticked a point, or added a line or a section | It stays, word for word |
-| An entry of the Log has over 20 words | Its main point stays, such as "Wrote the drafts, but they failed 2 checks" (`layout.ENTRY`). The whole entry is folded under "Earlier research" |
+| Answers were refused twice | `init` counts those roles at the end, and offers to move them without the AI. The next `init` asks the AI again |
+| rolecrawl knows that you changed a section of `Company` | It is not sent, and the new note has your words |
+| The answer says nothing for a section of `Company` that found something | The new note has the older words |
+| You ticked a point | It stays in "Check before you apply" |
+| You added a section | It stays in the open. One with the name of a new section is folded, and the new one says so |
+| You added a line | It is not sent, unless it looks like one of rolecrawl's. It stays in the fold |
+| An entry of the Log has over 20 words | Its main point stays, such as "Wrote the drafts, but they failed 2 checks" (`layout.ENTRY`) |
 | Several entries of a day in a row say the same but for a number | One stays, with how many there were |
-| "Drafting started", and a later entry says how it ended | It goes to the fold |
+| "Drafting started", and a later entry says how it ended | It stays in the fold alone |
+| There are documents, and the Log does not say how their checks went | "Reread before you send" says that this is not known, and how to have them checked again |
+| A note has headings of both layouts, as you can use any name | It is an older one, unless it has most of the headings that only the new layout has (`layout.is_fixed`) |
 | A role is being drafted, its company is about to be researched again, or a note changed a moment ago | It is left for the next `init` |
-| Writing one of its notes fails | The ones before it get their text back, so a role is moved whole or not at all (`common.write_together`) |
+| Writing one of its notes fails, or you save one at that moment | The others get their text back, and yours keeps what you saved (`common.write_together`) |
 | The answer is there, and the notes cannot be written | The answer waits in `older-notes.json`, so it is paid for once |
 | Three roles in a row fail | `init` stops there, and says how many are left |
 | You say no to the AI | The notes keep their words, under the new headings |

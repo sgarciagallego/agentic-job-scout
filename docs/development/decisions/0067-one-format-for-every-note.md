@@ -50,7 +50,7 @@ None of these studies tested notes about jobs. Obsidian shows tables, tick boxes
 - What most readers never need is folded. Exact figures and full reasons are below their table, and the rest is at the end.
 - A coloured box appears only when a draft fails its checks.
 
-**We will keep what the notes promise today.** A fact from the web keeps its link. A doubt keeps its words, such as "one estimate" or "not confirmed". What you typed is never written over: it stays in its note, folded under "Earlier research" if its section is written again.
+**We will keep what the notes promise today.** A fact from the web keeps its link. A doubt keeps its words, such as "one estimate" or "not confirmed". What you typed is never written over: it stays in its note, folded under "Earlier research" if its section is written again. When an older role is moved to this format, the whole older text stays there, word for word.
 
 **We will keep what the letter is written from.** `Preparation` holds it word for word in its folded part, and drafting reads it there. The short text above it comes from the same words.
 
@@ -86,10 +86,11 @@ This is an Ask change: it changes prompts and the schemas an AI answers in. It w
 - New roles get the format at once. For older ones `./rolecrawl init` offers to move them, asks first, and keeps the originals in the bin. Until then rolecrawl reads both.
 - A move costs one call to the AI for each role, or two when an answer fails the check. The AI rewrites `Index` and `Company` from the old notes alone, and code moves everything else word for word.
 - An entry of an older Log held all that a draft gave to reread, in up to 160 words. A moved Log shows the main point of each entry, and the whole entries are folded below. A new entry only counts what to reread.
-- The check compares links, numbers and dates. An answer with one that the old notes lack is refused. So is one that speaks of the old notes, which the reader no longer has. So is one that gives the rating as the reason, as the table has the rating.
-- An old sentence stays under "Earlier research" when a number, date, name, quotation or doubt of it would be missing. It stays too when the new notes lack most of its words. So some sentences stay that say nothing new. A link that alone is missing joins the list of sources there.
-- rolecrawl has recorded what it wrote in a role's notes only since 24 December 2026. In `Company` notes from before, any line may be yours. So more of a sentence has to be in the new note before it goes from there.
-- The check cannot tell when the AI joins two true facts wrongly. The originals in the bin are for that.
+- The check compares links, numbers with their units, and dates. An answer with one that the old notes lack is refused. So is one that names no gap when they name some, or that loses a doubt or a "not". So is one that speaks of the old notes, or gives the rating as the reason.
+- The check reads words and not their meaning. It cannot tell when the AI adds a "not", joins two true facts wrongly, or tells a fact wrongly in words of its own. It can miss a lost "not" in a sentence that shares few words with the old one. The older text is folded below for that.
+- A moved note is as long as before under its fold, and says some things twice. We first kept only the sentences that the new note lacked. A review found that each rule for this could drop something of the user's, so we took the rules out.
+- rolecrawl has recorded what it wrote in a role's notes only since version 5.10.0. In `Company` notes from before, any line may be yours, and nothing shows which. So such a line may be sent to the AI.
+- After two refused answers a role keeps its older notes. `./rolecrawl init` says how many did, and offers to move them without the AI.
 - `./rolecrawl init --defaults --force` never moves older roles, because servers run it after every update. It would choose for you between the AI and the words the notes have.
 - A company whose site has another name than its own gets a `website` from the research alone. A link to one of its subdomains, such as its blog or careers pages, fills nothing.
 - The board reference, the file reference, the guide to applications and the drafting page for contributors change with it.

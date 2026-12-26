@@ -1,0 +1,136 @@
+"""Tests for faithful.py: whether a text says what the one it was written from says."""
+
+from __future__ import annotations
+
+import unittest
+
+from rolecrawl import faithful
+
+
+class Facts(unittest.TestCase):
+    """facts(): one form for a number, a date and a link, however each is written."""
+
+    def test_the_same_fact_written_in_two_ways_is_one(self) -> None:
+        for one, other in (
+            ("£65,000", "65k"),
+            ("2026-12-01", "1 December 2026"),
+            ("[a](https://x.example/a#:~:text=b)", "https://x.example/a/"),
+            ("1,200 people", "about 1200 staff"),
+            ("7.5%", "7.5 per cent"),
+            ("2026-03", "March 2026"),
+            ("Sept. 2026", "September 2026"),
+            ("twelve people", "12 people"),
+            ("twenty-five offices", "25 offices"),
+            ("a hundred agencies", "100 agencies"),
+            ("$20 million", "$20m"),
+            ("1.5 billion", "1,500 million"),
+            ("two dozen", "24"),
+            ("5 to 10%", "5% to 10%"),
+            ("£65-75k", "£65,000 to £75,000"),
+        ):
+            with self.subTest(one):
+                self.assertEqual(faithful.facts(one), faithful.facts(other))
+
+    def test_two_facts_are_two(self) -> None:
+        for one, other in (
+            ("1 May 2026", "1 June 2026"),
+            ("48 people", "480 people"),
+            ("7.5%", "75%"),
+            ("5%", "5"),
+            ("$20 million", "$20 billion"),
+            ("$20 million", "$20"),
+            ("20k", "20"),
+            ("twelve people", "twenty people"),
+            ("1,234,567 people", "1,234,568 people"),
+        ):
+            with self.subTest(one):
+                self.assertNotEqual(faithful.facts(one), faithful.facts(other))
+
+    def test_a_word_that_starts_as_a_month_does_is_none(self) -> None:
+        self.assertEqual(faithful.facts("Marketing 5, 5 Junior roles. You may 5"), {"5"})
+
+    def test_the_number_of_a_list_the_name_of_a_note_and_one_of_many_are_none(self) -> None:
+        self.assertEqual(faithful.facts("1. First\n2. Second, in [[Roles/Acme 9/Ad|the advert]]. It may help"), set())
+        self.assertEqual(faithful.facts("one of the teams"), set())
+
+    def test_a_number_may_come_back_in_figures_or_in_words_and_no_other_may(self) -> None:
+        given = "Six months, two trips, one team, 5 to 10% more and twelve agencies."
+        for said in ("6 months of 2 trips", "1 team", "5% to 10%", "10% more", "Twelve agencies", "six months"):
+            with self.subTest(said):
+                self.assertEqual(faithful.invented(said, given), [])
+        for said, new in (
+            ("7 months", "7"),
+            ("eleven agencies", "11"),
+            ("12% more", "12%"),
+            ("two million", "2000000"),
+        ):
+            with self.subTest(said):
+                self.assertEqual(faithful.invented(said, given), [new])
+
+
+class TurnedRound(unittest.TestCase):
+    """turned_round(): the sentence whose doubt went missing, and the one whose "not" did."""
+
+    def found(self, said: str, given: str) -> tuple[bool, bool]:
+        doubted, denied = faithful.turned_round([said], given)
+        return bool(doubted), bool(denied)
+
+    def test_a_doubt_that_is_missing_is_found(self) -> None:
+        for doubt in (
+            "It has 48 people, by one estimate.",
+            "It reportedly has 48 people.",
+            "It may have 48 people.",
+            "It appears to have 48 people.",
+            "It is said to have 48 people.",
+            "It has 48 people. They could not be confirmed, so treat this as unverified.",
+            "It is about to have 48 people.",
+        ):
+            with self.subTest(doubt):
+                self.assertEqual(self.found("48 people", f"- {doubt}\n- It plans visits."), (True, False))
+                self.assertEqual(self.found("48 people, by an estimate", f"- {doubt}"), (False, False))
+
+    def test_a_fact_that_the_text_gives_without_a_doubt_as_well_is_let_through(self) -> None:
+        given = "It has 48 people, by one estimate.\nIts own page says that it has 48 people."
+        self.assertEqual(self.found("48 people", given), (False, False))
+        self.assertEqual(self.found("It opened in May 2026", "It opened its office in May 2026."), (False, False))
+
+    def test_a_not_that_is_missing_is_found(self) -> None:
+        for given, said in (
+            ("They do not sponsor visas for this role.", "They sponsor visas for this role"),
+            ("It never closed an office.", "It closed an office"),
+            ("The offer comes without a pension.", "The offer comes with a pension"),
+            ("There is no bonus scheme for contractors.", "Contractors get the bonus scheme"),
+        ):
+            with self.subTest(given):
+                self.assertEqual(self.found(said, given), (False, True))
+                self.assertEqual(self.found(given, given), (False, False))
+
+    def test_the_same_denied_in_other_words_is_let_through(self) -> None:
+        given = "- No work in health or social care, which the advert says would help."
+        for said in ("You have not worked in health or social care", "You lack work in health and social care"):
+            self.assertEqual(self.found(said, given), (False, False))
+
+    def test_a_sentence_about_something_else_is_let_through(self) -> None:
+        given = "They do not sponsor visas.\nThe planner may be sold.\nThey plan visits for nurses."
+        self.assertEqual(self.found("They plan visits for nurses", given), (False, False))
+
+    def test_a_fact_told_wrongly_in_other_words_is_not_found(self) -> None:
+        # What it cannot do, as decision 0067 says: it compares words, not what they mean
+        self.assertEqual(self.found("They pay for permits", "They do not sponsor visas."), (False, False))
+        self.assertEqual(self.found("They do not hire in Leeds", "They hire in Leeds."), (False, False))
+
+
+class NothingFound(unittest.TestCase):
+    def test_a_sentence_that_says_only_what_was_not_found_is_told_from_a_fact(self) -> None:
+        for sentence in (
+            "None found in the last year.",
+            "The careers page did not load.",
+            "I could not open the page.",
+        ):
+            self.assertTrue(faithful.says_nothing(sentence), sentence)
+        for sentence in ("Nobody found a layoff, but the staff fell by half.", "They have no pension."):
+            self.assertFalse(faithful.says_nothing(sentence), sentence)
+
+
+if __name__ == "__main__":
+    unittest.main()

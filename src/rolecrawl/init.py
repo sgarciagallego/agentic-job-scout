@@ -1345,9 +1345,13 @@ def offer_one_format(cfg: dict[str, Any], d: bool) -> None:
         f"{count(calls, 'call', 'calls')} to the AI, one for each role, and a second for an answer that fails the check.{kept}"
     )
     ui.item(
+        f"{llm.chosen(cfg, 'review').provider.label} is sent what the two say of the job, your fit and the employer, "
+        "without the lines that rolecrawl knows you typed."
+    )
+    ui.item(
         "What you wrote, set and ticked stays as it is, and so do your documents. The Log's long entries get short."
     )
-    ui.item(f'What the new notes would lack stays in them, folded under "{roles.EARLIER}".')
+    ui.item(f'The whole older text stays in each note, folded under "{roles.EARLIER}".')
     ui.item("The notes from before go to the bin" + (f" for {days} days." if days else ", until you delete them."))
     ui.hint(
         "You can stop with Ctrl+C and go on another day: a role is moved whole or not at all. Archived roles stay as "
@@ -1372,9 +1376,13 @@ GIVE_UP_AFTER = 3  # roles in a row for which the AI or the disk failed: the nex
 
 
 def move_to_one_format(cfg: dict[str, Any], older: list[Path], with_ai: bool) -> None:
-    """Move these roles one after the other, and say which were not and how to go on, also when it is stopped."""
+    """Move these roles one after the other, and say which were not and how to go on, also when it is stopped.
+
+    A role whose answers were refused can be moved without the AI, once the others are done.
+    """
     moved = faults = 0
     stop = ""
+    refused: list[Path] = []
     reformat.let_settle(older)
     try:
         for n, folder in enumerate(older, 1):
@@ -1383,6 +1391,7 @@ def move_to_one_format(cfg: dict[str, Any], older: list[Path], with_ai: bool) ->
             except reformat.LeftError as e:
                 ui.warn(f"Left {folder.name} as it was", str(e))
                 faults = faults + 1 if isinstance(e, reformat.FaultError) else faults
+                refused += [folder] if isinstance(e, reformat.RefusedError) else []
                 if faults == GIVE_UP_AFTER:
                     stop = f"{GIVE_UP_AFTER} roles in a row failed, so the others were not tried."
                     break
@@ -1397,11 +1406,15 @@ def move_to_one_format(cfg: dict[str, Any], older: list[Path], with_ai: bool) ->
                 ui.ok(f"Moved {folder.name}", f"{n} of {len(older)}")
     finally:  # also at Ctrl+C
         if left := len(older) - moved:
+            failed = f"What the AI wrote for {len(refused)} of them failed the check." if refused else ""
             ui.warn(
                 f"{count(left, 'role still has its', 'roles still have their')} older notes, which work as they are",
-                stop,
+                f"{stop} {failed}".strip(),
             )
-            ui.hint(f"Run {files.program()} init again to go on from there.")
+            once_more = " It asks the AI about those once more." if refused else ""
+            ui.hint(f"Run {files.program()} init again to go on from there.{once_more}")
+    if refused and yes(f"Move the {len(refused)} that failed without the AI now, in the words they have?", False):
+        move_to_one_format(cfg, refused, with_ai=False)
 
 
 NOT_ON = "The schedule is not fully on"  # systemd may refuse one step and take the rest

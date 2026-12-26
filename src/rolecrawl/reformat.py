@@ -3,12 +3,11 @@
 `rolecrawl init` offers it, and nothing waits for it: every command reads both layouts.
 
 The AI writes two notes again, from what they say and nothing else: Index, on why the role fits, and Company. Code moves
-all the rest, word for word: your notes, your properties, what you ticked, the Log, the documents, and what the letter
-was written from.
+all the rest: your notes, your properties, what you ticked, the Log, the documents, and what the letter was written from.
 
-Nothing goes in silence. invented() refuses an answer with a link, a number or a date that the old notes do not have.
-left_out() finds each link, number, date, quotation and doubt that the new notes lack, and its line stays under
-"Earlier research". Copies of the old notes go to the bin.
+Nothing of the older notes goes. together() puts their whole text word for word under "Earlier research", and nobody
+judges what of it the new notes have already. Copies go to the bin. faults() refuses an answer that says something the
+older notes do not, or the opposite of what they say.
 
 A role is moved whole or not at all (common.write_together). What the AI answered is kept until then, so a role that
 has to wait is never paid for twice. The watcher takes none of it for a change of yours (headings.is_kept).
@@ -20,10 +19,9 @@ import contextlib
 import hashlib
 import re
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +30,7 @@ from . import (
     cards,
     common,
     draft,
+    faithful,
     files,
     headings,
     layout,
@@ -72,13 +71,9 @@ COMPANY_FIELDS = (
     *layout.LIGHT_TEXTS.values(),
 )
 THE_COMPANY = "The company"  # the one heading of research from before Company had fixed ones, under roles.EARLIER
-# Which of them answer for each section of the older notes. With nothing in any of them, the section stays as it was.
+GAP_FIELDS = ("falls_short", "lacks", "has_in_part", "nice_to_have")
+# Which of the AI's fields each section of an older Company goes into
 ANSWERED_IN: dict[str, tuple[str, ...]] = {
-    "What the job is": ("hiring_for",),
-    "Why it fits": ("why_it_fits",),
-    "Your values": ("values_why", "why_it_fits"),
-    roles.GAPS: ("lacks", "has_in_part", "nice_to_have", "to_check"),
-    THE_COMPANY: COMPANY_FIELDS,
     "Mission": ("what_it_does",),
     "Values": ("values",),
     "Culture": ("working_there",),
@@ -91,6 +86,8 @@ ANSWERED_IN: dict[str, tuple[str, ...]] = {
 }
 ABOUT = "About the company:"  # in an older Summary, before facts that Company has too
 SOURCES = "Sources"
+# What stands under a heading of an older note that was never filled in. It is all that a move leaves behind.
+NEVER_FILLED = ("", roles.NOT_RESEARCHED, roles.NOT_PREPARED, roles.NOTHING_LOGGED)
 
 
 def schema(researched: bool) -> dict[str, Any]:
@@ -108,6 +105,10 @@ class LeftError(Exception):
 
 class FaultError(LeftError):
     """The AI or the disk failed for this role, and may for the next one too."""
+
+
+class RefusedError(FaultError):
+    """The AI answered twice, and code could use neither answer. The role can still be moved in the words it has."""
 
 
 # ---------- which roles ----------
@@ -194,6 +195,10 @@ class Old:
             return {THE_COMPANY: first} | found
         return found
 
+    def for_the_ai(self) -> dict[str, str]:
+        """What the research found, without each section that rolecrawl knows you changed."""
+        return {h: text for h, text in self.profile().items() if not cards.is_yours(self.name, h, text)}
+
     def first_research(self) -> str:
         """The research from before Company had fixed headings, which is under "Earlier research" as one part."""
         kept, _ = roles.in_earlier(self.body(roles.COMPANY).get(roles.EARLIER, ""))
@@ -211,7 +216,8 @@ SAID_OF_IT = ("Pay", "Location", "Years asked", "Posted", liveness.FOUND_ON, liv
 class Said:
     """What an older Index says, by its parts."""
 
-    summary: str = ""
+    job: str = ""  # what the job is, with any line of yours below it
+    summary: str = ""  # what rolecrawl wrote of that, and its facts about the company
     skills: str = ""
     values: str = ""
     gaps: list[str] = field(default_factory=list)
@@ -220,39 +226,35 @@ class Said:
     details: dict[str, str] = field(default_factory=dict)
     left_out: str = ""  # why a run would have left out a role you added
     place_unchecked: bool = False
-    yours: dict[str, list[str]] = field(default_factory=dict)  # lines rolecrawl did not write, by their heading
 
 
 def what_index_says(body: Mapping[str, str]) -> Said:
-    """The parts of an older Index. A line that no version of rolecrawl wrote is yours, and so is a box you put there."""
-    said = Said(summary=body.get(roles.SUMMARY, ""))
+    """The parts of an older Index, of the lines that rolecrawl wrote and the boxes you put there.
+
+    Any other line is yours. It is in none of the parts but `job`, and stands with the older text (together).
+    """
+    job, about, facts = body.get(roles.SUMMARY, "").partition(ABOUT)
+    first = next(filter(str.strip, job.splitlines()), "")
+    points = "\n".join(line for line in facts.splitlines() if line.startswith("- "))
+    said = Said(job=job.strip(), summary=f"{first}\n\n{about}\n\n{points}" if points else first)
     for heading in (roles.FIT, roles.GAPS, roles.BEFORE, roles.DETAILS):
         for line in body.get(heading, "").splitlines():
             m = _POINT.fullmatch(line)
             label, text = (m["label"], m["said"].strip()) if m else ("", "")
-            if not line.strip() or line.startswith("Skills are High when"):  # what the ratings mean, which has a page
-                continue
             if _TICKED.fullmatch(line):
                 said.ticks.append(line)
-            elif heading == roles.GAPS and line.startswith("- "):
-                said.gaps.append(line[2:])
-            elif not (label and (_of_fit if heading == roles.FIT else _of_the_job)(said, heading, label, text)):
-                said.yours.setdefault(heading, []).append(line)
+            elif (heading == roles.FIT and label == "Gap") or (heading == roles.GAPS and line.startswith("- ")):
+                said.gaps.append(text if label == "Gap" else line[2:])
+            elif heading == roles.FIT and label in ("Skills", "Values"):
+                setattr(
+                    said, label.lower(), "" if text in ("not rated.", "not recorded.", "No reason given.") else text
+                )
+            elif label and heading in (roles.BEFORE, roles.DETAILS):
+                _of_the_job(said, heading, label, text)
     return said
 
 
-def _of_fit(said: Said, _: str, label: str, text: str) -> bool:
-    """Take a point of "Fit". False when rolecrawl never wrote one with this label."""
-    if label == "Gap":
-        said.gaps.append(text)
-    elif label in ("Skills", "Values"):
-        setattr(said, label.lower(), "" if text in ("not rated.", "not recorded.", "No reason given.") else text)
-    else:
-        return False
-    return True
-
-
-def _of_the_job(said: Said, heading: str, label: str, text: str) -> bool:
+def _of_the_job(said: Said, heading: str, label: str, text: str) -> None:
     """Take a point of "Before you apply" or "Details". One with a label of its own is something to check."""
     if heading == roles.BEFORE and label in TO_AI:
         said.asks.append((label, text))
@@ -266,240 +268,6 @@ def _of_the_job(said: Said, heading: str, label: str, text: str) -> bool:
         said.details[label] = text
     elif (label, text) != ("Added by hand", "A run would have added it too."):
         said.ticks.append(f"- [ ] **{label}:** {text}")
-    return True
-
-
-# ---------- what must not be lost ----------
-
-_URL = re.compile(r"https?://[^\s<>\"'\]]*[^\s<>\"'\].,;:!?]")
-_NOTE_LINK = re.compile(r"\[\[[^\]|]*\\?\|")
-_NUMERAL = re.compile(r"(?m)^\s*(?:> )*\d{1,2}[.)] ")  # of a numbered list, which counts and says nothing
-_ISO = re.compile(r"\b(\d{4})-(0[1-9]|1[0-2])(?:-(\d\d))?\b(?!-)")
-_SPELT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
-_NUMBER = re.compile(r"(?<![\w.])(?:[^\W\d_]{0,3})(\d+(?:[.,]\d+)*)(k\b)?", re.I)
-_MONTHS = [f"{date(2026, n, 1):%B}" for n in range(1, 13)]
-_A_MONTH = "|".join(rf"{m[:3]}(?:{m[3:]}|t)?" if m == "September" else f"{m[:3]}(?:{m[3:]})?" for m in _MONTHS)
-_MONTH = re.compile(rf"\b({_A_MONTH})\b(?=\.? \d)|(?<=\d )({_A_MONTH})\b")  # "May" alone may be another word
-_QUOTED = re.compile(r"\"([^\"\n]+)\"|“([^”\n]+)”")
-_DOUBT = re.compile(
-    r"not confirmed|unconfirmed|not verified|unverified|estimate|search summar|unclear|not clear|not certain"
-    r"|could(?:n't| not)|cannot be|no source|partial|disagree|conflict|differ\b",
-    re.I,
-)
-_ABSENT = re.compile(  # a sentence that says only that something was not found, was not looked for or could not be read
-    r"(?:[^.:]{1,90}: )?(?:otherwise )?(?:(?:not|none|nothing|nobody)\b.*\b(?:found|stated|given|turned up)|no\b.*\b(?:found|turned up)"
-    r"|(?:i|we|my searches)\b.*\b(?:found (?:no|nothing)|returned nothing"
-    r"|(?:could|did)(?: not|n't) (?:check|find|load|open|search|see|use))"
-    r"|(?:the|its)\b.*\b(?:url|page|site)\b.*\b(?:did(?: not|n't) load|returned (?:an? (?:4\d\d|5\d\d|error)|no\b.*))"
-    r"|the advert says nothing)\b",
-    re.I,
-)
-_POINTS_BACK = re.compile(r"(?:check|confirm) (?:it|that|them|this)\W*", re.I)  # which says nothing by itself
-_AND_YET = re.compile(r"\b(?:although|but|however|so|though)\b", re.I)
-_GOES_ON = re.compile(r"(?:After that|Both|He|It|Its|She|That|The same|Their|These|They|This|Those|Treat)\b")
-_LINKED = re.compile(r"\[([^\]\[]*)\]\(<?(https?://[^)>\s]+)>?\)")
-_MARKER = re.compile(r"\s*(?:(?:[-*+]|\d+[.)]) )?")  # of a list
-# Words of four letters and more that say nothing by themselves
-_COMMON = re.compile(
-    "about|after|also|although|because|been|before|being|between|both|could|does|doing|each|even|ever|every|found|from"
-    "|have|having|here|into|itself|just|more|most|much|only|other|over|said|same|says|should|shows|since|some|such|than"
-    "|that|their|them|then|there|these|they|this|those|though|through|under|until|very|were|what|when|where|which|while"
-    "|whether|whose|will|with|within|without|would|your"
-)
-_NAME = re.compile(r"(?:(?<=[^\W\d_] )|(?<=[,;(&] )|(?<=\())[A-Z]\w{2,}")  # never the first word of a sentence
-ENOUGH = 0.6  # of what a sentence says: with this much in the new notes, it is there in other words
-ENOUGH_OF_YOURS = 0.75  # the same for a sentence that you may have typed
-
-
-def facts(text: str) -> set[str]:
-    """Every link, number and date in a text, each in one form: "£65,000" and "65k" are one, as are "2026-12-01" and "1 December 2026"."""
-    found = set(_links(text))
-    rest = _NUMERAL.sub("", _NOTE_LINK.sub(" ", _URL.sub(" ", text)))
-    rest = _ISO.sub(lambda m: f" {int(m[3]) if m[3] else ''} {_MONTHS[int(m[2]) - 1]} {m[1]} ", rest)
-    for number, thousands in _NUMBER.findall(rest):
-        plain = re.sub(r"[.,](?=\d{3}(?!\d))", "", number).replace(",", ".")
-        found.add(f"{float(plain) * 1000:g}" if thousands and plain.count(".") < 2 else plain.lstrip("0") or "0")
-    return found | {(m[1] or m[2])[:3].lower() for m in _MONTH.finditer(rest)}
-
-
-def _links(text: str) -> list[str]:
-    return [url.split("#:~:", 1)[0].rstrip("/)") for url in _URL.findall(text)]
-
-
-def _words(text: str) -> str:
-    return f" {' '.join(re.findall(r'[^\W_]+', text.lower()))} "
-
-
-def _without_links(text: str) -> str:
-    return re.sub(r"\]\([^)]*\)", "]", text)
-
-
-def _content(text: str) -> set[str]:
-    """The words of a text that say something, by their first five letters: "develops" and "developer" are one."""
-    return {
-        word[:5] for word in re.findall(r"[^\W\d_]{4,}", _LINKED.sub(" ", text).lower()) if not _COMMON.fullmatch(word)
-    }
-
-
-def invented(answer: Mapping[str, Any], given: str) -> list[str]:
-    """The links, numbers and dates in an answer that the old notes do not have, in the order of the alphabet.
-
-    A small number may be in figures there and in words in the notes.
-    """
-    said = "\n".join(str(part) for value in answer.values() for part in (value if isinstance(value, list) else [value]))
-    spelt = {str(n) for word, n in _SPELT.items() if f" {word} " in _words(given)}
-    return sorted(facts(said) - facts(given) - spelt)
-
-
-def _says_nothing(sentence: str) -> bool:
-    """Whether a sentence says only what was not found."""
-    return bool(_ABSENT.match(sentence.strip("*_ "))) and not _AND_YET.search(sentence)
-
-
-class New:
-    """What the new notes of a role say, to ask whether a line of the old ones is in them."""
-
-    def __init__(self, text: str) -> None:
-        self.facts, self.words, self.content = facts(text), _words(_without_links(text)), _content(_without_links(text))
-        self.starts = {word[:5] for word in self.words.split()}
-        self.doubts = [(facts(line), _content(line)) for line in text.splitlines() if _DOUBT.search(line)]
-
-    def has(self, line: str) -> bool:
-        """Whether every link, number, date, quotation and doubt of a line is there."""
-        return facts(line) <= self.facts and self._has_quoted(line) and self._has_doubt(line)
-
-    def has_word_for_word(self, line: str) -> bool:
-        """Whether a line is there in its own words, with its links."""
-        return _words(_without_links(line)) in self.words and facts(line) <= self.facts
-
-    def says(self, sentence: str, unsure: bool = False) -> bool:
-        """Whether what a sentence says is there, if in other words, with each name in it. Its links are not looked for.
-
-        `unsure` is for one that you may have typed: then more of it has to be there, and all of a short one.
-        """
-        its, about = facts(sentence) - set(_links(sentence)), _content(_DOUBT.sub(" ", sentence))
-        there = len(about & self.content)
-        if _POINTS_BACK.fullmatch(sentence):
-            return True
-        if _says_nothing(sentence):
-            return len(about) <= 2 or there * 2 >= len(about)  # what was not found, which has no figures of its own
-        if unsure and len(about) < 3:
-            return self.has_word_for_word(sentence)
-        enough = there >= len(about) * (ENOUGH_OF_YOURS if unsure else ENOUGH)
-        named = {name[:5].lower() for name in _NAME.findall(_LINKED.sub(" ", sentence))}
-        return (
-            enough
-            and named <= self.starts
-            and its <= self.facts
-            and self._has_quoted(sentence)
-            and self._has_doubt(sentence)
-        )
-
-    def _has_quoted(self, line: str) -> bool:
-        """Whether each quotation is there, in its words or with each word that says something."""
-        quoted = [a or b for a, b in _QUOTED.findall(line)]
-        return all(_words(q) in self.words or (bool(_content(q)) and _content(q) <= self.content) for q in quoted)
-
-    def _has_doubt(self, line: str) -> bool:
-        """Whether a line that has a doubt has one there too, beside a number of its own or else beside its subject."""
-        if not _DOUBT.search(line):
-            return True
-        numbers, about = facts(line) - set(_links(line)), _content(line)
-        return any(numbers & its if numbers else len(about & subject) > 1 for its, subject in self.doubts)
-
-
-def _sentences(line: str) -> tuple[list[str], str]:
-    """The sentences of a line, and the links after the last one that say where all of it is from.
-
-    A doubt about what the sentence before it says stays with that one: "Treat both as estimates."
-    """
-    found: list[str] = []
-    for part in layout.SENTENCE_ENDS.split(line):
-        numbers = facts(part) - set(_links(part))
-        if found and _GOES_ON.match(part) and _DOUBT.search(part) and not numbers:
-            found[-1] += f" {part}"
-        else:
-            found.append(part)
-    cited = ""
-    if len(found) > 1 and _LINKED.search(found[-1]) and not re.search(r"\w", _LINKED.sub("", found[-1])):
-        cited = found.pop()
-    return found, cited
-
-
-def _what_stays(text: str, there: Callable[[str], bool]) -> tuple[str, list[str]]:
-    """The sentences of a section that are not `there`, each in the line it had, and the lines that lost some or all."""
-    stays: list[str] = []
-    cut: list[str] = []
-    below: set[int] = set()  # how far each line below that stays is indented, up to the next one that is less so
-    for line in filter(str.strip, reversed(text.splitlines())):
-        marker = _MARKER.match(line)
-        start = marker.end() if marker else 0
-        sentences, cited = _sentences(line[start:])
-        keep = [not there(sentence) for sentence in sentences]
-        if sentences[-1].endswith(":"):  # it only says what comes below
-            keep[-1] = any(depth > start for depth in below)
-        for i in range(len(sentences) - 1, 0, -1):  # "It has three offices" says nothing without the one before it
-            if keep[i] and _GOES_ON.match(sentences[i]):
-                keep[i - 1] = True
-        below = {depth for depth in below if depth <= start} | ({start} if any(keep) else set())
-        if any(keep):
-            kept = [sentence for sentence, stay in zip(sentences, keep, strict=True) if stay]
-            stays.append(" ".join(filter(None, (line[:start] + " ".join(kept), cited))))
-        if not all(keep):
-            cut.append(line)
-    # A blank line above each paragraph, which would read as part of a list's last point without it
-    apart = (line if re.match(r"\s*(?:[-*+]|\d+[.)]) ", line) else f"\n{line}" for line in reversed(stays))
-    return "\n".join(apart).strip("\n"), cut[::-1]
-
-
-def left_out(
-    old: Mapping[str, str],
-    new: str,
-    answer: Mapping[str, Any],
-    yours: Callable[[str], bool] = lambda _: False,
-    unsure: Callable[[str], bool] = lambda _: False,
-) -> list[str]:
-    """What of the old sections has to stay under "Earlier research", each part below the heading it had.
-
-    `new` is what the new notes say. All of a section stays when it has words of `yours`, and every sentence that found
-    something when the answer has nothing for it. `unsure` says of a section that nobody knows whether it has.
-    A link that is all that is missing of a line stays alone, below SOURCES.
-    """
-    out: list[str] = []
-    cut: list[str] = []
-    there = New(new)
-    for heading, text in old.items():
-        fields = ANSWERED_IN.get(heading, ())
-        lines = [line for line in text.splitlines() if line.strip()]
-        if yours(heading):
-            kept = text.strip()
-        elif heading in (roles.DETAILS, SOURCES):  # looked for in what stays too, so that no list says it all again
-            now = New("\n".join([new, *out]))
-            kept = "\n".join(line for line in lines if not now.has(line))
-        elif not answer:
-            kept = "\n".join(line for line in lines if not there.has_word_for_word(line))
-        else:
-            if fields and all(_empty(answer.get(name)) for name in fields):
-                is_there = _says_nothing
-            else:
-                is_there = partial(there.says, unsure=unsure(heading))
-            kept, fewer = _what_stays(text, is_there)
-            cut += fewer
-        if kept:
-            out.append(f"### {heading}\n\n{kept}")
-    said = set(_links("\n".join([new, *out])))
-    links = {url: label for line in cut for label, url in _LINKED.findall(line) if not said & set(_links(url))}
-    if links:
-        listed = publish.listed(f"[{label}]({url})" for url, label in links.items())
-        if out and out[-1].startswith(f"### {SOURCES}\n"):
-            out[-1] += f"\n{listed}"
-        else:
-            out.append(f"### {SOURCES}\n\n{listed}")
-    return out
-
-
-def _empty(value: Any) -> bool:
-    return all(layout.nothing(str(v)) for v in value) if isinstance(value, list) else layout.nothing(str(value or ""))
 
 
 # ---------- what the AI is asked ----------
@@ -508,7 +276,8 @@ def _empty(value: Any) -> bool:
 def given(old: Old) -> str:
     """What the AI is sent of a role: what its notes say of why it fits, what is missing and to check, and the employer.
 
-    Never your own notes, your properties, the advert, or what a letter was written from.
+    Never your own notes, a line or a section that you added or changed, your properties, the advert, or what a letter
+    was written from.
     """
     role, said = old.role, Said()
     if old.is_older(roles.INDEX):
@@ -520,8 +289,8 @@ def given(old: Old) -> str:
         (
             f"Employer: {old.company}\nJob title: {role.value('role')}\n\n# The job\n",
             roles.with_sections("", {h: text for h, text in index.items() if text}),
-            "# The employer\n" if old.profile() else "",
-            roles.with_sections("", old.profile()),
+            "# The employer\n" if (found := old.for_the_ai()) else "",
+            roles.with_sections("", found),
         )
     ).strip()
 
@@ -538,20 +307,31 @@ _RATED = re.compile(  # "a Medium fit", or "the fit is only medium"
     re.I,
 )
 RATINGS_NOT_IN = ("why_it_fits", "values_why", "falls_short")
+# In these a doubt is a question, and "Dutch" says that you have no Dutch
+SAID_ANOTHER_WAY = ("lacks", "has_in_part", "nice_to_have", "to_check", "not_found")
 
 
 def faults(answer: Mapping[str, Any], given: str) -> list[tuple[str, str]]:
     """What an answer must not have: [(what is wrong, as the end of a sentence; what the AI is told about it)]."""
     found = []
-    if new := invented(answer, given):
+    if new := faithful.invented("\n".join(_texts(answer)), given):
         found.append(
             (
                 f"something that its notes do not say, such as {new[0]}",
                 f"These are not in the old notes: {', '.join(new[:12])}. Write from the old notes alone, without them.",
             )
         )
-    texts = {name: "\n".join(map(str, v)) if isinstance(v, list) else str(v or "") for name, v in answer.items()}
-    m = next(filter(None, map(_OF_NOTES.search, texts.values())), None)
+    if re.search(r"(?m)^- \*\*Gap:\*\*", given) and all(_empty(answer.get(name)) for name in GAP_FIELDS):
+        found.append(
+            (
+                "nothing about the gaps that its notes name",
+                (
+                    "The old notes name gaps, and your answer has none. Put each in `lacks`, `has_in_part` or "
+                    "`nice_to_have`, and the main one in `falls_short`."
+                ),
+            )
+        )
+    m = next(filter(None, map(_OF_NOTES.search, _texts(answer))), None)
     if m and m[0].lower() not in given.lower():
         found.append(
             (
@@ -559,21 +339,46 @@ def faults(answer: Mapping[str, Any], given: str) -> list[tuple[str, str]]:
                 f'You wrote "{m[0]}". The reader knows of no other note, so write each fact as it is.',
             )
         )
-    if m := next(filter(None, (_RATED.search(texts.get(name, "")) for name in RATINGS_NOT_IN)), None):
+    if m := next(filter(None, map(_RATED.search, _texts(answer, RATINGS_NOT_IN))), None):
         found.append(
             (
                 f'the rating where the reason goes, as "{m[0]}"',
                 f'You wrote "{m[0]}". The note has the rating already, so give only the reason.',
             )
         )
+    doubted, denied = faithful.turned_round(_texts(answer, set(answer) - set(SAID_ANOTHER_WAY)), given)
+    if doubted:
+        found.append(
+            (
+                f'as certain what its notes doubt: "{doubted}"',
+                f'The old notes are not sure of this, and you wrote it as certain. Keep the doubt in their words: "{doubted}"',
+            )
+        )
+    if denied:
+        found.append(
+            (
+                f'the opposite of what its notes say: "{denied}"',
+                f'You left out the "not" of this sentence in the old notes, or wrote its opposite. Say what it says: "{denied}"',
+            )
+        )
     return found
+
+
+def _texts(answer: Mapping[str, Any], fields: Collection[str] = ()) -> list[str]:
+    """The texts of an answer, or of these fields of it."""
+    given = [value for name, value in answer.items() if not fields or name in fields]
+    return [str(text) for value in given for text in (value if isinstance(value, list) else [value or ""])]
+
+
+def _empty(value: Any) -> bool:
+    return all(layout.nothing(str(v)) for v in value) if isinstance(value, list) else layout.nothing(str(value or ""))
 
 
 ASKED_AGAIN = "Your last answer cannot be used. {} Write all of it again."
 
 
 def ask(cfg: Config, old: Old) -> dict[str, Any]:
-    """The AI's answer for one role, checked, or LeftError when it had something new in it twice.
+    """The AI's answer for one role, checked, or RefusedError when neither of two could be used.
 
     llm.UnavailableError goes on up: then no other role can be asked about either.
     """
@@ -589,7 +394,7 @@ def ask(cfg: Config, old: Old) -> dict[str, Any]:
             answer = llm.verdict(
                 files.prompt(PROMPT, **who),
                 asked,
-                schema(bool(old.profile())),
+                schema(bool(old.for_the_ai())),
                 by=llm.chosen(cfg, "review"),  # it wrote Index from your evidence, so it learns nothing new of you
                 effort=cfg.get("review_effort"),
                 timeout=300,
@@ -601,7 +406,7 @@ def ask(cfg: Config, old: Old) -> dict[str, Any]:
         if not (wrong := faults(answer, sent)):
             return answer
         asked = f"{prompt} {ASKED_AGAIN.format(' '.join(told for _, told in wrong))}"
-    raise FaultError(f"the AI twice wrote {wrong[0][0]}")
+    raise RefusedError(f"the AI twice wrote {wrong[0][0]}")
 
 
 def _code(old: Old) -> str:
@@ -625,6 +430,34 @@ def _keep_answer(old: Old, answer: dict[str, Any] | None) -> None:
 
 # ---------- the new notes ----------
 
+
+def together(
+    note: str,
+    top: str,
+    fixed: dict[str, str],
+    older: Mapping[str, str],
+    replaced: str = "",
+    moved: Collection[str] = (),
+) -> str:
+    """A new note: its fixed sections, then your own, then the whole text of the older one, folded.
+
+    `older` is what the older note had under each heading, and `replaced` what stood above the first one and is not in
+    `top`. Only what is whole somewhere else is not folded: your own sections, which stay in the open, and the headings
+    `moved` to another note. When you had a section with the name of a new one, that one says where yours is.
+    """
+    own = {h: text for h, text in older.items() if h not in layout.OLDER_HEADINGS[note] and h != roles.EARLIER}
+    clash = own.keys() & fixed.keys() - {roles.MY_NOTES}
+    said = {h: f"{text}\n\n{YOU_WROTE_HERE}" if h in clash else text for h, text in fixed.items()}
+    whole = {h: text for h, text in older.items() if h in clash or (h not in own and h not in (*moved, roles.EARLIER))}
+    whole = ({AT_THE_TOP: replaced} if replaced else {}) | whole
+    parts = [f"### {h}\n\n{text}" for h, text in whole.items() if text.strip() not in NEVER_FILLED]
+    earlier = roles.with_earlier(older.get(roles.EARLIER, ""), parts)
+    yours = {h: text for h, text in own.items() if h not in fixed}
+    return roles.with_sections(top, said | yours | ({roles.EARLIER: earlier} if earlier else {}))
+
+
+AT_THE_TOP = "Above the first heading"
+YOU_WROTE_HERE = f'You had a section with this name. What you wrote there is below, under "{roles.EARLIER}".'
 
 _REASONS = re.compile(r"; (?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")  # between the reasons of an older note, not in a quotation
 _STATED = re.compile(
@@ -685,12 +518,13 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
     """The new Index. Without an answer it has the words of the old one, under the new headings."""
     above, body = roles.sections(old.text[roles.INDEX])
     said, role = what_index_says(body), old.role
+    answer = _with_what_it_lacks(answer, said)
     employment, details = role.value("employment") or "Not stated", said.details
     rules = publish.left_out_for(_REASONS.split(said.left_out)) if said.left_out else "Passes"
     if said.place_unchecked and not publish.names_a_place(role.value("location")):
         rules += publish.PLACE_UNCHECKED
     if edited := details.get("Advert edited"):
-        rules += f". {layout.sentence(_ISO.sub(lambda m: publish.long_date(m[0]) if m[3] else m[0], edited))}"
+        rules += f". {layout.sentence(re.sub(r'\d{4}-\d\d-\d\d', lambda m: publish.long_date(m[0]), edited))}"
     pay_said = _stated(details.get("Pay", ""), role, places.currency(cfg))
     pay_is, pay_from = _pay(pay_said or role.value("pay_advertised"))
     place, place_from = _place(role.value("location"), said)
@@ -706,14 +540,13 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
         + (f". The advert asks for {details['Years asked']} years" if "Years asked" in details else ""),
         "Values": role.value("values") or "Not rated",
     }
-    asks = [str(a) for a in answer.get("to_check") or [] if not layout.nothing(str(a))]
-    ticks = [f"- [ ] {roles.inline(layout.sentence(a))}" for a in asks]
-    new = New("\n".join([*ticks, cfg["first_name"]]))  # a question that lost something is asked in the old words too
-    checks = [text for label, text in said.asks if label == "Check" and not (asks and new.says(text))]
-    ticks += [f"- [ ] **Check:** {text}" for text in checks]
+    asks = [roles.inline(str(a)) for a in answer.get("to_check") or [] if not layout.nothing(str(a))]
+    ticks = [f"- [ ] {layout.sentence(a)}" for a in asks]
+    if not asks:
+        ticks = [f"- [ ] **Check:** {text}" for label, text in said.asks if label == "Check"]
     in_full = f"A run would have left it out: {said.left_out}" if said.left_out else ""
     more = {"Your rules": in_full, "Place": place_from, "Pay": pay_from}
-    what_it_does, fits = said.summary.partition(ABOUT)[0].strip(), [said.skills, said.values]
+    what_it_does, fits = said.job, [said.skills, said.values]
     if answer:  # the AI's words, steered by the advert: nothing in them may load, run or start a section
         what_it_does, *fits = (
             roles.inline(str(answer.get(k) or "")) for k in ("hiring_for", "why_it_fits", "values_why")
@@ -722,7 +555,7 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
         short = roles.inert(publish.where_you_fall_short({"verdict": answer}, no_extras="none noted"))
     else:
         short = f"The review names these gaps.\n\n{publish.listed(said.gaps)}"
-    if not said.gaps and all(_empty(answer.get(name)) for name in ("falls_short", *ANSWERED_IN[roles.GAPS][:3])):
+    if not said.gaps and all(_empty(answer.get(name)) for name in GAP_FIELDS):
         short = "No gap was written down."
     link = roles.link(cfg, old.name, roles.APPLICATION, roles.APPLICATION)
     fixed = {
@@ -736,26 +569,39 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
         layout.NEXT: publish.what_next(link),
         roles.MY_NOTES: body.get(roles.MY_NOTES, roles.YOUR_NOTES),
     }
-    ours = {roles.SUMMARY, roles.FIT, roles.GAPS, roles.BEFORE, roles.DETAILS}
-    yours = {h: text for h, text in body.items() if h not in ours}
-    text = roles.with_sections(_top(cfg, old, above, what_it_does), roles.in_order(fixed, fixed | yours))
-    return _with_earlier(text, [f"### {h}\n\n{chr(10).join(lines)}" for h, lines in said.yours.items()])
+    top, replaced = _top(cfg, old, above, what_it_does)
+    return together(roles.INDEX, top, fixed, body, replaced)
 
 
-def _top(cfg: Config, old: Old, above: str, says: str) -> str:
-    """What stands above the first heading of Index: its properties, the links to the other notes, and what the job is."""
+def _with_what_it_lacks(answer: Mapping[str, Any], said: Said) -> Mapping[str, Any]:
+    """An answer with the older words for each sentence it has nothing for, so no new note denies what is known."""
+    older = {"hiring_for": said.job, "why_it_fits": said.skills, "values_why": said.values}
+    return dict(answer) | {name: text for name, text in older.items() if answer and _empty(answer.get(name))}
+
+
+_LINKS = re.compile(
+    r"\[\[[^\[\]]+\|(?:Advert|Company|Application)\]\](?: · \[\[[^\[\]]+\|(?:Company|Application)\]\])*"
+)
+
+
+def _top(cfg: Config, old: Old, above: str, says: str) -> tuple[str, str]:
+    """What stands above the first heading of Index: its properties, the links to the other notes, and what the job is.
+
+    With it comes the line of links that this takes the place of. Any other line there is yours, and stays.
+    """
     m = re.match(r"---\n.*?\n---[ \t]*(?:\n|\Z)", above, re.S)
     head, rest = (m[0], above[m.end() :]) if m else ("", above)
-    yours = [line for line in rest.splitlines() if not re.match(r"\[\[.+\|Advert\]\]", line)]
+    links = next(filter(_LINKS.fullmatch, rest.splitlines()), "")
+    yours = rest.replace(links, "", 1).strip()
     text = old.text[roles.INDEX]
     job = {
         "via": _feed(text),
         "via_url": liveness.found_on(text),
         "employer_page": liveness.employer_page(text),
     }
-    parts = (publish.index_links(job, cfg, old.name), says, "\n".join(yours).strip())
+    parts = (publish.index_links(job, cfg, old.name), says, yours)
     head = website.placed(layout.with_class(head), _website(old))
-    return "\n\n".join([head.rstrip("\n"), *filter(None, parts)]) + "\n"
+    return "\n\n".join([head.rstrip("\n"), *filter(None, parts)]) + "\n", links
 
 
 def _website(old: Old) -> str:
@@ -776,33 +622,57 @@ def _not_found(found: Mapping[str, str]) -> str:
     """What the old research says that nobody found, a line for each section, for when the AI did not say it."""
     said = []
     for heading, text in found.items():
-        lines = [line[m.end() :] for line in text.splitlines() if (m := _MARKER.match(line))]
-        missing = [s for line in lines for s in _sentences(line)[0] if _says_nothing(s)]
+        missing = [s for s in faithful.sentences(text) if faithful.says_nothing(s)]
         if missing and heading != SOURCES:
             said.append(f"- **{heading}:** {layout.sentence(missing[0])}")
     return "\n".join(said) or "Nothing was written down as missing."
 
 
+def _by_code(old: Old, answer: Mapping[str, Any]) -> set[str]:
+    """The sections of an older Company whose own words the new note has, each with those that share its place.
+
+    They are the ones you changed, which the AI is not sent, and the ones that it answered nothing for.
+    """
+    found = old.profile()
+    if not answer:
+        return set(found)
+
+    def is_kept(h: str, text: str) -> bool:
+        if cards.is_yours(old.name, h, text):
+            return True
+        says_something = not all(map(faithful.says_nothing, faithful.sentences(text)))
+        return says_something and all(_empty(answer.get(name)) for name in ANSWERED_IN.get(h, ()))
+
+    fields = {name for h, text in found.items() if is_kept(h, text) for name in ANSWERED_IN.get(h, ())}
+    return {h for h in found if fields.intersection(ANSWERED_IN.get(h, ()))}
+
+
 def _company(old: Old, answer: Mapping[str, Any]) -> str:
     """The new Company note, with the day of the old research."""
     above, body = roles.sections(old.text[roles.COMPANY])
-    found = old.profile()
+    found, top, replaced = old.profile(), above, ""
     if not found:
-        fixed = roles.sections(layout.company_note(old.company))[1]
-        above = above if above.strip() else roles.sections(layout.company_note(old.company))[0]
-    else:
-        fixed = layout.company_sections(old.company, layout.from_light(answer) if answer else found)
-        above = roles.opened(above, layout.FOUND_BY_AI)
-    if found and layout.nothing(answer.get("not_found") or ""):
+        fresh, fixed = roles.sections(layout.company_note(old.company))
+        return together(roles.COMPANY, above if above.strip() else fresh, fixed, body)
+    if above.strip():
+        top = roles.opened(above, layout.FOUND_BY_AI)
+        replaced = next((line for line in above.splitlines() if line.strip() and line not in top.splitlines()), "")
+    code = _by_code(old, answer)
+    said = {name: value for name, value in answer.items() if not any(name in ANSWERED_IN.get(h, ()) for h in code)}
+    fixed = layout.company_sections(old.company, layout.from_light(said) | {h: found[h] for h in code})
+    if layout.nothing(answer.get("not_found") or ""):
         fixed[layout.MISSING] = _not_found(found)
-    if "Benefits" in found and not answer:  # the code cannot tell the kinds of benefit apart
+    # The code cannot tell the kinds of benefit apart, nor a size and a stage from the rest of "Mission"
+    if "Benefits" in code:
         fixed[layout.BENEFITS] = fixed[layout.BENEFITS].replace(f"| {layout.NOT_GIVEN} |", "| See below |")
-    yours = {h: text for h, text in body.items() if h not in roles.COMPANY_SECTIONS}
-    if THE_COMPANY in found:  # it is looked for in the new note, as every other section is
-        kept, around = roles.in_earlier(yours[roles.EARLIER])
-        rest = re.sub(rf"(?ms)^### {THE_COMPANY}[ \t]*$\n.*?(?=^### |\Z)", "", kept, count=1)
-        yours[roles.EARLIER] = "\n\n".join(filter(None, (rest.strip(), around)))
-    return roles.with_sections(above, roles.in_order(fixed, fixed | yours))
+    untold = ["Size", "Stage"] if "Mission" in code else []
+    if THE_COMPANY in found and not answer:
+        untold = [*layout.ROWS[roles.COMPANY, layout.GLANCE]]
+    for row in untold:
+        fixed[layout.GLANCE] = fixed[layout.GLANCE].replace(
+            f"| **{row}** | {layout.NOT_FOUND} |", f'| **{row}** | See "{roles.EARLIER}" |'
+        )
+    return together(roles.COMPANY, top, fixed, body, replaced)
 
 
 def _letters_reason(old: Old) -> tuple[str, str, list[str]]:
@@ -912,10 +782,10 @@ def _in_short(said: str) -> str:
     return layout.sentence(first)
 
 
-def _log(text: str) -> tuple[str, str]:
+def _log(text: str) -> str:
     """An older Log with a heading for each day, the newest first, and each entry short, the newest first in its day.
 
-    With it come the entries that this changed, word for word. What you wrote below an entry stays below it.
+    What you wrote below an entry stays below it.
     """
     entries: list[_Entry] = []
     above: list[str] = []
@@ -947,32 +817,32 @@ def _log(text: str) -> tuple[str, str]:
         lines = ["\n".join((f"- {e.shown}", *e.below)).rstrip() for e in reversed(entries) if e.day == day and e.shown]
         year = f" {day.year}" if day.year != date.today().year else ""
         out.append(f"### {day.day} {day:%B}{year}\n\n{chr(10).join(lines)}")
-    changed = [f"- {e.day.isoformat()}: {e.said}" for e in entries if e.shown != layout.sentence(e.said)]
-    return "\n\n".join(filter(None, out)), "\n".join(changed)
+    return "\n\n".join(filter(None, out))
 
 
-def _application(cfg: Config, old: Old) -> tuple[str, layout.Drafted, list[str]]:
-    """The new Application note, what its draft came to, and what of the older one goes in its fold."""
+def _application(cfg: Config, old: Old) -> tuple[str, layout.Drafted]:
+    """The new Application note, and what its draft came to. What was prepared is whole in Preparation."""
     if old.raw[roles.APPLICATION] is None:
-        return layout.application_note(cfg, old.name), layout.Drafted(), []
+        return layout.application_note(cfg, old.name), layout.Drafted()
     above, body = roles.sections(old.text[roles.APPLICATION])
     _, whose, reasons = _letters_reason(old)
     drafted = _last_draft(body.get(roles.LOG, ""), whose)
-    has_draft = bool(roles.document_files(cfg, old.name))
+    reread = layout.NOT_DRAFTED
+    if roles.document_files(cfg, old.name):
+        reread = layout.to_reread(old.name, drafted) if drafted else f"{layout.NOT_KNOWN} {draft.NEXT_STEP}"
     said = " ".join(map(layout.sentence, reasons))
-    log, changed = _log(body.get(roles.LOG, ""))
     fixed = {
-        layout.REREAD: layout.to_reread(old.name, drafted or layout.Drafted()) if has_draft else layout.NOT_DRAFTED,
+        layout.REREAD: reread,
         layout.DOCUMENTS: layout.documents_table(
             cfg, old.name, roles.your_documents(body.get(roles.DOCUMENTS, ""), old.name)
         ),
         layout.REASON: f"{said} {layout.IF_NOT_TRUE}" if said else layout.NO_REASON,
-        layout.LOG: log or roles.NOTHING_LOGGED,
+        layout.LOG: _log(body.get(roles.LOG, "")) or roles.NOTHING_LOGGED,
     }
-    yours = {h: text for h, text in body.items() if h not in roles.PREPARED}
-    text = roles.with_sections(roles.without_nothing_here(above), roles.in_order(fixed, yours | fixed))
-    in_full = [f"### The log before {publish.long_date(common.today())}\n\n{changed}"] if changed else []
-    return text, drafted or layout.Drafted(), in_full
+    split = draft.USED.search(body.get(roles.REASONS, ""))  # the letter's own reasons do not go to Preparation
+    moved = [h for h in roles.PREPARED if h != roles.REASONS or not split]
+    top = roles.without_nothing_here(above)
+    return together(roles.APPLICATION, top, fixed, body, moved=moved), drafted or layout.Drafted()
 
 
 def _preparation(old: Old) -> str:
@@ -989,62 +859,17 @@ def _preparation(old: Old) -> str:
     ).text
 
 
-def _with_earlier(text: str, parts: Sequence[str] = ()) -> str:
-    """A note with these parts of the older one in the fold of "Earlier research", below what it had there."""
-    top, body = roles.sections(text)
-    earlier = roles.with_earlier(body.pop(roles.EARLIER, ""), parts)
-    return roles.with_sections(top, roles.in_order({}, body | ({roles.EARLIER: earlier} if earlier else {})))
-
-
 def notes(cfg: Config, old: Old, answer: Mapping[str, Any]) -> tuple[dict[str, str], layout.Drafted]:
     """The new text of each note of a role, and what its draft came to. An empty `answer` is a move without the AI."""
     new, drafted = {}, layout.Drafted()
     if old.is_older(roles.APPLICATION):
         new[roles.PREPARATION] = _preparation(old)
-        application, drafted, in_full = _application(cfg, old)
-        new[roles.APPLICATION] = _with_earlier(application, in_full)
+        new[roles.APPLICATION], drafted = _application(cfg, old)
     if old.is_older(roles.COMPANY):
         new[roles.COMPANY] = _company(old, answer)
     if old.is_older(roles.INDEX):
         new[roles.INDEX] = _index(cfg, old, answer)
-    there = "\n".join(_what_it_says(note, new[note]) for note in (roles.INDEX, roles.COMPANY) if note in new)
-    there += f"\n{cfg['first_name']}"  # the AI writes to you, so your name is no fact that it left out
-    if roles.COMPANY in new:
-        found = old.profile()
-        parts = left_out(
-            found,
-            there,
-            answer,
-            yours=lambda h: cards.is_yours(old.name, h, found[h]),
-            unsure=lambda h: not cards.is_ours(old.name, h, found[h]),
-        )
-        new[roles.COMPANY] = _with_earlier(new[roles.COMPANY], parts)
-        if parts and not answer:  # a size may be in them, which the code cannot tell from the rest
-            new[roles.COMPANY] = new[roles.COMPANY].replace(f"| {layout.NOT_FOUND} |", f'| See "{roles.EARLIER}" |')
-        there = "\n".join((there, *parts))
-    if roles.INDEX in new:
-        said = what_index_says(old.body(roles.INDEX))
-        said.details.pop("Location", None)  # the table and what is below it have it in its own words
-        first, _, more = said.summary.partition("\n")
-        older = {
-            "What the job is": first,
-            roles.SUMMARY: more.replace(ABOUT, ""),
-            "Why it fits": said.skills,
-            "Your values": said.values,
-            roles.GAPS: publish.listed(said.gaps),
-            roles.DETAILS: publish.listed([f"**{label}:** {text}" for label, text in said.details.items()]),
-        }
-        new[roles.INDEX] = _with_earlier(
-            new[roles.INDEX], left_out(older, there, answer, unsure=lambda h: h == roles.SUMMARY)
-        )
     return new, drafted
-
-
-def _what_it_says(note: str, text: str) -> str:
-    """A new note without its properties and without what is yours, to look for the old facts in."""
-    top, body = roles.sections(text)
-    says = [body.get(h, "") for h in layout.HEADINGS[note] if h != roles.MY_NOTES]
-    return "\n".join([top.split("\n---", 1)[-1], *says])
 
 
 # ---------- one role ----------
@@ -1124,17 +949,24 @@ def _file(cfg: Config, old: Old, answer: Mapping[str, Any]) -> None:
     order = [note for note in (roles.PREPARATION, roles.COMPANY, roles.APPLICATION, roles.INDEX) if note in new]
     common.write_together([(old.folder / f"{note}.md", new[note], old.raw[note]) for note in order])
     cards.after_a_rewrite(old.name, files.note_text(index), index.stat().st_mtime)
-    cards.wrote(old.name, _ours(old, new, drafted, rewritten=bool(answer)))
+    cards.wrote(old.name, _ours(old, new, drafted, answer))
 
 
-def _ours(old: Old, new: Mapping[str, str], drafted: layout.Drafted, rewritten: bool) -> dict[str, str]:
+def _ours(old: Old, new: Mapping[str, str], drafted: layout.Drafted, answer: Mapping[str, Any]) -> dict[str, str]:
     """The sections that hold nothing of yours, for cards.wrote(): the next research may take their place.
 
-    Without the AI, Company has the old words, so it is rolecrawl's only when each old section is known to be.
+    One that has the older words is rolecrawl's only when the section they are from is known to be.
     """
     ours: dict[str, str] = {}
-    if roles.COMPANY in new and (rewritten or all(cards.is_ours(old.name, h, t) for h, t in old.profile().items())):
-        ours |= layout.marks(roles.COMPANY, new[roles.COMPANY])
+    if roles.COMPANY in new:
+        found = old.profile()
+        yours = {h for h in _by_code(old, answer) if not cards.is_ours(old.name, h, found[h])}
+        fields = {name for h in yours for name in ANSWERED_IN.get(h, ())}
+        rows = {h: set(names_of.values()) for h, names_of in layout.LIGHT_ROWS.items()}
+        texts = {h: {name} for h, name in layout.LIGHT_TEXTS.items()}
+        ours |= layout.marks(
+            roles.COMPANY, new[roles.COMPANY], [h for h, of in (rows | texts).items() if not of & fields]
+        )
     body = old.body(roles.APPLICATION)
     prepared = {h: body[h] for h in roles.PREPARED if h in body}
     if roles.REASONS in prepared:

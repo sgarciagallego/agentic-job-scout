@@ -49,6 +49,7 @@ paths = [
     "src/rolecrawl/prompts/*.md",
     "src/rolecrawl/llm.py",
     "src/rolecrawl/reformat.py",
+    "src/rolecrawl/faithful.py",
     "src/rolecrawl/ai*.py",
     "src/rolecrawl/review.py",
     "src/rolecrawl/data/models.toml",

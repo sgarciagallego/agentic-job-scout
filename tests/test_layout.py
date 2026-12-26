@@ -736,6 +736,22 @@ class WhichLayoutARoleHas(Tracker):
         self.assertFalse(layout.fixed(earlier_layout_of))
         self.assertFalse(layout.fixed(self.root / "Roles" / "Nobody"))
 
+    def test_a_section_of_your_own_with_a_name_of_the_other_layout_changes_nothing(self) -> None:
+        def note(*headings: str) -> str:
+            return "".join(f"## {h}\n\nText.\n\n" for h in headings)
+
+        new, older = layout.HEADINGS, layout.OLDER_HEADINGS
+        for name, yours in (
+            (roles.INDEX, ("Details", "At a glance")),
+            (roles.COMPANY, ("Culture", "At a glance")),
+            (roles.APPLICATION, ("Their words", "Reread before you send")),
+        ):
+            with self.subTest(name):
+                self.assertTrue(layout.is_fixed(name, note(*new[name], yours[0])))
+                self.assertFalse(layout.is_fixed(name, note(*older[name], yours[1])))
+        self.assertFalse(layout.is_fixed(roles.INDEX, note("Fit", "At a glance", roles.MY_NOTES)))
+        self.assertTrue(layout.is_fixed(roles.INDEX, note("At a glance", roles.MY_NOTES)))  # you took out the others
+
     def test_the_links_of_an_advert_are_read_in_both(self) -> None:
         job = fictional_roles()[0] | {
             "via": "Himalayas",

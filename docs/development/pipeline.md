@@ -415,6 +415,7 @@ rolecrawl/                 a clone of the repository
     yaml_text.py      reads a property you typed, in each form YAML allows
     restructure.py    brings role folders from before version 4 to the layout after it
     reformat.py       init's offer to give older roles the format of today
+    faithful.py       whether what the AI wrote again says what the older notes say
     places.py         countries, regions and currencies, from data/places.toml
     files.py          the editable files: your copies, prompts, and writing config.toml
     liveness.py       the closed-role check

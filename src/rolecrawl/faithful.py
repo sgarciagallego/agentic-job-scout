@@ -1,0 +1,178 @@
+"""Whether a text that the AI wrote from another one says what that one says.
+
+It compares two texts by code, for reformat.py, where the AI writes older notes again. invented() finds a link, a number
+or a date that the first text does not have. turned_round() finds a doubt that went missing, and a "not".
+
+It reads words and not their meaning. So it misses a wrong fact in words of its own, two facts joined wrongly, and a
+"not" that was put in. Where it refuses too much, the AI is asked once more and told why.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from datetime import date
+from decimal import Decimal
+
+from . import layout
+
+# ---------- the facts of a text ----------
+
+_URL = re.compile(r"https?://[^\s<>\"'\]]*[^\s<>\"'\].,;:!?]")
+_NOTE_LINK = re.compile(r"\[\[[^\]|]*\\?\|")
+_NUMERAL = re.compile(r"(?m)^\s*(?:> )*\d{1,2}[.)] ")  # of a numbered list, which counts and says nothing
+_ISO = re.compile(r"\b(\d{4})-(0[1-9]|1[0-2])(?:-(\d\d))?\b(?!-)")
+_MONTHS = [f"{date(2026, n, 1):%B}" for n in range(1, 13)]
+_A_MONTH = "|".join(rf"{m[:3]}(?:{m[3:]}|t)?" if m == "September" else f"{m[:3]}(?:{m[3:]})?" for m in _MONTHS)
+_MONTH = re.compile(rf"\b({_A_MONTH})\b(?=\.? \d)|(?<=\d )({_A_MONTH})\b")  # "May" alone may be another word
+_ONES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+_TEENS = ["ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+_TENS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+_SPELT = {word: n for n, word in enumerate(_ONES + _TEENS, 1)} | {word: n * 10 for n, word in enumerate(_TENS, 2)}
+_SCALES = {"hundred": 100, "dozen": 12, "k": 10**3, "thousand": 10**3, "m": 10**6, "mn": 10**6, "million": 10**6}
+_SCALES |= {"b": 10**9, "bn": 10**9, "billion": 10**9, "trillion": 10**12}
+# "one" alone is often no number, as in "one of the teams"
+_IN_WORDS = re.compile(
+    rf"\b(?:({'|'.join(_TENS)})(?:[- ]({'|'.join(_ONES)}))?|({'|'.join(_ONES[1:] + _TEENS)}))\b"
+    r"|\b(?:an?|one)(?=[- ](?:hundred|dozen|thousand|million|billion|trillion)\b)",
+    re.I,
+)
+_UNIT = r"(?:[- ]?(?:%|per ?cent\b)|(?:k|m)\b|[- ]?(?:mn|bn|b|hundred|dozen|thousand|million|billion|trillion)\b)"
+_NUMBER = re.compile(rf"(?<![\w.])(?:[^\W\d_]{{0,3}})(\d+(?:[.,]\d+)*)({_UNIT})?", re.I)
+# The first number of "5 to 10%" has the unit of the second. A year has none
+_RANGE = re.compile(
+    rf"(?<![\w.,])(?!(?:19|20)\d\d\b)(\d+(?:[.,]\d+)*)( ?(?:-|–|to) ?[£$€]?)(?=\d+(?:[.,]\d+)*({_UNIT}))", re.I
+)
+
+
+def facts(text: str, ranges: bool = True) -> set[str]:
+    """Every link, number and date in a text, each in one form: "£65,000" and "65k" are one, as are "2026-12-01" and "1 December 2026".
+
+    "twelve" is 12, "$20 million" is not "$20 billion", and "5%" is not "5". Without `ranges`, the first number of a
+    range stands as it is written.
+    """
+    rest = _NUMERAL.sub("", _NOTE_LINK.sub(" ", _URL.sub(" ", text)))
+    rest = _ISO.sub(lambda m: f" {int(m[3]) if m[3] else ''} {_MONTHS[int(m[2]) - 1]} {m[1]} ", rest)
+    rest = _IN_WORDS.sub(lambda m: str(sum(_SPELT[w.lower()] for w in m.groups() if w) or 1), rest)
+    rest = _RANGE.sub(r"\1\3\2", rest) if ranges else rest
+    found = {_amount(number, unit) for number, unit in _NUMBER.findall(rest)}
+    return found | set(_links(text)) | {(m[1] or m[2])[:3].lower() for m in _MONTH.finditer(rest)}
+
+
+def _amount(number: str, unit: str) -> str:
+    """A number with its unit in one form: "1.5" and "million" are 1500000."""
+    plain, unit = re.sub(r"[.,](?=\d{3}(?!\d))", "", number).replace(",", "."), unit.strip(" -").lower()
+    if plain.count(".") > 1:  # a version
+        return plain
+    amount = Decimal(plain) * _SCALES.get(unit, 1)
+    return f"{amount.normalize():f}" + ("%" if unit[:1] in ("%", "p") else "")
+
+
+def _links(text: str) -> list[str]:
+    return [url.split("#:~:", 1)[0].rstrip("/)") for url in _URL.findall(text)]
+
+
+def _known(text: str) -> set[str]:
+    """The facts of a text in each way that another can give them."""
+    return facts(text) | facts(text, ranges=False) | ({"1"} if re.search(r"\bone\b", text, re.I) else set())
+
+
+def invented(text: str, given: str) -> list[str]:
+    """The links, numbers and dates in a text that the one it was written from does not have, in the order of the alphabet."""
+    return sorted(facts(text) - _known(given))
+
+
+# ---------- what a sentence says ----------
+
+_DOUBT = re.compile(
+    r"not confirmed|unconfirmed|not verified|unverified|estimate|search summar|unclear|not clear|not certain|not sure"
+    r"|could(?:n't| not)|cannot be|no source|partial|disagree|conflict|differ\b"
+    r"|\b(?:reported|apparent|alleged|supposed|possib|probab|like|unlike)ly\b|\b(?:perhaps|rumou?r|rumou?red|rumou?rs)\b"
+    r"|\b(?:appears?|seems?|suggests?|might|could be|(?:is|are|was|were) (?:said|thought|believed|expected|about) to)\b"
+    r"|(?-i:\bmay\b)",
+    re.I,
+)
+_DENIES = re.compile(r"\b(?:not|no|never|without|nobody|none|nothing|cannot)\b|n't\b", re.I)
+# In an answer these deny as well. "You have only a course in it" is "No certificate" in other words
+_DENIES_TOO = re.compile(
+    rf"{_DENIES.pattern}|\b(?:beyond|few|lacks?|lacking|little|missing|only|outside|unable)\b", re.I
+)
+_NOT_THERE = re.compile(  # a sentence that says only that something was not found, was not looked for or could not be read
+    r"(?:[^.:]{1,90}: )?(?:otherwise )?(?:(?:not|none|nothing|nobody)\b.*\b(?:found|stated|given|turned up)|no\b.*\b(?:found|turned up)"
+    r"|(?:i|we|my searches)\b.*\b(?:found (?:no|nothing)|returned nothing"
+    r"|(?:could|did)(?: not|n't) (?:check|find|load|open|search|see|use))"
+    r"|(?:the|its)\b.*\b(?:url|page|site)\b.*\b(?:did(?: not|n't) load|returned (?:an? (?:4\d\d|5\d\d|error)|no\b.*))"
+    r"|the advert says nothing)\b",
+    re.I,
+)
+_AND_YET = re.compile(r"\b(?:although|but|however|so|though)\b", re.I)
+_GOES_ON = re.compile(r"(?:After that|Both|He|It|Its|She|That|The same|Their|These|They|This|Those|Treat)\b")
+_LINKED = re.compile(r"\[([^\]\[]*)\]\(<?(https?://[^)>\s]+)>?\)")
+_MARKER = re.compile(r"\s*(?:(?:[-*+]|\d+[.)]) )?")  # of a list
+# Words of four letters and more that say nothing by themselves
+_COMMON = re.compile(
+    "about|after|also|although|because|been|before|being|between|both|could|does|doing|each|even|ever|every|found|from"
+    "|have|having|here|into|itself|just|more|most|much|only|other|over|said|same|says|should|shows|since|some|such|than"
+    "|that|their|them|then|there|these|they|this|those|though|through|under|until|very|were|what|when|where|which|while"
+    "|whether|whose|will|with|within|without|would|your"
+)
+ENOUGH = 0.6  # of what the shorter of two sentences says: with this much in both, they are about the same thing
+
+
+def _of_line(line: str) -> list[str]:
+    """The sentences of a line. A doubt about what the one before it says stays with that one: "Treat both as estimates." """
+    found: list[str] = []
+    for part in layout.SENTENCE_ENDS.split(line):
+        if found and _GOES_ON.match(part) and _DOUBT.search(part) and not facts(part) - set(_links(part)):
+            found[-1] += f" {part}"
+        else:
+            found.append(part)
+    return found
+
+
+def says_nothing(sentence: str) -> bool:
+    """Whether a sentence says only what was not found."""
+    return bool(_NOT_THERE.match(sentence.strip("*_ "))) and not _AND_YET.search(sentence)
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences of a text of several lines, without the marks of its lists."""
+    lines = [line[m.end() :] for line in text.splitlines() if line.strip() and (m := _MARKER.match(line))]
+    return [sentence for line in lines for sentence in _of_line(line)]
+
+
+def _about(sentence: str) -> set[str]:
+    """What a sentence is about: its numbers, and its words by their first five letters, but not its doubt."""
+    said = _DOUBT.sub(" ", _LINKED.sub(" ", sentence))
+    words = {word[:5] for word in re.findall(r"[^\W\d_]{4,}", said.lower()) if not _COMMON.fullmatch(word)}
+    return words | facts(said)
+
+
+def _denies(sentence: str) -> bool:
+    """Whether a sentence says that something is not so. "Not confirmed" is a doubt."""
+    return bool(_DENIES.search(_DOUBT.sub(" ", sentence)))
+
+
+def _nearest(sentence: str, older: Iterable[tuple[str, set[str]]]) -> list[str]:
+    """The older sentences that say the most of what this one says, or none when none says enough of it."""
+    about = _about(sentence)
+    shared = [(len(about & its), said) for said, its in older if len(about & its) >= ENOUGH * min(len(about), len(its))]
+    most = max((n for n, _ in shared), default=0)
+    return [said for n, said in shared if n == most and n >= min(2, len(about)) and n]
+
+
+def turned_round(texts: Iterable[str], given: str) -> tuple[str, str]:
+    """A sentence of `given` whose doubt is missing from these texts, and one whose "not" is. "" for none.
+
+    Each sentence of the texts is held against those that share the most words with it. When one of these has no doubt
+    or no "not" either, it is taken to be the source. So this finds a word that was left out, as in "They sponsor visas".
+    """
+    older = [(sentence, _about(sentence)) for sentence in sentences(given)]
+    doubted = denied = ""
+    for said in (sentence for text in texts for sentence in sentences(text)):
+        near = _nearest(said, older)
+        if near and not doubted and not _DOUBT.search(said) and all(map(_DOUBT.search, near)):
+            doubted = near[0]
+        elif near and not denied and not _DENIES_TOO.search(said) and all(map(_denies, near)):
+            denied = near[0]
+    return doubted, denied

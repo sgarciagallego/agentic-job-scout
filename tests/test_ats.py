@@ -10,6 +10,7 @@ from rolecrawl import ats as platforms
 from rolecrawl import (
     careers_pages,
     figures,
+    gate,
     job_boards,
     job_feeds,
     places,
@@ -18,6 +19,7 @@ from rolecrawl import (
 )
 
 from .support import (
+    CFG,
     board,
     read,
 )
@@ -34,6 +36,21 @@ class EmployerPlace(unittest.TestCase):
             "careers_url": "https://example.com/1",
         }
         self.assertEqual(read("recruitee", {"offers": [offer]})[0]["loc"], "Lagos, Nigeria (Remote)")
+
+    def test_an_on_site_role_on_recruitee_never_passes_as_remote_because_its_text_says_the_word(self) -> None:
+        offer = {"title": "Frontend Engineer", "city": "Leeds", "country": "United Kingdom", "careers_url": "x"}
+        offer["description"] = "React. You will mentor our remote team."
+        on_site = CFG | {"work_setup": ["on-site"], "commutable": ["Leeds"]}
+        for ways, loc, passes in (
+            (["on_site"], "Leeds, United Kingdom (On-site)", [False, True]),
+            (["hybrid"], "Leeds, United Kingdom (Hybrid)", [False, False]),
+            (["remote", "on_site"], "Leeds, United Kingdom (Remote)", [True, True]),
+            (["hybrid", "on_site"], "Leeds, United Kingdom", [True, True]),  # either, so nobody loses it
+        ):
+            with self.subTest(ways):
+                found = read("recruitee", {"offers": [offer | dict.fromkeys(ways, True)]})
+                self.assertEqual([j["loc"] for j in found], [loc])
+                self.assertEqual([bool(gate.gate(found, cfg, set(), set())[0]) for cfg in (CFG, on_site)], passes)
 
     def test_recruitee_without_a_country_keeps_its_location(self) -> None:
         offer = {"title": "Frontend Engineer", "location": "Remote job", "remote": True, "careers_url": "x"}
@@ -118,8 +135,11 @@ RARE: dict[str, tuple[Any, dict[str, Any]]] = {
         {"text": "About us\nYou Care", "links": ["https://acme.example"]},
     ),
     "recruitee": (
-        {"locations": [{"city": "Porto", "country": "Portugal"}, {"city": "Porto", "country": "Portugal"}]},
-        {"loc": "Porto, Portugal"},
+        {
+            "locations": [{"city": "Porto", "country": "Portugal"}, {"city": "Porto", "country": "Portugal"}],
+            "salary": {"min": "22.50", "max": "30.0", "period": None, "currency": "EUR"},
+        },
+        {"loc": "Porto, Portugal", "pay": "22.50-30 EUR"},
     ),
     "hibob": (
         {

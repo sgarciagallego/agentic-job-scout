@@ -13,21 +13,12 @@ from .web import Refusal
 def lever_pay(posting: dict[str, Any]) -> str:
     """A Lever posting's pay: its salaryRange (min, max, currency, interval), else its salaryDescription.
 
-    The interval is kept in words ("per-hour-wage" as "per hour"). Only a yearly range keeps its currency
-    beside the figures, where the pay stage reads it: any other is written "30-45 per hour (USD)", which it
-    leaves alone, so an hourly or monthly rate is never read as a year's pay.
+    The interval is kept in words ("per-hour-wage" as "per hour").
     """
     salary = posting.get("salaryRange")
     if isinstance(salary, dict):
         interval = re.sub(r"-(salary|wage)$", "", str(salary.get("interval") or "")).replace("-", " ")
-        currency = salary.get("currency")
-        if interval in ("", "per year"):
-            found = listings.pay_text(salary.get("min"), salary.get("max"), currency, interval)
-        else:
-            found = listings.pay_text(
-                salary.get("min"), salary.get("max"), interval, f"({currency})" if currency else ""
-            )
-        if found:
+        if found := listings.pay_for(salary.get("min"), salary.get("max"), salary.get("currency"), interval):
             return found
     return str(posting.get("salaryDescription") or "")
 

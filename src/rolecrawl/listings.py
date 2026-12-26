@@ -349,6 +349,22 @@ def pay_text(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
     return " ".join(str(x) for x in (figures, currency, note) if x)
 
 
+def pay_for(low: Any, high: Any, currency: Any, per: str) -> str:
+    """`pay_text` with the time that the pay is for: "80000 USD per year", or "30-45 per hour (USD)".
+
+    Only a yearly range keeps its currency beside the figures, so no hourly or monthly rate is taken for a year's
+    pay. `per` is "" when the board names no time.
+    """
+    if per in ("", "per year"):
+        return pay_text(low, high, currency, per)
+    return pay_text(low, high, per, f"({currency})" if currency else "")
+
+
+def figure(n: Any) -> str:
+    """A figure of pay without decimals that say nothing: "80000" for "80000.00" or 80000.0."""
+    return re.sub(r"\.0+$", "", str(n or ""))
+
+
 def epoch(v: Any) -> str:
     try:
         return datetime.fromtimestamp(int(v), UTC).date().isoformat()

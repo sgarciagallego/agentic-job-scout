@@ -206,21 +206,21 @@ fetched = 2026-12-26
 url = "https://bushburgpropertiesinc.recruitee.com/api/offers/"
 file = "adverts.json"
 
-# #542: it is `on_site`, and pays 80000.00 to 85000.00 USD a year
 [[recruitee.adverts]]
 title = "Assistant General Manager"
-loc = "Brooklyn, United States"
+loc = "Brooklyn, United States (On-site)"
 date = "2026-12-10"
 url = "https://bushburgpropertiesinc.recruitee.com/o/assistant-general-manager"
+pay = "80000-85000 USD per year"
 employment = "fulltime_permanent"
 says = ["The Assistant General Manager supports", "Resident Relations & Customer Service"]
 
-# #542: it is `on_site`, and pays 32.81 USD an hour
 [[recruitee.adverts]]
 title = "Building Maintenance Handyman – Manhattan Residential Community"
-loc = "Brooklyn , United States"
+loc = "Brooklyn , United States (On-site)"
 date = "2026-12-22"
 url = "https://bushburgpropertiesinc.recruitee.com/o/building-maintenance-handyman-manhattan-residential-community"
+pay = "32.81 per hour (USD)"
 employment = "fulltime_permanent"
 says = ["The Handyman / Building Maintenance Technician", "Perform daily inspections of common areas"]
 

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import changes, listings, roles
 
-from .support import listing, own_state_folder
+from .support import Answers, Request, listing, own_state_folder, platform_board, saved_answers
 
 
 class EditDetection(unittest.TestCase):
@@ -55,6 +55,12 @@ class AnotherReading(unittest.TestCase):
         changes.flag_edited([self.read("100000.0 USD")], {self.URL}, self.fps)
         self.fps["tracked:Acme"] = self.fps[self.URL]
 
+    # What 5.17.5 stored for the adverts in tests/platforms/, where a reader has changed since. Nothing for one
+    # without a text
+    STORED: ClassVar[dict[str, tuple[str, ...]]] = {
+        "recruitee": ("9422f19f3535e35f", "0c619617b5b7dc7e"),
+    }
+
     def read(self, pay: str, before: str = "") -> dict[str, Any]:
         now = listings.job("acme", "Acme", "Dev", "London", "", self.URL, pay, text="React.")
         return listings.once_read(now, pay=before) if before else now
@@ -79,6 +85,24 @@ class AnotherReading(unittest.TestCase):
         self.assertEqual(
             (changes.flag_edited([edited], {self.URL}, self.fps), self.tracked(edited)), ([edited], ["Acme"])
         )
+
+    def test_a_saved_answer_that_the_version_before_has_read_is_edited_only_when_its_words_change(self) -> None:
+        for name, prints in self.STORED.items():
+            same = saved_answers(name)
+
+            def in_other_words(asked: Request, same: Answers = same) -> tuple[int, str, str]:
+                return 200, "", same(asked)[2].replace(" and ", " or ")
+
+            jobs, edited = (platform_board(name, answers)[0] for answers in (same, in_other_words))
+            assert isinstance(jobs, list), jobs
+            assert isinstance(edited, list), edited
+            seen = {j["url"] for j in jobs}
+            stored = {j["url"]: {"fp": fp, "date": "2026-12-26"} for j, fp in zip(jobs, prints, strict=True) if fp}
+            with self.subTest(name):
+                self.assertEqual(changes.flag_edited(jobs, seen, dict(stored)), [])
+                self.assertEqual(
+                    changes.flag_edited(edited, seen, dict(stored)), [j for j in edited if j["url"] in stored]
+                )
 
 
 class SavingFingerprints(unittest.TestCase):

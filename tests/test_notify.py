@@ -51,7 +51,7 @@ from rolecrawl import (
 from rolecrawl.common import Config
 from rolecrawl.names import Reason, short
 
-from .support import CFG, TEST_CONFIG, in_the_container, posix_only
+from .support import CFG, TEST_CONFIG, in_the_container, own_state_folder, posix_only
 
 
 class Alerts(unittest.TestCase):
@@ -852,6 +852,7 @@ class EveryAlert(unittest.TestCase):
             "notify.drafts_ready": self.drafts_ready,
             "publish.notify": self.ends_of_a_run,
             "status.tell_hung_run": self.hung,
+            "status.tell_mistaken_lists": self.lists_wrong,
             "run.tell_of_stop": self.stops,
             "watch.archive": self.held,
             "watch.check_column": self.columns,
@@ -1005,6 +1006,24 @@ class EveryAlert(unittest.TestCase):
         self.watcher.settings.wrong = ""
         self.watcher.tell_settings_wrong(f"{YOURS}.toml has a mistake in its TOML.")
 
+    def lists_wrong(self) -> None:
+        """One list with a mistake, and all of them at once, as a run and as each watcher say it."""
+        needed = {name: YOURS for name in files.LISTS if name not in ("gap-labels", "models")}
+        for args in (["run"], ["watch"], ["watch", "--runs"]):
+            for mistakes in (*({name: why} for name, why in needed.items()), needed):
+                own_state_folder(self)
+                self.cannot_start(args, mistakes)
+
+    def cannot_start(self, args: list[str], mistakes: dict[str, str]) -> None:
+        with (
+            mock.patch("sys.argv", args),
+            mock.patch.object(status, "trouble", return_value=(self.cfg, [])),
+            mock.patch.object(common, "keep_settings"),
+            mock.patch.dict(files.left_out, mistakes),
+            mock.patch.object(files, "own_lists", return_value=list(mistakes)),
+        ):
+            (run if args == ["run"] else watch).cannot_start(mistakes)
+
     def waits_for_the_ai(self) -> None:
         for failed, kind in product(list(self.of_the_ai()), (watch.DRAFTS, watch.FIRST, watch.ADDS)):
             self.watcher.waits = {each: watch.Wait() for each in watch.STEPS}
@@ -1138,6 +1157,8 @@ class EveryAlert(unittest.TestCase):
         cases: tuple[tuple[Callable[[], object], str, Path], ...] = (
             (lambda: run.report_stop(why), why, status),
             (self.watcher.tell_run_stopped, "pipeline.log shows how far it came.", status),
+            (lambda: self.cannot_start(["run"], {"hosts": f"It has {why}"}), f"stopped: It has {why}", status),
+            (lambda: self.cannot_start(["watch"], {"tools": f"It has {why}"}), f"It has {why}", log),
             (self.hung, f"If it hangs, end process {os.getpid()}, or restart the computer.", status),
             (self.waits_for_the_vault, "If not, the next run is the next one due.", log),
             (waits, why, status),

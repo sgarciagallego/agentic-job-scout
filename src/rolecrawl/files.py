@@ -958,11 +958,14 @@ def _fits_a_figure(code: str, pattern: str) -> bool:
 # Your own lists that this command goes on without, and what is wrong in each. Kept here, as most modules read their
 # list while they load, when nothing can be passed to them.
 left_out: dict[str, str] = {}
+_lent: set[str] = set()  # those of them whose shipped list has been asked for since, so something may work with it
 
 
 def reference(name: str) -> dict[str, Any]:
     """data/<name>.toml, or your copy of it. A stop names what a copy lacks of NEEDED, and what has another form there."""
     original = SHIPPED / f"data/{name}.toml"
+    if name in left_out:
+        _lent.add(name)
     path = original if name in left_out else find(f"data/{name}.toml")
     if path == original:
         return read_toml(original)
@@ -1026,13 +1029,24 @@ def list_problems(name: str) -> list[str]:
 
 
 def leave_out_mistaken_lists() -> None:
-    """Read the shipped list in place of each of yours that has a mistake, for a command that names them and changes nothing.
+    """Read the shipped list in place of each of yours that has a mistake, for a command that names them.
 
     To be called before anything else of rolecrawl is loaded: most lists are read then, and a mistake stops the command.
+    One that does more than name them asks put_back_lists() before it does any of it.
     """
     for name in own_lists():
         if found := list_problems(name):
             left_out[name] = found[0]
+
+
+def put_back_lists() -> dict[str, str]:
+    """What is wrong in each list whose shipped copy was asked for in place of yours. The others are yours again.
+
+    What is loaded by now can hold the shipped copy of those it gives. So a command does no work unless it gives none.
+    """
+    for name in left_out.keys() - _lent:
+        del left_out[name]
+    return dict(left_out)
 
 
 # ---------- prompts ----------

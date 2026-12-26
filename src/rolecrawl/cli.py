@@ -10,11 +10,13 @@ import codecs
 import errno
 import importlib
 import io
+import logging
 import os
 import string
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
 from . import names, systems, ui
@@ -72,6 +74,10 @@ CHANGE_NONE = ("preview", "status", "doctor")
 # These change nothing either, and leave a note that was cut short to the next command that writes. They stop for init,
 # as an older layout hides roles from them.
 READ_ONLY = ("why",)
+
+# The commands that the schedule starts, where nobody sees the terminal. With a mistake in a list of your own that one of
+# them needs, it does no work, and the cannot_start() of its module says so where you look for it.
+SCHEDULED = ("run", "watch")
 
 # A deprecated command: what to type instead, and the release that removes it. It still runs, but stays off the
 # command list, and each use warns on stderr (clig.dev, Future-proofing; Terminal output, Deprecating a name).
@@ -482,7 +488,12 @@ def crash_report(command: str) -> Path:
 
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
-    """Start one command, unless older data still needs moving first."""
+    """Start one command, unless older data still needs moving first, or a list of your own that it needs has a mistake."""
+    # These say what is wrong in the list themselves. Any other command stops with the mistake, once it reads the list
+    if name in (*SCHEDULED, "status"):
+        from . import files
+
+        files.leave_out_mistaken_lists()
     if name not in (*ALONE, *CHANGE_NONE):
         make_ready(name, rest)
     # Worked out once, before sys.argv changes: program() reads how this was started from sys.argv[0].
@@ -490,11 +501,25 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
     shown = f"{program()} {name}"
     sys.argv = [shown, *rest]
     os.environ["ROLECRAWL_PROG"] = shown  # so each command's --help and usage show how it was started
-    if name == "status":  # it names each mistake in a list of your own. Every other command that needs the list stops
-        from . import files
+    command = importlib.import_module(f"{__package__}.{module}")
+    if name in SCHEDULED:
+        stop_for_lists(name, command)
+    getattr(command, function)()
 
-        files.leave_out_mistaken_lists()
-    getattr(importlib.import_module(f"{__package__}.{module}"), function)()
+
+def stop_for_lists(name: str, command: ModuleType) -> None:
+    """Stop when `command` was loaded with a list that ships in place of your own: with that it does no work, ever."""
+    from . import files
+
+    if not (mistakes := files.put_back_lists()):
+        return
+    try:
+        command.cannot_start(mistakes)  # which also ends here for --help and a wrong option
+    except ui.ReaderGoneError:  # of that help: main() stops quietly for it
+        raise
+    except Exception:
+        logging.getLogger(__name__).exception("could not say where you look for it that %s cannot start", name)
+    sys.exit("\n".join(mistakes.values()))
 
 
 def stop_for(step: tuple[str, str] | None) -> None:

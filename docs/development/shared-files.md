@@ -26,6 +26,7 @@ The lock covers these:
 |---|---|
 | The adverts already seen, their fingerprints, each site's robots.txt, the month's API use and the day's count of calls | `seen.json`, `fingerprints.json`, `robots.json`, `usage.json` in your state folder |
 | The last look at the bin | `bin.json` in your state folder |
+| Which messages and mistakes you have been told of | `notices.json` in your state folder |
 | What is known of each card | `cards.json` in your state folder |
 | What the watcher has done and has yet to do. `init` adds the cards whose old status it renames | `watch.json` in your state folder |
 | The job boards your runs found, and published salary figures | `companies.json`, `market_pay.json` in your data folder |
@@ -112,7 +113,7 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 | `writing/` | The text of a note while it is being written, for a moment. A file stays there only when a write was cut off, and the next command puts that note right ([A write that is cut off](#a-write-that-is-cut-off)) |
 | `init_answers.json` | Your answers so far in a setup that has not finished, your name and your CV's path included. It never holds a key. Only you can read it. The next `./rolecrawl init` goes on from them, and removes the file once your settings are written |
 | `cv.json` | Where the CV you gave last is, so `./rolecrawl init` can name it. It holds the path alone. Only you can read it |
-| `notices.json` | Which messages meant to be read once have been shown, so that they do not come back |
+| `notices.json` | Which messages meant to be read once have been shown, so that they do not come back. In `lists`, each mistake in a list of your own that stopped a run or the watcher here. It goes once the list is right, so a later mistake is told again |
 | `ai/codex/` | The folder that Codex uses in place of `~/.codex` when rolecrawl starts it. It holds links to your own Codex's sign-in (`auth.json`, `auth.lock`), its list of models and an identifier it makes for itself. Anything else that Codex leaves there is deleted after each call. You can delete the folder while nothing runs, unless you signed in there for rolecrawl alone |
 | `state.lock` | An empty file that a run, the watcher and other commands lock in turn while they save shared files. Never delete it, even while nothing runs |
 | `working/` | A small file for each role drafted on this computer, one for the watcher and one for the run. Each is locked while that work goes on, so a draft that was cut off is known from one still going. The names are codes, and the files hold no text of yours. Never delete one while rolecrawl runs |

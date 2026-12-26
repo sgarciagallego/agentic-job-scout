@@ -102,6 +102,7 @@ An alert gives the reason in a few words. The whole reason is in the card or the
 | "The run stopped" | It says why, such as no network or vault, your AI assistant out of reach, or over 150 minutes gone | Put that right. The next run reads what this one left |
 | "The run could not start" | On Linux, on the desktop alone: rolecrawl or its Python is not where the schedule looks for it | Run `./rolecrawl schedule` again |
 | "Your settings need fixing" | `config.toml` has a mistake. No run starts, and the board goes by your settings from before | Correct the settings that it names |
+| "Your lists need fixing" | [Your own copy](customising.md#lists) of a list has a mistake, and a run or the watcher cannot start without it | Correct the file that it names. `Status.md` says what is wrong in it |
 | "4 new roles, 2 rated High" | A run added them. A desktop hears of every run, also with "No new roles today" and what closed | Look in Shortlisted |
 
 ### About a draft

@@ -47,6 +47,7 @@ While config.toml has a mistake it keeps the settings from before, and tells you
 
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 import re
@@ -103,7 +104,15 @@ from .common import (
 from .log_lines import setup_logging
 from .names import Plain, Reason, short
 from .schedule import day_list, slots
-from .status import no_column_why, tell_hung_run, write_status, write_watcher_status
+from .status import (
+    no_column_why,
+    settings_to_tell_with,
+    tell_hung_run,
+    tell_mistaken_lists,
+    write_standing,
+    write_status,
+    write_watcher_status,
+)
 from .unfinished_notes import finish_writes
 from .work_marks import HUNG_AFTER, end_work, forget_work, start_work, start_work_soon, work_on
 from .yaml_text import frontmatter, set_field
@@ -2077,7 +2086,8 @@ def last_look() -> float:
         return 0.0
 
 
-def main() -> None:
+def options() -> argparse.Namespace:
+    """The watcher's options from the command line."""
     ap = ui.parser(
         __doc__.splitlines()[0],
         [
@@ -2087,7 +2097,33 @@ def main() -> None:
     )
     ap.add_argument("--runs", action="store_true", help="also start the daily run at run_times")
     ap.add_argument("--once", action="store_true", help="look once, wait for the work that starts, then stop")
-    args = ap.parse_args()
+    return ap.parse_args()
+
+
+def cannot_start(mistakes: dict[str, str]) -> None:
+    """Say that nothing watches the board until lists of your own are right. `mistakes` is what is wrong in each.
+
+    cli.run then shows them at the terminal and ends, so nothing here may act on a card: the lists that ship are in place
+    of yours. A service starts the watcher again and again, so no more is written each time than the first.
+    """
+    args = options()  # first, as --help is answered and a wrong option named whatever your lists hold
+    if run.attended():
+        return
+    setup_logging(LOGS / "watch.log")
+    if not (cfg := settings_to_tell_with()):
+        return
+    until = f"Nothing acts on your cards{', and no run starts,' if args.runs else ''} until then."
+    run.each_way(
+        "the watcher cannot start",
+        {
+            "an alert": lambda: tell_mistaken_lists(cfg, mistakes, until),
+            "Status.md": lambda: write_standing(cfg),
+        },
+    )
+
+
+def main() -> None:
+    args = options()
     setup_logging(LOGS / "watch.log")
     read = SettingsFiles()
     cfg = config()

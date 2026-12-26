@@ -109,6 +109,10 @@ A full copy made before the prices had a table for each AI still works, with its
 
 Every list is read through `files.reference`, which names what is missing from a copy, or is in another form there. For a currency, it also names a code or a `pattern` that `figures.py` could not search with. A new list goes in `LISTS` in `files.py`, so that `status` and `doctor` look at a copy of it.
 
+A mistake in a copy stops a command when it reads the list, and most lists are read while a module loads. `run`, `watch` and `status` have more to say than that. So `files.leave_out_mistaken_lists` lets them load with the shipped list instead.
+
+A run and the watcher must never work with it, as a run would then pay for reviews by rules that are not yours. When a module took a shipped list in place of yours, `cli.stop_for_lists` ends the command before any work. Its `cannot_start` tells you first, as [When each alert is sent](board-and-watcher.md#when-each-alert-is-sent) says.
+
 What the code cannot do without is in `NEEDED` and `IN_EACH` in `files.py`. Add to them only what the list has had from its first version, as a copy can be older.
 
 <a id="check-the-shipped-files"></a>

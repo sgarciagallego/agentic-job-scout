@@ -192,10 +192,11 @@ def say_one_day(cfg: Config, chosen: bool = False) -> None:
     if not (chosen or ui.watched(sys.stderr)):
         return
 
-    with contextlib.suppress(OSError, ValueError):  # where it cannot be noted that this was said, it is not said
+    # Where it cannot be noted that this was said, it is not said
+    with contextlib.suppress(OSError, ValueError, StateBusyError):
         if load_state("notices.json", {}).get("one_run_day"):
             return
-        save_state("notices.json", {"one_run_day": True})
+        update_state("notices.json", lambda said: said | {"one_run_day": True}, {})
         if not chosen:
             restart = "docker compose restart rolecrawl" if systems.in_image() else f"{files.program()} schedule"
             ui.warn(
@@ -1202,6 +1203,7 @@ SHARED_STATE = frozenset(
         "robots.json",
         "bin.json",
         "cards.json",
+        "notices.json",
     }
 )
 

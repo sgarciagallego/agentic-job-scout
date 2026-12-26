@@ -922,12 +922,17 @@ def _in_table(part: str, mine: dict[str, Any], shipped: dict[str, Any]) -> Itera
             yield f"no line for {ui.joined(lacks)} in [{at}]"
 
 
+# Your own lists that this command goes on without, and what is wrong in each. Kept here, as most modules read their
+# list while they load, when nothing can be passed to them.
+left_out: dict[str, str] = {}
+
+
 def reference(name: str) -> dict[str, Any]:
     """data/<name>.toml, or your copy of it. A stop names what a copy lacks of NEEDED, and what has another form there."""
     path, original = find(f"data/{name}.toml"), SHIPPED / f"data/{name}.toml"
+    if path == original or name in left_out:
+        return read_toml(original)
     mine = read_toml(path)
-    if path == original:
-        return mine
     shipped = read_toml(original)
     wrong = []
     for part, theirs in shipped.items():
@@ -945,6 +950,29 @@ def reference(name: str) -> dict[str, Any]:
             f"{ui.short(original)}, or delete your copy to use that file instead."
         )
     return mine
+
+
+def list_problems(name: str) -> list[str]:
+    """What stops rolecrawl from reading your own copy of a list: [] when nothing does, or when you have none."""
+    if name in left_out:
+        return [left_out[name]]
+    try:
+        reference(name)
+    except SystemExit as e:
+        return [str(e)]
+    except OSError as e:
+        return [f"{ui.short(user_dir() / f'data/{name}.toml')} cannot be read: {e.strerror}"]
+    return []
+
+
+def leave_out_mistaken_lists() -> None:
+    """Read the shipped list in place of each of yours that has a mistake, for a command that names them and changes nothing.
+
+    To be called before anything else of rolecrawl is loaded: most lists are read then, and a mistake stops the command.
+    """
+    for rel in overrides():
+        if rel.startswith("data/") and rel.endswith(".toml") and (found := list_problems(name := Path(rel).stem)):
+            left_out[name] = found[0]
 
 
 # ---------- prompts ----------

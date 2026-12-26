@@ -151,6 +151,8 @@ Write each price as a number, without quotes. With a mistake in your copy, rolec
 
 `./rolecrawl doctor` names your copies, and finds a list with a mistake or a placeholder that nothing fills in. It cannot tell whether a new prompt gives better answers, so read the next few reviews or drafts with care.
 
+For lists alone, `./rolecrawl status` is quicker. It names every one that has a mistake.
+
 <a id="for-contributors"></a>
 <a id="change-it-for-everyone"></a>
 

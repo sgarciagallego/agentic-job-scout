@@ -376,6 +376,7 @@ RENAMED = {
     "title_exclude_frontend": "core_title_exclude",
 }
 OLD = {*RENAMED, "fx_to_gbp", "roles_folder", "runs_folder", "career_dir", "applications_folder"}
+BY_PLACES = ("country", "currency", "fx_to_usd")  # which take only what places.toml, or your copy of it, has
 
 
 NAMED_IN_ALERT = 2  # settings with a mistake that an alert names. It counts the rest

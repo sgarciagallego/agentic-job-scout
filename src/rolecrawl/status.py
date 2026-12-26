@@ -486,8 +486,6 @@ def vault_away(cfg: Config, look: Callable[[Config], bool]) -> Problem | None:
 
 def no_evidence(cfg: Config) -> Problem | None:
     """An evidence file that no run can rate adverts against, in the words that a run stops with."""
-    from . import pay  # noqa: F401 - never used, but a mistake in your market-pay.toml stops every run, and this too
-
     try:
         with suppress(OSError):
             evidence_file.stop_for_unfilled_evidence(cfg)
@@ -497,6 +495,42 @@ def no_evidence(cfg: Config) -> Problem | None:
 
 
 # ---------- what needs you ----------
+
+
+def mistakes_in(rel: str) -> list[str]:
+    """What stops rolecrawl from reading your own copy of a prompt or a list, for `doctor` too."""
+    mine = files.user_dir() / rel
+    try:
+        if rel.startswith("prompts/"):
+            return files.prompt_problems(Path(rel).stem)
+        if mine.suffix == ".toml":
+            if found := files.list_problems(mine.stem):
+                return found
+            for name in ai.PROVIDERS if mine.stem == "models" else ():
+                llm.prices(name)
+        elif mine.suffix == ".json":
+            json.loads(files.own_text(mine))
+    except SystemExit as e:
+        return [str(e)]
+    except OSError as e:
+        return [f"{ui.short(mine)} cannot be read: {e.strerror}"]
+    except json.JSONDecodeError as e:
+        return [f"{ui.short(mine)} is not JSON any more on line {e.lineno}"]
+    return []
+
+
+def correct_it(rel: str) -> str:
+    return f"Correct it in {ui.short(files.user_dir() / rel)}."
+
+
+def mistaken_lists() -> list[Problem]:
+    """Each list of your own that has a mistake, in the words that a command stops for it with."""
+    return [
+        Problem(f"Your copy of {rel}", what, fix or correct_it(rel))
+        for rel in files.overrides()
+        if rel.startswith("data/")
+        for what, fix in map(in_two, mistakes_in(rel))
+    ]
 
 
 def standing(
@@ -520,16 +554,21 @@ def standing(
         lines.pop(DRAFTING, None)
     runs = schedule.watcher_runs() if runs is None else runs
     plan = next_run(cfg, None if vault.lines is None else lines, system, watching, now, runs)
+    lists = mistaken_lists()
+    if ai_away and ai_away.what in [p.what for p in lists]:  # your own prices
+        ai_away = None
+    named = [p.what for p in (ai_away, *lists) if p]  # what can stop a run or a card too, and one repair is enough
     found = [
         disk_full(made(CACHE), "the adverts that a run saves", ROOM_FOR_ADVERTS),
         disk_full(made(STATE), "rolecrawl's own files"),
+        *lists,
         *vault.problems,
         Problem(SETTINGS, *in_two(lines[SETTINGS])) if lines.get(SETTINGS) else None,
         long_run(now),
         ai_away,
-        None if ai_away and ai_away.what in stopped_why(lines) else stopped_run(lines, now),
+        None if any(what in stopped_why(lines) for what in named) else stopped_run(lines, now),
         Problem(RULES, *in_two(lines[RULES])) if lines.get(RULES) else None,
-        None if ai_away and ai_away.what in waits(lines)[1] else waiting(cards, lines, now),
+        None if any(what in waits(lines)[1] for what in named) else waiting(cards, lines, now),
         watching.problem,
         plan.problem,
         *card_problems(cards),
@@ -929,6 +968,8 @@ def trouble() -> tuple[Config | None, list[Problem]]:
         return None, step or [Problem("Setup", NOT_SET_UP_HERE, f"Run {me} init to do that.")]
     try:
         raw = files.read_toml(path)
+        if "places" in files.left_out:  # what these can be is in your copy, so whether they are right is not known
+            raw = {name: value for name, value in raw.items() if name not in settings.BY_PLACES}
         return settings.load(raw, str(path)), step
     except settings.ConfigError as e:
         mistakes = settings.problems(raw) or [str(e)]
@@ -960,6 +1001,8 @@ def main() -> None:
             problems = [Problem("Setup", *vault.step)]
         s.problems[:0] = problems
         problems = s.problems
+    else:
+        problems += mistaken_lists()
     if args.json:
         ui.out(json.dumps(as_json(cfg, s, problems), indent=2, ensure_ascii=False))
         return

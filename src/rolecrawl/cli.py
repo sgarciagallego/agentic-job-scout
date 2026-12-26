@@ -481,6 +481,10 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
     shown = f"{program()} {name}"
     sys.argv = [shown, *rest]
     os.environ["ROLECRAWL_PROG"] = shown  # so each command's --help and usage show how it was started
+    if name == "status":  # it names each mistake in a list of your own. Every other command that needs the list stops
+        from . import files
+
+        files.leave_out_mistaken_lists()
     getattr(importlib.import_module(f"{__package__}.{module}"), function)()
 
 

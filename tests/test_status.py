@@ -14,7 +14,7 @@ import threading
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import (
@@ -883,6 +883,145 @@ class TheAI(Fixture):
         self.assertEqual((said["cost_this_month"], said["monthly_budget"]), (1.25, 20))
 
 
+class YourOwnLists(Fixture):
+    """A mistake in a list of your own is named, and stops nothing of the rest that `status` says."""
+
+    MISTAKES: ClassVar = {  # a list, what your copy holds, and what is said of it
+        "places": ("countries = [", "a mistake on line 1: the list there lacks a closing bracket, a comma or a quote."),
+        "hosts": ("default_gap = fast", "a mistake on line 1: the value is missing or miswritten."),
+        "market-pay": ("pages = [", "a mistake on line 1: the list there lacks a closing bracket, a comma or a quote."),
+        "tools": ('tools = "Rust"', "tools as one value in place of tools as a list."),
+        "gap-labels": ("[gaps]", "no [same_tool]."),
+        "models": ('[prices.openai]\n"a" = { input = "2.0" }', "a price that is not a number, for a of openai."),
+    }
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.mine = self.root / "mine"
+        (self.mine / "data").mkdir(parents=True)
+        self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(self.mine)}))
+        self.enterContext(mock.patch.dict(files.left_out))  # for `status` alone, and never for the tests after it
+
+    def save(self, name: str, text: str = "") -> Path:
+        """Your own copy of a list, with a mistake unless `text` is given."""
+        path = self.mine / "data" / f"{name}.toml"
+        files.write_text(path, f"{text or self.MISTAKES[name][0]}\n")
+        return path
+
+    def typed(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """A command in a process of its own, as most lists are read when their module is loaded."""
+        self.screen()  # which writes Status.md
+        (nothing := self.root / "programs").mkdir(exist_ok=True)
+        here = {"XDG_STATE_HOME": str(self.state), "PYTHONPATH": str(files.SHIPPED.parent), "PATH": str(nothing)}
+        return subprocess.run(
+            [sys.executable, "-c", "from rolecrawl import cli; cli.main()", *args],
+            env=os.environ | here,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+
+    def test_a_mistake_in_any_of_them_is_named_and_the_rest_is_still_said(self) -> None:
+        self.card("Brightwell", names.SHORTLISTED)
+        for name, (_, said) in self.MISTAKES.items():
+            path = self.save(name)
+            with self.subTest(name):
+                done = self.typed("status", "--json")
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                found = json.loads(done.stdout)
+                self.assertIs(found["ok"], False)
+                (problem,) = found["problems"]
+                self.assertEqual(problem["what"], f"{ui.short(path)} has {said}")
+                self.assertRegex(problem["fix"], "^(Correct it in|Write it as|Text goes in) ")
+                self.assertEqual(found["board"], {names.SHORTLISTED: 1})
+                self.assertTrue(found["last_run"] and found["ai"])
+            path.unlink()
+
+    def test_two_with_a_mistake_are_both_named(self) -> None:
+        both = [self.save("hosts"), self.save("places")]  # without which nothing of rolecrawl can be loaded
+        done = self.typed("status")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        for path in both:
+            self.assertIn(f"{ui.short(path)} has a mistake on line 1", " ".join(done.stdout.split()))
+        self.assertRegex(done.stdout, r"Last run +.* at 07:04: 4 roles added")
+
+    def test_every_other_command_that_needs_one_still_stops_for_it(self) -> None:
+        for name in ("hosts", "places"):
+            path = self.save(name)
+            for command in (("doctor",), ("why", "Brightwell")):
+                with self.subTest(name, command=command):
+                    done = self.typed(*command)
+                    self.assertEqual((done.returncode, done.stdout), (1, ""))
+                    self.assertIn(f"{ui.short(path)} has {self.MISTAKES[name][1]}", done.stderr)
+            path.unlink()
+
+    def test_a_country_from_a_list_with_a_mistake_is_not_called_a_mistake_in_your_settings(self) -> None:
+        shipped = (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8")
+        ireland = files.read_toml(files.SHIPPED / "data/places.toml")["countries"]["Ireland"] | {"currency": "KES"}
+        kenya = "".join(f"{line} = {files.toml_value(value)}\n" for line, value in ireland.items())
+        kes = "[currencies.KES]\npattern = 'KSh'\nsymbol = \"KSh\"\nusd = 0.0077\n"
+        yours = f"{shipped}\n{kes}\n[countries.Kenya]\n{kenya}"
+        mine = ('country = "Kenya"', 'currency = "KES"', "fx_to_usd = { KES = 0.008 }")
+        self.save_config(*mine)
+        self.save("places", yours)
+        self.assertEqual(json.loads(self.typed("status", "--json").stdout)["problems"], [])
+        path = self.save("places", f"{yours}\nregions = [")
+        for more, wrong in (((), []), (("office_days_max = 9",), ["office_days_max"])):
+            self.save_config(*mine, *more)
+            with self.subTest(wrong):
+                done = self.typed("status", "--json")
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                said = [p["what"] for p in json.loads(done.stdout)["problems"]]
+                named = [f"{ui.short(self.config)} has a mistake, in: {name}." for name in wrong]
+                self.assertEqual([what for what in said if "places.toml" not in what], named)
+                self.assertEqual(sum(ui.short(path) in what for what in said), 1)
+
+    def test_the_status_note_names_them_too_until_they_are_put_right(self) -> None:
+        status.write_status(self.cfg, "2026-12-24 07:04", 1)
+        paths = [self.save("gap-labels"), self.save("tools")]
+        note = status.write_watcher_status(self.cfg, "2026-12-24 16:50", []).read_text(encoding="utf-8")
+        self.assertTrue(note.startswith("**Needs you:** 2 things.\n"), note)
+        for path in paths:
+            self.assertRegex(note, rf"- \*\*Your copy of data/{path.name}:\*\* .* has .*Write it as in ")
+            path.unlink()
+        note = status.write_watcher_status(self.cfg, "2026-12-24 16:55", []).read_text(encoding="utf-8")
+        self.assertTrue(note.startswith("Nothing needs you."), note)
+
+    def test_one_that_also_stopped_a_run_or_the_ai_is_named_once(self) -> None:
+        self.save("models", "prices = [")
+        (why,) = status.mistakes_in("data/models.toml")
+        self.card("Brightwell", names.TO_DRAFT)
+        away, last = status.no_ai(self.cfg), {status.LAST_RUN: self.lines[status.LAST_RUN]}
+        self.assertIsNotNone(away)
+        for lines, ai_away in (
+            ({}, away),
+            ({WAITING: f"since 2026-12-24 16:40, {why}"}, None),
+            ({status.LAST_ATTEMPT: f"2026-12-24 07:01, stopped: {why}"}, None),
+        ):
+            self.lines = last | lines
+            with self.subTest(lines=lines):
+                found = self.standing(ai_away=ai_away).problems
+                self.assertEqual([p.label for p in found], ["Your copy of data/models.toml"])
+
+    def test_a_country_that_no_list_has_is_still_a_mistake_in_your_settings(self) -> None:
+        self.save_config('country = "Nowhere"')
+        self.save("tools")
+        said = " ".join(self.screen().split())
+        self.assertIn("has a mistake, in: country.", said)
+        self.assertIn("tools.toml has tools as one value", said)
+
+    def test_before_a_setup_they_are_named_beside_what_sets_up(self) -> None:
+        self.config.unlink()
+        self.save("tools")
+        said = " ".join(self.screen().split())
+        self.assertIn("2 things need you", said)
+        self.assertIn(status.NOT_SET_UP_HERE, said)
+        self.assertIn("tools.toml has tools as one value", said)
+
+
 class TheCommand(Fixture):
     """What `status` prints, and that it answers whatever is wrong."""
 
@@ -926,24 +1065,6 @@ class TheCommand(Fixture):
         files.write_text(file, 'vault = "/x\n')
         with mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(file)}):
             self.assertIn("line 1", self.screen())
-
-    def test_a_mistake_in_your_list_of_market_pay_is_named_as_no_run_can_start(self) -> None:
-        self.assertIn("Nothing needs you.", self.screen())
-        (self.root / "data").mkdir()
-        files.write_text(self.root / "data" / "market-pay.toml", "pages = [")
-        yours = {"ROLECRAWL_HOME": str(self.root), "ROLECRAWL_CONFIG": str(self.config)}
-        done = subprocess.run(  # in a process of its own, as a list is read when its module is loaded
-            [sys.executable, "-c", "from rolecrawl import cli; cli.main()", "status"],
-            env=os.environ | yours | {"XDG_STATE_HOME": str(self.state), "PYTHONPATH": str(files.SHIPPED.parent)},
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-            check=False,
-        )
-        self.assertEqual((done.returncode, done.stdout), (1, ""))
-        self.assertIn("market-pay.toml has a mistake on line 1", done.stderr)
 
     def test_a_step_that_init_has_left_is_named_and_stops_nothing(self) -> None:
         with mock.patch.object(relocate, "pending", return_value=True):

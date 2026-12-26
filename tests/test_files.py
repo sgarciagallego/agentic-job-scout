@@ -927,6 +927,24 @@ class YourOwnList(unittest.TestCase):
             self.copy("models", "[models]\n")  # from when only Claude had prices
             self.assertEqual(files.reference("models"), {"models": {}})
 
+    def test_a_command_can_go_on_without_a_list_that_has_a_mistake_and_keeps_your_other_ones(self) -> None:
+        shipped = files.reference("tools")
+        with mock.patch.object(files, "user_dir", return_value=self.folder), mock.patch.dict(files.left_out):
+            mine = self.copy("tools", 'tools = "Rust"\n')
+            files.write_text(self.folder / "data/gap-labels.toml", "[gaps]\n[same_tool]\n")
+            files.leave_out_mistaken_lists()
+            self.assertEqual(files.reference("tools"), shipped)
+            self.assertEqual(files.reference("gap-labels"), {"gaps": {}, "same_tool": {}})
+            (said,) = files.list_problems("tools")  # it is still named
+            self.assertTrue(said.startswith(f"{mine} has tools as one value"), said)
+
+    def test_a_list_that_your_account_cannot_read_is_named_too(self) -> None:
+        with mock.patch.object(files, "user_dir", return_value=self.folder), mock.patch.dict(files.left_out):
+            mine = self.copy("tools", "tools = []\n")
+            with mock.patch.object(files, "read_text", side_effect=PermissionError(13, "Permission denied")):
+                files.leave_out_mistaken_lists()
+            self.assertEqual(files.left_out, {"tools": f"{mine} cannot be read: Permission denied"})
+
 
 class ByteOrderMark(unittest.TestCase):
     """Windows PowerShell 5 and older Notepads begin a UTF-8 file with a mark that nobody can see."""

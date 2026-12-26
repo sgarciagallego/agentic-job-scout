@@ -920,7 +920,7 @@ def offer_board_colours(cfg: dict[str, Any], d: bool) -> None:
         if tracker.css_is_earlier(css):  # read again: you, or a sync, may have changed it during the question
             tracker.write_css(css)
             ui.ok(f"Wrote {ui.short(css)}", "the board's colours")
-    except OSError as e:
+    except (OSError, SystemExit) as e:  # files.find stops when the folder of your templates cannot be opened
         ui.fail(f"{css.name} could not be read or written", str(e))
 
 

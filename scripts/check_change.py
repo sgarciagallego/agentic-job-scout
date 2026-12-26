@@ -99,6 +99,7 @@ FETCHING = (
     "job_boards.py",
     "liveness.py",
     "pace.py",
+    "robots.py",
     "sites.py",
     "sources.py",
     "wanted_jobs.py",

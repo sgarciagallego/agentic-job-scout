@@ -994,12 +994,42 @@ class YourOwnList(unittest.TestCase):
             with mock.patch.object(files, "read_text", side_effect=PermissionError(13, "Permission denied")):
                 files.leave_out_mistaken_lists()
             self.assertEqual(files.left_out, {"tools": f"{mine} cannot be read: Permission denied"})
-            files.left_out.clear()
-            with mock.patch.object(files, "find", side_effect=PermissionError(13, "Permission denied")):  # its folder
-                files.leave_out_mistaken_lists()
-                self.assertEqual(files.reference("tools"), files.read_toml(files.SHIPPED / "data/tools.toml"))
+
+    def test_the_shipped_file_is_used_only_when_you_have_no_copy_and_never_when_yours_cannot_be_reached(self) -> None:
+        shipped = files.SHIPPED / "data/tools.toml"
+        with mock.patch.object(files, "user_dir", return_value=self.folder):
+            self.assertEqual(files.find("data/tools.toml"), shipped)  # no such file
+            (self.folder / "templates").write_text("a file", encoding="utf-8")
+            self.assertEqual(
+                files.find("templates/look.css"), files.SHIPPED / "templates/look.css"
+            )  # nor such a folder
+            for away in (
+                OSError(5, "Input/output error"),
+                OSError(116, "Stale file handle"),
+                TimeoutError(110, "Timed out"),
+            ):
+                with self.subTest(away), mock.patch.object(Path, "stat", side_effect=away):
+                    said = f"data cannot be opened: {away.strerror}. Check the drive or the link that it is on."
+                    with self.assertRaisesRegex(SystemExit, re.escape(said)):
+                        files.find("data/tools.toml")
+
+    def test_a_folder_that_your_account_cannot_open_is_named_once_and_none_of_its_lists(self) -> None:
+        self.copy("tools", "tools = []\n")
+        said = f"{ui.short(self.folder / 'data')} cannot be opened: Permission denied. Give your account access to that"
+        with (
+            mock.patch.object(files, "user_dir", return_value=self.folder),
+            mock.patch.dict(files.left_out),
+            mock.patch.object(files, "_lent", set()),
+            mock.patch.object(Path, "stat", side_effect=PermissionError(13, "Permission denied")),
+        ):
+            with self.assertRaises(SystemExit) as stop:  # and the shipped list is never used without a word
+                files.reference("tools")
+            self.assertEqual(str(stop.exception), f"{said} folder.")
+            files.leave_out_mistaken_lists()
             self.assertEqual(files.left_out.keys(), set(files.LISTS))
-            self.assertEqual(files.left_out["tools"], f"{mine} cannot be read: Permission denied")
+            for name in ("places", "tools"):
+                files.reference(name)
+            self.assertEqual(files.put_back_lists(), {"places": f"{said} folder."})
 
     def test_a_list_is_left_out_by_the_name_it_is_opened_with_and_not_by_that_in_its_folder(self) -> None:
         def on_macos_or_windows(relative: str) -> Path:

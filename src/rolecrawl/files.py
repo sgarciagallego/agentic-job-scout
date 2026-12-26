@@ -795,8 +795,16 @@ def read_text(path: Path, errors: str = "strict") -> str:
 
 
 def find(relative: str) -> Path:
-    """Your copy of a shipped file if you have one, otherwise the shipped file."""
+    """Your copy of a shipped file if you have one, otherwise the shipped file. A stop when nobody can tell."""
     mine = user_dir() / relative
+    try:
+        mine.stat()  # as is_file() no longer tells from Python 3.14 on that the folder cannot be opened
+    except (FileNotFoundError, NotADirectoryError):
+        return SHIPPED / relative
+    except OSError as e:  # such as a network drive that is away, so the shipped file would hide yours
+        no_access = isinstance(e, PermissionError)
+        so = "Give your account access to that folder." if no_access else "Check the drive or the link that it is on."
+        raise SystemExit(f"{ui.short(mine.parent)} cannot be opened: {e.strerror}. {so}") from e
     return mine if mine.is_file() else SHIPPED / relative
 
 
@@ -995,7 +1003,7 @@ def own_lists() -> list[str]:
     def yours(name: str) -> bool:
         try:
             return find(f"data/{name}.toml") != SHIPPED / f"data/{name}.toml"
-        except OSError:  # its folder cannot be looked into, which list_problems says
+        except SystemExit:  # its folder cannot be opened, which list_problems says
             return True
 
     return [name for name in LISTS if yours(name)]
@@ -1046,7 +1054,9 @@ def put_back_lists() -> dict[str, str]:
     """
     for name in left_out.keys() - _lent:
         del left_out[name]
-    return dict(left_out)
+    # One for all that say the same, as they do when their folder cannot be opened
+    first = {why: name for name, why in reversed(left_out.items())}
+    return {name: why for name, why in left_out.items() if first[why] == name}
 
 
 # ---------- prompts ----------

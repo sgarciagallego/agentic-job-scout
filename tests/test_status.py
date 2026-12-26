@@ -1083,9 +1083,32 @@ class YourOwnLists(Fixture):
                 found = self.standing(ai_away=ai_away).problems
                 self.assertEqual([p.label for p in found], ["Your copy of data/models.toml"])
 
+    def test_a_line_that_your_own_country_lacks_is_named_and_one_that_another_lacks_is_not(self) -> None:
+        shipped = (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8")
+        lines = {
+            "code": "KE",
+            "short": "Kenya",
+            "region": "Africa",
+            "places": ["Nairobi"],
+            "eu": False,
+            "currency": "EUR",
+        }
+        for lacks in ("", "eu", "currency"):
+            kenya = "".join(f"{line} = {files.toml_value(what)}\n" for line, what in lines.items() if line != lacks)
+            path = self.save("places", f"{shipped}\n[countries.Kenya]\n{kenya}")
+            stop = f"{ui.short(path)} has no line for {lacks} in [countries.Kenya]."
+            for home in ("Ireland", "Kenya"):
+                self.save_config(f'country = "{home}"')
+                with self.subTest(lacks, home=home):
+                    done = self.typed("status", "--json")
+                    self.assertEqual((done.returncode, done.stderr), (0, ""))
+                    said = [p["what"] for p in json.loads(done.stdout)["problems"]]
+                    self.assertEqual(said, [stop] if lacks and home == "Kenya" else [])
+
     def test_a_country_that_no_list_has_is_still_a_mistake_in_your_settings(self) -> None:
         self.save_config('country = "Nowhere"')
         self.save("tools")
+        self.save("places", (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8"))
         said = " ".join(self.screen().split())
         self.assertIn("has a mistake, in: country.", said)
         self.assertIn("tools.toml has tools as one value", said)

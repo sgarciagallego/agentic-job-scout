@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import time
 from collections.abc import Callable
@@ -893,6 +894,17 @@ class BusyLocks(StubBoard):
                 if n < len(results) - 1:
                     w.look()  # a card back in To add after a busy lock is tried again at once
         return adding
+
+    def test_a_damaged_file_fails_the_card_with_what_to_do_about_it(self) -> None:
+        from rolecrawl.saved_files import DamagedError, saved
+
+        stub = self.stub()
+        w = self.watcher()
+        self.busy_then(w, [DamagedError(saved("companies.json"), " on line 3")])
+        (why,) = re.findall(r'why_failed: "(.*)"', stub.read_text(encoding="utf-8"))
+        self.assertRegex(why, r"companies\.json is damaged on line 3 .* Correct it there, .* back into To add\.$")
+        self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
+        self.assertIn("companies.json is damaged and cannot be read.", self.send.call_args.args[2])
 
     def test_three_busy_locks_in_a_row_fail_the_card_in_fixed_words_with_one_alert(self) -> None:
         from rolecrawl.saved_files import StateBusyError

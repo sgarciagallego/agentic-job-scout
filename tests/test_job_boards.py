@@ -9,10 +9,14 @@ from pathlib import Path
 from unittest import mock
 
 from rolecrawl import (
+    files,
     job_boards,
     saved_files,
+    ui,
 )
 from rolecrawl.job_boards import board_of
+
+from .support import own_state_folder
 
 
 class CompanyLists(unittest.TestCase):
@@ -24,7 +28,6 @@ class CompanyLists(unittest.TestCase):
             shipped.write_text(json.dumps([{"ats": "ashby", "slug": "Acme"}]), encoding="utf-8")
             with (
                 mock.patch.object(job_boards, "COMPANIES", shipped),
-                mock.patch.object(job_boards, "MY_COMPANIES", mine),
                 mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = job_boards.add_companies([{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "beta"}])
@@ -40,13 +43,37 @@ class CompanyLists(unittest.TestCase):
             shipped.write_text("[]", encoding="utf-8")
             with (
                 mock.patch.object(job_boards, "COMPANIES", shipped),
-                mock.patch.object(job_boards, "MY_COMPANIES", mine),
                 mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 self.assertEqual(job_boards.load_companies(), [])
                 self.assertEqual(job_boards.add_companies([beta, beta | {"slug": "Beta"}, gamma]), [beta, gamma])
                 shipped.write_text(json.dumps([beta]), encoding="utf-8")  # as when a later version ships it too
                 self.assertEqual(job_boards.load_companies(), [beta, gamma])
+
+    def test_a_mistake_that_you_made_in_your_list_is_a_stop_that_says_where_it_is(self) -> None:
+        own_state_folder(self)
+        mine, right = saved_files.saved("companies.json"), '{"ats": "ashby", "slug": "acme"}'
+        for held, where in (
+            (f"[{right}\n {right}]", " on line 2"),
+            (f'[{right}, {{"ats": "ashby"}}]', " in entry 2, which needs an ats and a slug in quotes,"),
+            ('[{"ats": "ashby", "slug": 12}]', " in entry 1, which needs an ats and a slug in quotes,"),
+            ('["acme"]', " in entry 1, which needs an ats and a slug in quotes,"),
+            (right, ""),  # without the brackets of a list
+        ):
+            files.write_text(mine, held)
+            for read in (job_boards.load_companies, lambda: job_boards.add_companies([{"ats": "lever", "slug": "b"}])):
+                with self.subTest(held), self.assertRaises(saved_files.DamagedError) as stop:
+                    read()
+                said = f"{ui.short(mine)} is damaged{where} and cannot be read, so this stopped. "
+                self.assertTrue(str(stop.exception).startswith(said), stop.exception)
+                self.assertIn("Correct it there, or put back" if where else "Put back", str(stop.exception))
+            self.assertEqual(files.read_text(mine), held)
+
+    def test_your_list_is_read_though_an_editor_put_a_byte_order_mark_before_it(self) -> None:
+        own_state_folder(self)
+        mine, board = saved_files.saved("companies.json"), {"ats": "ashby", "slug": "a-company-of-this-test"}
+        mine.write_bytes(f"\ufeff{json.dumps([board])}".encode())
+        self.assertEqual(job_boards.load_companies()[-1], board)
 
 
 BAD_SLUGS = {
@@ -118,7 +145,6 @@ class BoardSlugs(unittest.TestCase):
             shipped.write_text("[]", encoding="utf-8")
             with (
                 mock.patch.object(job_boards, "COMPANIES", shipped),
-                mock.patch.object(job_boards, "MY_COMPANIES", mine),
                 mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = job_boards.add_companies(
@@ -174,9 +200,44 @@ class BoardAddresses(unittest.TestCase):
             "https://careers.acme.example/jobs/1234567-frontend",
             "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/0b6e3a2c-1111-4c3d-9e8f-123456789abc",
             "https://apply.workable.com/j/3F4A5B6C7D",  # Workable's short link, never read as a company called "j"
+            "https://www.recruitee.com/pricing",
+            "https://acme.recruitee.com.example.org/o/1",
+            "https://acme.pinpointhq.community/",
+            "https://acme.jobs.personio.de.example.org",
+            "https://acme.careers.hibob.com.example.org/jobs/1",
+            "https://not-jobs.ashbyhq.com/acme",
         ):
             with self.subTest(url):
                 self.assertIsNone(board_of(url))
+
+    def test_a_page_of_another_site_that_has_a_boards_address_in_its_own_names_no_board(self) -> None:
+        for board in (
+            "jobs.ashbyhq.com/acme/1",
+            "boards.greenhouse.io/acme/jobs/1",
+            "jobs.lever.co/acme/1",
+            "apply.workable.com/acme/j/3F4A5B6C7D",
+            "acme.recruitee.com/o/x",
+            "acme.pinpointhq.com",
+            "acme.jobs.personio.de/job/1",
+            "acme.careers.hibob.com/jobs/1",
+            "acme.wd3.myworkdayjobs.com/en-US/Careers/job/1",
+            "jobs.smartrecruiters.com/Acme/743999900097990-x",
+            "acme.teamtailor.com/jobs/1",
+            "acme.breezy.hr/p/1",
+        ):
+            for before in ("", "https://", "http://", "https://www.", "www.", " HTTPS://"):
+                with self.subTest(before + board):
+                    self.assertIsNotNone(board_of(before + board))
+            for before in ("https://example.org/", "https://example.org//", "https://example.org/?to=https://", "x."):
+                with self.subTest(before + board):
+                    self.assertIsNone(board_of(before + board))
+
+    def test_quotes_and_brackets_round_an_address_hide_no_board(self) -> None:
+        for left, right in (("'", "'"), ('"', '"'), ("<", ">"), (" '", "' ")):  # as in a note
+            for board in ("https://jobs.ashbyhq.com/acme", "https://jobs.ashbyhq.com/acme/1", "jobs.lever.co/acme"):
+                with self.subTest(left + board + right):
+                    self.assertEqual((board_of(left + board + right) or {}).get("slug"), "acme")
+            self.assertEqual((board_of(f"{left}https://acme.recruitee.com{right}") or {}).get("slug"), "acme")
 
     def test_an_address_in_capitals_names_its_board_and_its_job_too(self) -> None:
         self.assertEqual(board_of("HTTPS://JOBS.ASHBYHQ.COM/Acme/1"), {"ats": "ashby", "slug": "Acme"})

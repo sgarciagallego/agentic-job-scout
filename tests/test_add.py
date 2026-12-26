@@ -23,6 +23,7 @@ from rolecrawl import (
     collect,
     direct,
     evidence_file,
+    files,
     gate,
     job_boards,
     layout,
@@ -240,6 +241,21 @@ class PaidFor(Added):
         with mock.patch.object(add, "review", side_effect=stopped), self.assertRaises(llm.UnavailableError):
             self.add_advert(reviewed=lambda: told.append(0))
         self.assertEqual(told, [1])
+
+
+class ADamagedFile(Added):
+    """A saved file that is damaged stops an add before the AI is paid, as each of them is written after that."""
+
+    def test_nothing_is_paid_for_when_a_file_that_is_saved_after_the_review_is_damaged(self) -> None:
+        self.cfg["roles_dir"].mkdir(parents=True)
+        for name in ("companies.json", "seen.json", "fingerprints.json", "market_pay.json"):
+            path = saved_files.saved(name)
+            files.write_text(path, '["half')
+            with self.subTest(name), self.assertRaisesRegex(saved_files.DamagedError, name):
+                self.add_advert()
+            path.unlink()
+        self.assertEqual(self.reviewed, [])
+        self.assertEqual(self.add_advert().outcome, add.ADDED)
 
 
 class TheStages(Added):

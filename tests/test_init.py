@@ -668,6 +668,14 @@ class Setup(unittest.TestCase):
             self.assertEqual([kept[name].read_text(encoding="utf-8") for name in named], texts)
             self.assertEqual({p.stat().st_mode for p in kept.values()}, {path.stat().st_mode})  # as private as it was
 
+    def test_a_setting_that_init_changes_is_on_the_disk_before_it_goes_on(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("builtins.print"):
+            path, held = Path(tmp) / "config.toml", []
+            path.write_text("salary_floor = 1\n", encoding="utf-8")
+            with mock.patch.object(os, "fsync", side_effect=lambda _: held.append(files.read_text(path))):
+                init.update(path, {}, {"salary_floor": 2})
+            self.assertEqual(held[-1:], ["salary_floor = 2\n"])
+
     def test_removed_characters_leave_no_double_spaces(self) -> None:
         from rolecrawl import roles
 
@@ -1954,6 +1962,19 @@ class OutOfDateTrackerViews(unittest.TestCase):
                 init.offer_board_colours(self.cfg, defaults)
                 self.assertEqual(yes.called, asked)
                 self.assertEqual(css.read_text(encoding="utf-8"), then)
+
+    def test_init_goes_on_when_the_folder_of_your_own_templates_cannot_be_opened(self) -> None:
+        from rolecrawl import init
+
+        css = self.tracker.paths(self.cfg)[1]
+        css.parent.mkdir(parents=True)
+        css.write_text("mine", encoding="utf-8")
+        with (
+            mock.patch.object(files, "find", side_effect=SystemExit("templates cannot be opened")),
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
+            init.offer_board_colours(self.cfg, d=False)
+        self.assertIn("templates cannot be opened", said.getvalue())
 
     def test_the_note_with_every_status_is_offered_to_a_board_that_has_none(self) -> None:
         from rolecrawl import init

@@ -106,6 +106,15 @@ class PuttingInTheBin(BinCase):
         self.assertIn(f"Job search/Roles/{ROLE}\n", about)
         self.assertIn("- Alex Example - Acme.html\n- Alex Example - Acme.pdf\n", about)
 
+    def test_about_this_is_on_the_disk_before_the_first_file_moves(self) -> None:
+        # Without it, a computer that loses its power can keep the files in the bin and not what says where they were.
+        item, steps = self.bin / ROLE / ITEM, []
+        with mock.patch.object(
+            os, "fsync", side_effect=lambda _: steps.append((self.tree(item), files.read_text(item / binned.ABOUT)))
+        ):
+            self.put()
+        self.assertEqual(steps[:1], [([binned.ABOUT], files.read_text(item / binned.ABOUT))])
+
     def test_a_file_that_was_not_in_the_role_s_folder_is_put_back_to_the_one_it_was_in(self) -> None:
         card = self.root / "Roles" / "Acme.md"
         self.write(card, "a card")
@@ -783,6 +792,13 @@ class RolesYouAppliedFor(BinCase):
         files.write_text(path, "a line of your own")
         binned.mark(self.cfg, ROLE)
         self.assertEqual(path.read_text(encoding="utf-8"), "a line of your own")
+
+    def test_the_mark_is_on_the_disk_when_marking_returns(self) -> None:
+        held: list[str] = []
+        path = self.docs / ".applied"
+        with mock.patch.object(os, "fsync", side_effect=lambda _: held.append(files.read_text(path))):
+            binned.mark(self.cfg, ROLE)
+        self.assertEqual(held, [binned.MARKED])
 
     def test_one_that_a_full_disk_left_empty_counts_and_is_written_again(self) -> None:
         path = self.docs / ".applied"

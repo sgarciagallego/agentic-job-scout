@@ -1975,6 +1975,10 @@ def add_card(
     except files.PathTooLong as e:  # Windows cannot hold the role's folder: trying again would change nothing
         log.error("adding %s stopped: %s", stub.name, e.code)
         return end(stub, ADD_FAILED, TOO_LONG)  # in fixed words: the path names the role, and holds backslashes
+    except DamagedError as e:  # its words say which saved file, and what to do. A property cannot hold a backslash
+        log.error("adding %s stopped: %s", stub.name, e)
+        what_to_do = Reason(f"{e} Then move the card back into {TO_ADD}.".replace("\\", "/"), e.summary)
+        return end(stub, ADD_FAILED, what_to_do)
     except SystemExit as e:  # a check before work made again, or a stop after Claude's review
         if busy_before + 1 >= BUSY_LIMIT:  # it may come after the review, so it is not tried without end
             log.error("adding %s stopped %d times in a row: %s", stub.name, BUSY_LIMIT, e.code)

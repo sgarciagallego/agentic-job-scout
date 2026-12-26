@@ -313,6 +313,7 @@ class SettingsThatChange(Board):
             self.looks()
         self.assertIn("schedule", "\n".join(logs.output))
         self.watcher.runs = True  # a watcher that starts the runs itself reads the times each time
+        self.stand_in(watch.Watcher, "due", return_value="")  # or a real run starts, once that time has passed today
         self.change('run_times = ["10:15"]')
         with self.assertNoLogs("watch", "WARNING"):
             self.looks()

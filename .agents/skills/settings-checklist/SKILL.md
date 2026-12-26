@@ -1,6 +1,6 @@
 ---
 name: settings-checklist
-description: Checks a new or changed rolecrawl setting, or a change to what init asks. Also a change to a saved file's layout, or a breaking change. Use when editing SETTINGS in settings.py, init.py, or anything that moves user data.
+description: Checks a new or changed rolecrawl setting, or a change to what init asks. Also a change to a saved file's layout, or a breaking change. Use when editing SETTINGS in settings.py, settings_file.py, init.py, or anything that moves user data.
 license: MIT
 ---
 

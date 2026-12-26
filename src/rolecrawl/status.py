@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import threading
@@ -30,6 +31,7 @@ from . import (
     files,
     llm,
     names,
+    places,
     publish,
     roles,
     saved_files,
@@ -343,6 +345,7 @@ def write_status(
             lines.setdefault(LAST_RUN, "none has finished yet")
             stopped = problem.startswith("Stopped ")  # a problem can open with the word: said once
             lines[LAST_ATTEMPT] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
+            keep_own(attempt=lines[LAST_ATTEMPT])
         else:
             lines[LAST_RUN] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
                 f", {publish.reviews_failed(failed)}" if failed else ""
@@ -367,40 +370,48 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
     return bool(why)
 
 
-# The starts at which the alert about a mistaken list is sent, until it reaches you: a computer can wake with no network,
-# and a service is started again every half minute.
-TRIES = (1, 2, 5, 20, 60)
+# The starts at which the watcher sends the alert about a mistaken list, until it reaches you, and then each time that many
+# more: a computer can wake with no network, and a service is started again every half minute. A run sends it at each start.
+TRIES, THEN_EACH = (1, 2, 5, 20), 60
 
 
-def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str) -> None:
+def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str, by_run: bool = False) -> None:
     """Say in one alert, and in the log, which lists of your own to correct. `until` is what does not happen till then.
 
     Each mistake is told once, until its list is right. notices.json counts the starts for which nobody was reached.
     """
+    if (telling := work_marks.start_work("lists")) is None:  # a run and the watcher can start in the same seconds
+        alerts.leave_word()  # as the other one is telling you now
+        return
     starts: dict[str, int] = {}
 
     def keep(notices: dict[str, Any]) -> dict[str, Any]:
         told = notices.get("lists", {})
         for name, why in mistakes.items():
             before, count = told.get(name, ("", 0))
-            starts.setdefault(name, 1 if before != why else count and min(count + 1, TRIES[-1] + 1))
+            starts.setdefault(name, 1 if before != why else count and count + 1)
         return notices | {"lists": told | {name: [why, starts[name]] for name, why in mistakes.items()}}
 
-    saved_files.update_state(
-        "notices.json", keep, {}
-    )  # first: an alert that nothing remembers would come back for ever
-    if due := [name for name, count in starts.items() if count in TRIES]:
-        log.error("%s", " ".join(mistakes[name] for name in due))
-        alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
-        if alerts.wanted(cfg, names.PROBLEMS) and any([alerts.post(cfg, *alert), alerts.desktop(*alert)]):
-            starts |= dict.fromkeys(due, 0)
-            saved_files.update_state("notices.json", keep, {})
-    if not any(starts.values()):
-        alerts.leave_word()
+    try:
+        saved_files.update_state("notices.json", keep, {})  # first: one that nothing remembers would come back for ever
+        if due := [name for name, n in starts.items() if n and (by_run or n in TRIES or n % THEN_EACH == 0)]:
+            log.error("%s", " ".join(mistakes[name] for name in due))
+            alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
+            ways: list[Callable[[], bool]] = [lambda: alerts.post(cfg, *alert), lambda: alerts.desktop(*alert)]
+            for arrived in ways if alerts.wanted(cfg, names.PROBLEMS) else ():
+                if arrived():  # kept at once, as the next one can take ten seconds
+                    starts |= dict.fromkeys(due, 0)
+                    saved_files.update_state("notices.json", keep, {})
+        if not any(starts.values()):
+            alerts.leave_word()
+    finally:
+        work_marks.end_work(telling)
 
 
 def correct_lists(wrong: Iterable[str], until: str) -> str:
     """Which lists to correct, as an alert says it: by their files' names, with nothing from what they hold."""
+    if not os.access(files.user_dir() / "data", os.X_OK):
+        return f"The data folder of your settings cannot be opened. {until} Status.md says what to do."
     which = [f"{name}.toml" for name in wrong]
     return f"Correct {ui.joined(which)}. {until} Status.md says what is wrong in {'it' if len(which) == 1 else 'them'}."
 
@@ -452,9 +463,21 @@ def write_watcher_status(
         )
         lines[SETTINGS] = settings_wrong
         written = save_status(cfg, lines, system, watched=True, runs=runs)
-        with suppress(OSError):  # only to tell it from the watcher of another computer later
-            saved_files.save_state("status.json", {"watcher": when})
+        keep_own(watcher=when)
         return written
+
+
+def own_words() -> dict[str, Any]:
+    """What this computer wrote last in Status.md, where another one that shares the vault writes too."""
+    with suppress(OSError, ValueError, TypeError):
+        return dict(saved_files.load_state("status.json", {}))
+    return {}
+
+
+def keep_own(**wrote: str) -> None:
+    """Remember this for own_words, under the lock that it was written with."""
+    with suppress(OSError):
+        saved_files.save_state("status.json", own_words() | wrote)
 
 
 # ---------- the vault, which can be on a drive that hangs ----------
@@ -572,7 +595,8 @@ def mistakes_in(rel: str) -> list[str]:
     if folder == "prompts":
         return files.what_stops(rel, lambda: files.prompt_problems(name))
     found = files.list_problems(name) if folder == "data" else []
-    return found or (files.what_stops(rel, wrong_prices) if name == "models" else [])
+    more = {"models": wrong_prices, "places": own_country}.get(name)
+    return found or (files.what_stops(rel, more) if more else [])
 
 
 def wrong_prices() -> list[str]:
@@ -582,17 +606,28 @@ def wrong_prices() -> list[str]:
     return []
 
 
+def own_country() -> list[str]:
+    """A stop for what your own country lacks in places.toml, by your settings. [] when there is none."""
+    try:
+        cfg = settings_file.config()
+    except (OSError, ValueError, SystemExit):  # a mistake in them is said by itself
+        return []
+    places.country(cfg, places.read())  # as it is now, and not as the watcher loaded it weeks ago
+    return []
+
+
 def correct_it(rel: str) -> str:
     return f"Correct it in {ui.short(files.user_dir() / rel)}."
 
 
 def mistaken_lists() -> list[Problem]:
     """Each list of your own that has a mistake, in the words that a command stops for it with."""
-    return [
-        Problem(f"Your copy of {rel}", what, fix or correct_it(rel))
-        for rel in (f"data/{name}.toml" for name in files.own_lists())
-        for what, fix in map(in_two, mistakes_in(rel))
-    ]
+    found: dict[str, Problem] = {}  # one for all, when their folder cannot be opened
+    for name in files.own_lists():
+        rel = f"data/{name}.toml"
+        for what, fix in map(in_two, mistakes_in(rel)):
+            found.setdefault(what, Problem(f"Your copy of {rel}", what, fix or correct_it(rel)))
+    return list(found.values())
 
 
 def standing(
@@ -672,7 +707,7 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
     at, why = when_was(lines.get(LAST_ATTEMPT, ""), now), stopped_why(lines).removesuffix(" Nothing was changed.")
     # What the watcher waits for is said by its own line, and one repair is enough for both
     held = waits(lines)[1]
-    if not why or goes_away(why) or (held and held in why) or (at and corrected(why, at)):
+    if not why or goes_away(why) or (held and held in why) or corrected(lines[LAST_ATTEMPT]):
         return None
     what, fix = in_two(why)
     run = f"The run {on(at, now)}" if at else "The last run"
@@ -681,19 +716,12 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
     return Problem(LAST_ATTEMPT, what, fix or f"{log} To try again, run {files.program()} run.")
 
 
-def corrected(why: str, at: datetime) -> bool:
-    """Whether a run stopped for lists of your own that are right by now, or have a line of their own, by their paths.
+def corrected(attempt: str) -> bool:
+    """Whether a run here stopped for lists of your own, or their folder. They are right now, or have their own line.
 
-    Another computer that shares the vault can have the same paths. So a list that is right has to have changed since.
+    Another computer that shares the vault can have the same paths, and nothing here says how its lists are.
     """
-    of = [name for name in files.LISTS if ui.short(files.user_dir() / f"data/{name}.toml") in why]
-    return bool(of) and all(files.list_problems(name) or list_saved(name) >= at for name in of)
-
-
-def list_saved(name: str) -> datetime:
-    """When your own copy of a list was saved, or when its folder changed, if you deleted the copy."""
-    path = files.user_dir() / f"data/{name}.toml"
-    return datetime.fromtimestamp(next(p for p in (path, *path.parents) if p.exists()).stat().st_mtime)
+    return attempt == own_words().get("attempt") and ui.short(files.user_dir() / "data") in attempt
 
 
 def stopped_why(lines: dict[str, str]) -> str:
@@ -849,9 +877,8 @@ def at_work(name: str) -> bool | None:
 
 def of_this_computer(said: datetime, beat: datetime | None) -> bool:
     """Whether the watcher of this computer wrote the Watcher line that gives this time, by its own word in status.json."""
-    with suppress(OSError, ValueError, AttributeError):
-        if wrote := when_said(str(saved_files.load_state("status.json", {}).get("watcher"))):
-            return said <= wrote
+    if wrote := when_said(str(own_words().get("watcher"))):
+        return said <= wrote
     return beat is not None and said - beat <= timedelta(minutes=1)
 
 

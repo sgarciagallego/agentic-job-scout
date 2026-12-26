@@ -19,10 +19,16 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import files
+from . import files, ui
+
+
+def read() -> dict[str, Any]:
+    """places.toml as it is now. What is below was loaded once, and the watcher runs for weeks."""
+    return files.reference("places")
+
 
 # The tables themselves are in data/places.toml (or your copy of it), with a comment on each field.
-_REF = files.reference("places")
+_REF = read()
 CURRENCIES: dict[str, dict[str, Any]] = _REF["currencies"]
 REGIONS: dict[str, list[str]] = _REF["regions"]
 ANYWHERE: list[str] = _REF["anywhere"]
@@ -139,12 +145,23 @@ def floor(cfg: dict[str, Any]) -> int:
     return int(cfg.get("salary_floor") or cfg.get("salary_floor_gbp") or 0)
 
 
-def country(cfg: dict[str, Any]) -> dict[str, Any]:
-    """The configured country's entry, with its name and the currency in use."""
-    name = cfg.get("country") or "United Kingdom"
-    if name not in COUNTRIES:
-        raise SystemExit(f"country {name!r} is unknown: use one of {', '.join(COUNTRIES)}")
-    return {"name": name, **COUNTRIES[name], "currency": currency(cfg)}
+def own_line(name: str, line: str, ref: dict[str, Any] = _REF) -> Any:
+    """What your country's entry says there, or a stop. files.IN_EACH leaves it out, as no other country's is read."""
+    if line not in ref["countries"][name]:
+        mine, shipped = (ui.short(folder / "data" / "places.toml") for folder in (files.user_dir(), files.SHIPPED))
+        raise SystemExit(
+            f"{mine} has no line for {line} in [countries.{files.toml_key(name)}]. Write it as in {shipped}."
+        )
+    return ref["countries"][name][line]
+
+
+def country(cfg: dict[str, Any], ref: dict[str, Any] = _REF) -> dict[str, Any]:
+    """The configured country's entry, with its name and the currency in use, from `ref`: places.toml as it was loaded."""
+    name, known = cfg.get("country") or "United Kingdom", ref["countries"]
+    if name not in known:
+        raise SystemExit(f"country {name!r} is unknown: use one of {', '.join(known)}")
+    own = {"eu": own_line(name, "eu", ref), "currency": currency(cfg, ref)}
+    return {"name": name, "jobicy": "", **known[name], **own}
 
 
 def language(cfg: dict[str, Any]) -> str:
@@ -181,11 +198,11 @@ def long_date(day: date, locale: str) -> str:
     return str(known["form"]).format(day=day.day, month=known["months"][day.month - 1], year=day.year)
 
 
-def currency(cfg: dict[str, Any]) -> str:
+def currency(cfg: dict[str, Any], ref: dict[str, Any] = _REF) -> str:
     """The currency for pay: `currency` if set, otherwise the country's own."""
-    code: str = (cfg.get("currency") or COUNTRIES[cfg.get("country") or "United Kingdom"]["currency"]).upper()
-    if code not in CURRENCIES:
-        raise SystemExit(f"currency {code!r} is unknown: use one of {', '.join(CURRENCIES)}")
+    code: str = (cfg.get("currency") or own_line(cfg.get("country") or "United Kingdom", "currency", ref)).upper()
+    if code not in ref["currencies"]:
+        raise SystemExit(f"currency {code!r} is unknown: use one of {', '.join(ref['currencies'])}")
     return code
 
 

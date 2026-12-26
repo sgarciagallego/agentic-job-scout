@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import threading
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -314,6 +315,32 @@ class ToldOfAStop(Lists):
         ((_, message),) = self.alerts()
         self.assertTrue(message.startswith("Correct hosts.toml and tools.toml. "), message)
 
+    @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "a folder's rights stop neither Windows nor root")
+    def test_a_folder_that_your_account_cannot_open_is_said_once_and_no_list_is_blamed(self) -> None:
+        folder = self.save("tools", "tools = []").parent
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o700)
+        said = f"{ui.short(folder)} cannot be opened: Permission denied. Give your account access to that folder."
+        for command in self.BY_SCHEDULE.values():
+            self.assertTrue(self.start(*command).endswith(f" {said}\n"))
+        ((_, message),) = self.alerts()
+        self.assertTrue(message.startswith("The data folder of your settings cannot be opened. "), message)
+        note = status.as_said(self.said_now())
+        self.assertTrue(note.startswith("**Needs you:** 1 thing."), note)
+        self.assertEqual(note.partition("- **Last run")[0].count(said), 1)
+        folder.chmod(0o700)
+        self.assertNotIn(said, self.look().partition("- **Last run")[0])
+
+    def test_a_line_that_your_country_loses_or_gains_while_the_watcher_runs_is_seen_at_its_next_look(self) -> None:
+        # This process has the shipped list loaded, as a watcher has the one from its start.
+        self.save_config(*self.addresses(), 'country = "Ireland"')
+        shipped = (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8")
+        before, header, ireland = shipped.partition("[countries.Ireland]\n")
+        self.save("places", before + header + re.sub(r'(?m)^currency = "EUR"\n', "", ireland, count=1))
+        self.assertIn("no line for currency in [countries.Ireland]", status.as_said(self.look()))
+        self.save("places", shipped)
+        self.assertNotIn("places.toml", self.look())
+
     def test_a_country_that_only_your_mistaken_list_has_keeps_nobody_from_being_told(self) -> None:
         self.save_config(*self.addresses(), 'country = "Zephyrine"', 'currency = "ZEP"', "fx_to_usd = { ZEP = 0.5 }")
         self.save("places")
@@ -391,15 +418,53 @@ class TheMemoryOfIt(Lists):
             self.start("watch", hosts=why)
             self.assertEqual(self.told(), new, why)
 
-    def test_an_alert_that_reaches_nobody_is_tried_a_few_times_further_and_further_apart(self) -> None:
+    def test_an_alert_that_reaches_nobody_is_tried_further_and_further_apart_and_never_given_up(self) -> None:
         self.alert.return_value = False
         tried = []
         for start in range(1, 200):
             status.tell_mistaken_lists(self.cfg, {"hosts": "no gaps"}, "")
             if self.told():
                 tried.append(start)
-        self.assertEqual(tried, [1, 2, 5, 20, 60])
-        self.assertEqual(self.shown.call_count, 5)
+        self.assertEqual(tried, [1, 2, 5, 20, 60, 120, 180])
+        self.assertEqual(self.shown.call_count, 7)
+
+    def test_an_alert_that_reached_your_phone_is_remembered_before_the_one_on_the_screen_is_tried(self) -> None:
+        meanwhile: list[Any] = []
+        self.shown.side_effect = lambda *_: meanwhile.append(
+            self.remembered()["hosts"][1]
+        )  # as that can take 10 seconds
+        self.start("watch", hosts="no gaps")
+        self.assertEqual(meanwhile, [0])
+        self.start("watch", hosts="no gaps")
+        self.assertEqual(self.told(), 1)
+
+    def test_a_run_tries_each_time_until_an_alert_has_reached_you(self) -> None:
+        self.alert.return_value = False
+        for _ in range(70):
+            self.start("watch", hosts="no gaps")
+        self.told()
+        for reached in (False, False, True):
+            self.alert.return_value = reached
+            self.start("run", hosts="no gaps")
+            self.assertEqual(self.told(), 1)
+        for command in ("run", "watch"):
+            self.start(command, hosts="no gaps")
+            self.assertEqual(self.told(), 0, command)
+
+    def test_a_run_that_starts_while_the_watcher_tells_you_sends_no_second_alert_and_systemd_neither(self) -> None:
+        word = self.root / "told"
+
+        def meanwhile(*_alert: Any) -> bool:
+            self.alert.side_effect = None
+            with mock.patch.dict(os.environ, {"ROLECRAWL_TOLD": str(word)}):
+                self.start("run", hosts="no gaps")
+            return True
+
+        self.alert.side_effect = meanwhile
+        self.start("watch", hosts="no gaps")
+        self.assertEqual((self.told(), word.exists()), (1, True))
+        self.start("run", hosts="no gaps")
+        self.assertEqual(self.told(), 0)
 
     def test_it_goes_every_way_that_is_set_up_and_nowhere_when_you_want_no_alerts_of_problems(self) -> None:
         self.start("watch", hosts="no gaps")
@@ -443,27 +508,42 @@ class TheMemoryOfIt(Lists):
         self.start("watch", tools="no tools")
         self.assertEqual(self.told(), 1)
 
-    def stopped_for(self, *paths: str) -> bool:
-        """Whether a run that stopped for these lists on 24 December at 18:00 still needs you."""
-        self.lines[status.LAST_ATTEMPT] = f"2026-12-24 18:00, stopped: {' '.join(f'{p} has no [x].' for p in paths)}"
-        return status.LAST_ATTEMPT in [p.label for p in self.standing().problems]
+    def needed(self) -> list[str]:
+        """What needs you now, by the note as it is."""
+        vault = status.Vault(self.cfg).read(status.status_lines(self.note))
+        return [p.label for p in status.standing(self.cfg, vault, self.system).problems]
 
-    def test_a_run_that_stopped_for_a_list_is_over_once_that_list_was_changed_here_and_is_right(self) -> None:
-        hosts, places = (ui.short(self.mine / "data" / f"{name}.toml") for name in ("hosts", "places"))
-        mended = self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
-        before, after = (datetime(2026, 12, day).timestamp() for day in (23, 25))
-        os.utime(self.mine / "data", (before, before))
-        os.utime(mended, (after, after))
-        self.assertFalse(self.stopped_for(hosts))
-        self.assertTrue(self.stopped_for(hosts, places))  # nothing was done about the second
-        os.utime(self.mine / "data", (after, after))  # as when your copy is deleted
-        self.assertFalse(self.stopped_for(hosts, places))
+    def test_a_run_that_stopped_for_a_list_is_over_once_the_list_is_right_however_old_its_file_is(self) -> None:
+        self.now = datetime.now()
+        shipped = (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8")
+        self.start("run", hosts="no gaps")
+        mended = self.save("hosts", shipped)  # an older copy put back, or its rights, leaves the time as it was
+        for path in (mended, mended.parent):
+            os.utime(path, (0, 0))
+        self.assertEqual(self.needed(), [])
+        status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
+        self.assertEqual((self.remembered(), self.needed()), ({}, []))  # and it stays so
 
     def test_a_run_on_another_computer_that_stopped_for_its_own_list_is_not_called_over_here(self) -> None:
-        self.assertTrue(self.stopped_for("~/.config/rolecrawl/data/hosts.toml"))
-        before = datetime(2026, 12, 23).timestamp()
-        os.utime(self.mine / "data", (before, before))
-        self.assertTrue(self.stopped_for(ui.short(self.mine / "data" / "hosts.toml")))  # the same path as there
+        self.now = datetime.now()
+        self.start("run", hosts="no gaps")
+        self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
+        with mock.patch.object(saved_files, "STATE", self.root / "another"):  # with the same paths, and its list right
+            self.assertEqual(self.needed(), [status.LAST_ATTEMPT])
+            status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
+            self.assertEqual(self.needed(), [status.LAST_ATTEMPT])
+        self.assertEqual(self.needed(), [])  # the computer that it stopped on
+
+    def test_a_damaged_word_of_what_was_written_here_calls_nothing_over_and_is_written_again(self) -> None:
+        self.now = datetime.now()
+        for damaged in ("{", "[1]", "null", "3"):
+            files.write_text(self.saved / "status.json", damaged)
+            self.lines[status.LAST_ATTEMPT] = (
+                f"2026-12-24 18:00, stopped: {self.mine / 'data' / 'hosts.toml'} is wrong."
+            )
+            self.assertIn(status.LAST_ATTEMPT, [p.label for p in self.standing().problems], damaged)
+            status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
+            self.assertEqual(saved_files.load_state("status.json", {}), {"watcher": "2026-12-24 16:50"})
 
     def test_the_other_messages_that_are_read_once_are_remembered_beside_it(self) -> None:
         one_day = self.cfg | {"run_days": ["Mon"]}
@@ -492,8 +572,7 @@ class TheMemoryOfIt(Lists):
                 self.alert.return_value = start > 3
                 self.start("run", hosts="a mistake")
                 came.append((self.told(), word.exists()))
-            no, yes = (0, False), (0, True)
-            self.assertEqual(came, [(1, False), (1, False), no, no, (1, True), yes, yes])
+            self.assertEqual(came, [(1, False)] * 3 + [(1, True)] + [(0, True)] * 3)
             word.unlink()
             self.alert.return_value = False
             self.start("run", hosts="a mistake", places="another")  # which nobody has heard of yet

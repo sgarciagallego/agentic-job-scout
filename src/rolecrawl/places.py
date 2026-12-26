@@ -19,7 +19,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import files
+from . import files, ui
 
 # The tables themselves are in data/places.toml (or your copy of it), with a comment on each field.
 _REF = files.reference("places")
@@ -139,12 +139,22 @@ def floor(cfg: dict[str, Any]) -> int:
     return int(cfg.get("salary_floor") or cfg.get("salary_floor_gbp") or 0)
 
 
+def own_line(name: str, line: str) -> Any:
+    """What your country's entry says there, or a stop. files.IN_EACH leaves it out, as no other country's is read."""
+    if line not in COUNTRIES[name]:
+        mine, shipped = (ui.short(folder / "data" / "places.toml") for folder in (files.user_dir(), files.SHIPPED))
+        raise SystemExit(
+            f"{mine} has no line for {line} in [countries.{files.toml_key(name)}]. Write it as in {shipped}."
+        )
+    return COUNTRIES[name][line]
+
+
 def country(cfg: dict[str, Any]) -> dict[str, Any]:
     """The configured country's entry, with its name and the currency in use."""
     name = cfg.get("country") or "United Kingdom"
     if name not in COUNTRIES:
         raise SystemExit(f"country {name!r} is unknown: use one of {', '.join(COUNTRIES)}")
-    return {"name": name, **COUNTRIES[name], "currency": currency(cfg)}
+    return {"name": name, "jobicy": "", **COUNTRIES[name], "eu": own_line(name, "eu"), "currency": currency(cfg)}
 
 
 def language(cfg: dict[str, Any]) -> str:
@@ -183,7 +193,7 @@ def long_date(day: date, locale: str) -> str:
 
 def currency(cfg: dict[str, Any]) -> str:
     """The currency for pay: `currency` if set, otherwise the country's own."""
-    code: str = (cfg.get("currency") or COUNTRIES[cfg.get("country") or "United Kingdom"]["currency"]).upper()
+    code: str = (cfg.get("currency") or own_line(cfg.get("country") or "United Kingdom", "currency")).upper()
     if code not in CURRENCIES:
         raise SystemExit(f"currency {code!r} is unknown: use one of {', '.join(CURRENCIES)}")
     return code

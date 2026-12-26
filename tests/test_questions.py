@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import asking, choose_ai, cv, files, init, parts, questions, saved_files, settings, ui
+from rolecrawl import asking, choose_ai, cv, files, init, parts, places, questions, saved_files, settings, ui
 
 from .support import TEST_CONFIG, in_the_container, own_home, posix_only
 
@@ -139,6 +139,15 @@ class SixQuestions(Session):
     def test_remote_work_alone_asks_for_no_town(self) -> None:
         self.answer(self.ANSWERS)
         self.assertNotIn(TOWNS, self.questions())
+
+    def test_a_country_that_you_added_without_a_locale_or_a_currency_is_no_crash(self) -> None:
+        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Africa", "places": ["Nairobi"], "eu": False}
+        with mock.patch.dict(places.COUNTRIES, Kenya=kenya):
+            with self.assertRaisesRegex(SystemExit, r"no line for currency in \[countries\.Kenya\]"):
+                self.answer(self.ANSWERS | {COUNTRY: ["Kenya"]})
+            kenya["currency"] = "EUR"
+            have = {"country": "Kenya", "job_titles": ["data engineer"], "applicant_name": "Jo Lee"}
+            self.assertEqual(questions.worked_out(have)["locale"], "en-GB")
 
     def test_part_time_needs_a_kind_of_contract_beside_it(self) -> None:
         said = self.answer(self.ANSWERS | {KINDS: ["4", "1, 4"]})

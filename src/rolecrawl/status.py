@@ -31,6 +31,7 @@ from . import (
     files,
     llm,
     names,
+    places,
     publish,
     roles,
     saved_files,
@@ -592,13 +593,24 @@ def mistakes_in(rel: str) -> list[str]:
     if folder == "prompts":
         return files.what_stops(rel, lambda: files.prompt_problems(name))
     found = files.list_problems(name) if folder == "data" else []
-    return found or (files.what_stops(rel, wrong_prices) if name == "models" else [])
+    more = {"models": wrong_prices, "places": own_country}.get(name)
+    return found or (files.what_stops(rel, more) if more else [])
 
 
 def wrong_prices() -> list[str]:
     """A stop for a price that no answer could be counted with, of any AI. [] when there is none."""
     for name in ai.PROVIDERS:
         llm.prices(name)
+    return []
+
+
+def own_country() -> list[str]:
+    """A stop for what your own country lacks in places.toml, by your settings. [] when there is none."""
+    try:
+        cfg = settings_file.config()
+    except (OSError, ValueError, SystemExit):  # a mistake in them is said by itself
+        return []
+    places.country(cfg)
     return []
 
 

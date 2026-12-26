@@ -29,6 +29,26 @@ class Countries(unittest.TestCase):
         self.assertEqual(len(gate([us_job], us, set(), set())[0]), 1)
         self.assertEqual(len(gate([dict(us_job)], de, set(), set())[0]), 0)
 
+    def test_a_country_that_you_added_needs_a_line_only_where_no_other_answer_does(self) -> None:
+        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Africa", "places": ["Nairobi"]}
+        at_home = {"country": "Kenya"}
+        with mock.patch.dict(places.COUNTRIES, Kenya=kenya):
+            for cfg, lacks in ((at_home, "eu"), (at_home | {"currency": "USD"}, "eu")):
+                with self.assertRaisesRegex(
+                    SystemExit, rf"places\.toml has no line for {lacks} in \[countries\.Kenya\]"
+                ):
+                    places.country(cfg)
+            kenya["eu"] = False
+            with self.assertRaisesRegex(
+                SystemExit, r"has no line for currency in \[countries\.Kenya\]\. Write it as in "
+            ):
+                places.country(at_home)
+            self.assertEqual(places.country(at_home | {"currency": "USD"})["currency"], "USD")
+            kenya["currency"] = "EUR"
+            home = places.country(at_home)
+            self.assertEqual((home["currency"], home["jobicy"]), ("EUR", ""))  # Jobicy is then asked for every country
+            self.assertEqual(places.country({})["name"], "United Kingdom")
+
     def test_place_names_ending_in_a_dot(self) -> None:
         us = CFG | {"country": "United States", "locations_ok": [], "locations_blocked": []}
         job = listing(loc="Remote (U.S.)", text="React role, remote. " * 20)

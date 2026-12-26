@@ -113,7 +113,7 @@ A mistake in a copy stops a command when it reads the list, and most lists are r
 
 A run and the watcher must never work with it, as a run would then pay for reviews by rules that are not yours. When a module took a shipped list in place of yours, `cli.run` ends the command before any work. The command's `cannot_start` tells you first, as [When each alert is sent](board-and-watcher.md#when-each-alert-is-sent) says.
 
-What the code cannot do without is in `NEEDED` and `IN_EACH` in `files.py`. Add to them only what the list has had from its first version, as a copy can be older.
+What the code cannot do without is in `NEEDED` and `IN_EACH` in `files.py`. Add to them only what the list has had from its first version, as a copy can be older. A line that is read only of the country in someone's settings stays out of `IN_EACH`. `places.own_line` names it when it is missing.
 
 <a id="check-the-shipped-files"></a>
 

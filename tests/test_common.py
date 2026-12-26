@@ -323,6 +323,25 @@ class StateLock(unittest.TestCase):
         self.assertIn("Try again in a minute", str(stop.exception))
         self.assertIn("such as a run or the watcher, kept its shared files busy for 0.6 seconds", str(stop.exception))
 
+    def test_a_note_waits_ten_seconds_for_a_lock_that_hangs_where_any_other_file_waits_a_minute(self) -> None:
+        waited = 0.0
+
+        def sleep(seconds: float) -> None:  # no real waiting: the clock of the lock is this one
+            nonlocal waited
+            waited += seconds
+
+        clock = mock.Mock(monotonic=lambda: waited, sleep=sleep)
+        files.make_dir(self.state)
+        with (self.state / saved_files.LOCK_FILE).open("wb") as other, mock.patch.object(saved_files, "time", clock):
+            saved_files._take_os_lock(other.fileno())  # as another program: each opening of the file has its own lock
+            with saved_files.note_lock():
+                self.assertFalse(saved_files.holding_lock())  # the note is written without it
+            self.assertEqual(round(waited), 10)
+            waited = 0.0
+            with self.assertRaises(saved_files.StateBusyError), saved_files.locked():
+                self.fail("took a lock another program holds")
+            self.assertEqual(round(waited), 60)
+
     def test_a_second_process_gets_the_lock_once_the_first_lets_go(self) -> None:
         self.other_process(OTHER_PROCESS, "5", "0.5")
         with mock.patch.object(saved_files, "LOCK_WAIT", 10), saved_files.locked():

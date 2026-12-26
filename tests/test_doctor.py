@@ -211,7 +211,12 @@ class TheScreen(Fixture):
     def test_it_ends_in_time_when_nothing_answers(self) -> None:
         never = threading.Event()
         self.addCleanup(never.set)
-        hangs: Any = {"side_effect": lambda *_, **__: never.wait()}
+
+        def hang(*_: object, **__: object) -> None:
+            never.wait()
+            raise SystemExit  # as the stand-ins are gone by then, and the real browser would print a page
+
+        hangs: Any = {"side_effect": hang}
         with (
             mock.patch.object(run, "reachable", **hangs),
             mock.patch.object(ai_program, "find", **hangs),

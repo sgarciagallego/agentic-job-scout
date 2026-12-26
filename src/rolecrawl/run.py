@@ -75,7 +75,7 @@ from .publish import (
 from .review import KEPT, Kept, review
 from .settings import ConfigError
 from .sites import never_read
-from .status import correct_lists, settings_to_tell_with, tell_hung_run, tell_mistaken_lists, write_status
+from .status import correct_lists, tell_hung_run, tell_mistaken_lists, trouble, write_status
 from .work_marks import ALREADY_GOING, HUNG_AFTER, end_work, start_work_soon
 
 log = logging.getLogger(__name__)
@@ -560,43 +560,33 @@ def report_stop(why: str) -> None:
         "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=why),
         "Status.md": lambda: write_status(cfg, when, problem=first),
     }
-    each_way("the run stopped", ways)
+    each_way(ways)
 
 
-def each_way(what: str, ways: dict[str, Callable[[], object]]) -> None:
-    """Say what stopped, each way that there is. One that fails is logged, and the next is tried all the same."""
+def each_way(ways: dict[str, Callable[[], object]]) -> None:
+    """Report a stop, each way that there is. One that fails is logged, and the next is tried all the same."""
     for way, tell in ways.items():
         try:
             tell()
         except (Exception, SystemExit):
-            log.exception("could not report through %s that %s", way, what)
+            log.exception("could not report the stop through %s", way)
 
 
 def cannot_start(mistakes: dict[str, str]) -> None:
-    """Say, as a stop is said, that no run starts until lists of your own are right. `mistakes` is what is wrong in each.
-
-    cli.run then shows them at the terminal and ends, so nothing here may do any part of a run: the lists that ship are
-    in place of yours.
-    """
+    """Say, as a stop is said, that no run starts until these lists of your own are right. cli.run ends the command."""
     args = options()  # first, as --help is answered and a wrong option named whatever your lists hold
     if args.dry_run or args.no_review or attended():
         return
     setup_logging(LOGS / "pipeline.log")
-    if not (cfg := settings_to_tell_with()):
+    if not (cfg := trouble()[0]):
         return
     when, until = datetime.now().strftime("%Y-%m-%d %H:%M"), "No run starts until then."
-
-    def alert() -> None:
-        if tell_mistaken_lists(cfg, mistakes, until):
-            alerts.leave_word()
-
     each_way(
-        "the run stopped",
         {
-            "an alert": alert,
+            "an alert": lambda: tell_mistaken_lists(cfg, mistakes, until),
             "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=correct_lists(mistakes, until)),
             "Status.md": lambda: write_status(cfg, when, problem=" ".join(mistakes.values())),
-        },
+        }
     )
 
 

@@ -60,6 +60,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -106,9 +107,9 @@ from .names import Plain, Reason, short
 from .schedule import day_list, slots
 from .status import (
     no_column_why,
-    settings_to_tell_with,
     tell_hung_run,
     tell_mistaken_lists,
+    trouble,
     write_standing,
     write_status,
     write_watcher_status,
@@ -2101,25 +2102,15 @@ def options() -> argparse.Namespace:
 
 
 def cannot_start(mistakes: dict[str, str]) -> None:
-    """Say that nothing watches the board until lists of your own are right. `mistakes` is what is wrong in each.
-
-    cli.run then shows them at the terminal and ends, so nothing here may act on a card: the lists that ship are in place
-    of yours. A service starts the watcher again and again, so no more is written each time than the first.
-    """
-    args = options()  # first, as --help is answered and a wrong option named whatever your lists hold
+    """Say that nothing watches the board until these lists of your own are right. cli.run ends the command."""
+    args = options()  # first, as in run.cannot_start
     if run.attended():
         return
     setup_logging(LOGS / "watch.log")
-    if not (cfg := settings_to_tell_with()):
-        return
-    until = f"Nothing acts on your cards{', and no run starts,' if args.runs else ''} until then."
-    run.each_way(
-        "the watcher cannot start",
-        {
-            "an alert": lambda: tell_mistaken_lists(cfg, mistakes, until),
-            "Status.md": lambda: write_standing(cfg),
-        },
-    )
+    if cfg := trouble()[0]:
+        until = f"Nothing acts on your cards{', and no run starts,' if args.runs else ''} until then."
+        alert = partial(tell_mistaken_lists, cfg, mistakes, until)
+        run.each_way({"an alert": alert, "Status.md": partial(write_standing, cfg)})
 
 
 def main() -> None:

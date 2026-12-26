@@ -10,13 +10,11 @@ import codecs
 import errno
 import importlib
 import io
-import logging
 import os
 import string
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType
 from typing import NoReturn
 
 from . import names, systems, ui
@@ -489,10 +487,10 @@ def crash_report(command: str) -> Path:
 
 def run(name: str, module: str, function: str, rest: list[str]) -> None:
     """Start one command, unless older data still needs moving first, or a list of your own that it needs has a mistake."""
+    from . import files
+
     # These say what is wrong in the list themselves. Any other command stops with the mistake, once it reads the list
     if name in (*SCHEDULED, "status"):
-        from . import files
-
         files.leave_out_mistaken_lists()
     if name not in (*ALONE, *CHANGE_NONE):
         make_ready(name, rest)
@@ -502,24 +500,11 @@ def run(name: str, module: str, function: str, rest: list[str]) -> None:
     sys.argv = [shown, *rest]
     os.environ["ROLECRAWL_PROG"] = shown  # so each command's --help and usage show how it was started
     command = importlib.import_module(f"{__package__}.{module}")
-    if name in SCHEDULED:
-        stop_for_lists(name, command)
+    # What was loaded with a list that ships in place of yours never gets to its work: a run would pay for the wrong rules
+    if name in SCHEDULED and (mistakes := files.put_back_lists()):
+        command.cannot_start(mistakes)  # which ends here for --help and a wrong option
+        sys.exit("\n".join(mistakes.values()))
     getattr(command, function)()
-
-
-def stop_for_lists(name: str, command: ModuleType) -> None:
-    """Stop when `command` was loaded with a list that ships in place of your own: with that it does no work, ever."""
-    from . import files
-
-    if not (mistakes := files.put_back_lists()):
-        return
-    try:
-        command.cannot_start(mistakes)  # which also ends here for --help and a wrong option
-    except ui.ReaderGoneError:  # of that help: main() stops quietly for it
-        raise
-    except Exception:
-        logging.getLogger(__name__).exception("could not say where you look for it that %s cannot start", name)
-    sys.exit("\n".join(mistakes.values()))
 
 
 def stop_for(step: tuple[str, str] | None) -> None:

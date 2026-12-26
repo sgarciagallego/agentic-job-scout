@@ -89,6 +89,11 @@ class Lists(Fixture):
         files.write_text(path, f"{text}\n")
         return path
 
+    def remembered(self) -> dict[str, Any]:
+        """What this computer keeps of the lists that it told you about."""
+        found: dict[str, Any] = common.load_state("notices.json", {}).get("lists", {})
+        return found
+
     def env(self) -> dict[str, str]:
         (nothing := self.root / "programs").mkdir(exist_ok=True)
         here = {name: str(nothing) for name in ("PATH", "HOME", "USERPROFILE", "NVM_DIR")}
@@ -143,7 +148,7 @@ class NothingStartsWithTheWrongList(Lists):
         said = SystemExit("hosts is wrong")
         for came, ends in (
             (None, said),
-            (OSError(), said),
+            (OSError(), OSError()),
             (SystemExit(0), SystemExit(0)),
             (ui.ReaderGoneError(), ui.ReaderGoneError()),
         ):
@@ -152,7 +157,6 @@ class NothingStartsWithTheWrongList(Lists):
                 self.subTest(came),
                 mock.patch.object(importlib, "import_module", return_value=command),
                 mock.patch.object(cli, "make_ready"),
-                mock.patch.object(cli, "logging"),
                 mock.patch.object(files, "list_problems", side_effect=lambda name: [f"{name} is wrong"]),
                 mock.patch.object(files, "own_lists", return_value=["hosts", "tools"]),
                 mock.patch.object(files, "_lent", {"hosts"}),
@@ -222,6 +226,7 @@ class ToldOfAStop(Lists):
 
     def look(self) -> str:
         """Status.md after the next look of a watcher that could start."""
+        self.now = datetime.now()  # as the commands above are of today
         status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
         return self.said_now()
 
@@ -249,7 +254,7 @@ class ToldOfAStop(Lists):
                 self.assertEqual(self.beats(), [])  # the heartbeat is of the runs
                 path.unlink()
                 self.assertNotIn(f"{name}.toml", self.look())
-                self.assertEqual(status.lists_told(), {})
+                self.assertEqual(self.remembered(), {})
 
     def test_a_run_says_it_as_its_last_attempt_too_and_the_heartbeat_fails_each_time(self) -> None:
         for name in NEEDS["run"]:
@@ -273,8 +278,8 @@ class ToldOfAStop(Lists):
                 path.unlink()
                 note = self.look()
                 self.assertTrue(note.startswith("Nothing needs you."), note)
-                self.assertIn(f"stopped: {name}.toml had a mistake, and is correct now.", note)
-                self.assertEqual(status.lists_told(), {})
+                self.assertIn(attempt, note)  # which is still what happened then
+                self.assertEqual(self.remembered(), {})
                 self.assertEqual(self.look(), note)  # and it stays so
 
     def test_one_that_both_met_makes_one_alert_and_one_that_is_mended_and_broken_again_makes_another(self) -> None:
@@ -287,6 +292,17 @@ class ToldOfAStop(Lists):
         self.save("hosts")
         self.start("run")
         self.assertEqual(len(self.alerts()), 2)
+
+    def test_an_alert_that_cannot_be_sent_at_first_is_sent_at_a_later_start(self) -> None:
+        self.save("hosts")
+        self.save_config(
+            'notify_url = "http://127.0.0.1:1/alert"'
+        )  # where nothing listens, as before the network is up
+        self.start("watch", "--runs")
+        self.save_config(*self.addresses())
+        for _ in range(3):
+            self.start("watch", "--runs")
+        self.assertEqual([title for title, _ in self.alerts()], [self.TITLE])
 
     def test_two_with_a_mistake_make_one_alert_and_both_are_said(self) -> None:
         paths = [self.save("hosts"), self.save("tools")]
@@ -311,7 +327,7 @@ class ToldOfAStop(Lists):
         self.save_config(*self.addresses(), "office_days_max = 9")
         for command in self.BY_SCHEDULE.values():
             self.assertIn("hosts.toml has a mistake on line 1", self.start(*command))
-        self.assertEqual((self.sent, self.said_now(), status.lists_told()), ([], before, {}))
+        self.assertEqual((self.sent, self.said_now(), self.remembered()), ([], before, {}))
         away = self.vault.rename(self.root / "away")
         self.save_config(*self.addresses())
         for command in self.BY_SCHEDULE.values():
@@ -334,7 +350,7 @@ class ToldOfAStop(Lists):
             self.assertIn("--zephyrine", wrong.stderr)
         for option in ("--dry-run", "--no-review", "-n"):
             self.start("run", option)
-        self.assertEqual((self.sent, self.said_now(), status.lists_told()), ([], before, {}))
+        self.assertEqual((self.sent, self.said_now(), self.remembered()), ([], before, {}))
 
 
 class TheMemoryOfIt(Lists):
@@ -346,9 +362,9 @@ class TheMemoryOfIt(Lists):
             self.enterContext(mock.patch.object(module, "setup_logging"))
         self.enterContext(mock.patch.object(status, "log"))
         self.logged = self.enterContext(mock.patch.object(run, "log"))
-        self.alert = self.enterContext(mock.patch.object(notify, "send", return_value=False))
+        self.alert = self.enterContext(mock.patch.object(notify, "post", return_value=True))
+        self.shown = self.enterContext(mock.patch.object(notify, "desktop", return_value=False))
         self.heartbeat = self.enterContext(mock.patch.object(notify, "heartbeat"))
-        self.enterContext(mock.patch.object(common, "keep_settings"))
         self.enterContext(mock.patch.object(status, "ask_system", return_value=self.system))
         files.write_text(self.note, "".join(f"- **{k}:** {v}\n" for k, v in self.lines.items()))
 
@@ -370,46 +386,94 @@ class TheMemoryOfIt(Lists):
         self.alert.reset_mock()
         return count
 
-    def test_a_list_that_is_half_mended_is_told_again_and_one_that_goes_to_and_fro_is_not(self) -> None:
-        for why, new in (("no gaps", 1), ("no gaps", 0), ("no feeds", 1), ("no gaps", 0), ("no feeds", 0)):
+    def test_a_list_that_is_half_mended_is_told_again(self) -> None:
+        for why, new in (("no gaps", 1), ("no gaps", 0), ("no feeds", 1), ("no feeds", 0)):
             self.start("watch", hosts=why)
             self.assertEqual(self.told(), new, why)
+
+    def test_an_alert_that_reaches_nobody_is_tried_a_few_times_further_and_further_apart(self) -> None:
+        self.alert.return_value = False
+        tried = []
+        for start in range(1, 200):
+            status.tell_mistaken_lists(self.cfg, {"hosts": "no gaps"}, "")
+            if self.told():
+                tried.append(start)
+        self.assertEqual(tried, [1, 2, 5, 20, 60])
+        self.assertEqual(self.shown.call_count, 5)
+
+    def test_it_goes_every_way_that_is_set_up_and_nowhere_when_you_want_no_alerts_of_problems(self) -> None:
+        self.start("watch", hosts="no gaps")
+        self.assertEqual((self.told(), self.shown.call_count), (1, 1))
+        status.tell_mistaken_lists(self.cfg | {"notify_about": ["drafts"]}, {"places": "no regions"}, "")
+        self.assertEqual((self.told(), self.shown.call_count), (0, 1))
+
+    def test_one_that_reached_you_by_either_way_is_not_tried_again(self) -> None:
+        for way, name in ((self.alert, "hosts"), (self.shown, "places")):
+            self.alert.return_value = self.shown.return_value = False
+            self.start("watch", **{name: "a mistake"})
+            way.return_value = True
+            for _ in range(5):
+                self.start("watch", **{name: "a mistake"})
+            self.assertEqual(self.told(), 2, name)
 
     def test_an_attempt_that_stopped_for_an_earlier_mistake_in_it_is_over_with_the_last_one(self) -> None:
         self.now = datetime.now()
         self.start("run", hosts="no gaps")
         self.start("watch", hosts="no feeds")
         note = self.note.read_text(encoding="utf-8")
-        self.assertEqual(note.count("no feeds"), 1)
         self.assertRegex(note, r"\A\*\*Needs you:\*\* 1 thing\.")  # one repair is enough for both
         (self.mine / "data" / "hosts.toml").unlink()
         said = status.standing(self.cfg, status.Vault(self.cfg).read(status.status_lines(self.note)), self.system)
         self.assertEqual(said.problems, [])  # `status` says so at once, and writes nothing
-        self.assertEqual(status.lists_told().keys(), {"hosts"})
-        self.assertRegex(status.last_run_words(said), r"^stopped .*: hosts\.toml had a mistake, and is correct now\. ")
+        self.assertEqual(self.remembered().keys(), {"hosts"})
+
+    def test_a_watcher_that_cannot_start_drops_what_the_note_said_of_your_settings(self) -> None:
+        self.lines[status.SETTINGS] = "config.toml has a mistake, in: country."
+        files.write_text(self.note, "".join(f"- **{k}:** {v}\n" for k, v in self.lines.items()))
+        self.start("watch", hosts="no gaps")
+        note = self.note.read_text(encoding="utf-8")
+        self.assertNotIn("in: country", note)  # they were read just now, and are right
+        self.assertIn(self.lines[status.LAST_RUN], note)
 
     def test_a_run_that_ends_well_keeps_what_the_watcher_was_told(self) -> None:
         self.start("watch", hosts="no gaps", tools="no tools")
         (self.mine / "data" / "hosts.toml").unlink()  # and forgets that of a list which is right by then
         status.write_status(self.cfg, "2026-12-24 18:04", 2)
-        self.assertEqual(status.lists_told().keys(), {"tools"})
+        self.assertEqual(self.remembered().keys(), {"tools"})
         self.start("watch", tools="no tools")
         self.assertEqual(self.told(), 1)
 
+    def stopped_for(self, *paths: str) -> bool:
+        """Whether a run that stopped for these lists on 24 December at 18:00 still needs you."""
+        self.lines[status.LAST_ATTEMPT] = f"2026-12-24 18:00, stopped: {' '.join(f'{p} has no [x].' for p in paths)}"
+        return status.LAST_ATTEMPT in [p.label for p in self.standing().problems]
+
+    def test_a_run_that_stopped_for_a_list_is_over_once_that_list_was_changed_here_and_is_right(self) -> None:
+        hosts, places = (ui.short(self.mine / "data" / f"{name}.toml") for name in ("hosts", "places"))
+        mended = self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
+        before, after = (datetime(2026, 12, day).timestamp() for day in (23, 25))
+        os.utime(self.mine / "data", (before, before))
+        os.utime(mended, (after, after))
+        self.assertFalse(self.stopped_for(hosts))
+        self.assertTrue(self.stopped_for(hosts, places))  # nothing was done about the second
+        os.utime(self.mine / "data", (after, after))  # as when your copy is deleted
+        self.assertFalse(self.stopped_for(hosts, places))
+
     def test_a_run_on_another_computer_that_stopped_for_its_own_list_is_not_called_over_here(self) -> None:
-        theirs = "~/.config/rolecrawl/data/hosts.toml has no [gaps]. Write it as in the original."
-        self.lines[status.LAST_ATTEMPT] = f"2026-12-24 18:00, stopped: {theirs}"
-        self.assertIn(status.LAST_ATTEMPT, [p.label for p in self.standing().problems])
+        self.assertTrue(self.stopped_for("~/.config/rolecrawl/data/hosts.toml"))
+        before = datetime(2026, 12, 23).timestamp()
+        os.utime(self.mine / "data", (before, before))
+        self.assertTrue(self.stopped_for(ui.short(self.mine / "data" / "hosts.toml")))  # the same path as there
 
     def test_the_other_messages_that_are_read_once_are_remembered_beside_it(self) -> None:
         one_day = self.cfg | {"run_days": ["Mon"]}
         self.start("watch", tools="no tools")
         with mock.patch("sys.stderr.isatty", return_value=True, create=True), mock.patch("rolecrawl.ui.warn") as said:
             common.say_one_day(one_day)
-            self.assertEqual(status.lists_told().keys(), {"tools"})
+            self.assertEqual(self.remembered().keys(), {"tools"})
             (self.mine / "data" / "tools.toml").unlink()
             status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
-            self.assertEqual(status.lists_told(), {})
+            self.assertEqual(self.remembered(), {})
             common.say_one_day(one_day)
         said.assert_called_once()
 
@@ -417,18 +481,23 @@ class TheMemoryOfIt(Lists):
         before = self.note.read_text(encoding="utf-8")
         for command in ("run", "watch"):
             self.start(command, True, hosts="no gaps")
-        self.assertEqual((self.told(), self.heartbeat.call_count, status.lists_told()), (0, 0, {}))
+        self.assertEqual((self.told(), self.heartbeat.call_count, self.remembered()), (0, 0, {}))
         self.assertEqual(self.note.read_text(encoding="utf-8"), before)
 
-    def test_systemd_says_it_only_when_the_first_alert_could_not_be_shown(self) -> None:
-        word = self.root / "told"
+    def test_systemd_says_it_until_an_alert_has_reached_you(self) -> None:
+        word, came = self.root / "told", []
         with mock.patch.dict(os.environ, {"ROLECRAWL_TOLD": str(word)}):
-            for shown, name, first, later in ((False, "hosts", False, True), (True, "places", True, True)):
-                self.alert.return_value = shown
-                for left in (first, later):
-                    word.unlink(missing_ok=True)
-                    self.start("run", **{name: "a mistake"})
-                    self.assertIs(word.exists(), left, name)
+            for start in range(1, 8):
+                word.unlink(missing_ok=True)
+                self.alert.return_value = start > 3
+                self.start("run", hosts="a mistake")
+                came.append((self.told(), word.exists()))
+            no, yes = (0, False), (0, True)
+            self.assertEqual(came, [(1, False), (1, False), no, no, (1, True), yes, yes])
+            word.unlink()
+            self.alert.return_value = False
+            self.start("run", hosts="a mistake", places="another")  # which nobody has heard of yet
+            self.assertFalse(word.exists())
 
     def test_where_it_cannot_be_remembered_no_alert_is_sent_and_the_rest_is_still_said(self) -> None:
         with mock.patch.object(common, "save_state", side_effect=OSError(28, "No space left on device")):
@@ -438,11 +507,9 @@ class TheMemoryOfIt(Lists):
         self.assertIn("- **Your copy of data/hosts.toml:** ", self.note.read_text(encoding="utf-8"))
 
     def test_a_damaged_memory_stops_neither_the_note_nor_status(self) -> None:
-        files.write_text(self.saved / "notices.json", "{")
-        self.start("run", hosts="no gaps")
-        self.assertIn("- **Last attempt:** ", self.note.read_text(encoding="utf-8"))
-        for damaged in ("[]", '{"lists": []}', '{"lists": {"hosts": 3}}', '{"lists": {"hosts": [3]}}'):
+        for damaged in ("{", "[]", '{"lists": []}', '{"lists": {"hosts": 3}}'):
             files.write_text(self.saved / "notices.json", damaged)
-            self.assertFalse(any(status.lists_told().values()), damaged)
-            self.start("watch", hosts="no gaps")
-            self.assertEqual(self.told(), 1, damaged)
+            for command in ("run", "watch"):
+                self.note.write_text("", encoding="utf-8")
+                self.start(command, hosts="no gaps")
+                self.assertIn("- **Your copy of data/hosts.toml:** ", self.note.read_text(encoding="utf-8"), damaged)

@@ -97,6 +97,19 @@ class Alerts(unittest.TestCase):
         self.assertIn("rolecrawl: a draft failed", logs.output[0])
         self.assertNotIn("Leeds", logs.output[0])
 
+    def test_sending_says_whether_the_message_arrived(self) -> None:
+        url = "https://example.org/hook"
+        for address, answer, arrived in (
+            (url, "", True),
+            (url, None, False),
+            ("", "OK", False),
+            ("no address", "OK", False),
+        ):
+            with self.subTest(address, answer=answer), mock.patch.object(notify, "get", return_value=answer):
+                self.assertIs(notify.post(CFG | {"notify_url": address}, "t", "m"), arrived)
+        os.environ["ROLECRAWL_NO_ALERTS"] = "1"
+        self.assertIs(notify.post(CFG | {"notify_url": url}, "t", "m"), False)
+
     def test_nothing_is_sent_when_nothing_is_set_up(self) -> None:
         with mock.patch.object(notify, "get") as post, mock.patch("shutil.which", return_value=None):
             notify.send(CFG | {"notify_url": ""}, "t", "m")
@@ -1015,14 +1028,14 @@ class EveryAlert(unittest.TestCase):
                 self.cannot_start(args, mistakes)
 
     def cannot_start(self, args: list[str], mistakes: dict[str, str]) -> None:
+        module = run if args == ["run"] else watch
         with (
             mock.patch("sys.argv", args),
-            mock.patch.object(status, "trouble", return_value=(self.cfg, [])),
-            mock.patch.object(common, "keep_settings"),
+            mock.patch.object(module, "trouble", return_value=(self.cfg, [])),
             mock.patch.dict(files.left_out, mistakes),
             mock.patch.object(files, "own_lists", return_value=list(mistakes)),
         ):
-            (run if args == ["run"] else watch).cannot_start(mistakes)
+            module.cannot_start(mistakes)
 
     def waits_for_the_ai(self) -> None:
         for failed, kind in product(list(self.of_the_ai()), (watch.DRAFTS, watch.FIRST, watch.ADDS)):

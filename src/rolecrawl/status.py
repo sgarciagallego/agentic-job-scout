@@ -58,7 +58,6 @@ NOT_KNOWN = "not known"  # what a line says of what could not be read or asked, 
 # What a run or the watcher leaves in the note for the other, and for `status`, in the order the note has them. The
 # rest of the note is worked out each time it is written.
 KEPT = (LAST_RUN, LAST_ATTEMPT, NEXT_RUN, WATCHER, *WAITS.values(), RULES, SETTINGS, DRAFTING, AI)
-CORRECT_NOW = "correct now"  # what an attempt that stopped for a list of your own says of it once it is right
 WRITTEN = "%Y-%m-%d %H:%M"  # how the note gives a time
 TIME = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d")
 STALE = timedelta(minutes=30)  # a Watcher line older than this is of a watcher that has stopped
@@ -287,12 +286,11 @@ def save_status(
     except roles.VaultAwayError as e:
         log.warning("Status.md was left as it was: %s", e.plain)
         return path
-    s = standing(cfg, Vault(cfg).read(lines), system, watched=watched, runs=runs)
-    text = note(s)
+    text = note(standing(cfg, Vault(cfg).read(lines), system, watched=watched, runs=runs))
     if not path.exists() or files.note_text(path) != text:  # every write is a revision for a sync tool
         path.parent.mkdir(parents=True, exist_ok=True)
         common.write_note(path, text)
-    forget_corrected_lists(s)  # once the note says so, as it goes by what was told
+    forget_right_lists()
     return path
 
 
@@ -366,29 +364,34 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
     return bool(why)
 
 
-# ---------- a list of your own that a run or the watcher cannot start without ----------
+# The starts at which the alert about a mistaken list is sent, until it reaches you: a computer can wake with no network,
+# and a service is started again every half minute.
+TRIES = (1, 2, 5, 20, 60)
 
 
-def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str) -> bool:
-    """Say in the log and in one alert what is wrong in these lists of your own, unless it was said before.
+def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str) -> None:
+    """Say in one alert, and in the log, which lists of your own to correct. `until` is what does not happen till then.
 
-    Whether nobody else has to say it: False when it is new and the desktop did not show it. `until` is what does not
-    happen until they are right. What was said is kept until then, as a service that stops is started again and again.
+    Each mistake is told once, until its list is right. notices.json counts the starts for which nobody was reached.
     """
-    new: list[str] = []
+    starts: dict[str, int] = {}
 
-    def keep(notices: Any) -> dict[str, Any]:
-        told = said_of_lists(notices)
-        new[:] = [name for name, why in mistakes.items() if why not in told.get(name, ())]
-        told |= {name: [*told.get(name, ()), mistakes[name]] for name in new}
-        return (notices if isinstance(notices, dict) else {}) | {"lists": told}
+    def keep(notices: dict[str, Any]) -> dict[str, Any]:
+        told = notices.get("lists", {})
+        for name, why in mistakes.items():
+            before, count = told.get(name, ("", 0))
+            starts.setdefault(name, 1 if before != why else count and min(count + 1, TRIES[-1] + 1))
+        return notices | {"lists": told | {name: [why, starts[name]] for name, why in mistakes.items()}}
 
     common.update_state("notices.json", keep, {})  # first: an alert that nothing remembers would come back for ever
-    if not new:
-        return True
-    for name in new:
-        log.error("%s", mistakes[name])
-    return alerts.send(cfg, names.ALERT + names.LISTS_WRONG, correct_lists(new, until))
+    if due := [name for name, count in starts.items() if count in TRIES]:
+        log.error("%s", " ".join(mistakes[name] for name in due))
+        alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
+        if alerts.wanted(cfg, names.PROBLEMS) and any([alerts.post(cfg, *alert), alerts.desktop(*alert)]):
+            starts |= dict.fromkeys(due, 0)
+            common.update_state("notices.json", keep, {})
+    if not any(starts.values()):
+        alerts.leave_word()
 
 
 def correct_lists(wrong: Iterable[str], until: str) -> str:
@@ -397,44 +400,22 @@ def correct_lists(wrong: Iterable[str], until: str) -> str:
     return f"Correct {ui.joined(which)}. {until} Status.md says what is wrong in {'it' if len(which) == 1 else 'them'}."
 
 
-def said_of_lists(notices: Any) -> dict[str, list[str]]:
-    """What notices.json holds of your lists: what was said of each one, since it was last right."""
-    found = notices.get("lists") if isinstance(notices, dict) else None
-    kept = found.items() if isinstance(found, dict) else ()
-    return {name: [each for each in said if isinstance(each, str)] for name, said in kept if isinstance(said, list)}
-
-
-def lists_told() -> dict[str, list[str]]:
-    """The mistakes in each list of your own that a run or the watcher on this computer has stopped for."""
-    with suppress(OSError, ValueError):
-        return said_of_lists(common.load_state("notices.json", {}))
-    return {}
-
-
-def forget_corrected_lists(s: Standing) -> None:
-    """Forget what was told of each list that is right again, so that a later mistake in it is told as a new one."""
-    wrong = {p.label for p in s.problems}
-    if any(copy_of(name) not in wrong for name in lists_told()):
-
-        def keep(notices: dict[str, Any]) -> dict[str, Any]:
-            return notices | {"lists": {n: said for n, said in said_of_lists(notices).items() if copy_of(n) in wrong}}
-
-        with suppress(OSError, ValueError, common.StateBusyError):  # the next time then
-            common.update_state("notices.json", keep, {})
-
-
-def settings_to_tell_with() -> Config | None:
-    """Your settings, for a command that ends once it has said what is wrong in your lists. None when they are wrong too."""
-    cfg, _ = trouble()
-    common.keep_settings(cfg)  # a second reading of config.toml would judge what trouble() leaves unjudged
-    return cfg
+def forget_right_lists() -> None:
+    """Forget what was told of each list that is right by now, so that a mistake which comes back is told again."""
+    with suppress(OSError, ValueError, TypeError, AttributeError, common.StateBusyError):  # at the next write, then
+        if told := common.load_state("notices.json", {}).get("lists"):
+            wrong = {name for name in told if files.list_problems(name)}
+            if wrong != told.keys():
+                common.update_state("notices.json", lambda n: n | {"lists": {w: n["lists"][w] for w in wrong}}, {})
 
 
 def write_standing(cfg: Config) -> Path:
-    """Bring Status.md up to date for a watcher that cannot start, and so has no line of its own to change in it."""
+    """Bring Status.md up to date for a watcher that cannot start, once your settings were read and found right."""
     system = ask_system()
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
-        return save_status(cfg, status_lines(status_file(cfg)), system)
+        lines = status_lines(status_file(cfg))
+        lines.pop(SETTINGS, None)
+        return save_status(cfg, lines, system)
 
 
 def write_watcher_status(
@@ -601,29 +582,10 @@ def correct_it(rel: str) -> str:
 def mistaken_lists() -> list[Problem]:
     """Each list of your own that has a mistake, in the words that a command stops for it with."""
     return [
-        Problem(copy_of(name), what, fix or correct_it(f"data/{name}.toml"))
-        for name in files.own_lists()
-        for what, fix in map(in_two, mistakes_in(f"data/{name}.toml"))
+        Problem(f"Your copy of {rel}", what, fix or correct_it(rel))
+        for rel in (f"data/{name}.toml" for name in files.own_lists())
+        for what, fix in map(in_two, mistakes_in(rel))
     ]
-
-
-def copy_of(name: str) -> str:
-    """What a mistake in a list of your own is listed under."""
-    return f"Your copy of data/{name}.toml"
-
-
-def lists_in(why: str) -> list[str]:
-    """The lists of your own that an attempt stopped for, by why it stopped.
-
-    Only what this computer was told counts, as Status.md can have the attempt of another one, with lists of its own.
-    """
-    return [name for name, said in lists_told().items() if any(each in why for each in said)]
-
-
-def corrected(names_of: list[str]) -> str:
-    """What the last attempt says once the lists that it stopped for are right."""
-    which = [f"{name}.toml" for name in names_of]
-    return f"{ui.joined(which)} had a mistake, and {'is' if len(which) == 1 else 'are'} {CORRECT_NOW}."
 
 
 def standing(
@@ -647,9 +609,7 @@ def standing(
         lines.pop(DRAFTING, None)
     runs = schedule.watcher_runs() if runs is None else runs
     plan = next_run(cfg, None if vault.lines is None else lines, system, watching, now, runs)
-    lists, stopped_for = mistaken_lists(), lists_in(stopped_why(lines))
-    if stopped_for and not {copy_of(name) for name in stopped_for} & {p.label for p in lists}:
-        lines[LAST_ATTEMPT] = f"{lines[LAST_ATTEMPT].partition(', ')[0]}, stopped: {corrected(stopped_for)}"
+    lists = mistaken_lists()
     if ai_away and ai_away.what in [p.what for p in lists]:  # your own prices
         ai_away = None
     named = [p.what for p in (ai_away, *lists) if p]  # what can stop a run or a card too, and one repair is enough
@@ -661,7 +621,7 @@ def standing(
         Problem(SETTINGS, *in_two(lines[SETTINGS])) if lines.get(SETTINGS) else None,
         long_run(now),
         ai_away,
-        None if stopped_for or any(what in stopped_why(lines) for what in named) else stopped_run(lines, now),
+        None if any(what in stopped_why(lines) for what in named) else stopped_run(lines, now),
         Problem(RULES, *in_two(lines[RULES])) if lines.get(RULES) else None,
         None if any(what in waits(lines)[1] for what in named) else waiting(cards, lines, now),
         watching.problem,
@@ -695,8 +655,8 @@ def long_run(now: datetime) -> Problem | None:
 
 
 def goes_away(why: str) -> bool:
-    """Whether what stopped a run or the AI ends by itself or is over, by the words that llm.py, run.py and this use."""
-    signs = ("Calls will work again when", "Calls start again at", "That is over in", CORRECT_NOW)
+    """Whether what stopped a run or the AI ends by itself, such as a plan's limit, by the words that llm.py and run.py use."""
+    signs = ("Calls will work again when", "Calls start again at", "That is over in")
     return any(sign in why for sign in (*signs, work_marks.ALREADY_GOING, work_marks.STILL_GOING))
 
 
@@ -705,13 +665,28 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
     at, why = when_was(lines.get(LAST_ATTEMPT, ""), now), stopped_why(lines).removesuffix(" Nothing was changed.")
     # What the watcher waits for is said by its own line, and one repair is enough for both
     held = waits(lines)[1]
-    if not why or goes_away(why) or (held and held in why):
+    if not why or goes_away(why) or (held and held in why) or (at and corrected(why, at)):
         return None
     what, fix = in_two(why)
     run = f"The run {on(at, now)}" if at else "The last run"
     what = f"{run} s{what[1:]}" if what.startswith("Stopped ") else f"{run} stopped. {what}"
     log = f"The log can say more: {ui.short(LOGS / 'pipeline.log')}."
     return Problem(LAST_ATTEMPT, what, fix or f"{log} To try again, run {files.program()} run.")
+
+
+def corrected(why: str, at: datetime) -> bool:
+    """Whether a run stopped for lists of your own that are right by now, or have a line of their own, by their paths.
+
+    Another computer that shares the vault can have the same paths. So a list that is right has to have changed since.
+    """
+    of = [name for name in files.LISTS if ui.short(files.user_dir() / f"data/{name}.toml") in why]
+    return bool(of) and all(files.list_problems(name) or list_saved(name) >= at for name in of)
+
+
+def list_saved(name: str) -> datetime:
+    """When your own copy of a list was saved, or when its folder changed, if you deleted the copy."""
+    path = files.user_dir() / f"data/{name}.toml"
+    return datetime.fromtimestamp(next(p for p in (path, *path.parents) if p.exists()).stat().st_mtime)
 
 
 def stopped_why(lines: dict[str, str]) -> str:

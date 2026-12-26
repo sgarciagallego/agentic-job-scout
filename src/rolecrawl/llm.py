@@ -575,6 +575,15 @@ def fitted(value: Any, schema: Mapping[str, Any], name: str = "it") -> Any:
     return {key: fitted(part, parts[key], key) if key in parts else part for key, part in value.items()}
 
 
+def _without_stray_escapes(value: Any) -> Any:
+    """An answer whose quotation marks the AI escaped twice, without the backslash that a reader would see before each."""
+    if isinstance(value, str):
+        return re.sub(r"\\+(?=[\"'\u201c\u201d\u2018\u2019])", "", value)
+    if isinstance(value, list):
+        return [_without_stray_escapes(part) for part in value]
+    return {key: _without_stray_escapes(part) for key, part in value.items()} if isinstance(value, dict) else value
+
+
 def usable(text: str, schema: Mapping[str, Any] | None) -> Any:
     """The answer that `text` holds: the text itself, or with a schema its JSON in that form. Misfit when it is neither."""
     if not text.strip():
@@ -585,7 +594,7 @@ def usable(text: str, schema: Mapping[str, Any] | None) -> Any:
         found = json.loads(text)
     except ValueError:
         raise Misfit("it is not JSON") from None  # its own message can hold a part of the answer
-    return fitted(found, schema)
+    return _without_stray_escapes(fitted(found, schema))
 
 
 class Chosen(NamedTuple):

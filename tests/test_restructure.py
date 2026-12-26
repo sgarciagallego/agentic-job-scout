@@ -207,7 +207,8 @@ class OlderRoleFolders(unittest.TestCase):
         self.assertIn("## Recent news\n\n- Raised a seed round.\n- Opened a Leeds office.", company)
         self.assertNotIn("Red flags", company)
         self.assertIn("- https://example.org/about\n- https://example.org/blog", company)
-        self.assertIn("### The company\n\nA longer profile of Acme.", company.split("## Earlier research")[1])
+        earlier = roles.sections(company)[1][roles.EARLIER]
+        self.assertEqual(roles.in_earlier(earlier), ("### The company\n\nA longer profile of Acme.", ""))
         self.assertIn("researched: 2026-12-18", company)
         self.assertIn("\nFull research by Claude with web search.", company)
         both = '## Who to address and tone\n\nNot named in the advert.\n\nInformal: "come and build with us".'

@@ -313,8 +313,95 @@ class WhatTheAIAnswers(unittest.TestCase):
         text = "### One\n\n| a | b |\n|---|---|\n\n> quoted\n\n- a point\n  and more"
         for after in ("", "\n\nMine.", "\n\n> [!earlier]- Another\n> not this"):
             with self.subTest(after):
-                self.assertEqual(layout.unfolded(layout.folded("Title", text) + after, "Title"), text)
-        self.assertEqual(layout.unfolded("> [!earlier]- Another\n> x", "Title"), "")
+                self.assertEqual(roles.unfolded(roles.folded("Title", text) + after, "Title"), text)
+        self.assertEqual(roles.unfolded("> [!earlier]- Another\n> x", "Title"), "")
+
+
+class EarlierResearch(unittest.TestCase):
+    """What a note had before is in a fold, whoever puts it there and whichever version of rolecrawl it was."""
+
+    BEFORE = (
+        "What later research or a new draft replaced, kept in case you had typed in it. Delete what you do not need."
+    )
+
+    def test_what_is_put_there_is_folded_below_what_was(self) -> None:
+        one = roles.with_earlier("", ["### Values\n\n- Be kind."])
+        two = roles.with_earlier(one, ["### Culture\n\nQuiet."])
+        self.assertEqual(roles.in_earlier(two), ("### Values\n\n- Be kind.\n\n### Culture\n\nQuiet.", ""))
+        self.assertEqual(two.count(roles.EARLIER_TITLE), 1)
+        self.assertTrue(two.startswith(f"{roles.EARLIER_INTRO}\n\n> [!{roles.FOLDED}]- {roles.EARLIER_TITLE}\n"), two)
+        shown = [line for line in two.splitlines() if line and not line.startswith(">")]
+        self.assertEqual(shown, [roles.EARLIER_INTRO])
+
+    def test_text_from_before_it_was_folded_is_folded_with_the_next(self) -> None:
+        open_text = f"{self.BEFORE}\n\n### Values, until 2026-12-01\n\n- Be kind."
+        folded = roles.with_earlier(open_text)
+        self.assertEqual(roles.in_earlier(folded), ("### Values, until 2026-12-01\n\n- Be kind.", ""))
+        self.assertNotIn(self.BEFORE, folded)
+
+    def test_what_you_typed_beside_the_fold_stays_beside_it(self) -> None:
+        mine = f"{roles.with_earlier('', ['### Values'])}\n\nAna says this is out of date."
+        again = roles.with_earlier(mine, ["### Culture"])
+        self.assertEqual(roles.in_earlier(again), ("### Values\n\n### Culture", "Ana says this is out of date."))
+        self.assertTrue(again.endswith("\n\nAna says this is out of date."))
+
+    def test_there_is_no_section_for_nothing(self) -> None:
+        self.assertEqual((roles.with_earlier(""), roles.with_earlier(self.BEFORE)), ("", ""))
+
+    def test_a_section_kept_already_is_not_kept_again(self) -> None:
+        note = roles.replaced({"Values": "Be kind."}, {"Values": "Be bold."})
+        again = roles.replaced(note | {"Values": "Be kind."}, {"Values": "Be bold."})
+        self.assertEqual(again[roles.EARLIER], note[roles.EARLIER])
+
+
+class WhatTheyWant(unittest.TestCase):
+    """Preparation's tables from the research, whoever wrote it and when."""
+
+    HEAD = "| # | What they want | Your best evidence | Strength |\n|---|---|---|---|\n"
+    ROW = "| 1 | {} | Built one in 2024 | Strong |"
+
+    def prepared(self, want: str) -> dict[str, str]:
+        return layout.preparation_sections({roles.WANT: self.HEAD + self.ROW.format(want)})
+
+    def test_the_table_has_the_first_of_several_quotations_and_no_loose_marks(self) -> None:
+        for want, said in (
+            (
+                '"Run the tests and keep what works." and "A track record of small changes"',
+                "Run the tests and keep what works",
+            ),
+            ('"Plan the rota" / "Order the stock"', "Plan the rota"),
+            ('"Keep a serious ledger" (The Bar)', "Keep a serious ledger"),
+            ('"Order "own brand" goods"', 'Order "own brand" goods'),
+            ("Plans a rota", "Plans a rota"),
+        ):
+            with self.subTest(want):
+                prepared = self.prepared(want)
+                self.assertIn(f"| {said} | Strong |", prepared[layout.WANT])
+                self.assertIn(want, prepared[layout.WORKING_NOTES])
+
+    def test_an_example_has_a_label_of_a_few_words(self) -> None:
+        for want, label in (
+            ('"Plan the rota for the whole shop"', "Plan the rota for the whole shop"),
+            (
+                '"A good grasp of stock control from the buying side: orders, returns, waste, audits and shelf space"',
+                "A good grasp of stock control from the buying side",
+            ),
+            (
+                '"Build the pages where customers see and compare the prices of every shop near them"',
+                "Build the pages where customers see and compare...",
+            ),
+        ):
+            with self.subTest(want):
+                self.assertEqual(self.prepared(want)[layout.EXAMPLES], f"- **{label}:** Built one in 2024")
+
+    def test_research_from_before_the_ranking_gives_its_must_haves(self) -> None:
+        rows = "\n".join(f"| Skill {n} | Shown in {n} | {'Strong' if n % 2 else 'Gap'} |" for n in range(1, 9))
+        table = f"| Must-have (from the advert) | Evidence | Strength |\n|---|---|---|\n{rows}\n\nMore on it."
+        found = layout.preparation_sections({roles.MUST_HAVES: table, roles.LETTER_GAPS: "- Skill 2 is missing."})
+        self.assertEqual(found[layout.WANT].count("\n| "), layout.MOST_WANTED)
+        self.assertIn("| Skill 2 | **Gap** |", found[layout.WANT])
+        self.assertTrue(found[layout.EXAMPLES].startswith("- **Skill 1:** Shown in 1\n- **Skill 3:** Shown in 3"))
+        self.assertEqual(found[layout.ANSWERS], layout.NO_ANSWERS)
 
 
 class LightResearch(Tracker):
@@ -348,6 +435,7 @@ class LightResearch(Tracker):
         for name in (field for fields in layout.LIGHT_ROWS.values() for field in fields.values()):
             with self.subTest(name):
                 self.assertIn(research.CELL, asked[name]["description"])
+        self.assertIn("source right after it as a Markdown link", research.CELL)
 
 
 class WhatADraftIsWrittenFrom(Tracker):

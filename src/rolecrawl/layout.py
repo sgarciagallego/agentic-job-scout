@@ -19,6 +19,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import dropwhile, takewhile
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
@@ -99,8 +100,10 @@ FOUND_BY_AI = (
 NO_RESEARCH = f"Not researched yet. Moving the role to {names.TO_DRAFT} researches the company first."
 READ_BEFORE = "Read this before an interview. Your side comes only from your evidence."  # Preparation
 CSS_CLASS = "rolecrawl-index"  # on an Index note: the stylesheet shows four of its properties there
-FOLDED = "earlier"  # the callout that the stylesheet makes grey
 WORKING_TITLE = "Open the working notes"
+NO_ANSWERS = "No answer was prepared. The gaps are in the working notes below."
+MOST_WANTED = 6  # rows of "What they want most", as the research is asked for
+MORE_TITLE = "Open the full reasons and figures"  # Index, below its table
 IF_NOT_TRUE = f"If that is not true for you, change `{names.MOTIVATION.key}` and move the card to {names.TO_DRAFT}."  # Application
 
 
@@ -151,6 +154,12 @@ def facts(title: str, labels: Sequence[str], values: Mapping[str, str], none: st
     return table(["Fact", cell(title)], [[f"**{label}**", said(label)] for label in labels])
 
 
+def with_more(table: str, more: Mapping[str, str]) -> str:
+    """A table of facts, and below it in a fold what was too long for the cells of these rows."""
+    lines = [f"- **{label}:** {sentence(text)}" for label, text in more.items() if text.strip()]
+    return "\n\n".join([table, *([roles.folded(MORE_TITLE, "\n".join(lines))] if lines else [])])
+
+
 def read_rows(text: str, labels: Sequence[str]) -> tuple[dict[str, str], str]:
     """What an answer says for each of these rows, and what it says besides.
 
@@ -184,28 +193,6 @@ def points(items: Any) -> str:
         return "" if nothing(items) else roles.inert(items.strip())
     said = [roles.inline(str(i)).strip().removeprefix("- ") for i in items or []]
     return "\n".join(f"- {i}" for i in said if not nothing(i))
-
-
-def folded(title: str, text: str) -> str:
-    """Text in a callout that starts closed, for what most readers never need."""
-    body = "\n".join(f"> {line}".rstrip() for line in text.strip().splitlines())
-    return f"> [!{FOLDED}]- {title}\n{body}"
-
-
-def unfolded(text: str, title: str) -> str:
-    """What folded() put in the callout with this title, or "" when there is none."""
-    lines = text.splitlines()
-    start = next(
-        (i for i, line in enumerate(lines) if re.match(rf">\s*\[!\w+\][-+]?\s*{re.escape(title)}\s*$", line)), None
-    )
-    if start is None:
-        return ""
-    inside = []
-    for line in lines[start + 1 :]:
-        if not line.startswith(">"):
-            break
-        inside.append(line[1:].removeprefix(" "))
-    return "\n".join(inside)
 
 
 def _demoted(text: str) -> str:
@@ -312,8 +299,7 @@ def renewed(role: str, note: str, existing: str, new: Mapping[str, str], top: st
             kept.append(f"### {h}\n\n{was.strip()}")
     body = old | {h: text.strip() for h, text in new.items()}
     if kept:
-        before = body.pop(roles.EARLIER, roles.EARLIER_INTRO)
-        body[roles.EARLIER] = "\n\n".join([before.strip(), *kept])
+        body[roles.EARLIER] = roles.with_earlier(body.get(roles.EARLIER, ""), kept)
     in_order = {h: body[h] for h in HEADINGS[note] if h in body}
     out.text = roles.with_sections(top or above, roles.in_order(in_order, body))
     return out
@@ -351,7 +337,7 @@ _LINK = re.compile(r"\]\(<?(https?://[^)>\s]+)")
 
 
 LONGEST_CELL = 25  # words: with more, a table is no quicker to read than the text it stands for
-_SENTENCE_ENDS = re.compile(r"(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=[\"“'(\[]*[A-Z0-9£$€])")
+SENTENCE_ENDS = re.compile(r"(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)\s+(?=[\"“'(\[]*[A-Z0-9£$€])")
 _TARGET = re.compile(r"\]\([^)]*\)")  # where a link leads, which nobody reads
 
 
@@ -359,7 +345,7 @@ def fitted(text: str) -> tuple[str, str]:
     """A text for a cell, and the sentences too many for one. No sentence is cut, so the first stays however long."""
     text = roles.inline(text).strip()
     fits, seen = "", 0
-    for part in _SENTENCE_ENDS.split(text):
+    for part in SENTENCE_ENDS.split(text):
         seen += len(_TARGET.sub("]", part).split())
         if fits and seen > LONGEST_CELL:
             break
@@ -516,16 +502,53 @@ def want_rows(text: str) -> list[list[str]]:
     return [r for r in rows if len(r) >= 3 and not set(r[1]) <= set("-: ") and r[0].strip("# ").isdigit()]
 
 
+_FIRST_QUOTED = re.compile(r"[*_\s]*[\"“](.+?)[\"”](?=[*_\s]*(?:$|[/;,+&(]|(?:and|plus)\b))")
+
+
 def _plain_want(want: str) -> str:
-    """What they want in the advert's words, without the quotation marks that the ranked table has round them."""
+    """What they want in the advert's words: the first of several quotations, without the marks round it."""
+    if m := _FIRST_QUOTED.match(want):
+        want = m[1]
     want = re.sub(r"^[*_\s]*[\"“”]|[\"“”][*_\s]*$", "", want.strip()).strip().rstrip(".")
     return want[:1].upper() + want[1:]
 
 
-def _wants(text: str) -> str:
-    """The short table of what they want and how strong you are there, from the ranked one."""
+LABEL = 10  # words: the most that the label of an example has
+_LITTLE = re.compile(
+    "a|an|and|as|at|by|for|from|in|into|of|on|or|our|so|that|the|their|to|we|where|which|who|with|you|your", re.I
+)
+
+
+def _label(want: str) -> str:
+    """What they want in a few words: up to a comma or another pause where that is short enough, else its first ones."""
+    want = _plain_want(want)
+    if len(want.split()) <= LABEL:
+        return want
+    ends = [m.start() for m in re.finditer(r"[,.;:](?=\s)|\s[(\u2013\u2014-](?=\S|\s)", want)]
+    if fits := [end for end in ends if 2 <= len(want[:end].split()) <= LABEL]:
+        return want[: fits[-1]].rstrip()
+    words = want.split()[:8]
+    while words[1:] and _LITTLE.fullmatch(words[-1]):
+        words.pop()
+    return f"{' '.join(words)}..."
+
+
+def _asked_for(found: Mapping[str, str]) -> list[list[str]]:
+    """What they want most, each with your evidence and how strong it is: [want, evidence, strength].
+
+    Research from before it was ranked has only the table of must-haves, in the advert's order.
+    """
+    if rows := want_rows(found.get(roles.WANT, "")):
+        return [[row[1], row[2] if len(row) > 3 else "", row[-1]] for row in rows]
+    from_the_table = dropwhile(lambda line: not line.startswith("|"), found.get(roles.MUST_HAVES, "").splitlines())
+    rows = [_cells(line) for line in takewhile(lambda line: line.startswith("|"), from_the_table)][1:]
+    return [row for row in rows if len(row) == 3 and not set(row[0]) <= set("-: ")][:MOST_WANTED]
+
+
+def _wants(asked: Sequence[Sequence[str]]) -> str:
+    """The short table of what they want and how strong you are there."""
     rows = []
-    for _, want, *_, strength in want_rows(text):
+    for want, _, strength in asked:
         plain = strength.strip("*_ ").rstrip(".")
         rows.append([_plain_want(want), f"**{plain}**" if plain.lower() == "gap" else plain])
     return table(["They want", "You"], rows) if rows else f"{NOT_FOUND}."
@@ -543,24 +566,25 @@ def _answers(text: str) -> str:
         quoted = re.match(r"[\"“](.+)[\"”](.*)$", answer)
         spoken, after = (quoted[1], quoted[2].strip()) if quoted else (answer, "")
         out.append("\n\n".join(filter(None, (f"### {_plain_want(m[1])}", f'> "{spoken}"', after))))
-    return "\n\n".join(out) or f"{NONE}."
+    return "\n\n".join(out) or (f"{NONE}." if nothing(text) else NO_ANSWERS)
 
 
-def _examples(text: str) -> str:
-    """Your best examples from the ranked table: for a prompt of your own that does not ask for them."""
-    strong = [r for r in want_rows(text) if r[-1].strip("*_ ").lower() == "strong"]
-    return "\n".join(f"- **{_plain_want(r[1])}:** {r[2]}" for r in strong) or f"{NONE}."
+def _examples(asked: Sequence[Sequence[str]]) -> str:
+    """Your best examples: for research from before they were asked for, and for a prompt of your own that does not."""
+    strong = [(want, evidence) for want, evidence, how in asked if how.strip("*_ ").lower() == "strong"]
+    return "\n".join(f"- **{_label(want)}:** {evidence}" for want, evidence in strong) or f"{NONE}."
 
 
 def preparation_sections(found: Mapping[str, str]) -> dict[str, str]:
     """Every section of a Preparation note, from what the two steps of the deep research wrote."""
+    asked = _asked_for(found)
     whole = "\n\n".join(f"### {h}\n\n{_demoted(found[h].strip())}" for h in KEPT_WHOLE if found.get(h, "").strip())
     return {
-        WANT: _wants(found.get(roles.WANT, "")),
+        WANT: _wants(asked),
         ANSWERS: _answers(found.get(roles.LETTER_GAPS, "")),
-        EXAMPLES: found.get(EXAMPLES, "").strip() or _examples(found.get(roles.WANT, "")),
+        EXAMPLES: found.get(EXAMPLES, "").strip() or _examples(asked),
         QUESTIONS: found.get(QUESTIONS, "").strip() or f"{NOT_FOUND}.",
-        WORKING_NOTES: folded(WORKING_TITLE, whole) if whole else roles.NOT_PREPARED,
+        WORKING_NOTES: roles.folded(WORKING_TITLE, whole) if whole else roles.NOT_PREPARED,
     }
 
 
@@ -604,7 +628,7 @@ def working_notes(folder: Path) -> str:
         body = {h: prepared[h] for h in roles.PREPARED if h in prepared}
         return roles.with_sections("", body | {h: company[h] for h in PROFILE if h in company})
     body = roles.sections(_note(folder, roles.PREPARATION))[1]
-    inside = unfolded(body.get(WORKING_NOTES, ""), WORKING_TITLE)
+    inside = roles.unfolded(body.get(WORKING_NOTES, ""), WORKING_TITLE)
     found: dict[str, str] = {}
     parts = re.split(r"(?m)^### (.+?)[ \t]*$", inside)
     for h, text in zip(parts[1::2], parts[2::2], strict=True):

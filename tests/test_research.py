@@ -442,14 +442,14 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
         _, company, application = self.research()
         self.assertEqual(company["Mission"], "Something about it.")
         self.assertIn("Light mission. Sam says it is real.", company[roles.EARLIER])
-        self.assertIn("### Mission, until ", company[roles.EARLIER])
+        self.assertRegex(roles.in_earlier(company[roles.EARLIER])[0], "^### Mission, until ")
         self.assertIn("My own reason.", application[roles.EARLIER])
         self.assertEqual((list(company)[-1], list(application)[-1]), (roles.EARLIER, roles.EARLIER))
 
     def test_a_second_section_with_a_heading_of_ours_is_kept(self) -> None:
         self.company.write_text(self.company.read_text(encoding="utf-8") + "\n## Values\n\nMine.\n", encoding="utf-8")
         _, company, _ = self.research()
-        self.assertIn("Light values.\n\nMine.", company[roles.EARLIER])
+        self.assertIn("Light values.\n\nMine.", roles.in_earlier(company[roles.EARLIER])[0])
 
     def test_a_note_with_no_properties_keeps_its_text(self) -> None:
         self.company.write_text("Only my words.\n", encoding="utf-8")

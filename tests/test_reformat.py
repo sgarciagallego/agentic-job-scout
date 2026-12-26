@@ -12,7 +12,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import binned, cards, common, draft, files, init, layout, llm, names, reformat, roles, ui
@@ -33,6 +33,8 @@ company: "Fennelbridge"
 role: "Learning Designer"
 location: "Remote, Europe"
 advert: "https://fennelbridge.example/jobs/learning-designer"
+pay_min: 46000
+pay_max: 53000
 pay_advertised: "€54,000 to €62,000 a year"
 skills: "High"
 values: "Medium"
@@ -76,7 +78,7 @@ Skills are High when the core of the job is your proven strengths. [What the rat
 
 ## Details
 
-- **Pay:** Stated in the advert, for 40 hours.
+- **Pay:** Stated in the advert (€54,000 to €62,000 a year), converted to GBP.
 - **Years asked:** 4
 - **Posted:** 2026-11-23
 - **Found on:** [Remote Learners](https://remote-learners.example/1)
@@ -91,6 +93,7 @@ Skills are High when the core of the job is your proven strengths. [What the rat
 
 Femke, whom I met.
 """
+PAID = "Stated in the advert (€54,000 to €62,000 a year), converted to GBP."
 COMPANY = """---
 researched: 2026-11-30
 ---
@@ -192,10 +195,17 @@ ANSWER: dict[str, Any] = {
     "working_there": "Not found",
     "employees_say": "Not found",
     "news": "Opened in the Netherlands in March 2026 ([news](https://fennelbridge.example/news))",
+    "not_found": "Nobody found a red flag",
 }
 LONG_AGO = time.time() - 86400
 # The watcher moves these on by itself, or takes them off the board
 WAITS_FOR_THE_WATCHER = (names.TO_ADD, names.ADDING, names.TO_DRAFT, names.DRAFTING, names.NOT_APPLYING)
+
+
+def parts(text: str) -> dict[str, str]:
+    """A text by its "### " headings."""
+    split = re.split(r"(?m)^### (.+)\n+", text)
+    return {h: said.strip() for h, said in zip(split[1::2], split[2::2], strict=True)}
 
 
 class OlderRoles(unittest.TestCase):
@@ -237,6 +247,12 @@ class OlderRoles(unittest.TestCase):
 
     def body(self, note: str) -> dict[str, str]:
         return roles.sections(self.note(note))[1]
+
+    def kept(self, note: str) -> dict[str, str]:
+        """What a note keeps of the older one, by the heading it had there. All of it is in the fold."""
+        inside, around = roles.in_earlier(self.body(note).get(roles.EARLIER, ""))
+        self.assertEqual(around, "")
+        return parts(inside)
 
     def held(self) -> dict[str, tuple[bytes, float]]:
         """Every file of the tracker, but for the bin: what it holds and when it was changed."""
@@ -281,7 +297,7 @@ class WhatAMoveKeeps(OlderRoles):
             self.assertEqual(text.split("\n---", 1)[0], f"{head}\ncssclasses:\n  - {layout.CSS_CLASS}")
             self.assertEqual((body[roles.MY_NOTES], body["People"]), (MINE, "Femke, whom I met."))
             self.assertIn("A line you typed above the first heading.", text)
-            self.assertIn("### Fit\n\nA line of yours under Fit.", body[roles.EARLIER])
+            self.assertEqual(self.kept(roles.INDEX)["Fit"], "A line of yours under Fit.")
             self.assertEqual(self.body(roles.COMPANY)["Whom I asked"], "A friend who left in 2024.")
             self.assertIn("researched: 2026-11-30\n", self.note(roles.COMPANY))
             application = self.body(roles.APPLICATION)
@@ -357,7 +373,7 @@ class WhatAMoveKeeps(OlderRoles):
         self.move(with_ai=False)
         does = "Fennelbridge makes a visit planner ([about](https://fennelbridge.example/about))"
         self.assertIn(f"| **What it does** | {does} |", self.body(roles.COMPANY)[layout.GLANCE])
-        self.assertIn("- 140 agencies use it, by one estimate", self.body(roles.COMPANY)[roles.EARLIER])
+        self.assertIn("- 140 agencies use it, by one estimate", self.kept(roles.COMPANY)["Mission"])
 
     def test_the_old_notes_are_in_the_bin_as_they_were(self) -> None:
         self.move()
@@ -383,8 +399,11 @@ class WhatAMoveKeeps(OlderRoles):
             rows = dict(re.findall(r"(?m)^\| \*\*(.+?)\*\* \| (.+) \|$", glance))
             self.assertEqual(rows["Closes"], "13 January 2027. Posted 23 November 2026")
             self.assertEqual(rows["Skills"], "High. The advert asks for 4 years")
-            self.assertEqual(rows["Pay"], "Stated in the advert, for 40 hours")
-            self.assertIn("reviewed again on 2026-12-02", rows["Your rules"].replace("Reviewed", "reviewed"))
+            amount = "£46,000 to £53,000 a year, converted to GBP. The advert says €54,000 to €62,000 a year"
+            self.assertEqual(rows["Pay"], amount)
+            self.assertEqual(rows["Place"], "Remote, Europe. Two trips a year to Utrecht")
+            again = "Reviewed again on 2 December 2026 because the advert changed after an earlier review"
+            self.assertEqual(rows["Your rules"], f"Passes. {again}")
             links = self.note(roles.INDEX).split("\n---\n", 1)[1].split("\n\n")[0]
             self.assertIn("https://remote-learners.example/1", links)
             self.assertIn("https://fennelbridge.example/jobs/1", links)
@@ -411,7 +430,7 @@ class WhatTheAIIsAsked(OlderRoles):
     def test_the_prompt_names_each_field_about_the_job_and_no_other(self) -> None:
         prompt = files.prompt_file(reformat.PROMPT, shipped=True)[1]
         named = re.findall(r"(?m)^- ([a-z_]+(?:, [a-z_]+)*):", prompt)
-        self.assertEqual(tuple(", ".join(named).split(", ")), reformat.INDEX_FIELDS)
+        self.assertEqual(tuple(", ".join(named).split(", ")), (*reformat.INDEX_FIELDS, "not_found"))
 
     def test_it_is_asked_about_the_employer_only_when_somebody_looked_it_up(self) -> None:
         self.assertEqual(set(reformat.schema(True)["required"]), set(ANSWER))
@@ -449,16 +468,17 @@ class WhatTheAIIsAsked(OlderRoles):
         self.assertEqual(self.body(roles.INDEX)[roles.MY_NOTES], MINE)
 
     def test_a_section_that_the_answer_says_nothing_for_stays_whole(self) -> None:
-        self.ai.return_value = ANSWER | {"news": "Not found", "falls_short": "", "has_in_part": [], "nice_to_have": []}
+        nothing = {"news": "Not found", "falls_short": "", "has_in_part": [], "nice_to_have": [], "to_check": []}
+        self.ai.return_value = ANSWER | nothing
         self.move()
-        self.assertIn(roles.sections(COMPANY)[1]["Recent news"], self.body(roles.COMPANY)[roles.EARLIER])
-        self.assertIn("No work in health or social care", self.body(roles.INDEX)[roles.EARLIER])
+        self.assertEqual(self.kept(roles.COMPANY)["Recent news"], roles.sections(COMPANY)[1]["Recent news"])
+        self.assertIn("No work in health or social care", self.kept(roles.INDEX)["Gaps"])
 
     def test_so_does_one_you_changed_after_rolecrawl_wrote_it(self) -> None:
         benefits = roles.sections(COMPANY)[1]["Benefits"]
         cards.wrote(ROLE, {"Benefits": "Something shorter.", "Mission": roles.sections(COMPANY)[1]["Mission"]})
         self.move()
-        self.assertIn(f"### Benefits\n\n{benefits}", self.body(roles.COMPANY)[roles.EARLIER])
+        self.assertEqual(self.kept(roles.COMPANY)["Benefits"], benefits)
 
 
 class Facts(unittest.TestCase):
@@ -489,22 +509,275 @@ class Facts(unittest.TestCase):
         self.assertEqual(reformat.facts("1. First\n2. Second, in [[Roles/Acme 9/Ad|the advert]]. It may help"), set())
 
     def test_a_doubt_has_to_stand_beside_its_own_fact(self) -> None:
-        line = "- It has 48 people, by one estimate."
-        self.assertTrue(reformat.New("48 people by an estimate").has(line))
-        self.assertFalse(reformat.New("48 people\nPay of 60k is an estimate").has(line))
-
-    def test_a_line_with_nothing_to_compare_is_missed_only_when_it_may_be_yours(self) -> None:
-        new = reformat.New("They ship weekly.")
-        for line, unsure, there in (
-            ("I like them.", False, True),
-            ("I like them.", True, False),
-            ("they ship", True, True),
+        line = "It has 48 people, by one estimate."
+        for new, there in (
+            ("48 people by an estimate", True),
+            ("48 people\nPay of 60k is an estimate", False),
+            ("48 people, seen only in a search summary", True),
         ):
-            self.assertEqual(new.has(line, unsure), there, (line, unsure))
+            with self.subTest(new):
+                self.assertEqual((reformat.New(new).has(line), reformat.New(new).says(line)), (there, there))
+        line = "They have offices in Leeds and Porto, which I could not confirm."
+        self.assertFalse(reformat.New("Offices in Leeds and Porto.\nThe pay is unclear.").says(line))
+        self.assertTrue(reformat.New("Offices in Leeds and Porto, not confirmed.").says(line))
+
+    def test_a_sentence_is_there_when_the_new_notes_say_it_in_other_words(self) -> None:
+        new = reformat.New("Plans visits for home care agencies across Europe, from offices in Porto and Leeds.")
+        for old, there in (
+            ("It has offices in Leeds and in Porto.", True),
+            ("The agencies plan their home visits with it, across Europe.", True),
+            ("It opened a hospital in the spring.", False),
+            ("The offices are in Leeds, Porto and Turin.", False),  # a name
+            ("No reviews by employees, managers or founders were found.", False),
+            ("No news found.", True),
+            ("Check them.", True),
+        ):
+            with self.subTest(old):
+                self.assertEqual(new.says(old), there)
+
+    def test_one_that_you_may_have_typed_has_to_be_there_nearly_whole(self) -> None:
+        new = reformat.New("They ship weekly, and plan visits with home care agencies.")
+        for old, sure, unsure in (
+            ("They plan visits with several care agencies.", True, True),
+            ("They plan visits, and I like agencies that listen.", True, False),
+            ("they ship weekly", True, True),
+            ("I like them.", False, False),
+        ):
+            with self.subTest(old):
+                self.assertEqual((new.says(old), new.says(old, unsure=True)), (sure, unsure))
 
     def test_a_number_in_words_may_come_back_in_figures_and_no_other(self) -> None:
         self.assertEqual(reformat.invented({"pay": "6 months of 2 trips"}, "Six months, two trips."), [])
         self.assertEqual(reformat.invented({"pay": "7 months"}, "Six months, two trips."), ["7"])
+
+
+class WhatStays(unittest.TestCase):
+    """left_out(): what of the old notes is still to be read below the new ones."""
+
+    NEW = "It plans visits ([about](https://fennelbridge.example/about)). 48 people work there. Not found: the pension."
+    ANSWER: ClassVar[dict[str, Any]] = {"what_it_does": "x", "values": "x", "not_found": "The pension"}
+
+    def left(self, old: dict[str, str], new: str = NEW) -> dict[str, str]:
+        return parts("\n\n".join(reformat.left_out(old, new, self.ANSWER)))
+
+    def test_only_the_sentences_that_the_new_notes_lack_stay_with_what_they_start_from(self) -> None:
+        line = "- It plans visits. 48 people work there. The founder is a nurse. She sold a clinic in 2019."
+        self.assertEqual(
+            self.left({"Mission": line}), {"Mission": "- The founder is a nurse. She sold a clinic in 2019."}
+        )
+
+    def test_the_link_at_the_end_of_a_line_stays_with_what_stays_of_it(self) -> None:
+        cited = "[Example News](https://news.example/1)"
+        self.assertEqual(
+            self.left({"Mission": f"48 people work there. A nurse founded the company. {cited}"}),
+            {"Mission": f"A nurse founded the company. {cited}"},
+        )
+
+    def test_a_link_that_is_all_that_is_missing_stays_alone(self) -> None:
+        old = {
+            "Mission": "- 48 people work there ([Example News](https://news.example/1)).",
+            "Sources": "- https://fennelbridge.example/about\n- [Careers](https://fennelbridge.example/careers)",
+        }
+        sources = "- [Careers](https://fennelbridge.example/careers)\n- [Example News](https://news.example/1)"
+        self.assertEqual(self.left(old), {"Sources": sources})
+        del old["Sources"]
+        self.assertEqual(self.left(old), {"Sources": "- [Example News](https://news.example/1)"})
+
+    def test_a_line_that_introduces_others_stays_only_with_them(self) -> None:
+        old = "It works on:\n- the visits it plans.\n- a chart for nurses."
+        self.assertEqual(self.left({"Mission": old}), {"Mission": "It works on:\n- a chart for nurses."})
+        self.assertEqual(self.left({"Mission": "It works on:\n- the visits it plans."}), {})
+
+    def test_what_nobody_found_is_not_said_twice(self) -> None:
+        old = "Not found. I could not open the pension page. The careers page returned a 404."
+        self.assertEqual(self.left({"What employees say": old, "Values": "Pension: Not found."}), {})
+
+
+class WhatAReaderWouldTripOver(OlderRoles):
+    """What a move of eight real roles showed: words said twice, words of the old notes, and claims that nobody made."""
+
+    def index(self, *changes: tuple[str, str]) -> None:
+        """The older role as it was, but for these changes in its Index."""
+        shutil.rmtree(self.folder)
+        self.role()
+        text = INDEX
+        for old, new in changes:
+            self.assertIn(old, text)
+            text = text.replace(old, new)
+        self.save(self.folder / "Index.md", text)
+
+    def rows(self) -> dict[str, str]:
+        rows = layout.read_rows(self.body(roles.INDEX)[layout.GLANCE], layout.ROWS[roles.INDEX, layout.GLANCE])
+        return rows[0]
+
+    def below(self) -> str:
+        """What is in the fold below the table of Index."""
+        return roles.unfolded(self.body(roles.INDEX)[layout.GLANCE], layout.MORE_TITLE)
+
+    def test_an_answer_that_speaks_of_the_old_notes_or_the_rating_is_sent_back(self) -> None:
+        for name, said, wrong in (
+            ("why_it_fits", "It suits you, although the old notes rule it out", "the old notes"),
+            ("red_flags", ["**No pay.** The notes do not say what it is."], "The notes"),
+            ("why_it_fits", "You did this in 9 days, so it is a Medium fit", "Medium fit"),
+            ("values_why", "The match is only medium", "match is only medium"),
+        ):
+            with self.subTest(said):
+                self.ai.reset_mock()
+                self.ai.side_effect = [ANSWER | {name: said}, dict(ANSWER)]
+                self.assertEqual(reformat.ask(self.cfg, reformat.Old.read(self.folder)), ANSWER)
+                self.assertIn(f'You wrote "{wrong}"', self.ai.call_args.args[1])
+        self.ai.side_effect = None
+        self.ai.return_value = ANSWER | {"falls_short": "The skills fit is low"}
+        with self.assertRaisesRegex(reformat.FaultError, "the rating where the reason goes"):
+            self.move()
+
+    def test_words_that_the_notes_have_themselves_are_let_through(self) -> None:
+        said = {"why_it_fits": "They fit the notes that nurses take", "values_why": "High standards fit you"}
+        self.assertEqual(reformat.faults(said, "It fits the notes that nurses take"), [])
+
+    def test_pay_that_the_advert_states_is_an_amount_in_the_table(self) -> None:
+        for said, cell in (
+            ("Stated in the advert.", "£46,000 to £53,000 a year"),
+            (
+                "Stated in the advert (£3,833 to £4,416 a month). The year shown is 12 months of it.",
+                "£46,000 to £53,000 a year, for 12 months. The advert says £3,833 to £4,416 a month",
+            ),
+            (
+                "Stated in the advert (£200 a day). That is at most £52,000 a year, for 260 days.",
+                "£200 a day. That is at most £52,000 a year, for 260 days",
+            ),
+        ):
+            with self.subTest(said):
+                self.index((PAID, said))
+                self.move()
+                self.assertEqual(self.rows()["Pay"], cell)
+
+    def test_the_rate_of_the_market_is_short_in_the_table_and_whole_below_it(self) -> None:
+        market = (
+            "UK market rate, not this company's: ITJobsWatch 'learning designer', permanent adverts, 6 months to "
+            "17 Dec 2026: median £45,999, middle half £38,250 to £52,000, 1137 salaries quoted. Data CC BY-NC-SA, "
+            "itjobswatch.co.uk."
+        )
+        rate = (
+            "The middle half of UK adverts for a learning designer pay £40,000 to £50,000 "
+            "([ITJobsWatch](https://www.itjobswatch.co.uk), CC BY-NC-SA)"
+        )
+        unread = 'The advert states pay, but rolecrawl could not read it as a year\'s: "£9/year".'
+        for before, cell in (("", f"Not given. {rate}"), (f"{unread} ", f"{unread} {rate}")):
+            with self.subTest(before):
+                self.index((PAID, before + market))
+                self.move()
+                self.assertEqual(self.rows()["Pay"], cell)
+                self.assertIn("The middle half is £38,250 to £52,000 and the median £45,999, from 1,137", self.below())
+                self.assertNotIn(roles.DETAILS, self.kept(roles.INDEX))
+
+    def test_the_kinds_of_rule_are_in_the_table_and_the_reasons_below_it(self) -> None:
+        why = (
+            "its title is outside `job_titles`, or matches `title_exclude` or `core_title_exclude`; "
+            'Claude\'s review excluded it: "Hybrid in Utrecht; not remote."'
+        )
+        self.index(
+            ("- **Terms:** Two", f"- **Added by hand:** A run would have left this out: {why}.\n- **Terms:** Two")
+        )
+        self.move()
+        cell = "A run would have left it out, for its title and because it is not fully remote"
+        self.assertTrue(self.rows()["Your rules"].startswith(cell), self.rows())
+        self.assertIn(f"- **Your rules:** A run would have left it out: {why}", self.below())
+
+    def test_a_place_that_the_advert_says_again_is_said_once(self) -> None:
+        for said, terms, place, below in (
+            ('the advert says "Europe (Remote)".', "", "Remote, Europe", ""),
+            (
+                'the advert says "Location: "Europe" only".',
+                "",
+                "Remote, Europe. The advert says \"Location: 'Europe' only\"",
+                "",
+            ),
+            (
+                'the advert says "Anywhere within 2 hours of Utrecht".',
+                "- **Terms:** Two trips a year to Utrecht.\n",
+                "Remote, Europe. Two trips a year to Utrecht",
+                '- **Place:** The advert says "Anywhere within 2 hours of Utrecht".',
+            ),
+        ):
+            with self.subTest(said):
+                self.index(
+                    ("- **Terms:** Two trips a year to Utrecht.\n", terms),
+                    ("- **Years asked:** 4", f"- **Location:** {said}\n- **Years asked:** 4"),
+                )
+                self.move()
+                self.assertEqual((self.rows()["Place"], self.below()), (place, below))
+
+    def test_notes_that_give_no_reason_and_no_gap_say_so_and_claim_nothing(self) -> None:
+        changes = (
+            (
+                "It turns a classroom induction into short lessons on a phone, as you did in 9 days for warehouse staff.",
+                "not recorded.",
+            ),
+            ('Its own rule is to "ask the carer first".', "not rated."),
+            ("- **Gap:** No work in health or social care, which the advert says would help\n", ""),
+            ("- **Gap:** Dutch: only a course in 2021\n", ""),
+            ("- **Check:** whether the 2 trips are paid for.", "- **Employment:** Not stated: confirm"),
+        )
+        nothing: dict[str, Any] = {"why_it_fits": "", "values_why": "", "falls_short": "", "has_in_part": []}
+        self.ai.return_value = ANSWER | nothing | {"nice_to_have": [], "to_check": ["Is the job permanent?"]}
+        for with_ai in (True, False):
+            with self.subTest(with_ai=with_ai):
+                self.index(*changes)
+                self.move(with_ai)
+                body = self.body(roles.INDEX)
+                self.assertEqual(body[layout.FITS], "No reason was written down.")
+                self.assertEqual(body[layout.SHORT], "No gap was written down.")
+                self.assertEqual(sum("permanent" in line for line in body[layout.CHECK].splitlines()), 1)
+                self.assertEqual(self.kept(roles.INDEX), {"Fit": "A line of yours under Fit."})
+
+    def test_what_nobody_found_is_asked_for_and_stands_under_its_heading(self) -> None:
+        self.move()
+        self.assertEqual(self.body(roles.COMPANY)[layout.MISSING], "Nobody found a red flag")
+        self.assertIn("not_found", self.ai.call_args.args[2]["required"])
+
+    def test_what_nobody_found_is_read_from_the_old_notes_when_the_ai_names_nothing(self) -> None:
+        news = "None found in the last year. The careers page did not load."
+        for text, said in (
+            (
+                COMPANY.replace("## Recent news\n", f"## Recent news\n\n{news}\n"),
+                "- **Recent news:** None found in the last year.",
+            ),
+            (COMPANY, "Nothing was written down as missing."),
+        ):
+            for answer in (ANSWER | {"not_found": ""}, None):
+                with self.subTest(said, with_ai=bool(answer)):
+                    self.index()
+                    self.save(self.folder / "Company.md", text)
+                    self.ai.return_value = answer
+                    self.move(bool(answer))
+                    self.assertEqual(self.body(roles.COMPANY)[layout.MISSING], said)
+
+    def test_what_was_under_earlier_research_is_folded_with_the_rest(self) -> None:
+        open_text = "\n## Earlier research\n\nKept in case.\n\n### Values, until 2026-12-01\n\n- Be kind.\n"
+        self.save(self.folder / "Company.md", f"{COMPANY}{open_text}")
+        self.save(self.folder / "Application.md", f"{APPLICATION}{open_text}")
+        self.move()
+        for note in (roles.COMPANY, roles.APPLICATION):
+            self.assertEqual(self.kept(note)["Values, until 2026-12-01"], "- Be kind.")
+        self.assertEqual(self.body(roles.COMPANY)[roles.EARLIER].count(roles.EARLIER_TITLE), 1)
+
+    def test_research_from_before_the_fixed_headings_is_what_the_ai_writes_from(self) -> None:
+        first = "It makes a visit planner ([about](https://fennelbridge.example/about)). Its founder keeps bees."
+        earlier = f"From before the company notes had fixed sections. The next research replaces it.\n\n### The company\n\n{first}"
+        self.save(self.folder / "Company.md", f"---\nresearched: 2026-11-30\n---\n\n## Earlier research\n\n{earlier}\n")
+        self.ai.return_value = dict.fromkeys(ANSWER, "Not found") | {
+            "what_it_does": "Makes a visit planner ([about](https://fennelbridge.example/about))"
+        }
+        self.move()
+        self.assertIn(first, self.ai.call_args.args[1])
+        self.assertIn("| **What it does** | Makes a visit planner", self.body(roles.COMPANY)[layout.GLANCE])
+        self.assertEqual(
+            self.kept(roles.COMPANY),
+            {
+                reformat.THE_COMPANY: "It makes a visit planner ([about](https://fennelbridge.example/about)). Its founder keeps bees."
+            },
+        )
 
 
 class SafeToStop(OlderRoles):

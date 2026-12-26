@@ -42,8 +42,12 @@ from .publish import Role, company_of
 log = logging.getLogger(__name__)
 # The first fields are the rows and headings of the role's Company note, in its order (layout.LIGHT_ROWS, LIGHT_TEXTS).
 # Each asks for one thing, as small AIs read it too
-# How long each answer that fills one cell of a table may be: a longer one makes the table hard to read
-CELL = "in at most 15 words, as it goes in one cell of a table"
+# How long each answer that fills one cell of a table may be: a longer one makes the table hard to read. Its link is
+# asked for here too, as an AI that is told to be short leaves it out
+CELL = (
+    "in at most 15 words, as it goes in one cell of a table, each fact with its source right after it as a Markdown "
+    "link, which does not count as a word"
+)
 LIGHT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -256,7 +260,8 @@ def closed_to_home(jobs: list[dict[str, Any]], country: str) -> list[dict[str, A
         j["verdict"] |= {
             "decision": "exclude",
             "open_to_home": "No",
-            "reason": f"Research found it's closed to someone living in {country}: {j['research'].get('hires_from', '')}",
+            "reason": f"Research found it's closed to someone living in {country}: "
+            f"{roles.without_links(j['research'].get('hires_from', ''))}",
         }
     return closed
 

@@ -24,7 +24,7 @@ import os
 import re
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -69,9 +69,16 @@ DOCUMENTS, LOG = "Documents", "Log"
 # The last section of a Company or Application note, once research or a new draft has replaced text there. Nothing
 # tells text you typed into a section from the research it was in, so what is replaced is kept, never dropped.
 EARLIER = "Earlier research"
-EARLIER_INTRO = (
-    "What later research or a new draft replaced, kept in case you had typed in it. Delete what you do not need."
+EARLIER_INTRO = "What stood in this note before, in case you typed in it or still need it. Delete what you do not need."
+EARLIER_TITLE = "Open what the older notes said"
+# What earlier versions wrote there in its place, above text that was not folded
+_EARLIER_INTROS = (
+    EARLIER_INTRO,
+    "What later research or a new draft replaced, kept in case you had typed in it. Delete what you do not need.",
+    "From before the company notes had fixed sections. The next research replaces it.",
+    "From before the company notes had fixed sections.",
 )
+FOLDED = "earlier"  # the callout that the stylesheet makes grey
 NOT_PREPARED = "Not prepared yet."
 NOT_RESEARCHED = "Not researched yet."
 # What a new Index has under "My notes" until you write there, now and in earlier versions.
@@ -180,6 +187,11 @@ def inline(text: str) -> str:
     return _inert_line(_INLINE_QUERY.sub(r"\1\\`", _DEFINITION.sub(r"\1\\[", one)), False, "")
 
 
+def without_links(text: str) -> str:
+    """Text without its links to web pages, nor the brackets round one, for a sentence that is quoted elsewhere."""
+    return re.sub(r"\s*\(?\[[^\]\[]*\]\(<?https?://[^)\s]+\)\)?", "", text)
+
+
 def _inert_line(line: str, headings: bool, previous: str) -> str:
     """One line that is not a code fence, made inert as inert() says."""
     if headings:
@@ -209,21 +221,66 @@ def sections(text: str) -> tuple[str, dict[str, str]]:
     return parts[0], out
 
 
+def folded(title: str, text: str) -> str:
+    """Text in a callout that starts closed, for what most readers never need."""
+    body = "\n".join(f"> {line}".rstrip() for line in text.strip().splitlines())
+    return f"> [!{FOLDED}]- {title}\n{body}"
+
+
+def _fold(text: str, title: str) -> tuple[str, str] | None:
+    """What folded() put in the callout with this title, and the text around it. None when there is none."""
+    lines = text.splitlines()
+    head = re.compile(rf">\s*\[!\w+\][-+]?\s*{re.escape(title)}\s*$")
+    start = next((i for i, line in enumerate(lines) if head.match(line)), None)
+    if start is None:
+        return None
+    end = next((i for i, line in enumerate(lines) if i > start and not line.startswith(">")), len(lines))
+    inside = [line[1:].removeprefix(" ") for line in lines[start + 1 : end]]
+    return "\n".join(inside), "\n".join([*lines[:start], *lines[end:]])
+
+
+def unfolded(text: str, title: str) -> str:
+    """What folded() put in the callout with this title, or "" when there is none."""
+    found = _fold(text, title)
+    return found[0] if found else ""
+
+
+def in_earlier(section: str) -> tuple[str, str]:
+    """What the section EARLIER keeps, and what you typed there outside its fold.
+
+    Before it had a fold, all below its introduction is what it keeps.
+    """
+    inside, around = _fold(section, EARLIER_TITLE) or ("", section)
+    for intro in _EARLIER_INTROS:
+        around = around.replace(intro, "", 1)
+    return (inside.strip(), around.strip()) if inside else (around.strip(), "")
+
+
+def with_earlier(section: str, parts: Sequence[str] = ()) -> str:
+    """The section EARLIER with these parts added to what it keeps, all in one fold. "" when that is nothing."""
+    kept, yours = in_earlier(section)
+    inside = "\n\n".join(filter(None, (kept, *(part.strip() for part in parts))))
+    fold = f"{EARLIER_INTRO}\n\n{folded(EARLIER_TITLE, inside)}" if inside else ""
+    return "\n\n".join(filter(None, (fold, yours)))
+
+
 def replaced(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
     """A note's sections with `new` put in, and what that replaces kept under EARLIER, dated.
 
     A section is kept whole when any line of it is not in its new text. Placeholders are not kept, nor
     is text EARLIER holds already.
     """
-    out = old | new
-    kept = old.get(EARLIER, "")
+    earlier = old.get(EARLIER, "")
+    kept = "\n".join(in_earlier(earlier))
+    parts = []
     for heading, text in new.items():
         was = old.get(heading, "").strip()
         if was in ("", NOT_FOUND, NOT_PREPARED, NOT_RESEARCHED) or was in kept:
             continue
         if not {line.strip() for line in was.splitlines()} <= {line.strip() for line in text.splitlines()} | {""}:
-            kept = f"{kept or EARLIER_INTRO}\n\n### {heading}, until {today()}\n\n{was}"
-    return out | ({EARLIER: kept} if kept else {})
+            parts.append(f"### {heading}, until {today()}\n\n{was}")
+    out = old | new
+    return out | {EARLIER: with_earlier(earlier, parts)} if parts else out
 
 
 def nothing(text: str) -> bool:

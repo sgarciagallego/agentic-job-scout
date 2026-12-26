@@ -95,7 +95,7 @@ hiring_for: one sentence of at most 25 words. Say what the employer does, then w
 "A bank for small firms, hiring a payroll officer to run its monthly pay."
 why_it_fits: one or two connected sentences, at most 40 words together, on why {{name}}'s skills fit the core of
 the job. Join the facts with words such as "because", "and" or "although", so that each says why the one before it
-matters.
+matters. The note has the rating in a table, so give the reason and never the rating: not "a Medium fit".
 values_why: one sentence of at most 30 words that can follow why_it_fits. Say which of the things that matter to
 {{name}} the advert matches, and what in the advert shows it. For Low, "The advert says nothing about what matters to
 you in work."

@@ -133,13 +133,30 @@ def stated(said: figures.Reading, advertised: str, code: str) -> str:
     return f"{amount}, for 12 months. The advert says {advertised}" if said.per == "month" else amount
 
 
+def market_rate(title: str, low: int, high: int) -> str:
+    """What others pay, for the table in Index, with the credit that the figures' licence asks for."""
+    return (
+        f"The middle half of UK adverts for {'an' if title[0] in 'aeiou' else 'a'} {title} pay "
+        f"£{round5k(low):,} to £{round5k(high):,} ([ITJobsWatch]({MARKET_SOURCE}), CC BY-NC-SA)"
+    )
+
+
+def market_basis(low: int, high: int, median: int, adverts: int, period: str) -> str:
+    """The exact figures that market_rate() rounds, and what they are from, for the fold below the table."""
+    when = f" in the {period}" if period else ""
+    return (
+        f"The middle half is £{low:,} to £{high:,} and the median £{median:,}, "
+        f"from {adverts:,} permanent adverts{when}. The rate is the market's, not this company's"
+    )
+
+
 def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, Any]:
     """Pay for an included role, in the note's standard form.
 
     Returns pay_min and pay_max (a year, in the pay currency, or None), pay_basis (one of the values
     above), pay_advertised (the advert's own wording, or ""), detail (the pay in words, or that it is not given and
     what others say, for the table in Index) and, with a figure of the company's own, check
-    (a currency that was assumed, for you to confirm, or "").
+    (a currency that was assumed, for you to confirm, or ""). A market rate has more: the figures it is from.
     """
     rules = Rules(settings.with_defaults({"job_titles": []} | (cfg or {})))
     home = places.country(rules.cfg)
@@ -185,16 +202,13 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
     covered = home["code"] == _MARKET["country"] and code == _MARKET["currency"]
     m = market(job["title"]) if covered else None
     if m and m.get("median"):
-        detail = (
-            f"{ungiven}. The middle half of UK adverts for {'an' if m['title'][0] in 'aeiou' else 'a'} {m['title']} "
-            f"pay £{round5k(m['p25']):,} to £{round5k(m['p75']):,} ([ITJobsWatch]({MARKET_SOURCE}), CC BY-NC-SA)"
-        )
         return {
             "pay_min": round5k(m["p25"]),
             "pay_max": round5k(m["p75"]),
             "pay_basis": MARKET,
             "pay_advertised": advertised,
-            "detail": detail,
+            "detail": f"{ungiven}. {market_rate(m['title'], m['p25'], m['p75'])}",
+            "more": market_basis(m["p25"], m["p75"], m["median"], m["n"], m["period"]),
         }
     return {
         "pay_min": None,

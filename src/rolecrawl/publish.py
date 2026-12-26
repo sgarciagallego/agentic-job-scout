@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from . import ai, cards, common, files, gate, layout, names, reasons, roles, settings, status, yaml_text
+from . import ai, cards, common, files, gate, layout, names, places, reasons, roles, settings, status, yaml_text
 from . import notify as alerts
 from .changes import set_aside
 from .common import Config, Job, key, locked, note_lock, today
@@ -273,19 +273,79 @@ def long_date(value: str) -> str:
     return f"{day.day} {day:%B %Y}"
 
 
-def your_rules(job: Job) -> str:
-    """Whether a run would have added this role, which is a question only for one you added by hand.
+# What each setting that a reason names is about, for the table in Index
+RULED_BY = {
+    "its title": ("job_titles", "title_exclude", "core_title_exclude"),
+    "its place": ("commutable", "locations_ok", "locations_blocked"),
+    "its office days": ("office_days_max",),
+    "its kind of contract": ("employment_types",),
+    "its pay": ("salary_floor",),
+    "what it requires": ("off_stack_must_haves",),
+    "what it does not mention": ("advert_must_mention",),
+    "its skills fit": ("tracker_min_fit",),
+}
+
+
+def left_out_for(why: Iterable[str]) -> str:
+    """The kinds of rule that would have left a role out, from the full reasons, which name their settings."""
+    of_it: list[str] = []  # for its title
+    as_it: list[str] = []  # because it is hybrid
+    for reason in why:
+        way = re.match(r"it is ([\w-]+), which your `work_setup`", reason)
+        if about := next((a for a, by in RULED_BY.items() if any(f"`{name}`" in reason for name in by)), ""):
+            of_it.append(about)
+        elif "`work_setup`" in reason:
+            as_it.append(f"it is {way[1]}" if way else "it is not fully remote")
+        elif re.search(r"\bclosed to\b|\bwhere you live\b", reason):
+            as_it.append("it is closed to people where you live")
+        elif "review excluded it" in reason:
+            remote = re.search(r"\bnot (?:fully |100% )?remote\b", reason)
+            as_it.append("it is not fully remote" if remote else "the review excluded it")
+        elif reason == "it gives no location":
+            as_it.append(reason)
+        else:
+            of_it.append("another of your rules")
+    parts = [
+        f"{word} {reasons.both(list(dict.fromkeys(of)))}" for word, of in (("for", of_it), ("because", as_it)) if of
+    ]
+    return f"A run would have left it out, {' and '.join(parts)}"
+
+
+def your_rules(job: Job) -> tuple[str, str]:
+    """Whether a run would have added this role, a question only for one you added by hand, and the full reasons.
 
     Built from fixed words and the reasons add.py gave, each naming its setting, so nothing
     the AI wrote reads as the tool's own statement.
     """
     why = job.get("left_out_because") if job.get("by_hand") else None
-    said = f"A run would have left it out: {'; '.join(why)}" if why else "Passes"
+    said = left_out_for(why) if why else "Passes"
     if job.get("by_hand") and job.get("location_unchecked"):
         said += ". Its place was not checked, as the advert gives none"
     if job.get("edited"):
         said += f". Reviewed again on {long_date(today())}, as the advert changed after an earlier review"
-    return said
+    return said, f"A run would have left it out: {'; '.join(why)}" if why else ""
+
+
+# Words round a place that say nothing of it
+_NO_PLACE = re.compile("a|an|fully|in|includes|is|job|list|locations?|role|the|this")
+
+
+def same_place(said: str, again: str) -> bool:
+    """Whether `again` names nothing that `said` does not, such as "Location: United Kingdom (Remote)" after "Remote, UK"."""
+
+    def words(text: str) -> set[str]:
+        for name, country in places.COUNTRIES.items():
+            text = re.sub(rf"\b{re.escape(name)}\b", country["short"], text, flags=re.I)
+        return {word for word in re.findall(r"\w+", text.lower()) if not _NO_PLACE.fullmatch(word)}
+
+    return words(re.sub(r"(?i)^\W*the advert says\b", "", again)) <= words(said)
+
+
+def place(location: str, more: str) -> str:
+    """Where the job can be done from, then what else is said of that. Neither is there when the other says all of it."""
+    if layout.nothing(more) or same_place(location, more):
+        return location
+    return more if same_place(more, location) and '"' not in more else f"{location}. {more}"
 
 
 def closing(job: Job) -> str:
@@ -301,20 +361,21 @@ def closing(job: Job) -> str:
 
 def at_a_glance(job: Job) -> str:
     """Index's table of facts. Each is a property too, or what explains one."""
-    v = job["verdict"]
-    terms = "" if layout.nothing(v.get("eligibility_note") or "") else f". {v['eligibility_note']}"
+    v, pay_info = job["verdict"], job["pay_info"]
+    rules, reasons_in_full = your_rules(job)
     years = f". The advert asks for {job['years']} years" if job.get("years") is not None else ""
     employment = v.get("employment") or "Not stated"
     values = {
-        "Your rules": your_rules(job),
-        "Place": f"{location_of(job)}{terms}",
-        "Pay": job["pay_info"]["detail"],
+        "Your rules": rules,
+        "Place": place(location_of(job), str(v.get("eligibility_note") or "")),
+        "Pay": pay_info["detail"],
         "Contract": CONTRACTS.get(employment, employment),
         "Closes": closing(job),
         "Skills": f"{v['skills_fit']}{years}",
         "Values": values_of(job)[0] or "Not rated",
     }
-    return layout.facts(company_of(job), layout.ROWS[roles.INDEX, layout.GLANCE], values, layout.NOT_GIVEN)
+    facts = layout.facts(company_of(job), layout.ROWS[roles.INDEX, layout.GLANCE], values, layout.NOT_GIVEN)
+    return layout.with_more(facts, {"Your rules": reasons_in_full, "Pay": pay_info.get("more") or ""})
 
 
 def why_it_fits(job: Job) -> str:
@@ -327,16 +388,22 @@ def where_you_fall_short(job: Job) -> str:
     """Index's sentence on what is missing, then what the advert asks for, in part and in whole, and what is only nice to have."""
     v = job["verdict"]
     gaps = layout.listed(bullets(v.get("gaps") or ""))
-    said = v.get("falls_short") or (f"The review names {gaps}" if gaps else "The review found nothing that you lack")
+    said = "" if layout.nothing(v.get("falls_short") or "") else v["falls_short"]
+    said = said or (f"The review names {gaps}" if gaps else "")
+    if not said and not any(v.get(kind) for kind in ("lacks", "has_in_part", "nice_to_have")):
+        said = "The review names nothing that you lack"
     return "\n\n".join(
-        (
-            layout.sentence(said),
-            listed(
-                (
-                    f"**Asked for, and you lack:** {layout.listed(v.get('lacks') or []) or 'nothing'}",
-                    f"**Asked for, and you have in part:** {layout.listed(v.get('has_in_part') or []) or 'nothing'}",
-                    f"**Nice to have, and you lack:** {layout.listed(v.get('nice_to_have') or []) or 'the advert names none'}",
-                )
+        filter(
+            None,
+            (
+                layout.sentence(said),
+                listed(
+                    (
+                        f"**Asked for, and you lack:** {layout.listed(v.get('lacks') or []) or 'nothing'}",
+                        f"**Asked for, and you have in part:** {layout.listed(v.get('has_in_part') or []) or 'nothing'}",
+                        f"**Nice to have, and you lack:** {layout.listed(v.get('nice_to_have') or []) or 'the advert names none'}",
+                    )
+                ),
             ),
         )
     )
@@ -907,13 +974,13 @@ def turned_down(near: list[Job], borderline: list[Job] | tuple[Any, ...]) -> str
         title = (
             "The other one that was turned down" if len(rest) == 1 else f"The other {len(rest)} that were turned down"
         )
-        parts.append(layout.folded(title, listed(first_of(rest))))
+        parts.append(roles.folded(title, listed(first_of(rest))))
     if borderline:
         title = f"{len(borderline)} that fit{'s' if len(borderline) == 1 else ''} on paper, under your tracker_min_fit"
         gaps = [
             f"{says(j, advert_link(j))} Gaps: {roles.inline(j['verdict'].get('gaps') or 'none')}" for j in borderline
         ]
-        parts.append(layout.folded(title, listed(gaps)))
+        parts.append(roles.folded(title, listed(gaps)))
     return "\n\n".join(parts)
 
 
@@ -921,7 +988,7 @@ def numbers(stats: dict[str, Any], more_kept_out: tuple[str, str]) -> str:
     """The end of a run's note, folded: what was not reviewed, what else your rules kept out, and every number."""
     folds = [(NOT_REVIEWED, not_reviewed_list(stats)), more_kept_out]
     folds.append(("Every number and job board", "\n".join([*number_lines(stats), *source_lines_of(stats)])))
-    return "\n\n".join(layout.folded(title, text) for title, text in folds if text.strip())
+    return "\n\n".join(roles.folded(title, text) for title, text in folds if text.strip())
 
 
 def number_lines(stats: dict[str, Any]) -> list[str]:

@@ -47,10 +47,10 @@ None of these studies tested notes about jobs. Obsidian shows tables, tick boxes
 - What the reader lacks is split into what the advert asks for and what is only nice to have.
 - What an employer wants comes in its order of importance, in the advert's words, with the strength beside it.
 - Steps are a numbered list, and things to do are tick boxes.
-- What most readers never need is folded, at the end.
+- What most readers never need is folded. Exact figures and full reasons are below their table, and the rest is at the end.
 - A coloured box appears only when a draft fails its checks.
 
-**We will keep what the notes promise today.** A fact from the web keeps its link. A doubt keeps its words, such as "one estimate" or "not confirmed". What you typed is never written over: it stays in its note, under "Earlier research" if its section is written again.
+**We will keep what the notes promise today.** A fact from the web keeps its link. A doubt keeps its words, such as "one estimate" or "not confirmed". What you typed is never written over: it stays in its note, folded under "Earlier research" if its section is written again.
 
 **We will keep what the letter is written from.** `Preparation` holds it word for word in its folded part, and drafting reads it there. The short text above it comes from the same words.
 
@@ -78,8 +78,9 @@ This is an Ask change: it changes prompts and the schemas an AI answers in. It w
 - `Ad` gets headings and lists in adverts collected from now on. The rules read the same text as before. An older `Ad` stays as it is, as its headings were never saved.
 - New roles get the format at once. For older ones `./rolecrawl init` offers to move them, asks first, and keeps the originals in the bin. Until then rolecrawl reads both.
 - A move costs one call to the AI for each role, or two when an answer fails the check. The AI rewrites `Index` and `Company` from the old notes alone, and code moves everything else word for word.
-- The check compares links, numbers and dates. An answer with one that the old notes lack is refused. An old line stays under "Earlier research" when its link, number, date, quotation or doubt would be missing. So some moved notes are longer than new ones.
-- rolecrawl has recorded what it wrote in a role's notes only since 24 December 2026. In `Company` notes from before, any line may be yours. So a line with nothing to compare stays there too.
+- The check compares links, numbers and dates. An answer with one that the old notes lack is refused. So is one that speaks of the old notes, which the reader no longer has. So is one that gives the rating as the reason, as the table has the rating.
+- An old sentence stays under "Earlier research" when a number, date, name, quotation or doubt of it would be missing. It stays too when the new notes lack most of its words. So some sentences stay that say nothing new. A link that alone is missing joins the list of sources there.
+- rolecrawl has recorded what it wrote in a role's notes only since 24 December 2026. In `Company` notes from before, any line may be yours. So more of a sentence has to be in the new note before it goes from there.
 - The check cannot tell when the AI joins two true facts wrongly. The originals in the bin are for that.
 - `./rolecrawl init --defaults --force` never moves older roles, because servers run it after every update. It would choose for you between the AI and the words the notes have.
 - The board reference, the file reference, the guide to applications and the drafting page for contributors change with it.

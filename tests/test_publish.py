@@ -33,6 +33,7 @@ from rolecrawl import (
     llm,
     names,
     publish,
+    reasons,
     review,
     roles,
     run,
@@ -232,14 +233,62 @@ class NoteProperties(unittest.TestCase):
         }
         for gaps, said in (
             ("Rust; leading a team.", "The review names Rust and Leading a team."),
-            ("None", "The review found nothing that you lack."),
-            ("", "The review found nothing that you lack."),
+            ("None", "The review names nothing that you lack."),
+            ("", "The review names nothing that you lack."),
         ):
             job["verdict"]["gaps"] = gaps
             body = publish.index_body(job)
             self.assertTrue(body[layout.SHORT].startswith(said), body[layout.SHORT])
         self.assertEqual(body[layout.CHECK], "- [ ] Whether it is permanent.\n- [ ] Who leads the team.")
         self.assertEqual(body[layout.FITS], "React.")
+
+    def test_the_kinds_of_rule_that_left_it_out_are_named_in_a_few_words(self) -> None:
+        for why, said in (
+            (["its title has none of your `job_titles`", '`title_exclude` has "lead"'], "for its title"),
+            (["it is hybrid, which your `work_setup` leaves out"], "because it is hybrid"),
+            (["your `work_setup` takes remote work alone"], "because it is not fully remote"),
+            (
+                ['its pay, "£30k", is under your `salary_floor`', 'the AI\'s review excluded it: "Hybrid; in London."'],
+                "for its pay and because the review excluded it",
+            ),
+            (
+                ['the AI\'s review excluded it: "Two days a week in Leeds, so it is not remote."'],
+                "because it is not fully remote",
+            ),
+            (
+                ['it is closed to people where you live: its location is "Oslo"'],
+                "because it is closed to people where you live",
+            ),
+            (
+                ["it asks for 4 office days a week, over your `office_days_max`", "x"],
+                "for its office days and another of your rules",
+            ),
+        ):
+            with self.subTest(why):
+                self.assertEqual(publish.left_out_for(why), f"A run would have left it out, {said}")
+
+    def test_every_rule_there_is_has_a_kind_of_its_own(self) -> None:
+        found = [gate.Broken(rule, setting, words) for rule, setting in reasons.WORDING for words in ((), ("x",))]
+        for broken in found:
+            [clause] = publish.rules_broken([broken])
+            with self.subTest(clause):
+                self.assertNotIn("another of your rules", publish.left_out_for([clause]))
+
+    def test_a_place_is_said_once(self) -> None:
+        for location, more, said in (
+            ("Remote, UK", "Remote, UK", "Remote, UK"),
+            ("Remote, UK", 'The advert says "Location: United Kingdom (Remote)"', "Remote, UK"),
+            ("Remote, UK", "", "Remote, UK"),
+            ("Remote, UK", "Two trips a year to Utrecht.", "Remote, UK. Two trips a year to Utrecht."),
+            ("Remote", "Remote, UK only", "Remote, UK only"),
+            (
+                "Remote, UK",
+                'The advert says "Remote, only in the UK"',
+                'Remote, UK. The advert says "Remote, only in the UK"',
+            ),
+        ):
+            with self.subTest(more):
+                self.assertEqual(publish.place(location, more), said)
 
     def test_every_property_in_order_with_standard_formats(self) -> None:
         lines = frontmatter_block(
@@ -670,7 +719,7 @@ CHANGED = {
         "Roles/Acme, Web Developer - UK/Ad.md": "e14cdcc9f0c4bdaa6428d53c8a52a4a2a9f84c8fd7c9fd9559fc7b511bc16505",
         "Roles/Acme, Web Developer - UK/Application.md": "0c6c9618a46a6c52195a3489e84c8d113aae1eace64e395b7cd0b0a7bf7697fe",
         "Roles/Acme, Web Developer - UK/Company.md": "e4980d3e67e766c430f23047ac3c9c113b5b0fc0455463ec78b2ebc0bfc36447",
-        "Roles/Acme, Web Developer - UK/Index.md": "ff682b01285552cd5e7dbe63a0ec55c68e974f57a164785b1e852dd6d8ed6ba4",
+        "Roles/Acme, Web Developer - UK/Index.md": "13c552dece69d65f7ed3015adbacebf3f3ec33a10bea36eafa1a8ae95ebc41a5",
         "Roles/Acme, Web Developer - UK/Preparation.md": "b89743426ae9bd625494176fac0c8caf8e22ef12b947dc5774da29f7759a12ca",
     },
     "set_status": {

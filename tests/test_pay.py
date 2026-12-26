@@ -211,6 +211,21 @@ class MarketPay(unittest.TestCase):
         self.assertEqual(self.asked, ["senior ios developer", "ios developer"])
         self.assertEqual(p["pay_max"], 90000)
 
+    def test_the_table_has_the_rounded_rate_with_its_credit_and_the_fold_the_exact_figures(self) -> None:
+        page = self.page(74999, n=1454) | {"title": "ios developer", "period": "6 months to 22 Dec 2026"}
+        with self.figures(ios_developer=page):
+            p = pay(listing(title="iOS Developer", text="Swift."), [], None)
+        self.assertEqual(
+            p["detail"],
+            "Not given. The middle half of UK adverts for an ios developer pay £65,000 to £85,000 "
+            "([ITJobsWatch](https://www.itjobswatch.co.uk), CC BY-NC-SA)",
+        )
+        self.assertEqual(
+            p["more"],
+            "The middle half is £64,999 to £84,999 and the median £74,999, from 1,454 permanent adverts in the "
+            "6 months to 22 Dec 2026. The rate is the market's, not this company's",
+        )
+
     def test_a_tool_in_the_advert_never_changes_the_rate_its_title_gives(self) -> None:
         with self.figures(data_engineer=self.page(70000), software_engineer=self.page(65000)):
             for title in ("Data Engineer", "Software Engineer"):

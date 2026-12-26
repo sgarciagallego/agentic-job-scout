@@ -46,7 +46,6 @@ from . import (
     places,
     research,
     roles,
-    schedule,
     ui,
     web,
 )
@@ -106,10 +105,10 @@ DISCOVER_TIMEOUT = 60 * 60  # discovery stops itself at 40 minutes; this is the 
 SEARCH_SAVES_IN = 15  # seconds a search that Ctrl+C stopped gets to save what it found
 
 
-def source_health(health: dict[str, dict[str, Any]], next_run: datetime | None = None) -> dict[str, Any]:
+def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Compare today's per-source counts with the last run, and say what broke.
 
-    `busy` has each job board whose site asked to be left alone, and until when, if that is after the next run.
+    `busy` has each job board whose site asked for fewer requests, and until when it is left alone: 0 for no such time.
     """
     if not health:
         return {}
@@ -139,11 +138,7 @@ def source_health(health: dict[str, dict[str, Any]], next_run: datetime | None =
         "went_empty": went_empty,
         "down": down,
         "unread": unread,
-        "busy": {
-            n: until if next_run and (until := boards[n].get("until", 0.0)) > next_run.timestamp() else 0.0
-            for n in down
-            if boards[n].get("why") == web.Refusal.BUSY
-        },
+        "busy": {n: boards[n].get("until", 0.0) for n in down if boards[n].get("why") == web.Refusal.BUSY},
         "feeds_down": feeds_down,
         "boards": len(boards),
     }
@@ -707,7 +702,7 @@ def whole_run(args: argparse.Namespace) -> None:
         "unwritten": unwritten,
         "unresearched": unresearched,
         "dropped": dropped,
-        "health": source_health(health, schedule.next_slot(cfg, datetime.now())),
+        "health": source_health(health),
         "discards": discards,
         "adverts": jobs,
         "live": check_live(cfg, jobs, health) if health else (0, []),

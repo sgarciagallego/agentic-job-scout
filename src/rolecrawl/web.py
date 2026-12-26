@@ -234,9 +234,9 @@ def _ask_robots(origin: str) -> tuple[robots.Robots | None, float]:
         else:
             found = _new_robots(origin, hit)
         with _robots_lock:
-            _robots[origin] = rules = _rules(origin, found)
-            if found["status"] == NOT_ASKED:  # so it is asked once its rest is over
-                del _robots[origin]
+            rules = _rules(origin, found)
+            if found.get("asked", True):  # else it is asked once its rest is over
+                _robots[origin] = rules
             return rules
 
 
@@ -254,8 +254,8 @@ def _new_robots(origin: str, before: dict[str, Any] | None) -> dict[str, Any]:
         return found
     holds = before and _robots_kept(before["status"]) and asked - before["fetched"] < ROBOTS_OLDEST * 86400
     if before and holds and status not in (PRIVATE, UNREACHED):
-        return before | {"fetched": asked - ROBOTS_DAYS * 86400 + 3600}
-    return found
+        found = before | {"fetched": asked - ROBOTS_DAYS * 86400 + 3600}
+    return found | {"asked": status != NOT_ASKED}
 
 
 def _robots_on_disk() -> dict[str, Any]:

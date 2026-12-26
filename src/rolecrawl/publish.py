@@ -804,23 +804,19 @@ def source_lines(h: dict[str, Any]) -> list[str]:
 
 
 def busy_boards(h: dict[str, Any], kind: str) -> str:
-    """The job boards of a platform whose site asked for fewer requests, by name, and when each is read again."""
-    untils = {n.partition(":")[2]: until for n, until in h["busy"].items() if n.partition(":")[0] == kind}
-    said = ["the site asked for fewer requests."] if untils else []
-    for when, which in (
-        ("The next run asks these first", [n for n, until in untils.items() if not until]),
-        (read_after(h, kind), [n for n, until in untils.items() if until]),
-    ):
-        if which:
-            more = [f"{len(which) - 20:,} more"] if len(which) > 20 else []
-            said.append(f"{when}: {reasons.both([*map(md_text, which[:20]), *more])}.")
-    return " ".join(said)
+    """The job boards of a platform whose site asked to be left alone, by name, and the run that reads them, or ""."""
+    if not (first := run_after(h, kind)):
+        return ""
+    which = [n.partition(":")[2] for n in h["busy"] if n.partition(":")[0] == kind]
+    more = [f"{len(which) - 20:,} more"] if len(which) > 20 else []
+    all_of = reasons.both([*map(md_text, which[:20]), *more])
+    return f"the site asked for fewer requests. {first} asks these first: {all_of}."
 
 
-def read_after(h: dict[str, Any], kind: str) -> str:
-    """When the job boards of a platform are read again, if one was asked to be left alone past the next run, or ""."""
+def run_after(h: dict[str, Any], kind: str) -> str:
+    """The first run that reads the job boards of a platform again, by its longest rest, or "" when none rests."""
     until = max((until for n, until in h.get("busy", {}).items() if n.partition(":")[0] == kind), default=0.0)
-    return f"They are read again after {pace.in_words(until)}" if until else ""
+    return f"The first run after {pace.in_words(until)}" if until else ""
 
 
 # What to say of a job board that was not read, by the reason (web.Refusal)
@@ -871,13 +867,10 @@ def missed(h: dict[str, Any]) -> list[str]:
         did.sort(key=lambda x: -x[1])
         said = did[0][0] if len(did) == 1 else reasons.both([f"{c:,} {what}" for what, c in did])
         which = f"All {n:,} of its job boards" if n == of else f"{n:,} of its {of:,} job boards"
-        again = ", and the next run asks them first"
-        if after := read_after(h, kind):
-            rests = sum(bool(until) for name, until in h["busy"].items() if name.partition(":")[0] == kind)
-            again = f". {after}" if rests == n else f"{again}, apart from those that rest for longer"
+        again = f". {first}" if (first := run_after(h, kind)) else ", and the next run"
         points.append(
             f"**{platform} was {'' if n == of else 'mostly '}not read.** {which}{' ' if len(did) == 1 else ': '}{said}. "
-            f"Their adverts are missing from this run{again}."
+            f"Their adverts are missing from this run{again} asks them first."
         )
     return points
 

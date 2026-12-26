@@ -111,6 +111,8 @@ For a source not listed here, look for a readable form before falling back to HT
 | RFC 3986, URI generic syntax (the host and the port, section 3.2) | <https://www.rfc-editor.org/rfc/rfc3986.txt> | <https://www.rfc-editor.org/rfc/rfc3986.html#section-3.2> | 2026-12-26 |
 | RFC 6585, additional HTTP status codes (429, section 4) | <https://www.rfc-editor.org/rfc/rfc6585.txt> | <https://www.rfc-editor.org/rfc/rfc6585.html#section-4> | 2026-12-25 |
 | Crawlee for Python, request throttling | Not looked for: the ordinary page was read | <https://crawlee.dev/python/docs/guides/request-throttling> | 2026-12-25 |
+| Apache Nutch, default settings (a page is skipped when its Crawl-delay is over 30 seconds) | <https://raw.githubusercontent.com/apache/nutch/master/conf/nutch-default.xml> | <https://github.com/apache/nutch/blob/master/conf/nutch-default.xml> | 2026-12-26 |
+| Heritrix, `DispositionProcessor` (a Crawl-delay is kept up to 300 seconds) | <https://raw.githubusercontent.com/internetarchive/heritrix3/master/engine/src/main/java/org/archive/crawler/postprocessor/DispositionProcessor.java> | <https://github.com/internetarchive/heritrix3/blob/master/engine/src/main/java/org/archive/crawler/postprocessor/DispositionProcessor.java> | 2026-12-26 |
 | Himalayas, API terms | <https://himalayas.app/api> | <https://himalayas.app/api> | 2026-12-22 |
 
 <a id="the-vault-and-sync-tools"></a>

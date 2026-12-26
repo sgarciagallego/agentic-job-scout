@@ -12,7 +12,7 @@ A run and the watcher are separate programs, and both save some of the same file
 - A program holds the lock only while it reads and writes those files, which takes milliseconds. It never holds it while it waits for a website or for the AI.
 - Each change is made to the file as it is at that moment, never to a copy read earlier. So a run that reviews for ten minutes keeps what the watcher saved meanwhile.
 - A program that finds the lock taken tries again for up to a minute. Then that step stops with a message to try again in a minute. Nothing is half written.
-- Two saves only keep a copy to save time: robots.txt and salary figures. When the lock stays busy, the work carries on without that copy.
+- Three saves only save time, or a request: robots.txt, salary figures and the sites that asked for a rest. When the lock stays busy, the work carries on without that copy.
 - A change to a role's notes, a run note or `watch.json` waits ten seconds at most, then goes ahead without the lock. So a run that hangs never stops a card or a finished draft.
 - An answer from the AI is kept even when the lock stays busy while its cost is recorded. The log says how much `usage.json` is missing.
 - A call to the AI goes ahead when the lock stays busy while it is counted, and is added to the next count. After three such calls, calls stop until one is counted.
@@ -98,7 +98,7 @@ On Windows, an `APPDATA` or `LOCALAPPDATA` that is unset or relative is read as 
 | `fingerprints.json` | Each reviewed advert's title, location, pay and text, to spot edits |
 | `rated.jsonl` | The AI's verdicts in a run that has not ended, one on each line, under a code made from the whole question ([Money and limits](ai-calls.md)). Only you can read it. A run that ends removes the ones it used, unless a role could not be written. The rest go after 14 days |
 | `older-notes.json` | The AI's answer for each older role that could not be moved yet, under a code made from what it was sent. It goes once the role is moved |
-| `source_health.json` | Whether each job board and feed answered, how many adverts it gave, and in `why` the reason for one that was not read (`web.Refusal`) |
+| `source_health.json` | Whether each job board and feed answered, how many adverts it gave, and in `why` the reason for one that was not read (`web.Refusal`). `until` is the time when its site may be asked again, if the site asked for one |
 | `board_only.json` | Companies seen only on job boards, with the days each was seen |
 | `direct_misses.json` | Companies with no job board of their own found, left for a week before looking again |
 | `registry_status.json` | What each job board said to discovery: `ok`, `busy` for one whose platform refused, and `down` for one with no answer, skipped for a week |

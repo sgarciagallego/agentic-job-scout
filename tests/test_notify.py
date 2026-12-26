@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import logging
 import os
@@ -928,13 +929,17 @@ class EveryAlert(unittest.TestCase):
                 ended = watch.add_card(self.cfg, stub, watch.Card("https://jobs.example/1", "", "", False))
             self.assertEqual(ended.ended, names.ADD_FAILED)
             notify.not_added(self.cfg, {ROLE: short(ended.why)})
+        with self.site_rests(), mock.patch.object(run, "stop_for_flat_notes"):
+            resting = add.add_advert(self.cfg, "https://jobs.example/1", dry_run=True)
+        notify.not_added(self.cfg, {ROLE: short(resting.problem)})
+
+    @contextlib.contextmanager
+    def site_rests(self) -> Iterator[None]:
         with (
             mock.patch.object(pace, "rests_until", return_value=time.time() + 86400),
             mock.patch.object(one_advert, "advert", return_value=one_advert.Advert(one_advert.Outcome.NO_ANSWER)),
-            mock.patch.object(run, "stop_for_flat_notes"),
         ):
-            resting = add.add_advert(self.cfg, "https://jobs.example/1", dry_run=True)
-        notify.not_added(self.cfg, {ROLE: short(resting.problem)})
+            yield
 
     def ends_of_a_run(self) -> None:
         added, closed = [self.role(more="skills: High\n")] * 1200, [Path()] * 1200
@@ -1031,7 +1036,9 @@ class EveryAlert(unittest.TestCase):
         with mock.patch.object(undo, "_advert", side_effect=files.NotTextError(index.with_name("Application.md"))):
             not_text = (undo._asked(self.cfg, index.parent, index) or {})["short"]
         self.assertTrue(not_text.startswith("Application.md is not UTF-8 text."), not_text)
-        for why in (*reasons(undo), undo.NOT_READ, not_text, *no_web):
+        with self.site_rests():
+            _, resting = undo._advert(index.parent, "---\nadvert: https://jobs.example/1\n---\n")
+        for why in (*reasons(undo), undo.NOT_READ, not_text, short(resting), *no_web):
             self.watcher.tell_not_again(ROLE, why)
 
     def settings_wrong(self) -> None:

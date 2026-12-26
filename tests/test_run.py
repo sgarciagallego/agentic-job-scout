@@ -13,7 +13,7 @@ import tempfile
 import time
 import unittest
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -1563,7 +1563,7 @@ class SourceHealth(unittest.TestCase):
     def note(self, rests: dict[str, float] | None = None, **boards: tuple[int, str]) -> tuple[dict[str, Any], str]:
         """The health of a run, and its note's lines, with `boards`: for each platform 50, so many not read for a reason.
 
-        `rests` has until when a job board's site asked to be left alone. The next run is at 07:00 tomorrow.
+        `rests` has until when a job board's site asked to be left alone.
         """
         health = {
             f"{ats}:{n}": {"count": 0, "ok": False, "why": why, "until": (rests or {}).get(f"{ats}:{n}", 0.0)}
@@ -1573,10 +1573,8 @@ class SourceHealth(unittest.TestCase):
             for n in range(50)
         }
         with mock.patch.object(run, "load_state", return_value={}), mock.patch.object(run, "save_state"):
-            found = run.source_health(health, self.TOMORROW_AT_7)
+            found = run.source_health(health)
         return found, "\n".join([*publish.missed(found), *publish.source_lines(found)])
-
-    TOMORROW_AT_7 = datetime.combine(date.today() + timedelta(days=1), datetime.min.time().replace(hour=7))
 
     def test_each_platform_says_how_many_boards_were_not_read_and_why(self) -> None:
         found, note = self.note(
@@ -1588,35 +1586,33 @@ class SourceHealth(unittest.TestCase):
         for line in (
             "| Source | Checked | Adverts | Not read |",
             "| workday | 50 | 9 | 41 |",
+            "- Workday, 41 of 50: the site asked for fewer requests. The next run asks these first.",
             "- SmartRecruiters, 50 of 50: its robots.txt lets no automated reader in, so rolecrawl leaves it alone.",
             "- Ashby, 10 of 50: the job board is not there. The company closed, moved or renamed it.",
             "- Lever, 4 of 50: no answer. The next run asks these first.",
         ):
             self.assertIn(line, note.splitlines())
-        (busy,) = [line for line in note.splitlines() if line.startswith("- Workday, 41 of 50: ")]
-        self.assertIn(": the site asked for fewer requests. The next run asks these first: 0, 1, 10, ", busy)
-        self.assertTrue(busy.endswith(" and 21 more."), busy)
         self.assertEqual(publish.missed_in_words(found), ["41 of the 50 Workday job boards could not be read"])
 
-    def test_a_board_that_rests_past_the_next_run_says_when_it_is_read_again_and_the_others_are_asked_first(
-        self,
-    ) -> None:
+    def test_a_platform_that_was_asked_to_wait_names_its_boards_and_the_first_run_after_the_longest_rest(self) -> None:
         busy = "asked for fewer requests"
-        before, after = (self.TOMORROW_AT_7.timestamp() + 60 * minutes for minutes in (-30, 130))
-        _, note = self.note({"workday:0": before, "workday:1": after, "workday:2": after}, workday=(3, busy))
-        self.assertIn(
-            "- Workday, 3 of 50: the site asked for fewer requests. The next run asks these first: 0. "
-            "They are read again after 09:10 tomorrow: 1 and 2.",
-            note.splitlines(),
+        early, late = (datetime(2026, 12, 26, hour, 44, 30).timestamp() for hour in (9, 18))
+        for boards, which in ((3, "0, 1 and 2"), (41, "0, 1, 10, 11, 12, ")):
+            _, note = self.note({"workday:0": early, "workday:1": late}, workday=(boards, busy))
+            (line,) = [line for line in note.splitlines() if line.startswith(f"- Workday, {boards} of 50: ")]
+            with self.subTest(boards):
+                self.assertIn(
+                    ": the site asked for fewer requests. The first run after 18:45 on 26 December asks these first: "
+                    f"{which}",
+                    line,
+                )
+                self.assertTrue(line.endswith(" and 21 more." if boards > 20 else " and 2."), line)
+        self.assertTrue(
+            note.splitlines()[0].endswith(
+                "Their adverts are missing from this run. The first run after 18:45 on 26 December asks them first."
+            ),
+            note.splitlines()[0],
         )
-        for rested, said in (
-            (0, ", and the next run asks them first."),
-            (40, ", and the next run asks them first, apart from those that rest for longer."),
-            (41, ". They are read again after 09:10 tomorrow."),
-        ):
-            with self.subTest(rested):
-                _, note = self.note({f"workday:{n}": after for n in range(rested)}, workday=(41, busy))
-                self.assertIn(f"Their adverts are missing from this run{said}", note.splitlines()[0])
 
     def test_a_platform_that_was_mostly_not_read_opens_the_note_and_is_in_the_alert(self) -> None:
         found, note = self.note(workable=(50, "asked for fewer requests"), lever=(2, "no answer"))

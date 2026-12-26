@@ -15,9 +15,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-from rolecrawl import pace, saved_files, web
+from rolecrawl import connections, direct, discover, pace, saved_files, web
 
-from .support import PATIENCE, PUBLIC, Clock, FakeNet, answer, forget_sites, own_state_folder, page
+from .support import CFG, PATIENCE, PUBLIC, Clock, FakeNet, answer, forget_sites, own_state_folder, page
 
 
 class OneSite(unittest.TestCase):
@@ -551,6 +551,26 @@ class RateLimits(unittest.TestCase):
             self.assertEqual(net.looked_up, ["other.example", "hops.example"])  # it was not asked again
             self.assertEqual(pace.rest_left(pace.refused_by()), pace.ASK_AGAIN_AFTER + 1)
 
+    def test_a_redirect_to_a_site_that_told_another_program_to_wait_is_refused(self) -> None:
+        names = {"hops.example": [PUBLIC], "other.example": [PUBLIC]}
+        there = page("", 302, Location="http://other.example/x")
+        for pages, why, asked in (  # a robots.txt that leads there is asked for once, whatever is read of the site
+            ({"hops.example/robots.txt": there, "hops.example/x": page()}, web.Refusal.NO_RULES, 1),
+            ({"hops.example/robots.txt": page(), "hops.example/x": there}, web.Refusal.BUSY, 2),
+        ):
+            forget_sites()
+            pace._keep_rests(["other.example"], self.clock.of_day() + 3600)
+            with (
+                self.subTest(why),
+                FakeNet(names, pages) as net,
+                mock.patch("time.monotonic", lambda: self.clock.now),
+                mock.patch("time.sleep", self.clock.sleep),
+            ):
+                pace.refused_by()
+                self.assertEqual(web.fetch("http://hops.example/x").refused, why)
+                self.assertEqual(net.looked_up, ["hops.example"] * asked)
+                self.assertEqual(pace.refused_by(), {"other.example"})
+
     def test_each_thread_is_told_of_every_site_that_refused_it_and_of_no_other(self) -> None:
         self.addCleanup(pace.refused_by)
 
@@ -694,6 +714,42 @@ class RestsOfEveryProgram(unittest.TestCase):
         saved_files.saved(pace.RESTS).unlink()  # by hand, say
         self.assertEqual(web.get("https://busy.example/2"), "page")
 
+    def test_a_check_of_an_address_and_a_search_for_companies_leave_it_alone_too(self) -> None:
+        self.enterContext(mock.patch.object(connections.NO_REDIRECT_OPENER, "open", side_effect=self.opened))
+        self.refuses = "nobody"
+        self.assertEqual(direct.status("https://join.com/companies/acme"), 200)
+        self.sent = []
+        pace._keep_rests(["join.com", "api.lever.co"], self.clock.of_day() + 600)
+        self.assertIsNone(direct.status("https://join.com/companies/bolt"))
+        search = discover.Sweep(CFG, {}, math.inf)
+        with self.assertLogs("rolecrawl.discover", "WARNING"):
+            search.lane([{"ats": "lever", "slug": "acme"}, {"ats": "lever", "slug": "bolt"}])
+        self.assertEqual((self.sent, search.status), ([], {}))  # so the next search begins with them
+
+    def test_a_longer_time_that_a_later_answer_asks_for_counts_and_a_shorter_one_does_not(self) -> None:
+        with mock.patch.object(pace._log, "disabled", False), self.assertLogs(pace._log, "WARNING") as said:
+            for wait, rest in (("600", 600), ("7200", 7200), ("900", 7200), ("30", 7200), (None, 7200)):
+                asked = {} if wait is None else {"Retry-After": wait}
+                e = urllib.error.HTTPError("https://busy.example/1", 429, "x", asked, io.BytesIO())  # type: ignore[arg-type]
+                with self.subTest(wait):
+                    self.assertFalse(pace.note_refusal("https://busy.example/1", e))
+                    self.assertEqual(pace._not_before["busy.example"], self.clock.of_day() + rest)
+                    kept = saved_files.load_state(pace.RESTS, {})
+                    self.assertEqual(kept, {"busy.example": self.clock.of_day() + rest})
+        self.assertEqual(len(said.output), 1)
+
+    def test_an_old_copy_of_a_robots_txt_that_could_not_be_asked_for_is_not_remembered(self) -> None:
+        old = {"text": "User-agent: *\nDisallow: /private\n", "status": 200, "fetched": self.clock.of_day() - 2 * 86400}
+        saved_files.update_state("robots.json", lambda _: {"https://busy.example": old}, {})
+        self.refuses = "nobody"
+        pace._keep_rests(["busy.example"], self.clock.of_day() + 600)
+        self.assertEqual(web.fetch("https://busy.example/private").refused, web.Refusal.ROBOTS)  # its rules still hold
+        self.assertEqual(web.fetch("https://busy.example/1").refused, web.Refusal.BUSY)
+        self.assertEqual(self.sent, [])
+        self.clock.now += 600
+        self.assertEqual(web.get("https://busy.example/1"), "page")
+        self.assertEqual(self.sent, ["busy.example"] * 2)  # its robots.txt first
+
     def test_a_run_waits_for_a_rest_of_minutes_that_another_program_was_asked_for_and_reads_the_board_then(
         self,
     ) -> None:
@@ -761,6 +817,7 @@ class RestsOfEveryProgram(unittest.TestCase):
             '["busy.example"]',
             '{"busy.example": "2026-12-27"}',
             '{"busy.example": NaN}',
+            f'{{"busy.example": 1{"0" * 400}}}',
             f'{{"busy.example": {today + 86401}}}',  # as when the clock was a year ahead
             f'{{"busy.example": {today - 1}}}',
         ):
@@ -769,6 +826,15 @@ class RestsOfEveryProgram(unittest.TestCase):
                 self.refuses = "nobody"
                 (self.state / pace.RESTS).write_text(held, encoding="utf-8")
                 self.assertEqual(web.get("https://busy.example/1"), "page")
+
+    def test_a_file_that_cannot_be_read_for_a_moment_changes_nothing_and_is_read_again(self) -> None:
+        self.refuses = "nobody"
+        pace._keep_rests(["busy.example"], self.clock.of_day() + 600)
+        self.assertIsNone(web.get("https://busy.example/1"))
+        pace._keep_rests(["other.example"], self.clock.of_day() + 600)
+        with mock.patch.object(saved_files, "load_state", side_effect=PermissionError(13, "in use")):
+            self.assertIsNone(web.get("https://busy.example/1"))
+        self.assertIsNone(web.get("https://other.example/1"))
 
     def test_the_rests_that_are_over_leave_the_file_and_the_longest_of_two_holds(self) -> None:
         today = self.clock.of_day()

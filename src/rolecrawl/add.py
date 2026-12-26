@@ -159,6 +159,12 @@ class Result:
     resting: bool = False
 
 
+def asked_to_wait() -> str:
+    """What to say of an advert whose site is left alone, or "". It can be its job board's, though its page was read."""
+    until = pace.rests_until(pace.refused_by())
+    return f"site asked rolecrawl to wait until {pace.in_words(until)}." if until else ""
+
+
 def add_advert(
     cfg: Config,
     url: str,
@@ -183,9 +189,8 @@ def add_advert(
     pace.refused_by()  # what an earlier advert left there
     found = one_advert.advert(url, text, company)
     if found.outcome != Outcome.FOUND or found.job is None:
-        if until := pace.rests_until(pace.refused_by()):  # the site of its job board, say, though its page was read
-            wait = f"site asked rolecrawl to wait until {pace.in_words(until)}."
-            why = Reason(f"This {wait}", f"its {wait} Paste the advert's text to go ahead now, or try again then.")
+        if wait := asked_to_wait():
+            why = Reason(f"This {wait}", f"its {wait} Paste the advert's text, or wait until then. Then {BACK}.")
             return Result(FAILED, problem=why, read=found.outcome, resting=True)
         return Result(FAILED, problem=READ_PROBLEMS[found.outcome], read=found.outcome)
     j, given = found.job, url.strip()

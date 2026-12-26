@@ -12,7 +12,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -270,10 +270,14 @@ class ASiteThatRests(Added):
             pace.note_refused_by("api.example")
             return Advert(outcome)
 
-        now = datetime.combine(date.today(), datetime.min.time().replace(hour=14))
+        now = datetime(2026, 12, 26, 14)
         for outcome, rest, when in (
-            (Outcome.NO_ANSWER, 4 * 3600 + 45 * 60 - 20, "18:45"),  # up to the whole minute, and never before the time
-            (Outcome.NO_POSTING, 86400, "14:00 tomorrow"),
+            (
+                Outcome.NO_ANSWER,
+                4 * 3600 + 45 * 60 - 20,
+                "18:45 on 26 December",
+            ),  # up to the whole minute, and never before the time
+            (Outcome.NO_POSTING, 86400, "14:00 on 27 December"),
         ):
             with (
                 self.subTest(outcome),
@@ -294,7 +298,7 @@ class ASiteThatRests(Added):
                 self.assertEqual(
                     names.short(r.problem),
                     f"its site asked rolecrawl to wait until {when}. "
-                    "Paste the advert's text to go ahead now, or try again then.",
+                    "Paste the advert's text, or wait until then. Then move the card back into To add.",
                 )
 
     def test_a_page_that_gave_no_answer_on_a_site_that_never_refused_says_so_as_before(self) -> None:

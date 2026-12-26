@@ -66,8 +66,8 @@ def _ask_anew(host: str) -> None:
 
 def _to_go(until: float) -> float:
     """The seconds until this time of day: 0 once it is past, or when it is over a day ahead, as a wrong clock gave it."""
-    left = until - time.time()
-    return left if 0 < left <= A_DAY else 0.0
+    now = time.time()
+    return until - now if now < until <= now + A_DAY else 0.0
 
 
 def _still_on(rests: Any) -> dict[str, float]:
@@ -81,12 +81,16 @@ def _read_rests() -> None:
     global _rests_read  # noqa: PLW0603 - what this process has read
     found: tuple[int, ...] = ()
     rests: dict[str, float] = {}
-    with contextlib.suppress(OSError, ValueError):  # none yet, or one that cannot be read: each program knows its own
+    try:
         there = saved_files.saved(RESTS).stat()
         found = there.st_mtime_ns, there.st_size, there.st_ino
         if found == _rests_read:
             return
         rests = _still_on(saved_files.load_state(RESTS, {}))
+    except (FileNotFoundError, saved_files.DamagedError):  # each program still knows its own
+        pass
+    except OSError:  # what it said before holds, and the next request tries again
+        return
     _rests_read = found
     _rests.clear()
     _rests.update(rests)
@@ -197,9 +201,9 @@ def place_of(host: str) -> str:
 
 
 def in_words(until: float) -> str:
-    """The time of day at which a rest is over: "18:45", or "09:10 tomorrow", as none is longer than a day."""
+    """When a rest is over, with its day, as a card or a note is read later too: "18:45 on 26 December"."""
     at = datetime.fromtimestamp(math.ceil(until / 60) * 60)
-    return f"{at:%H:%M}{'' if at.date() == datetime.fromtimestamp(time.time()).date() else ' tomorrow'}"
+    return f"{at:%H:%M} on {at.day} {at:%B}"
 
 
 def _is_left(host: str) -> bool:
@@ -301,25 +305,24 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
     host = urllib.parse.urlsplit(e.url or url).netloc.lower()  # where a redirect led, when it was that site
     note_refused_by(host)
     with _pace_lock:
-        if _is_left(host):
-            return False
+        known = _is_left(host)  # and it may ask for longer than before
         paused = _paused.get(host)
         again = paused is not None and _my_slots.__dict__.get(host, paused) >= paused
-        if wait is not None and wait <= LONGEST_WAIT and not again:
+        if wait is not None and wait <= LONGEST_WAIT and not again and not known:
             _paused[host] = max(paused or 0.0, time.monotonic() + wait)
             if site_of(host) == host:  # else its other addresses did not ask for time, and go on
                 _next_slot[host] = max(_next_slot.get(host, 0.0), _paused[host])
             return True
         left, place = [host], place_of(host)
-        if place != host:
+        if place != host and not known:
             _refused_in_a_row[place] = _refused_in_a_row.get(place, 0) + 1
             left += [place] if _refused_in_a_row[place] >= REFUSED_IN_A_ROW else []
         until = time.time() + min(max(ASK_AGAIN_AFTER, wait or 0.0), A_DAY)
         for name in left:
             _left[name] = time.monotonic()
-            _not_before[name] = until
+            _not_before[name] = max(until, _not_before.get(name, 0.0))
     _keep_rests(left, until)
-    for name in left:
+    for name in left if not known else ():
         _log.warning("%s asked for fewer requests, so it is left alone for now", name)
     return False
 

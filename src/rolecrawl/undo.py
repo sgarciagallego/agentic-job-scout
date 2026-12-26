@@ -37,6 +37,7 @@ from . import (
     llm,
     names,
     one_advert,
+    pace,
     places,
     publish,
     research,
@@ -44,7 +45,7 @@ from . import (
     vault_files,
     website,
 )
-from .add import READ_PROBLEMS
+from .add import READ_PROBLEMS, asked_to_wait
 from .listings import Job
 from .liveness import employer_page
 from .names import Reason
@@ -397,8 +398,12 @@ def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
         return job | {"src": PASTED, "text": roles.ad_text(note)}, ""
     if not (page := employer_page(index) or link):
         return None, NO_ADVERT
+    pace.refused_by()  # what an earlier advert left there
     found = one_advert.advert(page, company=job["co"])
     if found.outcome != Outcome.FOUND or found.job is None:
+        if wait := asked_to_wait():
+            back = f"Then move the card into {names.TO_ADD} to try again."
+            return None, Reason(f"This {wait} {back}", f"its {wait} {back}")
         gone = found.outcome in (Outcome.NO_POSTING, Outcome.NO_ANSWER)
         again = f" {ONCE_MORE}" if found.outcome == Outcome.UNREACHED else ""
         why = f"{MAY_HAVE_CLOSED if gone else ''}{READ_PROBLEMS[found.outcome]}{again}"

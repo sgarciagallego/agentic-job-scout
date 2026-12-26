@@ -367,12 +367,12 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
     return bool(why)
 
 
-# The starts at which the alert about a mistaken list is sent, until it reaches you: a computer can wake with no network,
-# and a service is started again every half minute.
-TRIES = (1, 2, 5, 20, 60)
+# The starts at which the watcher sends the alert about a mistaken list, until it reaches you, and then each time that many
+# more: a computer can wake with no network, and a service is started again every half minute. A run sends it at each start.
+TRIES, THEN_EACH = (1, 2, 5, 20), 60
 
 
-def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str) -> None:
+def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str, by_run: bool = False) -> None:
     """Say in one alert, and in the log, which lists of your own to correct. `until` is what does not happen till then.
 
     Each mistake is told once, until its list is right. notices.json counts the starts for which nobody was reached.
@@ -383,13 +383,13 @@ def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str) -> No
         told = notices.get("lists", {})
         for name, why in mistakes.items():
             before, count = told.get(name, ("", 0))
-            starts.setdefault(name, 1 if before != why else count and min(count + 1, TRIES[-1] + 1))
+            starts.setdefault(name, 1 if before != why else count and count + 1)
         return notices | {"lists": told | {name: [why, starts[name]] for name, why in mistakes.items()}}
 
     saved_files.update_state(
         "notices.json", keep, {}
     )  # first: an alert that nothing remembers would come back for ever
-    if due := [name for name, count in starts.items() if count in TRIES]:
+    if due := [name for name, n in starts.items() if n and (by_run or n in TRIES or n % THEN_EACH == 0)]:
         log.error("%s", " ".join(mistakes[name] for name in due))
         alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
         if alerts.wanted(cfg, names.PROBLEMS) and any([alerts.post(cfg, *alert), alerts.desktop(*alert)]):

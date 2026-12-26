@@ -391,15 +391,28 @@ class TheMemoryOfIt(Lists):
             self.start("watch", hosts=why)
             self.assertEqual(self.told(), new, why)
 
-    def test_an_alert_that_reaches_nobody_is_tried_a_few_times_further_and_further_apart(self) -> None:
+    def test_an_alert_that_reaches_nobody_is_tried_further_and_further_apart_and_never_given_up(self) -> None:
         self.alert.return_value = False
         tried = []
         for start in range(1, 200):
             status.tell_mistaken_lists(self.cfg, {"hosts": "no gaps"}, "")
             if self.told():
                 tried.append(start)
-        self.assertEqual(tried, [1, 2, 5, 20, 60])
-        self.assertEqual(self.shown.call_count, 5)
+        self.assertEqual(tried, [1, 2, 5, 20, 60, 120, 180])
+        self.assertEqual(self.shown.call_count, 7)
+
+    def test_a_run_tries_each_time_until_an_alert_has_reached_you(self) -> None:
+        self.alert.return_value = False
+        for _ in range(70):
+            self.start("watch", hosts="no gaps")
+        self.told()
+        for reached in (False, False, True):
+            self.alert.return_value = reached
+            self.start("run", hosts="no gaps")
+            self.assertEqual(self.told(), 1)
+        for command in ("run", "watch"):
+            self.start(command, hosts="no gaps")
+            self.assertEqual(self.told(), 0, command)
 
     def test_it_goes_every_way_that_is_set_up_and_nowhere_when_you_want_no_alerts_of_problems(self) -> None:
         self.start("watch", hosts="no gaps")
@@ -492,8 +505,7 @@ class TheMemoryOfIt(Lists):
                 self.alert.return_value = start > 3
                 self.start("run", hosts="a mistake")
                 came.append((self.told(), word.exists()))
-            no, yes = (0, False), (0, True)
-            self.assertEqual(came, [(1, False), (1, False), no, no, (1, True), yes, yes])
+            self.assertEqual(came, [(1, False)] * 3 + [(1, True)] + [(0, True)] * 3)
             word.unlink()
             self.alert.return_value = False
             self.start("run", hosts="a mistake", places="another")  # which nobody has heard of yet

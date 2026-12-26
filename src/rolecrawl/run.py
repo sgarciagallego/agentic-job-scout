@@ -581,7 +581,7 @@ def cannot_start(mistakes: dict[str, str]) -> None:
     when, until = datetime.now().strftime("%Y-%m-%d %H:%M"), "No run starts until then."
     each_way(
         {
-            "an alert": lambda: tell_mistaken_lists(cfg, mistakes, until),
+            "an alert": lambda: tell_mistaken_lists(cfg, mistakes, until, by_run=True),
             "the heartbeat": lambda: alerts.heartbeat(cfg, ok=False, detail=correct_lists(mistakes, until)),
             "Status.md": lambda: write_status(cfg, when, problem=" ".join(mistakes.values())),
         }

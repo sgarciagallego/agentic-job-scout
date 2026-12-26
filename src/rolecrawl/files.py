@@ -933,6 +933,8 @@ def _in_table(part: str, mine: dict[str, Any], shipped: dict[str, Any]) -> Itera
             continue
         if forms and _form(entry) not in forms:
             yield f"{_form(entry)} in place of {min(forms)}".format(at, at)
+        elif isinstance(entry, list) and not _alike(entry, next(iter(shipped.values()))):
+            yield f"{at} that is no {_KINDS[list]}"
         elif lacks := [line for line in needed if line not in entry]:
             yield f"no line for {ui.joined(lacks)} in [{at}]"
         elif odd := [line for line in needed if not _alike(entry[line], right[line])]:
@@ -947,10 +949,10 @@ _KINDS = {str: "text", list: "list of texts", int: "number", float: "number"}  #
 
 
 def _alike(mine: object, theirs: object) -> bool:
-    """Whether a line of an entry holds what the shipped one does: a text, a list of texts or a number."""
+    """Whether your part or line holds what the shipped one does: a text, a number, or a list of texts, of lists or of tables."""
     if isinstance(theirs, list):
-        return isinstance(mine, list) and all(isinstance(one, str) for one in mine)
-    return isinstance(mine, str) if isinstance(theirs, str) else type(mine) in (int, float)
+        return isinstance(mine, list) and all(_alike(one, theirs[0] if theirs else "") for one in mine)
+    return isinstance(mine, type(theirs)) if isinstance(theirs, str | dict) else type(mine) in (int, float)
 
 
 def _fits_a_figure(code: str, pattern: str) -> bool:
@@ -987,6 +989,8 @@ def reference(name: str) -> dict[str, Any]:
                 wrong.append(f"no {form if form.startswith('[') else 'line for {}'}".format(part))
         elif _form(yours) != form and not (yours == [] and isinstance(theirs, list)):  # a list can be empty
             wrong.append(f"{_form(yours)} in place of {form}".format(part, part))
+        elif isinstance(theirs, list) and not _alike(yours, theirs):
+            wrong.append(f"{part} that is no {_KINDS[list]}")
         elif isinstance(theirs, dict) and part != "prices":  # llm.prices checks those of the AI in use alone
             wrong += _in_table(part, mine[part], theirs)
     if wrong:

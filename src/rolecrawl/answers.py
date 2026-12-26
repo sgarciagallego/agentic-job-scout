@@ -514,7 +514,7 @@ def country(answer: str) -> str:
     also = {word.lower(): name for name, words in places.ALSO_CALLED.items() for word in words}
     if also.get(plain) in places.COUNTRIES:
         return also[plain]
-    shared = {name.lower(): (name, homes) for name, homes in places.SHARED.items()}
+    shared = {name.lower(): (name, homes) for name, homes in places.SHARED_NAMES.items()}
     if plain in shared:
         name, homes = shared[plain]
         *others, last = map(the, homes)

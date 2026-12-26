@@ -29,10 +29,12 @@ from . import (
     ai,
     evidence_file,
     files,
+    job_boards,
     llm,
     names,
     places,
     publish,
+    reasons,
     roles,
     saved_files,
     schedule,
@@ -630,6 +632,29 @@ def mistaken_lists() -> list[Problem]:
     return list(found.values())
 
 
+def damaged_files() -> list[Problem]:
+    """Each saved file that is damaged, as most of them stop a run, and the job boards of your own that no run can read."""
+    found, mine = [], saved_files.saved("companies.json")
+    there = {*saved_files.STATE.glob("*.json"), *mine.parent.glob("*.json")}
+    for path in sorted(path for path in there if path.name not in saved_files.FETCHED_AGAIN):
+        with suppress(OSError):  # one that is gone since, or that your account cannot open
+            try:
+                saved_files.load_state(path.name, [] if path.name in (mine.name, "seen.json") else {})
+                if path == mine and (names_of := job_boards.never_read()):
+                    known = reasons.both(sorted(job_boards.SLUGS))
+                    found.append(
+                        Problem(
+                            path.name,
+                            f"{ui.short(path)} has {counted(len(names_of), 'job board')} that no run can read: "
+                            f"{listed(names_of)}.",
+                            f"Correct the platform or the name there. This version knows {known}.",
+                        )
+                    )
+            except saved_files.DamagedError as e:
+                found.append(Problem(path.name, f"{e.what}.", e.fix))
+    return found
+
+
 def standing(
     cfg: Config,
     vault: Vault,
@@ -651,16 +676,17 @@ def standing(
         lines.pop(DRAFTING, None)
     runs = schedule.watcher_runs() if runs is None else runs
     plan = next_run(cfg, None if vault.lines is None else lines, system, watching, now, runs)
-    lists = mistaken_lists()
+    lists = [*mistaken_lists(), *damaged_files()]
     if ai_away and ai_away.what in [p.what for p in lists]:  # your own prices
         ai_away = None
     named = [p.what for p in (ai_away, *lists) if p]  # what can stop a run or a card too, and one repair is enough
+    wrong = lines.get(SETTINGS, "")
     found = [
         disk_full(made(CACHE), "the adverts that a run saves", ROOM_FOR_ADVERTS),
         disk_full(made(STATE), "rolecrawl's own files"),
         *lists,
         *vault.problems,
-        Problem(SETTINGS, *in_two(lines[SETTINGS])) if lines.get(SETTINGS) else None,
+        Problem(SETTINGS, *in_two(wrong)) if wrong and not any(what in wrong for what in named) else None,
         long_run(now),
         ai_away,
         None if any(what in stopped_why(lines) for what in named) else stopped_run(lines, now),
@@ -717,11 +743,12 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
 
 
 def corrected(attempt: str) -> bool:
-    """Whether a run here stopped for lists of your own, or their folder. They are right now, or have their own line.
+    """Whether a run here stopped for lists of your own, or a saved file. They are right now, or have their own line.
 
     Another computer that shares the vault can have the same paths, and nothing here says how its lists are.
     """
-    return attempt == own_words().get("attempt") and ui.short(files.user_dir() / "data") in attempt
+    for_these = (ui.short(files.user_dir() / "data"), "cannot be read, so this stopped")
+    return attempt == own_words().get("attempt") and any(words in attempt for words in for_these)
 
 
 def stopped_why(lines: dict[str, str]) -> str:
@@ -1109,7 +1136,7 @@ def main() -> None:
         s.problems[:0] = problems
         problems = s.problems
     else:
-        problems += mistaken_lists()
+        problems += [*mistaken_lists(), *damaged_files()]
     if args.json:
         ui.out(json.dumps(as_json(cfg, s, problems), indent=2, ensure_ascii=False))
         return

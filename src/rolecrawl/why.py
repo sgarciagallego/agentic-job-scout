@@ -808,10 +808,14 @@ def every_board(cfg: Config) -> Iterator[tuple[str, dict[str, str]]]:
 
 def said_of_boards(boards: list[dict[str, str]], saved: bool) -> str:
     """Which boards runs read, and for a single one what the last run found there."""
-    board = boards[0]
+    can = [b for b in boards if job_boards.readable(b)]
+    board = (can or boards)[0]
     shown = board["slug"] if board["ats"] == "careers" else f"{board['ats']}/{board['slug']}"
-    if len(boards) > 1:
-        return f"Runs read {len(boards)} job boards with a name like it, such as {shown}."
+    if not can:
+        mine = ui.short(saved_files.saved("companies.json"))
+        return f"No run can read {shown} in {mine}. Correct the platform or the name there."
+    if len(can) > 1:
+        return f"Runs read {len(can)} job boards with a name like it, such as {shown}."
     said = f"Every run reads the job board {shown}."
     last = saved_files.load_state("source_health.json", {}).get(f"{board['ats']}:{board['slug']}")
     if last and not last["ok"]:

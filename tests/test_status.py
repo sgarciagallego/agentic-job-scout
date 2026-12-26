@@ -1122,6 +1122,51 @@ class YourOwnLists(Fixture):
         self.assertIn("tools.toml has tools as one value", said)
 
 
+class DamagedFiles(Fixture):
+    """A saved file that stops a run is named before one stops for it, and so is a job board that no run can read."""
+
+    def test_each_is_named_with_what_to_do_and_one_repair_ends_it(self) -> None:
+        for name, right in (("companies.json", "[]"), ("seen.json", "[]"), ("source_health.json", "{}")):
+            path = saved_files.saved(name)
+            files.write_text(path, '["half')
+            with self.subTest(name), self.assertRaises(saved_files.DamagedError) as stop:
+                saved_files.load_state(name, [])
+            why = str(stop.exception)
+            status.write_status(self.cfg, "2026-12-24 07:01", None, problem=why)
+            last = {status.LAST_RUN: self.lines[status.LAST_RUN]}
+            for lines in (last, status.status_lines(status.status_file(self.cfg)) | last):  # and once it stopped a run
+                self.lines = lines
+                p = self.problem()
+                self.assertEqual((p.label, f"{p.what} {p.fix}"), (name, why.replace(", so this stopped", "")))
+            files.write_text(path, right)
+            self.assertEqual(self.standing().problems, [])
+
+    def test_one_that_is_fetched_again_needs_nobody(self) -> None:
+        for name in saved_files.FETCHED_AGAIN:
+            files.write_text(saved_files.saved(name), '["half')
+        with self.assertNoLogs("rolecrawl", "WARNING"):
+            self.assertEqual(self.standing().problems, [])
+
+    def test_one_that_holds_nothing_of_use_is_damaged_too(self) -> None:
+        for name in saved_files.LOST_WITHOUT:
+            files.write_text(saved_files.saved(name), "null")
+        self.assertEqual({p.label for p in self.standing().problems}, set(saved_files.LOST_WITHOUT))
+
+    def test_they_are_named_while_the_settings_have_a_mistake(self) -> None:
+        self.save_config("office_days_max = 9")
+        files.write_text(saved_files.saved("seen.json"), "[")
+        self.assertIn("seen.json is damaged and cannot be read.", " ".join(self.screen().split()))
+
+    def test_a_job_board_that_no_run_can_read_is_named_with_the_platforms_that_there_are(self) -> None:
+        path = saved_files.saved("companies.json")
+        rows = [("ashby", "acme"), ("ashbyy", "bolt"), ("lever", "a b"), ("careers", "https://core.example/jobs")]
+        files.write_text(path, json.dumps([{"ats": ats, "slug": slug} for ats, slug in rows]))
+        p = self.problem()
+        self.assertEqual(p.what, f"{ui.short(path)} has 2 job boards that no run can read: ashbyy/bolt; lever/a b.")
+        for platform in names.PLATFORMS.keys() - {"careers"}:
+            self.assertIn(platform, p.fix)
+
+
 class TheCommand(Fixture):
     """What `status` prints, and that it answers whatever is wrong."""
 

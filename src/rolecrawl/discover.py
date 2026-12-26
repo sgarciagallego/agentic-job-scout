@@ -313,7 +313,6 @@ def search(dry: bool) -> None:
     pace.unhurried(pace.discover_gap())
     have = {(c["ats"], c["slug"].lower()) for c in load_companies()}
     status = load_state("registry_status.json", {})
-    load_state("robots.json", {})  # a damaged file stops the search here, or every board would look like a fault
     now = time.time()
 
     def fresh_down(r: Row) -> bool:

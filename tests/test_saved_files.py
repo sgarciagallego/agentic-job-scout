@@ -299,6 +299,17 @@ class StateLock(unittest.TestCase):
         saved_files.update_state("robots.json", lambda now: now | {"https://b.example": 2}, {})
         self.assertEqual(saved_files.load_state("robots.json", {}), {"https://a.example": 1, "https://b.example": 2})
 
+    def test_a_damaged_copy_of_what_a_site_said_is_fetched_again_and_stops_nothing(self) -> None:
+        for name in saved_files.FETCHED_AGAIN:
+            for held in ('{"half', "null", "[]"):
+                with self.subTest(name, held=held), self.assertLogs("rolecrawl.saved_files", "WARNING") as logs:
+                    saved_files.saved(name).parent.mkdir(parents=True, exist_ok=True)
+                    files.write_text(saved_files.saved(name), held)
+                    self.assertEqual(saved_files.load_state(name, {}), {})
+                    saved_files.update_state(name, lambda now: now | {"a": 1}, {})
+                self.assertIn(f"{name} is damaged, so what it held is fetched again", logs.output[0])
+                self.assertEqual(saved_files.load_state(name, {}), {"a": 1})
+
     def test_update_state_writes_nothing_when_nothing_changed(self) -> None:
         saved_files.update_state("seen.json", lambda now: now, [])
         self.assertFalse((self.state / "seen.json").exists())

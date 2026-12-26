@@ -438,8 +438,11 @@ class RepositoryAudit(unittest.TestCase):
         assert found, f"ci.yml has no job {name}, whose steps this test reads: give it the job's new name"
         return re.split(r"(?m)^      - ", found[0])
 
-    def limits(self, name: str) -> tuple[int, int, list[int]]:
-        """Of a job that runs the tests: its own minutes, the seconds a file of tests has, and each step's minutes."""
+    def limits(self, name: str) -> tuple[int, list[tuple[int, int, bool]]]:
+        """Of a job that runs the tests: its own minutes, and what each step that runs them has.
+
+        That is its minutes, the seconds of a process of tests, and whether one process runs the whole suite there.
+        """
         top, *steps = self.steps(name)
 
         def limit(of: str, where: str) -> int:
@@ -447,8 +450,12 @@ class RepositoryAudit(unittest.TestCase):
             assert value, f"ci.yml: set {of} to a number in {name}, and for each of its steps that runs the tests"
             return int(value[1])
 
-        tests = [limit("timeout-minutes", step) for step in steps if "run_tests.py" in step]
-        return limit("timeout-minutes", top), limit("ROLECRAWL_TEST_WATCHDOG", top), tests
+        watchdog = "ROLECRAWL_TEST_WATCHDOG"
+        return limit("timeout-minutes", top), [
+            (limit("timeout-minutes", step), limit(watchdog, step if watchdog in step else top), "-m unittest" in step)
+            for step in steps
+            if "run_tests.py" in step or "-m unittest" in step
+        ]
 
     def test_the_tests_run_on_macos_on_the_pythons_they_run_on_for_windows(self) -> None:
         windows = re.search(r"python: \[(.*)\]", self.steps("test-windows")[0])
@@ -468,29 +475,34 @@ class RepositoryAudit(unittest.TestCase):
 
     def test_the_tests_on_a_slow_runner_have_time_to_end(self) -> None:
         # The limit is for one file of tests. The longest took 145 seconds with nothing beside it, and the same code
-        # can take half as long again on one runner as on another.
-        for name in ("test-windows", "test-macos"):
-            with self.subTest(name):
-                self.assertGreaterEqual(
-                    self.limits(name)[1],
-                    600,
-                    f"ci.yml: set ROLECRAWL_TEST_WATCHDOG to 600 or more in {name}, or a slow runner is stopped "
-                    "though no test hangs",
-                )
+        # can take half as long again on one runner as on another. The whole suite in one process takes 5 to 7 minutes.
+        for name in ("test", "test-windows", "test-macos"):
+            for _, seconds, one_process in self.limits(name)[1]:
+                least = 900 if one_process else 600
+                with self.subTest(name, one_process=one_process):
+                    self.assertGreaterEqual(
+                        seconds,
+                        least,
+                        f"ci.yml: set ROLECRAWL_TEST_WATCHDOG to {least} or more in {name}, or a slow runner is stopped "
+                        "though no test hangs",
+                    )
 
     def test_a_test_that_hangs_is_named_well_before_ci_stops_the_step_or_the_job(self) -> None:
-        for name in ("test-windows", "test-macos"):
-            minutes, watchdog, steps = self.limits(name)
+        for name in ("test", "test-windows", "test-macos"):
+            minutes, steps = self.limits(name)
             with self.subTest(name):
-                self.assertGreaterEqual(
-                    min(steps) * 60,
-                    watchdog * 2,
-                    f"ci.yml: each step of {name} that runs the tests needs a timeout-minutes of twice "
-                    "ROLECRAWL_TEST_WATCHDOG or more, so a file that starts last and hangs is still named",
-                )
+                for step, seconds, one_process in steps:
+                    self.assertGreaterEqual(
+                        step * 60,
+                        seconds + 180 if one_process else seconds * 2,
+                        f"ci.yml: each step of {name} that runs the tests needs a timeout-minutes of twice "
+                        "ROLECRAWL_TEST_WATCHDOG or more, so a file that starts last and hangs is still named. A step "
+                        "that runs them in one process needs 3 minutes more than it",
+                    )
+                each = [step for step, _, _ in steps]
                 self.assertGreaterEqual(
                     minutes,
-                    sum(steps) + 3,
+                    (max(each) if name == "test" else sum(each)) + 3,  # each Python on Linux runs one of its steps
                     f"ci.yml: the timeout-minutes of {name} needs to be 3 minutes or more above those of its steps "
                     "that run the tests. For macOS, OPTIONAL_MINUTES in scripts/audit.py is the same number",
                 )

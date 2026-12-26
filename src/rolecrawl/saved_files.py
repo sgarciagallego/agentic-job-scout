@@ -53,18 +53,19 @@ def saved(name: str) -> Path:
 
 
 class DamagedError(ValueError):
-    """A saved file that cannot be read: which it is, and what to do. `summary` names no folder of yours, for an alert.
+    """A saved file that cannot be read: `what` is wrong, and the `fix`. `short` names no folder of yours, for an alert.
 
     `where` is the place of the damage, when that is known, such as " on line 3".
     """
 
     def __init__(self, path: Path, where: str = "") -> None:
         lost = LOST_WITHOUT.get(path.name, "rolecrawl makes a new one")
-        super().__init__(
-            f"{ui.short(path)} is damaged{where} and cannot be read, so this stopped. "
-            f"{'Correct it there, or put' if where else 'Put'} back a copy of it if you have one. If not, delete it: {lost}."
-        )
-        self.summary = f"{path.name} is damaged and cannot be read. Status.md says what to do."
+        self.what = f"{ui.short(path)} is damaged{where} and cannot be read"
+        or_put = "Correct it there, or put" if where else "Put"
+        self.fix = f"{or_put} back a copy of it if you have one. If not, delete it: {lost}."
+        super().__init__(f"{self.what}, so this stopped. {self.fix}")
+        self.short = f"{path.name} is damaged and cannot be read."
+        self.summary = f"{self.short} Status.md says what to do."
 
 
 # What a saved file's loss means, for the ones where that costs something.
@@ -75,19 +76,29 @@ LOST_WITHOUT = {
     "companies.json": "the job boards that your runs found are then looked for again",
 }
 
+FETCHED_AGAIN = frozenset({"market_pay.json", "registry.json", "robots.json"})  # copies of what a site said
+
 
 def load_state(name: str, default: Any) -> Any:
-    """Read a saved file, or return `default` if it doesn't exist yet. One that is damaged stops it (DamagedError)."""
+    """Read a saved file, or return `default` if it doesn't exist yet or is a damaged one of FETCHED_AGAIN.
+
+    Any other that is damaged stops it (DamagedError).
+    """
     p = saved(name)
     if not p.exists():
         return default
     try:
         found = json.loads(files.read_text(p))
     except (ValueError, RecursionError) as e:
-        # People edit one of them by hand, where the line is of use
-        line = e.lineno if name == "companies.json" and isinstance(e, json.JSONDecodeError) else 0
-        raise DamagedError(p, f" on line {line}" if line else "") from e
+        if name not in FETCHED_AGAIN:
+            # People edit one of them by hand, where the line is of use
+            line = e.lineno if name == "companies.json" and isinstance(e, json.JSONDecodeError) else 0
+            raise DamagedError(p, f" on line {line}" if line else "") from e
+        found = None
     emptied = default is not None and not isinstance(found, type(default))  # such as null, from another tool
+    if emptied and name in FETCHED_AGAIN:
+        _log.warning("%s is damaged, so what it held is fetched again", name)
+        return default
     if emptied and name in LOST_WITHOUT:
         raise DamagedError(p)
     return found

@@ -202,9 +202,10 @@ def add_advert(
         return Result(WOULD_ADD, read=found.outcome, would_drop=list(j["would_drop"]), because=broke)
     roles.board_can_be_written(cfg)  # reading the advert took a while, and the review is paid for
     load_state("seen.json", [])  # one of these that is damaged stops it here too, before the AI is paid
-    load_state("fingerprints.json", {})
-    load_state("market_pay.json", {})
-    job_boards.load_companies()
+    if found.route != Route.PASTED:  # as in remember, so that no advert waits for a file that it does not need
+        load_state("fingerprints.json", {})
+    if found.board:
+        job_boards.load_companies()
     review([j], cfg)  # llm.UnavailableError goes up to the caller: nothing is remembered
     reviewed()
     if run.decision(j) not in ("include", "exclude"):

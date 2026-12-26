@@ -947,11 +947,10 @@ class YourOwnList(unittest.TestCase):
                     (said,) = files.list_problems("places") or [""]
                 self.assertIn(f"{mine} has a {wrong} in {currency}. Write it as in " if wrong else "", said)
                 self.assertEqual(bool(said), bool(wrong))
-                with mock.patch.object(places, "SYMBOL_PATTERNS", {code: pattern}):
-                    if not wrong:
-                        figures._pattern()
-                    elif pattern != "KSh)|(":  # which goes in, and changes what the rest of it finds
-                        self.assertRaises((re.error, OverflowError), figures._pattern)
+                if not wrong:
+                    figures._pattern({code: pattern})
+                elif pattern != "KSh)|(":  # which goes in, and changes what the rest of it finds
+                    self.assertRaises((re.error, OverflowError), figures._pattern, {code: pattern})
 
     def test_the_lists_are_those_that_the_code_reads(self) -> None:
         code = "\n".join(path.read_text(encoding="utf-8") for path in files.SHIPPED.glob("*.py"))

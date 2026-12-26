@@ -72,17 +72,24 @@ _PART = re.compile(
 # Lever's own way: "30-45 per hour (USD)".
 _CODE_LAST = re.compile(r"(\d)( per [\w-]+) \(([A-Z]{3})\)")
 
-# An advert that says which dollar it means, by a code or a symbol such as "US$" or "CA$".
-NAMED_DOLLAR = re.compile(rf"\b(?:{'|'.join(['USD', *places.OTHER_DOLLARS])})|(?<![A-Za-z])(?:US|CA|C|AU|A|NZ|S)\$")
+
+def tables(of_places: dict[str, Any]) -> dict[str, re.Pattern[str]]:
+    """What this module makes of places.tables, by name."""
+    codes = "|".join(["USD", *of_places["OTHER_DOLLARS"]])
+    return {
+        # An advert that says which dollar it means, by a code or a symbol such as "US$" or "CA$"
+        "NAMED_DOLLAR": re.compile(rf"\b(?:{codes})|(?<![A-Za-z])(?:US|CA|C|AU|A|NZ|S)\$"),
+        "_FIGURE": _pattern(of_places["SYMBOL_PATTERNS"]),
+    }
 
 
-def _pattern() -> re.Pattern[str]:
+def _pattern(symbols: dict[str, str]) -> re.Pattern[str]:
     """One figure, or a range, with its currency before or after either end: "€40-50k", "40.000 € - 50.000 €"."""
 
     def currency(i: int) -> str:
         every = {
             code: rf"(?<![A-Za-z]){code}(?![A-Za-z])(?:\s?\$)?|{p}" + (rf"|{_WORDS[code]}\b" if code in _WORDS else "")
-            for code, p in places.SYMBOL_PATTERNS.items()
+            for code, p in symbols.items()
         }
         return "(?:" + "|".join(f"(?P<{code}{i}>{p})" for code, p in every.items()) + ")"
 
@@ -94,7 +101,7 @@ def _pattern() -> re.Pattern[str]:
     return re.compile(rf"(?:{currency(0)}\s?|(?<![\w.,])){number(1)}(?:{to}(?:{currency(3)}\s?)?{number(4)})?", re.I)
 
 
-_FIGURE = _pattern()
+NAMED_DOLLAR, _FIGURE = tables(vars(places)).values()
 
 
 @dataclass(frozen=True)

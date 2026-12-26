@@ -41,8 +41,8 @@ A note is left alone until it has been still for a few seconds, so a sync tool h
 writing it. Your own moves always win: a status is only changed if it is still the one the
 work started from.
 
-When config.toml or the key file changes, it reads both again once no card is being worked on.
-While config.toml has a mistake it keeps the settings from before, and tells you.
+When config.toml, your places.toml or the key file changes, it reads them again once no card is being
+worked on. While one of the first two has a mistake it keeps the settings from before, and tells you.
 """
 
 from __future__ import annotations
@@ -62,6 +62,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta
 from functools import partial
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from . import (
@@ -71,14 +72,18 @@ from . import (
     check_docs,
     draft,
     evidence_file,
+    figures,
     files,
+    listings,
     llm,
     names,
     notify,
+    places,
     rename,
     restructure,
     roles,
     run,
+    settings,
     spent,
     ui,
     undo,
@@ -115,6 +120,7 @@ SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held fil
 AWAY_FOR = 10 * 60.0  # seconds the vault is away before you are told that a run waits for it
 DATE_AGAIN = 60.0  # seconds before it is tried again to write the day you applied in a note
 KNOWN_WITHIN = 60 * 60.0  # seconds that forgetting the roles that are gone waits for a card nothing is known of
+JUDGE_AGAIN = 60.0  # seconds before settings with a mistake are read again, though no file has another time or size
 SETTLE = 3.0  # a note changed more recently than this may still be syncing, and config.toml may still be being saved
 NO_COLUMN_AFTER = 60.0  # seconds a card has a status that no column has before you are told, as you may be typing it
 ARCHIVE_AFTER = (
@@ -476,19 +482,25 @@ class Watcher:
     # ---------- your settings, when they change ----------
 
     def new_settings(self) -> None:
-        """Use config.toml and the key file as they are now, once one has changed and no card is being worked on.
+        """Use config.toml, places.toml and the key file as they are now, once one has changed and no card is worked on.
 
         No other card is started while they wait, or it would be made with settings you have replaced. With a mistake
-        in config.toml the settings from before stay in use, which Status.md and one alert say.
+        in config.toml or places.toml all that was in use stays, which Status.md and one alert say at once, and no run
+        starts until it is right.
         """
         if not self.settings.changed(self.clock()):
             return
         try:
-            cfg = read_config()
+            cfg, tables = as_they_are()
         except (OSError, ValueError, SystemExit) as e:
+            saved = self.settings.waiting  # or else the same files are only read again
             self.settings.taken()
-            self.tell_settings_wrong(getattr(e, "summary", str(e)))  # which quotes nothing of yours
+            self.settings.judged = self.clock()
+            self.tell_settings_wrong(getattr(e, "summary", str(e)), saved)  # which quotes nothing of yours
             return
+        if self.settings.wrong:  # a run that waited for this reads them for itself, so it need not wait for the work
+            log.info("your settings have no mistake any more")
+            self.settings.wrong = ""
         if self.drafting or self.adding or self.again:
             if not self.settings.said_wait:
                 log.info(
@@ -496,13 +508,14 @@ class Watcher:
                     "started until then"
                 )
             self.settings.said_wait = True
+            self.settings.read = []  # not in use yet, also when a mistake went without another time or size
             return
         self.settings.taken()
-        if self.settings.wrong:
-            log.info("config.toml has no mistake any more")
-            self.settings.wrong = ""
         before, self.settings.keys = self.settings.keys, self.keys_now()
-        if cfg != self.cfg or self.settings.keys != before:
+        moved = any(vars(module).get(name) != table for module, made in tables for name, table in made.items())
+        if moved or cfg != self.cfg or self.settings.keys != before:
+            for module, made in tables:
+                vars(module).update(made)
             self.use(cfg)
 
     def keys_now(self) -> dict[str, str]:
@@ -534,18 +547,21 @@ class Watcher:
         self.unchecked.clear()
         self.shown = None
 
-    def tell_settings_wrong(self, why: str) -> None:
-        """Say in the log, in Status.md and in one alert that config.toml cannot be used, in words that quote none of it."""
-        first = not self.settings.wrong
+    def tell_settings_wrong(self, why: str, saved: bool = True) -> None:
+        """Say in the log, in Status.md and in one alert that your settings cannot be used, in words that quote none.
+
+        The log has it once for each time that you `saved` them, and when the reason is another one.
+        """
+        first, said = not self.settings.wrong, self.settings.wrong
         self.settings.wrong = (
             "Your last change is not in use, and the settings from before still are. The runs stop until it is put "
             f"right. {why}"
         )
-        log.warning("%s", self.settings.wrong)
+        if saved or self.settings.wrong != said:
+            log.warning("%s", self.settings.wrong)
         if first:
-            other = (
-                "Your last change to config.toml cannot be used. No run starts until it is right. Status.md says why."
-            )
+            file = "places.toml" if "places.toml" in why else "config.toml"
+            other = f"Your last change to {file} cannot be used. No run starts until it is right. Status.md says why."
             notify.send(self.cfg, names.ALERT + names.SETTINGS_WRONG, short(why, other))
 
     def show(self) -> None:
@@ -1752,8 +1768,24 @@ def draft_pool(cfg: Config) -> ThreadPoolExecutor:
     return ThreadPoolExecutor(workers(cfg), thread_name_prefix="draft")
 
 
+def as_they_are() -> tuple[Config, list[tuple[ModuleType, dict[str, Any]]]]:
+    """config.toml as it is now, and what each module makes of places.toml. Nothing of it is in use yet.
+
+    A mistake in either raises, also when places.toml only lacks what the country in config.toml needs.
+    """
+    of_places = places.tables(ref := places.read())
+    try:
+        cfg = read_config(ref)
+    except settings.ConfigError:
+        with suppress(settings.ConfigError):  # right by the tables in use? Then places.toml has lost what it names
+            places.country(read_config(), ref)
+        raise
+    places.country(cfg, ref)
+    return cfg, [(places, of_places), *((module, module.tables(of_places)) for module in (figures, listings))]
+
+
 class SettingsFiles:
-    """config.toml and the key file as the watcher last read them, to see when one has changed.
+    """config.toml, your places.toml and the key file as the watcher last read them, to see when one has changed.
 
     Made before config.toml is first read, so a change made while the watcher starts is seen.
     """
@@ -1762,6 +1794,7 @@ class SettingsFiles:
         self.read = self.last = self.stamps()  # when the settings were taken from them, and at the last look
         self.since = 0.0  # when, by the watcher's clock, they were first seen as they were at the last look
         self.keys = files.read_env(files.env_file())[0] or {}  # what the key file held
+        self.judged = 0.0  # when, by the watcher's clock, a mistake was last found in them
         self.said_wait = False  # whether the log says that this change waits for the work in progress
         self.wrong = ""  # why config.toml as it is now cannot be used, for Status.md
 
@@ -1769,7 +1802,7 @@ class SettingsFiles:
     def stamps() -> list[tuple[int, int] | None]:
         """The time and size of each, or None for one that is not there."""
         found: list[tuple[int, int] | None] = []
-        for path in (config_path(), files.env_file()):
+        for path in (config_path(), files.user_dir() / "data" / "places.toml", files.env_file()):
             try:
                 st = path.stat()
             except OSError:
@@ -1784,10 +1817,15 @@ class SettingsFiles:
         return self.last != self.read
 
     def changed(self, clock: float) -> bool:
-        """Whether one has changed since it was read, and both have been still for SETTLE: one may be half saved."""
+        """Whether one has changed since it was read, and all have been still for SETTLE: one may be half saved.
+
+        After a mistake they count as changed once in JUDGE_AGAIN too. A file that could not be read for a moment, or
+        whose rights you put right, has the time and size that it had.
+        """
         if (now := self.stamps()) != self.last:
             self.last, self.since = now, clock
-        return self.waiting and clock - self.since >= SETTLE
+        again = bool(self.wrong) and clock - self.judged >= JUDGE_AGAIN
+        return (self.waiting or again) and clock - self.since >= SETTLE
 
     def settling(self, clock: float) -> bool:
         """Whether one changed a moment ago, and may be half saved."""
@@ -1978,8 +2016,8 @@ def add_card(
         return end(stub, ADD_FAILED, TOO_LONG)  # in fixed words: the path names the role, and holds backslashes
     except DamagedError as e:  # its words say which saved file, and what to do. A property cannot hold a backslash
         log.error("adding %s stopped: %s", stub.name, e)
-        what_to_do = Reason(f"{e} Then move the card back into {TO_ADD}.".replace("\\", "/"), e.summary)
-        return end(stub, ADD_FAILED, what_to_do)
+        why = f"{e} Then move the card back into {TO_ADD}.".replace("\\", "/")
+        return end(stub, ADD_FAILED, Reason(why, f"{e.short} The card says what to do."))
     except SystemExit as e:  # a check before work made again, or a stop after Claude's review
         if busy_before + 1 >= BUSY_LIMIT:  # it may come after the review, so it is not tried without end
             log.error("adding %s stopped %d times in a row: %s", stub.name, BUSY_LIMIT, e.code)

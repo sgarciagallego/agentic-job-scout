@@ -69,8 +69,11 @@ NOT_KNOWN = "not known"  # what a line says of what could not be read or asked, 
 KEPT = (LAST_RUN, LAST_ATTEMPT, NEXT_RUN, WATCHER, NO_START, *WAITS.values(), RULES, SETTINGS, DRAFTING, AI)
 # At the end of a stop, hidden in Obsidian: the code of the computer whose own files are the reason (decision 0081)
 COMPUTER, WHOSE = "computer", " %%computer {}%%"
-# A watcher that is tried again every half minute writes its line once a day, and one that no longer does is left out
-AGAIN, GONE = timedelta(days=1), timedelta(days=2)
+# Also as a version that does not know it writes it back: with a backslash between the signs
+MARK = re.compile(r"\s*%\\?%\s*computer\b")
+MARKED = re.compile(MARK.pattern + r"\s+([0-9a-f]{6})\s*%\\?%\s*$")
+# A watcher that is tried again every half minute writes its line once a day. How old another computer's stops can be
+AGAIN, GONE = timedelta(days=1), {NO_START: timedelta(days=2), LAST_ATTEMPT: timedelta(days=7)}
 WRITTEN = "%Y-%m-%d %H:%M"  # how the note gives a time
 TIME = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d")
 STALE = timedelta(minutes=30)  # a Watcher line older than this is of a watcher that has stopped
@@ -274,10 +277,9 @@ def status_lines(path: Path) -> dict[str, str]:
     for line in files.note_text(path).splitlines() if path.exists() else []:
         m = re.match(r"- \*\*(.+?):\*\* (.*)$", line)
         if m and m.group(1) in KEPT:
-            text, mark, code = m.group(2).partition(WHOSE.partition("{")[0])
-            found[m.group(1)] = as_said(text)
-            if mark:
-                found[whose(m.group(1))] = code.removesuffix("%%")
+            code = MARKED.search(m.group(2))
+            found[m.group(1)] = as_said(MARK.split(m.group(2), maxsplit=1)[0])
+            found[whose(m.group(1))] = code[1] if code else ""
     return found
 
 
@@ -362,7 +364,7 @@ def write_status(
             lines.setdefault(LAST_RUN, "none has finished yet")
             stopped = problem.startswith("Stopped ")  # a problem can open with the word: said once
             lines[LAST_ATTEMPT] = f"{when}, {'s' + problem[1:] if stopped else 'stopped: ' + problem}"
-            lines[whose(LAST_ATTEMPT)] = this_computer() if for_own_files(problem) else ""
+            lines[whose(LAST_ATTEMPT)] = this_computer() if for_own_files(cfg, problem) else ""
         else:
             lines[LAST_RUN] = f"{when}, {added} role{'s' if added != 1 else ''} added" + (
                 f", {publish.reviews_failed(failed)}" if failed else ""
@@ -445,21 +447,25 @@ def forget_right_lists() -> None:
                 saved_files.update_state("notices.json", lambda n: n | {"lists": {w: n["lists"][w] for w in wrong}}, {})
 
 
-def write_no_start(cfg: Config, mistakes: Iterable[str]) -> None:
-    """Say in Status.md that the watcher here cannot start for these lists, once your settings were found right."""
-    system, now, which = ask_system(), datetime.now(), [f"{name}.toml" for name in mistakes]
+def write_no_start(cfg: Config, mistakes: dict[str, str]) -> None:
+    """Say in Status.md that the watcher here cannot start for these lists, once your settings were found right.
+
+    Once a day for the same mistakes, whatever the note says: two that cannot start would write over each other.
+    """
+    now, which, why = datetime.now(), [f"{name}.toml" for name in mistakes], " ".join(mistakes.values())
     them = "it" if len(which) == 1 else "them"
-    why = f" for {ui.joined(which)}. Correct {them} on the computer where {files.program()} status names {them}."
     with locked():  # from reading its lines to writing them, so a run's lines are never lost
-        lines = status_lines(status_file(cfg))
+        at, _, before = str(own_words().get("no_start", "")).partition(", ")
+        if before == why and (last := when_was(at, now)) and now - last <= AGAIN:
+            return
+        lines = status_lines(status_file(cfg)) | {
+            NO_START: f"it stopped at {now:{WRITTEN}} for {ui.joined(which)}. "
+            f"Correct {them} on the computer where {files.program()} status names {them}.",
+            whose(NO_START): this_computer(),
+        }
         lines.pop(SETTINGS, None)
-        at = when_was(lines.get(NO_START, ""), now)
-        said = elsewhere(lines, NO_START) or lines.get(NO_START, "").endswith(why)
-        if not (said and at and now - at <= AGAIN):
-            lines |= {NO_START: f"it stopped at {now:{WRITTEN}}{why}", whose(NO_START): this_computer()}
-        elif (seen := watcher(Board(), lines, system, now)).elsewhere and seen.state == RUNNING:
-            return  # the note is as that computer sees it, and the two would write over each other
-        save_status(cfg, lines, system)
+        if status_lines(save_status(cfg, lines, ask_system())).get(NO_START) == lines[NO_START]:  # the vault was there
+            keep_own(no_start=f"{now:{WRITTEN}}, {why}")
 
 
 def write_watcher_status(
@@ -511,8 +517,12 @@ def this_computer() -> str:
 
 def keep_own(**wrote: str) -> None:
     """Remember this for own_words, under the lock that it was written with."""
-    with suppress(OSError):
-        saved_files.save_state("status.json", own_words() | wrote)
+    with suppress(OSError):  # a file that cannot be opened is left as it is, with this computer's code in it
+        try:
+            kept = dict(saved_files.load_state("status.json", {}))
+        except (ValueError, TypeError):
+            kept = {}
+        saved_files.save_state("status.json", kept | wrote)
 
 
 # ---------- the vault, which can be on a drive that hangs ----------
@@ -707,8 +717,10 @@ def standing(
             lines.pop(label, None)
     if watching.state in (STOPPED, NOT_SET_UP):
         lines.pop(DRAFTING, None)
-    if not (stopped := when_was(lines.get(NO_START, ""), now)) or now - stopped > GONE:
-        lines.pop(NO_START, None)
+    for label, kept in GONE.items():
+        at = when_was(lines.get(label, ""), now)
+        if (label == NO_START or lines.get(whose(label))) and not (at and now - at <= kept):
+            lines.pop(label, None)
     runs = schedule.watcher_runs() if runs is None else runs
     plan = next_run(cfg, None if vault.lines is None else lines, system, watching, now, runs)
     lists = [*mistaken_lists(), *damaged_files()]
@@ -784,8 +796,13 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
     return Problem(LAST_ATTEMPT, what, fix or f"{log} To try again, run {files.program()} run.")
 
 
-def for_own_files(why: str) -> bool:
-    """Whether a run stopped for lists of your own, or a saved file: what one computer has, and another may not."""
+def for_own_files(cfg: Config, why: str) -> bool:
+    """Whether a run stopped for what one computer has, and another may not: also your copy of a prompt or your evidence."""
+    return looked_at(why) or any(words in why for words in ("prompts/", Path(cfg["evidence_file"]).name))
+
+
+def looked_at(why: str) -> bool:
+    """Whether a run stopped for lists of your own or a saved file, which `standing` looks at each time."""
     return any(words in why for words in (ui.short(files.user_dir() / "data"), "cannot be read, so this stopped"))
 
 
@@ -799,10 +816,9 @@ def corrected(lines: dict[str, str]) -> bool:
 
     Another computer that shares the vault can have the same paths, and nothing here says how its files are.
     """
-    if lines.get(whose(LAST_ATTEMPT)):
-        return not elsewhere(lines)
-    attempt = lines[LAST_ATTEMPT]  # without a code, as earlier versions wrote it
-    return attempt == own_words().get("attempt") and for_own_files(attempt)
+    attempt = lines[LAST_ATTEMPT]
+    here = not elsewhere(lines) if lines.get(whose(LAST_ATTEMPT)) else attempt == own_words().get("attempt")
+    return here and looked_at(attempt)  # without a code, it is as earlier versions wrote it
 
 
 def stopped_why(lines: dict[str, str]) -> str:

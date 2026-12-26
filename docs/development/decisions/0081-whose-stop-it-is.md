@@ -22,14 +22,16 @@ How established tools do it:
 
 ## 🎯 Decision
 
-**We will end the line of such a stop with a hidden comment, such as `%%computer 1f3a9c%%`.** Every reader in rolecrawl takes it off first, so no command, alert or report shows it.
+**We will end the line of such a stop with a hidden comment, such as `%%computer 1f3a9c%%`.** Every reader in rolecrawl takes it off first, so no command, alert or report shows it. Only this form counts, at the end of the line, or the one that an earlier version makes of it (`%\%computer 1f3a9c%\%`).
 
 **The code is random, and never the computer's name.** A vault can be shared with somebody, and a name can say whose computer it is. rolecrawl makes the code once, and keeps it in `status.json` in its state folder.
 
 **Two lines have one, and only their own computer takes them away:**
 
-- **"Last attempt",** for a run that stopped for a list of yours or a damaged saved file. That computer's next run that ends well takes it away. Any other reason, such as no network, has no code, as no look at a file can tell that it is over.
-- **"A watcher cannot start",** for a list of yours. It goes when that computer's watcher starts, or once it is two days old. The watcher is tried again every half minute, and each write is a revision for a sync tool. So it writes this line once a day, and leaves the note alone while another computer's watcher keeps it.
+- **"Last attempt",** for a run that stopped for one of that computer's own files. That is a list, your copy of a prompt, your evidence file or a damaged saved file. Its next run that ends well takes the line away. For a list or a saved file, so does a look once the file is right. Any other reason, such as no network, has no code.
+- **"A watcher cannot start",** for a list of yours. It goes when that computer's watcher starts, or once it is two days old. The watcher is tried again every half minute, and each write is a revision for a sync tool. So it writes the note once a day for the same mistakes, whatever the note says. Two that cannot start would otherwise write over each other all day.
+
+**A stop with a code goes after a week.** The code is lost with `status.json`, and a computer would then take its own stop for another's for good.
 
 We rejected:
 
@@ -41,5 +43,7 @@ We rejected:
 
 - Nothing is breaking. A line without a code is read as before.
 - An earlier version on the other computer shows the comment as text, and drops the line about the watcher.
-- A computer that you no longer use can leave its last run's stop in the note. `status` says to delete the line.
-- Only the last stop of each kind is kept. When two computers stop, the first one's shows again once the second one's is over, at its next run or start.
+- A computer that you no longer use can leave its last run's stop in the note for a week. `status` says that you can delete the line.
+- Only the last stop of each kind is kept. When two computers stop, the first one's shows again at its next run, or for a watcher within a day.
+- One computer alone has the line about the watcher too, beside the name of the list. It is as true there.
+- Two computers with the same `status.json` would have the same code. So [the move to a server](../../server-extras.md#move-from-your-own-computer) leaves that file out.

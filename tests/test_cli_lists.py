@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import http.server
 import importlib
 import json
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, files, notify, run, saved_files, settings_file, status, ui, vault_files, watch
+from rolecrawl import cli, files, notify, roles, run, saved_files, settings_file, status, ui, vault_files, watch
 
 from .support import LocalServer
 from .test_status import Fixture
@@ -636,22 +637,109 @@ class TheMemoryOfIt(Lists):
             )
             self.assertNotIn(status.NO_START, self.look(), time)
 
-    def test_a_watcher_that_cannot_start_still_says_that_the_other_one_has_stopped(self) -> None:
-        self.look()
-        self.watcher_elsewhere(hosts="no gaps")
-        self.now += status.STALE + timedelta(minutes=1)
-        self.watcher_elsewhere(hosts="no gaps")
-        self.assertIn("The watcher on another computer last looked", self.note.read_text(encoding="utf-8"))
+    def test_two_computers_whose_watchers_cannot_start_write_the_note_once_each_and_not_in_turns(self) -> None:
+        def older(text: str) -> str:  # a version without this line, at work on a third computer
+            return re.sub(rf"(?m)^- \*\*{status.NO_START}.*\n", "", text)
 
-    def test_two_computers_whose_watchers_cannot_start_leave_each_other_be(self) -> None:
-        self.watcher_elsewhere(hosts="no gaps")
-        self.start("watch", tools="no tools")
-        self.assertRegex(self.look(), rf"{status.NO_START}:\*\* it stopped at .* for hosts\.toml\. ")
+        for what, ahead, between in (
+            ("the same time", timedelta(), str),
+            ("clocks that differ", timedelta(hours=3), str),
+            ("an earlier version", timedelta(), older),
+        ):
+            for state in (self.saved, self.root / "another"):
+                (state / "status.json").unlink(missing_ok=True)
+            began = self.now
+            with (
+                self.subTest(what),
+                mock.patch.object(vault_files, "write_note", wraps=vault_files.write_note) as write,
+            ):
+                for half_minutes in range(12):
+                    self.now = began + half_minutes * timedelta(seconds=30)
+                    self.start("watch", hosts="no gaps")
+                    self.now += ahead
+                    self.watcher_elsewhere(hosts="no gaps")
+                    files.write_text(self.note, between(self.note.read_text(encoding="utf-8")))
+                self.assertEqual(write.call_count, 2)
+            self.now = began + timedelta(days=5)
+
+    def test_a_list_that_is_half_mended_is_written_in_the_note_again(self) -> None:
+        for why in ("no gaps", "no feeds"):
+            self.save("hosts")
+            self.start("watch", hosts=why)
+            self.assertIn(why, status.as_said(self.note.read_text(encoding="utf-8")))
+
+    def test_a_note_that_could_not_be_written_is_tried_again(self) -> None:
+        away = roles.VaultAwayError("Your vault is not there", "The vault is away", "Look for its drive")
+        with mock.patch.object(roles, "board_can_be_written", side_effect=away):
+            self.start("watch", hosts="no gaps")
+        self.start("watch", hosts="no gaps")
+        self.assertIn(status.NO_START, self.note.read_text(encoding="utf-8"))
+
+    def test_a_stop_of_this_computer_is_let_go_after_a_week_when_its_code_was_lost(self) -> None:
+        self.now = datetime.now()
+        self.start("run", hosts="no gaps")
+        self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
+        (self.saved / "status.json").unlink()
+        for after, needed in ((timedelta(), 1), (timedelta(days=6), 1), (timedelta(days=7, minutes=2), 0)):
+            self.now += after
+            status.write_status(self.cfg, f"{self.now:{status.WRITTEN}}", 2)
+            self.assertEqual(self.needed(), [status.LAST_ATTEMPT] * needed)
+            self.now -= after
+        self.assertNotIn(status.LAST_ATTEMPT, self.note.read_text(encoding="utf-8"))
+        status.write_status(self.cfg, f"{self.now:{status.WRITTEN}}", problem="Claude is signed out.")
+        self.now += timedelta(days=8)
+        self.assertIn(status.LAST_ATTEMPT, self.needed())  # one without a code is over with the next run alone
+
+    def test_the_code_is_kept_while_its_file_cannot_be_opened(self) -> None:
+        code, there = status.this_computer(), self.saved / "status.json"
+        with mock.patch.object(saved_files, "load_state", side_effect=PermissionError(errno.EACCES, "no", str(there))):
+            status.keep_own(watcher="2026-12-24 16:50")
+            self.assertEqual(status.this_computer(), "")
+        self.assertEqual(status.this_computer(), code)
+
+    def test_a_code_is_read_in_the_one_form_it_is_written_in_and_nothing_of_another_stays(self) -> None:
+        said = "2026-12-24 18:00, stopped: hosts.toml has 50% of it."
+        for end, code in (
+            (" %%computer 1f3a9c%%", "1f3a9c"),
+            ("%%  computer 1f3a9c  %%  ", "1f3a9c"),
+            (r" %\%computer 1f3a9c%\%", "1f3a9c"),  # as 5.17.5 writes it back
+            (r" %\%computer 1f3a9c%\% %%computer 0a0b0c%%", "0a0b0c"),
+            (" %%computer 1f3a9%%", ""),
+            (" %%computer 1f3a9c", ""),
+            (" %%computer%%", ""),
+            (" %%computer 1f3a9c%% and more", ""),
+            (" %%computer ../../x%%", ""),
+            ("", ""),
+        ):
+            with self.subTest(end):
+                files.write_text(self.note, f"- **{status.LAST_ATTEMPT}:** {status.in_markdown(said)}{end}\n")
+                lines = status.status_lines(self.note)
+                self.assertEqual((lines[status.LAST_ATTEMPT], lines[status.whose(status.LAST_ATTEMPT)]), (said, code))
+                status.write_watcher_status(self.cfg, "2026-12-24 18:05", [])
+                [line] = re.findall(rf"(?m)^- \*\*{status.LAST_ATTEMPT}:.*$", self.note.read_text(encoding="utf-8"))
+                self.assertTrue(line.endswith(f"it. %%computer {code}%%" if code else "it."), line)
+
+    def test_a_stop_for_your_evidence_or_a_prompt_is_of_its_computer_too_and_over_with_its_next_run(self) -> None:
+        for why in (
+            f"evidence_file in config.toml names {self.cfg['evidence_file']}, and there's no file there.",
+            f"{ui.short(self.mine / 'prompts' / 'review.md')} should start with front matter between +++ lines.",
+            "prompts/review.md uses {{nmae}}, which is missing from [placeholders]",
+        ):
+            with self.subTest(why):
+                when = f"{self.now:{status.WRITTEN}}"
+                with mock.patch.object(saved_files, "STATE", self.root / "another"):
+                    status.write_status(self.cfg, when, problem=why)
+                    self.assertEqual(self.needed(), [status.LAST_ATTEMPT])  # no look here can tell that it is right
+                status.write_status(self.cfg, when, 2)
+                self.assertEqual(self.needed(), [status.LAST_ATTEMPT])
+                with mock.patch.object(saved_files, "STATE", self.root / "another"):
+                    status.write_status(self.cfg, when, 2)
+                self.assertEqual(self.needed(), [])
 
     def test_only_a_stop_for_files_of_its_own_says_which_computer_it_was(self) -> None:
-        for why in ("Claude is signed out.", f"{files.DISK_FULL}", "50%% of it. %%computer 123456%%"):
+        for why in ("Claude is signed out.", f"{files.DISK_FULL}", "50%% of it."):
             status.write_status(self.cfg, "2026-12-24 18:00", problem=why)
-            self.assertNotIn(status.whose(status.LAST_ATTEMPT), status.status_lines(self.note))
+            self.assertEqual(status.status_lines(self.note)[status.whose(status.LAST_ATTEMPT)], "")
             self.assertNotIn(" %%", self.note.read_text(encoding="utf-8"))
         self.assertNotIn(status.COMPUTER, status.own_words())
 
@@ -723,5 +811,6 @@ class TheMemoryOfIt(Lists):
             files.write_text(self.saved / "notices.json", damaged)
             for command in ("run", "watch"):
                 self.note.write_text("", encoding="utf-8")
+                (self.saved / "status.json").unlink(missing_ok=True)  # or the watcher would leave the note for a day
                 self.start(command, hosts="no gaps")
                 self.assertIn("- **Your copy of data/hosts.toml:** ", self.note.read_text(encoding="utf-8"), damaged)

@@ -22,7 +22,6 @@ from urllib.parse import urlsplit
 from . import (
     ai,
     cards,
-    common,
     files,
     gate,
     index_note,
@@ -35,6 +34,7 @@ from . import (
     saved_files,
     settings,
     vault_files,
+    web,
     website,
 )
 from . import notify as alerts
@@ -800,23 +800,23 @@ def source_lines(h: dict[str, Any]) -> list[str]:
     return lines
 
 
-# What to say of a job board that was not read, by the reason (common.Refusal)
+# What to say of a job board that was not read, by the reason (web.Refusal)
 NOT_READ = {
-    str(common.Refusal.BUSY): "the site asked for fewer requests. The next run asks these first.",
-    str(common.Refusal.NO_ANSWER): "no answer. The next run asks these first.",
-    str(common.Refusal.ODD): "an answer that rolecrawl cannot read. The next run asks these first.",
-    str(common.Refusal.UNREACHED): "no connection to the site. The next run asks these first.",
-    str(common.Refusal.NO_RULES): "its robots.txt could not be read. The next run asks these first.",
-    str(common.Refusal.GONE): "the job board is not there. The company closed, moved or renamed it.",
-    str(common.Refusal.ROBOTS): "its robots.txt lets no automated reader in, so rolecrawl leaves it alone.",
+    str(web.Refusal.BUSY): "the site asked for fewer requests. The next run asks these first.",
+    str(web.Refusal.NO_ANSWER): "no answer. The next run asks these first.",
+    str(web.Refusal.ODD): "an answer that rolecrawl cannot read. The next run asks these first.",
+    str(web.Refusal.UNREACHED): "no connection to the site. The next run asks these first.",
+    str(web.Refusal.NO_RULES): "its robots.txt could not be read. The next run asks these first.",
+    str(web.Refusal.GONE): "the job board is not there. The company closed, moved or renamed it.",
+    str(web.Refusal.ROBOTS): "its robots.txt lets no automated reader in, so rolecrawl leaves it alone.",
 }
 # The same for Worth knowing, of the reasons that pass: what those job boards did
 BOARDS_DID = {
-    str(common.Refusal.BUSY): "asked for fewer requests",
-    str(common.Refusal.NO_ANSWER): "gave no answer",
-    str(common.Refusal.ODD): "gave an answer that rolecrawl cannot read",
-    str(common.Refusal.UNREACHED): "could not be reached",
-    str(common.Refusal.NO_RULES): "gave no robots.txt that could be read",
+    str(web.Refusal.BUSY): "asked for fewer requests",
+    str(web.Refusal.NO_ANSWER): "gave no answer",
+    str(web.Refusal.ODD): "gave an answer that rolecrawl cannot read",
+    str(web.Refusal.UNREACHED): "could not be reached",
+    str(web.Refusal.NO_RULES): "gave no robots.txt that could be read",
 }
 MISSED_FROM = 3  # this many job boards of one platform unread, and at least half of them, is a gap in the day's adverts
 
@@ -828,7 +828,7 @@ def platforms_missed(h: dict[str, Any]) -> list[tuple[str, int, int]]:
     """
     missed = []
     for kind, whys in (h.get("unread") or {}).items():
-        n, of = sum(c for why, c in whys.items() if why in common.FOR_NOW), h["by_kind"][kind][0]
+        n, of = sum(c for why, c in whys.items() if why in web.FOR_NOW), h["by_kind"][kind][0]
         if n >= MISSED_FROM and 2 * n >= of:
             missed.append((names.PLATFORMS.get(kind, kind), n, of))
     return sorted(missed, key=lambda m: -m[1])
@@ -844,7 +844,7 @@ def missed(h: dict[str, Any]) -> list[str]:
     points = []
     for platform, n, of in platforms_missed(h):
         whys = next(w for kind, w in h["unread"].items() if names.PLATFORMS.get(kind, kind) == platform)
-        did = [(BOARDS_DID.get(why, "gave no answer"), c) for why, c in whys.items() if why in common.FOR_NOW]
+        did = [(BOARDS_DID.get(why, "gave no answer"), c) for why, c in whys.items() if why in web.FOR_NOW]
         did.sort(key=lambda x: -x[1])
         said = did[0][0] if len(did) == 1 else reasons.both([f"{c:,} {what}" for what, c in did])
         which = f"All {n:,} of its job boards" if n == of else f"{n:,} of its {of:,} job boards"

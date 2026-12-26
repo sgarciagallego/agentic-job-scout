@@ -32,8 +32,7 @@ from typing import Any
 # ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import changes, common, files, listings, names, pace, places, ui, work_marks
-from .common import Refusal, allowed, fetch, get, get_json
+from . import changes, files, listings, names, pace, places, ui, web, work_marks
 from .connections import got_through
 from .job_boards import ID, board_of, load_companies, slug_ok
 from .listings import Job, clean
@@ -43,6 +42,7 @@ from .saved_files import load_state, save_state
 from .settings import matcher, title_matcher
 from .settings_file import Config, config
 from .sites import is_web, never_read
+from .web import Refusal, allowed, fetch, get, get_json
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
@@ -163,7 +163,7 @@ class SourceDownError(Exception):
     def __init__(self, url: str, jobs: list[Job] | None = None, why: Refusal | None = None) -> None:
         super().__init__(url)
         self.jobs = jobs or []
-        self.why = why or common.why_no_answer()
+        self.why = why or web.why_no_answer()
 
 
 def must(url: str) -> str:
@@ -189,7 +189,7 @@ def detail(url: str, key: str, headers: dict[str, str] | None = None) -> dict[st
     d = get_json(url, headers=headers)
     if isinstance(d, dict) and isinstance(d.get(key), dict):
         return d
-    if common.why_no_answer() in common.FOR_NOW:  # an answer without them too: ODD
+    if web.why_no_answer() in web.FOR_NOW:  # an answer without them too: ODD
         raise SourceDownError(url)
     return {}
 
@@ -238,7 +238,7 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
         body = json.dumps({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}).encode()
         d = get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
         if not isinstance(d, dict) or not isinstance(d.get("jobPostings"), list):
-            failed = common.why_no_answer()
+            failed = web.why_no_answer()
             continue
         for j in d["jobPostings"]:  # one search can give a posting another gave; an odd one is kept to count
             path = j.get("externalPath") if isinstance(j, dict) else None
@@ -317,7 +317,7 @@ def _ashby(s: str) -> list[Job]:
 def _lever(s: str) -> list[Job]:
     """Lever's postings API, or its EU instance for a company that the global one does not have."""
     d = get_json(url := f"https://api.lever.co/v0/postings/{s}?mode=json")
-    if d is None and common.why_no_answer() != Refusal.GONE:  # a refusal is no reason to ask elsewhere
+    if d is None and web.why_no_answer() != Refusal.GONE:  # a refusal is no reason to ask elsewhere
         raise SourceDownError(url)
     if d is None:
         d = must_json(url := f"https://api.eu.lever.co/v0/postings/{s}?mode=json")
@@ -561,7 +561,7 @@ def _personio(s: str) -> list[Job]:
                 text=personio_text(p) or own.get(number, ""),
             )
         )
-    if failed and failed.why in common.FOR_NOW:
+    if failed and failed.why in web.FOR_NOW:
         raise SourceDownError(str(failed), [j for j in out if j["text"]], failed.why)
     return out
 
@@ -756,7 +756,7 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
             continue
         found = fetch(link)
         # One that passes is worth a second try, whatever the others say
-        if found.refused in {Refusal.ROBOTS, *common.FOR_NOW} and closed not in common.FOR_NOW:
+        if found.refused in {Refusal.ROBOTS, *web.FOR_NOW} and closed not in web.FOR_NOW:
             closed = found.refused
         jobs += read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
     if closed:
@@ -995,7 +995,7 @@ def _from_page(url: str, company: str) -> Advert:
     Workable's short link leads to the page that names the company, so its board is read first. When the
     board lacks the advert, a Workable page may show another job: markup counts only if its address holds the link's code.
     """
-    page = common.fetch(url)
+    page = web.fetch(url)
     if page.body is None:
         return Advert(REFUSED[page.refused])
     short = WORKABLE_SHORT.match(url)
@@ -1032,17 +1032,17 @@ def keeps_link(url: str) -> bool:
 
 
 REFUSED = {
-    common.Refusal.NOT_WEB: Outcome.BAD_ADDRESS,
-    common.Refusal.ROBOTS: Outcome.ROBOTS,
-    common.Refusal.NO_RULES: Outcome.ROBOTS,
-    common.Refusal.TOO_LONG: Outcome.TOO_LONG,
-    common.Refusal.NOT_PUBLIC: Outcome.NOT_PUBLIC,
-    common.Refusal.UNREACHED: Outcome.UNREACHED,
-    common.Refusal.BUSY: Outcome.NO_ANSWER,
-    common.Refusal.GONE: Outcome.NO_ANSWER,
-    common.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
-    common.Refusal.ODD: Outcome.NO_ANSWER,
-    common.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome
+    web.Refusal.NOT_WEB: Outcome.BAD_ADDRESS,
+    web.Refusal.ROBOTS: Outcome.ROBOTS,
+    web.Refusal.NO_RULES: Outcome.ROBOTS,
+    web.Refusal.TOO_LONG: Outcome.TOO_LONG,
+    web.Refusal.NOT_PUBLIC: Outcome.NOT_PUBLIC,
+    web.Refusal.UNREACHED: Outcome.UNREACHED,
+    web.Refusal.BUSY: Outcome.NO_ANSWER,
+    web.Refusal.GONE: Outcome.NO_ANSWER,
+    web.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
+    web.Refusal.ODD: Outcome.NO_ANSWER,
+    web.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome
 }
 
 
@@ -1053,7 +1053,7 @@ def advert(url: str, text: str = "", company: str = "") -> Advert:
     2. Pasted text is used as it is, and nothing is fetched.
     3. On a job board rolecrawl reads, its reader reads the board and the posting is picked out, so the
        listing keeps the address a later run's crawl gives it.
-    4. Otherwise the page itself, through common.fetch: robots.txt and the public-address rule apply. Workable's
+    4. Otherwise the page itself, through web.fetch: robots.txt and the public-address rule apply. Workable's
        short link names no company, so the page it leads to tells whose job board to read as in 3.
     5. Nothing found: the outcome says why.
 
@@ -1419,7 +1419,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
 
     # What the last run could not read goes first, so a site that stops answering partway never leaves out the same ones
     last = load_state("source_health.json", {})
-    tasks.sort(key=lambda t: last.get(name(t), {}).get("why") not in common.FOR_NOW)
+    tasks.sort(key=lambda t: last.get(name(t), {}).get("why") not in web.FOR_NOW)
     results = {n: (n, out, found) for n, out, found in read_all([tasks], run)}
     boards = [t for t in tasks if isinstance(t[1], dict)]
     if again := to_ask_again(boards, {n: found for n, (_, _, found) in results.items()}, name):
@@ -1469,7 +1469,7 @@ def to_ask_again(boards: list[Task], health: dict[str, dict[str, Any]], name: Ca
     board that is gone, or that robots.txt closes, is not asked again, and nor is a feed, which sets how often it may
     be read. With most of them unread the network is the likely cause, and the run stops for that (network_fault).
     """
-    again = [t for t in boards if health[name(t)].get("why") in common.FOR_NOW]
+    again = [t for t in boards if health[name(t)].get("why") in web.FOR_NOW]
     down, asked = sources_down(health)
     return again if down <= MAX_SOURCES_DOWN * asked else []
 
@@ -1486,7 +1486,7 @@ def ask_again(
     for t in again:
         lanes.setdefault(t[1]["ats"], []).append(t)
     second = {}
-    with common.second_try(SECOND_TRY_SECONDS) as ends:
+    with web.second_try(SECOND_TRY_SECONDS) as ends:
         for n, out, found in read_all(list(lanes.values()), run, threads=6, ends=ends):
             cut = found.pop("cut", False) or time.monotonic() >= ends
             if not found["ok"]:  # what either try gave
@@ -1498,7 +1498,7 @@ def ask_again(
                 if cut:  # by our own limit, so the first reason is the site's
                     found["why"] = first[n][2]["why"]
             second[n] = n, out, found
-    answered = sum(found.get("why") not in common.FOR_NOW for _, _, found in second.values())
+    answered = sum(found.get("why") not in web.FOR_NOW for _, _, found in second.values())
     log.info("read %s of those %s on the second try", f"{answered:,}", f"{len(again):,}")
     return second
 

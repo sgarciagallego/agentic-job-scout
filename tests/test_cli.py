@@ -376,8 +376,8 @@ class ReaderGone(unittest.TestCase):
         logs = "[logging.warning('a line ' * 20) for _ in range(5000)]"
         for then in ("ui.result().__enter__()", "discover.cli()"):
             code = (
-                "import logging\nfrom rolecrawl import cli, common, discover, status, ui\n"
-                "discover.main = common.save_robots = lambda: None\n"
+                "import logging\nfrom rolecrawl import cli, discover, status, ui, web\n"
+                "discover.main = web.save_robots = lambda: None\n"
                 f"status.main = lambda: {logs} and {then}\n"
             )
             with self.subTest(then):

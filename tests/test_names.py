@@ -327,3 +327,15 @@ class HowLongADraftTakes(unittest.TestCase):
     def test_no_message_has_the_time_written_out_a_second_time(self) -> None:
         said = [(where, line) for where, line, text in shipped_messages() if self.TIME.search(text)]
         self.assertEqual([where for where, _ in said], ["names.py"], said)
+
+
+class PlainFailures(unittest.TestCase):
+    def test_a_plain_failure_takes_only_whole_numbers(self) -> None:
+        self.assertEqual(names.plain("CV", "{} pages, expected at most {}", 3, 2), "CV: 3 pages, expected at most 2")
+        self.assertIsInstance(names.plain("Cover letter", "no PDF next to the HTML"), names.Plain)
+        few = names.plain("Cover letter", "{} pages", 2, 1, short="{what} has {} pages, and may have {}")
+        self.assertEqual(
+            few.short, "the cover letter has 2 pages, and may have 1. Its Application note says what to fix."
+        )
+        with self.assertRaises(TypeError):
+            names.plain("CV", "{}", "a line of your letter")  # type: ignore[arg-type]  # the point of the test

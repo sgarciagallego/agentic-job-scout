@@ -21,7 +21,6 @@ from rolecrawl import (
     cards,
     changes,
     cli,
-    common,
     gate,
     job_boards,
     listings,
@@ -33,6 +32,7 @@ from rolecrawl import (
     settings_file,
     ui,
     unfinished_notes,
+    web,
     why,
 )
 
@@ -801,7 +801,7 @@ class ItOnlyLooks(Fixture):
         self.run_of(self.advert(co="Kelp", n=2))
         before = {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in self.root.rglob("*") if p.is_file()}
         with (
-            mock.patch.object(common, "get", side_effect=AssertionError("the network")),
+            mock.patch.object(web, "get", side_effect=AssertionError("the network")),
             mock.patch.object(saved_files, "update_state", side_effect=AssertionError("a state file")),
         ):
             self.why("Kelp")

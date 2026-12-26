@@ -405,7 +405,7 @@ class DemoFolder(unittest.TestCase):
 
     def test_it_never_runs_once_your_own_folders_were_looked_up(self) -> None:
         with mock.patch.dict(os.environ), mock.patch.dict(sys.modules):
-            sys.modules.pop("rolecrawl.common", None)  # as in a process that loaded scratch.py alone
+            sys.modules.pop("rolecrawl.web", None)  # as in a process that loaded scratch.py alone
             with self.assertRaises(RuntimeError):
                 demo.keep_apart(self.home / "rolecrawl-demo")
 

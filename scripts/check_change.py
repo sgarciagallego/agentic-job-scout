@@ -91,7 +91,6 @@ ASK_PATHS = (
 )
 # A feat touching one of these is Ask tier: it fetches from the network, says what may be fetched, or asks the user.
 FETCHING = (
-    "common.py",
     "connections.py",
     "collect.py",
     "direct.py",
@@ -100,6 +99,7 @@ FETCHING = (
     "liveness.py",
     "pace.py",
     "sites.py",
+    "web.py",
 )
 ASKS_THE_USER = ("init.py",)
 # The schemas the AI answers in: a change to one is Ask tier, as a prompt is.

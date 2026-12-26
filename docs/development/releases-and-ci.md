@@ -329,7 +329,7 @@ Each audit is a subcommand, a job and a line of the schedule. The rules, such as
 
 | Part | Rule |
 |---|---|
-| The script | One file, `scripts/audit.py`, on the standard library. The links audit also uses rolecrawl's own guarded openers, in `common.py` and `connections.py`. The platforms audit reads with `collect.py` itself |
+| The script | One file, `scripts/audit.py`, on the standard library. The links audit also uses rolecrawl's own guarded openers, in `web.py` and `connections.py`. The platforms audit reads with `collect.py` itself |
 | Isolation | It runs with `python3 -I`, so neither the environment nor the working folder adds to the import path |
 | Forks | Every job has `if: github.repository == 'sgarciagallego/rolecrawl'`, so none runs in a fork |
 | Permissions | None at the top of the workflow. Each job has `contents: read` and `issues: write`, and any other read it needs, with the reason beside it |

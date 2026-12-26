@@ -89,20 +89,20 @@ class DeadCode(unittest.TestCase):
             "def __private(): ...\n"
         )
         user = (
-            "from rolecrawl.common import by_import\n"
-            "by_name()\ncommon.by_attribute()\nCOMMANDS = {'x': ('common', 'by_string')}\n"
+            "from rolecrawl.web import by_import\n"
+            "by_name()\nweb.by_attribute()\nCOMMANDS = {'x': ('web', 'by_string')}\n"
             "# in_a_comment()\nprint('call in_a_sentence() first')\n"
         )
-        users = {"src/rolecrawl/common.py": module, "tests/test_common.py": user}
+        users = {"src/rolecrawl/web.py": module, "tests/test_web.py": user}
         self.assertEqual(
-            unused({"src/rolecrawl/common.py": module}, users),
+            unused({"src/rolecrawl/web.py": module}, users),
             [
-                "src/rolecrawl/common.py: job_id",
-                "src/rolecrawl/common.py: recurse",
-                "src/rolecrawl/common.py: Lonely",
-                "src/rolecrawl/common.py: in_a_comment",
-                "src/rolecrawl/common.py: in_a_sentence",
-                "src/rolecrawl/common.py: __private",
+                "src/rolecrawl/web.py: job_id",
+                "src/rolecrawl/web.py: recurse",
+                "src/rolecrawl/web.py: Lonely",
+                "src/rolecrawl/web.py: in_a_comment",
+                "src/rolecrawl/web.py: in_a_sentence",
+                "src/rolecrawl/web.py: __private",
             ],
         )
 
@@ -371,11 +371,11 @@ class ImportDirection(unittest.TestCase):
         self.assertTrue(fault.startswith("draft -> gate -> publish -> draft: "), fault)
 
     def test_an_import_that_closes_many_loops_is_shown_by_the_smallest(self) -> None:
-        self.layers = {"shared": ["ai", "common", "llm"]}
-        rest = {"ai": "from . import common", "llm": "from . import ai, common"}
+        self.layers = {"shared": ["ai", "llm", "web"]}
+        rest = {"ai": "from . import web", "llm": "from . import ai, web"}
         self.assertEqual(self.faults(rest), [])
-        (fault,) = self.faults(rest | {"common": "from . import llm"})
-        self.assertTrue(fault.startswith("common -> llm -> common: "), fault)
+        (fault,) = self.faults(rest | {"web": "from . import llm"})
+        self.assertTrue(fault.startswith("llm -> web -> llm: "), fault)
 
     def test_a_module_in_no_layer_in_two_or_in_none_that_exists_is_caught(self) -> None:
         for sources, layers, fault in (

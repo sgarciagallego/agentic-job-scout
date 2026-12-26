@@ -14,6 +14,7 @@ import hashlib
 import http.client
 import http.server
 import io
+import ipaddress
 import json
 import logging
 import math
@@ -48,7 +49,6 @@ from rolecrawl import (
     binned,
     cards,
     collect,
-    common,
     draft,
     files,
     layout,
@@ -63,6 +63,7 @@ from rolecrawl import (
     systems,
     undo,
     watch,
+    web,
     work_marks,
 )
 from rolecrawl.index_note import Role
@@ -985,12 +986,12 @@ def own_home(folder: Path) -> contextlib.AbstractContextManager[Any]:
 
 
 def forget_sites() -> None:
-    """Empty what common and pace remember of the sites they asked: their rules, turns, refusals and pace."""
+    """Empty what web and pace remember of the sites they asked: their rules, turns, refusals and pace."""
     for kept in (
-        common._robots,
-        common._robots_until,
-        common._robots_turns,
-        common._robots_unsaved,
+        web._robots,
+        web._robots_until,
+        web._robots_turns,
+        web._robots_unsaved,
         pace._next_slot,
         pace._slowed,
         pace._paused,
@@ -999,10 +1000,10 @@ def forget_sites() -> None:
         pace._refused_in_a_row,
     ):
         kept.clear()
-    common._robots_saved_at = -math.inf
+    web._robots_saved_at = -math.inf
     pace._least_gap = 0.0  # what a search for new companies sets for its whole process
-    common._robots_file = (None, {})
-    common._last_fetch = threading.local()  # why the last page asked for gave none
+    web._robots_file = (None, {})
+    web._last_fetch = threading.local()  # why the last page asked for gave none
     pace._my_turns = type(pace._my_turns)()  # which sites turned this thread away, for each thread as before
 
 
@@ -1039,7 +1040,7 @@ def no_wait_for_the_disk(test: unittest.TestCase) -> None:
     """Let the system put what this test writes on the disk when it likes, as only a power cut could tell.
 
     A test on a board saves up to thousands of small files, and to wait for each one took most of its time. Those of
-    write_note in test_common.py, and of the bin in test_binned.py, still wait.
+    write_note in test_vault_files.py, and of the bin in test_binned.py, still wait.
     """
     patch = mock.patch.object(os, "fsync")
     patch.start()
@@ -1685,3 +1686,150 @@ class StubBoard(unittest.TestCase):
             for c in self.set_status.call_args_list
             if c.args[0] == stub
         ]
+
+
+def answer(body: str = "ok", status: int = 200, url: str = "https://page.example/") -> Any:
+    resp = mock.MagicMock()
+    resp.geturl.return_value = url
+    resp.__enter__.return_value = resp
+    resp.read1.side_effect = io.BytesIO(body.encode()).read1
+    resp.read.side_effect = AssertionError("a body is read with read1, so that a slow one is noticed")
+    resp.status = status
+    return resp
+
+
+class Clock:
+    """time.monotonic and time.sleep on a clock of their own, so a test waits for nothing."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+CEILING = 1024 * 1024  # a fake endless body refuses to serve more than this
+
+
+class Stream(io.RawIOBase):
+    """A server's side of a connection: `head`, then `body`, then `endless` bytes of padding when asked for."""
+
+    def __init__(
+        self, head: bytes, body: bytes = b"", endless: bool = False, drip: Callable[[], None] | None = None
+    ) -> None:
+        self.data = io.BytesIO(head + body)
+        self.head, self.drip = len(head), drip
+        self.endless = endless
+        self.served = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        if self.drip and self.data.tell() < self.head:
+            buffer = memoryview(buffer)[: self.head - self.data.tell()]
+        elif self.drip:  # one byte of the body at a time
+            self.drip()
+            buffer = memoryview(buffer)[:1]
+        n = self.data.readinto(buffer)
+        if not n and self.endless:
+            if self.served > CEILING:
+                raise AssertionError(f"read past {CEILING} bytes: the body is not being cut off")
+            buffer[:] = b"x" * len(buffer)
+            n = len(buffer)
+        self.served += n
+        return n
+
+
+class FakeNet:
+    """The network as the tests see it: a resolver answering from `names`, and sockets served from `pages`.
+
+    `names` maps a host to its addresses, or to a list of answers given in turn. `pages` maps "host/path" to
+    (status, headers, body). Nothing here opens a real socket or asks a real resolver.
+    """
+
+    def __init__(self, names: dict[str, Any], pages: dict[str, tuple[int, dict[str, str], bytes]]) -> None:
+        self.names = names
+        self.pages = pages
+        self.looked_up: list[str] = []
+        self.connected: list[str] = []
+        self.streams: list[Stream] = []
+        self.endless = False
+        self.drip: Callable[[], None] | None = None  # called for each byte of a body sent on its own
+        self.refuses: OSError | None = None  # what a connection fails with
+        self.limits: list[Any] = []  # the seconds each connection may wait for a read
+
+    def getaddrinfo(self, host: str, port: int, *_: Any) -> list[Any]:
+        self.looked_up.append(host)
+        try:
+            answer: Any = [str(ipaddress.ip_address(host))]
+        except ValueError:
+            answer = self.names[host]
+        if answer is None:
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+        if answer and isinstance(answer[0], list):  # answers given in turn
+            answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        return [
+            (socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in answer
+        ]
+
+    def socket(self, *_: Any) -> Any:
+        net = self
+
+        class Sock:
+            sent = b""
+
+            def settimeout(self, seconds: Any) -> None:
+                net.limits.append(seconds)
+
+            def setsockopt(self, *_: Any) -> None:
+                pass
+
+            def connect(self, sockaddr: Any) -> None:
+                if net.refuses:
+                    raise net.refuses
+                net.connected.append(sockaddr[0])
+
+            def sendall(self, data: bytes) -> None:
+                self.sent += data
+
+            def makefile(self, *_: Any) -> Any:
+                lines = self.sent.decode().split("\r\n")
+                path = lines[0].split()[1]
+                host = next(h.split(":", 1)[1].strip() for h in lines if h.lower().startswith("host:"))
+                status, headers, body = net.pages.get(f"{host}{path}", (404, {}, b""))
+                head = f"HTTP/1.1 {status} X\r\n" + "".join(f"{k}: {v}\r\n" for k, v in headers.items())
+                if net.endless:
+                    head += "Connection: close\r\n\r\n"  # no length: read until the server stops
+                else:
+                    head += f"Content-Length: {len(body)}\r\n\r\n"
+                stream = Stream(head.encode(), body, endless=net.endless, drip=net.drip)
+                net.streams.append(stream)
+                return io.BufferedReader(stream)
+
+            def close(self) -> None:
+                pass
+
+        return Sock()
+
+    def __enter__(self) -> FakeNet:
+        self.patches = [
+            mock.patch("socket.getaddrinfo", side_effect=self.getaddrinfo),
+            mock.patch("socket.socket", side_effect=self.socket),
+            mock.patch("socket.create_connection", side_effect=AssertionError("a second lookup")),
+            mock.patch("time.sleep"),
+        ]
+        for p in self.patches:
+            p.start()
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        for p in reversed(self.patches):
+            p.stop()
+
+
+PUBLIC = "93.184.215.14"
+
+
+def page(body: str = "page", status: int = 200, **headers: str) -> tuple[int, dict[str, str], bytes]:
+    return status, headers, body.encode()

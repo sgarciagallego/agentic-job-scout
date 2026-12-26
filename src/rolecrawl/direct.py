@@ -34,13 +34,13 @@ from typing import Any
 
 from . import changes
 from .collect import KEEPS_LINK, board
-from .common import allowed, user_agent, wait_turn
 from .connections import NO_REDIRECT_OPENER
 from .job_boards import add_companies, board_of
 from .listings import Job, key
 from .pace import note_refusal
 from .saved_files import load_state, save_state
 from .sites import is_web
+from .web import allowed, user_agent, wait_turn
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ UNREAD = {
 def status(url: str, timeout: float = 15) -> int | None:
     """The HTTP status of a URL without following redirects, or None if it can't be reached.
 
-    Paced and checked against robots.txt as common.get is, and connecting only to public addresses. It opens
+    Paced and checked against robots.txt as web.get is, and connecting only to public addresses. It opens
     through NO_REDIRECT_OPENER only to see redirects: here a redirect means "no such company".
     """
     if not is_web(url) or not allowed(url) or not wait_turn(url):

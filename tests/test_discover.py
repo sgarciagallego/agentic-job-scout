@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect, common, discover, files, saved_files, work_marks
+from rolecrawl import collect, discover, files, saved_files, web, work_marks
 from rolecrawl.collect import SourceDownError
-from rolecrawl.common import Refusal
+from rolecrawl.web import Refusal
 from tests.support import CFG, PATIENCE, forget_sites, own_state_folder, wait_for
 
 
@@ -132,7 +132,7 @@ class OddBoards(unittest.TestCase):
             with (
                 self.subTest(answer=answer),
                 mock.patch.object(collect, "get_json", return_value=answer),
-                mock.patch.object(common, "_last_fetch", threading.local()),  # the site answered
+                mock.patch.object(web, "_last_fetch", threading.local()),  # the site answered
             ):
                 # Never "gone": else a bad day at Greenhouse would write its job boards off for a week
                 self.assertEqual(sweep.ask({"ats": "greenhouse", "slug": "acme"}), (Refusal.ODD, []))
@@ -153,7 +153,7 @@ class Sweeps(unittest.TestCase):
 
         def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
             asked.append(f"{r['ats']}:{r['slug']}")
-            common._count_request()
+            web._count_request()
             said = answers[r["ats"]][int(r["slug"])]
             if isinstance(said, Refusal):
                 raise SourceDownError("https://x.example", why=said)
@@ -190,7 +190,7 @@ class Sweeps(unittest.TestCase):
 
     def test_a_workday_data_centre_that_refuses_does_not_end_the_search_of_the_others(self) -> None:
         def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
-            common._count_request()
+            web._count_request()
             if "/wd5/" in r["slug"]:
                 raise SourceDownError("https://x.example", why=Refusal.BUSY)
             return []
@@ -218,7 +218,7 @@ class Sweeps(unittest.TestCase):
 
             def light(r: dict[str, str], _cfg: Any, why: Refusal = why) -> list[dict[str, Any]]:
                 if r["slug"] == "0":  # the platform has one address, so its first refusal closes it for them all
-                    common._count_request()
+                    web._count_request()
                 raise SourceDownError("https://x.example", why=why)
 
             rows = [{"ats": "ashby", "slug": str(n)} for n in range(40)]
@@ -238,7 +238,7 @@ class Sweeps(unittest.TestCase):
             company = r["slug"].split("/")[0]
             if company not in asked:  # the second careers site of one company has the same address
                 asked.add(company)
-                common._count_request()
+                web._count_request()
             if company == "busy":
                 raise SourceDownError("https://busy.wd5.example", why=Refusal.NO_RULES)
             return []

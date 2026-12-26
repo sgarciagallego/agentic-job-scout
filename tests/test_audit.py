@@ -32,7 +32,7 @@ from types import ModuleType
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, connections, files, job_boards
+from rolecrawl import connections, files, job_boards, web
 
 from .support import section
 
@@ -1623,10 +1623,10 @@ class PlatformsAudit(unittest.TestCase):
         self.assertEqual(list(found), ["platform-open:smartrecruiters"])
 
     def test_a_platform_that_refuses_githubs_network_is_listed_unless_its_answer_changed(self) -> None:
-        refused = {"count": 0, "ok": False, "why": str(common.Refusal.BUSY)}
+        refused = {"count": 0, "ok": False, "why": str(web.Refusal.BUSY)}
         self.assertEqual(self.found([], {"workday:a": refused, "workday:b": {"count": 0, "ok": True}}), {})
         self.assertIn("workday: it can refuse GitHub's network", self.ctx.unchecked[0])
-        self.assertEqual(audit.CHANGED, (common.Refusal.GONE, common.Refusal.ODD))
+        self.assertEqual(audit.CHANGED, (web.Refusal.GONE, web.Refusal.ODD))
         for why in audit.CHANGED:
             changed = {"count": 0, "ok": False, "why": why}
             with self.subTest(why):

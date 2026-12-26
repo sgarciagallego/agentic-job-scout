@@ -109,7 +109,7 @@ class GuardedHTTPConnection(http.client.HTTPConnection):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        # CPython opens the socket through this private name; GuardedConnections in tests/test_web.py pins it.
+        # CPython opens the socket through this private name; GuardedConnections in tests/test_connections.py pins it.
         self._create_connection = connect_public
 
 

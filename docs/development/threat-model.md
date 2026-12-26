@@ -187,13 +187,13 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Caps on each run | `max_reviews_per_run`, `max_research_per_run`, `research_minutes` |
 | Time limits on each call | `timeout` in `llm.verdict`, `llm.research` and `draft.py` |
 | Drafting, adding and new research each pause when the AI is out of reach for them. All pause until midnight once the day's limit is reached | `watch.Watcher.wait_for_claude`, `PAUSE` |
-| Requests to a site are paced, and all the addresses of one job site count as one site | `common.wait_turn`, `pace.site_of`, `data/hosts.toml` |
-| A body is read at most 64 KB at a time, and one over 50 MB is no answer | `connections.read_capped` (`MAX_BODY`), in `common.get` |
+| Requests to a site are paced, and all the addresses of one job site count as one site | `web.wait_turn`, `pace.site_of`, `data/hosts.toml` |
+| A body is read at most 64 KB at a time, and one over 50 MB is no answer | `connections.read_capped` (`MAX_BODY`), in `web.get` |
 | A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it, and the lines around the parts of a body sent in chunks, have only the limit on each read. The 150 minutes that a run started by the watcher may take cover them | `connections.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
 | One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `collect.read_each`, `run.publish_each` |
 | A CV file is read up to a limit: 50 MB, 40 pages and 10,000 words. Each part of a Word file is unpacked up to 20 MB. XML that declares a document type is refused, so no entity can grow or name another file. What kind of file it is comes from what it holds | `cv.read`, `cv._part`, `cv._Tree` |
 | An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `listings.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
-| A redirect's own body is closed unread | `common._WebRedirects` |
+| A redirect's own body is closed unread | `web._WebRedirects` |
 
 OWASP asks for a limit on "the number of requests a single source entity can make", and to "Set timeouts and throttle processing" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)). There is one daily count for everything, and none for each source ([Known gaps](#known-gaps)).
 
@@ -203,23 +203,23 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 
 | Mitigation | Where |
 |---|---|
-| Only http and https are fetched | `sites.is_web`, in `common.get` and `direct.status` |
+| Only http and https are fetched | `sites.is_web`, in `web.get` and `direct.status` |
 | Only public addresses are connected to. Refused are private, loopback, link-local, shared (`100.64.0.0/10`), multicast, unspecified and reserved addresses. So are NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) and 6to4 (`2002::/16`), which can stand for a private one | `connections.is_public` (`TRANSLATED`) |
 | An IPv4 address written as IPv6 is checked as IPv4. OWASP: "Unmap or canonicalize an address to its native IPv4 form" ([cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)) | `connections.is_public` |
 | Every address a host resolves to is checked, and one that is not public refuses the whole fetch. The socket connects to an address from that same answer, so a second lookup cannot change it | `connections.connect_public`, through `GuardedHTTPConnection` and `GuardedHTTPSConnection` |
 | HTTPS still checks the certificate against the host's name, not the address | `connections.GuardedHTTPSConnection` |
-| The guard replaces a private function of Python's own (`_create_connection`), so a new Python could undo it. Tests hold it on every version CI runs | `GuardedConnections` in `tests/test_web.py` |
-| A redirect is checked as it connects, followed at most five times, and only to http or https | `common.OPENER` (`_WebRedirects`) |
+| The guard replaces a private function of Python's own (`_create_connection`), so a new Python could undo it. Tests hold it on every version CI runs | `GuardedConnections` in `tests/test_connections.py` |
+| A redirect is checked as it connects, followed at most five times, and only to http or https | `web.OPENER` (`_WebRedirects`) |
 | A status check follows no redirect, and is checked the same way | `connections.NO_REDIRECT_OPENER`, in `direct.status` |
-| robots.txt is itself read under these rules. An older copy stands in for up to 30 days when the site cannot give one, and never for a private address | `common._robots_for` and `common._new_robots`, through `OPENER` |
-| No proxy from the environment, and no FTP, file or data handler | `common.OPENER` and `connections.NO_REDIRECT_OPENER`, built without `build_opener` |
-| robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `common.allowed`, `common.wait_turn`, `common._WebRedirects`; `documented_apis` in `data/hosts.toml` |
-| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `sites.NEVER_READ`, in `collect.advert`, `common._WebRedirects`, `ai_claude_code.CC_BLOCKED`, `ai_anthropic.web_tools` and `ai_responses.request` |
+| robots.txt is itself read under these rules. An older copy stands in for up to 30 days when the site cannot give one, and never for a private address | `web._robots_for` and `web._new_robots`, through `OPENER` |
+| No proxy from the environment, and no FTP, file or data handler | `web.OPENER` and `connections.NO_REDIRECT_OPENER`, built without `build_opener` |
+| robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `web.allowed`, `web.wait_turn`, `web._WebRedirects`; `documented_apis` in `data/hosts.toml` |
+| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `sites.NEVER_READ`, in `collect.advert`, `web._WebRedirects`, `ai_claude_code.CC_BLOCKED`, `ai_anthropic.web_tools` and `ai_responses.request` |
 | `careers_page` follows links on the same host only | `collect.careers_page` |
 
 Outside the public-address rule, on purpose:
 
-- `notify_url` and `heartbeat_url` are your own addresses, often on your home network. `common.get(polite=False)` opens them with the system's opener.
+- `notify_url` and `heartbeat_url` are your own addresses, often on your home network. `web.get(polite=False)` opens them with the system's opener.
 - `discover.registry` runs `git clone` on a fixed address in the code.
 - An AI's own web search and fetch run in its program or on its maker's servers, not in rolecrawl.
 - `ai_http.send` opens the address in an AI's row of `ai.PROVIDERS`, through the proxy your environment names.

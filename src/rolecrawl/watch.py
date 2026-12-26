@@ -87,7 +87,6 @@ from . import (
     yaml_text,
 )
 from .collect import Outcome, text_helps
-from .common import forget_closed_sites
 from .log_lines import setup_logging
 from .names import Plain, Reason, short
 from .saved_files import LOGS, DamagedError, StateBusyError, load_state, note_lock, save_state
@@ -104,6 +103,7 @@ from .status import (
 )
 from .unfinished_notes import finish_writes
 from .vault_files import change_note
+from .web import forget_closed_sites
 from .work_marks import HUNG_AFTER, end_work, forget_work, start_work, start_work_soon, work_on
 from .yaml_text import frontmatter, set_field
 

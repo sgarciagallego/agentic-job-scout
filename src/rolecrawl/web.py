@@ -44,7 +44,7 @@ def user_agent() -> str:
     return f"rolecrawl/{version()} (+{PROJECT_URL})"
 
 
-_log = logging.getLogger(__name__)
+_log = logging.getLogger("rolecrawl.common")  # the name that its lines have in the logs
 MAX_REDIRECTS = 5
 
 

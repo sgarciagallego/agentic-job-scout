@@ -18,8 +18,11 @@ from rolecrawl import (
     ai_program,
     check_docs,
     draft,
+    figures,
     files,
+    listings,
     names,
+    places,
     roles,
     settings_file,
     verify_claims,
@@ -100,6 +103,40 @@ class SettingsThatChange(Board):
         self.looks()
         self.assertNotEqual(wanted_jobs.QUERIES, before)
         self.assertEqual(wanted_jobs.QUERIES, ["lighthouse keeper"])
+
+    def test_a_country_and_a_currency_that_you_add_to_your_own_list_can_be_chosen_without_a_restart(self) -> None:
+        self.addCleanup(watch.load_places_again)  # the last of all, so with the list that the other tests use
+        mine = Path(self.enterContext(tempfile.TemporaryDirectory()), "data", "places.toml")
+        self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(mine.parent.parent)}))
+        mine.parent.mkdir()
+        shipped = (files.SHIPPED / "data/places.toml").read_text(encoding="utf-8")
+        ireland = files.read_toml(files.SHIPPED / "data/places.toml")["countries"]["Ireland"]
+        kenya = ireland | {"places": ["Kenya", "Nairobi"], "currency": "KES", "short": "Kenya", "code": "KE"}
+        kes = "[currencies.KES]\npattern = 'KSh'\nsymbol = \"KSh\"\nusd = 0.0077\n"
+        for lacks in ("eu", ""):  # a line that is missing, which stops the next advert, and then the whole of it
+            entry = "".join(f"{k} = {files.toml_value(v)}\n" for k, v in kenya.items() if k != lacks)
+            self.write(mine, f"{shipped}\n{kes}\n[countries.Kenya]\n{entry}")
+            if lacks:
+                self.change('country = "Kenya"\ncurrency = "KES"')
+            self.watcher.add_paused_until = self.now + 1800
+            self.looks()
+            self.assertEqual((self.watcher.cfg["country"], self.told(names.SETTINGS_WRONG)), ("Kenya", []))
+            self.assertEqual(self.watcher.add_paused_until, 0)
+            with self.assertRaisesRegex(SystemExit, "no line for eu") if lacks else contextlib.nullcontext():
+                self.assertEqual(places.country(self.watcher.cfg)["currency"], "KES")
+        there, plain = ({"co": "Acme", "title": f"Engineer{place}"} for place in (", Nairobi", ""))
+        self.assertEqual(listings.key(there), listings.key(plain))  # its places are known in a title too
+        self.assertEqual(figures.figures("KSh 90,000 a year")[0].ends, ((90000, "KES"),))  # and its money in pay
+
+    def test_a_mistake_in_your_own_places_toml_keeps_the_one_from_before(self) -> None:
+        mine = Path(self.enterContext(tempfile.TemporaryDirectory()), "data", "places.toml")
+        self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(mine.parent.parent)}))
+        mine.parent.mkdir()
+        self.write(mine, "countries = [")
+        self.change("draft_workers = 5")
+        self.looks()
+        self.assertEqual((self.watcher.cfg["draft_workers"], self.told(names.SETTINGS_WRONG)), (5, []))
+        self.assertIn("Ireland", places.COUNTRIES)
 
     def test_a_file_that_is_half_saved_is_left_until_it_is_still(self) -> None:
         self.write(self.file, "salary_flo")

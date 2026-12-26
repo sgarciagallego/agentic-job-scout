@@ -48,6 +48,7 @@ While config.toml has a mistake it keeps the settings from before, and tells you
 from __future__ import annotations
 
 import argparse
+import importlib
 import logging
 import os
 import re
@@ -71,14 +72,18 @@ from . import (
     check_docs,
     draft,
     evidence_file,
+    figures,
     files,
+    listings,
     llm,
     names,
     notify,
+    places,
     rename,
     restructure,
     roles,
     run,
+    settings,
     spent,
     ui,
     undo,
@@ -476,18 +481,12 @@ class Watcher:
     # ---------- your settings, when they change ----------
 
     def new_settings(self) -> None:
-        """Use config.toml and the key file as they are now, once one has changed and no card is being worked on.
+        """Use config.toml, places.toml and the key file as they are now, once one has changed and no card is worked on.
 
         No other card is started while they wait, or it would be made with settings you have replaced. With a mistake
         in config.toml the settings from before stay in use, which Status.md and one alert say.
         """
         if not self.settings.changed(self.clock()):
-            return
-        try:
-            cfg = read_config()
-        except (OSError, ValueError, SystemExit) as e:
-            self.settings.taken()
-            self.tell_settings_wrong(getattr(e, "summary", str(e)))  # which quotes nothing of yours
             return
         if self.drafting or self.adding or self.again:
             if not self.settings.said_wait:
@@ -498,11 +497,17 @@ class Watcher:
             self.settings.said_wait = True
             return
         self.settings.taken()
+        moved = load_places_again()  # first, as config.toml may name a country that is new there
+        try:
+            cfg = read_config()
+        except (OSError, ValueError, SystemExit) as e:
+            self.tell_settings_wrong(getattr(e, "summary", str(e)))  # which quotes nothing of yours
+            return
         if self.settings.wrong:
             log.info("config.toml has no mistake any more")
             self.settings.wrong = ""
         before, self.settings.keys = self.settings.keys, self.keys_now()
-        if cfg != self.cfg or self.settings.keys != before:
+        if moved or cfg != self.cfg or self.settings.keys != before:
             self.use(cfg)
 
     def keys_now(self) -> dict[str, str]:
@@ -1752,8 +1757,18 @@ def draft_pool(cfg: Config) -> ThreadPoolExecutor:
     return ThreadPoolExecutor(workers(cfg), thread_name_prefix="draft")
 
 
+def load_places_again() -> bool:
+    """Take in places.toml as it is now, and what these modules made of it as they loaded. Whether it says other things."""
+    before = places.COUNTRIES, places.CURRENCIES, places.REGIONS
+    with suppress(OSError, SystemExit):  # one with a mistake: Status.md names it, and the one from before stays in use
+        for module in (places, listings, figures):
+            importlib.reload(module)
+        settings.SETTINGS["country"] = replace(settings.SETTINGS["country"], choices=tuple(places.COUNTRIES))
+    return before != (places.COUNTRIES, places.CURRENCIES, places.REGIONS)
+
+
 class SettingsFiles:
-    """config.toml and the key file as the watcher last read them, to see when one has changed.
+    """config.toml, your places.toml and the key file as the watcher last read them, to see when one has changed.
 
     Made before config.toml is first read, so a change made while the watcher starts is seen.
     """
@@ -1769,7 +1784,7 @@ class SettingsFiles:
     def stamps() -> list[tuple[int, int] | None]:
         """The time and size of each, or None for one that is not there."""
         found: list[tuple[int, int] | None] = []
-        for path in (config_path(), files.env_file()):
+        for path in (config_path(), files.user_dir() / "data" / "places.toml", files.env_file()):
             try:
                 st = path.stat()
             except OSError:

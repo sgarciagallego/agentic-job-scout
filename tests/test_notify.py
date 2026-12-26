@@ -50,6 +50,7 @@ from rolecrawl import (
     unfinished_notes,
     vault_files,
     watch,
+    web,
     work_marks,
 )
 from rolecrawl.names import Reason, short
@@ -850,11 +851,13 @@ class EveryAlert(unittest.TestCase):
                     yield run.network_problem(patient=True)
         with mock.patch.object(collect, "sources_down", return_value=(1201, 1201)):
             yield collect.network_fault([], {"remotive": {}})
-        with (
-            mock.patch.object(run, "collect", return_value=([], {})),
-            mock.patch.object(run, "network_fault", return_value=""),
-        ):
-            yield stop_of(lambda: run.collect_listings(self.cfg, None))
+        resting = {f"ashby:{n}": {"why": web.Refusal.BUSY, "until": time.time() + 3600} for n in range(1201)}
+        for health in ({}, resting):
+            with (
+                mock.patch.object(run, "collect", return_value=([], health)),
+                mock.patch.object(run, "network_fault", return_value=""),
+            ):
+                yield stop_of(lambda: run.collect_listings(self.cfg, None))
         done = [{"verdict": {"decision": "include"}}] * 120
         for failed in self.of_the_ai():
             with mock.patch.object(run, "review", side_effect=failed):
@@ -1020,7 +1023,10 @@ class EveryAlert(unittest.TestCase):
     def skipped(self) -> None:
         for broken in (ValueError(YOURS), files.NotTextError(self.role().with_name("Application.md"))):
             self.watcher.unreadable.clear()
-            with mock.patch.object(self.watcher, "card", side_effect=broken):
+            with (
+                mock.patch.object(self.watcher, "card", side_effect=broken),
+                mock.patch.object(self.watcher, "daily_run"),  # else, after 07:00, a real one holds the mark of `hung`
+            ):
                 self.watcher.look()
 
     def waits_for_the_vault(self) -> None:

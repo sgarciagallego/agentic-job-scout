@@ -42,7 +42,7 @@ from .listings import Job, key
 from .pace import note_refusal, refused_by
 from .saved_files import load_state, save_state
 from .sites import is_web, without_own_port
-from .web import allowed, user_agent, wait_turn
+from .web import allowed, at_rest, user_agent, wait_turn
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +69,12 @@ def status(url: str, timeout: float = 15) -> int | None:
     through NO_REDIRECT_OPENER only to see redirects: here a redirect means "no such company".
     """
     url = without_own_port(url)
-    if not is_web(url) or not allowed(url) or not wait_turn(url):
+    if not is_web(url):
+        return None
+    if not allowed(url):
+        at_rest(url)  # so that all_asked knows of it
+        return None
+    if not wait_turn(url):
         return None
     for attempt in (1, 2):
         try:

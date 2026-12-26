@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-from rolecrawl import connections, direct, discover, pace, saved_files, web
+from rolecrawl import collect, connections, direct, discover, pace, saved_files, web
 
 from .support import CFG, PATIENCE, PUBLIC, Clock, FakeNet, answer, forget_sites, own_state_folder, page
 
@@ -570,6 +570,8 @@ class RateLimits(unittest.TestCase):
                 self.assertEqual(web.fetch("http://hops.example/x").refused, why)
                 self.assertEqual(net.looked_up, ["hops.example"] * asked)
                 self.assertEqual(pace.refused_by(), {"other.example"})
+                self.assertEqual(web.fetch("http://hops.example/x").refused, why)
+                self.assertEqual(pace.refused_by(), {"other.example"})  # each time, and not only the first
 
     def test_each_thread_is_told_of_every_site_that_refused_it_and_of_no_other(self) -> None:
         self.addCleanup(pace.refused_by)
@@ -726,6 +728,34 @@ class RestsOfEveryProgram(unittest.TestCase):
             search.lane([{"ats": "lever", "slug": "acme"}, {"ats": "lever", "slug": "bolt"}])
         self.assertEqual((self.sent, search.status), ([], {}))  # so the next search begins with them
 
+    def test_a_company_may_be_missing_only_when_every_site_did_answer_for_it(self) -> None:
+        self.enterContext(mock.patch.object(connections.NO_REDIRECT_OPENER, "open", side_effect=self.opened))
+        self.enterContext(mock.patch.dict(direct.UNREAD, {"Join": direct.UNREAD["Join"]}, clear=True))
+        look_up = direct.all_asked(direct.unread_platform)
+        self.refuses = "join.com"  # its robots.txt already, which closes the site for every company after the first
+        self.assertEqual([look_up("Acme"), look_up("Bolt")], [(None, False)] * 2)
+        forget_sites()
+        web._robots["https://join.com"] = (None, 0.0)
+        in_a_moment = urllib.error.HTTPError("https://join.com/1", 429, "x", {"Retry-After": "2"}, io.BytesIO())  # type: ignore[arg-type]
+        with mock.patch.object(connections.NO_REDIRECT_OPENER, "open", side_effect=[in_a_moment, answer("page")]):
+            self.assertEqual(direct.all_asked(direct.status)("https://join.com/1"), (200, True))
+
+    def test_a_run_tells_a_job_board_that_rests_since_before_from_one_that_answered_wait(self) -> None:
+        self.enterContext(
+            mock.patch.object(
+                collect, "load_companies", return_value=[{"ats": "ashby", "slug": "acme", "name": "Acme"}]
+            )
+        )
+        self.refuses = "api.ashbyhq.com"
+        for asked in ({}, {"asked": False}):
+            _, health = collect.collect(feeds=False)
+            until = health["ashby:acme"]["until"]
+            self.assertEqual(
+                health["ashby:acme"],
+                {"count": 0, "ok": False, "why": "asked for fewer requests", "until": until} | asked,
+            )
+            self.another_program()
+
     def test_a_longer_time_that_a_later_answer_asks_for_counts_and_a_shorter_one_does_not(self) -> None:
         with mock.patch.object(pace._log, "disabled", False), self.assertLogs(pace._log, "WARNING") as said:
             for wait, rest in (("600", 600), ("7200", 7200), ("900", 7200), ("30", 7200), (None, 7200)):
@@ -749,6 +779,16 @@ class RestsOfEveryProgram(unittest.TestCase):
         self.clock.now += 600
         self.assertEqual(web.get("https://busy.example/1"), "page")
         self.assertEqual(self.sent, ["busy.example"] * 2)  # its robots.txt first
+        for on_disk in (True, False):  # and one in the memory of a program that runs for days
+            self.clock.now, self.sent = self.clock.now + 2 * 86400, []
+            pace._keep_rests(["busy.example"], self.clock.of_day() + 600)
+            if not on_disk:
+                saved_files.saved("robots.json").unlink()
+            with self.subTest(on_disk=on_disk):
+                self.assertEqual(web.fetch("https://busy.example/1").refused, web.Refusal.BUSY)
+                self.clock.now += 600
+                self.assertEqual(web.get("https://busy.example/1"), "page")
+                self.assertEqual(self.sent, ["busy.example"] * 2)
 
     def test_a_run_waits_for_a_rest_of_minutes_that_another_program_was_asked_for_and_reads_the_board_then(
         self,

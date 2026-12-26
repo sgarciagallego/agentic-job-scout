@@ -110,7 +110,7 @@ def _keep_rests(hosts: list[str], until: float) -> None:
 
 
 def refused_by() -> set[str]:
-    """The hosts that turned this thread away since it last asked, such as one that a redirect led to."""
+    """The hosts at rest that this thread met since it last asked, such as one that a redirect led to."""
     hosts: set[str] = getattr(_my_turns, "refused_by", set())
     _my_turns.refused_by = set()
     return hosts
@@ -303,7 +303,6 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
     if wait is None and e.code == 503:
         return False
     host = urllib.parse.urlsplit(e.url or url).netloc.lower()  # where a redirect led, when it was that site
-    note_refused_by(host)
     with _pace_lock:
         known = _is_left(host)  # and it may ask for longer than before
         paused = _paused.get(host)
@@ -313,6 +312,7 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
             if site_of(host) == host:  # else its other addresses did not ask for time, and go on
                 _next_slot[host] = max(_next_slot.get(host, 0.0), _paused[host])
             return True
+        note_refused_by(host)
         left, place = [host], place_of(host)
         if place != host and not known:
             _refused_in_a_row[place] = _refused_in_a_row.get(place, 0) + 1

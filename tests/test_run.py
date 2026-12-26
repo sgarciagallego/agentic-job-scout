@@ -1523,14 +1523,27 @@ class LostNetwork(unittest.TestCase):
         )
 
     def test_a_day_with_no_advert_anywhere_is_not_called_a_lost_network(self) -> None:
-        for health in ({"ok": True}, {"ok": False, "why": web.Refusal.BUSY}):  # or its site asked for a rest
+        busy = {"ok": False, "why": web.Refusal.BUSY}
+        until = datetime(2026, 12, 26, 18, 44, 30).timestamp()
+        for health, said in (
+            ({"ok": True}, "though the job boards and feeds were reached. Nothing was changed. Try again later."),
+            (busy, "1 of 1 job boards and feeds asked rolecrawl to wait. Nothing was changed. Run this again later."),
+            (
+                busy | {"until": until, "asked": False},
+                (
+                    "1 of 1 job boards and feeds asked rolecrawl to wait, the longest until 18:45 on 26 December. "
+                    "Nothing was changed. Run this again then."
+                ),
+            ),
+        ):
             with (
                 self.subTest(health),
                 mock.patch.object(run, "tracked_boards", return_value=[]),
                 mock.patch.object(run, "collect", return_value=([], {"ashby:acme": {"count": 0} | health})),
-                self.assertRaisesRegex(SystemExit, "though the job boards and feeds were reached"),
+                self.assertRaises(SystemExit) as stop,
             ):
                 run.collect_listings(CFG, None)
+            self.assertTrue(str(stop.exception.code).endswith(said), stop.exception.code)
 
 
 class SourceHealth(unittest.TestCase):
@@ -1596,7 +1609,7 @@ class SourceHealth(unittest.TestCase):
             self.assertIn(line, note.splitlines())
         self.assertEqual(publish.missed_in_words(found), ["41 of the 50 Workday job boards could not be read"])
 
-    def test_a_platform_that_was_asked_to_wait_names_its_boards_and_the_first_run_after_the_longest_rest(self) -> None:
+    def test_a_platform_that_was_asked_to_wait_names_its_boards_and_when_the_longest_rest_is_over(self) -> None:
         busy = "asked for fewer requests"
         early, late = (datetime(2026, 12, 26, hour, 44, 30).timestamp() for hour in (9, 18))
         for boards, which in ((3, "0, 1 and 2"), (41, "0, 1, 10, 11, 12, ")):
@@ -1604,14 +1617,15 @@ class SourceHealth(unittest.TestCase):
             (line,) = [line for line in note.splitlines() if line.startswith(f"- Workday, {boards} of 50: ")]
             with self.subTest(boards):
                 self.assertIn(
-                    ": the site asked for fewer requests. The first run after 18:45 on 26 December asks these first: "
-                    f"{which}",
+                    ": the site asked for fewer requests. The next run asks first those whose time is over, "
+                    f"the last at 18:45 on 26 December: {which}",
                     line,
                 )
                 self.assertTrue(line.endswith(" and 21 more." if boards > 20 else " and 2."), line)
         self.assertTrue(
             note.splitlines()[0].endswith(
-                "Their adverts are missing from this run. The first run after 18:45 on 26 December asks them first."
+                "Their adverts are missing from this run. The next run asks them first. "
+                "One whose site asked for a longer wait comes later, the last at 18:45 on 26 December."
             ),
             note.splitlines()[0],
         )

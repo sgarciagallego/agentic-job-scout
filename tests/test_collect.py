@@ -75,6 +75,7 @@ class SecondTry(unittest.TestCase):
         def board(entry: dict[str, str]) -> list[Job]:
             name = f"{entry['ats']}:{entry['slug']}"
             self.asked.append(name)
+            web._count_request()
             said = left[name].pop(0)
             adverts = [listings.job(entry["ats"], name, "Dev", "", "", f"https://{name}/{n}") for n in range(3)]
             if isinstance(said, web.Refusal):
@@ -558,3 +559,8 @@ class Command(unittest.TestCase):
         silent = {"lever:acme": {"count": 0, "ok": False, "why": web.Refusal.UNREACHED}}
         self.assertEqual(collect.network_fault([], told | silent), "")  # a site that says "wait" was reached
         self.assertTrue(collect.network_fault([], silent))
+        since = {name: h | {"asked": False} for name, h in told.items()}  # and one that rests since before was not
+        self.assertIn("1 of 1 job boards gave no answer", collect.network_fault([], since | silent))
+        self.assertEqual(collect.network_fault([], since), "")
+        empty = {f"greenhouse:{n}": {"count": 0, "ok": True} for n in range(9)}
+        self.assertTrue(collect.network_fault([], since | silent | empty))  # which says nothing of the network

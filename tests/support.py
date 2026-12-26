@@ -996,6 +996,7 @@ def forget_sites() -> None:
     for kept in (
         web._robots,
         web._robots_until,
+        web._robots_led_to,
         web._robots_turns,
         web._robots_unsaved,
         pace._next_slot,

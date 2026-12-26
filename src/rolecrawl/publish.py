@@ -804,19 +804,19 @@ def source_lines(h: dict[str, Any]) -> list[str]:
 
 
 def busy_boards(h: dict[str, Any], kind: str) -> str:
-    """The job boards of a platform whose site asked to be left alone, by name, and the run that reads them, or ""."""
-    if not (first := run_after(h, kind)):
+    """The job boards of a platform whose site asked to be left alone, by name, and when they are read again, or ""."""
+    if not (by := rests_over(h, kind)):
         return ""
     which = [n.partition(":")[2] for n in h["busy"] if n.partition(":")[0] == kind]
     more = [f"{len(which) - 20:,} more"] if len(which) > 20 else []
     all_of = reasons.both([*map(md_text, which[:20]), *more])
-    return f"the site asked for fewer requests. {first} asks these first: {all_of}."
+    return f"the site asked for fewer requests. The next run asks first those whose time is over, {by}: {all_of}."
 
 
-def run_after(h: dict[str, Any], kind: str) -> str:
-    """The first run that reads the job boards of a platform again, by its longest rest, or "" when none rests."""
+def rests_over(h: dict[str, Any], kind: str) -> str:
+    """When the last job board of a platform had its rest, or "" when none rests. Most can be read long before."""
     until = max((until for n, until in h.get("busy", {}).items() if n.partition(":")[0] == kind), default=0.0)
-    return f"The first run after {pace.in_words(until)}" if until else ""
+    return f"the last at {pace.in_words(until)}" if until else ""
 
 
 # What to say of a job board that was not read, by the reason (web.Refusal)
@@ -867,10 +867,12 @@ def missed(h: dict[str, Any]) -> list[str]:
         did.sort(key=lambda x: -x[1])
         said = did[0][0] if len(did) == 1 else reasons.both([f"{c:,} {what}" for what, c in did])
         which = f"All {n:,} of its job boards" if n == of else f"{n:,} of its {of:,} job boards"
-        again = f". {first}" if (first := run_after(h, kind)) else ", and the next run"
+        again = ", and the next run asks them first."
+        if by := rests_over(h, kind):
+            again = f". The next run asks them first. One whose site asked for a longer wait comes later, {by}."
         points.append(
             f"**{platform} was {'' if n == of else 'mostly '}not read.** {which}{' ' if len(did) == 1 else ': '}{said}. "
-            f"Their adverts are missing from this run{again} asks them first."
+            f"Their adverts are missing from this run{again}"
         )
     return points
 

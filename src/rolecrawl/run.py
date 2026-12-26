@@ -51,7 +51,7 @@ from . import (
 )
 from . import notify as alerts
 from .changes import set_aside
-from .collect import collect, network_fault
+from .collect import collect, network_fault, none_came_in
 from .files import DISK_FULL, disk_full
 from .gate import gate
 from .job_boards import slug_ok
@@ -338,11 +338,7 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
     if why := network_fault(jobs, health):
         sys.exit(names.Reason(f"{why} Nothing was changed.", names.short(why)))
     if not jobs:
-        why = names.Reason(
-            "No advert came in, though the job boards and feeds were reached. Nothing was changed. Try again later.",
-            "No job board gave an advert, which is unusual. The next run tries again.",
-        )
-        sys.exit(why)
+        sys.exit(none_came_in(health))
     files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))
     return jobs, health
 

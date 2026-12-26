@@ -124,6 +124,7 @@ _robots_file: tuple[object, dict[str, Any]] = (None, {})  # robots.json as last 
 SAVE_ROBOTS_EVERY = 10  # seconds: the file grows large, and every save writes it whole
 # When each answer above is a day old. A site out of reach has no time here, unless it said when to ask again.
 _robots_until: dict[str, float] = {}
+_robots_led_to: dict[str, str] = {}  # for a site whose robots.txt is a redirect to one at rest, that one's host
 
 
 class _ClosedSite(robots.Robots):
@@ -189,6 +190,7 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
     """A site's robots.txt and the status it came with: 0 when it gave no answer, or PRIVATE or UNREACHED."""
     parts = urllib.parse.urlsplit(origin)
     host = parts.netloc.lower()
+    _robots_led_to.pop(origin, None)
     if not pace.take_robots_turn(host):
         return "", NOT_ASKED
     req = UncheckedRequest(f"{origin}/robots.txt", headers={"User-Agent": user_agent()})
@@ -201,7 +203,8 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
             _robots_until[origin] = time.time() + (pace.retry_after(e) or 0.0)
         return "", e.code
     except RobotsRefusedError as e:  # it redirects to a site that is left alone, so this one waits for that too
-        pace.note_refused_by(str(e).lower())
+        _robots_led_to[origin] = str(e).lower()
+        pace.note_refused_by(_robots_led_to[origin])
         return "", 429
     except urllib.error.URLError as e:
         # The site itself, not one its robots.txt redirects to: that site answered, with no robots.txt to read.
@@ -235,8 +238,10 @@ def _ask_robots(origin: str) -> tuple[robots.Robots | None, float]:
             found = _new_robots(origin, hit)
         with _robots_lock:
             rules = _rules(origin, found)
-            if found.get("asked", True):  # else it is asked once its rest is over
+            if found.get("asked", True):
                 _robots[origin] = rules
+            else:  # it is asked once its rest is over, and an old copy is not taken for a new one
+                _robots.pop(origin, None)
             return rules
 
 
@@ -383,6 +388,17 @@ def allowed(url: str) -> bool:
     return rules is None or rules.allows(url)
 
 
+def at_rest(url: str) -> bool:
+    """Whether the site of an address that `allowed` refuses is left alone.
+
+    pace.refused_by then names it, or the site at rest that its robots.txt leads to.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if there := _robots_led_to.get(f"{parts.scheme}://{parts.netloc}"):
+        pace.left_alone(there)
+    return pace.left_alone(parts.netloc.lower())
+
+
 def wait_turn(url: str) -> bool:
     """Leave at least the site's gap between requests to it, however many threads are fetching.
 
@@ -432,7 +448,7 @@ def _why_not_allowed(url: str) -> Refusal:
     if isinstance(rules, _UnreachedSite):
         return Refusal.UNREACHED
     if isinstance(rules, _ClosedSite):
-        return Refusal.BUSY if pace.left_alone(parts.netloc.lower()) else Refusal.NO_RULES
+        return Refusal.BUSY if at_rest(url) else Refusal.NO_RULES
     if rules and rules.too_long(url):
         return Refusal.TOO_LONG
     return Refusal.BUSY if allowed(url) else Refusal.ROBOTS  # its rest ended since it was turned away

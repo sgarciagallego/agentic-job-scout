@@ -1,4 +1,5 @@
-"""Tests for the code's health across the whole repository: no dead code, no unread setting, no test that asserts nothing.
+"""Tests for the code's health across the whole repository: no dead code, no unread setting, no test that asserts nothing,
+and no import that points the wrong way.
 
 Each rule is in docs/development/standards.md. A per-change check cannot see these, as each one builds up
 over many changes, so a test reads every file on every change (decision 0015).
@@ -8,7 +9,9 @@ from __future__ import annotations
 
 import ast
 import unittest
+from collections import Counter
 from collections.abc import Iterator
+from importlib.util import resolve_name
 from pathlib import Path
 
 from rolecrawl import files
@@ -236,3 +239,175 @@ class AssertingTests(unittest.TestCase):
                 "test_other.py: Things.test_in_a_second_class_of_the_same_name",
             ],
         )
+
+
+def imports(modules: dict[str, str]) -> set[tuple[str, str]]:
+    """Each import of one module of the package by another, as (importer, imported), wherever in the file it stands.
+
+    `modules` maps each module's name inside the package to its source. An import inside a function counts, and so does
+    one for type checking only: the module needs the other all the same. One loaded by a name in a string does not, such
+    as a command in cli.COMMANDS, as nothing in the source says which module it is.
+    """
+    ours = {f"rolecrawl.{module}".removesuffix(".__init__"): module for module in modules}
+    found = set()
+    for importer, source in modules.items():
+        package = f"rolecrawl.{importer}".rpartition(".")[0]
+        for node in ast.walk(ast.parse(source)):
+            named = []
+            if isinstance(node, ast.Import):
+                named = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                start = resolve_name("." * node.level + (node.module or ""), package)
+                named = [f"{start}.{alias.name}" for alias in node.names]
+            for name in named:  # a module, or something inside one
+                imported = ours.get(name) or ours.get(name.rpartition(".")[0])
+                if imported and imported != importer:
+                    found.add((importer, imported))
+    return found
+
+
+def chain(start: str, end: str, links: set[tuple[str, str]]) -> list[str]:
+    """The shortest way from `start` to `end` along `links`, with both, or nothing when there is none."""
+    ways, seen = [[start]], {start}
+    for way in ways:  # grows as it is read, so the shortest ways come first
+        if way[-1] == end:
+            return way
+        following = sorted(b for a, b in links if a == way[-1] and b not in seen)
+        seen.update(following)
+        ways += [[*way, module] for module in following]
+    return []
+
+
+def wrong_ways(layers: dict[str, list[str]], listed: list[str], modules: dict[str, str]) -> list[str]:
+    """What breaks the rule of the layers, each with what to do. `layers` go from the highest to the lowest.
+
+    `listed` are the imports let off, each as "importer -> imported".
+    """
+    placed = Counter(module for those in layers.values() for module in those)
+    faults = [
+        f"{m}: it has no layer. Put it in the lowest one whose sentence is true of it" for m in modules if not placed[m]
+    ]
+    faults += [f"{m}: no such module. Take it out of its layer" for m in placed if m not in modules]
+    faults += [
+        f"{m}: it is in two layers. Keep the lowest one whose sentence is true of it" for m in placed if placed[m] > 1
+    ]
+    if faults:
+        return faults
+    layer = {module: name for name, those in layers.items() for module in those}
+    height = {name: n for n, name in enumerate(reversed(layers))}
+    found = imports(modules)
+    let_off = {(a, b) for a, _, b in (entry.partition(" -> ") for entry in listed)}
+    up = {(a, b) for a, b in found if height[layer[a]] < height[layer[b]]}
+    level = {(a, b) for a, b in found - let_off if layer[a] == layer[b]}
+    faults = [
+        f"{a} -> {b}: {b} is in {layer[b]}, a higher layer than {layer[a]}. Move what {a} needs down, or pass it in"
+        for a, b in sorted(up - let_off)
+    ]
+    loops = {frozenset(way): way for a, b in sorted(level, reverse=True) if (way := chain(b, a, level))}
+    faults += [
+        f"{' -> '.join([way[-1], *way])}: a loop inside {layer[way[0]]}. Move what they share to a module below them"
+        for held, way in loops.items()
+        if not any(smaller < held for smaller in loops)  # one import can close many loops: the smallest shows it
+    ]
+    for a, b in sorted(let_off):
+        if (a, b) not in found:
+            faults.append(f"{a} -> {b}: that import is gone. Take it off the list in [wrong_way]")
+        elif (a, b) not in up and not chain(b, a, level):
+            faults.append(f"{a} -> {b}: it breaks the rule no longer. Take it off the list in [wrong_way]")
+    return faults
+
+
+class ImportDirection(unittest.TestCase):
+    """Every import points to its own layer or a lower one, and none closes a loop (scripts/layers.toml, decision 0070)."""
+
+    def setUp(self) -> None:
+        self.layers = {"steps": ["draft", "publish"], "notes": ["cards", "roles"], "basics": ["__init__", "names"]}
+
+    def faults(self, sources: dict[str, str], listed: list[str] | None = None) -> list[str]:
+        """What the check says of a small package with those layers, where a module not in `sources` is empty."""
+        empty = {module: "" for those in self.layers.values() for module in those}
+        return wrong_ways(self.layers, listed or [], empty | sources)
+
+    def test_every_module_has_a_layer_and_imports_only_from_its_own_or_a_lower_one(self) -> None:
+        kept = files.read_toml(ROOT / "scripts" / "layers.toml")
+        layers = {layer["name"]: layer["modules"] for layer in kept["layer"]}
+        modules = {
+            ".".join(p.relative_to(files.SHIPPED).with_suffix("").parts): p.read_text(encoding="utf-8")
+            for p in sorted(files.SHIPPED.rglob("*.py"))
+        }
+        faults = wrong_ways(layers, kept["wrong_way"]["imports"], modules)
+        self.assertEqual(faults, [], "\n".join(["", *faults, "The layers are in scripts/layers.toml."]))
+
+    def test_an_import_of_a_lower_layer_or_of_the_same_one_is_fine(self) -> None:
+        sources = {
+            "draft": "import json\nfrom . import names, publish, roles\nfrom .cards import told\n",
+            "roles": "from . import __version__\nimport rolecrawl.names\n",
+        }
+        self.assertEqual(self.faults(sources), [])
+
+    def test_an_import_of_a_higher_layer_is_caught_however_it_is_written(self) -> None:
+        for source in (
+            "from . import draft",
+            "from .draft import set_status",
+            "from .draft import *",
+            "import rolecrawl.draft",
+            "from rolecrawl import draft as d",
+            "from rolecrawl.draft import set_status",
+            "def restore():\n    from . import draft\n",
+            "class Role:\n    def restore(self):\n        from .draft import set_status\n",
+            "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from .draft import Draft\n",
+            "try:\n    from . import draft\nexcept ImportError:\n    pass\n",
+        ):
+            with self.subTest(source):
+                (fault,) = self.faults({"roles": source})
+                self.assertTrue(fault.startswith("roles -> draft: "), fault)
+                self.assertIn("draft is in steps, a higher layer than notes", fault)
+
+    def test_a_relative_import_from_a_folder_inside_the_package_is_caught_too(self) -> None:
+        self.layers["notes"].append("ais.gemini")
+        for source in ("from ..draft import set_status", "from .. import draft"):
+            with self.subTest(source):
+                (fault,) = self.faults({"ais.gemini": source})
+                self.assertTrue(fault.startswith("ais.gemini -> draft: "), fault)
+
+    def test_a_loop_inside_one_layer_is_caught_once_and_named_in_full(self) -> None:
+        self.layers = {"steps": ["draft", "gate", "publish"]}
+        loop = {
+            "draft": "from . import gate",
+            "gate": "from . import publish",
+            "publish": "def main():\n    from . import draft\n",
+        }
+        (fault,) = self.faults(loop)
+        self.assertTrue(fault.startswith("draft -> gate -> publish -> draft: "), fault)
+        self.assertEqual(self.faults(loop, ["publish -> draft"]), [])
+
+    def test_an_import_that_closes_many_loops_is_shown_by_the_smallest(self) -> None:
+        self.layers = {"shared": ["ai", "common", "llm"]}
+        rest = {"ai": "from . import common", "llm": "from . import ai, common"}
+        self.assertEqual(self.faults(rest), [])
+        (fault,) = self.faults(rest | {"common": "from . import llm"})
+        self.assertTrue(fault.startswith("common -> llm -> common: "), fault)
+
+    def test_a_listed_import_passes_and_the_next_one_beside_it_does_not(self) -> None:
+        up = {"roles": "from . import draft"}
+        self.assertEqual(self.faults(up, ["roles -> draft"]), [])
+        (fault,) = self.faults(up | {"cards": "from . import draft"}, ["roles -> draft"])
+        self.assertTrue(fault.startswith("cards -> draft: "), fault)
+
+    def test_a_listed_import_that_is_gone_or_breaks_nothing_has_to_leave_the_list(self) -> None:
+        for source, reason in (("", "that import is gone"), ("from . import cards", "breaks the rule no longer")):
+            with self.subTest(source):
+                (fault,) = self.faults({"roles": source}, ["roles -> cards"])
+                self.assertTrue(fault.startswith("roles -> cards: "), fault)
+                self.assertIn(reason, fault)
+
+    def test_a_module_in_no_layer_in_two_or_in_none_that_exists_is_caught(self) -> None:
+        for sources, layers, fault in (
+            ({"watch": ""}, {}, "watch: it has no layer"),
+            ({"ais.gemini": ""}, {}, "ais.gemini: it has no layer"),
+            ({"draft": ""}, {"steps": ["draft"], "notes": ["draft"]}, "draft: it is in two layers"),
+            ({"draft": ""}, {"steps": ["draft", "gone"]}, "gone: no such module"),
+        ):
+            with self.subTest(fault):
+                (found,) = wrong_ways(layers, [], sources) if layers else self.faults(sources)
+                self.assertTrue(found.startswith(fault), found)

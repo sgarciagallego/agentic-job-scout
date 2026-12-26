@@ -49,7 +49,18 @@ from rolecrawl import (
 )
 from rolecrawl.status import status_lines, waits
 
-from .support import CFG, claude_answers, held_files, made_up_ai, only_in_cloud, own_state_folder
+from .support import (
+    CFG,
+    PATIENCE,
+    claude_answers,
+    held_files,
+    made_up_ai,
+    no_wait_for_the_disk,
+    only_in_cloud,
+    own_state_folder,
+    second_writer_after,
+    wait_for,
+)
 from .test_undo import MINUTE, ROLE, Board, ended
 
 WHETHER_CLAUDE_ANSWERS = llm.out_of_reach  # the real one, before a board puts a stand-in there
@@ -65,6 +76,7 @@ class RoleBoard(unittest.TestCase):
         self.roles.mkdir()
         self.cfg = CFG | {"roles_dir": self.roles, "draft_workers": 2, "run_times": ["10:00"], "run_days": "daily"}
         claude_answers(self)
+        no_wait_for_the_disk(self)
 
     def role(self, name: str, status: str, settled: bool = True) -> Path:
         index = self.roles / name / "Index.md"
@@ -507,6 +519,17 @@ class RunsThatNeverEnded(RoleBoard):
             w.daily_run()
             self.assertEqual(self.popen.call_count, started)
 
+    def test_a_run_is_written_down_before_it_starts(self) -> None:
+        kept: list[dict[str, Any]] = []
+
+        def starts(*_: Any, **__: Any) -> Any:
+            kept.append(watch.watch_state())
+            return mock.DEFAULT
+
+        self.popen.side_effect = starts
+        self.watcher().daily_run()
+        self.assertEqual([(k.get("last_run"), k.get("run_started")) for k in kept], [(self.slot, self.slot)])
+
     def test_a_run_that_outlived_its_watcher_is_waited_for_and_not_started_again(self) -> None:
         self.watcher().daily_run()
         w = self.watcher()
@@ -672,7 +695,7 @@ class DraftsReady(RoleBoard):
 
     def drafted(self, _cfg: Any, folder: Path) -> draft.Outcome:
         """A draft that ends when the test says so, and moves its card as a real one does."""
-        self.assertTrue(self.ends[folder.name].wait(20))
+        wait_for(self.ends[folder.name])
         out = self.outcomes.get(folder.name, draft.Outcome())
         to = "To draft" if out.paused else "Ready to apply" if out.ok else "Draft failed"
         draft.set_status(folder / "Index.md", to, only_from="Drafting")
@@ -685,7 +708,7 @@ class DraftsReady(RoleBoard):
                 if name not in w.drafting:
                     w.look()
             self.ends[name].set()
-            w.drafting[name].result(20)
+            w.drafting[name].result(PATIENCE)
         w.look()
 
     READ_THEM = "They are in Ready to apply. Read each one before you send it."
@@ -770,6 +793,15 @@ class DraftsReady(RoleBoard):
         self.watcher().look()
         self.assertEqual(len(self.told()), 1)
 
+    def test_they_are_kept_as_told_before_the_alert_goes(self) -> None:
+        kept: list[Any] = []
+        self.send.side_effect = lambda *_, **__: kept.append(watch.watch_state()["drafts_ready"])
+        self.role("Acme", "To draft")
+        w = self.watcher()
+        w.look()
+        self.end(w, "Acme")
+        self.assertEqual(kept, [[]])
+
     def test_a_full_disk_never_keeps_the_alert_from_you(self) -> None:
         self.role("Acme", "To draft")
         w = self.watcher()
@@ -848,10 +880,11 @@ class DraftsCutOff(RoleBoard):
         looked = threading.Event()
 
         def generate(*_: Any) -> draft.Outcome:
-            looked.wait(10)
+            wait_for(looked)
             return end()
 
         w = self.watcher()
+        self.addCleanup(looked.set)
         send = mock.Mock()
         with (
             mock.patch.object(draft, "generate", side_effect=generate) as drafts,
@@ -899,6 +932,17 @@ class DraftsCutOff(RoleBoard):
                 self.assertEqual(held, [])
                 self.assertEqual(self.status(index), moved_to)
                 self.assertEqual(send.call_count, alerts)  # one that is drafted again by itself needs nobody
+
+    def test_a_draft_cut_off_is_not_queued_again_while_that_cannot_be_counted(self) -> None:
+        self.cut_off("Acme")
+        index = self.role("Acme", "Drafting")
+        w = self.watcher()
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(watch, "save_state", side_effect=full), self.assertLogs("watch", "ERROR"):
+            w.look()
+        self.assertEqual(self.status(index), "Drafting")
+        w.look()
+        self.assertEqual((self.status(index), watch.watch_state()["cut_drafts"]), ("To draft", ["Acme"]))
 
     def test_a_draft_that_brings_the_watcher_down_is_tried_twice_and_then_fails(self) -> None:
         index = self.role("Acme", "To draft")
@@ -1594,6 +1638,25 @@ class SettingsThatChange(Board):
         self.assertEqual(self.watcher.cfg["draft_workers"], 4)
         self.assertNotIn("**Settings:**", self.status_note())
 
+    def test_settings_that_name_another_vault_are_used_though_the_old_one_is_away(self) -> None:
+        old, other = self.cfg["vault"], self.enterContext(tempfile.TemporaryDirectory())
+        (Path(other) / "Job search" / "Roles").mkdir(parents=True)
+        with mock.patch.dict(self.cfg, {"vault": other}):
+            self.change("")
+        real = roles.board_can_be_written
+
+        def answer(cfg: dict[str, Any]) -> bool:
+            if cfg["vault"] == old:
+                raise roles.VaultAwayError("it is away", "it is away", "Check it")
+            return real(cfg)
+
+        with mock.patch.object(roles, "board_can_be_written", side_effect=answer):
+            for _ in range(5):
+                self.now += watch.POLL
+                with contextlib.suppress(roles.VaultAwayError):
+                    self.watcher.look()
+        self.assertEqual(self.watcher.cfg["vault"], other)
+
     def test_a_config_that_goes_away_keeps_the_settings_from_before(self) -> None:
         self.file.unlink()
         self.looks()
@@ -1606,7 +1669,7 @@ class SettingsThatChange(Board):
 
         def generate(cfg: dict[str, Any], *_args: Any, **_more: Any) -> draft.Outcome:
             workers.append(cfg.get("draft_workers"))
-            go.wait(20)
+            wait_for(go)
             return draft.Outcome()
 
         self.addCleanup(go.set)
@@ -1621,7 +1684,7 @@ class SettingsThatChange(Board):
         self.assertEqual(set(self.watcher.drafting), {"Acme"})
         self.assertNotEqual(self.watcher.cfg.get("draft_workers"), 2)
         go.set()
-        wait(self.watcher.drafting.values(), timeout=20)
+        wait(self.watcher.drafting.values(), timeout=PATIENCE)
         self.looks()
         self.watcher.pool.shutdown(wait=True)
         self.assertEqual(workers[1:], [2])
@@ -1632,7 +1695,7 @@ class SettingsThatChange(Board):
 
         def generate(*_args: Any, **_more: Any) -> draft.Outcome:
             for _ in range(3):
-                go.wait(20)
+                wait_for(go)
                 go.clear()
                 cfg = common.config()
                 read.append((cfg["draft_model"], cfg["max_calls_per_day"], cfg["monthly_budget"]))
@@ -1640,6 +1703,7 @@ class SettingsThatChange(Board):
             return draft.Outcome()
 
         done = threading.Event()
+        self.addCleanup(go.set)
         self.generate.side_effect = generate
         self.change('draft_model = "draft-1"\nmax_calls_per_day = 60\nmonthly_budget = 9')
         self.looks()
@@ -1651,10 +1715,10 @@ class SettingsThatChange(Board):
             self.change(text)
             self.looks()
             go.set()
-            self.assertTrue(done.wait(20))
+            wait_for(done)
             done.clear()
         self.assertEqual(read, [("draft-1", 5, 2), ("draft-1", 60, 9), ("draft-1", 7, 3)])
-        wait(self.watcher.drafting.values(), timeout=20)
+        wait(self.watcher.drafting.values(), timeout=PATIENCE)
         self.looks()
         self.assertEqual(common.config()["draft_model"], "draft-4")
 
@@ -1665,7 +1729,7 @@ class SettingsThatChange(Board):
 
         def generate(cfg: dict[str, Any], *_args: Any, **_more: Any) -> draft.Outcome:
             models.append(cfg["draft_model"])
-            go.wait(20)
+            wait_for(go)
             return draft.Outcome()
 
         self.addCleanup(go.set)
@@ -1680,7 +1744,7 @@ class SettingsThatChange(Board):
         self.looks()
         go.set()
         for _ in range(3):
-            wait(self.watcher.drafting.values(), timeout=20)
+            wait(self.watcher.drafting.values(), timeout=PATIENCE)
             self.looks()
         self.assertEqual(models, ["draft-1", "draft-2", "draft-2"])
         self.assertTrue(self.watcher.idle())
@@ -1874,10 +1938,9 @@ class NotesLeftCutShort(RoleBoard):
             mock.patch.object(draft, "generate", return_value=draft.Outcome()) as generate,
         ):
             w.look()
-            w.look()
             w.pool.shutdown(wait=True)
-        self.assertEqual(finished.call_count, 2)
-        generate.assert_called_once()
+        finished.assert_called_once()
+        generate.assert_called_once()  # at the same look, so the note was whole before it was read
 
 
 class NotesFromAWrongClock(RoleBoard):
@@ -3055,11 +3118,12 @@ class Visibility(MovedCards):
         release = threading.Event()
 
         def slow(*_: object, **__: object) -> draft.Outcome:
-            release.wait(5)
+            wait_for(release)
             return draft.Outcome()
 
         with mock.patch.object(draft, "generate", side_effect=slow):
             w = self.watcher()
+            self.addCleanup(release.set)
             w.look()
             self.assertIn("- **Drafting now:** Acme. A draft usually takes 5 to 15 minutes.", self.status())
             release.set()
@@ -3241,6 +3305,7 @@ class StubBoard(unittest.TestCase):
         self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)  # it knows each link that was added
         self.send = self.enter(mock.patch.object(notify, "send"))
         claude_answers(self)
+        no_wait_for_the_disk(self)
         self.set_status = self.enter(mock.patch.object(draft, "set_status", wraps=draft.set_status))
 
     def enter(self, patcher: Any) -> mock.Mock:
@@ -3415,6 +3480,25 @@ class OneKindOfWorkWaits(StubBoard):
         self.assertIn(f"Adding is waiting: {self.SONNET}", self.waiting_line())
         self.assertEqual(set(self.asked), {"sonnet"})
         self.assertEqual(self.added.call_count, 1)
+
+    def test_the_ai_is_asked_nothing_for_a_card_that_waits_for_something_else(self) -> None:
+        name, going = self.to_draft().parent.name, mock.Mock(done=lambda: False)
+        self.stub()
+        for why in ("a card is added", "a company is researched", "a check stopped", "new settings"):
+            with self.subTest(why):
+                w = self.watcher()
+                if why == "new settings":  # they wait for a draft to end, and each card waits for them
+                    w.drafting, w.settings.read = {"Core": going}, [None, None]
+                else:
+                    w.unmarked = {name: float("inf")}  # what you sent for it is still to be marked
+                w.adding = (self.roles / "Core.md", going) if why == "a card is added" else None
+                w.again = ("Core", going) if why == "a company is researched" else None
+                w.add_paused_until = float("inf") if why == "a check stopped" else 0.0
+                for _ in range(3):
+                    w.waits |= {kind: watch.Wait(why="a limit") for kind in (watch.DRAFTS, watch.ADDS)}
+                    w.look()
+                    self.t += watch.STUB_SETTLE
+                self.assertEqual(self.asked, [])
 
     def test_a_long_draft_does_not_hold_the_question_that_adding_waits_for(self) -> None:
         self.limits = {"sonnet": self.SONNET}
@@ -4246,6 +4330,20 @@ class UnwrittenCards(StubBoard):
                 self.assertEqual(self.send.call_count, int(paid))
                 if paid:
                     self.assertEqual(self.send.call_args.args[2], f"Acme: {watch.INTERRUPTED.short}")
+
+    def test_a_card_owed_a_status_by_the_adding_thread_is_not_lost_to_a_save_of_the_other(self) -> None:
+        w, due = self.watcher(), {"advert": "https://jobs.example.com/a/1", "status": "Add failed", "fields": {}}
+        with second_writer_after(watch, "load_state", lambda: w.owe("Acme.md", due)):
+            w.save(unmarked=["Bolt, Engineer"])
+        kept = watch.watch_state()
+        self.assertEqual((kept["owed"], kept["unmarked"]), ({"Acme.md": due}, ["Bolt, Engineer"]))
+
+    def test_a_card_that_failed_is_kept_as_told_before_the_alert_goes(self) -> None:
+        kept: list[Any] = []
+        self.send.side_effect = lambda *_, **__: kept.append(watch.watch_state()["not_added"])
+        self.stub(advert="")
+        self.looks(self.watcher())
+        self.assertEqual(kept, [{}])
 
     def test_a_card_whose_reason_an_earlier_rolecrawl_saved_is_told_without_its_short_form(self) -> None:
         self.stub(status="Adding")

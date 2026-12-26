@@ -1431,7 +1431,13 @@ class NextSteps(unittest.TestCase):
     """The list at the end of setup, for someone who has done some of it in an earlier setup."""
 
     def said(self, page: str | None, **words: Any) -> str:
-        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as said:
+        from rolecrawl import schedule
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(schedule, "temporary_copy", return_value=None),  # even when the clone is in /tmp
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
             master = Path(folder) / "my-cv.html"
             if page is not None:
                 master.write_text(page, encoding="utf-8")

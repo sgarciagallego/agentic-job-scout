@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 from rolecrawl import changes, collect, common, discover, figures, gate, places, roles
 from rolecrawl.common import Job
 
-from .support import CFG, GOLDEN, one_day, own_state_folder, seconds
+from .support import CFG, GOLDEN, one_day, own_state_folder, seconds, wait_for
 
 
 def read(ats: str, payload: Any) -> list[dict[str, Any]]:
@@ -1788,7 +1788,8 @@ class SecondTry(unittest.TestCase):
             """Every Workday board waits until the one on Lever was read."""
             if t[1]["ats"] == "lever":
                 read.set()
-            return t[1]["slug"], [], {"count": 0, "ok": read.wait(5)}
+            wait_for(read)
+            return t[1]["slug"], [], {"count": 0, "ok": True}
 
         again: list[Any] = [(None, {"ats": "workday", "slug": str(n)}) for n in range(40)]
         again.append((None, {"ats": "lever", "slug": "acme"}))

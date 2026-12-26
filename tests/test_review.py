@@ -14,7 +14,8 @@ from unittest import mock
 
 from rolecrawl import ai, ai_anthropic, files, llm, places, review
 
-from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing, own_state_folder
+from . import NETWORK
+from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing, own_state_folder, wait_for
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
@@ -23,6 +24,7 @@ class GoldenReview(unittest.TestCase):
 
     def setUp(self) -> None:
         self.enterContext(ai_allowed())
+        self.enterContext(NETWORK.let_through())
 
     def test_claude_includes_or_excludes_each_golden_advert_as_recorded(self) -> None:
         from rolecrawl.review import review
@@ -163,7 +165,7 @@ class ReviewsPaidFor(unittest.TestCase):
 
         def one(j: dict[str, Any], *_: Any) -> dict[str, Any]:
             if j["url"].endswith("0"):
-                lost.wait(5)
+                wait_for(lost)
                 time.sleep(0.05)
                 return {"decision": "include"}
             lost.set()

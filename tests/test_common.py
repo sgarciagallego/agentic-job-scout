@@ -40,7 +40,17 @@ from rolecrawl import (
 )
 from rolecrawl.common import clean, key
 
-from .support import CFG, NOTHING_SET_UP, forget_sites, one_day, only_in_cloud, own_state_folder, posix_only, seconds
+from .support import (
+    CFG,
+    NOTHING_SET_UP,
+    forget_sites,
+    one_day,
+    only_in_cloud,
+    own_state_folder,
+    posix_only,
+    seconds,
+    wait_for,
+)
 
 
 class CompanyLists(unittest.TestCase):
@@ -378,13 +388,13 @@ class StateLock(unittest.TestCase):
         def hold() -> None:
             with common.locked():
                 holding.set()
-                done.wait(10)
+                wait_for(done)
 
         thread = threading.Thread(target=hold)
         thread.start()
         self.addCleanup(thread.join)
         self.addCleanup(done.set)
-        holding.wait(10)
+        wait_for(holding)
         self.assertFalse(common.holding_lock())  # held, but by the other thread
         with (
             mock.patch.object(common, "LOCK_WAIT", 0.3),

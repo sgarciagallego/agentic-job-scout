@@ -18,7 +18,7 @@ from unittest import mock
 from rolecrawl import collect, common, discover, files
 from rolecrawl.collect import SourceDownError
 from rolecrawl.common import Refusal
-from tests.support import CFG, forget_sites, own_state_folder
+from tests.support import CFG, PATIENCE, forget_sites, own_state_folder, wait_for
 
 
 class ShippedJobBoards(unittest.TestCase):
@@ -197,7 +197,7 @@ class Sweeps(unittest.TestCase):
 
         rows = [{"ats": "workday", "slug": f"acme{n}/{wd}/Jobs"} for n in range(6) for wd in ("wd5", "wd12")]
         with mock.patch.object(discover, "light", light), self.assertLogs("rolecrawl.discover", "WARNING") as said:
-            sweep = discover.Sweep(CFG, {}, time.time() + 10)
+            sweep = discover.Sweep(CFG, {}, time.time() + PATIENCE)
             sweep.run(rows)
         self.assertEqual(sweep.asked, {"ok": 6, "busy": 3})
         self.assertIn("workday wd5 asked for fewer requests", said.output[0])
@@ -281,7 +281,7 @@ class Sweeps(unittest.TestCase):
             mock.patch.object(discover, "LOOK_FOR_A_RUN", 0),
             self.assertLogs("rolecrawl.discover", "INFO") as said,
         ):
-            sweep = discover.Sweep(CFG, {}, time.time() + 10)
+            sweep = discover.Sweep(CFG, {}, time.time() + PATIENCE)
             sweep.run(rows)
         self.assertTrue(sweep.cut)
         self.assertIn("a run has started", said.output[0])
@@ -339,14 +339,14 @@ class Sweeps(unittest.TestCase):
 
         def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
             if r["ats"] == "lever":
-                self.assertTrue(ashby_done.wait(5), "Ashby waited for Lever")
+                wait_for(ashby_done)
             elif r["slug"] == "99":
                 ashby_done.set()
             return []
 
         rows = [{"ats": ats, "slug": str(n)} for ats in ("lever", "ashby") for n in range(100)]
         with mock.patch.object(discover, "light", light):
-            sweep = discover.Sweep(CFG, {}, time.time() + 10)
+            sweep = discover.Sweep(CFG, {}, time.time() + PATIENCE)
             sweep.run(rows)
         self.assertEqual(sweep.asked, {"ok": 200})
 
@@ -357,7 +357,7 @@ class Sweeps(unittest.TestCase):
         def light(r: dict[str, str], _cfg: Any) -> list[dict[str, Any]]:
             asked.append(r["slug"])
             if r["slug"] == "1":
-                stop.wait(20)
+                wait_for(stop)
             return [{"title": "Frontend Engineer", "loc": "United Kingdom (Remote)"}]
 
         rows = [{"ats": "ashby", "slug": str(n)} for n in range(3)]
@@ -375,10 +375,10 @@ class Sweeps(unittest.TestCase):
         ):
             before = set(threading.enumerate())
             with self.assertRaises(KeyboardInterrupt):
-                discover.Sweep(CFG, {}, time.time() + 10).run(rows)
+                discover.Sweep(CFG, {}, time.time() + PATIENCE).run(rows)
             stop.set()
             for left in set(threading.enumerate()) - before:
-                left.join(5)
+                left.join(PATIENCE)
         self.assertEqual(asked, ["0", "1"])  # the last board is never asked once the sweep is over
         self.assertEqual(saves, [["0"], ["0"]])  # the save that was cut off, and the one at the end
         self.assertEqual(list(common.load_state("registry_status.json", {})), ["ashby:0"])

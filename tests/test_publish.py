@@ -121,7 +121,7 @@ class NoteProperties(unittest.TestCase):
             kinds = review.SCHEMA["properties"]["employment"]["enum"]
             for n, kind in enumerate(kinds):
                 verdict = {"skills_fit": "High", "employment": kind, "reason": "", "gaps": ""}
-                job = listing(co=f"Newco {n}", verdict=verdict, pay_info=pay(listing(), [], None))
+                job = listing(co=f"Newco {n}", verdict=verdict, pay_info=pay(listing(pay="£70,000"), [], None))
                 note = write_note(job, cfg)
                 assert note is not None
                 self.assertEqual(Role(note, False, note.read_text(encoding="utf-8")).value("employment"), kind)

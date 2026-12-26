@@ -519,6 +519,28 @@ class PayInTwoFigures(unittest.TestCase):
                 before = f"{low}-{high} {currency}" if high else f"{low} {currency}"
                 self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"pay": before}))
 
+    def test_a_careers_page_can_give_its_pay_in_each_form_that_schema_org_allows(self) -> None:
+        pounds: dict[str, Any] = {"salaryCurrency": "GBP"}
+        no_figures: tuple[Any, ...] = ("Competitive", True, [50000], {}, None)
+        forms: list[tuple[dict[str, Any], str, bool]] = [
+            ({"baseSalary": "100000", "salaryCurrency": "USD"}, "100000 USD", True),  # schema.org's own example
+            ({"baseSalary": 50000} | pounds, "50000 GBP", False),
+            ({"baseSalary": 4000} | pounds, "4000 GBP", True),  # too little for a year, and no time is named
+            ({"baseSalary": 50000}, "50000", True),  # nor any currency
+            ({"baseSalary": {"currency": "GBP", "value": 50000.0}}, "50000 GBP", False),
+            ({"baseSalary": {"currency": "GBP", "value": "4000", "unitText": "MONTH"}}, "4000 per month (GBP)", False),
+            ({"baseSalary": {"currency": "GBP", "minValue": 50000, "maxValue": 70000}}, "50000-70000 GBP", True),
+            ({"baseSalary": {"priceCurrency": "GBP", "price": 50000}}, "50000 GBP", False),
+            ({"baseSalary": {"priceCurrency": "GBP", "minPrice": 50000}}, "from 50000 GBP", True),
+            *(({"baseSalary": no_figure} | pounds, "", True) for no_figure in no_figures),
+            ({"baseSalary": {"currency": "GBP", "value": "Competitive"}}, "", True),
+        ]
+        for markup, pay, passes in forms:
+            with self.subTest(markup):
+                found = careers_pages.posting_job({"title": "Dev"} | markup, "https://acme.test/1", "Acme")
+                self.assertEqual((found["pay"], self.under_the_floor(found) == []), (pay, passes))
+                self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"pay": ""}))
+
     def test_pay_on_hibob_for_a_time_that_we_do_not_know_keeps_its_currency_beside_the_figures(self) -> None:
         pay = RARE["hibob"][0]
         found = one_advert("hibob", pay | {"payTransparencySalaryPayPeriod": "annual"})
@@ -555,6 +577,13 @@ class MissingParts(unittest.TestCase):
         for ats, payload, loc in cases:
             with self.subTest(ats, loc=loc):
                 self.assertEqual(read(ats, payload)[0]["loc"], loc)
+
+    def test_lever_names_no_way_to_work_when_its_word_is_unspecified(self) -> None:
+        posting = {"categories": {"location": "Leeds"}, "workplaceType": "unspecified"}
+        found = one_advert("lever", posting)
+        self.assertEqual(found["loc"], "Leeds")
+        self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"loc": "Leeds (unspecified)"}))
+        self.assertEqual(one_advert("lever", posting | {"workplaceType": "hybrid"})["loc"], "Leeds (hybrid)")
 
     def test_smartrecruiters_leaves_a_missing_city_out_of_the_location(self) -> None:
         listed = [{"name": "Frontend Engineer", "id": "1", "location": {"country": "es"}}]

@@ -316,7 +316,7 @@ What other tools call an action or a thing. clig.dev and GOV.UK's A to Z style g
 | Greenhouse, Harvest API (application statuses and actions) | Not looked for: the ordinary page was read | <https://docs.greenhouse.io/harvest.html> | 2026-12-21 |
 | Lever, developer documentation (stages, archiving) | Not looked for: the ordinary page was read | <https://hire.lever.co/developer/documentation> | 2026-12-21 |
 | Workable, pipeline stages | None found: HTML only | <https://help.workable.com/hc/en-us/articles/115011967408-Customizing-the-recruiting-pipeline> | 2026-12-21 |
-| schema.org, JobPosting | None found: HTML only | <https://schema.org/JobPosting> | 2026-12-21 |
+| schema.org, JobPosting, whose `baseSalary` is a number, an amount or a price | None found: HTML only | <https://schema.org/JobPosting>, <https://schema.org/MonetaryAmount>, <https://schema.org/PriceSpecification> | 2026-12-26 |
 | schema.org, QuantitativeValue and `unitText`, which names no fixed words | None found: HTML only | <https://schema.org/QuantitativeValue>, <https://schema.org/unitText> | 2026-12-26 |
 | Google Search, job posting structured data, with the words of `unitText` (HOUR, DAY, WEEK, MONTH, YEAR) | None found: HTML only | <https://developers.google.com/search/docs/appearance/structured-data/job-posting> | 2026-12-26 |
 | GOV.UK, managing vacancies and applicants; advertise a job | None found: HTML only | <https://www.gov.uk/guidance/managing-vacancies-and-applicants>, <https://www.gov.uk/advertise-job> | 2026-12-21 |
@@ -565,6 +565,7 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 |---|---|---|---|
 | We Work Remotely, RSS feed: anyone can use it, with a link back | None found: HTML only. It answers 403 to some automated readers | <https://weworkremotely.com/remote-job-rss-feed> | 2026-12-22 |
 | Lever, postings API: what each field of a posting holds | Not looked for: the ordinary page was read | <https://github.com/lever/postings-api/blob/master/README.md> | 2026-12-26 |
+| Ashby, job postings API: the words of `workplaceType` (OnSite, Remote, Hybrid) | Not looked for: the ordinary page was read | <https://developers.ashbyhq.com/docs/public-job-posting-api> | 2026-12-26 |
 | SmartRecruiters, the objects and endpoints of its Posting API | <https://developers.smartrecruiters.com/docs/objects.md>, and `endpoints.md` in the same folder | <https://developers.smartrecruiters.com/docs/objects> | 2026-12-26 |
 | HiBob, salaries: the words for a pay period | <https://apidocs.hibob.com/reference/post_people-id-salaries.md> | <https://apidocs.hibob.com/reference/post_people-id-salaries> | 2026-12-26 |
 | Teamtailor, job boards: the four words for a remote status | Not looked for: the ordinary page was read | <https://partner.teamtailor.com/job_boards> | 2026-12-26 |

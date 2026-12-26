@@ -261,6 +261,13 @@ class ADamagedFile(Added):
         self.assertEqual(self.reviewed, [])
         self.assertEqual(self.add_advert().outcome, add.ADDED)
 
+    def test_one_that_the_advert_does_not_need_stops_nothing(self) -> None:
+        self.cfg["roles_dir"].mkdir(parents=True)
+        self.adverts = {PAGE_URL: pasted_advert()}  # on no job board, and without a fingerprint
+        for name in ("companies.json", "fingerprints.json"):
+            files.write_text(saved_files.saved(name), '["half')
+        self.assertEqual(self.add_advert(PAGE_URL).outcome, add.ADDED)
+
 
 class ASiteThatRests(Added):
     """An advert on a site that is left alone says until when, and how to add it now (decision 0077)."""

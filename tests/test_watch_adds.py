@@ -920,7 +920,8 @@ class BusyLocks(StubBoard):
         (why,) = re.findall(r'why_failed: "(.*)"', stub.read_text(encoding="utf-8"))
         self.assertRegex(why, r"companies\.json is damaged on line 3 .* Correct it there, .* back into To add\.$")
         self.assertIn('status: "Add failed"', stub.read_text(encoding="utf-8"))
-        self.assertIn("companies.json is damaged and cannot be read.", self.send.call_args.args[2])
+        told = "Acme: companies.json is damaged and cannot be read. The card says what to do."
+        self.assertEqual(self.send.call_args.args[2], told)
 
     def test_three_busy_locks_in_a_row_fail_the_card_in_fixed_words_with_one_alert(self) -> None:
         from rolecrawl.saved_files import StateBusyError

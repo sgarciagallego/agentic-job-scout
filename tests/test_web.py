@@ -930,6 +930,8 @@ class PublicAddressesOnly(unittest.TestCase):
             FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/": page("advert")}) as net,
         ):
             self.assertEqual(common.get("http://jobs.example/"), "advert")
+            # Made here, as Python leaves a ProxyHandler out while no proxy is set
+            made = common._guarded_opener(common._NoRedirects())
         self.assertEqual(net.connected, [PUBLIC])
         kinds = (
             urllib.request.ProxyHandler,
@@ -937,7 +939,7 @@ class PublicAddressesOnly(unittest.TestCase):
             urllib.request.FileHandler,
             urllib.request.DataHandler,
         )
-        for opener in (common.OPENER, common.NO_REDIRECT_OPENER):
+        for opener in (common.OPENER, common.NO_REDIRECT_OPENER, made):
             self.assertFalse([h for h in vars(opener)["handlers"] if isinstance(h, kinds)])
 
     def test_https_still_checks_the_certificate_against_the_host_name(self) -> None:

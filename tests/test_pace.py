@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import email.utils
 import io
+import math
 import time
 import unittest
 import urllib.error
@@ -428,6 +429,39 @@ class RateLimits(unittest.TestCase):
         ):
             self.assertIsNone(web.get("http://busy.example/x"))  # http has a robots.txt of its own
         self.assertEqual(asked.call_count, 1)  # a first refusal would be waited out, and asked once more
+
+    def test_a_robots_txt_waits_for_the_rest_that_the_site_asked_for_and_the_wait_forbids_no_page(self) -> None:
+        sent: list[tuple[str, float]] = []
+
+        def opened(req: Any, **_: Any) -> Any:
+            sent.append((req.full_url, self.clock.now - 1000))
+            return answer("" if req.full_url.endswith("/robots.txt") else "page")
+
+        def refused_meanwhile(seconds: float) -> None:
+            self.clock.sleep(seconds)
+            pace._left["busy.example"] = self.clock.now
+
+        robots, page = "http://busy.example/robots.txt", "http://busy.example/x"
+        for sleep, ends, found, asked in (
+            (self.clock.sleep, math.inf, ("page", web.Refusal.NONE), [(robots, 30), (page, 30.25)]),
+            (refused_meanwhile, math.inf, (None, web.Refusal.BUSY), []),
+            (self.clock.sleep, 1020, (None, web.Refusal.NO_RULES), []),  # the second try ends before the rest does
+        ):
+            forget_sites()
+            saved_files.update_state("robots.json", lambda _: {}, {})
+            self.clock.now, sent[:] = 1000.0, []
+            with (
+                self.subTest(asked=asked, ends=ends),
+                mock.patch.object(web.OPENER, "open", side_effect=opened),
+                mock.patch("time.sleep", sleep),
+                mock.patch("time.monotonic", lambda: self.clock.now),
+                mock.patch.object(pace, "_closes", ends),
+            ):
+                pace._paused["busy.example"] = 1030.0  # as https://busy.example asked for 30 seconds
+                got = web.fetch(page)
+                self.assertEqual((got.body, got.refused), found)
+                self.assertEqual(sent, asked)
+                self.assertEqual(pace.out_of_time, ends == 1020)  # so that what it could not ask is forgotten
 
     def test_robots_txt_refused_is_held_to_its_last_copy_for_30_days_and_never_longer(self) -> None:
         for days, read in ((5, "page"), (29, "page"), (31, None)):

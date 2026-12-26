@@ -192,13 +192,15 @@ def take_turn(host: str, gap: float) -> bool:
 def take_robots_turn(host: str) -> bool:
     """Note the request for an address's robots.txt as this thread's last turn there. False when it has no turn.
 
-    It goes at once. Only one of a site's many addresses waits for the site's next turn, as each has a robots.txt.
+    It goes at once, but for a site that asked for time: it gets that first. One of a site's many addresses waits for the
+    site's next turn too, as each has a robots.txt.
     """
     with _pace_lock:
         if _is_left(host):
             return False
-        _my_slots.__dict__[host] = time.monotonic()
-    return site_of(host) == host or take_turn(host, gap_of(host))
+        now = _my_slots.__dict__[host] = time.monotonic()
+        at_once = site_of(host) == host and _paused.get(host, now) <= now
+    return at_once or take_turn(host, gap_of(host))
 
 
 def retry_after(e: urllib.error.HTTPError) -> float | None:

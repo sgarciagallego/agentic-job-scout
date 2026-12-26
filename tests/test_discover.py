@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect, discover, files, saved_files, web, work_marks
+from rolecrawl import discover, files, saved_files, web, work_marks
 from rolecrawl.collect import SourceDownError
 from rolecrawl.web import Refusal
 from tests.support import CFG, PATIENCE, forget_sites, own_state_folder, wait_for
@@ -111,7 +111,7 @@ class Registry(unittest.TestCase):
 class OddBoards(unittest.TestCase):
     def test_a_personio_board_is_asked_once_as_titles_and_places_need_no_text(self) -> None:
         feed = "<workzag-jobs><position><id>1</id><name>Web Developer</name><office>Leeds</office></position>"
-        with mock.patch.object(collect, "get", return_value=f"{feed}</workzag-jobs>") as get:
+        with mock.patch.object(web, "get", return_value=f"{feed}</workzag-jobs>") as get:
             found = discover.light({"ats": "personio", "slug": "acme"}, CFG)
         self.assertEqual([(j["title"], j["loc"]) for j in found], [("Web Developer", "Leeds")])
         get.assert_called_once_with("https://acme.jobs.personio.de/xml?language=en")
@@ -131,7 +131,7 @@ class OddBoards(unittest.TestCase):
         for answer in ([1, 2], "x", 7, {"jobs": 7}, {"error": "x"}, None):
             with (
                 self.subTest(answer=answer),
-                mock.patch.object(collect, "get_json", return_value=answer),
+                mock.patch.object(web, "get_json", return_value=answer),
                 mock.patch.object(web, "_last_fetch", threading.local()),  # the site answered
             ):
                 # Never "gone": else a bad day at Greenhouse would write its job boards off for a week

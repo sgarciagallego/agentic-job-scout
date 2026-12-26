@@ -42,7 +42,7 @@ from .saved_files import load_state, save_state
 from .settings import matcher, title_matcher
 from .settings_file import Config, config
 from .sites import is_web, never_read
-from .web import Refusal, allowed, fetch, get, get_json
+from .web import Refusal
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
@@ -167,14 +167,14 @@ class SourceDownError(Exception):
 
 
 def must(url: str) -> str:
-    body = get(url)
+    body = web.get(url)
     if body is None:
         raise SourceDownError(url)
     return body
 
 
 def must_json(url: str) -> Any:
-    d = get_json(url)
+    d = web.get_json(url)
     if d is None:
         raise SourceDownError(url)
     return d
@@ -186,7 +186,7 @@ def detail(url: str, key: str, headers: dict[str, str] | None = None) -> dict[st
     Raises SourceDownError when they could not be read for a reason that passes. Without its text an advert would be
     reviewed on its title alone, and then remembered as reviewed.
     """
-    d = get_json(url, headers=headers)
+    d = web.get_json(url, headers=headers)
     if isinstance(d, dict) and isinstance(d.get(key), dict):
         return d
     if web.why_no_answer() in web.FOR_NOW:  # an answer without them too: ODD
@@ -236,7 +236,7 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
     failed: Refusal | None = None
     for q in queries or QUERIES[:4]:
         body = json.dumps({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}).encode()
-        d = get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
+        d = web.get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
         if not isinstance(d, dict) or not isinstance(d.get("jobPostings"), list):
             failed = web.why_no_answer()
             continue
@@ -316,7 +316,7 @@ def _ashby(s: str) -> list[Job]:
 
 def _lever(s: str) -> list[Job]:
     """Lever's postings API, or its EU instance for a company that the global one does not have."""
-    d = get_json(url := f"https://api.lever.co/v0/postings/{s}?mode=json")
+    d = web.get_json(url := f"https://api.lever.co/v0/postings/{s}?mode=json")
     if d is None and web.why_no_answer() != Refusal.GONE:  # a refusal is no reason to ask elsewhere
         raise SourceDownError(url)
     if d is None:
@@ -569,7 +569,7 @@ def _personio(s: str) -> list[Job]:
 def _hibob(s: str) -> list[Job]:
     """A HiBob careers site, from the endpoint its pages load their jobs from."""
     # HiBob careers sites (slug.careers.hibob.com) load their jobs from this endpoint.
-    d = get_json(f"https://{s}.careers.hibob.com/api/job-ad", headers={"companyIdentifier": s})
+    d = web.get_json(f"https://{s}.careers.hibob.com/api/job-ad", headers={"companyIdentifier": s})
     if not isinstance(d, dict) or "jobAdDetails" not in d:  # it can be null for a company with no open jobs
         raise SourceDownError(f"https://{s}.careers.hibob.com")
 
@@ -752,9 +752,9 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
             links.append(link)
     closed: Refusal | None = None
     for link in links[:max_pages]:
-        if not allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
+        if not web.allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
             continue
-        found = fetch(link)
+        found = web.fetch(link)
         # One that passes is worth a second try, whatever the others say
         if found.refused in {Refusal.ROBOTS, *web.FOR_NOW} and closed not in web.FOR_NOW:
             closed = found.refused
@@ -917,7 +917,7 @@ def _smartrecruiters_posting(slug: str, url: str) -> Job | None:
     """The SmartRecruiters posting at `url`, read from its own API address, as the reader skips titles outside your
     job_titles."""
     m = SMARTRECRUITERS_ID.search(up.urlsplit(url).path)
-    d = get_json(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{m.group(1)}") if m else None
+    d = web.get_json(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{m.group(1)}") if m else None
     return _smartrecruiters_job(slug, d, d) if isinstance(d, dict) and d.get("name") else None
 
 
@@ -1156,7 +1156,7 @@ def wwr(feed: str) -> list[Job]:
     url = f"https://weworkremotely.com/categories/remote-{feed}-jobs.rss"
     out = []
     try:
-        root = ElementTree.fromstring(get(url) or "")  # noqa: S314 - see the import
+        root = ElementTree.fromstring(web.get(url) or "")  # noqa: S314 - see the import
         if root.find("channel") is None:
             raise SourceDownError(url)
         for it in root.iter("item"):

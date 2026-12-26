@@ -155,7 +155,7 @@ To see the traceback on screen instead of in a file, run the command again with 
 
 ### Tests
 
-Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. Shared helpers are in `tests/support.py`. A test never uses the network, an AI or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
+Add or update tests in the module's own test file, `tests/test_<module>.py`, such as `tests/test_gate.py` for `gate.py`. A module with many tests has a file for each feature, such as `tests/test_watch_drafts.py` for the drafts of `watch.py`. Shared helpers are in `tests/support.py`. A test never uses the network, an AI or your own settings. New functionality comes with tests; CI fails a `feat` or `fix` that changes code without them.
 
 CI runs the tests on macOS and Windows too ([decision 0012](docs/development/decisions/0012-linux-macos-and-windows.md)). So a test builds paths with `Path`, compares `Path` objects, and names `encoding="utf-8"` on every read and write. Mark a test that can only work on Linux and macOS with `posix_only("why")` from `tests/support.py`, and one for Windows alone with `windows_only("why")`.
 

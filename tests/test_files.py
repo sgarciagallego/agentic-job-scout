@@ -16,6 +16,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -1633,6 +1634,42 @@ class PrivateFiles(unittest.TestCase):
         self.file.chmod(0o644)
         with mock.patch.object(sys, "platform", "win32"):
             self.assertIsNone(files.shared_warning(self.file))
+
+
+class OnTheDisk(unittest.TestCase):
+    """What a writer promises to have on the disk is there when it returns, so a power cut then loses nothing."""
+
+    def setUp(self) -> None:
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.file = self.folder / "note.md"
+        self.flushed: list[dict[str, bytes]] = []
+        self.enterContext(mock.patch.object(os, "fsync", side_effect=self.flush))
+
+    def flush(self, _open_file: int) -> None:
+        """Keep what each file holds at the moment the system is asked to write one to the disk."""
+        self.flushed.append({p.name: p.read_bytes() for p in self.folder.iterdir()})
+
+    def test_every_writer_that_promises_it_asks_for_it_once_the_whole_text_is_in_the_file(self) -> None:
+        old, new, both = b"the old text\n", b"the new text\n", b"the old text\nthe new text\n"
+        text = new.decode()
+        key = f"{files.ENV_NAMES[0]}={FAKE_KEY}"
+        cases: dict[str, tuple[bytes | None, Callable[[], object], dict[str, bytes]]] = {
+            "write_text": (old, lambda: files.write_text(self.file, text, flush=True), {"note.md": new}),
+            "write_private": (None, lambda: files.write_private(self.file, text), {"note.md": new}),
+            "add_private": (old, lambda: files.add_private(self.file, text), {"note.md": both}),
+            "put_back": (b"the o", lambda: files.put_back(self.file, old), {"note.md": old}),
+            # Before the rename: after a power cut the old text is there, or the new one, and never an empty file.
+            "write_whole": (old, lambda: files.write_whole(self.file, text), {"note.md": old, ".note.md.tmp": new}),
+            "save_key": (old, lambda: files.save_key(*key.split("=")), {"note.md": old + f"{key}\n".encode()}),
+        }
+        for name, (before, write, on_the_disk) in cases.items():
+            with self.subTest(name), mock.patch.object(files, "env_file", return_value=self.file):
+                self.file.unlink(missing_ok=True)
+                if before is not None:
+                    self.file.write_bytes(before)
+                self.flushed.clear()
+                write()
+                self.assertEqual(self.flushed, [on_the_disk])
 
 
 class CloudPlaceholders(unittest.TestCase):

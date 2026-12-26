@@ -1291,7 +1291,7 @@ class TheStepOfInit(OlderRoles):
 
     def test_a_script_changes_nothing_and_is_told_how(self) -> None:
         before = self.held()
-        self.assertIn("Run rolecrawl init in a terminal", self.offer(d=True).replace("./", ""))
+        self.assertIn(f"Run {files.program()} init in a terminal", self.offer(d=True))
         self.assertEqual((self.held(), self.ai.call_count), (before, 0))
 
     def test_a_yes_moves_every_role_and_the_next_init_says_nothing(self) -> None:

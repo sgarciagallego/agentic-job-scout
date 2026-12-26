@@ -9,7 +9,7 @@ Proposed
 
 `src/rolecrawl/` has 78 modules in one folder, with 549 imports between them. 52 of the modules are tied in one loop, where following the imports leads from any of them to any other. `ai.py`, `files.py` and `ui.py` form a second loop. So a part cannot be split off, or read alone, without the rest.
 
-With the layers set out here, 22 imports make the loops, and 20 of them are inside functions. Two modules that import each other at the top may fail to load, so one of the imports moves into a function. That also hides it: nothing says when one more is added.
+With the layers set out here, 22 imports break the rule, and 20 of them are inside functions. All but one, from `discover.py` to `init.py`, are part of a loop. Two modules that import each other at the top may fail to load, so one of the imports moves into a function. That also hides it: nothing says when one more is added.
 
 How established tools treat this:
 
@@ -26,9 +26,14 @@ How established tools treat this:
 
 **2. A module imports only from its own layer or a lower one, and no loop is left inside a layer.** Without the second half, two modules of one layer could still need each other.
 
-**3. An import counts wherever it stands.** One inside a function ties two modules as one at the top does. One for type checking only counts too, as in Import Linter by default. There is none today, so nothing is lost by the stricter rule. A module that is loaded by its name in a string does not count: `cli.py` starts each command so, and `ai.py` each AI.
+**3. An import counts wherever it stands.** One inside a function ties two modules as one at the top does. One for type checking only counts too, as in Import Linter by default. The only one today, in `cli.py`, points down, so the stricter rule costs nothing. A module that is loaded by its name in a string does not count: `cli.py` starts each command so, and `ai.py` each AI.
 
-**4. The 22 imports that break the rule are listed, and the list only gets shorter.** The test fails on an import that breaks the rule and is not listed. It also fails on a listed one that is gone, or that breaks the rule no longer. This is an exception to [Keeping the standard](../workflow.md#keeping-the-standard), which allows no list of ignored failures. Removing all 22 first would take several changes, with nothing to stop a new one meanwhile.
+**4. The 22 imports that break the rule are listed, and the list only gets shorter.** The test fails on an import that breaks the rule and is not listed. It also fails on a listed one that is gone, or that breaks the rule no longer. It cannot tell that one was added to the list, so the review holds that. This is an exception to [Keeping the standard](../workflow.md#keeping-the-standard), which allows no list of ignored failures. Removing all 22 first would take several changes, with nothing to stop a new one meanwhile.
+
+Two things pass the test:
+
+- **Another import between the two modules of an entry.** They are tied already, and the entry stays until every import between them is gone.
+- **A new loop that goes through a listed import,** as loops are looked for with those left out. An import from `cards.py` to `changes.py` would close one through `roles.py`. It goes when the listed import does, and an empty list means no loop at all.
 
 **5. The check is a test of our own,** `ImportDirection` in `tests/test_code_health.py`, on the standard library.
 

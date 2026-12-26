@@ -306,7 +306,8 @@ def wrong_ways(layers: dict[str, list[str]], listed: list[str], modules: dict[st
     loops = {frozenset(way): way for a, b in sorted(level, reverse=True) if (way := chain(b, a, level))}
     faults += [
         f"{' -> '.join([way[-1], *way])}: a loop inside {layer[way[0]]}. Move what they share to a module below them"
-        for way in loops.values()
+        for held, way in loops.items()
+        if not any(smaller < held for smaller in loops)  # one import can close many loops: the smallest shows it
     ]
     for a, b in sorted(let_off):
         if (a, b) not in found:
@@ -362,6 +363,13 @@ class ImportDirection(unittest.TestCase):
                 self.assertTrue(fault.startswith("roles -> draft: "), fault)
                 self.assertIn("draft is in steps, a higher layer than notes", fault)
 
+    def test_a_relative_import_from_a_folder_inside_the_package_is_caught_too(self) -> None:
+        self.layers["notes"].append("ais.gemini")
+        for source in ("from ..draft import set_status", "from .. import draft"):
+            with self.subTest(source):
+                (fault,) = self.faults({"ais.gemini": source})
+                self.assertTrue(fault.startswith("ais.gemini -> draft: "), fault)
+
     def test_a_loop_inside_one_layer_is_caught_once_and_named_in_full(self) -> None:
         self.layers = {"steps": ["draft", "gate", "publish"]}
         loop = {
@@ -372,6 +380,13 @@ class ImportDirection(unittest.TestCase):
         (fault,) = self.faults(loop)
         self.assertTrue(fault.startswith("draft -> gate -> publish -> draft: "), fault)
         self.assertEqual(self.faults(loop, ["publish -> draft"]), [])
+
+    def test_an_import_that_closes_many_loops_is_shown_by_the_smallest(self) -> None:
+        self.layers = {"shared": ["ai", "common", "llm"]}
+        rest = {"ai": "from . import common", "llm": "from . import ai, common"}
+        self.assertEqual(self.faults(rest), [])
+        (fault,) = self.faults(rest | {"common": "from . import llm"})
+        self.assertTrue(fault.startswith("common -> llm -> common: "), fault)
 
     def test_a_listed_import_passes_and_the_next_one_beside_it_does_not(self) -> None:
         up = {"roles": "from . import draft"}

@@ -263,6 +263,16 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
 
 
 class Feeds(unittest.TestCase):
+    def test_pay_with_a_character_that_no_note_can_hold_is_cleaned_like_the_rest_of_the_advert(self) -> None:
+        from rolecrawl import listings
+
+        listing = listings.job("remoteok", "Acme", "Web Developer", "", "", "https://example.com/1")
+        for low, currency in ((50000, "GB\ud83dP"), ("50000\x00", "GBP")):
+            with self.subTest(currency):
+                found = listings.with_pay(listing, low, 60000, currency)
+                self.assertEqual(found["pay"], "50000-60000 GBP")
+                self.assertTrue(listings.fingerprint(found))  # which a half of a pair would stop, and the run with it
+
     def test_job_feeds_are_read_at_most_every_six_hours(self) -> None:
         from rolecrawl import job_feeds
 

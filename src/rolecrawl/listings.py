@@ -373,7 +373,8 @@ def with_pay(listing: Job, low: Any, high: Any, currency: Any) -> Job:
     """A listing with the pay that a source gives as two figures, when it names the lower one."""
     if not low:
         return listing
-    return once_read(listing | {"pay": pay_text(low, high, currency)[:MAX_NAME]}, pay=pay_before(low, high, currency))
+    pay = printable(pay_text(low, high, currency))[:MAX_NAME]  # as `job` does with what it is given
+    return once_read(listing | {"pay": pay}, pay=pay_before(low, high, currency))
 
 
 def pay_for(low: Any, high: Any, currency: Any, per: str, text: Callable[..., str] = pay_text) -> str:

@@ -99,6 +99,20 @@ class PayFields(unittest.TestCase):
         p = pay(listing(), [other], self.RATES)
         self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (80000, 100000, "Company's other adverts"))
 
+    def test_another_advert_of_the_company_that_only_says_where_its_pay_starts_is_used_too(self) -> None:
+        field, text = {"pay": "from 60000 GBP"}, {"text": "React. Salary: from £60,000."}
+        for others, low, high, said in (
+            ([field], 60000, None, "Lead: from 60000 GBP"),
+            ([text], 60000, None, "Lead: from £60,000"),
+            ([field, {"pay": "50000-55000 GBP"}], 50000, None, "Lead: 50000-55000 GBP"),
+            ([field, {"pay": "70000 GBP"}], 60000, 70000, "Lead: 70000 GBP"),
+        ):
+            with self.subTest(others):
+                there = [listing(url=f"https://example.com/{n}", title="Lead", **o) for n, o in enumerate(others, 2)]
+                p = pay(listing(), there, self.RATES)
+                self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (low, high, "Company's other adverts"))
+                self.assertIn(said, p["detail"])
+
 
 class Dollars(unittest.TestCase):
     """A plain "$" is US dollars, unless the advert names another dollar or the role is in your own country."""

@@ -148,8 +148,10 @@ class WhereThePayStarts(unittest.TestCase):
         for pay, most in (
             ("from £50,000 to £60,000", 60000),
             ("min £50,000, max £60,000", 60000),
+            ("from £50,000 a year, up to £60,000", 60000),
             ("£50k - £60k+", None),
             ("£50,000 in Leeds; from £60,000 in London", None),
+            ("from £50,000 in Leeds; up to £60,000 in London", None),
         ):
             with self.subTest(pay):
                 said = read(pay, "GBP")
@@ -192,6 +194,7 @@ class SalariesInTheText(unittest.TestCase):
             "We pay up to £20,000 towards relocation.",
             "We also pay a £20,000 sign-on bonus.",
             "We will pay you a referral bonus of £20,000",
+            "We'll pay £20,000 to help you with your relocation",
         ):
             with self.subTest(text):
                 self.assertEqual(read("", "GBP", text), figures.Reading())
@@ -200,9 +203,24 @@ class SalariesInTheText(unittest.TestCase):
             "Salary: £50,000 (relocation support available)",
             "We pay a salary of £50,000 (plus a learning budget)",
             "We pay £50,000 a year plus relocation",
+            "We pay £50,000 (relocation included)",
+            "We can pay up to £50,000 for the right person, relocation available",
+            "We pay £50,000 depending on experience, free lunch",
+            "We pay £50,000 - relocation included",
+            "As well as relocation we pay £50,000",
         ):
             with self.subTest(text):
                 self.assertEqual(read("", "GBP", text).most, 50000)
+                self.assertEqual(read("40000 GBP", "GBP", text).high, 50000)
+
+    def test_a_sum_that_was_left_out_and_is_higher_than_the_pay_leaves_the_floor_unsure(self) -> None:
+        said = read("50000 GBP", "GBP", "We pay up to £70,000 towards relocation.")
+        self.assertEqual((said.high, said.most), (50000, None))
+        self.assertEqual(read("50000 GBP", "GBP", "We pay up to £20,000 towards relocation.").most, 50000)
+
+    def test_a_place_whose_pay_only_starts_somewhere_leaves_the_floor_unsure(self) -> None:
+        said = read("from 40000 GBP (Leeds); 50000-55000 GBP (London)", "GBP")
+        self.assertEqual((said.low, said.high, said.most), (40000, 55000, None))
 
     def test_a_higher_sum_elsewhere_in_the_text_leaves_the_floor_unsure(self) -> None:
         said = read("", "GBP", "Salary: £45,000 in Leeds, £60,000 in London.")

@@ -170,7 +170,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
    - It is the same reading as [the note's](#4-pay).
-   - Pay that names only where it starts, such as "from £50,000" or "£50k+", never drops an advert, as it can be any amount more.
+   - Pay that names only where it starts, such as "from £50,000" or "£50k+", never drops an advert, as it can be any amount more. Nor does an advert where one of the places has such pay.
    - Pay by the day, hour or month counts only from the pay field, and only when a full year of it is under the floor. A full year is 260 days, 2,080 hours or 14 months.
 10. **Off-stack must-haves:** more than `max_off_stack_terms` skills from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 

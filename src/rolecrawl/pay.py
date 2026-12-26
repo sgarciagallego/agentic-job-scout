@@ -196,15 +196,18 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
         if j["co"] != job["co"] or j["url"] == job["url"] or len(same) == 3:
             continue
         r = advert_pay(j, rules).yearly
-        if r[1]:
-            same.append((j["title"], j["pay"] or f"up to {places.money(r[1], code)}", r))
+        if r[0] or r[1]:
+            words = f"up to {places.money(r[1], code)}" if r[1] else f"from {places.money(r[0] or 0, code)}"
+            same.append((j["title"], j["pay"] or words, r))
             doubts.append(dollar_note(j, rules).replace("The advert gives", "Another advert of theirs gives"))
     if same:
         lows = [r[0] or r[1] or 0 for _, _, r in same]
+        highs = [r[1] or 0 for _, _, r in same]
+        starts = [r[0] or 0 for _, _, r in same if not r[1]]  # those that only say where their pay starts
         detail = f"{ungiven}. The same company's other adverts: {'; '.join(f'{t}: {p}' for t, p, _ in same)}"
         return {
             "pay_min": min(lows),
-            "pay_max": max(r[1] or 0 for _, _, r in same),
+            "pay_max": None if max(starts, default=0) >= max(highs) else max(highs),
             "pay_basis": COMPANY,
             "pay_advertised": advertised,
             "detail": detail,

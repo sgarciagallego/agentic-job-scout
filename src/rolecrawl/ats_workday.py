@@ -37,7 +37,10 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
 
 
 def workday_date(posted: str | None) -> str:
-    """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date."""
+    """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date.
+
+    Only for a posting without details: with "30+", one that has been open for a year would always be 30 days old.
+    """
     s = (posted or "").lower()
     if "today" in s:
         return date.today().isoformat()
@@ -92,10 +95,11 @@ def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
         tenant,
         j["title"],
         listings.where([d.get("location") or j.get("locationsText")], d.get("remoteType")),
-        workday_date(j.get("postedOn")),
+        listings.posted_on(d.get("startDate")) or workday_date(j.get("postedOn")),
         d.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{j['externalPath']}",
         employment=d.get("timeType") or j.get("timeType"),
         text=d.get("jobDescription"),
+        based=[(d.get("country") or {}).get("descriptor") or ""],
     )
 
 

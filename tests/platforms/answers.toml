@@ -324,20 +324,20 @@ url = "https://dexcom.wd1.myworkdayjobs.com/wday/cxs/dexcom/Dexcom/job/Athenry-I
 file = "advert-2.json"
 headers = { accept = "application/json" }
 
-# #542: it has been there since 2026-11-12 (`startDate`), in Ireland (`country`)
 [[workday.adverts]]
 title = "Engineering Technician 3 (Front End Nights)"
 loc = "Athenry, Ireland (Assigned Desk)"
-date = "2026-11-26"
+date = "2026-11-12"
 url = "https://dexcom.wd1.myworkdayjobs.com/Dexcom/job/Athenry-Ireland/Engineering-Technician-3--Front-End-Nights-_JR120826"
 employment = "Full time"
+based = "Ireland"
 says = ["The Company \nDexcom Corporation (NASDAQ DXCM)"]
 
-# #542: it has been there since 2026-12-17 (`startDate`), in Ireland (`country`)
 [[workday.adverts]]
 title = "Manufacturing Associate 1 (Front End Days)"
 loc = "Athenry, Ireland (Non-Desk)"
 date = "2026-12-17"
 url = "https://dexcom.wd1.myworkdayjobs.com/Dexcom/job/Athenry-Ireland/Manufacturing-Associate-1--Front-End-Days-_JR122454"
 employment = "Full time"
+based = "Ireland"
 says = ["The Company \nDexcom Corporation (NASDAQ DXCM)"]

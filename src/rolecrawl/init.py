@@ -309,7 +309,7 @@ def stop_for_problems(
     ui.heading("Your settings need fixing")
     for problem in problems:
         ui.fail(problem)
-    ui.hint(f"Every setting is described in {ui.page('configuration.md')}.")
+    ui.hint(f"Every setting is described in {files.page('configuration.md')}.")
     if (changes or whole) and yes("Save your answers so far anyway?", not ui.interactive(), default=True):
         write(path, raw, changes, whole)
     sys.exit(1)
@@ -1470,7 +1470,7 @@ def next_steps(cfg: dict[str, Any], looked: bool = False) -> None:
     if missing := [k for k in ("elevator_pitch", "personal_values", "personal_interests") if not cfg.get(k)]:
         before.append(
             f"{'Also fill' if before else 'Fill'} in {ui.joined(missing)} in config.toml, so that a letter sounds like "
-            f"you. {ui.page('configuration.md')} describes every setting."
+            f"you. {files.page('configuration.md')} describes every setting."
         )
     steps += [
         *([" ".join(before)] if before else []),

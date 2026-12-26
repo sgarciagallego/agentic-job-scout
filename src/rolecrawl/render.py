@@ -36,7 +36,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import files, pictures, safe_html, scratch, systems, ui
+from . import files, master_cv, pdf_properties, pictures, safe_html, scratch, systems, theme, typefaces, ui
 from .common import Config
 
 logger = logging.getLogger(__name__)
@@ -175,7 +175,6 @@ IMPORT = re.compile(
     rf"""(?is)({_COMMENT})|@import(?:{_COMMENT}|{_QUOTED}|\(\s*(?:{_QUOTED}|[^)\r\n<]*+)|[^;"'(<{{}}])*+;?"""
 )
 TITLE = re.compile(r"(?is)<title\b[^>]*>.*?</title\s*>")
-FONTS = "rolecrawl-fonts/"  # how a page names a font that ships with rolecrawl, which stays the same on every computer
 # What a page names in an attribute or its styles: to the closing quote when there is one, so a name may have spaces.
 NAMED = re.compile(
     r"""(?i)\b(?:src|href)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))"""
@@ -183,20 +182,8 @@ NAMED = re.compile(
 )
 # An address that is no file beside your master CV: one with a scheme, a place in the page or a path from the root.
 ELSEWHERE = re.compile(r"(?i)[a-z][a-z0-9+.-]*:|#|[/\\]")
-# Up to and including the first real <body> tag: one in a comment, a style or a title is passed over.
-TO_BODY = re.compile(
-    r"(?is)\A(?:<!--.*?-->|<(style|title|script)\b.*?</\1\s*>|(?!<body\b).)*+"
-    r"<body\b(?:\"[^\"]*\"|'[^']*'|[^'\">])*+>"
-)
 # The same for the <head> tag, which the policy goes after.
 TO_HEAD = re.compile(r"(?is)\A((?:<!--.*?-->|(?!<head\b).)*+<head\b[^>]*>)")
-# A page with no <body> tag: the elements of a head it starts with, each written so plainly that no browser
-# could end it elsewhere. Claude's part comes after them, so anything less plain counts as Claude's.
-_PLAIN = r"(?:\s+[a-z:-]+(?:=(?:\"[^\"<>]*\"|'[^'<>]*'|[^\s\"'<>=`]+))?)*+\s*/?>"
-TO_CONTENT = re.compile(
-    r"(?is)\A(?:\s+|<!doctype(?:\s+[\w./:-]+|\s+\"[^\"<>]*\")*+\s*>|<!--(?!-?>)(?:(?!--).)*+-->|</(?:html|head)\s*>"
-    rf"|<(?:html|head){_PLAIN}|<meta(?![^>]*http-equiv){_PLAIN}|<title>[^<]*+</title>|<style{_PLAIN}[^<]*+</style>)*+"
-)
 
 
 # What a saved draft has between <body> and the first thing written for one role, which starts at a section, at the
@@ -213,17 +200,6 @@ def filled(text: str, values: dict[str, str]) -> str:
         safe = html.escape(value)
         text = text.replace(PLACEHOLDER.format(name=name), safe).replace(f"[{name}]", safe)
     return text
-
-
-def parts(text: str) -> tuple[str, str]:
-    """A saved draft as (its head, from your master CV; the rest, which holds what Claude wrote).
-
-    The rest starts at the <body> tag, so it has your name and contact details too. A page is always written
-    head first (draft.py), and Claude's part can hold no <body> tag, so nothing in it can move the split.
-    """
-    m = (TO_BODY.match(text) if re.search(r"(?i)<body\b", text) else None) or TO_CONTENT.match(text)
-    end = m.end() if m else 0
-    return text[:end], text[end:]
 
 
 def clean_head(text: str) -> str:
@@ -247,7 +223,7 @@ def safe_page(text: str, values: dict[str, str] | None = None, master: str = "")
 
     `master` is your master CV's HTML, whose own elements and attributes are kept as they are.
     """
-    head, body = parts(text)
+    head, body = master_cv.parts(text)
     # The title holds the employer's name, which the advert chose, and becomes the PDF's title.
     head = TITLE.sub(lambda m: m.group(0).replace("[", "&#91;"), clean_head(head))
     page = filled(head, values or {}) + filled(safe_html.cleaned(body, master, printing=True), values or {})
@@ -258,33 +234,17 @@ def safe_page(text: str, values: dict[str, str] | None = None, master: str = "")
     return policy + "\n" + page
 
 
-def cv_folder(cfg: Config) -> Path:
-    """Where the fonts and images of a master CV are: beside it, unless `preview` prints another in its place."""
-    return Path(cfg.get("cv_folder") or Path(cfg["master_cv_path"]).parent)
-
-
-def master_html(cfg: Config) -> str:
-    """Your master CV's HTML, or nothing when there is none to read."""
-    path = cfg.get("master_cv_path")
-    try:
-        return files.read_text(Path(path), errors="replace") if path else ""
-    except OSError:
-        return ""
-
-
 def yours(cfg: Config, page: str = "") -> str:
     """What a draft may have that no list allows: your master CV's HTML, and the logo and photo that you set.
 
     With `page`, a saved draft, also the images it has above its first section or its letter. They were your logo and
     photo when it was made, so it keeps them when the settings have named others since.
     """
-    from .theme import images  # here, as theme imports this module
-
-    if not (own := master_html(cfg)):
+    if not (own := master_cv.master_html(cfg)):
         return ""
-    top = TO_WRITTEN.match(parts(page)[1])
+    top = TO_WRITTEN.match(master_cv.parts(page)[1])
     kept = [name_in(m) for m in NAMED.finditer(top[0] if top else "") if m[0].lower().startswith("src")]
-    return own + images(cfg) + "".join(f'<img src="{html.escape(n)}">' for n in kept if not ELSEWHERE.match(n))
+    return own + theme.images(cfg) + "".join(f'<img src="{html.escape(n)}">' for n in kept if not ELSEWHERE.match(n))
 
 
 # The settings that hold your own words, and the prompts a draft is written from.
@@ -308,7 +268,7 @@ def asked_for(cfg: Config) -> set[str]:
     PROMPTS. Never your evidence or a role's notes: text from an advert can reach those. A line that the
     shipped prompt has or had asks for nothing, as the shipped prompts name [password] as an example.
     """
-    own = [safe_html.words(master_html(cfg)), *(str(cfg.get(name) or "") for name in OWN_WORDS)]
+    own = [safe_html.words(master_cv.master_html(cfg)), *(str(cfg.get(name) or "") for name in OWN_WORDS)]
     evidence = Path(cfg.get("evidence_file") or "").expanduser()
     for guide in cfg.get("writing_guides") or []:
         path = Path(guide).expanduser()
@@ -332,13 +292,13 @@ def fillable(cfg: Config) -> dict[str, str]:
 
 def misplaced(page: Path, cfg: Config) -> list[str]:
     """The names your files ask for whose placeholder a draft holds in a link or another attribute."""
-    _, body = parts(page.read_text(encoding="utf-8", errors="replace"))
-    return sorted(safe_html.in_attributes(body, asked_for(cfg), master_html(cfg)))
+    _, body = master_cv.parts(page.read_text(encoding="utf-8", errors="replace"))
+    return sorted(safe_html.in_attributes(body, asked_for(cfg), master_cv.master_html(cfg)))
 
 
 def unasked(page: Path, cfg: Config) -> list[str]:
     """The names in secrets_file that a draft holds and none of your own files asks for."""
-    _, body = parts(page.read_text(encoding="utf-8", errors="replace"))
+    _, body = master_cv.parts(page.read_text(encoding="utf-8", errors="replace"))
     text = safe_html.words(body)
     return sorted(name for name in set(secrets(cfg)) - asked_for(cfg) if f"[{name}]" in text)
 
@@ -360,8 +320,8 @@ def beside(root: Path, name: str) -> Path | None:
     """
     if ELSEWHERE.match(name):
         return None
-    if name.startswith(FONTS):
-        root, name = files.SHIPPED / "templates" / "fonts", name.removeprefix(FONTS)
+    if name.startswith(typefaces.FONTS):
+        root, name = files.SHIPPED / "templates" / "fonts", name.removeprefix(typefaces.FONTS)
     root = root.resolve()  # rolecrawl's own folder too: a Python in /usr/lib64 reaches it through a link
     path = name.split("?")[0].split("#")[0]
     for spelling in dict.fromkeys((path, unquote(path))):
@@ -397,9 +357,7 @@ def embed(text: str, assets: Path | None, master: str) -> str:
 
 def to_pdf(source: Path, cfg: Config, limit: float = 120) -> Path:
     """Print one HTML file to a PDF beside it, in `limit` seconds at most. Returns the PDF's path."""
-    from . import pdf_properties  # here, as it imports theme, which imports this module
-
-    assets = cv_folder(cfg) if cfg.get("master_cv_path") else None
+    assets = master_cv.cv_folder(cfg) if cfg.get("master_cv_path") else None
     pdf = source.with_suffix(".pdf")
     with scratch.folder(scratch.PRINT) as work:  # private (0700), gone on exit
         page = work / "page.html"
@@ -408,7 +366,7 @@ def to_pdf(source: Path, cfg: Config, limit: float = 120) -> Path:
         text = source.read_text(encoding="utf-8")
         own = yours(cfg, text)
         # The head is your master CV's as it was when the draft was made, so what it names is yours too.
-        shown = embed(safe_page(text, fillable(cfg), own), assets, own + parts(text)[0])
+        shown = embed(safe_page(text, fillable(cfg), own), assets, own + master_cv.parts(text)[0])
         files.write_text(page, pictures.without_metadata(shown))
         out = work / "page.pdf"
         cmd = [

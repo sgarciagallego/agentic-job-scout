@@ -1,7 +1,7 @@
 <!-- Diátaxis: reference -->
 # Checklist: CVs and cover letters
 
-Use this for any change to drafting (`draft.py`, `render.py`, the drafting prompts) or to the checks (`check_docs.py`, `verify_claims.py`). The rules themselves are in [Drafting and checking an application](../../applications.md) and [The rules for CVs and cover letters](../../application-rules.md), the sources for every item here. This list is what to confirm a change keeps.
+Use this for any change to drafting (`draft.py`, `render.py`, `master_cv.py`, the drafting prompts) or to the checks (`check_docs.py`, `pdf_pages.py`, `page_text.py`, `verify_claims.py`). The rules themselves are in [Drafting and checking an application](../../applications.md) and [The rules for CVs and cover letters](../../application-rules.md), the sources for every item here. This list is what to confirm a change keeps.
 
 <a id="drafting"></a>
 

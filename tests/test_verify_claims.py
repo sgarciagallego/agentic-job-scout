@@ -1170,7 +1170,7 @@ class Command(unittest.TestCase):
             contextlib.redirect_stderr(err),
             self.assertRaises(SystemExit) as stop,
         ):
-            verify_claims.check_roles(["Acme"])
+            check_docs.check_roles(["Acme"])
         self.assertEqual(stop.exception.code, 1)
         self.assertIn("9 years of Rust", out.getvalue())
         self.assertEqual(err.getvalue(), "")

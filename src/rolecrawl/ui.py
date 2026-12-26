@@ -54,13 +54,6 @@ PAGES = "https://github.com/sgarciagallego/rolecrawl/blob/main/docs/"
 MORE = f"docs: {DOCS}\nfix a problem: {PAGES}troubleshooting.md\nreport a problem: {ISSUES}"  # every --help ends so
 
 
-def page(name: str) -> str:
-    """Where to read a page of docs/: the file in a clone, or its web address, as pip and pipx install no docs."""
-    from . import files  # here: files imports this module
-
-    return f"docs/{name}" if (files.ROOT / "docs").is_dir() else PAGES + name
-
-
 GLOBAL_FLAGS = ["--no-color", "--no-input", "--quiet"]  # cli.py takes these from any command line
 _results = False  # True inside `with result():`, where lines are the command's result, for stdout
 # Windows: whether the console behind stdout (1) or stderr (2) took escape codes, asked once each

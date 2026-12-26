@@ -34,6 +34,7 @@ from rolecrawl import (
     llm,
     names,
     notify,
+    pdf_pages,
     publish,
     review,
     roles,
@@ -945,7 +946,7 @@ class EveryAlert(unittest.TestCase):
         os.utime(pdf, (0, 0))
         labels: tuple[Literal["CV", "Cover letter"], ...] = ("CV", "Cover letter")
         for label, pages in product(labels, (None, 12)):
-            with mock.patch.object(check_docs, "pdf", return_value=(pages, "")):
+            with mock.patch.object(pdf_pages, "pdf", return_value=(pages, "")):
                 found += check_docs.check_pdf(pdf, page, 2, label)[1]
         yield from (each for each in found if isinstance(each, names.Plain))
 

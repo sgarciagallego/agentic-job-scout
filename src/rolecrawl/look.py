@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import files, render, scratch, theme
+from . import files, master_cv, pdf_pages, render, scratch, theme
 from .common import Config
 
 FITTED = re.compile(r"\n/\* Fitted to (\d+) pages? with ([a-z ]+)\. \*/\n.*?(?=</style)", re.DOTALL)
@@ -60,16 +60,14 @@ def fit(page: Path, most: int, cfg: Config) -> None:
     The tighter styles are saved in the page, so that it prints the same after you edit it. A page that would still
     run over is left as it was, for the checks to report.
     """
-    from .check_docs import LAST_PAGE_LEAST, last_page_used, page_count  # here, as check_docs imports what draws a page
-
     pdf = render.to_pdf(page, cfg)
     text = page.read_text(encoding="utf-8") if page.is_file() else ""
-    if theme.styled_by_hand(render.master_html(cfg)) or not (steps := tighter(text, cfg)):
+    if theme.styled_by_hand(master_cv.master_html(cfg)) or not (steps := tighter(text, cfg)):
         return
-    count = page_count(pdf) or 0
+    count = pdf_pages.page_count(pdf) or 0
     if 1 < count <= most and theme.MARKED.search(text):
-        used = last_page_used(str(pdf))
-        most = count - 1 if used is not None and used < LAST_PAGE_LEAST else most
+        used = pdf_pages.last_page_used(str(pdf))
+        most = count - 1 if used is not None and used < pdf_pages.LAST_PAGE_LEAST else most
     if count <= most:
         return
     text = FITTED.sub("", text)
@@ -79,7 +77,7 @@ def fit(page: Path, most: int, cfg: Config) -> None:
             said = f"\n/* Fitted to {most} page{'s' * (most != 1)} with {how}. */\n{css}"
             shorter = f"{text[:end]}{said}{text[end:]}"
             files.write_text(work / page.name, shorter)
-            count = page_count(render.to_pdf(work / page.name, cfg)) or 0
+            count = pdf_pages.page_count(render.to_pdf(work / page.name, cfg)) or 0
             if 0 < count <= most:
                 files.write_text(page, shorter)
                 render.to_pdf(page, cfg)

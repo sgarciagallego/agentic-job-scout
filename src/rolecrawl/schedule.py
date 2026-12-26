@@ -781,7 +781,7 @@ def in_container(cfg: Config, show: bool) -> None:
         else:
             line = "delete the command: line under rolecrawl in compose.yaml"
             runs_paused(cfg, line, "docker compose up -d")
-            ui.hint(f"More: {ui.page('deployment.md#pause-the-daily-runs')}")
+            ui.hint(f"More: {files.page('deployment.md#pause-the-daily-runs')}")
 
 
 def not_watched(way_on: str) -> None:

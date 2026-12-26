@@ -24,7 +24,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
 
-from . import files, fonts, places, render, typefaces, ui
+from . import files, fonts, master_cv, places, typefaces, ui
 from .common import Config
 from .safe_html import VOID
 
@@ -96,7 +96,7 @@ def paper(cfg: Config) -> str:
     """The paper of a page in a theme, as CSS names it: `paper` if set, then Letter where you wrote that in the
     template's styles, as it once asked you to, and otherwise the country's own.
     """
-    master = render.master_html(cfg)
+    master = master_cv.master_html(cfg)
     kept = "paper" not in is_set(cfg) and only_shipped(master)
     return "letter" if kept and AS_LETTER.search(_style_blocks(master)[0][1]) else places.paper(cfg)
 
@@ -113,7 +113,7 @@ def is_set(cfg: Config) -> tuple[str, ...]:
 
 def has_own_styles(cfg: Config) -> bool:
     """Whether your master CV has styles that win over a theme: any but those the template came with."""
-    master = render.master_html(cfg)
+    master = master_cv.master_html(cfg)
     return bool(_style_blocks(master)) and not only_shipped(master)
 
 
@@ -198,7 +198,7 @@ class Look:
         self.cfg = cfg
         self.name = str(cfg.get("theme") or "clear")
         self.theme = THEMES[self.name]
-        self.root = render.cv_folder(cfg)
+        self.root = master_cv.cv_folder(cfg)
         self.spacing = str(cfg.get("spacing") or "normal")
         self.accent = str(cfg.get("accent") or self.theme.accent)
         self.accent_text = readable(self.accent)
@@ -230,7 +230,9 @@ class Look:
             for face in font.faces or typefaces.shipped(font.own):
                 family = _quoted(font.name if font.faces else font.own)
                 address = (
-                    quote(face.path.relative_to(self.root).as_posix()) if font.yours else render.FONTS + face.path.name
+                    quote(face.path.relative_to(self.root).as_posix())
+                    if font.yours
+                    else typefaces.FONTS + face.path.name
                 )
                 weight = "{} {}".format(*face.weights) if face.weights else str(face.weight)
                 slope = "italic" if face.italic else "normal"
@@ -284,7 +286,7 @@ def image(cfg: Config, setting: str) -> str:
     typed = str(cfg.get(setting) or "").strip()
     if not typed:
         return ""
-    root = render.cv_folder(cfg).resolve()
+    root = master_cv.cv_folder(cfg).resolve()
     try:
         path = (root / Path(typed).expanduser()).resolve()
     except RuntimeError:  # "~name", and this computer has nobody of that name
@@ -345,7 +347,7 @@ def dressed(top: str, cfg: Config, master: str, letter: bool = False) -> str:
         return top
     look = Look(cfg)
     style = f"<style>\n{look.face_rules()}\n{look.variables()}\n{ADDED}\n</style>\n"
-    head, inner = render.parts(top)
+    head, inner = master_cv.parts(top)
     at = min((m.start() for m in _style_blocks(head)), default=_end_of_head(head))
     return f"{head[:at]}{style}{head[at:]}{f'\n{images(cfg)}' if images(cfg) else ''}{inner}"
 
@@ -365,7 +367,7 @@ def without_styles(page: str) -> str:
 
 def _themed(top: str, cfg: Config, letter: bool) -> str:
     """`top` in the theme that is set: its style sheet, and one box around the name, the contact details and images."""
-    head, inner = render.parts(top)
+    head, inner = master_cv.parts(top)
     head = without_styles(head)
     if letter:  # which may be in another language than the CV
         lang = r"""(?i)(<html\b[^>]*\slang\s*=\s*)(["']).*?\2"""
@@ -414,7 +416,7 @@ def opening(cfg: Config, master: str, company: str, title: str, today: date | No
 
 def guide(section: str, page: str = "your-cv.md") -> str:
     """Where to read how to give your CV this part of its look, for the end of a message."""
-    return f"See {ui.page(f'{page}#{section}')}."
+    return f"See {files.page(f'{page}#{section}')}."
 
 
 def css_guide() -> str:
@@ -426,7 +428,7 @@ def faults(cfg: Config, master: str) -> list[str]:
     """What the settings name for your CV and is not there, to be put right before the AI is paid for a draft."""
     if not is_set(cfg) or not master:
         return []
-    root = render.cv_folder(cfg)
+    root = master_cv.cv_folder(cfg)
     out = []
     for setting in ("logo", "photo"):
         if not (typed := str(cfg.get(setting) or "").strip()):

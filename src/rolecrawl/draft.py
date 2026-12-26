@@ -50,7 +50,9 @@ from . import (
     layout,
     llm,
     look,
+    master_cv,
     names,
+    page_text,
     places,
     read_back,
     render,
@@ -63,8 +65,9 @@ from . import (
 )
 from .common import Config, NoteChangedError, change_note, config, end_work, keeps_settings, start_work
 from .files import disk_full
+from .page_text import text_of
 from .publish import Role
-from .verify_claims import names_a_tool, sources, text_of, years_to_mend
+from .verify_claims import names_a_tool, sources, years_to_mend
 from .yaml_text import frontmatter, set_field
 
 logger = logging.getLogger("draft")
@@ -265,20 +268,10 @@ def other_openings(cfg: Config, folder: Path) -> list[str]:
     out = []
     for other in sorted(roles.documents_folder(cfg, folder.name).parent.glob("*/* - Cover letter (*).html")):
         if other.parent.name != folder.name:
-            paragraphs = letter_paragraphs(other.read_text(encoding="utf-8"))
+            paragraphs = page_text.letter_paragraphs(other.read_text(encoding="utf-8"))
             if paragraphs:
                 out.append(paragraphs[0])
     return out
-
-
-def letter_paragraphs(page: str) -> list[str]:
-    """The paragraphs of a cover letter's HTML as plain text, without the greeting and sign-off."""
-    body = page.split('<div class="letter">', 1)[-1]
-    paras = [
-        html.unescape(re.sub(r"<[^>]+>", "", p)).strip()
-        for p in re.findall(r"(?s)<p(?![^>]*class=\"sig\")[^>]*>(.*?)</p>", body)
-    ]
-    return [p for p in paras if len(p.split()) > 6]
 
 
 def brief(cfg: Config, folder: Path, index: str) -> tuple[str, str]:
@@ -406,7 +399,7 @@ def letter_html(cfg: Config, company: str, letter: dict[str, Any], role: str = "
     """The cover letter's page: your master CV's header and the look that is set, then the letter."""
     name = cfg["applicant_name"]
     title = f"{name}, Cover letter ({company})"
-    master = render.master_html(cfg)
+    master = master_cv.master_html(cfg)
     try:
         head, _ = master_parts(cfg)
         head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
@@ -430,7 +423,7 @@ def cv_html(cfg: Config, company: str, body: str) -> str:
     title = f"{cfg['applicant_name']}, CV ({company})"
     head = re.sub(r"(?is)<title>.*?</title>", f"<title>{html.escape(title)}</title>", head, count=1)
     # Cleaned as it's saved, not only as it's printed: you open this file, and a server may show it.
-    master = render.master_html(cfg)
+    master = master_cv.master_html(cfg)
     return theme.dressed(head, cfg, master) + safe_html.cleaned(body.strip(), master) + "\n</body>\n</html>\n"
 
 
@@ -654,11 +647,10 @@ def shown(page: str) -> str:
 
     An address in that text gives way to the link's: "you.example" may be all that a link to you.example/work shows.
     """
-    from .check_docs import INLINE  # here, as draft does, so importing draft stays light
 
     page = re.sub(r"(?is)<!--.*?-->|<(style|script|head)\b.*?</\1>", " ", page)
     page = LINK.sub(lambda a: f" {a[1]} {ADDRESS.sub(lambda _: a[1], a[2])} {a[1]} ", page)
-    page = re.sub(rf"(?i)</?(?:{INLINE})\b[^>]*>", "", re.sub(r"\s+", " ", page))
+    page = re.sub(rf"(?i)</?(?:{page_text.INLINE})\b[^>]*>", "", re.sub(r"\s+", " ", page))
     return html.unescape(re.sub(r"<[^>]*>", "\n", page))
 
 
@@ -696,7 +688,7 @@ def work_left_out(cfg: Config, letter: Path) -> list[str]:
     text = shown(letter.read_text(encoding="utf-8").split('<div class="letter">', 1)[-1])
     given = {same_address(a[0]) for a in ADDRESS.finditer(text)}
     bad = []
-    for address, word in work_places(render.master_html(cfg), render.asked_for(cfg)):
+    for address, word in work_places(master_cv.master_html(cfg), render.asked_for(cfg)):
         missing = [address] if same_address(address) not in given else []
         missing += [f"[{word}]"] if f"[{word}]" not in text else []
         if missing:
@@ -885,7 +877,7 @@ def print_both(cv: Path, letter: Path, cfg: Config) -> list[str]:
     A letter longer than its pages may hold in words is not: running over is what has it written shorter.
     """
     said = []
-    words = sum(len(p.split()) for p in letter_paragraphs(letter.read_text(encoding="utf-8")))
+    words = sum(len(p.split()) for p in page_text.letter_paragraphs(letter.read_text(encoding="utf-8")))
     for label, page, most in (("CV", cv, cfg["cv_pages"]), ("Cover letter", letter, cfg["letter_pages"])):
         if page == letter and words > WORDS_A_PAGE * most:
             render.to_pdf(page, cfg)
@@ -1020,7 +1012,7 @@ def draft(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
             files.write_text(page, text)
         out.fitted = print_both(cv_path, letter_path, cfg) if printed else []
         out.bad, out.warn = check_docs.check(cv_path.parent, (cv_path, letter_path), printed)
-        paragraphs = letter_paragraphs(letter_path.read_text(encoding="utf-8"))
+        paragraphs = page_text.letter_paragraphs(letter_path.read_text(encoding="utf-8"))
         out.bad += (
             repeats(paragraphs, openings)
             + echoes(paragraphs, letter_rules, f"{same}\n{this}")

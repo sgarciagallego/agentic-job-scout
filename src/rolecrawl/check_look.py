@@ -20,7 +20,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import files, fonts, places, read_back, render, safe_html, scratch, theme, typefaces, ui
+from . import files, fonts, master_cv, pdf_pages, places, read_back, render, safe_html, scratch, theme, typefaces, ui
 from .common import Config
 
 FONT_TYPES = tuple(kind for kind, media in render.MEDIA.items() if media.startswith("font/"))
@@ -40,12 +40,12 @@ NEVER_OPEN = safe_html.VOID | {"html", "body", "p", "li", "dt", "dd"}  # a brows
 
 def guide() -> str:
     """Where to read how it is done, for a message that asks for a change to your styles."""
-    return f"See {ui.page('your-own-css.md#its-fonts-images-and-layout')}."
+    return f"See {files.page('your-own-css.md#its-fonts-images-and-layout')}."
 
 
 def as_printed(text: str, master: str) -> str:
     """A saved page as it goes to the browser, with what is taken out of its head still there to be named."""
-    head, body = render.parts(text)
+    head, body = master_cv.parts(text)
     return head + safe_html.cleaned(body, master, printing=True)
 
 
@@ -60,13 +60,13 @@ class LeftOut:
 
     def __init__(self, cfg: Config, page: fonts.Page, master: str, printed: Sequence[str] = ()) -> None:
         path = Path(cfg["master_cv_path"])
-        self.root, self.master = render.cv_folder(cfg).resolve(), master
-        self.who, self.folder = path.name, ui.short(render.cv_folder(cfg) / "fonts")
+        self.root, self.master = master_cv.cv_folder(cfg).resolve(), master
+        self.who, self.folder = path.name, ui.short(master_cv.cv_folder(cfg) / "fonts")
         self.said: dict[str, None] = {}  # in the order they were found, each once
         self.loaded: set[str] = set()  # fonts the page loads itself: their names on the page and in the folder
         self.explained: set[str] = set()  # fonts that a sentence here says are not there
         self.set = {quote(at): name for name in ("logo", "photo") if (at := theme.image(cfg, name))}
-        self.own = {render.name_in(m) for m in render.NAMED.finditer(render.master_html(cfg))}
+        self.own = {render.name_in(m) for m in render.NAMED.finditer(master_cv.master_html(cfg))}
         self.printed = printed
         found = fonts.styles(page.sheets)
         paper = [element for element in page.elements if found.printed(element)]
@@ -275,7 +275,7 @@ def contact_details(text: str) -> set[str]:
 
 def no_way_to_reply(letter: str, cfg: Config) -> list[str]:
     """A warning for a letter that has neither the email address nor the phone number that your master CV gives."""
-    yours = contact_details(render.master_html(cfg))
+    yours = contact_details(master_cv.master_html(cfg))
     if not yours or yours & contact_details(letter):
         return []
     who = Path(cfg["master_cv_path"]).name
@@ -349,7 +349,7 @@ class _Boxes(HTMLParser):
 def box_around(master: str) -> str:
     """The element of a master CV that a tailored CV would print inside, such as a side column. "" when there is none."""
     read = _Boxes()
-    read.feed(render.parts(master)[1].replace("<![", "&lt;!["))
+    read.feed(master_cv.parts(master)[1].replace("<![", "&lt;!["))
     return read.found
 
 
@@ -359,7 +359,7 @@ def before_drafting(cfg: Config, head: str, body: str) -> tuple[str, list[str]]:
     `head` and `body` are the master CV split at its first section, as each draft takes the head and replaces the
     body.
     """
-    if faults := theme.faults(cfg, render.master_html(cfg)):
+    if faults := theme.faults(cfg, master_cv.master_html(cfg)):
         return " ".join(faults), []
     with scratch.folder(scratch.PRINT) as work:
         return as_drafted(cfg, head, body, work)[1:]
@@ -372,9 +372,7 @@ def as_drafted(cfg: Config, head: str, body: str, work: Path) -> tuple[Path, str
     boxes change nothing. It stops the draft only when the box is what takes the master CV over cv_pages. In any
     other case a tailored CV, which is shorter, may still fit. A theme has no such box.
     """
-    from .check_docs import page_count  # here, as check_docs imports this module
-
-    master, who = render.master_html(cfg), Path(cfg["master_cv_path"]).name
+    master, who = master_cv.master_html(cfg), Path(cfg["master_cv_path"]).name
     drafted, alone = work / who, work / f"alone {who}"  # so that a stop while it prints names the file you know
     pdf = drafted.with_suffix(".pdf")
     head = theme.dressed(head, cfg, master)
@@ -387,7 +385,7 @@ def as_drafted(cfg: Config, head: str, body: str, work: Path) -> tuple[Path, str
         return pdf, "", warnings
     files.write_text(alone, master)
     render.to_pdf(alone, cfg)
-    inside, by_itself = page_count(pdf), page_count(alone.with_suffix(".pdf"))
+    inside, by_itself = pdf_pages.page_count(pdf), pdf_pages.page_count(alone.with_suffix(".pdf"))
     if not inside or not by_itself or inside <= by_itself:
         return pdf, "", warnings
     cure = "Close the box above the first <h2>."

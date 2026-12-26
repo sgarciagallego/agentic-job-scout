@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import check_docs, draft, look, render, theme
+from rolecrawl import draft, look, pdf_pages, render, theme
 
 from .support import CFG, browser_or_skip
 
@@ -39,7 +39,7 @@ class Fitting(unittest.TestCase):
         """Fit the page, its prints taking these pages one after another. How many times it was printed."""
         with (
             mock.patch.object(render, "to_pdf", side_effect=lambda page, _cfg: page.with_suffix(".pdf")) as printed,
-            mock.patch.object(check_docs, "page_count", side_effect=pages),
+            mock.patch.object(pdf_pages, "page_count", side_effect=pages),
         ):
             look.fit(self.page, most, self.cfg)
         return printed.call_count
@@ -157,7 +157,7 @@ class Fitting(unittest.TestCase):
             (PLAIN, None, 1, ""),
             (TEMPLATE, 10, 1, ""),
         ):
-            with self.subTest(used=used), mock.patch.object(check_docs, "last_page_used", return_value=used):
+            with self.subTest(used=used), mock.patch.object(pdf_pages, "last_page_used", return_value=used):
                 self.saved(master)
                 self.assertEqual(self.fit([2, 1]), printed)
                 self.assertEqual(look.fitted(self.page), said)
@@ -168,7 +168,7 @@ class Fitting(unittest.TestCase):
         line = "<li>Moved the intake of meter readings from files to a queue, one district at a time.</li>\n"
         lines = "<h2>Work</h2>\n<ul>\n" + line * 43 + "</ul>\n"
         self.page.write_text(draft.cv_html(self.cfg, "Acme", lines), encoding="utf-8")
-        self.assertEqual(check_docs.page_count(render.to_pdf(self.page, self.cfg)), 2)
+        self.assertEqual(pdf_pages.page_count(render.to_pdf(self.page, self.cfg)), 2)
         look.fit(self.page, 1, self.cfg)
-        self.assertEqual(check_docs.page_count(self.page.with_suffix(".pdf")), 1)
+        self.assertEqual(pdf_pages.page_count(self.page.with_suffix(".pdf")), 1)
         self.assertEqual(look.fitted(self.page), "fitted to 1 page with compact spacing")

@@ -278,7 +278,7 @@ def outside_fault(e: Exception) -> str:
     if folder := refused_folder(e):
         return (
             f"{folder} cannot be written to, so rolecrawl cannot save there. Give it back to the user rolecrawl "
-            f"runs as, or make it writable, then try again. In a container, see {ui.page('deployment.md#folders')}"
+            f"runs as, or make it writable, then try again. In a container, see {files.page('deployment.md#folders')}"
         )
     path = Path(os.fsdecode(e.filename))
     if e.errno == errno.EIO:
@@ -361,7 +361,7 @@ def places() -> dict[str, Callable[[], str]]:
 
     return {
         "me": program,
-        "docs": lambda: ui.page(""),
+        "docs": lambda: files.page(""),
         "update": update,
         "settings": lambda: ui.short(common.config_path()),
         "tracker": lambda: ui.short(tracker.base_path(cfg())),

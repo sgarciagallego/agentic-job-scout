@@ -16,13 +16,13 @@ from typing import Any
 from unittest import mock
 
 from rolecrawl import (
-    check_docs,
     cli,
     common,
     files,
     fonts,
     look,
     names,
+    pdf_pages,
     pdf_properties,
     preview,
     read_back,
@@ -168,7 +168,7 @@ class WhatIsPrinted(PreviewCase):
         self.settings(cv_pages=2)
         side = OWN.replace("<body>", "<body><aside>").replace("<h2>Work", "</aside><h2>Work")
         self.master.write_text(side, encoding="utf-8")
-        with mock.patch.object(check_docs, "page_count", side_effect=lambda pdf: 2 if "alone" in pdf.stem else 3):
+        with mock.patch.object(pdf_pages, "page_count", side_effect=lambda pdf: 2 if "alone" in pdf.stem else 3):
             code, said = self.run_it()
         self.assertEqual(code, 1, said)
         self.assertIn("opens a box", said)

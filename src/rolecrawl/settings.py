@@ -1017,7 +1017,7 @@ def load(raw: dict[str, Any], where: str = "config.toml") -> dict[str, Any]:
         raise ConfigError(
             f"{where} needs fixing before the pipeline can run:\n"
             + "\n".join(f"  - {p}" for p in found)
-            + f"\nEvery setting is described in {ui.page('configuration.md')}.",
+            + f"\nEvery setting is described in {files.page('configuration.md')}.",
             summary=names.Reason(
                 f"{where} needs fixing before the pipeline can run, in: {', '.join(named) or 'its settings'}. "
                 f"Run {files.program()} init at a terminal to see what is wrong with each.",

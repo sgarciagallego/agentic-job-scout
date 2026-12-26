@@ -55,7 +55,7 @@ SHIPPED = tuple(
 # What a browser prints in when nothing the page names is there, on the systems rolecrawl runs on.
 LAST_RESORT = ("arial", "courier", "dejavu", "helvetica", "liberation", "menlo", "nimbus", "noto", "times")
 FONT_NAME = re.compile(rb"/FontName\s*/([^\s/<>\[\]()]+)")
-MAX_PDF = 32 * 1024 * 1024  # as check_docs.MAX_PDF: a document Chromium prints is well under a megabyte
+MAX_PDF = 32 * 1024 * 1024  # as pdf_pages.MAX_PDF: a document Chromium prints is well under a megabyte
 SIZE = r"(?:[\d.]+(?:%|[a-z]+)|(?:xx?-|xxx-)?(?:small|large)|medium|smaller|larger|calc\([^)]*\)|var\([^)]*\))"
 SHORTHAND = re.compile(rf"(?is)(?:^|\s){SIZE}(?:\s*/\s*(?:[\d.]+(?:%|[a-z]+)?|normal|var\([^)]*\)))?\s+(.+)$")
 COMPOUND = re.compile(r"([a-z][\w-]*|\*)?((?:[.#][\w-]+|::?[\w-]+)*)", re.I)

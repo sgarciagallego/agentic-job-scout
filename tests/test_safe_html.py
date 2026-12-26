@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import check_docs, draft, files, render, safe_html
+from rolecrawl import check_docs, draft, files, pdf_pages, render, safe_html
 
 from .support import CFG, posix_only
 
@@ -607,7 +607,7 @@ class WhoAsksForAPrivateValue(unittest.TestCase):
         check_docs.load_settings()
         with (
             mock.patch.object(check_docs, "_cfg", cfg),
-            mock.patch.object(check_docs, "pdf", return_value=(cfg["cv_pages"], pdf_text)),
+            mock.patch.object(pdf_pages, "pdf", return_value=(cfg["cv_pages"], pdf_text)),
             mock.patch.object(check_docs, "PROSE", []),
             mock.patch.object(check_docs, "check_folder", return_value={}),
         ):

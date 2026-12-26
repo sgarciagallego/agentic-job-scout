@@ -11,7 +11,19 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import check_docs, draft, files, fonts, render, safe_html, settings, theme, verify_claims
+from rolecrawl import (
+    draft,
+    files,
+    fonts,
+    master_cv,
+    page_text,
+    pdf_pages,
+    render,
+    safe_html,
+    settings,
+    theme,
+    typefaces,
+)
 
 from .support import CFG, browser_or_skip
 from .test_typefaces import made
@@ -74,7 +86,7 @@ class WhoseStyles(ThemeCase):
             for page, was in zip(self.documents(cfg), AS_IT_WAS[name], strict=True):
                 with self.subTest(name, was=was):
                     own = render.yours(cfg)
-                    printed = render.embed(render.safe_page(page, {}, own), self.root, own + render.parts(page)[0])
+                    printed = render.embed(render.safe_page(page, {}, own), self.root, own + master_cv.parts(page)[0])
                     now = [hashlib.sha256(text.encode()).hexdigest()[:32] for text in (page, printed)]
                     self.assertEqual(now, list(was))
 
@@ -236,7 +248,7 @@ class TheLook(ThemeCase):
             for page in self.documents(self.cfg(theme=name)):
                 with self.subTest(name):
                     printed = render.embed(page, self.root, page)
-                    self.assertNotIn(render.FONTS, printed)
+                    self.assertNotIn(typefaces.FONTS, printed)
                     self.assertIn("data:font/woff2;base64,", printed)
 
     def test_a_photo_says_whose_it_is_and_a_logo_beside_your_name_says_nothing(self) -> None:
@@ -338,7 +350,7 @@ class TheLetter(ThemeCase):
         )
         page = self.root / "Alex Example - Cover letter (Acme).html"
         page.write_text(letter, encoding="utf-8")
-        text = verify_claims.text_of(page)
+        text = page_text.text_of(page)
         self.assertNotIn("Kubernetes", text)
         self.assertIn("I build calm software.", text)
 
@@ -353,7 +365,7 @@ class PrintedForReal(ThemeCase):
                     page = self.root / f"{name}.html"
                     page.write_text(self.documents(cfg)[0], encoding="utf-8")
                     pdf = render.to_pdf(page, cfg)
-                    self.assertEqual(check_docs.page_count(pdf), 1)
+                    self.assertEqual(pdf_pages.page_count(pdf), 1)
                     box = re.search(rb"/MediaBox\s*\[0 0 ([\d.]+)", pdf.read_bytes())
                     assert box is not None
                     self.assertEqual(round(float(box[1])), width)

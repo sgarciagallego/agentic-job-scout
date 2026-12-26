@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, calibrate, common, discover, draft, files, init, notify, places, render, roles, ui
+from rolecrawl import add, calibrate, common, discover, draft, files, init, master_cv, notify, places, roles, ui
 
 from .support import (
     CFG,
@@ -932,7 +932,7 @@ class ByteOrderMark(unittest.TestCase):
         self.assertEqual(common.read_evidence(evidence), "# Evidence\n")
         guide, cv = self.marked("voice.md", "Plain words."), self.marked("cv.html", "<html>")
         self.assertIn(">\nPlain words.\n<", draft.guides({"writing_guides": [str(guide)]}))
-        self.assertEqual(render.master_html({"master_cv_path": str(cv)}), "<html>")
+        self.assertEqual(master_cv.master_html({"master_cv_path": str(cv)}), "<html>")
         self.assertEqual(add.pasted(str(self.marked("advert.txt", "Data engineer\n"))), "Data engineer\n")
 
     def test_your_own_copy_of_a_prompt_or_a_list_is_read(self) -> None:
@@ -1525,7 +1525,7 @@ class Encoding(unittest.TestCase):
 class PagesNamed(unittest.TestCase):
     """A page in docs/ that the package names is there, and holds what it is named for."""
 
-    # A page by its path or its web address, and one that code gives to ui.page() or joins to ui.PAGES
+    # A page by its path or its web address, and one that code gives to files.page() or joins to ui.PAGES
     NAMED = re.compile(r"""(?:\bdocs/|\bpage\(f?["']|PAGES\}|PAGES \+ ")([\w/-]+\.md)(?:#([\w-]+))?""")
 
     def test_every_page_the_package_names_exists_with_the_section_it_links(self) -> None:

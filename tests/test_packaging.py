@@ -66,7 +66,7 @@ class Packaging(unittest.TestCase):
 
 
 class AddressesOfTheDocs(unittest.TestCase):
-    """pip, pipx and uv install no docs/, so what a person reads gives a page's web address, or ui.page()."""
+    """pip, pipx and uv install no docs/, so what a person reads gives a page's web address, or files.page()."""
 
     # A page of docs/ by its path alone. Its web address has the path too, after "blob/main/".
     BARE = re.compile(r"(?<!blob/main/)\bdocs/[\w/-]+\.md")
@@ -81,7 +81,7 @@ class AddressesOfTheDocs(unittest.TestCase):
                 read += [(path.relative_to(files.SHIPPED).as_posix(), n, text) for n, text in enumerate(lines, 1)]
         self.assertIn("config.example.toml", {where for where, _, _ in read})
         found = [(where, line, self.BARE.findall(text)) for where, line, text in read if self.BARE.search(text)]
-        self.assertEqual(found, [], "give its web address, or ui.page() in a message")
+        self.assertEqual(found, [], "give its web address, or files.page() in a message")
 
     def test_each_web_address_in_the_settings_template_is_whole_and_on_one_line(self) -> None:
         template = (files.SHIPPED / "config.example.toml").read_text(encoding="utf-8")

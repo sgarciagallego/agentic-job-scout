@@ -57,6 +57,7 @@ class WithoutSystemd(unittest.TestCase):
             mock.patch.object(sys, "platform", "linux"),  # Linux's behaviour, on every runner
             mock.patch.object(sys, "argv", ["schedule", *args]),
             mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch.object(schedule, "temporary_copy", return_value=None),  # even when the clone is in /tmp
             mock.patch("shutil.which", return_value=None),
             mock.patch("subprocess.run", side_effect=gone),
             contextlib.redirect_stdout(out),
@@ -313,6 +314,7 @@ class Streams(unittest.TestCase):
         with (
             mock.patch.object(sys, "platform", "linux"),  # Linux's behaviour, on every runner
             mock.patch.object(schedule, "config", return_value=CFG),
+            mock.patch.object(schedule, "temporary_copy", return_value=None),  # even when the clone is in /tmp
             mock.patch("shutil.which", return_value=None),
             mock.patch("sys.argv", ["schedule"]),
             mock.patch.dict(os.environ, {"NO_COLOR": "1"}),

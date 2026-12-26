@@ -41,9 +41,9 @@ DIFFERENCES = (
     Difference(
         "install",
         "How to get it",
-        "A clone of the repository, or `pipx install rolecrawl`",
-        "A clone of the repository, or `pipx install rolecrawl`",
-        "`pipx install rolecrawl`, which gives `rolecrawl.exe` and is recommended; or a clone of the repository",
+        "`uv tool install rolecrawl` or `pipx install rolecrawl`, or a clone of the repository",
+        "`uv tool install rolecrawl` or `pipx install rolecrawl`, or a clone of the repository",
+        "`uv tool install rolecrawl` or `pipx install rolecrawl`, which give `rolecrawl.exe`; or a clone of the repository",
     ),
     Difference(
         "command",

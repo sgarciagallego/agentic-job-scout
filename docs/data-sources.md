@@ -36,7 +36,7 @@ It reads public APIs, public feeds, and careers pages that allow it:
 
 ### How often, and by which address
 
-A run reads the feeds at most every six hours, which is within what each allows. `./rolecrawl collect` leaves them out, and so saves a reading for the run.
+A run reads the feeds at most every six hours, which is within what each allows. `rolecrawl collect` leaves them out, and so saves a reading for the run.
 
 Workday, HiBob and Workable's search are read through the addresses that their own careers pages use. None of the three publishes those for others, so they can change or stop without notice.
 

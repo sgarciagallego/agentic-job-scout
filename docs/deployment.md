@@ -1,11 +1,11 @@
 <!-- Diátaxis: how-to -->
-[Guides](README.md) › [On a server](README.md#on-a-server) · 8 minutes to read
+[Guides](README.md) › [On a server](README.md#on-a-server) · 6 minutes to read
 
 # Running on a server
 
 Run rolecrawl on a machine that is always on, so that the daily run and the board keep going while your computer sleeps. It can be a rented server, a home server or an old laptop. For setup on your own computer, see [Installing rolecrawl](install.md).
 
-One container does both jobs: it starts the runs, and acts when you move a card.
+One container does both jobs: it starts the runs, and acts when you move a card. Run each `docker compose` command on this page in the folder that has `compose.yaml`.
 
 <a id="what-you-need"></a>
 
@@ -44,7 +44,7 @@ If you use rolecrawl on your own computer already, follow [Move from your own co
    ```
 
    To download an image in place of building one, set `ROLECRAWL_IMAGE` in `.env`, and run `docker compose pull`.
-5. Fill in your evidence and master CV, which are now in `profile/`.
+5. [Fill in your evidence and master CV](evidence-and-master-cv.md), which are now in `profile/`.
 6. Try it on ten adverts:
 
    ```sh

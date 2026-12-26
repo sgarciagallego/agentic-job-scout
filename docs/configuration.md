@@ -5,9 +5,6 @@
 
 Every setting is in one file, `config.toml`. Setup writes it from your answers, with a comment above each setting. You can change any of them here.
 
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
-
 | For | Go to |
 |---|---|
 | Changing a setting | [Change a setting](#change-a-setting) · [The file format](#the-file-format) · [Mistakes](#mistakes-are-caught-not-ignored) · [Word lists](#word-lists) |
@@ -21,10 +18,10 @@ Every setting is in one file, `config.toml`. Setup writes it from your answers, 
 
 `config.toml` is in `~/.config/rolecrawl/` on Linux and macOS, and in `%APPDATA%\rolecrawl\` on Windows. An update of rolecrawl never touches it.
 
-- **To go over your answers again,** run `./rolecrawl init`. It shows them on one page, and you change the line you want.
-- **For pay, and what to leave out,** run `./rolecrawl init --only jobs`.
-- **For how to weigh your skills,** run `./rolecrawl init --only skills`.
-- **For another AI,** run `./rolecrawl init --only ai`.
+- **To go over your answers again,** run `rolecrawl init`. It shows them on one page, and you change the line you want.
+- **For pay, and what to leave out,** run `rolecrawl init --only jobs`.
+- **For how to weigh your skills,** run `rolecrawl init --only skills`.
+- **For another AI,** run `rolecrawl init --only ai`.
 - **For anything else,** edit the file. A setting you never changed is there with a `#` in front: take that out, and change the value.
 
 The watcher uses a change a few seconds after you save. A run or a draft that has started ends with the old settings, except for `monthly_budget` and `max_calls_per_day`, which count at once.
@@ -71,7 +68,7 @@ config.toml needs fixing before the pipeline can run:
 Every setting is described in docs/configuration.md.
 ```
 
-`./rolecrawl init` makes the same check without a run. After you change what to search for, `./rolecrawl why "<company>"` says whether a dropped advert gets through now. "Kept out by your rules" in the next [run note](daily-use.md#the-run-note) lists what your rules dropped.
+`rolecrawl init` makes the same check without a run. After you change what to search for, `rolecrawl why "<company>"` says whether a dropped advert gets through now. "Kept out by your rules" in the next [run note](daily-use.md#the-run-note) lists what your rules dropped.
 
 <a id="word-lists"></a>
 
@@ -102,7 +99,7 @@ Put a regular expression in 'single quotes'. Inside "double quotes", each backsl
 | `field` | `software engineering` | The kind of work you do. A job in another field is rated Low |
 | `outside_field` | none | Fields near yours that you do not work in. A job that requires one is rated Low |
 
-If you build websites, `outside_field` could hold "embedded". `./rolecrawl calibrate` counts how often each entry comes up in adverts the AI left out. It looks for your exact words, so "backend" finds more than "backend services".
+If you build websites, `outside_field` could hold "embedded". `rolecrawl calibrate` counts how often each entry comes up in adverts the AI left out. It looks for your exact words, so "backend" finds more than "backend services".
 
 ### In your own words
 
@@ -189,7 +186,7 @@ With no list of yours, a town that rolecrawl does not know is kept, and the AI i
 - **`core_titles`** keeps a "Frontend Platform Engineer" when `title_exclude` has "platform".
 - **To take or refuse contract work or internships,** use `employment_types`, not `title_exclude`.
 
-When an entry goes against `employment_types`, such as `contract*` in `title_exclude`, it still drops adverts. Each command then names the setting, and `./rolecrawl init` offers to take the entry out. It also names words in `employment` that disagree with your list.
+When an entry goes against `employment_types`, such as `contract*` in `title_exclude`, it still drops adverts. Each command then names the setting, and `rolecrawl init` offers to take the entry out. It also names words in `employment` that disagree with your list.
 
 <a id="how-the-ai-reviews"></a>
 <a id="how-claude-reviews"></a>
@@ -211,7 +208,7 @@ When an entry goes against `employment_types`, such as `contract*` in `title_exc
 | `max_calls_per_day` | `400` | Questions to any AI in one day, at which all of them stop until midnight. `0` means no limit |
 | `claude_backend` | none | The older name of `ai_provider`, where `api` means `anthropic`. `ai_provider` wins when both are there |
 
-- **`./rolecrawl init --only skills`** asks for your strengths.
+- **`rolecrawl init --only skills`** asks for your strengths.
 - **A first `monthly_budget`** to try is `20` ([What it costs](how-it-works.md#spend)).
 - **A full run** takes about 110 of the 400 questions, and a draft at most 20. The right limit depends on your plan.
 - **`review_effort`** has no effect with Claude Code, and not every model takes every value.
@@ -262,7 +259,7 @@ A path can start with `~`, for your home folder.
 | `documents_url` | none | The web address of `documents_dir`, when [a server](server-extras.md#keep-your-documents-on-the-server) offers it. Notes then link there |
 | `tracker_csv_file` | none | A CSV copy of every role, such as `~/Documents/roles.csv`, written again after each run |
 
-- **`evidence_file`:** `./rolecrawl init --from <your CV>` starts it for you.
+- **`evidence_file`:** `rolecrawl init --from <your CV>` starts it for you.
 - **`master_cv`:** give its `<html>` tag the language it is in, such as `lang="de"`. [The check](checks.md#the-claim-check) reads numbers by it.
 - **`secrets_file`:** each `[password]` in your HTML becomes that value [in the PDF](application-rules.md#what-a-draft-may-hold). Run `chmod 600` on it, so only you can read it.
 - **`tracker_folder`:** a vault with a `Job Scout` folder, from an older version, goes on using that until you set this.
@@ -278,7 +275,7 @@ A path can start with `~`, for your home folder.
 | `run_times` | `["07:00"]` | The times of day, on a 24-hour clock. Each run has [its own note](daily-use.md#the-run-note) |
 | `discover_every_days` | `1` | Look for new companies every so many days, at the end of a run. `0` never looks |
 
-**On Linux, run `./rolecrawl schedule`** after you change the days or the times. On macOS, on Windows and in a container the new times are used by themselves.
+**On Linux, run `rolecrawl schedule`** after you change the days or the times. On macOS, on Windows and in a container the new times are used by themselves.
 
 A new time that has passed today counts from its next day. A run that was due before the change is still made.
 
@@ -396,7 +393,7 @@ The companies whose job boards a run reads are in two files, both called `compan
 
 ## 🔄 Updating from an older version
 
-Version 1 kept its settings in `config.json`. [Upgrading](upgrading.md#upgrading-from-an-older-version) says how `./rolecrawl init` moves them.
+Version 1 kept its settings in `config.json`. [Upgrading](upgrading.md#upgrading-from-an-older-version) says how `rolecrawl init` moves them.
 
 ---
 

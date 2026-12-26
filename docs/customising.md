@@ -5,9 +5,6 @@
 
 What your AI assistant is asked, and the lists that the checks rely on, are plain files that you can change. Most people never need to: [your settings](configuration.md) cover more, and `writing_guides` there is the first thing to try for how your letters sound.
 
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
-
 <a id="what-you-can-change"></a>
 
 ## 🎨 What you can change
@@ -30,7 +27,7 @@ What your AI assistant is asked, and the lists that the checks rely on, are plai
 |---|---|
 | `data/places.toml` | Countries, towns, regions, currencies and languages |
 | `data/tools.toml` | The technologies that the claim check knows |
-| `data/gap-labels.toml` | The gaps that `./rolecrawl calibrate` counts |
+| `data/gap-labels.toml` | The gaps that `rolecrawl calibrate` counts |
 | `data/market-pay.toml` | Which salary page fits which job titles |
 | `data/models.toml` | What each model costs, for `monthly_budget` |
 | `data/hosts.toml` | How long to wait between requests to a site, and how often the job feeds are read |
@@ -39,7 +36,7 @@ What your AI assistant is asked, and the lists that the checks rely on, are plai
 
 | File | What it gives you |
 |---|---|
-| `templates/Evidence.md` | The `Evidence.md` that setup makes |
+| `templates/Evidence.md` | The form that setup makes when you give it no CV |
 | `templates/master-cv.html` | The master CV that setup makes |
 | `templates/themes/*.css` | How each theme looks. [The settings](your-cv.md) are easier |
 | `templates/job-tracker.css` | The colours of the statuses on the board |
@@ -52,8 +49,8 @@ In `job-tracker.css`, the class of a status is `jt-s-` and its name in lower cas
 
 You change a copy, and rolecrawl uses that in place of its own from the next run. An update never touches it.
 
-1. Find the file [on GitHub](https://github.com/sgarciagallego/rolecrawl/tree/main/src/rolecrawl), and pick the tag of your version: `v` and what `./rolecrawl --version` prints. In a clone, it is in `src/rolecrawl/`.
-2. Save it at the same path in your settings folder: `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows. For example, from a clone:
+1. Find the file [on GitHub](https://github.com/sgarciagallego/rolecrawl/tree/main/src/rolecrawl), and pick the tag of your version: `v` and what `rolecrawl --version` prints. In a clone, it is in `src/rolecrawl/`.
+2. Download it, and save it at the same path in your settings folder: `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows. For example, from a clone:
 
    ```sh
    mkdir -p ~/.config/rolecrawl/prompts
@@ -64,7 +61,7 @@ You change a copy, and rolecrawl uses that in place of its own from the next run
 4. Check it:
 
    ```sh
-   ./rolecrawl init
+   rolecrawl init
    ```
 
 To go back to the shipped file, delete your copy.
@@ -94,7 +91,7 @@ Reword what you like, and leave these as they are:
 A mistake in a placeholder stops the run with a message, so the AI never gets a broken prompt.
 
 > [!WARNING]
-> Write nothing about yourself in `research.md` or `research-web.md`. They go to an AI that can open any web page. Put it in `Evidence.md` instead.
+> Write nothing about yourself in `research.md` or `research-web.md`, as they go to an AI that can open any web page. Put it in [`Evidence.md`](evidence-and-master-cv.md), in `Career`.
 
 An example that you add to `draft-letter.md` should be about an invented person, and [Prompts and lists](development/prompts-and-lists.md) has more on each prompt.
 
@@ -121,7 +118,7 @@ Keep every part, even one that you leave empty, and every line of a country or a
 4. Make its `region` a name under `[regions]`.
 5. Make its `locale` a code under `[languages]`, or add one there, such as `en-ZA = "South African English"`.
 6. If people also type another name for it, such as Schweiz for Switzerland, add that under `[also_called]`.
-7. Run `./rolecrawl init`, which now lists the country.
+7. Run `rolecrawl init`, which now lists the country.
 
 To add a town, put it in the `places` of its country. A job there then passes without a doubt.
 
@@ -151,9 +148,9 @@ Write each price as a number, without quotes. With a mistake in your copy, rolec
 
 ## ✅ Check a change
 
-`./rolecrawl doctor` names your copies, and finds a list with a mistake or a placeholder that nothing fills in. It cannot tell whether a new prompt gives better answers, so read the next few reviews or drafts with care.
+`rolecrawl doctor` names your copies, and finds a list with a mistake or a placeholder that nothing fills in. It cannot tell whether a new prompt gives better answers, so read the next few reviews or drafts with care.
 
-For lists alone, `./rolecrawl status` is quicker. It names every one that rolecrawl cannot read.
+For lists alone, `rolecrawl status` is quicker. It names every one that rolecrawl cannot read.
 
 <a id="for-contributors"></a>
 <a id="change-it-for-everyone"></a>

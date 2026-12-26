@@ -1,19 +1,16 @@
 <!-- Diátaxis: how-to -->
-[Guides](README.md) › [Make it yours](README.md#make-it-yours) · 3 minutes to read
+[Guides](README.md) › [Make it yours](README.md#make-it-yours) · 2 minutes to read
 
 # Your own CSS
 
 For when no [theme](your-cv.md) will do, and you know CSS. A `<style>` block in the head of your master CV always wins over a theme, for your CV and your letters.
 
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
-
 <a id="write-your-own-css"></a>
 
 ## 🔧 Write your own CSS
 
-1. Keep a copy of your master CV.
-2. Add a block like this above `</head>`. For US Letter, write `size: letter`:
+1. Keep a copy of your master CV, `Master CV.html` in `Career` in your home folder.
+2. Open the file in a [text editor that shows code](your-files.md#open-a-file), and add a block like this above `</head>`. For US Letter, write `size: letter`:
 
    ```html
    <style>
@@ -26,10 +23,10 @@ For when no [theme](your-cv.md) will do, and you know CSS. A `<style>` block in 
 3. See how it prints:
 
    ```sh
-   ./rolecrawl preview
+   rolecrawl preview
    ```
 
-To go back to a theme, delete the block. `./rolecrawl preview --all` shows how that would look before you do.
+To go back to a theme, delete the block. `rolecrawl preview --all` shows how that would look before you do.
 
 <a id="use-your-settings-in-it"></a>
 

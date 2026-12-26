@@ -69,7 +69,7 @@ def schema_text() -> str:
 
 def names_section() -> str:
     """The Names section's body, from its heading to the next: a row for each of names.NAMES."""
-    rows = [f"| {n.what} | {n.board} | {n.command_line.format(program='./rolecrawl')} |" for n in names.NAMES]
+    rows = [f"| {n.what} | {n.board} | {n.command_line.format(program='rolecrawl')} |" for n in names.NAMES]
     return "\n".join(
         [
             "",
@@ -89,7 +89,7 @@ def names_section() -> str:
 def commands_with(option: str) -> str:
     """The commands that take `option`, as the Short options section names them."""
     if option == "--version":
-        return "`./rolecrawl` alone"
+        return "`rolecrawl` alone"
     if option in names.EVERY_COMMAND:
         return "Every command"
     rows = [n.command for n in names.NAMES if n.option == option]

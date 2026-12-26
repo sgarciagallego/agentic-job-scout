@@ -12,8 +12,8 @@ Pages follow [Diátaxis](https://diataxis.fr/_sources/index.rst.txt), which sort
 | Kind | The reader wants | Diátaxis says | Pages here |
 |---|---|---|---|
 | Tutorial | To learn by doing, guided | "a practical activity, in which the student learns by doing something meaningful" | `tutorial.md`, which goes through the demo, with its made-up person and adverts |
-| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `choosing-an-ai.md`, `daily-use.md`, `applications.md`, `add-an-advert.md`, `undo.md`, `look-back.md`, `your-cv.md`, `your-own-css.md`, `what-it-looks-for.md`, `operations.md`, `upgrading.md`, `customising.md`, `deployment.md`, `server-extras.md`, `vault-sync.md`, `livesync.md`, `livesync-move.md`, `development/workflow.md` |
-| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `troubleshooting.md`, `alerts.md`, `reference.md`, `commands.md`, `board-reference.md`, `files.md`, `ais.md`, `configuration.md`, `application-rules.md`, `checks.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
+| How-to guide | To get one thing done | "directions that guide the reader through a problem or towards a result" | The README's quick start, `install.md`, `evidence-and-master-cv.md`, `choosing-an-ai.md`, `daily-use.md`, `applications.md`, `add-an-advert.md`, `undo.md`, `look-back.md`, `your-cv.md`, `your-own-css.md`, `what-it-looks-for.md`, `operations.md`, `upgrading.md`, `customising.md`, `deployment.md`, `server-extras.md`, `vault-sync.md`, `livesync.md`, `livesync-move.md`, `development/workflow.md` |
+| Reference | To look something up | "technical descriptions of the machinery and how to operate it" | `README.md` in `docs/`, `your-files.md`, `known-limits.md`, `troubleshooting.md`, `alerts.md`, `reference.md`, `commands.md`, `board-reference.md`, `files.md`, `ais.md`, `configuration.md`, `application-rules.md`, `checks.md`, `privacy.md`, `data-sources.md`, `development/` pages other than the workflow |
 | Explanation | To understand why | "a discursive treatment of a subject, that permits reflection" | `how-it-works.md`, design notes in `development/decisions/` |
 
 - **Each page in `docs/` says which kind it is,** in a comment on its first line: `<!-- Diátaxis: reference -->`. Readers never see it. A test checks every page has one, naming one of `tutorial`, `how-to`, `reference` or `explanation`.
@@ -45,7 +45,7 @@ A new feature becomes part of the pages that exist, so that a reader meets it wh
 2. **Put it where the page's order needs it,** after what a reader has to know first. Write the Docs: "Content should be ordered to cover prerequisite concepts first" ([documentation principles](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)).
 3. **Rework the text around it, so the page still reads as one piece.** Change an introduction, list, table or example that is no longer complete. Never add a "New feature" section, or a note at the end.
 4. **Say what is true, not what changed.** Google: "Words like *now*, *new*, and *currently* can render such documentation inaccurate, outdated, or unmeaningful" ([timeless documentation](https://developers.google.com/style/timeless-documentation.md.txt)). The changelog and the design notes hold the history.
-5. **State each fact once.** Other pages that mention the subject link to it, and are corrected where they are no longer true. Write the Docs: "Eliminate content overlap between separate sources" ([documentation principles](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)).
+5. **State each fact once, but for what a step needs.** Other pages that mention the subject link to it, and are corrected where they are no longer true. Write the Docs: "Eliminate content overlap between separate sources" ([documentation principles](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)). [Steps that stand on their own](#steps-that-stand-on-their-own) says what may be repeated.
 6. **Read each changed page from top to bottom,** as someone new to it. Mend what repeats, what comes too early and what no longer follows.
 
 Steps 1, 3 and 6 are project rules. No test can judge them, so the reviewer reads the changed pages whole.
@@ -105,6 +105,32 @@ No test can judge these:
 
 A test counts the words of each guide. No page is let off. When one grows past the limits, take something out or give it a page of its own.
 
+<a id="steps-that-stand-on-their-own"></a>
+
+## 👣 Steps that stand on their own
+
+Someone who follows a guide has it open beside the program, and does what it says. Each trip to another page costs them their place. So a guide holds what its steps need, and [decision 0083](decisions/0083-guides-that-stand-on-their-own.md) says why.
+
+| Rule | In a guide |
+|---|---|
+| **What a task needs stands right before its steps** | What it is, where it is or how to get it, and how to check it. Home Assistant: "Keep that context close to the instruction" ([topic-based authoring](https://raw.githubusercontent.com/home-assistant/developers.home-assistant/master/docs/documenting/topic-based-authoring.md)) |
+| **A step says where, then what to do, then what you see** | "In Obsidian, open `Tracker`. The board has your matches under Shortlisted." The last part can go when the next step shows it. Google: "State the action first and the result second" ([procedures](https://developers.google.com/style/procedures.md.txt)) |
+| **A file is named with its place** | The first part of a how-to that names `config.toml`, `Evidence.md` or `Master CV.html` says where it is, for each system. A test checks |
+| **A place, a need or a check may be repeated** | In the same words each time. A whole procedure is written once, and linked. Write the Docs: "Accept (some) Repetition In Documentation" ([documentation principles](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)) |
+| **A step links away only when the reader has to go there** | Other links come after the steps. Vue: "in most cases, you should avoid such links" ([writing guide](https://raw.githubusercontent.com/vuejs/docs/main/.github/contributing/writing-guide.md)) |
+| **A command is typed as `rolecrawl`** | That works with uv and pipx, which most people use. Only a part about a clone says `./rolecrawl`, and so do the pages for contributors. A test checks |
+| **The usual term is used, and explained there** | "an applicant tracking system (ATS), the program that many employers sort applications with". Leave out a term that the reader never meets again |
+
+A numbered step keeps three more rules. The first and the last are from [ASD-STE100](https://en.wikipedia.org/wiki/Simplified_Technical_English), which is written for people who maintain aircraft. They are for steps alone, as an explanation needs sentences that lead into each other:
+
+- **One instruction in a sentence,** unless two are done together, such as "Change the words, and save".
+- **The place or the condition comes first:** 'On Windows, open PowerShell again.' Google: "State the location of the action before stating the action" ([procedures](https://developers.google.com/style/procedures.md.txt)).
+- **One name for one thing,** the same as on the screen.
+
+What nobody has tried, and what rolecrawl cannot do, goes in [Known limits](../known-limits.md). A step never stops to discuss it. It may say in a few words that a system is untested, when that decides whether to go on.
+
+**Try a guide on someone who has never seen it.** Give them the page and nothing else, watch, and write down where they stop. An AI agent that may read only the pages finds the plain gaps first, but it is no newcomer. The quarterly review asks for a person.
+
 <a id="how-the-pages-look"></a>
 
 ## 🎨 How the pages look
@@ -144,8 +170,16 @@ What the page is for.
 - **The first line says where you are:** the group of the page in [the contents](../README.md), which lists every guide. Add a new page there.
 - **Then how long it takes to read,** at 200 words a minute. A tutorial says how long it takes to do. From 2,500 words on, nobody reads a page whole, so it says "Go to the part you need".
 - **A guide with ten `##` sections or more has a table of them** above the first, sorted by what the reader wants. An explanation has none, as its text gives the order.
-- **A how-to that shows several commands says under its introduction what to type for `./rolecrawl`,** in the same words each time.
 - **The last line leads back to the contents,** and to nothing else. A page that the reader needs next is linked in the text, at the step that needs it.
+
+### Pictures
+
+A picture helps where words are slow: what a screen looks like, where to type, or how steps lead into each other.
+
+- **The text says everything that the picture shows.** Google: "Any new information should be conveyed through text and not introduced in a figure or image" ([images](https://developers.google.com/style/images.md.txt)). Someone who cannot see it, or whose program looks a little different, loses nothing.
+- **Never show text as a picture.** A command, a message or a list of folders goes in a code block, where it can be copied and searched.
+- **Show the part that matters,** and nothing around it. A picture of the whole window is read by nobody.
+- **Take it from the demo, with a script.** Then it holds made-up people only, and anyone can take it again ([The pictures of the board](#the-pictures-of-the-board)).
 
 ### Folded parts and callouts
 
@@ -228,7 +262,7 @@ The tests cover the names in `names.py`. Check other text against this section y
 - **The README** says what the project does, why it's useful, how to get started, where to get help and who maintains it ([GitHub, about READMEs](https://docs.github.com/api/article/body?pathname=/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes)). With the pages it links to, it covers how to install, start and use rolecrawl. It also says how to use it securely (OpenSSF Best Practices `documentation_basics`, [criteria](https://raw.githubusercontent.com/coreinfrastructure/best-practices-badge/main/docs/criteria.md)).
 - **Contributor pages** are GitHub's community health files ([GitHub](https://docs.github.com/api/article/body?pathname=/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)): `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, the issue forms and the pull request template. The contributing guide follows the Good Docs Project's [contributing guide template](https://gitlab.com/tgdp/templates/-/raw/main/contributing-guide/guide_contributing-guide.md) where its sections apply. Those are welcome, ground rules, before you start, environment setup and contribution workflow.
 - **A system or a feature is claimed only once CI shows it works.** Until then the README says what is untested.
-- **A how-to** follows the Good Docs Project's [how-to template](https://gitlab.com/tgdp/templates/-/raw/main/how-to/guide_how-to.md): what it does, what you need before you begin, numbered steps, and where to read more.
+- **A how-to** follows the Good Docs Project's [how-to template](https://gitlab.com/tgdp/templates/-/raw/main/how-to/guide_how-to.md): what it does, what you need before you begin, numbered steps, and where to read more. Its steps [stand on their own](#steps-that-stand-on-their-own).
 - **OpenSSF Best Practices** asks that the contribution process and "the requirements for acceptable contributions" are written down (`contribution`, `contribution_requirements`), and that the test policy is (`test_policy`, `tests_documented_added`). [Workflow](workflow.md) and `CONTRIBUTING.md` are where they are.
 
 <a id="the-mark"></a>
@@ -264,7 +298,11 @@ rolecrawl's mark is a heron: the bird that lets nearly everything pass, and wait
 ```sh
 python3 scripts/board_picture.py /usr/bin/obsidian --moving --fonts wotfard-400.woff2 wotfard-500.woff2 Bricolage.ttf
 python3 scripts/board_picture.py /usr/bin/obsidian
+python3 scripts/board_picture.py /usr/bin/obsidian --note Index
+python3 scripts/board_picture.py /usr/bin/obsidian --note Application
 ```
+
+The last two are for the guides. `note-index.png` shows where to say why you want a job, and `note-application.png` where to read and change a draft. A line in rolecrawl's orange goes round that part.
 
 It needs Obsidian 1.14 or later, at the path you give, and ffmpeg 5.1 or later for the moving one. It runs `./rolecrawl demo` in a temporary folder and opens only that, with settings of its own, so it never touches your vault or your Obsidian.
 
@@ -297,6 +335,8 @@ Each command's `--help` follows clig.dev's [help](https://raw.githubusercontent.
 | Every link and picture in the README has a full address on PyPI, in Markdown and in HTML | `tests/test_packaging.py`, `DescriptionOnPyPI` |
 | The README is under 1,000 words that a reader sees | `tests/test_documentation.py`, `Writing` |
 | Every guide has the frame and is in the contents. Nothing folded holds a heading or an anchor, and no page has more than two callouts | `tests/test_documentation.py`, `Guides` |
+| A how-to says where the reader's own file is when it first names it, and only a part about a clone says `./rolecrawl` | `tests/test_documentation.py`, `Guides` |
+| Every setting that names a file of the reader's is in Your files | `tests/test_documentation.py`, `YourFiles` |
 | A guide keeps to the limits for a page, a part, a paragraph, a list and a table cell | `tests/test_documentation.py`, `Scannable` |
 | Each page in `docs/` declares its Diátaxis kind | `tests/test_documentation.py`, `Kinds` |
 | Every command and option matches Reference | `tests/test_documentation.py`, `CommandsInReference` |

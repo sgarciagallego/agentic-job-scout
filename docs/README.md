@@ -3,6 +3,8 @@
 
 Every page about using rolecrawl, by what you want to do. New here? Start with [the README](../README.md), or [try it on made-up adverts](tutorial.md).
 
+The guides type `rolecrawl`, as uv and pipx install it. [In a clone](install.md#from-a-clone), type `./rolecrawl`.
+
 <a id="get-started"></a>
 
 ## 🚀 Get started
@@ -10,6 +12,8 @@ Every page about using rolecrawl, by what you want to do. New here? Start with [
 - **[Try rolecrawl on made-up adverts](tutorial.md):** look round with made-up jobs, before you set anything up
 - **[Choosing an AI](choosing-an-ai.md):** pick the AI, and see what each one costs
 - **[Installing rolecrawl](install.md):** install it on Linux, macOS or Windows
+- **[Your evidence and your master CV](evidence-and-master-cv.md):** fill in the two files that every rating and letter rests on
+- **[Your files](your-files.md):** find each file that is yours, and open it
 
 <a id="every-day"></a>
 
@@ -62,5 +66,6 @@ Every page about using rolecrawl, by what you want to do. New here? Start with [
 - **[How it works](how-it-works.md):** know what happens to the adverts, and to your CV
 - **[What stays and what is sent](privacy.md):** know what is sent, and to whom
 - **[Data sources and terms](data-sources.md):** know where adverts come from, and who is credited
+- **[Known limits](known-limits.md):** know what it cannot do, and what nobody has tried
 
 To change rolecrawl itself, read [Contributing](../CONTRIBUTING.md).

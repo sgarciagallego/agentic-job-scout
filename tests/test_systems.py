@@ -53,14 +53,17 @@ def supported(platform: str) -> str:
 
 
 def install(platform: str) -> str:
-    """How you get it: pipx installs the `rolecrawl` command pyproject.toml declares, as `rolecrawl.exe` on Windows,
+    """How you get it: uv and pipx install the `rolecrawl` command pyproject.toml declares, as `rolecrawl.exe` on Windows,
     and a clone runs from its launcher. How a clone's command is typed is the `command` row's (decision 0012)."""
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert meta["project"]["scripts"]["rolecrawl"] == "rolecrawl.cli:main", "pipx would give no rolecrawl command"
+    assert meta["project"]["scripts"]["rolecrawl"] == "rolecrawl.cli:main", (
+        "uv and pipx would give no rolecrawl command"
+    )
     assert (ROOT / "rolecrawl").is_file(), "a clone has no launcher"
+    both = "`uv tool install rolecrawl` or `pipx install rolecrawl`"
     if platform == "win32":
-        return "`pipx install rolecrawl`, which gives `rolecrawl.exe` and is recommended; or a clone of the repository"
-    return "A clone of the repository, or `pipx install rolecrawl`"
+        return f"{both}, which give `rolecrawl.exe`; or a clone of the repository"
+    return f"{both}, or a clone of the repository"
 
 
 def folder(kind: str) -> Check:

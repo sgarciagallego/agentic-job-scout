@@ -5,23 +5,19 @@
 
 One command makes rolecrawl look for jobs every day by itself, on your own computer. This page has that command, and how to see that it works, stop it, back it up and remove it. For a machine that is always on, see [Running on a server](deployment.md).
 
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
-> In a clone on Windows, type `python rolecrawl`.
-
 <a id="running-it"></a>
 <a id="schedule-it"></a>
 
 ## 📅 Schedule it
 
-1. Set the days and the times in `config.toml`, as `run_days` and `run_times`. They start as every day at 07:00.
-2. Start it:
+1. To change the time, 07:00 every day, set `run_days` and `run_times` in `config.toml`, in `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows ([how to open it](your-files.md#open-your-settings)).
+2. Start it. On macOS and Windows, a run starts at once if one of today's times has passed:
 
    ```sh
-   ./rolecrawl schedule
+   rolecrawl schedule
    ```
 
-3. Check it with `./rolecrawl schedule --show`, which gives the next run.
+3. Check it with `rolecrawl schedule --show`, which gives the next run.
 
 That starts the daily run and the watcher, which acts when you move a card. If the computer is off or asleep at the time, the run starts once it wakes. On macOS and Windows, that is on the same day only.
 
@@ -43,9 +39,7 @@ Without systemd, the command prints lines for you to add with `crontab -e`. They
 
 ### On macOS
 
-It runs while you are logged in. When you schedule it, macOS says that a background item was added, and lists it under System Settings, General, Login Items. If one of today's times has passed, that run starts at once.
-
-It has not been tried on a real Mac yet, only by [the project's own tests](files.md#tested-on).
+It runs while you are logged in. When you schedule it, macOS says that a background item was added, and lists it under System Settings, General, Login Items. [Nobody has tried it on a real Mac yet](known-limits.md#tested-on).
 
 <details>
 <summary>Why does a scheduled run not find a program that my terminal finds?</summary>
@@ -58,17 +52,15 @@ It never reads your shell's `PATH`. It looks in `/opt/homebrew/bin`, `/usr/local
 
 ### On Windows
 
-It runs while you are logged on, on battery too. A task in Task Scheduler starts it at logon, with no password stored and no administrator rights. If one of today's times has passed, that run starts at once.
+It runs while you are logged on, on battery too. A task in Task Scheduler starts it at logon, with no password stored and no administrator rights. [Nobody has tried it on a real Windows computer yet](known-limits.md#tested-on).
 
-No window opens, though a program that a run starts, such as Claude Code, may show one for a moment. Windows may not start the watcher again after an error, so look at `rolecrawl schedule --show` now and then.
-
-It has not been tried on a real Windows machine yet, only by [the project's own tests](files.md#tested-on).
+No window opens, though a program that a run starts, such as Claude Code, may show one for a moment. Windows starts the watcher again only after an error that it counts as a failure, so look at `rolecrawl schedule --show` now and then.
 
 <a id="see-that-it-runs"></a>
 
 ## 💓 See that it runs
 
-`./rolecrawl status` says what needs you, when the last and the next run are, and whether the watcher is at work. To find out whether the next run can work, use `./rolecrawl doctor`.
+`rolecrawl status` says what needs you, when the last and the next run are, and whether the watcher is at work. To find out whether the next run can work, use `rolecrawl doctor`.
 
 When a scheduled run stops early, Linux and macOS show a notification. Your phone does too, once you have set up [alerts](alerts.md). A run that you start yourself says so in the terminal alone.
 
@@ -81,10 +73,10 @@ The logs have the rest: `pipeline.log` for runs, and `watch.log` for your cards 
 ## ✋ Stop it
 
 ```sh
-./rolecrawl schedule --off
+rolecrawl schedule --off
 ```
 
-This stops the daily run and the watcher, and `./rolecrawl schedule` starts them again. If cron starts your runs, take its lines out with `crontab -e`.
+This stops the daily run and the watcher, and `rolecrawl schedule` starts them again. If cron starts your runs, take its lines out with `crontab -e`.
 
 <a id="rename-or-move-the-tracker-folder"></a>
 
@@ -92,11 +84,11 @@ This stops the daily run and the watcher, and `./rolecrawl schedule` starts them
 
 Obsidian does not tell rolecrawl of the new place, so the board goes empty and the runs stop until you do.
 
-1. Stop it with `./rolecrawl schedule --off`. On a server, run `docker compose stop`.
+1. Stop it with `rolecrawl schedule --off`. On a server, run `docker compose stop`.
 2. Rename or move the folder in Obsidian, and wait until the vault has synced.
 3. Set `vault` and `tracker_folder` in `config.toml` to match.
-4. Run `./rolecrawl init`, and say yes when it offers to point the board at the new folder. Views that you changed stay.
-5. Start it with `./rolecrawl schedule`, or `docker compose up -d`.
+4. Run `rolecrawl init`, and say yes when it offers to point the board at the new folder. Views that you changed stay.
+5. Start it with `rolecrawl schedule`, or `docker compose up -d`.
 
 <a id="back-up-and-restore"></a>
 
@@ -118,32 +110,37 @@ On Windows, the first is `%APPDATA%\rolecrawl\`, the next two are in `%LOCALAPPD
 On this computer or another:
 
 1. [Install rolecrawl](install.md), without setting it up.
-2. On a computer where it already runs, stop it with `./rolecrawl schedule --off`.
+2. On a computer where it already runs, stop it with `rolecrawl schedule --off`.
 3. Copy everything back to the same places. On another computer that shares the vault, leave out `status.json`, which tells the two apart.
 4. If your vault or your files are elsewhere now, correct their paths in `config.toml`.
-5. Run `./rolecrawl init`, and then `./rolecrawl schedule`.
+5. Run `rolecrawl init`, and then `rolecrawl schedule`.
 
 <a id="uninstall"></a>
 
 ## 👋 Uninstall
 
-1. Stop it with `./rolecrawl schedule --off`. On macOS and Windows, this also takes the schedule off the system.
-2. On Linux, delete its service files:
+1. To keep your CVs and letters, copy `Roles` and `Archive` out of `Notes/Job search/`. Each has a folder for every job.
+2. Stop it with `rolecrawl schedule --off`. On macOS and Windows, this also takes the schedule off the system.
+3. On Linux, delete its service files:
 
    ```sh
    rm ~/.config/systemd/user/rolecrawl.timer ~/.config/systemd/user/rolecrawl*.service
    systemctl --user daemon-reload
    ```
 
-3. Remove the program with `uv tool uninstall rolecrawl` or `pipx uninstall rolecrawl`. For a clone, delete its folder.
-4. Keep or delete your own files, which `config.toml` names: `evidence_file`, `master_cv`, `writing_guides`, `secrets_file`, `documents_dir` and `tracker_csv_file`. rolecrawl never deletes them.
-5. If you are done with your data too, delete [rolecrawl's own folders](#rolecrawls-own-folders).
-6. Copy the CVs and letters you want to keep out of the tracker's folder. They are there unless you set `documents_dir`.
-7. Then, if you no longer want your notes, delete that folder in your vault, and `.obsidian/snippets/job-tracker.css`.
+4. Remove the program with `uv tool uninstall rolecrawl`, and its download with `uv cache clean rolecrawl`. With pipx, it is `pipx uninstall rolecrawl`. For a clone, delete its folder.
+
+What is left is yours, and rolecrawl never deletes it. Delete what you no longer want:
+
+- **Your evidence and master CV:** `Career` in your home folder. [Your files](your-files.md#files-that-you-may-add) lists others that you may have added.
+- **Your settings and data:** [rolecrawl's own folders](#rolecrawls-own-folders).
+- **Your board and notes:** `Job search` in your vault, and `.obsidian/snippets/job-tracker.css` there.
 
 If you made a key for rolecrawl, delete it on the site of the AI's maker. If you turned on `loginctl enable-linger` for rolecrawl alone, turn it off with `loginctl disable-linger`.
 
 ### rolecrawl's own folders
+
+They are hidden, so [type their path](your-files.md#open-your-settings) to open one.
 
 - **On Linux and macOS:** `~/.config/rolecrawl/`, `~/.local/share/rolecrawl/`, `~/.local/state/rolecrawl/` and `~/.cache/rolecrawl/`.
 - **On Windows:** `%APPDATA%\rolecrawl\` and `%LOCALAPPDATA%\rolecrawl\`.
@@ -177,7 +174,7 @@ schtasks /delete /tn rolecrawl\watch /f
 | <a id="look-for-contract-part-time-or-internship-work"></a><a id="look-in-a-second-country"></a><a id="add-a-company-or-a-careers-page"></a>Other work, another country or a company | [What it looks for](what-it-looks-for.md) |
 | <a id="add-an-advert-from-the-board"></a><a id="add-an-advert-from-the-command-line"></a><a id="review-a-role-again"></a>An advert you found | [Adding an advert](add-an-advert.md) |
 | <a id="export-your-roles-to-a-spreadsheet"></a><a id="calibration"></a>A spreadsheet, or how the ratings did | [Looking back](look-back.md) |
-| <a id="use-rolecrawl-in-a-script"></a><a id="tested-on"></a>Scripts, and what is tested | [In a script](commands.md#in-a-script), [Tested on](files.md#tested-on) |
+| <a id="use-rolecrawl-in-a-script"></a><a id="tested-on"></a>Scripts, and what is tested | [In a script](commands.md#in-a-script), [Tested on](known-limits.md#tested-on) |
 | <a id="install-on-macos"></a><a id="install-on-windows"></a>Installing it | [Installing rolecrawl](install.md) |
 | <a id="fixing-it"></a><a id="read-a-crash-report"></a>Something that went wrong | [Fixing problems](troubleshooting.md) |
 

@@ -21,11 +21,11 @@ Each column of the board is a value of a role's `status`, in this order:
 | To add | You | Add this advert. On a role's card: research its company again | Yellow |
 | Adding | The watcher | That is being done | Yellow |
 | Add failed | The watcher | `why_failed` on the card says why | Red |
-| Shortlisted | A run, `./rolecrawl add`, the watcher or `./rolecrawl restore`. You, to undo a draft | A role for you to decide on | Cyan |
+| Shortlisted | A run, `rolecrawl add`, the watcher or `rolecrawl restore`. You, to undo a draft | A role for you to decide on | Cyan |
 | To draft | You, or an advert added with "Draft when added" or `--draft` | Write the CV and cover letter | Yellow |
-| Drafting | The watcher, or `./rolecrawl draft` | They are being written | Yellow |
-| Draft failed | The watcher, or `./rolecrawl draft` | `Application` says why, under "Reread before you send" | Red |
-| Ready to apply | The watcher, or `./rolecrawl draft` | They are written and checked | Blue |
+| Drafting | The watcher, or `rolecrawl draft` | They are being written | Yellow |
+| Draft failed | The watcher, or `rolecrawl draft` | `Application` says why, under "Reread before you send" | Red |
+| Ready to apply | The watcher, or `rolecrawl draft` | They are written and checked | Blue |
 | Applied | You | You have applied | Purple |
 | Interviewing | You | You are in the interviews | Yellow |
 | Offer | You | You have an offer | Green |
@@ -38,7 +38,7 @@ A card you add also has the status Added, once its role is there. That is no col
 
 ## 👀 What the watcher does
 
-`./rolecrawl watch` is the part of rolecrawl that acts on your board, and `./rolecrawl schedule` keeps it going. It looks every two seconds:
+`rolecrawl watch` is the part of rolecrawl that acts on your board, and `rolecrawl schedule` keeps it going. It looks every two seconds:
 
 | When it finds | It does this |
 |---|---|
@@ -61,7 +61,7 @@ It waits a minute before it takes anything away, archives a role or writes a dat
 | Back in Shortlisted, with the old research | The advert has closed or cannot be read, or the research failed. The Log says which |
 | Back in its column, with nothing done | It was not certain [that you moved it](undo.md#when-a-card-moves-back-and-nothing-goes) |
 | On no column | Its status is none of the board's. `Status.md` names the one that you may have meant |
-| Nothing moves | The watcher is stopped, the vault is away, or `./rolecrawl init` has to finish first. `Status.md` says which |
+| Nothing moves | The watcher is stopped, the vault is away, or `rolecrawl init` has to finish first. `Status.md` says which |
 
 [The board and the watcher](development/board-and-watcher.md#what-the-watcher-does-case-by-case) has every case.
 
@@ -191,7 +191,7 @@ If you rename a role's folder outside Obsidian, delete the links to its old name
 
 ### In Preparation
 
-It fills up with the first draft, or with `./rolecrawl research`.
+It fills up with the first draft, or with `rolecrawl research`.
 
 | Part | What it gives you |
 |---|---|
@@ -223,7 +223,7 @@ They have other headings, such as Summary, Fit and Before you apply, and no `Pre
 | What they want most, and answers about gaps | `Application` |
 | Pay, and when the advert was posted | Details, in `Index` |
 
-`./rolecrawl init` can [give them the headings above](older-roles.md).
+`rolecrawl init` can [give them the headings above](older-roles.md).
 
 <a id="role-properties"></a>
 
@@ -237,7 +237,7 @@ Every new `Index` note has these, in this order. Those under "Yours to edit" are
 |---|---|---|
 | Yours to edit | `status` | The board's column |
 | | `motivation` | One rough sentence on [why you want the job](applications.md#say-why-you-want-the-job). It may take several lines |
-| | `dealbreaker` | Why you said no, which `./rolecrawl calibrate` counts. Called [`why_not`](upgrading.md#give-older-notes-the-clearer-properties) in older notes |
+| | `dealbreaker` | Why you said no, which `rolecrawl calibrate` counts. Called [`why_not`](upgrading.md#give-older-notes-the-clearer-properties) in older notes |
 | | `applied` | The date, as `YYYY-MM-DD`, that [the watcher fills in](#the-day-in-applied). It never changes one that is there |
 | The role | `company`, `role` | The company's name and the advert's title |
 | | `location` | Where the work is done, such as "Hybrid, Pune, 2 days a week" or "Remote, country not stated" |

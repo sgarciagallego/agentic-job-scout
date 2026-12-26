@@ -15,7 +15,7 @@ Linux and macOS show alerts by themselves. For your phone, or on Windows, set up
 [ntfy](https://docs.ntfy.sh/publish/) is an app that shows you what is sent to a topic, which is a name you make up.
 
 1. Think of a topic that nobody could guess, as whoever knows it can read your alerts. Subscribe to it in the ntfy app.
-2. Put it in `config.toml`, in place of `your-topic`:
+2. Put it in `config.toml`, in place of `your-topic`. That file is in `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows ([how to open it](your-files.md#open-your-settings)):
 
    ```toml
    notify_url = "https://ntfy.sh/your-topic?tpl=yes&t={{.title}}&m={{.message}}"
@@ -73,7 +73,7 @@ If Home Assistant does not take the automation as it is here, build it in its ed
 | macOS | Nothing. No one has tried it on a real Mac yet |
 | Windows | rolecrawl shows no alerts there. Set `notify_url`, as [for your phone](#on-your-phone) |
 
-If alerts on Linux have no mark, run `./rolecrawl schedule` again. The mark was tried on KDE Plasma, and not yet on GNOME or another desktop. On a server or in the container there is no desktop, so set `notify_url`.
+If alerts on Linux have no mark, run `rolecrawl schedule` again. On a server or in the container there is no desktop, so set `notify_url`.
 
 <a id="choose-what-you-hear-about"></a>
 
@@ -100,9 +100,9 @@ An alert gives the reason in a few words. The whole reason is in the card or the
 | Alert | What it means | What to do |
 |---|---|---|
 | "The run stopped" | It says why, such as no network or vault, your AI assistant out of reach, or over 150 minutes gone | Put that right. The next run reads what this one left |
-| "The run could not start" | On Linux, on the desktop alone: rolecrawl or its Python is not where the schedule looks for it | Run `./rolecrawl schedule` again |
+| "The run could not start" | On Linux, on the desktop alone: rolecrawl or its Python is not where the schedule looks for it | Run `rolecrawl schedule` again |
 | "Your settings need fixing" | `config.toml` or a list of yours has a mistake. No run starts, and the board keeps your earlier settings | Correct the settings or the file that it names |
-| "Your lists need fixing" | [Your own copy](customising.md#lists) of a list has a mistake, and a run or the watcher cannot start without it | Correct the file it names, as `Status.md` says. Then, with cron run `./rolecrawl watch`, and on Windows `rolecrawl schedule` |
+| "Your lists need fixing" | [Your own copy](customising.md#lists) of a list has a mistake, and a run or the watcher cannot start without it | Correct the file it names, as `Status.md` says. Then, with cron run `rolecrawl watch`, and on Windows `rolecrawl schedule` |
 | "4 new roles, 2 rated High" | A run added them. A desktop hears of every run, also with "No new roles today" and what closed | Look in Shortlisted |
 
 ### About a draft
@@ -140,7 +140,7 @@ rolecrawl cannot tell you then, and a monitoring service can:
 
 rolecrawl fetches that address after each run that finishes, and the address with `/fail` after a scheduled run that stops. When neither comes, the service tells you. To see that it works, look at the service's page after the next run.
 
-You can also look yourself: `./rolecrawl status` and `Status.md` say when the last run was, and whether one was missed.
+You can also look yourself: `rolecrawl status` and `Status.md` say when the last run was, and whether one was missed.
 
 ---
 

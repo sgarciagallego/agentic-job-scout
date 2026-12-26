@@ -326,7 +326,7 @@ Any server that speaks OpenAI's Responses protocol. One that speaks only the old
 
 ## 🔧 Set one up by hand
 
-`./rolecrawl init --only ai` does all of this for you. By hand:
+`rolecrawl init --only ai` does all of this for you. By hand:
 
 1. In `config.toml`, set `ai_provider`. Take out `review_model`, `draft_model` and `research_model` if they name another AI's models.
 2. For an AI with a key, save the key in [the key file](files.md#the-key-file), under the name in the AI's part. For OpenAI:

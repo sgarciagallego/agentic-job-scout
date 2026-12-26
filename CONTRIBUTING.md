@@ -93,7 +93,7 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 |---|---|
 | `pre-commit: command not found` | Install it, as in step 2, then run `pre-commit install` again |
 | A hook says `ruff` or `mypy` is missing | The hooks use the tools on your machine and download nothing. Install them, as in step 2 |
-| The `unit tests` hook fails | Run `python3 -m unittest` to see which test failed and why |
+| The `unit tests` hook fails | It shows which test failed and why, and how to run that file of tests again |
 | A test fails only when you run its file directly | Run tests through `python3 -m unittest`. `tests/__init__.py` sets the test settings and folders, and running a file with `python3` skips it |
 | The commit message is refused | Write it as a Conventional Commit: `type(scope): summary`, a header of at most 100 characters, and body lines of at most 100 |
 | A Ruff or mypy result differs from CI | Compare your versions (`ruff --version`, `mypy --version`) with those pinned in `requirements/lint.txt` |
@@ -111,7 +111,7 @@ Nothing needs installing to run the code. `./rolecrawl` only puts `src/` on the 
 - **After changing a rule or the review prompt,** run both test commands, the second on a pushed commit:
 
   ```sh
-  python3 -m unittest                    # every test, with no network and no AI
+  python3 scripts/run_tests.py           # every test, with no network and no AI
   ROLECRAWL_REVIEW=1 python3 -m unittest # also the AI's verdicts on the golden cases (a minute, uses your login)
   ```
 

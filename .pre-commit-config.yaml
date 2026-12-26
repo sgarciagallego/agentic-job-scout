@@ -39,7 +39,7 @@ repos:
         types: [toml]
       - id: unittest
         name: unit tests
-        entry: python3 -m unittest --quiet
+        entry: python3 scripts/run_tests.py
         language: system
         pass_filenames: false
         files: \.(py|json|toml|md|css)$  # prompts, reference lists and templates are tested too

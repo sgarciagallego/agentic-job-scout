@@ -427,7 +427,7 @@ class RepositoryAudit(unittest.TestCase):
         ci = re.sub(r"(?m)^ *#.*\n", "", ci)
         job = re.search(r"(?ms)^  test-systems:\n.*?(?=^  [\w-]+:\n|\Z)", ci)
         assert job, "ci.yml has no job test-systems, whose limits this test reads: give it the job's new name"
-        runs = [step for step in re.split(r"(?m)^      - ", job[0]) if "-m unittest" in step]
+        runs = [step for step in re.split(r"(?m)^      - ", job[0]) if "run_tests.py" in step]
         self.assertEqual(len(runs), 1, "ci.yml: one step of test-systems, and no more, has to run the tests")
 
         def limit(name: str, where: str) -> int:
@@ -438,7 +438,8 @@ class RepositoryAudit(unittest.TestCase):
         return limit("ROLECRAWL_TEST_WATCHDOG", job[0]), limit("timeout-minutes", runs[0])
 
     def test_the_tests_on_a_slow_runner_have_time_to_end(self) -> None:
-        # The same code can take half as long again on one runner as on another, and slow ones passed 300 seconds.
+        # The limit is for one file of tests. The longest took 145 seconds with nothing beside it, and the same code
+        # can take half as long again on one runner as on another.
         self.assertGreaterEqual(
             self.system_limits()[0],
             600,
@@ -449,9 +450,9 @@ class RepositoryAudit(unittest.TestCase):
         watchdog, step = self.system_limits()
         self.assertGreaterEqual(
             step * 60,
-            watchdog + 180,
-            "ci.yml: the step of test-systems that runs the tests needs a timeout-minutes 3 minutes or more above "
-            "ROLECRAWL_TEST_WATCHDOG, which names a test that hangs",
+            watchdog * 2,
+            "ci.yml: the step of test-systems that runs the tests needs a timeout-minutes of twice "
+            "ROLECRAWL_TEST_WATCHDOG or more, so a file that starts last and hangs is still named",
         )
         self.assertGreaterEqual(
             audit.OPTIONAL_MINUTES,

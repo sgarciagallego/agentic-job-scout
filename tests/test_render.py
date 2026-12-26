@@ -20,7 +20,7 @@ from unittest import mock
 
 from rolecrawl import check_docs, files, init, render
 
-from .support import FOLDER_VARIABLES, browser_or_skip, on_system, posix_only
+from .support import FOLDER_VARIABLES, LocalServer, browser_or_skip, on_system, posix_only
 
 # The variables that point the search at a browser, cleared so a developer's own never reaches a test.
 BROWSER_VARIABLES = ("CHROME_PATH", "PLAYWRIGHT_BROWSERS_PATH")
@@ -453,7 +453,7 @@ class NoWayOut(unittest.TestCase):
             def log_message(self, format: str, *args: object) -> None:
                 """Nothing on screen."""
 
-        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server) as server, tempfile.TemporaryDirectory() as tmp:
+        with LocalServer(("127.0.0.1", 0), Server) as server, tempfile.TemporaryDirectory() as tmp:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             page = Path(tmp) / "Alex Example - Acme.html"
             page.write_text("<p>Experience at Acme.</p>", encoding="utf-8")

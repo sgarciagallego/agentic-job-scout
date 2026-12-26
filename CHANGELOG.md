@@ -4,6 +4,16 @@ Notable changes to rolecrawl (agentic-job-scout before version 3), newest first.
 
 After 2.0.0, [release-please](https://github.com/googleapis/release-please) writes each entry from the commit messages, under the headings [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) uses, and the release pull request is where an entry gets tidied before it's published. What's changed since the last release is in the open release pull request.
 
+## [5.17.2](https://github.com/sgarciagallego/rolecrawl/compare/v5.17.1...v5.17.2) (2026-12-26)
+
+
+### Fixed
+
+* **figures:** never show a learning or gym budget as the pay ([#491](https://github.com/sgarciagallego/rolecrawl/issues/491)) ([137ac96](https://github.com/sgarciagallego/rolecrawl/commit/137ac966a0ba036acd65d1a1ed033c5d466612b9)), refs [#490](https://github.com/sgarciagallego/rolecrawl/issues/490)
+* **files:** name an entry of your own list that lacks a line or has another form ([8618cd2](https://github.com/sgarciagallego/rolecrawl/commit/8618cd2b94bc7a472be2a3e27a155fe62258c64c))
+* **init:** keep every backup of your settings, even two of the same second ([8618cd2](https://github.com/sgarciagallego/rolecrawl/commit/8618cd2b94bc7a472be2a3e27a155fe62258c64c))
+* **llm:** find a mistake in your own prices before an answer is paid for ([8618cd2](https://github.com/sgarciagallego/rolecrawl/commit/8618cd2b94bc7a472be2a3e27a155fe62258c64c))
+
 ## [5.17.1](https://github.com/sgarciagallego/rolecrawl/compare/v5.17.0...v5.17.1) (2026-12-26)
 
 

@@ -133,7 +133,7 @@ The message starts "No network", "No advert came in" or "Only … adverts came i
 2. If it does load, a firewall, a VPN or a DNS filter may block the job boards. Turn it off, or try another network.
 3. Run it again, or leave it to the next run.
 
-When the message says that every job board and feed answered, your network is fine. Try again later, or look for more companies with `./rolecrawl discover`.
+When the message says that the job boards and feeds were reached, or that they asked rolecrawl to wait, your network is fine. Try again later, or at the time that it names. You can also look for more companies with `./rolecrawl discover`.
 
 ### A run added no roles, or not the one you expected
 
@@ -180,7 +180,7 @@ rolecrawl carries on by itself after each of these:
 
 | The line | Why |
 |---|---|
-| "asked for fewer requests, so it is left alone for now" | A site was busy. The run asks it once more, and the next run asks it first |
+| "asked for fewer requests, so it is left alone for now" | A site was busy. It is asked again, in this run or the next, once its time is over |
 | "Refused to connect to …", "Refused a redirect from …" or "A redirect from … leads to …" | A site led to a place rolecrawl never goes, such as an address on your own network |
 | "Stopped reading …" | An answer was too large or too slow. If every site is slow, check your own connection |
 | "could not be deleted from the bin today", "stays in the bin until it is downloaded" or "the bin was not emptied today" | It is tried again the next day |

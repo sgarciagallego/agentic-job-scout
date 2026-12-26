@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import logging
 import os
@@ -34,6 +35,8 @@ from rolecrawl import (
     llm,
     names,
     notify,
+    one_advert,
+    pace,
     pdf_pages,
     publish,
     review,
@@ -47,6 +50,7 @@ from rolecrawl import (
     unfinished_notes,
     vault_files,
     watch,
+    web,
     work_marks,
 )
 from rolecrawl.names import Reason, short
@@ -847,11 +851,13 @@ class EveryAlert(unittest.TestCase):
                     yield run.network_problem(patient=True)
         with mock.patch.object(collect, "sources_down", return_value=(1201, 1201)):
             yield collect.network_fault([], {"remotive": {}})
-        with (
-            mock.patch.object(run, "collect", return_value=([], {})),
-            mock.patch.object(run, "network_fault", return_value=""),
-        ):
-            yield stop_of(lambda: run.collect_listings(self.cfg, None))
+        resting = {f"ashby:{n}": {"why": web.Refusal.BUSY, "until": time.time() + 3600} for n in range(1201)}
+        for health in ({}, resting):
+            with (
+                mock.patch.object(run, "collect", return_value=([], health)),
+                mock.patch.object(run, "network_fault", return_value=""),
+            ):
+                yield stop_of(lambda: run.collect_listings(self.cfg, None))
         done = [{"verdict": {"decision": "include"}}] * 120
         for failed in self.of_the_ai():
             with mock.patch.object(run, "review", side_effect=failed):
@@ -926,6 +932,17 @@ class EveryAlert(unittest.TestCase):
                 ended = watch.add_card(self.cfg, stub, watch.Card("https://jobs.example/1", "", "", False))
             self.assertEqual(ended.ended, names.ADD_FAILED)
             notify.not_added(self.cfg, {ROLE: short(ended.why)})
+        with self.site_rests(), mock.patch.object(run, "stop_for_flat_notes"):
+            resting = add.add_advert(self.cfg, "https://jobs.example/1", dry_run=True)
+        notify.not_added(self.cfg, {ROLE: short(resting.problem)})
+
+    @contextlib.contextmanager
+    def site_rests(self) -> Iterator[None]:
+        with (
+            mock.patch.object(pace, "rests_until", return_value=time.time() + 86400),
+            mock.patch.object(one_advert, "advert", return_value=one_advert.Advert(one_advert.Outcome.NO_ANSWER)),
+        ):
+            yield
 
     def ends_of_a_run(self) -> None:
         added, closed = [self.role(more="skills: High\n")] * 1200, [Path()] * 1200
@@ -1006,7 +1023,10 @@ class EveryAlert(unittest.TestCase):
     def skipped(self) -> None:
         for broken in (ValueError(YOURS), files.NotTextError(self.role().with_name("Application.md"))):
             self.watcher.unreadable.clear()
-            with mock.patch.object(self.watcher, "card", side_effect=broken):
+            with (
+                mock.patch.object(self.watcher, "card", side_effect=broken),
+                mock.patch.object(self.watcher, "daily_run"),  # else, after 07:00, a real one holds the mark of `hung`
+            ):
                 self.watcher.look()
 
     def waits_for_the_vault(self) -> None:
@@ -1022,7 +1042,9 @@ class EveryAlert(unittest.TestCase):
         with mock.patch.object(undo, "_advert", side_effect=files.NotTextError(index.with_name("Application.md"))):
             not_text = (undo._asked(self.cfg, index.parent, index) or {})["short"]
         self.assertTrue(not_text.startswith("Application.md is not UTF-8 text."), not_text)
-        for why in (*reasons(undo), undo.NOT_READ, not_text, *no_web):
+        with self.site_rests():
+            _, resting = undo._advert(index.parent, "---\nadvert: https://jobs.example/1\n---\n")
+        for why in (*reasons(undo), undo.NOT_READ, not_text, short(resting), *no_web):
             self.watcher.tell_not_again(ROLE, why)
 
     def settings_wrong(self) -> None:

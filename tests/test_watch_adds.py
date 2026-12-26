@@ -325,6 +325,22 @@ class StubCards(StubBoard):
             "To add.",
         )
 
+    def test_a_site_that_rests_says_how_to_go_ahead_now_and_when_to_try_again(self) -> None:
+        stub = self.stub()
+        problem = names.Reason(
+            "This site asked rolecrawl to wait until 18:45 on 26 December.", "its site asked rolecrawl to wait."
+        )
+        self.add_advert(outcome=self.add.FAILED, problem=problem, read=self.Outcome.NO_ANSWER, resting=True)
+        w = self.watcher()
+        self.settled(w)
+        self.done(w)
+        want = (
+            "This site asked rolecrawl to wait until 18:45 on 26 December. To go ahead now, paste the advert's text below the "
+            "properties, then move the card back into To add. Or wait until then, and move it back."
+        )
+        self.assertIn(f'why_failed: "{want}"', stub.read_text(encoding="utf-8"))
+        self.assertEqual(self.send.call_args.args[2], "Acme: its site asked rolecrawl to wait.")
+
     def test_a_site_that_could_not_be_reached_asks_for_the_card_again_and_not_for_its_text(self) -> None:
         stub = self.stub()
         problem = self.add.READ_PROBLEMS[self.Outcome.UNREACHED]

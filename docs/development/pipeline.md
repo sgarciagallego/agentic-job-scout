@@ -79,10 +79,10 @@ A site can be busy, answer too late or refuse. None of that may cost a day of ad
 
 1. **It asks those first that the last run could not read.** `source_health.json` keeps the reason in `why`.
 2. **It asks a second time.** Once every other source is read, each company job board that failed for a passing reason gets one more try. So does one where an advert's text could not be read, as an advert is never reviewed on its title alone for that. The reasons are "too many requests", no answer, no connection and a robots.txt that could not be read. An answer in a form that rolecrawl does not know is one too, such as a maintenance page. Taken for a job board with no adverts, it would have the roles you track there closed. It waits five minutes after a refusal, or as long as the site asked, up to 15 minutes. Then it goes at a quarter of the pace, for up to 20 minutes. Each platform is asked side by side, so a slow one takes no time from the others.
-3. **It leaves alone what refuses.** After three companies in a row at one place refuse, no more are asked there. A place is a platform's address, such as `recruitee.com`, or one data centre of Workday, such as `wd5.myworkdayjobs.com`.
-4. **It says so.** The run note gives every reason under Sources. When most job boards of a platform went unread, the note opens with it, and `Status.md` and the alert say so too.
+3. **It leaves alone what refuses.** After three companies in a row at one place refuse, no more are asked there. A place is a platform's address, such as `recruitee.com`, or one data centre of Workday, such as `wd5.myworkdayjobs.com`. The watcher, an add and the next run leave it alone too, until the time it asked for is over (`rests.json`, [decision 0077](decisions/0077-a-rest-that-both-programs-keep.md)).
+4. **It says so.** The run note gives every reason under Sources. It names the job boards whose site asked for a rest, and says when that is over. When most job boards of a platform went unread, the note opens with it, and `Status.md` and the alert say so too.
 
-A job board that is gone (404 or 410), or that robots.txt closes, is not asked twice. Nor is a job feed, which sets how often it may be read. With more than 80% of the sources unread, the network is the likely cause, and the run stops for that instead.
+A job board that is gone (404 or 410), or that robots.txt closes, is not asked twice. Nor is a job feed, which sets how often it may be read. With more than 80% of the sources unread, the network is the likely cause, and the run stops for that instead. A site that asked for a rest does not count there, as it was reached.
 
 A refusal is never worked around: no other name, address or browser is tried. If a platform refuses your address for days, its adverts are missing until it stops. Reading it less often is the only thing that helps.
 
@@ -93,7 +93,7 @@ The employer's own careers page holds the original advert, and it is where an ap
 1. If the job board already links to the employer's ATS, that link is kept. The ATS is told from the address: Ashby, Greenhouse, Lever, Workable, Recruitee, Pinpoint, Personio, HiBob, Workday, SmartRecruiters, Teamtailor and Breezy. A Teamtailor or Breezy job board on the employer's own domain cannot be told from its address.
 2. Otherwise the company's own job board is looked for, using slugs guessed from its name. The platforms tried are Ashby, Greenhouse, Lever, Workable, Recruitee, Teamtailor, Personio, Pinpoint and HiBob. If the same role is there, the advert switches to the employer's own. An advert from Himalayas keeps its link, because [its terms](https://himalayas.app/api) ask for that link on every application. Its text, pay and place still come from the employer's advert, and `Index` shows that page as "Employer's own page".
 3. A job board where the role was found is added to your `companies.json`, so the company's later roles come direct.
-4. A role with no advert on the employer's own job board keeps the job board's link. Its note says so, and the run note lists it under "Only on job boards". A company with no advert of its own is left for a week before it's looked up again (`direct_misses.json`).
+4. A role with no advert on the employer's own job board keeps the job board's link. Its note says so, and the run note lists it under "Only on job boards". A company with no advert of its own is left for a week before it's looked up again (`direct_misses.json`). When a site that may hold it was left alone, the next run looks again.
 
 <a id="coverage-what-the-pipeline-cannot-see"></a>
 

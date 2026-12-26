@@ -144,6 +144,7 @@ None of these needs you. Never delete `state.lock` or `working/`, and the others
 | `discover_last.json` | When that search last ran, and what it found |
 | `missing.json` | Roles missing from their job board once. The second time, they are Closed |
 | `robots.json` | Each site's rules for programs, read again after a day. An older copy can serve for 30 days |
+| `rests.json` | The sites that asked rolecrawl to wait, and until when |
 | `feeds.json` | When the job feeds were last read. A run reads them at most every six hours |
 | `bin.json` | When [the bin](undo.md#the-bin) was last emptied of what is old |
 | `status.json` | What this computer last wrote in `Status.md`, as another one can write there too |

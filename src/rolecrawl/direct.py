@@ -14,7 +14,7 @@ tracking system, ATS):
 4. A role with no direct posting keeps the board link and is marked `board_only`.
 
 Failed lookups are cached for a week in direct_misses.json, so the same company
-isn't probed every day.
+isn't probed every day. One that a site left out, as it asked for fewer requests, is not.
 
 To show what the pipeline can't see, a board-only company is also checked against hiring
 platforms the pipeline can't read yet (UNREAD), and every board-only company is kept in
@@ -28,6 +28,7 @@ import logging
 import re
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any
@@ -38,10 +39,10 @@ from .connections import NO_REDIRECT_OPENER
 from .job_boards import add_companies, board_of
 from .job_feeds import KEEPS_LINK
 from .listings import Job, key
-from .pace import note_refusal
+from .pace import note_refusal, refused_by
 from .saved_files import load_state, save_state
 from .sites import is_web, without_own_port
-from .web import allowed, user_agent, wait_turn
+from .web import allowed, at_rest, user_agent, wait_turn
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +69,12 @@ def status(url: str, timeout: float = 15) -> int | None:
     through NO_REDIRECT_OPENER only to see redirects: here a redirect means "no such company".
     """
     url = without_own_port(url)
-    if not is_web(url) or not allowed(url) or not wait_turn(url):
+    if not is_web(url):
+        return None
+    if not allowed(url):
+        at_rest(url)  # so that all_asked knows of it
+        return None
+    if not wait_turn(url):
         return None
     for attempt in (1, 2):
         try:
@@ -134,6 +140,16 @@ def find_direct(j: Job) -> tuple[Job | None, dict[str, Any] | None]:
     return None, None
 
 
+def all_asked[T, R](look_up: Callable[[T], R]) -> Callable[[T], tuple[R, bool]]:
+    """`look_up`, which then also says whether it asked every site: one that is left alone may have had the answer."""
+
+    def looked_up(one: T) -> tuple[R, bool]:
+        refused_by()  # what the company before this one left there
+        return look_up(one), not refused_by()
+
+    return looked_up
+
+
 def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
     """Swap board listings for the employer's posting where there is one, in place (its text alone for KEEPS_LINK).
 
@@ -157,8 +173,8 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
             todo.append(j)
 
     with ThreadPoolExecutor(workers) as ex:
-        results = list(ex.map(find_direct, todo))
-    for j, (match, entry) in zip(todo, results, strict=True):
+        results = list(ex.map(all_asked(find_direct), todo))
+    for j, ((match, entry), asked) in zip(todo, results, strict=True):
         if entry:
             found_boards.append(entry)
         if match and entry:
@@ -176,7 +192,8 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
                 j.update(facts, **via, url=match["url"] or j["url"], src=entry["ats"])
         else:
             j["board_only"] = True
-            misses[j["co"].lower()] = date.today().isoformat()
+            if asked:
+                misses[j["co"].lower()] = date.today().isoformat()
     save_state("direct_misses.json", misses)
     add_boards(found_boards)
     only = [j for j in jobs if j.get("board_only")]
@@ -204,13 +221,14 @@ def remember_board_only(jobs: list[Job], workers: int = 8) -> dict[str, Any]:
         or (not history[j["co"].lower()].get("platform") and history[j["co"].lower()].get("probed", "") < recheck)
     }
     with ThreadPoolExecutor(workers) as ex:
-        found = dict(zip(todo, ex.map(lambda j: unread_platform(j["co"]), todo.values()), strict=True))
+        found = dict(zip(todo, ex.map(all_asked(unread_platform), [j["co"] for j in todo.values()]), strict=True))
     now = today.isoformat()
     for j in jobs:
         co = j["co"].lower()
         h = history.setdefault(co, {"name": j["co"], "first": now, "days": [], "platform": None})
-        if co in found:
-            h.update(platform=found[co], probed=now)
+        platform, asked = found.get(co, (None, False))
+        if platform or asked:
+            h.update(platform=platform, probed=now)
         if now not in h["days"]:
             h["days"].append(now)
         h.update(last=now, title=j["title"], url=j["url"], src=j["src"])

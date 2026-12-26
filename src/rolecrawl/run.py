@@ -32,10 +32,26 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import ai, binned, changes, direct, evidence_file, export, files, layout, llm, names, places, research, roles, ui
+from . import (
+    ai,
+    binned,
+    changes,
+    direct,
+    evidence_file,
+    export,
+    files,
+    layout,
+    llm,
+    names,
+    places,
+    research,
+    roles,
+    ui,
+    web,
+)
 from . import notify as alerts
 from .changes import set_aside
-from .collect import collect, network_fault
+from .collect import collect, network_fault, none_came_in
 from .files import DISK_FULL, disk_full
 from .gate import gate
 from .job_boards import slug_ok
@@ -90,7 +106,10 @@ SEARCH_SAVES_IN = 15  # seconds a search that Ctrl+C stopped gets to save what i
 
 
 def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Compare today's per-source counts with the last run, and say what broke."""
+    """Compare today's per-source counts with the last run, and say what broke.
+
+    `busy` has each job board whose site asked for fewer requests, and until when it is left alone: 0 for no such time.
+    """
     if not health:
         return {}
     prev = load_state("source_health.json", {})
@@ -119,6 +138,7 @@ def source_health(health: dict[str, dict[str, Any]]) -> dict[str, Any]:
         "went_empty": went_empty,
         "down": down,
         "unread": unread,
+        "busy": {n: boards[n].get("until", 0.0) for n in down if boards[n].get("why") == web.Refusal.BUSY},
         "feeds_down": feeds_down,
         "boards": len(boards),
     }
@@ -318,11 +338,7 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
     if why := network_fault(jobs, health):
         sys.exit(names.Reason(f"{why} Nothing was changed.", names.short(why)))
     if not jobs:
-        why = names.Reason(
-            "No advert came in, though every job board and feed answered. Nothing was changed. Try again later.",
-            "No job board had an advert, which is unusual. The next run tries again.",
-        )
-        sys.exit(why)
+        sys.exit(none_came_in(health))
     files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))
     return jobs, health
 

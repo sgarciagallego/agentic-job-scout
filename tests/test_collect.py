@@ -75,6 +75,7 @@ class SecondTry(unittest.TestCase):
         def board(entry: dict[str, str]) -> list[Job]:
             name = f"{entry['ats']}:{entry['slug']}"
             self.asked.append(name)
+            web._count_request()
             said = left[name].pop(0)
             adverts = [listings.job(entry["ats"], name, "Dev", "", "", f"https://{name}/{n}") for n in range(3)]
             if isinstance(said, web.Refusal):
@@ -193,6 +194,24 @@ class SecondTry(unittest.TestCase):
         ):
             _, health = collect.collect(feeds=False)
         self.assertEqual(health["ashby:acme"], {"count": 0, "ok": False, "why": web.Refusal.NO_ANSWER})
+
+    def test_a_board_on_a_site_that_rests_says_until_when_and_no_other_does(self) -> None:
+        def board(entry: dict[str, str]) -> list[Job]:
+            if entry["ats"] == "ashby":
+                raise sources.SourceDownError("https://busy.example/x", why=web.Refusal.BUSY)
+            return []
+
+        boards = [{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "bolt"}]
+        until = {"busy.example": time.time() + 7200}
+        with (
+            mock.patch.object(platforms, "board", board),
+            mock.patch.object(collect, "load_companies", return_value=boards),
+            mock.patch.object(pace, "rests_until", lambda hosts: max((until.get(h, 0.0) for h in hosts), default=0.0)),
+            mock.patch.object(collect, "to_ask_again", return_value=[]),
+        ):
+            _, health = collect.collect(feeds=False)
+        self.assertEqual(health["ashby:acme"]["until"], until["busy.example"])
+        self.assertNotIn("until", health["lever:bolt"])
 
     def test_a_search_for_new_companies_sees_every_reading_of_the_boards(self) -> None:
         """A preview of a run and the collect command take no other mark."""
@@ -534,5 +553,14 @@ class Command(unittest.TestCase):
     def test_a_few_job_boards_down_or_none_with_an_advert_is_a_count_all_the_same(self) -> None:
         most = {f"ashby:{n}": {"count": 1, "ok": n > 3} for n in range(5)}  # 80 in 100, and no more
         quiet = {"ashby:acme": {"count": 0, "ok": True}}
+        told = {f"ashby:{n}": {"count": 0, "ok": False, "why": web.Refusal.BUSY} for n in range(9)}
         self.assertEqual(collect.network_fault([{}], most), "")
         self.assertEqual(collect.network_fault([], quiet), "")
+        silent = {"lever:acme": {"count": 0, "ok": False, "why": web.Refusal.UNREACHED}}
+        self.assertEqual(collect.network_fault([], told | silent), "")  # a site that says "wait" was reached
+        self.assertTrue(collect.network_fault([], silent))
+        since = {name: h | {"asked": False} for name, h in told.items()}  # and one that rests since before was not
+        self.assertIn("1 of 1 job boards gave no answer", collect.network_fault([], since | silent))
+        self.assertEqual(collect.network_fault([], since), "")
+        empty = {f"greenhouse:{n}": {"count": 0, "ok": True} for n in range(9)}
+        self.assertTrue(collect.network_fault([], since | silent | empty))  # which says nothing of the network

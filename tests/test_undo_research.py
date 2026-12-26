@@ -7,6 +7,7 @@ import io
 import re
 import shutil
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -23,6 +24,7 @@ from rolecrawl import (
     llm,
     names,
     one_advert,
+    pace,
     research,
     restore,
     roles,
@@ -85,6 +87,24 @@ class ResearchedAgain(Board):
                     self.alert.call_args.args[2], f"{index.parent.name}: {told} The earlier research stays."
                 )
         self.claude.assert_not_called()
+
+    def test_an_advert_whose_site_rests_says_until_when_and_not_that_it_may_have_closed(self) -> None:
+        def turned_away(*_: Any, **__: Any) -> one_advert.Advert:
+            pace.note_refused_by("acme.example")
+            return one_advert.Advert(one_advert.Outcome.NO_ANSWER)
+
+        self.web.side_effect = turned_away
+        until = datetime(2026, 12, 26, 18, 45).timestamp()
+        index = self.role("Shortlisted", documents=False)
+        with mock.patch.object(pace, "rests_until", lambda hosts: until if hosts == {"acme.example"} else 0.0):
+            pace.note_refused_by("bolt.example")  # by an advert before this one
+            _, why = undo._advert(index.parent, files.note_text(index))
+            self.moved_back(index, "To add")
+        said = "site asked rolecrawl to wait until 18:45 on 26 December. Then move the card into To add to try again."
+        self.assertEqual(why, f"This {said}")
+        self.assertEqual(self.status(index), "Shortlisted")
+        self.assertIn(f"the research from before stays. This {said}", self.log_of(index))
+        self.assertEqual(self.alert.call_args.args[2], f"{index.parent.name}: its {said}")
 
     def test_the_employer_s_own_page_is_read_where_the_note_has_one(self) -> None:
         index = self.role("Shortlisted", documents=False)

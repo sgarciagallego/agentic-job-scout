@@ -1523,12 +1523,27 @@ class LostNetwork(unittest.TestCase):
         )
 
     def test_a_day_with_no_advert_anywhere_is_not_called_a_lost_network(self) -> None:
-        with (
-            mock.patch.object(run, "tracked_boards", return_value=[]),
-            mock.patch.object(run, "collect", return_value=([], {"ashby:acme": {"count": 0, "ok": True}})),
-            self.assertRaisesRegex(SystemExit, "every job board and feed answered"),
+        busy = {"ok": False, "why": web.Refusal.BUSY}
+        until = datetime(2026, 12, 26, 18, 44, 30).timestamp()
+        for health, said in (
+            ({"ok": True}, "though the job boards and feeds were reached. Nothing was changed. Try again later."),
+            (busy, "1 of 1 job boards and feeds asked rolecrawl to wait. Nothing was changed. Run this again later."),
+            (
+                busy | {"until": until, "asked": False},
+                (
+                    "1 of 1 job boards and feeds asked rolecrawl to wait, the longest until 18:45 on 26 December. "
+                    "Nothing was changed. Run this again then."
+                ),
+            ),
         ):
-            run.collect_listings(CFG, None)
+            with (
+                self.subTest(health),
+                mock.patch.object(run, "tracked_boards", return_value=[]),
+                mock.patch.object(run, "collect", return_value=([], {"ashby:acme": {"count": 0} | health})),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                run.collect_listings(CFG, None)
+            self.assertTrue(str(stop.exception.code).endswith(said), stop.exception.code)
 
 
 class SourceHealth(unittest.TestCase):
@@ -1560,10 +1575,15 @@ class SourceHealth(unittest.TestCase):
             told.call_args.args[1], "The run finished. Some sources gave no adverts: the run note says more."
         )
 
-    def note(self, **boards: tuple[int, str]) -> tuple[dict[str, Any], str]:
-        """The health of a run, and its note's lines, with `boards`: for each platform 50, so many not read for a reason."""
+    def note(self, rests: dict[str, float] | None = None, **boards: tuple[int, str]) -> tuple[dict[str, Any], str]:
+        """The health of a run, and its note's lines, with `boards`: for each platform 50, so many not read for a reason.
+
+        `rests` has until when a job board's site asked to be left alone.
+        """
         health = {
-            f"{ats}:{n}": {"count": 0, "ok": False, "why": why} if n < unread else {"count": 1, "ok": True}
+            f"{ats}:{n}": {"count": 0, "ok": False, "why": why, "until": (rests or {}).get(f"{ats}:{n}", 0.0)}
+            if n < unread
+            else {"count": 1, "ok": True}
             for ats, (unread, why) in boards.items()
             for n in range(50)
         }
@@ -1588,6 +1608,27 @@ class SourceHealth(unittest.TestCase):
         ):
             self.assertIn(line, note.splitlines())
         self.assertEqual(publish.missed_in_words(found), ["41 of the 50 Workday job boards could not be read"])
+
+    def test_a_platform_that_was_asked_to_wait_names_its_boards_and_when_the_longest_rest_is_over(self) -> None:
+        busy = "asked for fewer requests"
+        early, late = (datetime(2026, 12, 26, hour, 44, 30).timestamp() for hour in (9, 18))
+        for boards, which in ((3, "0, 1 and 2"), (41, "0, 1, 10, 11, 12, ")):
+            _, note = self.note({"workday:0": early, "workday:1": late}, workday=(boards, busy))
+            (line,) = [line for line in note.splitlines() if line.startswith(f"- Workday, {boards} of 50: ")]
+            with self.subTest(boards):
+                self.assertIn(
+                    ": the site asked for fewer requests. The next run asks first those whose time is over, "
+                    f"the last at 18:45 on 26 December: {which}",
+                    line,
+                )
+                self.assertTrue(line.endswith(" and 21 more." if boards > 20 else " and 2."), line)
+        self.assertTrue(
+            note.splitlines()[0].endswith(
+                "Their adverts are missing from this run. The next run asks them first. "
+                "One whose site asked for a longer wait comes later, the last at 18:45 on 26 December."
+            ),
+            note.splitlines()[0],
+        )
 
     def test_a_platform_that_was_mostly_not_read_opens_the_note_and_is_in_the_alert(self) -> None:
         found, note = self.note(workable=(50, "asked for fewer requests"), lever=(2, "no answer"))

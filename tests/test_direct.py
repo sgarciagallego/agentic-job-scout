@@ -76,6 +76,36 @@ class DirectPostings(unittest.TestCase):
         probe.assert_called_once()
         self.assertEqual(h["platform"], "Join: x")
 
+    def test_a_company_is_written_down_as_missing_only_when_every_site_was_asked(self) -> None:
+        from unittest import mock
+
+        from rolecrawl import direct, pace, sources
+
+        store: dict[str, Any] = {}
+
+        def board(entry: dict[str, str]) -> Any:
+            if resting and entry["ats"] == "lever" and "acme" in entry["slug"]:
+                pace.note_refused_by("api.lever.co")
+            raise sources.SourceDownError("https://api.lever.co/x")
+
+        def status(url: str) -> int | None:
+            if resting and "acme" in url:
+                pace.note_refused_by("join.com")
+            return None
+
+        for resting, written in ((True, {"bolt"}), (False, {"acme", "bolt"})):
+            jobs = [listing(src="himalayas", co="Acme"), listing(src="himalayas", co="Bolt")]
+            with (
+                self.subTest(resting=resting),
+                mock.patch.object(direct, "load_state", side_effect=store.get),
+                mock.patch.object(direct, "save_state", side_effect=store.__setitem__),
+                mock.patch.object(direct, "board", board),
+                mock.patch.object(direct, "status", status),
+            ):
+                self.assertEqual(direct.resolve(jobs, workers=1), jobs)
+                self.assertEqual(set(store["direct_misses.json"]), written)
+                self.assertEqual({co for co, h in store["board_only.json"].items() if h.get("probed")}, written)
+
     def test_run_note_text_from_boards_cannot_add_links(self) -> None:
         from rolecrawl.publish import md_text, md_url
 

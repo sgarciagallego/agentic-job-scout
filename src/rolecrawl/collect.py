@@ -92,8 +92,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
     refused_by: dict[str, set[str]] = {}  # the hosts that could have refused, for each source that failed
 
     def run(t: Task) -> Read:
-        sources.unread.count = 0
-        pace.refused_by(), pace.had_no_turn()  # what an earlier source on this thread left there
+        sent = begin_source()
         ok, why = True, ""
         try:
             out = t[0](t[1])
@@ -108,7 +107,8 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
             log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
             out, ok = [], False
         whole = [j for j in out if j["url"] and j["title"]]
-        found = {"count": len(out), "ok": ok} | ({"why": why} if why else {})
+        unasked = why == Refusal.BUSY and web.requests_sent() == sent  # as its site rests since before
+        found = {"count": len(out), "ok": ok} | ({"why": why} if why else {}) | ({"asked": False} if unasked else {})
         if pace.had_no_turn():
             found["cut"] = True  # by the end of the second try (ask_again)
         if left_out := sources.unread.count + len(out) - len(whole):
@@ -120,7 +120,11 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
             )
             # With nothing readable, the source is as good as down. liveness.check never closes a role for one left out.
             found |= {"ok": ok and bool(whole), "left_out": left_out, "usable": len(whole)}
-        return name(t), whole, found
+        return (
+            name(t),
+            whole,
+            found | ({"until": rest} if (rest := pace.rests_until(refused_by.get(name(t), ()))) else {}),
+        )
 
     # What the last run could not read goes first, so a site that stops answering partway never leaves out the same ones
     last = load_state("source_health.json", {})
@@ -133,6 +137,14 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
     if with_feeds and unreached.issuperset(n for n in health if n.split(":")[0] in job_feeds.JOB_FEEDS):
         save_state("feeds.json", last_read)  # no feed was asked, so the run after this one reads them
     return job_feeds.each_once([j for _, out, _ in results.values() for j in out]), health
+
+
+def begin_source() -> int:
+    """Forget what an earlier source left on this thread. How many requests it has sent, to tell whether this one asks."""
+    sources.unread.count = 0
+    pace.refused_by()
+    pace.had_no_turn()
+    return web.requests_sent()
 
 
 Read = tuple[str, list[Job], dict[str, Any]]  # a source's name, its adverts, and its health
@@ -175,7 +187,7 @@ def to_ask_again(boards: list[Task], health: dict[str, dict[str, Any]], name: Ca
     be read. With most of them unread the network is the likely cause, and the run stops for that (network_fault).
     """
     again = [t for t in boards if health[name(t)].get("why") in web.FOR_NOW]
-    down, asked = sources_down(health)
+    down, asked = sources_down(health, network=True)
     return again if down <= MAX_SOURCES_DOWN * asked else []
 
 
@@ -195,6 +207,8 @@ def ask_again(
         for n, out, found in read_all(list(lanes.values()), run, threads=6, ends=ends):
             cut = found.pop("cut", False) or time.monotonic() >= ends
             if not found["ok"]:  # what either try gave
+                if first[n][2].get("asked", True):
+                    found.pop("asked", None)
                 read = {j["url"] for j in out}
                 out.extend(j for j in first[n][1] if j["url"] not in read)
                 found["count"] = len(out)
@@ -211,24 +225,36 @@ def ask_again(
 MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards
 
 
-def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
+def source_of(name: str) -> str:
+    """The one source that a name in a run's health is for: a job feed has a name for each search."""
+    kind = name.split(":")[0]
+    return kind if kind in job_feeds.JOB_FEEDS else name
+
+
+def sources_down(health: dict[str, dict[str, Any]], network: bool = False) -> tuple[int, int]:
     """How many sources gave no answer at all, and how many there are.
+
+    With `network`, only what says something of this computer's own: a site that answered "wait" was reached, and one
+    that rests since before was not asked.
 
     A job feed is one source however many searches it was asked: with a short company list, one feed's
     searches outnumber the rest, and that feed being down would look like a lost network.
     """
     answered: dict[str, bool] = {}
     for name, h in health.items():
-        kind = name.split(":")[0]
-        source = kind if kind in job_feeds.JOB_FEEDS else name
-        answered[source] = answered.get(source, False) or bool(h.get("ok"))
+        source = source_of(name)
+        busy = network and h.get("why") == Refusal.BUSY
+        if busy and not h.get("asked", True):
+            continue
+        answered[source] = answered.get(source, False) or bool(h.get("ok")) or busy
     return sum(not ok for ok in answered.values()), len(answered)
 
 
 def network_fault(jobs: list[Job], health: dict[str, dict[str, Any]]) -> str:
     """What to say when so few sources answered that this computer's network is the likely cause, or ""."""
-    down, asked = sources_down(health)
-    if not down or (jobs and down <= MAX_SOURCES_DOWN * asked):
+    down, asked = sources_down(health, network=True)
+    reached = jobs or any(h.get("why") == Refusal.BUSY and h.get("asked", True) for h in health.values())
+    if not down or (reached and down <= MAX_SOURCES_DOWN * asked):
         return ""
     came = f"Only {len(jobs):,} advert{'s' if len(jobs) != 1 else ''} came in" if jobs else "No advert came in"
     boards = (
@@ -236,6 +262,24 @@ def network_fault(jobs: list[Job], health: dict[str, dict[str, Any]]) -> str:
     )
     none = f"{down:,} of {asked:,} {boards} gave no answer. Check your internet connection"
     return names.Reason(f"{came}: {none}, then run this again.", f"{none}. The next run tries again.")
+
+
+def none_came_in(health: dict[str, dict[str, Any]]) -> names.Reason:
+    """What to say when no advert came in, and the network is not the cause (network_fault)."""
+    resting = {name: h for name, h in health.items() if h.get("why") == Refusal.BUSY}
+    if not resting:
+        return names.Reason(
+            "No advert came in, though the job boards and feeds were reached. Nothing was changed. Try again later.",
+            "No job board gave an advert, which is unusual. The next run tries again.",
+        )
+    so_many, of = (len(set(map(source_of, names_of))) for names_of in (resting, health))
+    asked = f"{so_many:,} of {of:,} job boards and feeds asked rolecrawl to wait"
+    until = max(h.get("until", 0.0) for h in resting.values())
+    by = f", the longest until {pace.in_words(until)}" if until else ""
+    return names.Reason(
+        f"No advert came in: {asked}{by}. Nothing was changed. Run this again {'then' if until else 'later'}.",
+        f"{asked}. The next run tries again.",
+    )
 
 
 def main() -> None:

@@ -372,7 +372,7 @@ Research done again is paid for once, and nothing is lost on the way:
 - **A draft that was still being written when you moved its card.** A card moved out of Drafting stays where you put it. The draft is finished, as it is paid for, and the Log says that it stays.
 - **Research that you changed, or that an earlier version of rolecrawl wrote.** It is folded under "Earlier research", at the end of the same note, and no draft reads it.
 - **The advert you applied to.** The `Ad` note keeps its text when you may have applied, even when the page reads differently now. So does one you wrote in. Any other gets the new text, and the old goes to the bin.
-- **The old research, when the new cannot be had.** The advert may have closed, or its page may not be readable. An alert and the Log say why.
+- **The old research, when the new cannot be had.** The advert may have closed, its page may not be readable, or its site may have asked for a rest. An alert and the Log say why.
 
 Until the notes have the new research, a card you move into To draft waits there, so that no draft uses the old.
 

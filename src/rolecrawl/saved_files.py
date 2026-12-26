@@ -137,6 +137,7 @@ SHARED_STATE = frozenset(
         "usage.json",
         "market_pay.json",
         "robots.json",
+        "rests.json",
         "bin.json",
         "cards.json",
         "notices.json",

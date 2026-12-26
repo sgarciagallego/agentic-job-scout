@@ -12,8 +12,9 @@ import urllib.error
 import urllib.parse
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
+from typing import Any
 
-from . import files
+from . import files, saved_files
 
 _log = logging.getLogger(__name__)
 HOSTS = files.reference("hosts")
@@ -27,27 +28,32 @@ _closes = math.inf  # during web.second_try, when it ends, by time.monotonic
 out_of_time = False  # whether an address had no turn left before then
 SLOWER = 4
 _least_gap = 0.0  # seconds: what unhurried() sets for the whole process
-# What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock, by time.monotonic.
+LEFT_FOR = 3600  # seconds after which the watcher takes a site's refusal for a first one again
+# What each host answered to "too many requests" (429) or "unavailable" (503), under _pace_lock. By time.monotonic, but
+# for the end of a rest: that is a time of day, as every program has to know it, and a computer that slept too.
 LONGEST_WAIT = 60  # seconds: a site that asks for more is left alone instead
-LEFT_FOR = 3600  # seconds the watcher leaves such a site; a run leaves it until its end
 _paused: dict[str, float] = {}  # until when no thread asks it, after its first refusal
 _left: dict[str, float] = {}  # since when it is left alone, after its second. Also a place (place_of) as a whole
 _refused_in_a_row: dict[str, int] = {}  # by place, the addresses left alone since one there last answered
 REFUSED_IN_A_ROW = 3  # this many and the place is left alone, so no more of its addresses are asked in vain
-_not_before: dict[str, float] = {}  # the earliest time to ask such a site again
+_not_before: dict[str, float] = {}  # the time of day from which such a site may be asked again
 ASK_AGAIN_AFTER = 300  # seconds a run leaves a site that named no time, before it asks once more
 LONGEST_REST = 900  # seconds: a site that asks for more is not asked again in the same run
+RESTS = "rests.json"  # _not_before for every program, and after a restart
+A_DAY = 86400  # seconds: the longest rest, so that no odd answer, and no wrong clock, closes a site for good
+_rests: dict[str, float] = {}  # what RESTS said when it was last read
+_rests_read: tuple[int, ...] = ()  # which RESTS that was: () for none
 _my_slots = threading.local()  # this thread's last turn on each host, to tell a second refusal from the same burst
 _my_turns = threading.local()  # since this thread last asked: the hosts that turned it away, and whether it had no turn
 
 
 def forget_old_refusals() -> None:
-    """Let each site that was left alone LEFT_FOR ago be asked again, and count refusals in a row from the start."""
+    """Let each site that had its rest be asked again, and count refusals in a row from the start."""
     with _pace_lock:
-        long_ago = time.monotonic() - LEFT_FOR
-        for host in [h for h, until in _paused.items() if until <= long_ago]:
+        now = time.monotonic()
+        for host in [h for h, until in _paused.items() if until <= now - LEFT_FOR]:
             del _paused[host]
-        for host in [h for h, since in _left.items() if since <= long_ago]:
+        for host in [h for h in _left if not _to_go(_not_before.get(h, 0.0))]:
             _ask_anew(host)
         _refused_in_a_row.clear()
 
@@ -58,8 +64,53 @@ def _ask_anew(host: str) -> None:
         kept.pop(host, None)
 
 
+def _to_go(until: float) -> float:
+    """The seconds until this time of day: 0 once it is past, or when it is over a day ahead, as a wrong clock gave it."""
+    now = time.time()
+    return until - now if now < until <= now + A_DAY else 0.0
+
+
+def _still_on(rests: Any) -> dict[str, float]:
+    """The rests in RESTS that are not over yet."""
+    untils = rests.items() if isinstance(rests, dict) else ()
+    return {host: until for host, until in untils if isinstance(until, int | float) and _to_go(until)}
+
+
+def _read_rests() -> None:
+    """Read RESTS again when it has changed, with _pace_lock held. It is replaced whole, so no request waits to read it."""
+    global _rests_read  # noqa: PLW0603 - what this process has read
+    found: tuple[int, ...] = ()
+    rests: dict[str, float] = {}
+    try:
+        there = saved_files.saved(RESTS).stat()
+        found = there.st_mtime_ns, there.st_size, there.st_ino
+        if found == _rests_read:
+            return
+        rests = _still_on(saved_files.load_state(RESTS, {}))
+    except (FileNotFoundError, saved_files.DamagedError):  # each program still knows its own
+        pass
+    except OSError:  # what it said before holds, and the next request tries again
+        return
+    _rests_read = found
+    _rests.clear()
+    _rests.update(rests)
+
+
+def _keep_rests(hosts: list[str], until: float) -> None:
+    """Have every program leave these alone until this time of day, and forget each rest that is over."""
+
+    def keep(rests: Any) -> dict[str, float]:
+        on = _still_on(rests)
+        return on | {host: max(on.get(host, 0.0), until) for host in hosts}
+
+    try:
+        saved_files.update_state(RESTS, keep, {})
+    except (saved_files.StateBusyError, OSError, ValueError) as e:  # this process knows it all the same
+        _log.warning("other programs were not told to leave %s alone: %s", ", ".join(hosts), e)
+
+
 def refused_by() -> set[str]:
-    """The hosts that turned this thread away since it last asked, such as one that a redirect led to."""
+    """The hosts at rest that this thread met since it last asked, such as one that a redirect led to."""
     hosts: set[str] = getattr(_my_turns, "refused_by", set())
     _my_turns.refused_by = set()
     return hosts
@@ -81,10 +132,21 @@ def rest_left(hosts: Iterable[str]) -> float:
 
     Any other site that was left alone is not waited for, and nor is one that asks for over LONGEST_REST.
     """
+    rests = [_rest_of(host) for host in hosts]
+    return max((rest + 1 for rest in rests if 0 < rest <= LONGEST_REST), default=0.0)  # as clocks can differ a little
+
+
+def _rest_of(host: str) -> float:
+    """The seconds that an address is still left alone for, by itself or with its whole place: 0 when it is not."""
     with _pace_lock:
-        now = time.monotonic()
-        waits = [_not_before.get(host, now) - now for h in hosts for host in (h, place_of(h)) if host in _left]
-    return max((w for w in waits if 0 < w <= LONGEST_REST), default=0.0)
+        _read_rests()
+        return max(_to_go(kept.get(name, 0.0)) for name in (host, place_of(host)) for kept in (_not_before, _rests))
+
+
+def rests_until(hosts: Iterable[str]) -> float:
+    """The time of day at which the last of these hosts may be asked again: 0 when none of them is left alone."""
+    longest = max(map(_rest_of, hosts), default=0.0)
+    return time.time() + longest if longest else 0.0
 
 
 @contextlib.contextmanager
@@ -92,12 +154,11 @@ def slower_turns(seconds: float) -> Iterator[float]:
     """The turns of a second try (see `web.second_try`): the sites left alone that had their rest have one again."""
     global _all_slowed, _closes, out_of_time
     with _pace_lock:
-        now = time.monotonic()
-        for host in [h for h in _left if _not_before.get(h, now) <= now]:
+        for host in [h for h in _left if not _to_go(_not_before.get(h, 0.0))]:
             _ask_anew(host)
             _slowed.add(site_of(host))
         _refused_in_a_row.clear()
-        _all_slowed, _closes, out_of_time = True, now + seconds, False
+        _all_slowed, _closes, out_of_time = True, time.monotonic() + seconds, False
     try:
         yield _closes
     finally:
@@ -139,9 +200,21 @@ def place_of(host: str) -> str:
     return host.split(".", 1)[1] if site_of(host) != host else host
 
 
+def in_words(until: float) -> str:
+    """When a rest is over, with its day, as a card or a note is read later too: "18:45 on 26 December"."""
+    at = datetime.fromtimestamp(math.ceil(until / 60) * 60)
+    return f"{at:%H:%M} on {at.day} {at:%B}"
+
+
 def _is_left(host: str) -> bool:
-    """Whether an address is left alone, by itself or with its whole place. Called with _pace_lock held."""
-    return host in _left or place_of(host) in _left
+    """Whether an address is left alone, by itself or with its whole place, which refused_by then names.
+
+    Called with _pace_lock held.
+    """
+    _read_rests()
+    if left := any(name in _left or _to_go(_rests.get(name, 0.0)) for name in (host, place_of(host))):
+        note_refused_by(host)
+    return left
 
 
 def left_alone(host: str) -> bool:
@@ -230,25 +303,26 @@ def note_refusal(url: str, e: urllib.error.HTTPError) -> bool:
     if wait is None and e.code == 503:
         return False
     host = urllib.parse.urlsplit(e.url or url).netloc.lower()  # where a redirect led, when it was that site
-    note_refused_by(host)
     with _pace_lock:
-        if _is_left(host):
-            return False
+        known = _is_left(host)  # and it may ask for longer than before
         paused = _paused.get(host)
         again = paused is not None and _my_slots.__dict__.get(host, paused) >= paused
-        if wait is not None and wait <= LONGEST_WAIT and not again:
+        if wait is not None and wait <= LONGEST_WAIT and not again and not known:
             _paused[host] = max(paused or 0.0, time.monotonic() + wait)
             if site_of(host) == host:  # else its other addresses did not ask for time, and go on
                 _next_slot[host] = max(_next_slot.get(host, 0.0), _paused[host])
             return True
+        note_refused_by(host)
         left, place = [host], place_of(host)
-        if place != host:
+        if place != host and not known:
             _refused_in_a_row[place] = _refused_in_a_row.get(place, 0) + 1
             left += [place] if _refused_in_a_row[place] >= REFUSED_IN_A_ROW else []
+        until = time.time() + min(max(ASK_AGAIN_AFTER, wait or 0.0), A_DAY)
         for name in left:
             _left[name] = time.monotonic()
-            _not_before[name] = _left[name] + max(ASK_AGAIN_AFTER, wait or 0.0)
-    for name in left:
+            _not_before[name] = max(until, _not_before.get(name, 0.0))
+    _keep_rests(left, until)
+    for name in left if not known else ():
         _log.warning("%s asked for fewer requests, so it is left alone for now", name)
     return False
 

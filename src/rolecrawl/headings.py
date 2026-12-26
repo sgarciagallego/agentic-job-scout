@@ -33,8 +33,12 @@ RUN_NOTE = re.compile(r"\d{4}-\d{2}-\d{2}(?:-\d{4}(?:\d{2})?)?")
 
 
 def notes(cfg: Config) -> list[Path]:
-    """Every note that may hold a title rolecrawl wrote: each role's four, archived ones too, and the run notes."""
-    found = [index.parent / f"{note}.md" for index in roles.index_notes(cfg, archived=True) for note in roles.NOTES]
+    """Every note that may hold a title rolecrawl wrote: each role's first four, archived ones too, and the run notes.
+
+    Preparation came after the titles and the tags had gone, so it never had either.
+    """
+    first = [note for note in roles.NOTES if note != roles.PREPARATION]
+    found = [index.parent / f"{note}.md" for index in roles.index_notes(cfg, archived=True) for note in first]
     # By stem: with ".md" on, a note named by its date alone would come after the timed ones of that day.
     runs = sorted((p for p in cfg["runs_dir"].glob("*.md") if RUN_NOTE.fullmatch(p.stem)), key=lambda p: p.stem)
     return [p for p in [*found, *runs] if p.is_file()]

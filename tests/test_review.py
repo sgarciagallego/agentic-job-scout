@@ -72,7 +72,7 @@ class LocationAnswer(unittest.TestCase):
     """The verdict is held to its own answer on whether the role is open to where you live."""
 
     def verdict(self, **over: object) -> dict[str, object]:
-        return {"decision": "include", "needs_check": False, "would_change": "", "reason": "React."} | over
+        return {"decision": "include", "needs_check": False, "to_check": [], "reason": "React."} | over
 
     def test_not_open_to_your_country_is_excluded_with_the_evidence(self) -> None:
         from rolecrawl.review import settle_location
@@ -87,7 +87,7 @@ class LocationAnswer(unittest.TestCase):
         v = settle_location(self.verdict(open_to_home="Not stated"), "United Kingdom")
         self.assertEqual(v["decision"], "include")
         self.assertTrue(v["needs_check"])
-        self.assertIn("applicants in United Kingdom", str(v["would_change"]))
+        self.assertIn("applicants in United Kingdom", str(v["to_check"]))
 
     def test_open_to_your_country_is_left_alone(self) -> None:
         from rolecrawl.review import settle_location
@@ -189,12 +189,18 @@ class WholeVerdicts(unittest.TestCase):
         own_state_folder(self)
         fields = review.schema(places.country(CFG))["properties"]
         whole = {
-            k: v["enum"][0] if "enum" in v else {"string": "x", "boolean": False}[v["type"]] for k, v in fields.items()
+            k: v["enum"][0] if "enum" in v else {"string": "x", "boolean": False, "array": ["x"]}[v["type"]]
+            for k, v in fields.items()
         }
         self.assertEqual(self.given(dict(whole))["decision"], "include")
         self.assertEqual(self.given(whole | {"gaps": ""})["decision"], "include")  # empty is an answer
         for field in review.SCHEMA["required"]:
-            for odd in ({k: v for k, v in whole.items() if k != field}, whole | {field: ["x"]}, whole | {field: None}):
+            another = "x" if fields[field]["type"] == "array" else ["x"]
+            for odd in (
+                {k: v for k, v in whole.items() if k != field},
+                whole | {field: another},
+                whole | {field: None},
+            ):
                 with self.subTest(field, odd=odd.get(field)):
                     v = self.given(odd)
                     self.assertEqual(v["decision"], "error")
@@ -352,7 +358,7 @@ class RemoteNotStatedRule(unittest.TestCase):
     def test_the_code_keeps_a_not_stated_role_the_way_the_prompt_says(self) -> None:
         from rolecrawl.review import settle_location
 
-        v = settle_location({"decision": "include", "open_to_home": "Not stated", "would_change": ""}, "Utopia")
+        v = settle_location({"decision": "include", "open_to_home": "Not stated", "to_check": []}, "Utopia")
         self.assertEqual(v["decision"], "include")
         self.assertTrue(v["needs_check"])
 
@@ -380,7 +386,7 @@ class PromptLanguage(unittest.TestCase):
 
     def test_british_english_keeps_the_wording_the_prompts_always_had(self) -> None:
         review_rules, research_rules = self.sent("en-GB")
-        self.assertIn("in plain\nBritish English, no dashes. In reason,", review_rules)
+        self.assertIn("in plain British English, no dashes. In reason,", review_rules)
         self.assertIn("\nBritish English, no em dashes, plain words.\n", research_rules)
 
     def test_another_locale_changes_the_language_asked_for(self) -> None:
@@ -391,7 +397,7 @@ class PromptLanguage(unittest.TestCase):
 
     def test_a_locale_with_no_entry_falls_back_to_its_language_and_code(self) -> None:
         review_rules, research_rules = self.sent("en-ZA")
-        self.assertIn("in plain\nEnglish (en-ZA), no dashes.", review_rules)
+        self.assertIn("in plain English (en-ZA), no dashes.", review_rules)
         self.assertIn("\nEnglish (en-ZA), no em dashes, plain words.\n", research_rules)
 
     def test_your_copy_of_a_prompt_without_the_language_still_works(self) -> None:

@@ -211,7 +211,7 @@ class DemoRun(unittest.TestCase):
         self.assertIn("job-tracker", self.note(".obsidian/appearance.json"))
 
     def test_the_cv_and_the_letter_pass_every_check_a_real_draft_has_to(self) -> None:
-        self.assertIn("every check passed", self.note("Roles/Fennelbridge*/Application.md"))
+        self.assertIn("Every check passed", self.note("Roles/Fennelbridge*/Application.md"))
         pages = sorted(p.name for p in self.ran.folder.glob("Roles/Fennelbridge*/*.html"))
         self.assertEqual(
             pages, ["Robin Example - Cover letter (Fennelbridge).html", "Robin Example - Fennelbridge.html"]
@@ -224,7 +224,7 @@ class DemoRun(unittest.TestCase):
         notes = {p.relative_to(self.ran.folder).as_posix() for p in self.ran.folder.rglob("*") if p.is_file()}
         for path in sorted(notes):
             if path.endswith(".md"):
-                for link in re.findall(r"\[\[([^\]|]+)", (self.ran.folder / path).read_text(encoding="utf-8")):
+                for link in re.findall(r"\[\[([^\]|\\]+)", (self.ran.folder / path).read_text(encoding="utf-8")):
                     with self.subTest(path, link=link):
                         self.assertTrue({link, f"{link}.md"} & notes)
 
@@ -237,9 +237,17 @@ class DemoRun(unittest.TestCase):
             if line.strip() != "...":
                 self.assertIn(line, printed)
         for pattern, says in {
-            "Roles/Fennelbridge*/Index.md": ("## Fit", "**Gap:** No work in health or social care", "|Application]]"),
-            "Roles/Fennelbridge*/Application.md": ("## What they want most", "## Documents", "64%"),
-            "Runs/*.md": ("## Check the rules", "is under your `salary_floor`", "## Reviewed but left out"),
+            "Roles/Fennelbridge*/Index.md": (
+                "## At a glance",
+                "## Why it fits",
+                "## Where you fall short",
+                "**Nice to have, and you lack:** work in health or social care",
+                "|Application]]",
+                "|Preparation]]",
+            ),
+            "Roles/Fennelbridge*/Application.md": ("## Documents",),
+            "Roles/Fennelbridge*/Preparation.md": ("## What they want most", "64%"),
+            "Runs/*.md": ("## Kept out by your rules", "is under your `salary_floor`", "## Turned down by the AI"),
             "About Robin/Evidence.md": ("64%",),
         }.items():
             for text in says:
@@ -248,8 +256,11 @@ class DemoRun(unittest.TestCase):
             names.SHORTLISTED,
             names.READY_TO_APPLY,
             names.TO_DRAFT,
-            "Check the rules",
-            "Reviewed but left out",
+            "At a glance",
+            "Why it fits",
+            "Where you fall short",
+            "Kept out by your rules",
+            "Turned down by the AI",
         ):
             self.assertIn(f"**{name}**", page)
 

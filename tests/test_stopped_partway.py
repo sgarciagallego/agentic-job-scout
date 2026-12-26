@@ -25,6 +25,7 @@ from rolecrawl import (
     draft,
     files,
     headings,
+    layout,
     liveness,
     llm,
     publish,
@@ -368,8 +369,8 @@ class ARoleThatMovesWhileTheBoardIsRead(unittest.TestCase):
                 path.parent.rename(home / "Zinc")
             return change(path, *args, **more)
 
-        with mock.patch.object(roles, "change_note", side_effect=renamed):
-            self.assertEqual(roles.refresh_documents(self.cfg), 2)
+        with mock.patch.object(layout, "change_note", side_effect=renamed):
+            self.assertEqual(layout.refresh_documents(self.cfg), 2)
         self.assertEqual(sorted(p.name for p in home.iterdir()), ["Acme", "Cog", "Zinc"])
         with roles.left_if_gone(self.cfg):
             liveness.change_field(home / "Bolt" / "Index.md", "listing", "Closed")

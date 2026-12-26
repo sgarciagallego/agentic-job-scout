@@ -436,10 +436,12 @@ class BadgeColours(unittest.TestCase):
 
     def setUp(self) -> None:
         self.css = files.find("templates/job-tracker.css").read_text(encoding="utf-8")
-        self.rules = [
+        every = [
             (" ".join(m[1].split()), dict(re.findall(r"([\w-]+):\s*([^;]+);", m[2])))
             for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", self.css, flags=re.S))
         ]
+        self.rules = [rule for rule in every if not rule[0].startswith((".callout", ".rolecrawl-index"))]
+        self.for_notes = [rule for rule in every if rule not in self.rules]
 
     def test_the_words_on_every_badge_have_a_contrast_of_at_least_4_5(self) -> None:
         pill = dict(self.rules)[".jt-pill"]
@@ -482,7 +484,21 @@ class BadgeColours(unittest.TestCase):
                     )
 
     def test_no_colour_is_one_that_obsidian_keeps_only_for_older_themes(self) -> None:
-        self.assertNotIn("-rgb", self.css)
+        self.assertNotIn("-rgb", str(self.rules))
+
+    def test_a_folded_box_is_grey_with_words_in_the_theme_s_own_colour(self) -> None:
+        box, title = '.callout[data-callout="earlier"]', '.callout[data-callout="earlier"] .callout-title'
+        rules = dict(self.for_notes)
+        self.assertEqual(rules[box]["background-color"], "var(--background-secondary)")
+        self.assertEqual(rules[title], {"color": "var(--text-normal)"})
+
+    def test_an_index_note_shows_what_you_fill_in_and_the_website_and_no_other_note_hides_a_property(self) -> None:
+        [(selector, rule)] = [r for r in self.for_notes if r[1].get("display") == "none"]
+        self.assertEqual(rule, {"display": "none"})
+        self.assertTrue(selector.startswith(f".{names.INDEX_CLASS} .metadata-property:not("))
+        shown = re.findall(r'data-property-key="(\w+)"', selector)
+        self.assertEqual(shown, ["status", names.MOTIVATION.key, names.DEALBREAKER.key, "applied", names.WEBSITE.key])
+        self.assertLessEqual(set(shown), set(PROPERTIES))
 
     def test_a_card_leaves_out_only_the_two_rows_that_say_nothing_on_a_role(self) -> None:
         hiding = [selector for selector, rule in self.rules if rule.get("display") == "none"]

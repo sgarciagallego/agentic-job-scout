@@ -967,6 +967,12 @@ class EveryAnswerIsChecked(unittest.TestCase):
         ("", "it is empty"),
     )
 
+    def test_a_quotation_mark_that_was_escaped_twice_has_no_backslash_left(self) -> None:
+        answer = {"greeting": 'The \\"4Cs\\", in C:\\dir', "parts": [{"want": "a \\\\\u201cb\\\\\u201d"}]}
+        found = llm.usable(json.dumps(answer), {"type": "object"})
+        self.assertEqual(found, {"greeting": 'The "4Cs", in C:\\dir', "parts": [{"want": "a \u201cb\u201d"}]})
+        self.assertEqual(llm.usable('Markdown \\"as it came\\"', None), 'Markdown \\"as it came\\"')
+
     def asked(self, *answers: Any) -> tuple[Any, list[str]]:
         """What a verdict gives when Claude Code answers so, and each prompt it was sent."""
         own_state_folder(self)

@@ -26,7 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -1304,11 +1304,41 @@ def clean(text: str | None) -> str:
     AI screeners: elements styled invisible, and zero-width characters. Each step goes over the text
     once, so an advert written to be slow to read cannot hold up a run.
     """
+    return _joined(_lines(_seen(text)))
+
+
+# Characters for private use, which mean nothing in a text. In with_marks() each stands where a tag of the advert is.
+HEADING, POINT, ENDS, BOLD, BOLD_ENDS = "\ue000", "\ue001", "\ue002", "\ue003", "\ue004"
+_TAGS = {
+    HEADING: r"<h[1-6]\b[^>]*>",
+    POINT: r"<li\b[^>]*>",
+    ENDS: r"</(?:li|h[1-6])>",
+    BOLD: r"<(?:strong|b)(?:\s[^>]*)?>",
+    BOLD_ENDS: r"</(?:strong|b)>",
+}
+
+
+def with_marks(text: str | None) -> tuple[str, str]:
+    """What clean() makes of an advert, and the same before empty lines go, with a mark for each tag that shapes a line."""
+    t = _seen(text)
+    marked = t.translate(dict.fromkeys(map(ord, _TAGS)))
+    for mark, tag in _TAGS.items():
+        marked = _replace_tags(tag, rf"{mark}\g<0>", marked)
+    return _joined(_lines(t)), _lines(marked)
+
+
+def _seen(text: str | None) -> str:
+    """An advert's HTML without what a person never sees on its page."""
     t = html.unescape(html.unescape(text or ""))
-    t = _without_hidden(_without_code(t))
-    t = INVISIBLE_CHARS.sub("", t)
-    t = _replace_tags(r"</(p|li|h\d|div|tr)>|<br[^>]*>", "\n", t)
-    t = _replace_tags(r"<[^>]+>", "", t)
+    return INVISIBLE_CHARS.sub("", _without_hidden(_without_code(t)))
+
+
+def _lines(t: str) -> str:
+    """HTML as text, with a line for each paragraph, heading and point, and empty ones between them."""
+    return _replace_tags(r"<[^>]+>", "", _replace_tags(r"</(p|li|h\d|div|tr)>|<br[^>]*>", "\n", t))
+
+
+def _joined(t: str) -> str:
     return re.sub(r"\n\s*\n+", "\n", t).strip()[:MAX_ADVERT].rstrip()
 
 
@@ -1737,16 +1767,37 @@ class _Saved:
     old: bytes | None
     new: bytes
 
+    def kept(self) -> dict[str, str | None]:
+        """The same, as JSON can hold it."""
+        old = None if self.old is None else self.old.decode("utf-8", "surrogateescape")
+        return {"note": str(self.note), "old": old, "new": self.new.decode("utf-8")}
+
     @classmethod
     def read(cls, path: Path) -> _Saved | None:
         """The saved text in `path`, or None when it is damaged."""
         try:
-            saved = json.loads(path.read_bytes())
+            return cls._of(json.loads(path.read_bytes()))
+        except (ValueError, RecursionError):
+            return None
+
+    @classmethod
+    def read_together(cls, path: Path) -> list[_Saved]:
+        """The saved texts that write_together put in `path`, or none when it is damaged."""
+        try:
+            found = [cls._of(saved) for saved in json.loads(path.read_bytes())["together"]]
+        except (ValueError, TypeError, KeyError, RecursionError):
+            return []
+        whole = [saved for saved in found if saved]
+        return whole if len(whole) == len(found) else []
+
+    @classmethod
+    def _of(cls, saved: Any) -> _Saved | None:
+        try:
             note, old, new = Path(saved["note"]), saved["old"], saved["new"].encode("utf-8")
             old = None if old is None else old.encode("utf-8", "surrogateescape")
-            return cls(note, old, new) if note.is_absolute() and "\0" not in str(note) else None
-        except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        except (ValueError, TypeError, KeyError, AttributeError):
             return None
+        return cls(note, old, new) if note.is_absolute() and "\0" not in str(note) else None
 
     def cut(self, now: bytes) -> bool:
         """Whether `now` is what a write that was cut off leaves: nothing, or the start of either text.
@@ -1762,6 +1813,7 @@ def _saved_text(note: Path) -> Path:
     return STATE / WRITING / f"{hashlib.sha256(os.fsencode(note.absolute())).hexdigest()[:32]}.json"
 
 
+TOGETHER = ".together.json"  # what the file with the texts of several notes ends in
 ANY: Any = object()  # for `was`: whatever the note holds
 
 
@@ -1783,12 +1835,7 @@ def write_note(path: Path, text: str, was: bytes | None = ANY) -> None:
             raise OSError(
                 errno.EBUSY, "an earlier write of this note was cut off, and has to be finished first", str(path)
             )
-        saved = {
-            "note": str(path.absolute()),
-            "old": None if old is None else old.decode("utf-8", "surrogateescape"),
-            "new": new.decode("utf-8"),
-        }
-        files.write_private(copy, json.dumps(saved))
+        files.write_private(copy, json.dumps(_Saved(path.absolute(), old, new).kept()))
         # As late as can be: saving the copy takes milliseconds, and a save by you or a sync tool fits in them.
         if was is not ANY and (path.read_bytes() if path.exists() else None) != was:
             _forget(copy)
@@ -1803,6 +1850,61 @@ def write_note(path: Path, text: str, was: bytes | None = ANY) -> None:
                 _log.error("%s may be cut short: the disk refused its text back. rolecrawl will write it again", path)
             raise
         _forget(copy)
+
+
+def write_together(notes: Sequence[tuple[Path, str, bytes | None]]) -> None:
+    """Write several notes of a role so that all of them have their new text or none does, whatever stops it.
+
+    Each is a note, its new text, and what it held when that was worked out: None for one to be made. When any holds
+    something else by now, nothing is written, and NoteChangedError names it. As in write_note, the texts are saved
+    first, here in one file. So a write that fails puts back the notes before it, and finish_writes writes the rest
+    when the program was stopped. Hold locked() from reading the notes to the end of this.
+
+    You can save one of them while the others are written. So each is compared once more just before its own write,
+    and before it is put back: one that you saved keeps what you wrote, and the others go back as after a failed write.
+    """
+    all_of = [_Saved(path.absolute(), was, text.encode("utf-8")) for path, text, was in notes]
+    copy = _saved_text(notes[0][0]).with_suffix(TOGETHER)
+    files.write_private(copy, json.dumps({"together": [saved.kept() for saved in all_of]}))
+    try:  # as late as can be, as in write_note
+        if changed := [saved.note for saved in all_of if _held(saved.note) != saved.old]:
+            raise NoteChangedError(changed[0])
+    except OSError:
+        _forget(copy)
+        raise
+    touched: list[_Saved] = []
+    try:
+        for saved in all_of:
+            if _held(saved.note) != saved.old:
+                raise NoteChangedError(saved.note)
+            touched.append(saved)
+            files.write_text(saved.note, saved.new.decode("utf-8"), flush=True)
+    except BaseException:  # Ctrl+C too
+        back = [_taken_back(saved) for saved in touched]
+        if all(back):
+            _forget(copy)
+        else:
+            _log.error(
+                "%s may be cut short: the disk refused its text back. rolecrawl will write it again", notes[0][0]
+            )
+        raise
+    _forget(copy)
+
+
+def _taken_back(saved: _Saved) -> bool:
+    """Leave a note as it was before write_together, unless you saved it since. Whether it needs nothing more."""
+    try:
+        now = _held(saved.note)
+    except OSError:
+        return False
+    if now in (saved.old, saved.new) or (now is not None and saved.cut(now)):
+        return _undone(saved.note, saved.old)
+    _log.warning("%s was saved while rolecrawl wrote it, so it keeps what was saved", saved.note)
+    return True
+
+
+def _held(note: Path) -> bytes | None:
+    return note.read_bytes() if note.exists() else None
 
 
 class NoteChangedError(OSError):
@@ -1902,7 +2004,7 @@ def _finish_or_log(copy: Path, vault: Path) -> str:
     if time.monotonic() - _refused.get(copy.name, float("-inf")) < RETRY_AFTER:
         return ""
     try:
-        told = _finish(copy, vault)
+        told = (_finish_together if copy.name.endswith(TOGETHER) else _finish)(copy, vault)
     except Exception as e:  # noqa: BLE001 - one bad file must never stop a command
         if copy.name not in _refused:
             _tell(ui.warn, logging.WARNING, _waits(copy, e))
@@ -1917,7 +2019,7 @@ def _waits(copy: Path, e: Exception) -> str:
     """One line for a note that cannot be finished yet, naming it, or its saved text when that cannot be read."""
     saved = None
     with suppress(OSError):
-        saved = _Saved.read(copy)
+        saved = next(iter(_Saved.read_together(copy)), None) or _Saved.read(copy)
     name = f"{saved.note.parent.name}/{saved.note.name}" if saved else ui.short(copy)
     why = getattr(e, "strerror", None) or type(e).__name__
     return (
@@ -1952,6 +2054,34 @@ def _finish(copy: Path, vault: Path) -> str:
         _tell(ui.say, logging.INFO, f"{name} {text}")
     copy.unlink(missing_ok=True)
     return ""
+
+
+def _finish_together(copy: Path, vault: Path) -> str:
+    """The same for the texts of several notes: each that has not its new text yet gets it, so all of them have.
+
+    One that somebody changed since is left as it is, with its new text in the backups folder.
+    """
+    all_of = _Saved.read_together(copy)
+    if any(files.in_cloud(saved.note) for saved in all_of):
+        return ""
+    wrote, others = False, []
+    for saved in all_of:
+        target = saved.note.resolve()
+        if not target.is_relative_to(vault.resolve()):
+            others.append((saved, "is not in your vault now", ""))
+        elif not target.parent.is_dir():  # the role was archived, renamed or deleted since
+            others.append((saved, "is not there now", ""))
+        elif (now := _held(target)) == saved.old or (now is not None and saved.cut(now)):
+            files.write_text(target, saved.new.decode("utf-8"), flush=True)
+            wrote = True
+        elif now != saved.new:
+            others.append((saved, "has changed since", ", so it was left as it is"))
+    if wrote:
+        name = all_of[0].note.parent.name
+        _tell(ui.say, logging.INFO, f"The notes of {name} were being written when rolecrawl stopped, and are whole now")
+    told = [_keep(copy, *other) for other in others]
+    copy.unlink(missing_ok=True)
+    return told[0] if told else ""
 
 
 def _keep(copy: Path, saved: _Saved, now: str, so: str = "") -> names.Reason:

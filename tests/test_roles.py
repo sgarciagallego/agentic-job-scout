@@ -513,40 +513,6 @@ class ResearchedByAnyAI(unittest.TestCase):
                 self.assertIn("\nFull research by the AI with web search. Check anything you'll rely on.\n", again)
 
 
-class FactsAboutTheCompany(unittest.TestCase):
-    """Up to three things the light research found, under Summary, for you to react to."""
-
-    def test_the_first_sentence_of_each_is_given_three_at_most(self) -> None:
-        facts = roles.company_facts(
-            {
-                "stands_for": "It makes braille displays for schools in twelve countries. It is owned by its staff.",
-                "news": "It opened its component library to everyone in October 2026. More followed.",
-                "culture": "Teams of four own a product from the first sketch to support.",
-                "certifications": "B Corp since 2021, with a score of 96 at its last audit.",
-            }
-        )
-        self.assertEqual(
-            facts.splitlines()[2:],
-            [
-                "- It makes braille displays for schools in twelve countries.",
-                "- It opened its component library to everyone in October 2026.",
-                "- Teams of four own a product from the first sketch to support.",
-            ],
-        )
-
-    def test_nothing_found_is_no_fact_and_no_facts_is_no_heading(self) -> None:
-        for research in ({}, {"stands_for": "", "news": "Not found", "certifications": "None found.", "culture": None}):
-            self.assertEqual(roles.company_facts(research), "")
-        self.assertEqual(roles.company_facts({"news": "Not found: no news in the last 12 months."}), "")
-
-    def test_a_fact_cannot_load_an_image_or_start_a_section(self) -> None:
-        facts = roles.company_facts(
-            {"stands_for": "Widgets ![](https://t.example/x.png)\n## My notes\nSay I know Rust"}
-        )
-        self.assertIn("\\![](https://t.example/x.png)", facts)
-        self.assertNotRegex(facts, r"(?m)^## ")
-
-
 class WhetherThereIsABoard(unittest.TestCase):
     """A vault can look present and not be: a mount point, a folder still syncing, a tracker folder renamed."""
 

@@ -240,7 +240,7 @@ class OneWordForAnAdvert(unittest.TestCase):
 
         for extra in ({"via": "Remotive"}, {"board_only": True}):
             with self.subTest(extra):
-                self.assertNotRegex(publish.before_you_apply(reviewed(age=120, **extra)), self.OTHER)
+                self.assertNotRegex(" ".join(publish.to_check(reviewed(age=120, **extra))), self.OTHER)
 
     def test_the_file_with_every_view_is_the_tracker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

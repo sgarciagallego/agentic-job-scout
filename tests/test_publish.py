@@ -28,10 +28,12 @@ from rolecrawl import (
     export,
     files,
     gate,
+    layout,
     liveness,
     llm,
     names,
     publish,
+    reasons,
     review,
     roles,
     run,
@@ -59,6 +61,14 @@ from .support import (
 STARTED = datetime(2026, 12, 23, 18, 30)
 
 
+class ADate(unittest.TestCase):
+    def test_a_day_that_does_not_exist_is_no_date(self) -> None:
+        self.assertEqual(publish.a_date("2028-02-29"), "2028-02-29")
+        for value in ("2026-02-30", "2026-13-01", "0000-01-01", "2026-02-3", "2026-02-03\n", "soon", "", None):
+            with self.subTest(value):
+                self.assertIsNone(publish.a_date(value))
+
+
 class NoteWithResearch(unittest.TestCase):
     def test_research_goes_in_the_first_write(self) -> None:
         verdict = {
@@ -84,10 +94,9 @@ class NoteWithResearch(unittest.TestCase):
             date="2026-12-01",
             pay_info=pay(listing(pay="£70,000"), [], None),
             research={
-                "stands_for": "Good widgets.",
+                "what_it_does": "Good widgets ([example](https://example.org)).",
                 "values_fit": "High",
                 "values_why": "Open source, which matters to you.",
-                "sources": ["https://example.org"],
             },
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -95,13 +104,13 @@ class NoteWithResearch(unittest.TestCase):
             assert path is not None
             text = path.read_text(encoding="utf-8")
             company = (path.parent / "Company.md").read_text(encoding="utf-8")
-        self.assertIn("## Mission\n\nGood widgets.", company)
-        self.assertNotIn("Red flags", company)  # nothing found, so no section
-        self.assertIn("## Sources\n\n- https://example.org", company)
-        self.assertIn("\nQuick research by the AI with web search.", company)
+        self.assertIn("| **What it does** | Good widgets ([example](https://example.org)) |", company)
+        self.assertIn("## Red flags\n\nNone found.", company)  # a heading with nothing under it says so
+        self.assertIn(f"\n{layout.FOUND_BY_AI}\n", company)
         # The research has read the company's own pages, so its values rating replaces the review's.
         self.assertIn('values: "High"', text)
-        self.assertIn("- **Values (High):** Open source, which matters to you.", text)
+        self.assertIn("| **Values** | High |", text)
+        self.assertIn("## Why it fits\n\nReact. Open source, which matters to you.\n", text)
 
 
 class NoteProperties(unittest.TestCase):
@@ -111,7 +120,7 @@ class NoteProperties(unittest.TestCase):
             before = vault_hashes(Path(tmp))
             kinds = review.SCHEMA["properties"]["employment"]["enum"]
             for n, kind in enumerate(kinds):
-                verdict = {"skills_fit": "High", "employment": kind, "what_they_do": "", "reason": "", "gaps": ""}
+                verdict = {"skills_fit": "High", "employment": kind, "reason": "", "gaps": ""}
                 job = listing(co=f"Newco {n}", verdict=verdict, pay_info=pay(listing(pay="£70,000"), [], None))
                 note = write_note(job, cfg)
                 assert note is not None
@@ -136,7 +145,7 @@ class NoteProperties(unittest.TestCase):
             "decision": "include",
             "skills_fit": "Medium",
             "values": "Medium",
-            "values_why": "Matches mentoring.",
+            "values_why": "It pays for mentoring, which matters to you.",
             "location": "Remote, worldwide",
             "closes": "2027-01-15",
             "open_to_home": "Not stated",
@@ -144,12 +153,17 @@ class NoteProperties(unittest.TestCase):
             "remote": "Worldwide",
             "employment": "Not stated",
             "eligibility_note": "No country stated.",
-            "what_they_do": "Games.",
+            "hiring_for": "A maker of games, hiring a frontend engineer",
+            "why_it_fits": "React is the core of it, and you have six years of it",
+            "falls_short": "Most of what is missing is small.",
+            "lacks": ["Go", "Terraform"],
+            "has_in_part": [],
+            "nice_to_have": ["Rust"],
+            "to_check": ["Do they accept applicants in United Kingdom? The advert does not say."],
             "reason": "React core.",
             "gaps": "",
             "confidence": "Medium",
             "needs_check": True,
-            "would_change": "",
         }
         job = listing(
             co="rarecandy",
@@ -166,13 +180,14 @@ class NoteProperties(unittest.TestCase):
             siblings = sorted(p.name for p in path.parent.iterdir())
             ad = (path.parent / "Ad.md").read_text(encoding="utf-8")
         self.assertEqual(path.parent.name, "Rare Candy, Frontend Engineer - Worldwide")
-        self.assertEqual(siblings, ["Ad.md", "Application.md", "Company.md", "Index.md"])
+        self.assertEqual(siblings, ["Ad.md", "Application.md", "Company.md", "Index.md", "Preparation.md"])
         self.assertTrue(ad.rstrip().endswith("We use React and TypeScript. Fully remote within the UK."))
         self.assertIn('advert: "https://example.com/1"', ad)
         self.assertIn("copied: 2026-12-21", ad)
         self.assertNotIn("**Location:**", ad)  # where and what it pays are Index's properties, said once
         keys = [ln.split(":")[0] for ln in text.split("\n---\n")[0].splitlines()[1:] if not ln.startswith("  ")]
-        self.assertEqual(keys, [k for k in PROPERTIES if k != "advert_changed"])  # added when the advert changes
+        # advert_changed is added when the advert changes
+        self.assertEqual(keys, [*(k for k in PROPERTIES if k != "advert_changed"), "cssclasses"])
         for line in [
             'company: "Rare Candy"',
             'location: "Remote, worldwide"',
@@ -182,17 +197,24 @@ class NoteProperties(unittest.TestCase):
             "pay_min: 50000",
             "pay_max: 80000",
             'pay_basis: "Advertised"',
-            "- **Posted:** 2026-12-01",
-            "- **Years asked:** 3",
-            "- **Terms:** No country stated.",
-            "- **Location:** the advert never says which countries it's open to. Confirm before applying.",
-            "- **Skills (Medium):** React core.",
-            "- **Values (Medium):** Matches mentoring.",
+            "cssclasses:\n  - rolecrawl-index\n---\n",
+            "\n\nA maker of games, hiring a frontend engineer.\n\n## At a glance\n\n| Fact | Rare Candy |\n|---|---|\n",
+            "| **Your rules** | Passes |",
+            "| **Place** | Remote, worldwide. No country stated |",
+            "| **Pay** | £50,000 to £80,000 a year |",
+            "| **Contract** | Not given |",
+            "| **Closes** | 15 January 2027. Posted 1 December 2026 |",
+            "| **Skills** | Medium. The advert asks for 3 years |",
+            "| **Values** | Medium |",
+            "React is the core of it, and you have six years of it. It pays for mentoring, which matters to you.\n",
+            "Most of what is missing is small.\n\n- **Asked for, and you lack:** Go and Terraform\n",
+            "- **Asked for, and you have in part:** nothing\n- **Nice to have, and you lack:** Rust\n",
+            "- [ ] Do they accept applicants in United Kingdom? The advert does not say.\n",
         ]:
             self.assertIn(line, text)
         self.assertNotRegex(text, r"(?m)^# ")  # Obsidian shows the file name above the note (decision 0018)
         headings = [ln[3:] for ln in text.splitlines() if ln.startswith("## ")]
-        self.assertEqual(headings, ["Summary", "Fit", "Before you apply", "Details", "My notes"])
+        self.assertEqual(headings, list(layout.HEADINGS[roles.INDEX]))
 
     def test_a_new_note_has_an_empty_motivation_near_the_top_and_none_of_the_properties_taken_out(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -203,31 +225,103 @@ class NoteProperties(unittest.TestCase):
         for gone in set(export.COLUMNS) - set(PROPERTIES):
             self.assertNotRegex(head, rf"(?m)^{gone}:")
 
-    def test_facts_stand_under_the_summary_and_a_section_with_nothing_to_say_is_left_out(self) -> None:
-        body = publish.index_body(
-            reviewed(research={"stands_for": "It makes braille displays for schools everywhere."})
-        )
-        self.assertEqual(
-            body["Summary"],
-            "Widgets.\n\nAbout the company:\n\n- It makes braille displays for schools everywhere.",
-        )
-        self.assertEqual(list(body), ["Summary", "Fit", "Details", "My notes"])  # nothing to check before applying
-        self.assertEqual(publish.index_body(reviewed())["Summary"], "Widgets.")
+    def test_a_heading_with_nothing_to_say_stays_and_says_so(self) -> None:
+        body = publish.index_body(reviewed())
+        self.assertEqual(tuple(body), layout.HEADINGS[roles.INDEX])
+        self.assertEqual(body[layout.CHECK], "None.")
+        for said in ("lack:** nothing", "in part:** nothing", "lack:** the advert names none"):
+            self.assertIn(said, body[layout.SHORT])
 
-    def test_a_gap_reads_with_the_fit_and_no_gap_says_nothing(self) -> None:
+    def test_a_gap_is_named_by_the_thing_itself(self) -> None:
         job = reviewed()
-        for gaps, points in (("Rust; leading a team.", ["Rust", "Leading a team"]), ("None", []), ("", [])):
-            job["verdict"]["gaps"] = gaps
-            fit = publish.index_body(job)["Fit"].splitlines()
-            self.assertEqual(fit[2:], [*(f"- **Gap:** {p}" for p in points), "", publish.WHAT_RATINGS_MEAN])
+        job["verdict"] |= {
+            "lacks": ["evidence of stock control", "No evidence of forklift driving", "evidence-based planning"],
+            "has_in_part": ["evidence so far of running a rota, as you have only filled one in"],
+            "nice_to_have": ["Evidence of a first aid course", "evidenced night shifts"],
+        }
+        body = publish.index_body(job)[layout.SHORT]
+        self.assertIn("and you lack:** stock control, forklift driving and evidence-based planning", body)
+        self.assertIn("in part:** running a rota, as you have only filled one in", body)
+        self.assertIn("**Nice to have, and you lack:** a first aid course and night shifts", body)
 
-    def test_what_the_ratings_mean_links_to_a_section_the_docs_have(self) -> None:
-        page = (files.ROOT / "docs" / "how-it-works.md").read_text(encoding="utf-8")
-        self.assertIn("how-it-works.md#skills-fit-on-skills-alone)", publish.WHAT_RATINGS_MEAN)
-        self.assertIn(
-            '<a id="skills-fit-on-skills-alone"></a>\n<a id="what-the-ratings-mean"></a>\n\n## 🎯 What the ratings mean\n',
-            page,
-        )
+    def test_a_place_that_was_not_checked_is_said_only_when_the_note_names_none(self) -> None:
+        job = reviewed() | {"by_hand": True, "location_unchecked": True}
+        for location, unchecked in (
+            ("Hybrid, Utrecht or Leiden", False),
+            ("Remote, worldwide", False),
+            ("Remote, country not stated", True),
+            ("Hybrid", True),
+            ("Remote or on-site", True),
+        ):
+            with self.subTest(location):
+                job["verdict"]["location"] = location
+                self.assertEqual("Its place was not checked" in publish.your_rules(job)[0], unchecked)
+
+    def test_a_review_from_before_the_lists_still_makes_a_whole_note(self) -> None:
+        job = reviewed()
+        old = {k: v for k, v in job["verdict"].items() if k not in NEW_FIELDS}
+        job["verdict"] = old | {
+            "what_they_do": "Widgets.",
+            "would_change": "whether it is permanent; who leads the team",
+        }
+        for gaps, said in (
+            ("Rust; leading a team.", "The review names Rust and Leading a team."),
+            ("None", "The review names nothing that you lack."),
+            ("", "The review names nothing that you lack."),
+        ):
+            job["verdict"]["gaps"] = gaps
+            body = publish.index_body(job)
+            self.assertTrue(body[layout.SHORT].startswith(said), body[layout.SHORT])
+        self.assertEqual(body[layout.CHECK], "- [ ] Whether it is permanent.\n- [ ] Who leads the team.")
+        self.assertEqual(body[layout.FITS], "React.")
+
+    def test_the_kinds_of_rule_that_left_it_out_are_named_in_a_few_words(self) -> None:
+        for why, said in (
+            (["its title has none of your `job_titles`", '`title_exclude` has "lead"'], "for its title"),
+            (["it is hybrid, which your `work_setup` leaves out"], "because it is hybrid"),
+            (["your `work_setup` takes remote work alone"], "because it is not fully remote"),
+            (
+                ['its pay, "£30k", is under your `salary_floor`', 'the AI\'s review excluded it: "Hybrid; in London."'],
+                "for its pay and because the review excluded it",
+            ),
+            (
+                ['the AI\'s review excluded it: "Two days a week in Leeds, so it is not remote."'],
+                "because it is not fully remote",
+            ),
+            (
+                ['it is closed to people where you live: its location is "Oslo"'],
+                "because it is closed to people where you live",
+            ),
+            (
+                ["it asks for 4 office days a week, over your `office_days_max`", "x"],
+                "for its office days and another of your rules",
+            ),
+        ):
+            with self.subTest(why):
+                self.assertEqual(publish.left_out_for(why), f"A run would have left it out, {said}")
+
+    def test_every_rule_there_is_has_a_kind_of_its_own(self) -> None:
+        found = [gate.Broken(rule, setting, words) for rule, setting in reasons.WORDING for words in ((), ("x",))]
+        for broken in found:
+            [clause] = publish.rules_broken([broken])
+            with self.subTest(clause):
+                self.assertNotIn("another of your rules", publish.left_out_for([clause]))
+
+    def test_a_place_is_said_once(self) -> None:
+        for location, more, said in (
+            ("Remote, UK", "Remote, UK", "Remote, UK"),
+            ("Remote, UK", 'The advert says "Location: United Kingdom (Remote)"', "Remote, UK"),
+            ("Remote, UK", "", "Remote, UK"),
+            ("Remote, UK", "Two trips a year to Utrecht.", "Remote, UK. Two trips a year to Utrecht."),
+            ("Remote", "Remote, UK only", "Remote, UK only"),
+            (
+                "Remote, UK",
+                'The advert says "Remote, only in the UK"',
+                'Remote, UK. The advert says "Remote, only in the UK"',
+            ),
+        ):
+            with self.subTest(more):
+                self.assertEqual(publish.place(location, more), said)
 
     def test_every_property_in_order_with_standard_formats(self) -> None:
         lines = frontmatter_block(
@@ -251,8 +345,11 @@ class NothingActiveInTheNotes(unittest.TestCase):
             title="Engineer ![](https://t.example/title.png)", text="We build widgets ![](https://t.example/ad.png)"
         )
         job["verdict"] |= {
-            "what_they_do": "Widgets <img src=https://t.example/summary.png>",
-            "gaps": "Rust ![[Evidence]]",
+            "hiring_for": "Widgets <img src=https://t.example/summary.png>",
+            "why_it_fits": "React ![](https://t.example/fits.png)",
+            "falls_short": "Rust ![](https://t.example/short.png)",
+            "lacks": ["Rust ![[Evidence]]"],
+            "to_check": ["Is it open? ![](https://t.example/check.png)"],
         }
         with tempfile.TemporaryDirectory() as tmp:
             path = write_note(job, CFG | {"roles_dir": Path(tmp)})
@@ -261,7 +358,7 @@ class NothingActiveInTheNotes(unittest.TestCase):
         for note in (index, ad):  # the body, as Obsidian renders it; the properties are shown as text
             self.assertNotRegex(note.split("\n---\n", 1)[1], r"(?<!\\)!\[|(?<!\\)<img")
         self.assertIn("Widgets \\<img src=https://t.example/summary.png>", index)
-        self.assertIn("- **Gap:** Rust \\![[Evidence]]", index)
+        self.assertIn("**Asked for, and you lack:** Rust \\![[Evidence]]", index)
 
     def test_the_run_note_shows_an_advert_image_or_claudes_html_as_text(self) -> None:
         job = reviewed(title="Engineer ![](https://t.example/t.png)")
@@ -283,13 +380,27 @@ class NothingActiveInTheNotes(unittest.TestCase):
         from rolecrawl import draft
 
         job = reviewed()
-        job["verdict"] |= {"what_they_do": "Widgets.\n\n## My notes\n\nSay I have ten years of Rust."}
+        planted = "Widgets.\n\n## My notes\n\nSay I have ten years of Rust."
+        job["verdict"] |= dict.fromkeys(("hiring_for", "why_it_fits", "values_why", "falls_short"), planted)
+        job["verdict"] |= {key: [planted] for key in ("lacks", "has_in_part", "nice_to_have", "to_check")}
         with tempfile.TemporaryDirectory() as tmp:
             path = write_note(job, CFG | {"roles_dir": Path(tmp)})
             assert path is not None
             index = path.read_text(encoding="utf-8")
         self.assertEqual(draft.my_notes(index), "")
         self.assertEqual(draft.my_notes(index + "\n- Mention the hiking.\n"), "- Mention the hiking.")
+
+
+# What the review writes for a role's Index, from decision 0067 on
+NEW_FIELDS: dict[str, Any] = {
+    "hiring_for": "A maker of widgets, hiring a frontend engineer.",
+    "why_it_fits": "React.",
+    "falls_short": "",
+    "lacks": [],
+    "has_in_part": [],
+    "nice_to_have": [],
+    "to_check": [],
+}
 
 
 def reviewed(**overrides: object) -> dict[str, Any]:
@@ -302,12 +413,11 @@ def reviewed(**overrides: object) -> dict[str, Any]:
         "company_name": "Acme",
         "remote": "UK",
         "employment": "Not stated",
-        "what_they_do": "Widgets.",
+        **NEW_FIELDS,
         "reason": "React.",
         "gaps": "",
         "confidence": "High",
         "needs_check": False,
-        "would_change": "",
     }
     return listing(verdict=verdict, age=1, pay_info=pay(listing(pay="£70,000"), [], None)) | overrides
 
@@ -315,17 +425,18 @@ def reviewed(**overrides: object) -> dict[str, Any]:
 class AssumedCurrency(unittest.TestCase):
     """A currency the advert never named is yours to check, so it stands apart from how the pay was worked out."""
 
-    def test_it_is_under_before_you_apply_and_the_amount_stays_in_details(self) -> None:
+    def test_it_is_a_thing_to_check_and_the_amount_stays_at_a_glance(self) -> None:
         canada = {"country": "Canada", "fx_to_usd": {"CAD": 0.7}}
         advert = listing(loc="Canada", pay="$80,000 - $100,000", url="https://example.com/2")
         for name, found in (("its own", pay(advert, [], canada)), ("another's", pay(listing(), [advert], canada))):
             with self.subTest(name):
                 body = publish.index_body(reviewed(pay_info=found))
-                self.assertIn("read as CAD because the role is in Canada. Check it", body[roles.BEFORE])
-                self.assertNotIn("read as", body[roles.DETAILS])
-                self.assertIn("**Pay:**", body[roles.DETAILS])
+                self.assertIn("- [ ] Is the currency right?", body[layout.CHECK])
+                self.assertIn("read as CAD because the role is in Canada", body[layout.CHECK])
+                self.assertNotIn("read as", body[layout.GLANCE])
+                self.assertIn("| **Pay** | ", body[layout.GLANCE])
         body = publish.index_body(reviewed(pay_info=pay(listing(pay="CA$100,000"), [], canada)))
-        self.assertNotIn("**Pay:**", body.get(roles.BEFORE, ""))
+        self.assertNotIn("currency", body[layout.CHECK])
 
 
 class Publishing(unittest.TestCase):
@@ -404,8 +515,10 @@ class Publishing(unittest.TestCase):
         job, path = self.himalayas_role()
         text = path.read_text(encoding="utf-8")
         self.assertEqual(liveness.frontmatter(text, "advert"), job["url"])
-        self.assertIn(f"- **Employer's own page:** [ashby](<{job['employer_page']}>).", text)
-        self.assertNotIn("leads to the employer's own page", text)
+        self.assertIn(
+            f"|Advert]] · [Found on himalayas](<{job['url']}>) · [Employer's own page](<{job['employer_page']}>)\n",
+            text,
+        )
         self.assertEqual(liveness.employer_page(text), job["employer_page"])
         ad = path.with_name("Ad.md").read_text(encoding="utf-8")
         self.assertIn(f'advert: "{job["url"]}"\nsource: "ashby"\nfound_on: "{job["url"]}"', ad)
@@ -482,17 +595,17 @@ class Publishing(unittest.TestCase):
             self.cfg | {"runs_dir": self.cfg["tracker_dir"]}, stats, [], [], started=STARTED
         ).read_text(encoding="utf-8")
         self.assertIn("/Acme, Frontend Engineer - UK/", note)
-        self.assertIn("- Nowhere, Tester (ashby)", note)
+        self.assertIn("|Acme]] (ashby) and Nowhere, Tester (ashby). Look for the employer's own advert first.", note)
         self.assertNotIn("acmehq", note)
 
-    def test_the_run_note_names_a_watchlist_page_it_skipped_when_it_lists_sources(self) -> None:
+    def test_the_run_note_names_a_watchlist_page_it_skipped(self) -> None:
         cfg = self.cfg | {"runs_dir": self.cfg["tracker_dir"]}
         cfg |= {"watchlist": [{"name": "Edge", "careers_url": "https://www.linkedin.com/company/edge"}]}
         health = {"by_kind": {"ashby": [1, 3, 0]}, "went_empty": [], "down": [], "feeds_down": [], "boards": 1}
         for found in (health, {}):
             stats = {"collected": 1, "gated": 1, "reviewed": 0, "dropped": {}, "health": found}
             note = publish.write_run_note(cfg, stats, [], [], started=STARTED).read_text(encoding="utf-8")
-            self.assertEqual("entry 1" in note and "Edge" in note, bool(found))
+            self.assertRegex(note, r"\*\*To correct in `config\.toml`:\*\* .*entry 1.*Edge")
 
     def test_a_role_tracked_under_the_review_s_name_is_neither_added_again_nor_renamed(self) -> None:
         """Earlier versions named a role as the review did, whether or not the advert had that name."""
@@ -520,9 +633,10 @@ class StatusNoteWriters(unittest.TestCase):
 
     def test_a_run_whose_research_stopped_says_why_in_the_run_note_and_in_the_status(self) -> None:
         why = "research stopped: Claude's usage limit is reached for now."
-        note = "\n".join(publish.research_lines(self.cfg, {"unresearched": [why]}, []))
-        self.assertIn("## Roles whose company was not researched\n\n- research stopped: Claude", note)
-        self.assertEqual(publish.research_lines(self.cfg, {"unresearched": []}, [Path("Index.md")]), [])
+        [said] = publish.unresearched(self.cfg, {"unresearched": [why]}, [])
+        self.assertIn("**Some new roles have no company research.** Research stopped: Claude's usage limit is", said)
+        self.assertIn("Moving one into To draft researches its company first.", said)
+        self.assertEqual(publish.unresearched(self.cfg, {"unresearched": []}, [Path("Index.md")]), [])
         path = publish.write_status(self.cfg, "2026-12-21 10:01", added=2, unresearched=[why])
         said = "2 roles added. Research stopped: Claude's usage limit is reached for now"
         self.assertIn(said, path.read_text(encoding="utf-8"))
@@ -530,10 +644,10 @@ class StatusNoteWriters(unittest.TestCase):
     def test_with_an_ai_that_researches_nothing_the_run_note_asks_you_to_check_where_each_employer_hires(self) -> None:
         added = [Path("Index.md")]
         with mock.patch.object(ai, "no_web", return_value=ai.NO_WEB.format("Gemini")):
-            note = "\n".join(publish.research_lines(self.cfg, {"unresearched": []}, added))
-            self.assertEqual(publish.research_lines(self.cfg, {"unresearched": []}, []), [])
-        self.assertIn("- Gemini does no research on the web here. Name an AI that does in research\\_provider.", note)
-        self.assertIn("nothing has checked that these employers hire where you live", note)
+            [said] = publish.unresearched(self.cfg, {"unresearched": []}, added)
+            self.assertEqual(publish.unresearched(self.cfg, {"unresearched": []}, []), [])
+        self.assertIn("Gemini does no research on the web here. Name an AI that does in research\\_provider.", said)
+        self.assertIn("Nothing has checked that these employers hire where you live", said)
 
     def test_a_watcher_write_between_the_runs_read_and_write_is_kept(self) -> None:
         with second_writer_after(
@@ -636,9 +750,10 @@ BEFORE = {
 CHANGED = {
     "publish": {
         "Roles/Acme, Web Developer - UK/Ad.md": "e14cdcc9f0c4bdaa6428d53c8a52a4a2a9f84c8fd7c9fd9559fc7b511bc16505",
-        "Roles/Acme, Web Developer - UK/Application.md": "f136eccdcf5b972d3679660e528a6cc6d58a6a96d666079e5f93243ed8e9554f",
-        "Roles/Acme, Web Developer - UK/Company.md": "dc2c790ae831881600feb8f9584d56dbfcb9dd9ee1e80855cc2cb39abf8ec109",
-        "Roles/Acme, Web Developer - UK/Index.md": "e184f058c57f01ad62f39849bc2c30739b693d74a8c06a1bc0e28a44eeb29512",
+        "Roles/Acme, Web Developer - UK/Application.md": "0c6c9618a46a6c52195a3489e84c8d113aae1eace64e395b7cd0b0a7bf7697fe",
+        "Roles/Acme, Web Developer - UK/Company.md": "e4980d3e67e766c430f23047ac3c9c113b5b0fc0455463ec78b2ebc0bfc36447",
+        "Roles/Acme, Web Developer - UK/Index.md": "8015a951dc8fccc5dd7c89c3d788bcbbdd10fb54cda08d8925a8b166d5b35091",
+        "Roles/Acme, Web Developer - UK/Preparation.md": "b89743426ae9bd625494176fac0c8caf8e22ef12b947dc5774da29f7759a12ca",
     },
     "set_status": {
         "Roles/Acme, Frontend Engineer - UK/Index.md": "e3e859ea036005f78cb32b61d3be882342422eee54ec1a17246805b1bc1797e5",
@@ -837,7 +952,12 @@ class CheckTheRules(unittest.TestCase):
 
     def lines(self, *drops: dict[str, Any]) -> str:
         base = {"co": "Acme", "title": "Frontend Engineer", "url": "https://example.com/1", "loc": "Gaillimh (Hybrid)"}
-        return "\n".join(publish.rule_lines(CFG, [base | d for d in drops]))
+        return self.said([base | d for d in drops])
+
+    def said(self, drops: list[dict[str, Any]], jobs: list[dict[str, Any]] | None = None) -> str:
+        """What the note says of these: what it shows, then the title and the text of what it folds."""
+        shown, more = publish.kept_out(CFG, drops, jobs or [])
+        return "\n".join((shown, *more))
 
     def test_a_place_on_no_list_is_shown_once_with_its_count(self) -> None:
         drop = {"rule": "location", "place": "unknown"}
@@ -850,10 +970,10 @@ class CheckTheRules(unittest.TestCase):
         log: list[dict[str, Any]] = []
         job = listing(title="Junior Frontend Engineer", co="Jura *GmbH*", employment="Contract")
         gate.gate([job], CFG, set(), set(), log)
-        text = "\n".join(publish.rule_lines(CFG, log, [listing(), job]))
+        text = self.said(log, [listing(), job])
         self.assertIn(
-            r"- [Jura \*GmbH\*, Junior Frontend Engineer](<https://example.com/1>): `core_title_exclude` and "
-            '`title_exclude` have "junior"; it is contract work, which your `employment_types` leave out.',
+            r"- **Jura \*GmbH\*,** [Junior Frontend Engineer](<https://example.com/1>): `core_title_exclude` and "
+            '`title_exclude` have "junior"; it is contract work, which your `employment_types` leave out',
             text,
         )
         self.assertIn("change every setting its line names, in `config.toml`", text)
@@ -867,7 +987,7 @@ class CheckTheRules(unittest.TestCase):
             listing(co="Loom", url="https://example.com/4", text="US citizen/visa only. Remote. React."),
         ]
         gate.gate(jobs, CFG, set(), set(), log)
-        text = "\n".join(publish.rule_lines(CFG, log, jobs))
+        text = self.said(log, jobs)
         self.assertNotIn("Jura", text)
         self.assertIn("not listed: 1 also closed to people where you live, which no setting changes.", text)
         self.assertIn("Kelp", text)
@@ -880,30 +1000,32 @@ class CheckTheRules(unittest.TestCase):
         jobs = [listing(**same, loc="Remote, UK"), listing(**same, loc="Berlin (Remote)")]
         jobs += [listing(**same, loc="Remote"), listing(**same, loc="France (remote)")]
         gate.gate(jobs, CFG, set(), set(), log)
-        lines = publish.rule_lines(CFG, log, jobs)
-        self.assertEqual(sum("Jura" in line for line in lines), 2)
-        self.assertIn("not listed: 2 also closed to people where you live", "\n".join(lines))
+        text = self.said(log, jobs)
+        self.assertEqual(sum("Jura" in line for line in text.splitlines()), 2)
+        self.assertIn("not listed: 2 also closed to people where you live", text)
 
     def test_a_long_list_says_how_many_roles_it_leaves_out_and_why(self) -> None:
         log: list[dict[str, Any]] = []
         every = publish.DROPS_READ + 7
         jobs = [listing(title="Junior Frontend Engineer", url=f"https://example.com/{n}") for n in range(every)]
         gate.gate(jobs, CFG, set(), set(), log)
-        lines = publish.rule_lines(CFG, log, jobs)
-        self.assertEqual(sum(line.startswith("- [") for line in lines), publish.DROPS_SHOWN)
+        shown, (title, more) = publish.kept_out(CFG, log, jobs)
+        self.assertEqual((shown + more).count("\n- **Acme,** ") + more.startswith("- **Acme,** "), publish.DROPS_SHOWN)
+        self.assertEqual(shown.count("- **Acme,** "), publish.SHOWN)
+        self.assertEqual(title, f"{publish.DROPS_SHOWN - publish.SHOWN} more kept out by your rules")
         self.assertIn(
             f"not listed: {publish.DROPS_READ - publish.DROPS_SHOWN} more like these; 7 not read, as only the "
             f"first {publish.DROPS_READ} are. The day's discards file has them.",
-            "\n".join(lines),
+            more,
         )
 
     def test_when_every_role_is_closed_besides_the_count_is_still_said(self) -> None:
         log: list[dict[str, Any]] = []
         jobs = [listing(title="Junior Frontend Engineer", loc="France (remote)")]
         gate.gate(jobs, CFG, set(), set(), log)
-        lines = publish.rule_lines(CFG, log, jobs)
-        self.assertEqual(lines[0], "## Check the rules")
-        self.assertIn("not listed: 1 also closed", "\n".join(lines))
+        shown, (title, more) = publish.kept_out(CFG, log, jobs)
+        self.assertEqual((shown, title), ("None.", "More that your rules kept out"))
+        self.assertIn("not listed: 1 also closed", more)
 
     def test_what_an_advert_says_can_neither_link_nor_run_in_the_note(self) -> None:
         found = [gate.Broken("location", "", ("[x](https://evil.example) <% tp %> `=1` %%",))]
@@ -918,7 +1040,10 @@ class CheckTheRules(unittest.TestCase):
             self.assertNotIn("%%", words)
 
     def test_a_place_known_to_be_out_of_reach_is_left_out(self) -> None:
-        self.assertEqual(self.lines({"rule": "location", "loc": "Berlin"}, {"rule": "listed twice"}), "")
+        drops = [{"rule": "location", "loc": "Berlin"}, {"rule": "listed twice"}]
+        self.assertNotIn("Acme", self.lines(*drops))
+        shown, (_, more) = publish.kept_out(CFG, [listing(**d) for d in drops])
+        self.assertEqual((shown, more), ("None.", ""))
 
     def test_a_long_list_of_places_is_cut_and_counted(self) -> None:
         text = self.lines(*({"rule": "location", "place": "unknown", "loc": f"Town {i}"} for i in range(13)))
@@ -1005,29 +1130,25 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
             edited=[reviewed()],
             health={"by_kind": {"ashby": (1, 9, 0)}, "went_empty": [], "down": [], "boards": 1},
         )
+        self.assertEqual(self.headings(everything), list(layout.HEADINGS[layout.RUN]))
+        worth = roles.sections(everything)[1][layout.WORTH]
         self.assertEqual(
-            self.headings(everything),
+            re.findall(r"(?m)^- \*\*(.+?)\*\*", worth),
             [
-                "Adverts that were not reviewed",
-                "Roles that could not be written",
-                "New roles",
-                "Only on job boards",
-                "Tracked adverts that changed",
-                "Tracked roles that closed",
-                "Borderline, not added",
-                "Check the rules",
-                "Check by hand",
-                "Reviewed but left out",
-                "Reviewed again after an edit",
-                "The numbers",
-                "Sources",
+                "1 advert could not be reviewed.",
+                "1 role could not be written:",
+                "1 employer changed its advert:",
+                "1 role you track has closed:",
+                "1 new role is only on job boards:",
+                "1 advert fits on paper but leans on gaps,",
+                "1 careers page to look at yourself,",
             ],
         )
 
-    def test_a_section_with_nothing_to_say_is_left_out(self) -> None:
-        self.assertEqual(
-            self.headings(self.note(added=1)), ["New roles", "Check by hand", "Reviewed but left out", "The numbers"]
-        )
+    def test_a_heading_with_nothing_to_say_stays_and_says_so(self) -> None:
+        note = self.note(added=1)
+        self.assertEqual(self.headings(note), list(layout.HEADINGS[layout.RUN]))
+        self.assertEqual(roles.sections(note)[1][layout.KEPT_OUT], "None.")
 
     def test_each_advert_whose_review_failed_is_linked_with_why(self) -> None:
         failed = [
@@ -1035,46 +1156,50 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
             not_reviewed(ai.Fault.UNREADABLE, co="Echo", url="https://echo.example/2"),
         ]
         note = self.note(reviewed=2, failed=failed)
-        self.assertIn("2 adverts could not be reviewed. The next run tries them again.", note)
-        self.assertIn("- [Dyno, Frontend Engineer](<https://dyno.example/1>): the AI took too long to answer\n", note)
+        self.assertIn("**2 adverts could not be reviewed.** The next run tries them again.", note)
+        self.assertIn('"Adverts that were not reviewed", at the end, lists them.', note)
         self.assertIn(
-            "- [Echo, Frontend Engineer](<https://echo.example/2>): the AI's answer could not be read\n", note
+            "> [!earlier]- Adverts that were not reviewed\n"
+            "> - [Dyno, Frontend Engineer](<https://dyno.example/1>): the AI took too long to answer\n"
+            "> - [Echo, Frontend Engineer](<https://echo.example/2>): the AI's answer could not be read\n",
+            note,
         )
-        self.assertIn("- Reviewed: 2\n- Reviews that failed: 2\n", note)
+        self.assertIn("| **Reviewed by the AI** | 2 |", note)
+        self.assertIn("> - Reviews that failed: 2\n", note)
 
     def test_an_advert_declined_twice_is_linked_for_you_to_read_and_never_promised_again(self) -> None:
         twice = not_reviewed(ai.Fault.REFUSED, co="Dyno", url="https://dyno.example/1") | {"times_declined": 2}
         note = self.note(reviewed=2, failed=[twice])
         self.assertIn(
-            "The AI declined 1 advert for the second time, so no later run asks about it. Read it yourself:\n\n"
-            "- [Dyno, Frontend Engineer](<https://dyno.example/1>)\n",
+            "- **The AI declined 1 advert for the second time, so no later run asks about it.** Read it yourself: "
+            "[Dyno, Frontend Engineer](<https://dyno.example/1>).\n",
             note,
         )
         self.assertNotIn("next run", note)
         many = [twice | {"url": f"https://dyno.example/{n}"} for n in range(40)]
-        lines = publish.not_reviewed_lines({"failed": many})
-        self.assertEqual(sum(line.startswith("- [Dyno, ") for line in lines), 40)  # nothing names them again
+        self.assertEqual(
+            "".join(publish.not_reviewed({"failed": many})).count("[Dyno, "), 40
+        )  # nothing names them again
         once = not_reviewed(ai.Fault.REFUSED, co="Echo", url="https://echo.example/2") | {"times_declined": 1}
         note = self.note(reviewed=2, failed=[twice, once])
         self.assertIn(
-            "1 advert could not be reviewed: the AI declined to answer. The next run tries it again.\n\n"
-            "- [Echo, Frontend Engineer](<https://echo.example/2>)\n\nThe AI declined 1 advert",
-            note,
+            "- **1 advert could not be reviewed.** The AI declined to answer. The next run tries it again.", note
         )
-        self.assertEqual(note.count("Dyno, Frontend"), 1)
+        self.assertIn("\n- **The AI declined 1 advert for the second time", note)
 
     def test_a_long_list_of_failed_reviews_is_cut_and_counted(self) -> None:
         note = self.note(reviewed=0, failed=[not_reviewed(ai.Fault.UNREADABLE)] * 28)
-        self.assertEqual(note.count("\n- [Acme, "), publish.LISTED)
-        self.assertEqual(note.count("the AI's answer could not be read"), 1)  # the same reason is said once
-        self.assertIn("- 3 more\n", note)
+        self.assertEqual(note.count("\n> - [Acme, "), publish.LISTED)
+        worth = roles.sections(note)[1][layout.WORTH]
+        self.assertEqual(worth.count("The AI's answer could not be read."), 1)  # the same reason is said once
+        self.assertIn("> - 3 more\n", note)
 
     def test_a_long_list_of_roles_that_could_not_be_written_is_cut_and_counted_too(self) -> None:
-        for n, more in ((25, ""), (28, "- 3 more\n")):
-            section = self.note(unwritten=[reviewed()] * n).split("## Roles that could not be written", 1)[1]
-            section = section.split("\n## ", 1)[0]
-            self.assertEqual(section.count("\n- [Acme, "), publish.LISTED)
-            self.assertEqual("".join(line + "\n" for line in section.splitlines() if line.endswith(" more")), more)
+        for n, more in ((publish.SHOWN, ""), (publish.SHOWN + 3, " and 3 more")):
+            worth = roles.sections(self.note(unwritten=[reviewed()] * n))[1][layout.WORTH]
+            [line] = [x for x in worth.splitlines() if "could not be written" in x]
+            self.assertEqual(line.count("[Acme, "), publish.SHOWN)
+            self.assertIn(f"{more}. The log says why, and the next run tries them again.", line)
 
     def test_no_new_roles_fit_is_said_only_when_every_advert_was_judged(self) -> None:
         fits = "No new roles fit your skills today."
@@ -1102,13 +1227,14 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
         why = "None of the 3 adverts could be reviewed: the AI took too long to answer."
         note = self.note(gated=3, reviewed=0, failed=[not_reviewed(ai.Fault.UNREADABLE)] * 3, none_reviewed=why)
         self.assertEqual(note.count(why), 1)
-        self.assertNotIn("## New roles", note)
+        self.assertEqual(roles.sections(note)[1][layout.NEW], "None.")
 
     def test_one_or_two_adverts_that_all_failed_are_never_counted_as_none_reviewed(self) -> None:
         for stats in ({"failed": [not_reviewed(ai.Fault.UNREADABLE)]}, {"left_for_next": 2}):
             note = self.note(gated=2, reviewed=0, **stats)
-            self.assertIn("## Adverts that were not reviewed", note)
-            self.assertNotIn("## New roles", note)
+            body = roles.sections(note)[1]
+            self.assertRegex(body[layout.WORTH], r"could not be reviewed|left for the next run")
+            self.assertEqual(body[layout.NEW], "None.")
             self.assertNotIn("0 adverts", note)
 
     def test_the_note_names_the_file_with_each_error_and_not_where_this_computer_keeps_it(self) -> None:

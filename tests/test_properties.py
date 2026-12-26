@@ -20,6 +20,7 @@ from rolecrawl import (
     files,
     headings,
     init,
+    layout,
     liveness,
     names,
     properties,
@@ -493,7 +494,7 @@ class WhatInitChanges(OlderVault):
     def test_what_it_leaves_is_what_new_notes_have_so_a_run_rewrites_none(self) -> None:
         self.offer()
         after = self.hashes()
-        self.assertEqual(roles.refresh_documents(self.cfg), 0)
+        self.assertEqual(layout.refresh_documents(self.cfg), 0)
         self.assertEqual(self.hashes(), after)
         self.assertEqual(roles.application_note(self.cfg, self.acme.name), NEWER["Application"])
         new = NEWER["Company"].replace("by Claude", "by the AI")  # an older note goes on saying which AI it was
@@ -650,7 +651,7 @@ class BeforeInitRuns(OlderVault):
 
     def test_a_run_after_the_update_writes_none_of_the_older_notes(self) -> None:
         before = self.hashes()
-        self.assertEqual(roles.refresh_documents(self.cfg), 0)
+        self.assertEqual(layout.refresh_documents(self.cfg), 0)
         self.assertEqual(self.hashes(), before)
 
     def test_calibrate_counts_a_reason_under_either_name_and_both_when_there_are_two(self) -> None:
@@ -663,7 +664,7 @@ class BeforeInitRuns(OlderVault):
     def test_the_export_has_the_reason_in_both_columns_and_the_tags_a_note_has(self) -> None:
         self.write(self.bolt / "Index.md", NEWER["Index"].replace("source:", "tags:\n  - dream\nsource:"))
         header, *rows = export.Csv().render(list(publish.tracked_roles(self.cfg)), False).decode().splitlines()
-        self.assertIn(",why_not,tags,motivation,dealbreaker,archived,folder", header)
+        self.assertIn(",why_not,tags,motivation,dealbreaker,website,archived,folder", header)
         for row, tags in zip(rows, ("job-role", "dream"), strict=True):
             why = '"Too far, and too junior"'
             self.assertIn(f",{why},{tags},Maps save lives,{why},", row)

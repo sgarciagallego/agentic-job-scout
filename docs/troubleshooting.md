@@ -15,7 +15,7 @@ Most messages say what to do, so this page has only what needs more room than a 
 | The AI | [Signed out, or no answer](#the-ai-is-signed-out-or-cannot-be-reached) · [Other messages](#other-messages-about-the-ai) |
 | A run | [No advert](#no-advert-came-in) · [No new role](#a-run-added-no-roles-or-not-the-one-you-expected) · [No run](#the-daily-run-did-not-happen) · [The schedule](#the-schedule) · [Lines in the log](#lines-in-the-log-that-need-nothing) |
 | The board | [It is empty](#the-board-is-empty) · [A card does nothing](#you-moved-a-card-and-nothing-happened) · [Other cards](#other-problems-with-cards) · [Adding an advert](#adding-an-advert) |
-| A CV or a letter | [No PDF](#no-pdf-was-made) · [Draft failed](#a-card-is-in-draft-failed) · [What the Log says](#what-the-log-says) |
+| A CV or a letter | [No PDF](#no-pdf-was-made) · [Draft failed](#a-card-is-in-draft-failed) · [What the checks say](#what-the-checks-say) |
 | None of these | [Report a problem](#report-a-problem) |
 
 <a id="the-likeliest-problems"></a>
@@ -143,9 +143,9 @@ When it knows nothing of the advert, rolecrawl may not read that employer yet. [
 
 For the whole run, open the newest note in `Runs`, beside the tracker, and look in this order:
 
-1. **Adverts that were not reviewed:** the review failed, and the next run tries again.
-2. **Check the rules:** your rules dropped a role with a title like yours. Each line names the settings to change.
-3. **Borderline** and **Reviewed but left out:** the AI read it, and says why it was left out.
+1. **Worth knowing:** some adverts could not be reviewed, and the next run tries again. Others fit on paper but lean on gaps.
+2. **Turned down by the AI:** the AI read it, and says why it was left out.
+3. **Kept out by your rules:** your rules dropped a role with a title like yours. Each line names the settings to change.
 
 You can also have [a role reviewed again](add-an-advert.md#review-a-role-again).
 
@@ -279,14 +279,18 @@ If you have Chrome, Chromium or Edge already, set `CHROME_PATH` to it ([Show it 
 
 ### A card is in Draft failed
 
-Open the role's `Application` note. The end of its Log says which check failed, and quotes the sentence. The AI has already tried three times, so do one of these:
+Open the role's `Application` note. The box at its top says which check failed, and quotes the sentence, or why the draft stopped. In [a role from an older version](board-reference.md#roles-from-an-older-version), the end of the Log does.
+
+The AI has already tried three times, so do one of these:
 
 - **Correct it yourself.** Change the HTML that the note links, and save it. It is checked again, and the card moves when it passes.
 - **Ask for another draft.** Say what you want under "My notes" in the role's `Index`, and move the card back into **To draft**.
 
-### What the Log says
+<a id="what-the-log-says"></a>
 
-A line that only warns leaves the card in Ready to apply.
+### What the checks say
+
+A line that only warns leaves the card in Ready to apply. It is under "Reread before you send".
 
 | The line | What to do |
 |---|---|

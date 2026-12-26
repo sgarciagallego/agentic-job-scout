@@ -173,7 +173,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 
 The rules look for English words, and a few others named above. So an advert in another language can be dropped as not remote. Or it can pass with its contract terms or office days unread. Other missing information is no reason to drop. An advert with no salary, or a short one, passes on to the review. A location of plain "Remote" passes too. Any sign that the employer hires elsewhere is noted, and that doubt goes to the review. Such a sign is a location rolecrawl does not know, or one abroad when only the advert's text names your country. The office address the job board gives is another. If you live outside the US, a US pension in the benefits is one more. So are US working hours, if you live outside North America.
 
-It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every other drop is recorded in `<date>_discards.jsonl`, in your cache folder. The record has the first rule the advert breaks, with the setting behind it and what matched. `./rolecrawl why` reads it, and works out the other rules from the saved advert. The run note's "Check the rules" reads the roles it lists again, and names every rule each one breaks. So you see everything to change at once. It only counts the roles that are also closed to people where you live, as no change would let them through. When two adverts from one employer have the same title and both pass, one goes on. It is the first whose place raises no doubt. The other is recorded as **listed twice**. An advert that a rule drops never stands in for another. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
+It also skips anything already reviewed (unless the advert has changed since) or already in the tracker. Every other drop is recorded in `<date>_discards.jsonl`, in your cache folder. The record has the first rule the advert breaks, with the setting behind it and what matched. `./rolecrawl why` reads it, and works out the other rules from the saved advert. The run note's "Kept out by your rules" reads the roles it lists again, and names every rule each one breaks. So you see everything to change at once. It only counts the roles that are also closed to people where you live, as no change would let them through. When two adverts from one employer have the same title and both pass, one goes on. It is the first whose place raises no doubt. The other is recorded as **listed twice**. An advert that a rule drops never stands in for another. What's left is ranked by how many of your `boost_keywords` it mentions, less any required skills you lack, then newest first. An advert open for longer than `max_age_days` (180 by default) is marked down.
 
 <a id="3-review"></a>
 
@@ -199,7 +199,7 @@ By default it goes through your Claude Code login (`claude -p`). Another AI is r
   - four or more must-haves that are gaps of any kind, soft skills included, as the job is then not centred on your strengths
   - work that is mostly outside your `field`, or more than 1 year short overall
 
-When the AI is unsure, it rates the gap soft. So the role reaches you, with what would change its mind under "Before you apply", instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
+When the AI is unsure, it rates the gap soft. So the role reaches you, with what would change its mind under "Check before you apply", instead of being dropped. A soft gap lets a role through, but it never lets a CV claim the tool: the claim rules still apply when drafting.
 
 The review is tested on saved adverts with known verdicts, all for web jobs. So it is less tested for other kinds of work.
 
@@ -219,7 +219,7 @@ The AI also answers whether the role is open to someone living in your country, 
 |---|---|
 | Yes | Nothing more |
 | No | The role is left out, with the quoted words as the reason |
-| Not stated | The role is kept. Its location usually reads "country not stated", and "Before you apply" asks you to confirm it |
+| Not stated | The role is kept. Its location usually reads "country not stated", and "Check before you apply" asks where they hire |
 
 The review prompt tells the AI the same: a Not stated role is still eligible on location, and never left out for that alone. Working hours in another time zone can make it a No. That is only when the advert names neither your country, nor its region, nor anywhere in the world. Otherwise they are a note on the role. An advert whose only location is the word "Remote", with no such hours, is Not stated. So is a hybrid or on-site role that names no place.
 
@@ -273,9 +273,9 @@ A figure in the text counts only when words beside it say it is pay, such as "sa
 
 Other currencies are converted to yours at rough built-in rates. A plain "$" is US dollars, unless the pay field also names another dollar, such as CAD.
 
-When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. "Before you apply" says which, and asks you to check. The amount stays in Details. The rules read it the same way.
+When your own currency is another dollar, an advert's plain "$" may be either. If the role is surely in your country, it is read as yours. If not, it is read as US dollars. "Check before you apply" says which, and asks you to check. The amount is in the table at the top. The rules read it the same way.
 
-The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and explains it under Details. The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures. With no figure for a year, it shows the advert's own words.
+The note stores the range as numbers (`pay_min`, `pay_max`), says where it came from (`pay_basis`), and says it in words under "At a glance". A market rate is short there, and its exact figures are folded below the table. The tracker shows it as "€60k to €85k", in your currency's symbol, with "(market)" after market figures. With no figure for a year, it shows the advert's own words.
 
 <a id="5-publish"></a>
 <a id="5-add"></a>
@@ -286,7 +286,7 @@ Each new eligible role at or above `tracker_min_fit` is researched first. The re
 
 Every other role gets its own folder in `Roles/` (see [Role folders](board-and-watcher.md#role-folders)), with status Shortlisted. Folders that already exist are never overwritten. If the vault has gone since the run began, no folder is made in its place, and the next run reviews those roles again. If it goes after the last role, the run stops without its note. Then:
 
-- Each role's **Application** note is brought up to date with the documents saved for it.
+- Each role's **Application** note gets the documents saved for it since.
 - The **run note** is written, and a **desktop notification** is sent on Linux and macOS. A run that added roles, and that nobody watched, tells `notify_url` how many.
 
 <a id="edited-adverts"></a>
@@ -308,14 +308,15 @@ The same advert can appear more than once in a run with slightly different text.
   - It covers the mission, values, culture, benefits, and what employees say on Hacker News, Reddit and blogs.
   - It lists independent certifications, such as B Corp or ISO 27001, checked in the certifier's own directory.
   - It adds news from the last year, red flags, and where the employer hires. Every point has a source.
+  - It looks for the company's own website, for an advert that does not link to it. Code checks the address (`website.py`).
   - It also rates the employer against your `personal_values`.
   - It runs for up to `max_research_per_run` roles in a run, within `research_minutes`.
   - The research runs before the notes are saved, so each one is written once. Otherwise a second write seconds later can leave a sync tool with a conflict. A role whose research fails or runs out of time is saved without it, and the run note and `Status.md` say why.
   - Not every AI can be kept off the sites rolecrawl never reads. With one that cannot, no company is looked up on the web. The `Company` note says so, and names the setting for an AI that can, `research_provider`. The deep research then prepares the role from the advert and your evidence alone.
 - **Again (when you ask):** move a role's card back into To add, and the light research is done again ([Moving a card back](../applications.md#moving-a-card-back)).
   - The advert is read again first. The `Ad` note gets its text as it reads now. It stays as it is when you wrote in it, or may have applied for the role.
-  - The old research leaves `Company` and `Application` only once the new is there. So the next draft researches the role in depth again.
-- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Application` note ([Role notes](../board-reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it leaves the role's `Index` as it is, apart from ticking `research` in an older one that has it. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
+  - The old research leaves `Company` and `Preparation` only once the new is there. So the next draft researches the role in depth again.
+- **Deep (before drafting):** `./rolecrawl research "<Company>"` fills the role's `Company` note in more depth, and its `Preparation` note ([Role notes](../board-reference.md#role-notes) lists the sections). It can take up to 25 minutes. When it finishes, it fills an empty `website` in the role's `Index`, and ticks `research` in an older one that has it. It changes nothing else there. So a card you moved or a note you edited meanwhile stays as you left it. It also adds a line to the `Application` note's Log.
 
 The deep research reads the duties and the team's problem as well as the requirements list. What the job is for is often missing from the list.
 
@@ -336,8 +337,8 @@ A web page or an advert can tell the AI to fetch an address built from what it k
 
 | Step | What it is sent | Tools | What it writes |
 |---|---|---|---|
-| Web step | The advert, its link, the job title and the employer's name. The prompts say "a candidate" where they would name you, and give the language your `locale` names | Web search and page fetching | The `Company` note's sections, and "Their words" in `Application` |
-| Writing step | Your `Evidence.md`, your `elevator_pitch`, `personal_values` and `personal_interests`, your name and `candidate`, the advert, and the web step's findings | None | The rest of `Application`'s prepared sections |
+| Web step | The advert, its link, the job title and the employer's name. The prompts say "a candidate" where they would name you, and give the language your `locale` names | Web search and page fetching | The `Company` note's sections. Then the employer's mission, values, culture, news and own words, for the letter |
+| Writing step | Your `Evidence.md`, your `elevator_pitch`, `personal_values` and `personal_interests`, your name and `candidate`, the advert, and the web step's findings | None | The rest of `Preparation` |
 
 - The review has read your evidence, so its summary of the employer is never sent to research that can read the web. Its name for the employer becomes the role's `company` only when the advert or its link has that name, word for word. The name its job board gives counts too, when it starts with the review's name: `acmehq` for Acme. Otherwise the role gets the name the advert was collected under, the one you typed, or the link's host. Research is sent that `company`, and any change you make to it.
 - An advert that holds several names could still steer which one the review picks. The name it is sent is the one you see on the board, so correct it there if it is wrong.
@@ -408,9 +409,13 @@ rolecrawl/                 a clone of the repository
     direct.py         employers' own adverts, and coverage
     changes.py        edited advert detection
     research.py       company research, light and deep
-    roles.py          the role folder layout: Index, Ad, Company and Application
+    website.py        the company's own website, from an advert's links or the research
+    layout.py         the one format of every note: its headings, rows and limits of words
+    roles.py          a role's folder, and the layout of roles from before that format
     yaml_text.py      reads a property you typed, in each form YAML allows
-    restructure.py    brings role folders from an older layout to that one
+    restructure.py    brings role folders from before version 4 to the layout after it
+    reformat.py       init's offer to give older roles the format of today
+    faithful.py       whether what the AI wrote again says what the older notes say
     places.py         countries, regions and currencies, from data/places.toml
     files.py          the editable files: your copies, prompts, and writing config.toml
     liveness.py       the closed-role check

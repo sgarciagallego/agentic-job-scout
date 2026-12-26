@@ -23,13 +23,13 @@ from .settings import OLD_EMPLOYMENT
 
 log = logging.getLogger(__name__)
 
+# From hiring_for on, the fields are what the role's Index note says, each under a heading of its own (layout.py)
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "decision": {"type": "string", "enum": ["include", "exclude"]},
         "skills_fit": {"type": "string", "enum": ["High", "Medium", "Low"]},
         "values": {"type": "string", "enum": ["High", "Medium", "Low"]},
-        "values_why": {"type": "string"},
         "company_name": {"type": "string"},
         "remote": {"type": "string", "enum": ["UK", "Europe", "Worldwide", "Unclear"]},
         "location": {"type": "string"},
@@ -41,18 +41,23 @@ SCHEMA: dict[str, Any] = {
             "enum": ["Permanent full-time", "Fixed-term", "Contract", "Part-time", "Internship", "Not stated"],
         },
         "eligibility_note": {"type": "string"},
-        "what_they_do": {"type": "string"},
         "reason": {"type": "string"},
         "gaps": {"type": "string"},
         "confidence": {"type": "string", "enum": ["High", "Medium", "Low"]},
         "needs_check": {"type": "boolean"},
-        "would_change": {"type": "string"},
+        "hiring_for": {"type": "string"},
+        "why_it_fits": {"type": "string"},
+        "values_why": {"type": "string"},
+        "falls_short": {"type": "string"},
+        "lacks": {"type": "array", "items": {"type": "string"}},
+        "has_in_part": {"type": "array", "items": {"type": "string"}},
+        "nice_to_have": {"type": "array", "items": {"type": "string"}},
+        "to_check": {"type": "array", "items": {"type": "string"}},
     },
     "required": [
         "decision",
         "skills_fit",
         "values",
-        "values_why",
         "company_name",
         "remote",
         "location",
@@ -61,12 +66,18 @@ SCHEMA: dict[str, Any] = {
         "location_evidence",
         "employment",
         "eligibility_note",
-        "what_they_do",
         "reason",
         "gaps",
         "confidence",
         "needs_check",
-        "would_change",
+        "hiring_for",
+        "why_it_fits",
+        "values_why",
+        "falls_short",
+        "lacks",
+        "has_in_part",
+        "nice_to_have",
+        "to_check",
     ],
 }
 
@@ -135,9 +146,10 @@ def settle_location(v: dict[str, Any], country: str) -> dict[str, Any]:
         v["reason"] = f"Not open to someone living in {country}: {v.get('location_evidence') or 'see the advert'}"
     elif v.get("open_to_home") == "Not stated":
         v["needs_check"] = True
-        ask = f"whether applicants in {country} are accepted"
-        if ask not in (v.get("would_change") or ""):
-            v["would_change"] = "; ".join(x for x in (v.get("would_change"), ask) if x)
+        ask = f"Do they accept applicants in {country}? The advert does not say."
+        asks = list(v.get("to_check") or [])
+        if ask not in asks and not any(country in a and "accept" in a for a in asks):
+            v["to_check"] = [*asks, ask]
     return v
 
 
@@ -249,7 +261,12 @@ def review_one(job: Job, cfg: Config, evidence: str, kept: Kept | None = None) -
         language=places.language(cfg),
     )
     context = f"<evidence>\n{evidence}\n</evidence>"
-    prompt = f"{advert_block(job)}\n\n{files.DATA.format('advert')} Return the JSON verdict."
+    # A role you add is tracked whatever the verdict, so its note needs every field, where a run's is not written
+    whole_note = f" {cfg['first_name']} chose this advert, so fill every field, also if you exclude it."
+    prompt = (
+        f"{advert_block(job)}\n\n{files.DATA.format('advert')} Return the JSON verdict."
+        f"{whole_note if job.get('by_hand') else ''}"
+    )
     by, effort, form = llm.chosen(cfg, "review"), cfg.get("review_effort"), schema(home)
     whole = json.dumps([by.provider.name, by.model, effort, system, context, prompt, form])
     code = hashlib.sha256(whole.encode("utf-8", "surrogatepass")).hexdigest()

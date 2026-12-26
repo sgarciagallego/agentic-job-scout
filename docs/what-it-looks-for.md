@@ -3,7 +3,7 @@
 
 # What rolecrawl looks for
 
-Change the job titles, the kinds of work, the places and the companies that rolecrawl looks for. After a change, look at "Check the rules" in the next [run note](daily-use.md#the-run-note), which names jobs like yours that a rule dropped.
+Change the job titles, the kinds of work, the places and the companies that rolecrawl looks for. After a change, look at "Kept out by your rules" in the next [run note](daily-use.md#the-run-note), which names jobs like yours that a rule dropped.
 
 > [!NOTE]
 > Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.

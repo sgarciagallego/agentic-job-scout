@@ -1024,6 +1024,14 @@ class YourOwnLists(Fixture):
         self.assertRegex(found.what, "the list that starts on line 1: .* That was noticed on line 4[.]$")
         self.assertEqual(found.fix, f"Correct it in {ui.short(path)}.")
 
+    def test_a_setting_left_open_over_several_lines_says_what_to_do_too(self) -> None:
+        file = self.root / "config.toml"
+        files.write_text(file, 'job_titles = [\n  "Engineer"\nskills = []\n')
+        with mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(file)}):
+            _, (found,) = status.trouble()
+        self.assertRegex(found.what, "the list that starts on line 1: .* That was noticed on line 3[.]$")
+        self.assertEqual(found.fix, "The runs stop until you correct it there.")
+
     def test_a_file_that_rolecrawl_reads_only_as_it_ships_needs_nothing(self) -> None:
         for name in ("companies.json", "sample-letter.toml"):
             files.write_text(self.mine / "data" / name, "[")

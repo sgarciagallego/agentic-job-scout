@@ -928,11 +928,14 @@ def _in_table(part: str, mine: dict[str, Any], shipped: dict[str, Any]) -> Itera
         elif lacks := [line for line in needed if line not in entry]:
             yield f"no line for {ui.joined(lacks)} in [{at}]"
         elif odd := [line for line in needed if not _alike(entry[line], right[line])]:
-            yield f"{ui.joined(odd)} in another form in [{at}]"
+            yield f"{ui.joined([f'{line} that is no {_KINDS[type(right[line])]}' for line in odd])} in [{at}]"
         elif part == "currencies" and not name.isidentifier():
             yield f"a code that is not letters alone in [{at}]"
         elif part == "currencies" and not _fits_a_figure(name, entry["pattern"]):
             yield f"a pattern that is no regular expression in [{at}]"
+
+
+_KINDS = {str: "text", list: "list of texts", int: "number", float: "number"}  # what a line of IN_EACH can hold
 
 
 def _alike(mine: object, theirs: object) -> bool:

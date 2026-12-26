@@ -903,14 +903,14 @@ class YourOwnList(unittest.TestCase):
                 (
                     "places",
                     f"{needed}[countries]\n[currencies.KES]\npattern = 'KSh'\nsymbol = 5\nusd = '0.01'\n",
-                    "symbol and usd in another form in [currencies.KES]",
+                    "symbol that is no text and usd that is no number in [currencies.KES]",
                 ),
                 *(
                     (
                         "places",
                         f"{needed}[currencies]\n[countries.Kenya]\n"
                         + "".join(f"{k} = {files.toml_value(v)}\n" for k, v in (kenya | {"places": odd}).items()),
-                        "places in another form in [countries.Kenya]",
+                        "places that is no list of texts in [countries.Kenya]",
                     )
                     for odd in ("Kenya", 5, [5])
                 ),

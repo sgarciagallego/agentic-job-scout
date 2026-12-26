@@ -977,7 +977,8 @@ def trouble() -> tuple[Config | None, list[Problem]]:
         fix = f"The runs stop until you correct it there. {me} init checks it, and asks for what is missing."
         return None, [*step, Problem(SETTINGS, what, fix, tuple(mistakes))]
     except SystemExit as e:  # no TOML
-        return None, [*step, Problem(SETTINGS, *in_two(str(e.code)))]
+        what, fix = in_two(str(e.code))
+        return None, [*step, Problem(SETTINGS, what, fix or "The runs stop until you correct it there.")]
 
 
 @common.keeps_settings

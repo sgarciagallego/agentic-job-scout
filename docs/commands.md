@@ -106,7 +106,7 @@ The adverts of a run are in `~/.cache/rolecrawl/listings/<date>_listings.json`. 
 
 It changes nothing and asks the AI nothing. A problem that it names is the last one there was, which may be over by now. What it cannot find out is "not known", and it does not wait for a vault that takes over five seconds to answer.
 
-It names each of [your own lists](customising.md#lists) that has a mistake, and shows the rest as usual. Any other command stops when it needs such a list. While `places.toml` has the mistake, `status` cannot tell whether your `country`, `currency` and `fx_to_usd` are right, so it says nothing about them.
+It names each of [your own lists](customising.md#lists) that rolecrawl cannot read, and shows the rest as usual. Any other command stops when it needs such a list. While `places.toml` is one of them, `status` cannot tell whether your `country`, `currency` and `fx_to_usd` are right, so it says nothing about them.
 
 On Linux it reads the timer's files, so it does not see a timer that is enabled but stopped. `./rolecrawl doctor` does.
 

@@ -439,7 +439,7 @@ class RepositoryAudit(unittest.TestCase):
         return re.split(r"(?m)^      - ", found[0])
 
     def limits(self, name: str) -> tuple[int, int, list[int]]:
-        """Of a job that runs the tests: its own minutes, the seconds a file of tests has, and each step's minutes."""
+        """Of a job that runs the tests: its own minutes, the seconds a process of tests has, and each step's minutes."""
         top, *steps = self.steps(name)
 
         def limit(of: str, where: str) -> int:
@@ -447,7 +447,7 @@ class RepositoryAudit(unittest.TestCase):
             assert value, f"ci.yml: set {of} to a number in {name}, and for each of its steps that runs the tests"
             return int(value[1])
 
-        tests = [limit("timeout-minutes", step) for step in steps if "run_tests.py" in step]
+        tests = [limit("timeout-minutes", step) for step in steps if "run_tests.py" in step or "-m unittest" in step]
         return limit("timeout-minutes", top), limit("ROLECRAWL_TEST_WATCHDOG", top), tests
 
     def test_the_tests_run_on_macos_on_the_pythons_they_run_on_for_windows(self) -> None:
@@ -468,8 +468,8 @@ class RepositoryAudit(unittest.TestCase):
 
     def test_the_tests_on_a_slow_runner_have_time_to_end(self) -> None:
         # The limit is for one file of tests. The longest took 145 seconds with nothing beside it, and the same code
-        # can take half as long again on one runner as on another.
-        for name in ("test-windows", "test-macos"):
+        # can take half as long again on one runner as on another. On Linux, Python 3.15 runs them all in one process.
+        for name in ("test", "test-windows", "test-macos"):
             with self.subTest(name):
                 self.assertGreaterEqual(
                     self.limits(name)[1],
@@ -479,8 +479,10 @@ class RepositoryAudit(unittest.TestCase):
                 )
 
     def test_a_test_that_hangs_is_named_well_before_ci_stops_the_step_or_the_job(self) -> None:
-        for name in ("test-windows", "test-macos"):
+        for name in ("test", "test-windows", "test-macos"):
             minutes, watchdog, steps = self.limits(name)
+            if name == "test":  # each Python there runs one of its steps
+                steps = [max(steps)]
             with self.subTest(name):
                 self.assertGreaterEqual(
                     min(steps) * 60,

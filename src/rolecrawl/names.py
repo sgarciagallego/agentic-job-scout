@@ -12,7 +12,7 @@ section of docs/commands.md. A rename here reaches every place below:
   pages of the reference to it.
 
 A name with one home and one use stays where it is used: a setting in settings.py, a command in
-cli.COMMANDS, a role property with no label of its own in publish.PROPERTIES. This module imports
+cli.COMMANDS, a role property with no label of its own in index_note.PROPERTIES. This module imports
 nothing from the package, so any module can import it.
 """
 
@@ -39,6 +39,8 @@ class Field:
 # On an Index note: the stylesheet shows five of its properties there. publish.py and layout.py write it, and cards.py
 # leaves it out of a card's fingerprint.
 INDEX_CLASS = "rolecrawl-index"
+# The tag that rolecrawl gave an Index note before decision 0044. That fingerprint counts it still.
+INDEX_TAG = "job-role"
 
 # A status's pill has this class, then the status in lower case with hyphens: tracker.pill makes it so in the
 # base's formula, and templates/job-tracker.css colours each one.
@@ -117,6 +119,8 @@ INTERVIEWING = "Interviewing"
 OFFER = "Offer"
 REJECTED = "Rejected"
 NOT_APPLYING = "Not applying"  # you: the role leaves the board and is kept in Archive/
+# The statuses of a role you applied for: its documents may be the ones the employer has.
+SENT = (APPLIED, INTERVIEWING, OFFER, REJECTED)
 
 # The board's columns, in order. scripts/check_change.py reads this list by its syntax tree, each name to its value.
 STATUSES = [

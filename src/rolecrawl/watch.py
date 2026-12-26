@@ -936,7 +936,7 @@ class Watcher:
         """
         never = float("-inf")
         again = self.unmarked.get(name, never)
-        if (status not in binned.SENT and name not in self.unmarked) or self.clock() < again:
+        if (status not in names.SENT and name not in self.unmarked) or self.clock() < again:
             return
         try:
             binned.mark(self.cfg, name)
@@ -2060,20 +2060,6 @@ def back_to_to_add(stub: Path, ended: str, why: str) -> AddEnded:
     except (OSError, ValueError):  # left in Adding: a later look puts it back, and this try still counts
         log.exception("%s could not be put back in %s; trying again", stub.name, TO_ADD)
     return AddEnded(ended, why)
-
-
-def restore() -> None:
-    """./rolecrawl restore "<Company>": bring a role back from Archive/ to the board, as Shortlisted."""
-    ap = ui.parser(
-        f"Bring a role you moved to {NOT_APPLYING} back to the board, as {names.SHORTLISTED}.",
-        [f'{files.program()} restore "Acme"'],
-    )
-    ap.add_argument("role", help="a company's name, or any unique part of the archived role's folder name")
-    args = ap.parse_args()
-    cfg = config()
-    roles.stop_without_vault(cfg)
-    target = roles.restore(cfg, args.role)
-    ui.ok(f"Restored {target.name}", f"it's back on the board under {names.SHORTLISTED}")
 
 
 def beat(runs: bool, looked: float = 0.0) -> None:

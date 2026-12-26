@@ -1,6 +1,6 @@
 ---
 name: notes-and-alerts-checklist
-description: Checks what a rolecrawl user sees outside the terminal, for ease of use and accessibility. Use when editing tracker.py, publish.py, roles.py, notify.py, export.py, job-tracker.css, or anything the board, a note, an alert or the CSV file shows.
+description: Checks what a rolecrawl user sees outside the terminal, for ease of use and accessibility. Use when editing tracker.py, publish.py, index_note.py, roles.py, restore.py, notify.py, export.py, job-tracker.css, or anything the board, a note, an alert or the CSV file shows.
 license: MIT
 ---
 

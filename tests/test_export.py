@@ -18,7 +18,7 @@ from unittest import mock
 
 from rolecrawl import cli, export, files, names, relocate, restructure, ui
 from rolecrawl.export import safe_cell
-from rolecrawl.publish import PROPERTIES, Role
+from rolecrawl.index_note import PROPERTIES, Role
 
 from .support import fixture_vault, held_files, index_note, own_state_folder, posix_only, vault_hashes
 

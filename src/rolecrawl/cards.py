@@ -28,8 +28,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import common, names, roles, yaml_text
-from .binned import SENT
+from . import common, index_note, names, yaml_text
+from .names import SENT
 from .yaml_text import frontmatter
 
 log = logging.getLogger("cards")
@@ -184,13 +184,10 @@ def rest_of(text: str) -> str:
     whichever the note has, and rolecrawl's own tag whether or not it is there still: so it was in every note when the
     version before kept its fingerprints. `website`, which came later, counts once there is something in it.
     """
-    from .properties import OWN_TAGS  # here: both import this module
-    from .publish import PROPERTIES, Role
-
     apart = {"status", "tags", names.DEALBREAKER.key, names.WHY_NOT, *_moments_of_yours(text)}
-    values = {key: _value(text, key) for key in {*PROPERTIES, *yaml_text.keys(text)} - apart}
-    values[names.WHY_NOT] = Role(Path(), False, text).dealbreaker
-    own = OWN_TAGS[roles.INDEX]
+    values = {key: _value(text, key) for key in {*index_note.PROPERTIES, *yaml_text.keys(text)} - apart}
+    values[names.WHY_NOT] = index_note.Role(Path(), False, text).dealbreaker
+    own = names.INDEX_TAG
     yours = re.sub(rf"(?<![\w/-]){own}(?![\w/-])", " ", _value(text, "tags"))
     values["tags"] = f"{own} {yours}"  # first, wherever it is among them
     if names.INDEX_CLASS in values.get(
@@ -204,9 +201,7 @@ def rest_of(text: str) -> str:
 
 def _moments_of_yours(text: str) -> set[str]:
     """The properties that are not rolecrawl's and hold a date or a time. Their changes are not in rest_of()."""
-    from .publish import PROPERTIES  # here: publish imports this module
-
-    yours = {*yaml_text.keys(text)} - {*PROPERTIES, "tags", names.WHY_NOT}
+    yours = {*yaml_text.keys(text)} - {*index_note.PROPERTIES, "tags", names.WHY_NOT}
     return {key for key in yours if is_moment(_value(text, key))}
 
 

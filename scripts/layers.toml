@@ -35,6 +35,7 @@ modules = [
     "reformat",
     "relocate",
     "rename",
+    "restore",
     "restructure",
     "run",
     "spent",
@@ -113,6 +114,7 @@ modules = [
     "figures",
     "files",
     "fonts",
+    "index_note",
     "names",
     "pdf_pages",
     "pictures",
@@ -133,12 +135,6 @@ modules = [
 [wrong_way]
 imports = [
     # From a higher layer
-    "cards -> properties",
-    "cards -> publish",
     "publish -> status",
-    "roles -> draft",
     "status -> cli",
-    # In a loop inside one layer
-    "roles -> binned",
-    "roles -> cards",
 ]

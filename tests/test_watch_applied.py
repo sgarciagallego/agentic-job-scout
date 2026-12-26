@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, draft, export, files, liveness, publish, roles, watch, yaml_text
+from rolecrawl import cards, common, draft, export, files, index_note, liveness, restore, roles, watch, yaml_text
 
 from .support import MINUTE, ROLE, Board, ended
 
@@ -41,7 +41,7 @@ class TheDayYouApplied(Board):
         return index
 
     def applied(self, index: Path) -> str:
-        return publish.Role(index, False, index.read_text(encoding="utf-8")).value("applied")
+        return index_note.Role(index, False, index.read_text(encoding="utf-8")).value("applied")
 
     @contextlib.contextmanager
     def changed_just_before_the_write(self, index: Path, was: str, now_is: str) -> Iterator[None]:
@@ -84,9 +84,9 @@ class TheDayYouApplied(Board):
         text = index.read_text(encoding="utf-8")
         # As publish writes `found`, and as Obsidian's help shows a date: with no quotes round it
         self.assertIn("\napplied: 2026-12-10\n", text)
-        self.assertIn("applied: 2026-12-10", publish.frontmatter_block({"applied": "2026-12-10"}))
+        self.assertIn("applied: 2026-12-10", index_note.frontmatter_block({"applied": "2026-12-10"}))
         self.assertEqual(yaml_text.frontmatter(text, "applied"), "2026-12-10")
-        out = export.Csv().render([publish.Role(index, False, text)], to_file=False).decode("utf-8")
+        out = export.Csv().render([index_note.Role(index, False, text)], to_file=False).decode("utf-8")
         [row] = csv.DictReader(io.StringIO(out))
         self.assertEqual(row["applied"], "2026-12-10")
 
@@ -192,7 +192,7 @@ class TheDayYouApplied(Board):
         self.drag(index, "Not applying")
         self.wait(MINUTE * 2)
         self.assertFalse(index.exists())
-        roles.restore(self.cfg, ROLE)
+        restore.restore(self.cfg, ROLE)
         self.wait(6)
         self.assertEqual(self.back_to_applied(index), "")
 
@@ -205,7 +205,7 @@ class TheDayYouApplied(Board):
                 self.wait(MINUTE * 2)
                 if not known:  # archived by a version that kept nothing of its card
                     common.saved(cards.CARDS).unlink()
-                roles.restore(self.cfg, index.parent.name)
+                restore.restore(self.cfg, index.parent.name)
                 self.wait(6)
                 self.assertEqual(self.back_to_applied(index), date_then)
 
@@ -355,7 +355,7 @@ class TheDayYouApplied(Board):
             self.drag(index, "Not applying")
             self.wait(MINUTE * 2)
             common.saved(cards.CARDS).unlink()
-            roles.restore(self.cfg, index.parent.name)
+            restore.restore(self.cfg, index.parent.name)
 
         def not_saved(index: Path) -> None:
             with self.cannot_be_saved():
@@ -521,7 +521,7 @@ class TheDayYouApplied(Board):
         for name, date_then in ((ROLE, ""), (later, "2026-12-13")):
             with self.subTest(name):
                 self.at(10, 18)
-                index = roles.restore(self.cfg, name) / old.name
+                index = restore.restore(self.cfg, name) / old.name
                 self.wait(6)
                 self.assertEqual(self.back_to_applied(index), date_then)
 
@@ -532,7 +532,7 @@ class TheDayYouApplied(Board):
         self.role("Ready to apply", ROLE, False, False, True, advert="https://jobs.example.com/acme/2")
         self.wait(6)
         shutil.rmtree(index.parent)
-        roles.restore(self.cfg, ROLE)
+        restore.restore(self.cfg, ROLE)
         self.wait(6)
         self.assertEqual(self.back_to_applied(index), "")
 

@@ -125,7 +125,7 @@ TABLES = (
     ("src/rolecrawl/cli.py", "COMMANDS", "docs/commands.md"),
     ("src/rolecrawl/settings.py", "SETTINGS", "docs/configuration.md"),
     ("src/rolecrawl/names.py", "STATUSES", "docs/board-reference.md"),
-    ("src/rolecrawl/publish.py", "PROPERTIES", "docs/board-reference.md"),
+    ("src/rolecrawl/index_note.py", "PROPERTIES", "docs/board-reference.md"),
 )
 # release-please's pull request comes from this branch of this repository. It is opened with the
 # maintainer's personal token, so its author is the maintainer's login, and the author can't tell it apart:

@@ -23,7 +23,7 @@ from pathlib import Path
 from . import binned, cards, files, names, roles
 from .common import BACKUPS, Config, NoteChangedError, StateBusyError, locked, work_on, write_note
 from .draft import work_name
-from .publish import Role
+from .index_note import Role
 from .watch import SETTLE, last_look
 
 Change = Callable[[Config, Path, str], str]  # a note's text as one of init's changes leaves it

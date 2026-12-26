@@ -65,8 +65,8 @@ from . import (
 )
 from .common import Config, NoteChangedError, change_note, config, end_work, keeps_settings, start_work
 from .files import disk_full
+from .index_note import Role
 from .page_text import text_of
-from .publish import Role
 from .verify_claims import names_a_tool, sources, years_to_mend
 from .yaml_text import frontmatter, set_field
 
@@ -1305,7 +1305,7 @@ def main() -> None:
     text = files.note_text(index)
     was = frontmatter(text, "status")
     try:  # before the card leaves that column, and with it the only sign that you applied
-        if was in binned.SENT or folder.name in binned.unmarked():
+        if was in names.SENT or folder.name in binned.unmarked():
             binned.mark(cfg, folder.name)
     except OSError as e:
         sys.exit(binned.not_marked(cfg, folder, e, "nothing was drafted"))

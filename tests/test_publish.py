@@ -41,8 +41,9 @@ from rolecrawl import (
     tracker,
     yaml_text,
 )
+from rolecrawl.index_note import PROPERTIES, Role, frontmatter_block
 from rolecrawl.pay import pay
-from rolecrawl.publish import PROPERTIES, Role, frontmatter_block, write_note
+from rolecrawl.publish import write_note
 
 from .support import (
     CFG,

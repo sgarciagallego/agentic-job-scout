@@ -47,7 +47,7 @@ from . import (
     website,
 )
 from .common import Config
-from .publish import Role
+from .index_note import Role
 from .watch import SETTLE
 
 PROMPT = "older-notes"

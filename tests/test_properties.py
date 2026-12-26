@@ -19,6 +19,7 @@ from rolecrawl import (
     export,
     files,
     headings,
+    index_note,
     init,
     layout,
     liveness,
@@ -99,7 +100,7 @@ FORMS = {
 
 
 def reason(text: str) -> str:
-    return publish.Role(Path("Index.md"), False, text).dealbreaker
+    return index_note.Role(Path("Index.md"), False, text).dealbreaker
 
 
 class TheReason(unittest.TestCase):

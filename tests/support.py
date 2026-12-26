@@ -63,6 +63,7 @@ from rolecrawl import (
     watch,
 )
 from rolecrawl.common import config
+from rolecrawl.index_note import Role
 from rolecrawl.status import System, status_lines, waits
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))
@@ -1498,7 +1499,7 @@ class Board(unittest.TestCase):
         return (index.parent / f"{name}.md").read_text(encoding="utf-8")
 
     def status(self, index: Path) -> str:
-        return publish.Role(index, False, index.read_text(encoding="utf-8")).value("status")
+        return Role(index, False, index.read_text(encoding="utf-8")).value("status")
 
     def log_of(self, index: Path) -> str:
         """The Log of its Application note, without the dates, in the words of the earlier layout."""

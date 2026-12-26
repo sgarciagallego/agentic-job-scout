@@ -54,8 +54,6 @@ _LIST, _FOLDER = "Files:", "Folder: "
 _DAY = timedelta(days=1)
 STAYED = "The files stayed where they were."
 DISK_FULL = "The disk is full, so the files stayed where they were. Free some space first."
-# The statuses of a role you applied for: its documents may be the ones the employer has.
-SENT = (names.APPLIED, names.INTERVIEWING, names.OFFER, names.REJECTED)
 # What MARK says. It counts by being there, whatever is in it, so one that a full disk left empty does too.
 MARKED = """You may have applied for this role, so the employer may have its CV and cover letter.
 rolecrawl never puts them in its bin while this file is here.
@@ -595,7 +593,7 @@ def was_sent(cfg: Config, role: str, index: str) -> bool:
     from Archive, or by a role of the same name in Archive. When any of these cannot be read, the answer is yes. So it
     is while the watcher still owes the mark.
     """
-    if frontmatter(index, "applied") or frontmatter(index, "status") in SENT:
+    if frontmatter(index, "applied") or frontmatter(index, "status") in names.SENT:
         return True
     try:
         marked = any(_is_there(home / MARK) for home in _homes(cfg, role))

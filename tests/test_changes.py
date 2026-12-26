@@ -59,6 +59,7 @@ class AnotherReading(unittest.TestCase):
     # without a text
     STORED: ClassVar[dict[str, tuple[str, ...]]] = {
         "lever": ("97be17aa0977a55a", "c8f5583c6a131cd1", ""),
+        "pinpoint": ("3618b2a5b8047073", "51c99702803b7017"),
         "recruitee": ("9422f19f3535e35f", "0c619617b5b7dc7e"),
         "teamtailor": ("e4c05b69d5340165", "a637bedf13b80b20"),
     }

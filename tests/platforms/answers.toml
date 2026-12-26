@@ -178,23 +178,21 @@ fetched = 2026-12-26
 url = "https://pexcard.pinpointhq.com/postings.json"
 file = "adverts.json"
 
-# #542: PEX HQ is in New York, the pay is "year", and `benefits` starts with "The base salary range for this role is"
 [[pinpoint.adverts]]
 title = "Campaigns Manager"
-loc = "PEX HQ (remote)"
+loc = "PEX HQ, New York (remote)"
 url = "https://pexcard.pinpointhq.com/en/postings/1a3b7fd0-b88a-469a-8051-08efb1dd6d3f"
-pay = "100000.0-120000.0 USD"
+pay = "100000-120000 USD per year"
 employment = "full_time"
-says = ["About the role\nAs our Campaign Marketing Manager", "Partner with Content to turn each research study", "4+ years of B2B or B2C campaign"]
+says = ["About the role\nAs our Campaign Marketing Manager", "Partner with Content to turn each research study", "4+ years of B2B or B2C campaign", "The base salary range for this role is"]
 
-# #542: PEX HQ is in New York, the pay is "year", and `benefits` starts with "Our benefits are robust"
 [[pinpoint.adverts]]
 title = "Account Executive (Mid-Market)"
-loc = "PEX HQ (remote)"
+loc = "PEX HQ, New York (remote)"
 url = "https://pexcard.pinpointhq.com/en/postings/f3614109-955a-4600-9f89-c95912210867"
-pay = "75000.0-80000.0 USD"
+pay = "75000-80000 USD per year"
 employment = "full_time"
-says = ["As our Mid-Market Account Executive", "3 to 5 years in B2B sales"]
+says = ["As our Mid-Market Account Executive", "3 to 5 years in B2B sales", "Our benefits are robust"]
 
 [recruitee]
 company = "bushburgpropertiesinc"

@@ -359,6 +359,11 @@ class MissingParts(unittest.TestCase):
             ("lever", [{"text": "Dev", "hostedUrl": "u", "workplaceType": "remote"}], "(remote)"),
             ("pinpoint", {"data": [{"title": "Dev", "url": "u", "location": {"name": None}}]}, ""),
             (
+                "pinpoint",
+                {"data": [{"title": "Dev", "url": "u", "location": {"name": "Leeds office", "city": "Leeds"}}]},
+                "Leeds office",
+            ),
+            (
                 "ashby",
                 {"jobs": [{"title": "Dev", "jobUrl": "u", "location": "Remote", "secondaryLocations": [{}]}]},
                 "Remote",

@@ -333,7 +333,7 @@ class Sweeps(unittest.TestCase):
         downloaded.assert_called_once()
 
     def test_a_lost_network_never_marks_the_registry_as_down(self) -> None:
-        for why in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES):
+        for why in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.REFUSED, Refusal.NO_RULES):
             with self.subTest(why):
                 own_state_folder(self)
                 said, asked = self.sweep({"personio": [why] * 200, "ashby": [why] * 200})

@@ -1597,6 +1597,7 @@ class SourceHealth(unittest.TestCase):
             smartrecruiters=(50, "robots.txt says no"),
             ashby=(10, "not there"),
             lever=(4, "no answer"),
+            breezy=(50, "refused to answer"),
         )
         for line in (
             "| Source | Checked | Adverts | Not read |",
@@ -1605,9 +1606,16 @@ class SourceHealth(unittest.TestCase):
             "- SmartRecruiters, 50 of 50: its robots.txt lets no automated reader in, so rolecrawl leaves it alone.",
             "- Ashby, 10 of 50: the job board is not there. The company closed, moved or renamed it.",
             "- Lever, 4 of 50: no answer. The next run asks these first.",
+            "- Breezy, 50 of 50: the site refused to answer rolecrawl. The next run asks these first.",
         ):
             self.assertIn(line, note.splitlines())
-        self.assertEqual(publish.missed_in_words(found), ["41 of the 50 Workday job boards could not be read"])
+        self.assertEqual(
+            publish.missed_in_words(found),
+            ["50 of the 50 Breezy job boards could not be read", "41 of the 50 Workday job boards could not be read"],
+        )
+        self.assertTrue(
+            note.startswith("**Breezy was not read.** All 50 of its job boards refused to answer. "), note[:200]
+        )
 
     def test_a_platform_that_was_asked_to_wait_names_its_boards_and_when_the_longest_rest_is_over(self) -> None:
         busy = "asked for fewer requests"

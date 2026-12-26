@@ -1926,8 +1926,10 @@ type Request = dict[str, Any]  # a request: its address, its headers and what it
 type Answers = Callable[[Request], tuple[int, str, str]]  # for a request: a status, where it leads, and a body
 
 
-def platform_board(name: str, answers: Answers) -> tuple[list[Job] | sources.SourceDownError, list[Request]]:
-    """What a platform's reader gives for the company in answers.toml, or the reason it gives none, and each request.
+def platform_board(
+    name: str, answers: Answers, read: Callable[[dict[str, str]], list[Job]] = platforms.board
+) -> tuple[list[Job] | sources.SourceDownError, list[Request]]:
+    """What `read` gives for the company in answers.toml, or the reason it gives none, and each request.
 
     The answers come in where a connection would be, so everything above it runs: statuses, redirects and pace.
     """
@@ -1956,7 +1958,7 @@ def platform_board(name: str, answers: Answers) -> tuple[list[Job] | sources.Sou
         mock.patch.object(pace, "_log"),
     ):
         try:
-            return platforms.board({"ats": name, "slug": SAVED[name]["company"]}), asked
+            return read({"ats": name, "slug": SAVED[name]["company"]}), asked
         except sources.SourceDownError as e:
             return e, asked
 

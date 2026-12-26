@@ -2,22 +2,23 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 import unittest
 from html import unescape
 from pathlib import Path
 
-from rolecrawl import ats, sources
+from rolecrawl import ats, discover, sources
 from rolecrawl.web import Refusal
 
-from .support import PLATFORMS, SAVED, Answers, Request, platform_board, saved_answers
+from .support import CFG, PLATFORMS, SAVED, Answers, Request, platform_board, saved_answers
 
 PAGE = (PLATFORMS / "page-for-people.html").read_text(encoding="utf-8")
 FIELDS = ("title", "loc", "date", "url", "pay", "employment", "based")
 
 # What can come in place of a company's job board: a status and a body, and the reason that a run gives for it.
 FAILS = {
-    "refused": (403, PAGE, Refusal.NO_ANSWER),
+    "refused": (403, PAGE, Refusal.REFUSED),
     "asked for fewer requests": (429, PAGE, Refusal.BUSY),
     "not there": (404, PAGE, Refusal.GONE),
     "moved to the company's own site": (302, "", Refusal.ODD),
@@ -78,6 +79,24 @@ class PlatformAnswers(unittest.TestCase):
                     [[1] * len(s) for s in says],
                 )
                 self.assertEqual([bool(j["text"]) for j in jobs], [bool(s) for s in says])
+
+    def test_the_search_for_new_companies_reads_the_titles_and_places_that_a_run_reads(self) -> None:
+        """It asks some platforms for less, and reads that by itself. A field that a platform renames has to reach it too."""
+        for name, saved in SAVED.items():
+            whole, first = saved_answers(name), PLATFORMS / name / saved["asked"][0]["file"]
+
+            def answers(asked: Request, whole: Answers = whole, first: Path = first) -> tuple[int, str, str]:
+                with contextlib.suppress(KeyError):
+                    return whole(asked)
+                return 200, "", first.read_text(encoding="utf-8")
+
+            with self.subTest(name):
+                found, _ = platform_board(name, answers, lambda entry: discover.light(entry, CFG))
+                jobs, _ = platform_board(name, whole)
+                assert isinstance(found, list) and isinstance(jobs, list)
+                # Workday's search gives titles that a run leaves out, and no way of working after the place
+                there = {(j["title"], j["loc"].partition(" (")[0] if name == "workday" else j["loc"]) for j in jobs}
+                self.assertLessEqual(there, {(j["title"], j["loc"]) for j in found})
 
     def test_a_company_with_no_open_jobs_has_an_empty_board(self) -> None:
         for name in ats.READERS:

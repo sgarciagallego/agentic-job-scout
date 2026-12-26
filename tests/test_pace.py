@@ -514,7 +514,8 @@ class RateLimits(unittest.TestCase):
             (503, "600", web.Refusal.BUSY, True),
             (503, None, web.Refusal.NO_ANSWER, True),
             (500, None, web.Refusal.NO_ANSWER, True),
-            (403, None, web.Refusal.NO_ANSWER, True),
+            (403, None, web.Refusal.REFUSED, True),
+            (401, None, web.Refusal.REFUSED, True),
         ):
             with self.subTest(code=code, wait=wait):
                 forget_sites()

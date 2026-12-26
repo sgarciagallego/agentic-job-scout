@@ -222,6 +222,7 @@ def ask_again(
     return second
 
 
+REACHED = {Refusal.BUSY, Refusal.REFUSED}  # the site itself said so: this computer's network is not at fault
 MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards
 
 
@@ -234,8 +235,8 @@ def source_of(name: str) -> str:
 def sources_down(health: dict[str, dict[str, Any]], network: bool = False) -> tuple[int, int]:
     """How many sources gave no answer at all, and how many there are.
 
-    With `network`, only what says something of this computer's own: a site that answered "wait" was reached, and one
-    that rests since before was not asked.
+    With `network`, only what says something of this computer's own: a site that answered "wait" or "no" was reached,
+    and one that rests since before was not asked.
 
     A job feed is one source however many searches it was asked: with a short company list, one feed's
     searches outnumber the rest, and that feed being down would look like a lost network.
@@ -243,17 +244,17 @@ def sources_down(health: dict[str, dict[str, Any]], network: bool = False) -> tu
     answered: dict[str, bool] = {}
     for name, h in health.items():
         source = source_of(name)
-        busy = network and h.get("why") == Refusal.BUSY
-        if busy and not h.get("asked", True):
+        reached = network and h.get("why") in REACHED
+        if reached and not h.get("asked", True):
             continue
-        answered[source] = answered.get(source, False) or bool(h.get("ok")) or busy
+        answered[source] = answered.get(source, False) or bool(h.get("ok")) or reached
     return sum(not ok for ok in answered.values()), len(answered)
 
 
 def network_fault(jobs: list[Job], health: dict[str, dict[str, Any]]) -> str:
     """What to say when so few sources answered that this computer's network is the likely cause, or ""."""
     down, asked = sources_down(health, network=True)
-    reached = jobs or any(h.get("why") == Refusal.BUSY and h.get("asked", True) for h in health.values())
+    reached = jobs or any(h.get("why") in REACHED and h.get("asked", True) for h in health.values())
     if not down or (reached and down <= MAX_SOURCES_DOWN * asked):
         return ""
     came = f"Only {len(jobs):,} advert{'s' if len(jobs) != 1 else ''} came in" if jobs else "No advert came in"

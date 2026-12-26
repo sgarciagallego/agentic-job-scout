@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import socket
 import ssl
 import threading
@@ -14,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest import mock
 
-from rolecrawl import connections, pace, robots, saved_files, web
+from rolecrawl import connections, files, pace, robots, saved_files, web
 
 from .support import (
     PATIENCE,
@@ -118,6 +119,18 @@ class Robots(unittest.TestCase):
         web._robots.clear()  # the next run
         with self.robots():
             self.assertEqual(web.get("https://down.example/jobs"), "page")
+
+    def test_an_entry_in_another_form_counts_as_not_there_and_is_written_over(self) -> None:
+        whole = {"text": "", "status": 404, "fetched": time.time()}
+        odds: list[Any] = ["a text", None, 3, [], {}, *(whole | {name: [1]} for name in whole)]
+        for n, odd in enumerate(odds):
+            site = f"https://odd{n}.example"
+            files.write_text(saved_files.saved("robots.json"), json.dumps({site: odd, "https://other.example": odd}))
+            with self.subTest(odd), self.robots("User-agent: *\nDisallow: /private\n"):
+                self.assertEqual(web.fetch(f"{site}/jobs").body, "page")
+                web.save_robots()
+                self.assertEqual(list(saved_files.load_state("robots.json", {})), [site])
+                self.assertEqual(saved_files.load_state("robots.json", {})[site]["status"], 200)
 
     def test_a_process_that_runs_for_weeks_reads_robots_txt_again_after_a_day(self) -> None:
         now = time.time()
@@ -425,13 +438,12 @@ class RobotsCache(unittest.TestCase):
     def test_robots_txt_is_fetched_without_the_lock_and_merged_with_the_file_as_it_is_now(self) -> None:
         own_state_folder(self)
         held: list[bool] = []
+        other = {"text": "", "status": 404, "fetched": time.time()}
 
         def fetch(*_args: object, **_kwargs: object) -> object:
             held.append(saved_files.holding_lock())
             # Another process caches another site meanwhile, as a run and an add both may.
-            saved_files.update_state(
-                "robots.json", lambda now: now | {"https://other.example": {"fetched": time.time()}}, {}
-            )
+            saved_files.update_state("robots.json", lambda now: now | {"https://other.example": other}, {})
             page = mock.MagicMock(status=200, length=0)
             page.read1.side_effect = [b"User-agent: *\nDisallow: /private\n", b""]
             page.__enter__.return_value = page

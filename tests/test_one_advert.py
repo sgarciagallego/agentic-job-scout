@@ -637,6 +637,7 @@ class OneAdvertFromItsPage(unittest.TestCase):
             web.Refusal.NOT_PUBLIC: one_advert.Outcome.NOT_PUBLIC,
             web.Refusal.UNREACHED: one_advert.Outcome.UNREACHED,
             web.Refusal.NO_ANSWER: one_advert.Outcome.NO_ANSWER,
+            web.Refusal.REFUSED: one_advert.Outcome.NO_ANSWER,
             web.Refusal.NOT_WEB: one_advert.Outcome.BAD_ADDRESS,
         }
         for refused, outcome in cases.items():

@@ -565,6 +565,8 @@ class Command(unittest.TestCase):
         self.assertEqual(collect.network_fault([], quiet), "")
         silent = {"lever:acme": {"count": 0, "ok": False, "why": web.Refusal.UNREACHED}}
         self.assertEqual(collect.network_fault([], told | silent), "")  # a site that says "wait" was reached
+        no = {name: h | {"why": web.Refusal.REFUSED} for name, h in told.items()}  # and one that says "no"
+        self.assertEqual(collect.network_fault([], no | silent), "")
         self.assertTrue(collect.network_fault([], silent))
         since = {name: h | {"asked": False} for name, h in told.items()}  # and one that rests since before was not
         self.assertIn("1 of 1 job boards gave no answer", collect.network_fault([], since | silent))

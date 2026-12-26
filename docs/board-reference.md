@@ -288,7 +288,7 @@ Each of these is there only when it happened:
 | It says | What it means |
 |---|---|
 | Adverts could not be reviewed, or are left for the next run | The next run tries them. One that the AI declined twice is for you to read |
-| A platform was not read | Most job boards on it, such as Workable, gave no answer. Their adverts are missing from this run |
+| A platform was not read | Most job boards on it, such as Workable, gave no answer or refused. Their adverts are missing from this run |
 | Roles could not be written | Their notes could not be saved. The next run tries them again |
 | New roles have no company research | Why, and what to do about it |
 | Employers changed their advert | It is about roles on your board. Read those adverts again before you apply |

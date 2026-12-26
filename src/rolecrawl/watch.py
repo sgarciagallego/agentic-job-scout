@@ -120,6 +120,7 @@ SAY_IT_WAITS = 10 * 60.0  # seconds new research waits for its notes, a held fil
 AWAY_FOR = 10 * 60.0  # seconds the vault is away before you are told that a run waits for it
 DATE_AGAIN = 60.0  # seconds before it is tried again to write the day you applied in a note
 KNOWN_WITHIN = 60 * 60.0  # seconds that forgetting the roles that are gone waits for a card nothing is known of
+JUDGE_AGAIN = 60.0  # seconds before settings with a mistake are read again, though no file has another time or size
 SETTLE = 3.0  # a note changed more recently than this may still be syncing, and config.toml may still be being saved
 NO_COLUMN_AFTER = 60.0  # seconds a card has a status that no column has before you are told, as you may be typing it
 ARCHIVE_AFTER = (
@@ -492,8 +493,10 @@ class Watcher:
         try:
             cfg, tables = as_they_are()
         except (OSError, ValueError, SystemExit) as e:
+            saved = self.settings.waiting  # or else the same files are only read again
             self.settings.taken()
-            self.tell_settings_wrong(getattr(e, "summary", str(e)))  # which quotes nothing of yours
+            self.settings.judged = self.clock()
+            self.tell_settings_wrong(getattr(e, "summary", str(e)), saved)  # which quotes nothing of yours
             return
         if self.settings.wrong:  # a run that waited for this reads them for itself, so it need not wait for the work
             log.info("your settings have no mistake any more")
@@ -505,10 +508,11 @@ class Watcher:
                     "started until then"
                 )
             self.settings.said_wait = True
+            self.settings.read = []  # not in use yet, also when a mistake went without another time or size
             return
         self.settings.taken()
         before, self.settings.keys = self.settings.keys, self.keys_now()
-        moved = any(vars(module)[name] != table for module, made in tables for name, table in made.items())
+        moved = any(vars(module).get(name) != table for module, made in tables for name, table in made.items())
         if moved or cfg != self.cfg or self.settings.keys != before:
             for module, made in tables:
                 vars(module).update(made)
@@ -543,14 +547,18 @@ class Watcher:
         self.unchecked.clear()
         self.shown = None
 
-    def tell_settings_wrong(self, why: str) -> None:
-        """Say in the log, in Status.md and in one alert that your settings cannot be used, in words that quote none."""
-        first = not self.settings.wrong
+    def tell_settings_wrong(self, why: str, saved: bool = True) -> None:
+        """Say in the log, in Status.md and in one alert that your settings cannot be used, in words that quote none.
+
+        The log has it once for each time that you `saved` them, and when the reason is another one.
+        """
+        first, said = not self.settings.wrong, self.settings.wrong
         self.settings.wrong = (
             "Your last change is not in use, and the settings from before still are. The runs stop until it is put "
             f"right. {why}"
         )
-        log.warning("%s", self.settings.wrong)
+        if saved or self.settings.wrong != said:
+            log.warning("%s", self.settings.wrong)
         if first:
             file = "places.toml" if "places.toml" in why else "config.toml"
             other = f"Your last change to {file} cannot be used. No run starts until it is right. Status.md says why."
@@ -1786,6 +1794,7 @@ class SettingsFiles:
         self.read = self.last = self.stamps()  # when the settings were taken from them, and at the last look
         self.since = 0.0  # when, by the watcher's clock, they were first seen as they were at the last look
         self.keys = files.read_env(files.env_file())[0] or {}  # what the key file held
+        self.judged = 0.0  # when, by the watcher's clock, a mistake was last found in them
         self.said_wait = False  # whether the log says that this change waits for the work in progress
         self.wrong = ""  # why config.toml as it is now cannot be used, for Status.md
 
@@ -1808,10 +1817,15 @@ class SettingsFiles:
         return self.last != self.read
 
     def changed(self, clock: float) -> bool:
-        """Whether one has changed since it was read, and both have been still for SETTLE: one may be half saved."""
+        """Whether one has changed since it was read, and all have been still for SETTLE: one may be half saved.
+
+        After a mistake they count as changed once in JUDGE_AGAIN too. A file that could not be read for a moment, or
+        whose rights you put right, has the time and size that it had.
+        """
         if (now := self.stamps()) != self.last:
             self.last, self.since = now, clock
-        return self.waiting and clock - self.since >= SETTLE
+        again = bool(self.wrong) and clock - self.judged >= JUDGE_AGAIN
+        return (self.waiting or again) and clock - self.since >= SETTLE
 
     def settling(self, clock: float) -> bool:
         """Whether one changed a moment ago, and may be half saved."""

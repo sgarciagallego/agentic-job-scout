@@ -201,6 +201,50 @@ class SettingsThatChange(Board):
                 self.assertTrue(self.watcher.drafting)
                 self.watcher.runs = False
 
+    def test_a_file_that_can_be_read_again_is_used_though_its_time_and_size_are_as_they_were(self) -> None:
+        started = self.run_due()
+        going = threading.Event()
+        self.addCleanup(going.set)
+        self.generate.side_effect = lambda *_args, **_known: draft.Outcome() if going.wait(9) else None
+        for drafts, workers in ((False, 5), (True, 6)):
+            with self.subTest(drafts=drafts):
+                if drafts:
+                    self.role("To draft")
+                    self.looks()
+                self.watcher.run = None
+                started.reset_mock()
+                self.change(f"draft_workers = {workers}")
+                with mock.patch.object(places, "read", side_effect=PermissionError("your account cannot open it")):
+                    with self.assertLogs("watch", "WARNING") as logs:
+                        self.looks(130)
+                    self.assertEqual([c for c in started.call_args_list if "run" in c.args[0]], [])
+                self.assertEqual(len([line for line in logs.output if "cannot open it" in line]), 1)
+                self.looks(watch.JUDGE_AGAIN)
+                started.assert_called_once()
+                self.assertEqual(self.watcher.cfg["draft_workers"] == workers, not drafts)
+        going.set()
+        self.watcher.pool.shutdown(wait=True)
+        self.looks()
+        self.assertEqual(self.watcher.cfg["draft_workers"], 6)
+
+    def test_a_setting_of_a_wrong_type_stops_no_look_at_the_board(self) -> None:
+        for broken in ("work_setup = 5", 'work_setup = [["remote"]]', 'work_setup = ["hybrid"]\ncommutable = 5'):
+            with self.subTest(broken):
+                self.alert.reset_mock()
+                self.change(broken)
+                self.looks()
+                self.assertEqual(len(self.told(names.SETTINGS_WRONG)), 1)
+                self.change("")
+                self.looks()
+
+    def test_a_part_that_a_newer_places_toml_brings_stops_no_change(self) -> None:
+        newer = places.tables(places.read()) | {"A_NEW_PART": ["Kelp"]}
+        self.own_places()
+        self.change("draft_workers = 5")
+        with mock.patch.object(places, "tables", return_value=newer):
+            self.looks()
+        self.assertEqual(self.watcher.cfg["draft_workers"], 5)
+
     def test_a_file_that_is_half_saved_is_left_until_it_is_still(self) -> None:
         self.write(self.file, "salary_flo")
         self.now += 1

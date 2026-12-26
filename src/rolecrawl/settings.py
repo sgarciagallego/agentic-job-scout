@@ -689,11 +689,10 @@ def problems(raw: dict[str, Any], ref: dict[str, Any] | None = None) -> list[str
     days = raw.get("office_days_max", 5)
     if isinstance(days, int) and not 1 <= days <= 5:
         out.append(f"office_days_max: {days} should be 1 to 5")
-    office = {"hybrid", "on-site"} & set(raw.get("work_setup") or [])
-    if office and not [p for p in raw.get("commutable") or [] if str(p).strip()]:
-        out.append(
-            f"commutable: needed for {' and '.join(sorted(office))} roles (places you could reach for office days)"
-        )
+    setups, spots = raw.get("work_setup"), raw.get("commutable") or []  # of another type, _check has said so
+    office = [way for way in ("hybrid", "on-site") if isinstance(setups, list) and way in setups]
+    if office and isinstance(spots, list) and not [p for p in spots if str(p).strip()]:
+        out.append(f"commutable: needed for {' and '.join(office)} roles (places you could reach for office days)")
     for k in (*PRIVATE_URLS, "documents_url", "ai_url"):
         if raw.get(k) and not str(raw[k]).lower().startswith(("http://", "https://")):
             shown = "" if k in PRIVATE_URLS else f"{raw[k]!r} "

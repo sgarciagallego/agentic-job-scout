@@ -19,7 +19,8 @@ from . import common, names, yaml_text
 from .liveness import set_field
 from .settings import OWN_NETWORK
 
-# Sites that hold a page about a company, or its adverts, and are never the company's own. Each covers its subdomains.
+# Sites that hold a page about a company, or its adverts. Each covers its subdomains. A company with the name of one
+# gets no website, as "Medium" may be another company than the one at medium.com.
 # common.NEVER_READ and the job sites of data/hosts.toml (common.site_of) count as well.
 NOT_THEIRS = (
     # Hiring platforms
@@ -40,9 +41,16 @@ NOT_THEIRS = (
     "opencorporates.com", "owler.com", "pitchbook.com", "producthunt.com", "rocketreach.co", "service.gov.uk",
     "tracxn.com", "trustpilot.com", "wikidata.org", "wikipedia.org", "zoominfo.com",
     # Pages that anyone can have, links made short, and the address in the question to the AI
-    "apple.com", "archive.org", "bit.ly", "bsky.app", "discord.com", "example.com", "facebook.com", "github.com", "gitlab.com",
-    "goo.gl", "google.com", "instagram.com", "linktr.ee", "medium.com", "notion.so", "reddit.com", "substack.com",
-    "t.co", "threads.net", "tiktok.com", "twitter.com", "x.com", "youtu.be", "youtube.com",
+    "about.me", "airtable.com", "apple.com", "archive.org", "behance.net", "bit.ly", "blogspot.com", "bsky.app",
+    "calendly.com", "canva.com", "carrd.co", "discord.com", "discord.gg", "dribbble.com", "eventbrite.com", "example.com",
+    "facebook.com", "fb.com", "fb.me", "flickr.com", "github.com", "github.io", "gitlab.com", "gitlab.io", "goo.gl",
+    "google.com", "instagram.com", "issuu.com", "linktr.ee", "lnkd.in", "mastodon.social", "medium.com", "meetup.com",
+    "netlify.app", "notion.site", "notion.so", "pages.dev", "patreon.com", "pinterest.co.uk", "pinterest.com",
+    "quora.com", "reddit.com", "scribd.com", "slack.com", "slideshare.net", "snapchat.com", "soundcloud.com",
+    "spotify.com", "stackoverflow.com", "substack.com", "t.co", "t.me", "telegram.me", "threads.com", "threads.net",
+    "tiktok.com", "tinyurl.com", "tumblr.com", "twitch.tv", "twitter.com", "typeform.com", "vercel.app", "vimeo.com",
+    "wa.me", "webflow.io", "weebly.com", "whatsapp.com", "wixsite.com", "wordpress.com", "x.com", "youtu.be",
+    "youtube.com",
 )  # fmt: skip
 # A host for a company's adverts, such as jobs.acme.com or acme-careers.com, which is not its home page
 _CAREERS = re.compile(
@@ -57,7 +65,6 @@ _LANGUAGE = re.compile(r"/?|/[a-z]{2}(?:[-_][a-z]{2})?/?", re.I)  # the path of 
 # What comes before a country's ending, as in acme.co.uk
 _SECOND = {"ac", "co", "com", "edu", "gov", "net", "or", "org"}
 _LEGAL = {"gmbh", "inc", "limited", "llc", "ltd", "plc"}
-SHORTEST = 4  # letters of a name that a host may start or end with: "arc" would match "arcade" by accident
 
 
 def sites(text: str) -> list[str]:
@@ -76,7 +83,7 @@ def from_links(company: str, advert: str, links: Iterable[str]) -> str:
     for link in (advert, *links):
         scheme, host = _parts(link)
         bare = host.removeprefix("www.")
-        is_theirs = host and _is_called(bare, called) and not _is_another_s(host, called)
+        is_theirs = host and _is_called(bare, called) and not _is_another_s(host)
         if is_theirs and (bare not in homes or (scheme == "https" and homes[bare].startswith("http:"))):
             homes[bare] = f"{scheme}://{host}"
     return next(iter(homes.values())) if len(homes) == 1 else ""
@@ -85,8 +92,8 @@ def from_links(company: str, advert: str, links: Iterable[str]) -> str:
 def from_answer(company: str, advert: str, answer: object) -> str:
     """The home page in what the research answered, or "" when it gives none that can be the company's.
 
-    The host may have another name than the company, as its product's. Then the address has to look like a home page:
-    a page further down is more likely about the company, as one in a directory is.
+    The host may have another name than the company, as its product's or one that only begins like it. Then the address
+    has to look like a home page: a page further down is more likely about the company, as one in a directory is.
     """
     said = str(answer or "")
     called = _called(company, advert)
@@ -99,10 +106,10 @@ def from_answer(company: str, advert: str, answer: object) -> str:
         return ""
     [link] = found.values()
     scheme, host = _parts(link)
-    if not host or _is_another_s(host, called):
+    if not host or _is_another_s(host):
         return ""
     path = urlsplit(link).path.rstrip(".,;:!?*_")
-    if any(_is_like(_letters(_own_part(host)), name) for name in called) or _LANGUAGE.fullmatch(path):
+    if _is_called(host.removeprefix("www."), called) or _LANGUAGE.fullmatch(path):
         return f"{scheme}://{host}"
     page = re.fullmatch(r"/([\w-]+)/?", path, re.ASCII)  # a company that has one page on the site of its group
     return f"{scheme}://{host}/{page[1]}" if page and _letters(page[1]) in called else ""
@@ -150,13 +157,12 @@ def _parts(address: str) -> tuple[str, str]:
     return (scheme, host) if _HOST.fullmatch(host) and not host.endswith(OWN_NETWORK) else ("", "")
 
 
-def _is_another_s(host: str, called: set[str]) -> bool:
-    """Whether a host is one for a company's adverts, or a job board, a directory or the like that is not this company."""
-    if _CAREERS.search(host):
-        return True
-    return _letters(_own_part(host)) not in called and (
-        common.never_read(f"https://{host}")
-        or common.site_of(host) != host
+def _is_another_s(host: str) -> bool:
+    """Whether a host is one for a company's adverts, or a job board, a directory or a site where anyone has a page."""
+    return bool(
+        _CAREERS.search(host)
+        or common.never_read(f"https://{host}")
+        or common.site_of(below := f"x.{host}") != below  # so the job site's own address too
         or any(host == site or host.endswith(f".{site}") for site in NOT_THEIRS)
     )
 
@@ -183,12 +189,6 @@ def _is_called(bare: str, called: set[str]) -> bool:
     own = _own_part(bare)
     is_whole = bare.split(".")[0] == own  # nothing stands before it, as in blog.acme.com
     return is_whole and (_letters(own) in called or _letters(bare) in called)
-
-
-def _is_like(own: str, name: str) -> bool:
-    """Whether a site's name and a company's are one, or one starts or ends with the other, as getacme and acmehq do."""
-    near = own.startswith(name) or own.endswith(name) or name.startswith(own)
-    return own == name or (near and min(len(own), len(name)) >= SHORTEST)
 
 
 def _own_part(host: str) -> str:

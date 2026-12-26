@@ -266,7 +266,7 @@ class SettingsAboutTheAI(unittest.TestCase):
             self.assertEqual(settings.ai_problems({"ai_provider": "robin", "ai_url": "http://localhost:8080/v1"}), [])
         for host, clear in (
             ("localhost", False), ("127.0.0.1", False), ("[::1]", False), ("192.168.1.9", False), ("100.90.1.2", False),
-            ("ollama", False), ("box.local", False), ("ai.example.com", True), ("8.8.8.8", True), ("[2606:4700::1]", True),
+            ("ollama", False), ("box.local", False), ("box.lan", False), ("ai.example.com", True), ("8.8.8.8", True), ("[2606:4700::1]", True),
         ):  # fmt: skip
             with self.subTest(host):
                 said = " ".join(settings.ai_problems({"ai_url": f"http://{host}:8080/v1"}))

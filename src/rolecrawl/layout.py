@@ -100,7 +100,6 @@ FOUND_BY_AI = (
 )
 NO_RESEARCH = f"Not researched yet. Moving the role to {names.TO_DRAFT} researches the company first."
 READ_BEFORE = "Read this before an interview. Your side comes only from your evidence."  # Preparation
-CSS_CLASS = "rolecrawl-index"  # on an Index note: the stylesheet shows five of its properties there
 WORKING_TITLE = "Open the working notes"
 NO_ANSWERS = "No answer was prepared. The gaps are in the working notes below."
 MOST_WANTED = 6  # rows of "What they want most", as the research is asked for
@@ -264,7 +263,7 @@ class Renewed:
 def with_class(text: str) -> str:
     """An Index note with rolecrawl's class among its properties. A class of yours stays before it."""
     head, end, below = text.partition("\n---")
-    if not head.startswith("---\n") or not end or CSS_CLASS in head:
+    if not head.startswith("---\n") or not end or names.INDEX_CLASS in head:
         return text
     lines, given = head.split("\n"), yaml_text.as_written(text, "cssclasses")
     if any("#" in line for line in given):  # a comment of yours: without the class, all the properties show
@@ -272,7 +271,7 @@ def with_class(text: str) -> str:
     yours = [c for line in given for c in re.findall(r"[^\s,\[\]\"']+", line) if c != "-"]
     if at := next((i for i, line in enumerate(lines) if line.startswith("cssclasses:")), 0):
         del lines[at : at + max(1, len(given) + (lines[at].strip() == "cssclasses:"))]
-    lines[at or len(lines) : at or len(lines)] = ["cssclasses:", *(f"  - {c}" for c in (*yours, CSS_CLASS))]
+    lines[at or len(lines) : at or len(lines)] = ["cssclasses:", *(f"  - {c}" for c in (*yours, names.INDEX_CLASS))]
     return f"{chr(10).join(lines)}{end}{below}"
 
 

@@ -31,11 +31,14 @@ Every new role has the same parts in the same order, so you learn where to look.
 
 The AI is the one that reviews your adverts. It looks nothing up here.
 
-- **It gets** what `Index` and `Company` say of the job, your fit, the gaps and the employer.
-- **It never gets** My notes, your properties, what you ticked, a section you added, or your documents.
-- **It may get** a line that you typed in a section of rolecrawl's, when nothing shows that it is yours.
+- **It gets** the company, the job title, and what `Index` and `Company` say of the job, your fit and the employer.
+- **Of you it gets** your first name, your [`candidate`](configuration.md#about-you) line and your language.
+- **It never gets** My notes, your documents, a section you added or a line with a tick box.
+- **It may get** a line of yours in a section of rolecrawl's, when nothing shows whose it is.
 
 Versions before 5.10.0 kept no record of what they wrote in `Company`, so any line there may be sent.
+
+### What rolecrawl refuses
 
 rolecrawl compares the answer with those notes. It refuses one that:
 

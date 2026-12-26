@@ -36,6 +36,10 @@ class Field:
         return f"note.{self.key}"
 
 
+# On an Index note: the stylesheet shows five of its properties there. publish.py and layout.py write it, and cards.py
+# leaves it out of a card's fingerprint.
+INDEX_CLASS = "rolecrawl-index"
+
 # A status's pill has this class, then the status in lower case with hyphens: tracker.pill makes it so in the
 # base's formula, and templates/job-tracker.css colours each one.
 STATUS_CLASS = "jt-s-"

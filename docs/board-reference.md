@@ -262,7 +262,9 @@ Notes from earlier versions can have `years_asked`, `posted`, `needs_check`, `re
 
 `website` comes from a link in the advert, when the site's name is the company's. Otherwise the research on the company fills it in. A job board, a careers site or a page such as LinkedIn is never taken for it.
 
-It stays empty when two sites have the company's name, or when the research is not sure. Type the address yourself then, or correct one that is wrong. rolecrawl never changes what is there, and never opens it.
+It stays empty when two sites have the company's name, or when the research is not sure. So it does for a company with a job board's name.
+
+Type the address yourself then, or correct one that is wrong. rolecrawl never changes what is there, and never opens it.
 
 <a id="the-run-note"></a>
 

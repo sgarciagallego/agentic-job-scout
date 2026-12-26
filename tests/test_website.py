@@ -34,6 +34,12 @@ ABOUT_IT = (
     "https://en.wikipedia.org/wiki/Fennelbridge",
     "https://find-and-update.company-information.service.gov.uk/company/01234567",
     "https://www.ycombinator.com/companies/fennelbridge",
+    "https://www.pinterest.co.uk/fennelbridge",
+    "https://vimeo.com/fennelbridge",
+    "https://t.me/fennelbridge",
+    "https://fennelbridge.github.io/",
+    "https://fennelbridge.wordpress.com/",
+    "https://fennelbridge.notion.site/",
 )
 CAREERS = (
     "https://careers.fennelbridge.example",
@@ -55,6 +61,9 @@ NOWHERE = (
     "http://fennelbridge.local/",
     "http://fennelbridge.internal/",
     "http://fennelbridge.home.arpa/",
+    "http://fennelbridge.lan/",
+    "http://fennelbridge.corp/",
+    "http://fennelbridge.home/",
     "https://www.fennelbridge.example:8443/",
     "https://www.fennelbridge.example@other.example/",
     "https://www.fennelbridge.example%2f@other.example/",
@@ -139,11 +148,11 @@ class FromTheAdvert(unittest.TestCase):
         for company in ("nicheboard.example", ""):
             self.assertEqual(self.found(company=company, advert="https://www.nicheboard.example/job/12"), "")
 
-    def test_a_company_that_runs_a_job_board_or_a_directory_has_its_own_site(self) -> None:
-        self.assertEqual(
-            self.found("https://about.gitlab.com", "https://gitlab.com/x", company="GitLab"), "https://gitlab.com"
-        )
-        self.assertEqual(self.found("https://breezy.hr", company="Breezy"), "https://breezy.hr")
+    def test_a_company_with_the_name_of_a_job_board_or_a_directory_gets_none(self) -> None:
+        for company, link in (("Medium", "https://medium.com/x"), ("Breezy", "https://breezy.hr")):
+            with self.subTest(company):
+                self.assertEqual(self.found(link, company=company), "")
+                self.assertEqual(website.from_answer(company, ADVERT, link), "")
 
     def test_the_job_sites_that_rolecrawl_reads_are_all_known_as_such(self) -> None:
         known = {re.sub(r"^www\.", "", host) for host in common._SHIPPED_HOSTS["one_site"]}
@@ -180,11 +189,21 @@ class FromTheResearch(unittest.TestCase):
     def test_a_page_further_down_the_companys_site_gives_its_home_page(self) -> None:
         for link in (
             f"{HOME}/about/?utm_source=x",
-            "https://getfennelbridge.example/pricing",
-            "https://fennel.example/x",
+            f"{HOME}/en/about/team",
         ):
             with self.subTest(link):
-                self.assertEqual(self.answered(link), link[: link.index("/", 8)])
+                self.assertEqual(self.answered(link), HOME)
+
+    def test_a_host_that_only_begins_like_the_name_has_to_be_a_home_page(self) -> None:
+        for host in (
+            "getfennelbridge.example",
+            "fennel.example",
+            "fennelbridgebank.example",
+            "blog.fennelbridge.example",
+        ):
+            with self.subTest(host):
+                self.assertEqual(self.answered(f"https://{host}/"), f"https://{host}")
+                self.assertEqual(self.answered(f"https://{host}/partners/who"), "")
 
     def test_its_page_on_the_site_of_its_group_is_taken_and_any_other_page_there_is_not(self) -> None:
         group = "https://www.dockleaf-group.example"

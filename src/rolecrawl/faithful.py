@@ -40,9 +40,27 @@ _IN_WORDS = re.compile(
 )
 _UNIT = r"(?:[- ]?(?:%|per ?cent\b)|(?:k|m)\b|[- ]?(?:mn|bn|b|hundred|dozen|thousand|million|billion|trillion)\b)"
 _NUMBER = re.compile(rf"(?<![\w.])(?:[^\W\d_]{{0,3}})(\d+(?:[.,]\d+)*)({_UNIT})?", re.I)
+_BETWEEN = re.compile(r"\bbetween (?=[£$€]?\d)(\S+(?: \S+)?) and (?=[£$€]?\d)", re.I)
 # The first number of "5 to 10%" has the unit of the second. A year has none
 _RANGE = re.compile(
     rf"(?<![\w.,])(?!(?:19|20)\d\d\b)(\d+(?:[.,]\d+)*)( ?(?:-|–|to) ?[£$€]?)(?=\d+(?:[.,]\d+)*({_UNIT}))", re.I
+)
+
+_CURRENCIES = {
+    "£": "£",
+    "gbp": "£",
+    "pound": "£",
+    "$": "$",
+    "usd": "$",
+    "dollar": "$",
+    "€": "€",
+    "eur": "€",
+    "euro": "€",
+}
+_MONEY = re.compile(
+    rf"(?:(?P<sign>[£$€])|\b(?P<code>GBP|USD|EUR) ?)?\b(?P<n>\d+(?:[.,]\d+)*)(?P<unit>{_UNIT})?"
+    r"(?: ?(?P<word>GBP|USD|EUR|pounds?|dollars?|euros?)\b)?",
+    re.I,
 )
 
 
@@ -52,12 +70,24 @@ def facts(text: str, ranges: bool = True) -> set[str]:
     "twelve" is 12, "$20 million" is not "$20 billion", and "5%" is not "5". Without `ranges`, the first number of a
     range stands as it is written.
     """
+    rest = _in_figures(text, ranges)
+    found = {_amount(number, unit) for number, unit in _NUMBER.findall(rest)}
+    return found | set(_links(text)) | {(m[1] or m[2])[:3].lower() for m in _MONTH.finditer(rest)}
+
+
+def _in_figures(text: str, ranges: bool = True) -> str:
+    """A text without its links, with each number in figures and each date with its month in words."""
     rest = _NUMERAL.sub("", _NOTE_LINK.sub(" ", _URL.sub(" ", text)))
     rest = _ISO.sub(lambda m: f" {int(m[3]) if m[3] else ''} {_MONTHS[int(m[2]) - 1]} {m[1]} ", rest)
     rest = _IN_WORDS.sub(lambda m: str(sum(_SPELT[w.lower()] for w in m.groups() if w) or 1), rest)
-    rest = _RANGE.sub(r"\1\3\2", rest) if ranges else rest
-    found = {_amount(number, unit) for number, unit in _NUMBER.findall(rest)}
-    return found | set(_links(text)) | {(m[1] or m[2])[:3].lower() for m in _MONTH.finditer(rest)}
+    return _RANGE.sub(r"\1\3\2", _BETWEEN.sub(r"\1 to ", rest)) if ranges else rest
+
+
+def _money(text: str) -> set[tuple[str, str]]:
+    """Each amount in a text that has pounds, dollars or euros beside it, and which of them: ("20000000", "$")."""
+    found = _MONEY.finditer(_in_figures(text))
+    said = {(_amount(m["n"], m["unit"] or ""), m["sign"] or m["code"] or m["word"]) for m in found}
+    return {(amount, _CURRENCIES[currency.lower().rstrip("s")]) for amount, currency in said if currency}
 
 
 def _amount(number: str, unit: str) -> str:
@@ -80,8 +110,14 @@ def _known(text: str) -> set[str]:
 
 
 def invented(text: str, given: str) -> list[str]:
-    """The links, numbers and dates in a text that the one it was written from does not have, in the order of the alphabet."""
-    return sorted(facts(text) - _known(given))
+    """The links, numbers and dates in a text that the one it was written from does not have, in the order of the alphabet.
+
+    An amount that the other text has in another currency alone is one of them.
+    """
+    theirs = _money(given)
+    in_one = {amount for amount, _ in theirs}
+    swapped = {f"{currency}{amount}" for amount, currency in _money(text) - theirs if amount in in_one}
+    return sorted((facts(text) - _known(given)) | swapped)
 
 
 # ---------- what a sentence says ----------
@@ -166,7 +202,11 @@ def _leaves_out(said: str, older: str, words: re.Pattern[str]) -> bool:
     about = _about(said)
     for m in words.finditer(older):
         ahead = words is _DENIES or _MAYBE.match(m[0])
-        beside = _CLAUSE_ENDS.split(older[m.end() :])[0] if ahead else _CLAUSE_ENDS.split(older[: m.start()])[-1]
+        before, beside = _CLAUSE_ENDS.split(older[: m.start()]), _CLAUSE_ENDS.split(older[m.end() :])[0]
+        if not ahead:
+            beside = before[-1]
+        elif not re.search(r"\w", beside):  # "Visa sponsorship: none"
+            beside = next((part for part in reversed(before) if re.search(r"\w", part)), "")
         covered = _about(beside)
         if (not ahead and len(covered) < 2) or (covered and len(covered & about) >= ENOUGH * len(covered)):
             return True
@@ -177,6 +217,14 @@ def _still_there(older: str, texts: Iterable[str], words: re.Pattern[str]) -> bo
     """Whether one of these texts has most of an older sentence and a doubt, or a "not", as a red flag on it has."""
     about = _about(older)
     return any(words.search(text) and len(about & _about(text)) >= ENOUGH * len(about) for text in texts)
+
+
+def says_you_have(said: str, older: str) -> bool:
+    """Whether a few words are the very thing that an older line denies and says no more of: "a certificate" for "No certificate"."""
+    m = re.match(r"\W*(?:no|not)\b", older, re.I)
+    if not m or _DENIES_TOO.search(said) or re.search(r"\w", "".join(_CLAUSE_ENDS.split(older[m.end() :])[1:])):
+        return False
+    return bool(_about(said)) and _about(said) == _about(older)
 
 
 def about_the_same(one: str, other: str) -> bool:

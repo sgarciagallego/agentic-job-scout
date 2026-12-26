@@ -579,7 +579,7 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
         "closes": a_date(job.get("closes")) or a_date(v.get("closes")),
     }
     says = layout.sentence(v.get("hiring_for") or v.get("what_they_do") or "")
-    head = [*frontmatter_block(props)[:-2], "cssclasses:", f"  - {layout.CSS_CLASS}", "---", ""]
+    head = [*frontmatter_block(props)[:-2], "cssclasses:", f"  - {names.INDEX_CLASS}", "---", ""]
     top = "\n".join([*head, index_links(job, cfg, name), "", says, ""])
     index = folder / f"{roles.INDEX}.md"
     if index.exists():

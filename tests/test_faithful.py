@@ -49,6 +49,25 @@ class Facts(unittest.TestCase):
     def test_a_word_that_starts_as_a_month_does_is_none(self) -> None:
         self.assertEqual(faithful.facts("Marketing 5, 5 Junior roles. You may 5"), {"5"})
 
+    def test_one_amount_in_two_currencies_is_two_facts_when_both_texts_name_one(self) -> None:
+        for given, said, new in (
+            ("Raised $20 million", "Raised £20 million", ["£20000000"]),
+            ("Raised 20 million euros", "Raised $20m", ["$20000000"]),
+            ("Pays €54,000 to €62,000", "Pays €54,000 to £62,000", ["£62000"]),
+            ("Raised US$20 million", "Raised $20 million", []),
+            ("Raised $20 million", "Raised 20 million dollars", []),
+            ("Raised 20 million", "Raised £20 million", []),
+            ("Pays £46,000, which is €54,000 or USD 54,000", "Pays $54,000", []),
+        ):
+            with self.subTest(given, said=said):
+                self.assertEqual(faithful.invented(said, given), new)
+
+    def test_the_first_number_of_between_and_has_the_unit_of_the_second(self) -> None:
+        self.assertEqual(faithful.invented("5% to 10% more", "Between 5 and 10% more"), [])
+        self.assertEqual(faithful.invented("Between 5 and 10% more", "5% to 10% more"), [])
+        self.assertEqual(faithful.invented("$5 million to $10 million", "between $5 and $10 million"), [])
+        self.assertEqual(faithful.invented("5% more", "5 offices and 10% more"), ["5%"])
+
     def test_a_month_by_itself_in_the_older_text_is_enough_for_one_with_a_year(self) -> None:
         for given in ("Raised money in 2026 (Feb).", "A post (February) names them, in 2026."):
             with self.subTest(given):
@@ -140,6 +159,15 @@ class TurnedRound(unittest.TestCase):
         ):
             with self.subTest(given):
                 self.assertEqual(self.found(said, given), (False, False))
+
+    def test_a_not_at_the_end_covers_what_comes_before_it(self) -> None:
+        for given, said in (
+            ("Visa sponsorship: none.", "They offer visa sponsorship"),
+            ("Visa sponsorship is offered to nobody.", "Visa sponsorship is offered"),
+        ):
+            with self.subTest(given):
+                self.assertEqual(self.found(said, given), (False, True))
+        self.assertEqual(self.found("You shipped 3 apps", "You shipped 3 apps with no ads."), (False, False))
 
     def test_neither_and_nor_deny_and_unchecked_is_a_doubt(self) -> None:
         given = "Your evidence does not mention Drupal or Joomla."

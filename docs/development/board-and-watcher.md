@@ -467,14 +467,15 @@ It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title an
 
 | Case | What happens |
 |---|---|
-| The answer has a link, a number or a date that the notes lack | It is asked for once more, with what was wrong. After a second time the role stays as it was |
+| The answer has a link, a number or a date that the notes lack, or an amount in another currency | It is asked for once more, with what was wrong. After a second time the role stays as it was |
 | The notes name a gap, and the answer has none in its lists or in what to check | The same. A sentence on it, or the word "nothing" in a list, does not count |
-| The answer loses a doubt or a "not" | The same (`faithful.turned_round`) |
+| The answer says that you have in part the very thing that a gap denies, as "a certificate" for "No certificate" | The same |
+| The answer loses a doubt or a "not" | The same (`faithful.turned_round`). It does not look in `lacks`, `has_in_part`, `nice_to_have`, `to_check` and `not_found`, as a gap or a question says it another way |
 | The answer speaks of the older notes, or gives the rating as the reason | The same |
 | Answers were refused twice | `init` counts those roles at the end, and offers to move them without the AI. The next `init` asks the AI again |
 | rolecrawl knows that you changed a section of `Company` | It is not sent, and the new note has your words |
 | The answer says nothing for a section of `Company` that found something | The new note has the older words |
-| You ticked a point | It stays in "Check before you apply" |
+| You ticked a point | It stays in "Check before you apply". No line with a tick box is sent |
 | You added a section | It stays in the open. One with the name of a new section is folded, and the new one says so |
 | You added a line | It is not sent, unless it looks like one of rolecrawl's. It stays in the fold |
 | An entry of the Log has over 20 words | Its main point stays, such as "Wrote the drafts, but they failed 2 checks" (`layout.ENTRY`) |

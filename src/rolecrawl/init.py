@@ -1345,8 +1345,9 @@ def offer_one_format(cfg: dict[str, Any], d: bool) -> None:
         f"{count(calls, 'call', 'calls')} to the AI, one for each role, and a second for an answer that fails the check.{kept}"
     )
     ui.item(
-        f"{llm.chosen(cfg, 'review').provider.label} is sent what the two say of the job, your fit and the employer, "
-        "without the lines that rolecrawl knows you typed."
+        f"{llm.chosen(cfg, 'review').provider.label} is sent what the two say of the job, your fit and the employer. "
+        "With it go the company, the job title, your first name and the candidate line of your settings. Lines with a "
+        "tick box are left out, and so are those that rolecrawl knows you typed."
     )
     ui.item(
         "What you wrote, set and ticked stays as it is, and so do your documents. The Log's long entries get short."

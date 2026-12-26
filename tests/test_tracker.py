@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files, layout, names, roles, tracker
+from rolecrawl import common, files, names, roles, tracker
 from rolecrawl.export import COLUMNS
 from rolecrawl.publish import PROPERTIES
 
@@ -495,7 +495,7 @@ class BadgeColours(unittest.TestCase):
     def test_an_index_note_shows_what_you_fill_in_and_the_website_and_no_other_note_hides_a_property(self) -> None:
         [(selector, rule)] = [r for r in self.for_notes if r[1].get("display") == "none"]
         self.assertEqual(rule, {"display": "none"})
-        self.assertTrue(selector.startswith(f".{layout.CSS_CLASS} .metadata-property:not("))
+        self.assertTrue(selector.startswith(f".{names.INDEX_CLASS} .metadata-property:not("))
         shown = re.findall(r'data-property-key="(\w+)"', selector)
         self.assertEqual(shown, ["status", names.MOTIVATION.key, names.DEALBREAKER.key, "applied", names.WEBSITE.key])
         self.assertLessEqual(set(shown), set(PROPERTIES))

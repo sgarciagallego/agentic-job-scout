@@ -344,7 +344,7 @@ class WhatAMoveKeeps(OlderRoles):
             text, body = self.note(roles.INDEX), self.body(roles.INDEX)
             head = INDEX.split("\n---", 1)[0]
             head = head.replace("\npay_min:", '\nwebsite: "https://fennelbridge.example"\npay_min:')
-            self.assertEqual(text.split("\n---", 1)[0], f"{head}\ncssclasses:\n  - {layout.CSS_CLASS}")
+            self.assertEqual(text.split("\n---", 1)[0], f"{head}\ncssclasses:\n  - {names.INDEX_CLASS}")
             self.assertEqual((body[roles.MY_NOTES], body["People"]), (MINE, "Femke, whom I met."))
             self.assertIn("A line you typed above the first heading.", text)
             self.assertEqual(self.kept(roles.INDEX)["Fit"], roles.sections(INDEX)[1]["Fit"])
@@ -371,6 +371,18 @@ class WhatAMoveKeeps(OlderRoles):
             moved(elsewhere, ad="Read https://www.fennelbridge.example/."), "https://www.fennelbridge.example"
         )
         self.assertEqual(moved(elsewhere, COMPANY, "It was https://fennelbridge.org before."), "")
+        both, home = f"{COMPANY}- https://fennelbridge.org/team\n", "https://fennelbridge.example"
+        self.assertEqual(moved(elsewhere, both), "")
+        for said in (
+            f"Not to be confused with [Fennelbridge]({home}/tea), which sells tea.",
+            f"[This Fennelbridge]({home}) is unrelated.",
+            f"There is another company of that name, at {home}.",
+        ):
+            with self.subTest(said):  # then none of the links to that one counts, wherever it is
+                red = both.replace("None found.", f"Nothing is wrong. {said} They answer fast.")
+                self.assertEqual(moved(elsewhere, red), "https://fennelbridge.org")
+        no_other = COMPANY.replace("None found.", "None found. Nobody found another company there.")
+        self.assertEqual(moved(elsewhere, no_other), home)
         yours = elsewhere.replace("\ntags:", "\nwebsite: they have none\ntags:")
         self.assertEqual(moved(yours, COMPANY), "they have none")
 
@@ -597,6 +609,28 @@ class WhatTheAIIsAsked(OlderRoles):
                 self.assertIn("Makes the app that home care agencies plan their visits with.", sent)
                 self.assertIn("140 agencies use it, by one estimate", sent)
 
+    def test_nor_a_line_with_a_tick_box_in_any_of_the_notes(self) -> None:
+        for box in ("- [ ] Ask Femke", "- [x] Ask Femke", "  * [-] Ask Femke", "1. [ ] Ask Femke", "> - [ ] Ask Femke"):
+            with self.subTest(box):
+                index = INDEX.replace("- 140 agencies", f"{box}\n- 140 agencies", 1)
+                self.save(self.folder / "Index.md", index.replace("## Fit\n\n", f"## Fit\n\n{box}\n"))
+                self.save(self.folder / "Company.md", COMPANY.replace("- 140 agencies", f"{box}\n- 140 agencies", 1))
+                sent = reformat.given(reformat.Old.read(self.folder))
+                self.assertNotIn("Femke", sent)
+                self.assertEqual(sent.count("140 agencies use it"), 2)
+
+    def test_a_note_with_a_byte_order_mark_is_read_as_any_other(self) -> None:
+        before = reformat.given(reformat.Old.read(self.folder))
+        for name in (roles.INDEX, roles.COMPANY, roles.APPLICATION):
+            path = self.folder / f"{name}.md"
+            self.save(path, f"\ufeff{files.note_text(path)}")
+        self.assertEqual(reformat.given(reformat.Old.read(self.folder)), before)
+        self.move()
+        self.assertTrue(self.note(roles.INDEX).startswith("---\nstatus:"))
+        self.assertIn('website: "https://fennelbridge.example"', self.note(roles.INDEX))
+        for name in (roles.INDEX, roles.COMPANY, roles.APPLICATION):
+            self.assertNotIn("\ufeff", self.note(name))
+
     def test_the_prompt_names_each_field_about_the_job_and_no_other(self) -> None:
         prompt = files.prompt_file(reformat.PROMPT, shipped=True)[1]
         named = re.findall(r"(?m)^- ([a-z_]+(?:, [a-z_]+)*):", prompt)
@@ -737,6 +771,20 @@ class AGapThatTheOlderNotesName(OlderRoles):
         ):
             with self.subTest(answer):
                 self.assertFalse(self.refused(self.NONE | answer))
+
+    def test_one_that_you_lack_outright_is_not_one_that_you_have_in_part(self) -> None:
+        for gap, entry, wrong in (
+            ("No certificate in nursing", "certificate in nursing", True),
+            ("Not a member of the Dutch union", "member of the Dutch union", True),
+            ("No certificate in nursing", "certificate in nursing, from a course in 2021", False),
+            ("No certificate in nursing", "only a course in nursing", False),
+            ("No formal teaching, although you mentored juniors", "formal teaching", False),
+            ("Certificate in nursing, not in teaching", "certificate in nursing", False),
+        ):
+            with self.subTest(gap, entry=entry):
+                given = f"- **Gap:** {gap}\n- **Gap:** Dutch: only a course in 2021"
+                wrong_with = [told for _, told in reformat.faults(self.NONE | {"has_in_part": [entry]}, given)]
+                self.assertEqual([gap in told for told in wrong_with], [True] if wrong else [])
 
     def test_the_new_note_never_says_that_you_lack_nothing(self) -> None:
         for answer, said in (
@@ -1288,7 +1336,8 @@ class TheStepOfInit(OlderRoles):
 
     def test_before_it_asks_it_names_the_ai_and_what_that_is_sent(self) -> None:
         said = self.offer(False, False)
-        self.assertRegex(said, r"\S+ is sent what the two say of the job, your fit and the employer, without the lines")
+        self.assertRegex(said, r"\S+ is sent what the two say of the job, your fit and the employer\. With it go")
+        self.assertIn("the company, the job title, your first name and the candidate line of your settings", said)
         self.assertIn('The whole older text stays in each note, folded under "Earlier research".', said)
 
     def test_roles_whose_answers_were_refused_are_counted_and_can_be_moved_without_the_ai(self) -> None:

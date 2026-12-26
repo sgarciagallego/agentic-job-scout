@@ -161,7 +161,7 @@ class Old:
     def read(cls, folder: Path) -> Old:
         raw = {note: p.read_bytes() if (p := folder / f"{note}.md").is_file() else None for note in MOVED}
         try:
-            text = {note: headings.as_read((held or b"").decode("utf-8")) for note, held in raw.items()}
+            text = {note: headings.as_read((held or b"").decode("utf-8-sig")) for note, held in raw.items()}
         except UnicodeDecodeError as e:
             raise LeftError("one of its notes was saved in another encoding than UTF-8") from e
         return cls(folder, raw, text)
@@ -210,7 +210,7 @@ class Old:
 
 
 _POINT = re.compile(r"- (?:\[(?P<tick>.)\] )?\*\*(?P<label>[^*:(]+?)(?: \([^)*]*\))?:\*\* ?(?P<said>.*)")
-_TICKED = re.compile(r"\s*[-*+] \[.\] .*")
+_TICKED = re.compile(r"[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[.\](?:[ \t].*)?")
 TO_AI = ("Check", "Terms")  # the points of "Before you apply" that the review wrote. The others are fixed words
 SAID_OF_IT = ("Pay", "Location", "Years asked", "Posted", liveness.FOUND_ON, liveness.EMPLOYER_PAGE, "Advert edited")
 
@@ -279,8 +279,8 @@ def _of_the_job(said: Said, heading: str, label: str, text: str) -> None:
 def given(old: Old) -> str:
     """What the AI is sent of a role: what its notes say of why it fits, what is missing and to check, and the employer.
 
-    Never your own notes, a line or a section that you added or changed, your properties, the advert, or what a letter
-    was written from.
+    Never your own notes, a line or a section that you added or changed, a line with a box to tick, your properties, the
+    advert, or what a letter was written from.
     """
     role, said = old.role, Said()
     if old.is_older(roles.INDEX):
@@ -288,14 +288,13 @@ def given(old: Old) -> str:
     fit = [f"- **{label}:** {text}" for label, text in _fit(said) if text]
     asks = "\n".join(f"- **{label}:** {text}" for label, text in said.asks)
     index = {roles.SUMMARY: said.summary, roles.FIT: "\n".join(fit), roles.BEFORE: asks}
-    return "\n".join(
-        (
-            f"Employer: {old.company}\nJob title: {role.value('role')}\n\n# The job\n",
-            roles.with_sections("", {h: text for h, text in index.items() if text}),
-            "# The employer\n" if (found := old.for_the_ai()) else "",
-            roles.with_sections("", found),
-        )
-    ).strip()
+    parts = (
+        f"Employer: {old.company}\nJob title: {role.value('role')}\n\n# The job\n",
+        roles.with_sections("", {h: text for h, text in index.items() if text}),
+        "# The employer\n" if (found := old.for_the_ai()) else "",
+        roles.with_sections("", found),
+    )
+    return "\n".join(line for line in "\n".join(parts).splitlines() if not _TICKED.fullmatch(line)).strip()
 
 
 def _fit(said: Said) -> list[tuple[str, str]]:
@@ -310,7 +309,7 @@ _RATED = re.compile(  # "a Medium fit", or "the fit is only medium"
     re.I,
 )
 RATINGS_NOT_IN = ("why_it_fits", "values_why", "falls_short")
-# In these a doubt is a question, and "Dutch" says that you have no Dutch
+# These are not held against a doubt or a "not": in them a doubt is a question, and "Dutch" says that you have no Dutch
 SAID_ANOTHER_WAY = ("lacks", "has_in_part", "nice_to_have", "to_check", "not_found")
 
 
@@ -334,6 +333,14 @@ def faults(answer: Mapping[str, Any], given: str) -> list[tuple[str, str]]:
                     "The old notes name gaps, and your lists have none. Put each in `lacks`, `has_in_part` or "
                     "`nice_to_have`, or in `to_check` when it only says what to check. `falls_short` alone is not enough."
                 ),
+            )
+        )
+    entries = _real(answer.get("has_in_part"))
+    if gap := next((gap for gap in gaps if any(faithful.says_you_have(entry, gap) for entry in entries)), ""):
+        found.append(
+            (
+                f'that you have in part what its notes say you lack: "{gap}"',
+                f'The old notes say "{gap}", so it is not in part. Put it in `lacks` or `nice_to_have`.',
             )
         )
     m = next(filter(None, map(_OF_NOTES.search, _texts(answer))), None)
@@ -629,12 +636,31 @@ def _top(cfg: Config, old: Old, above: str, says: str) -> tuple[str, str]:
     return "\n\n".join([head.rstrip("\n"), *filter(None, parts)]) + "\n", links
 
 
+_ANOTHER = re.compile(
+    r"\b(?:another|a different) (?:company|business|firm|organi[sz]ation)\b|\bnot to be confused\b|\bnot related\b"
+    r"|\bno relation\b|\bnamesake\b|\bunrelated\b",
+    re.I,
+)
+
+
 def _website(old: Old) -> str:
-    """The company's own website, from the links in its older notes and in its advert, or ""."""
+    """The company's own website, from the links in its older notes and in its advert, or "".
+
+    Never a site that a sentence there calls another company's, wherever else it is linked.
+    """
     said, ad = [*old.text.values()], old.folder / f"{roles.AD}.md"
     with contextlib.suppress(OSError, files.NotTextError):  # the move needs nothing of the advert
         said += [] if files.in_cloud(ad) else [files.note_text(ad)]
-    return website.from_links(old.role.value("company"), old.role.get(names.ADVERT.key), website.sites("\n".join(said)))
+    text = "\n".join(said)
+    another = {
+        _host(s) for said_of in faithful.sentences(text) if _ANOTHER.search(said_of) for s in website.sites(said_of)
+    }
+    links = [site for site in website.sites(text) if _host(site) not in another]
+    return website.from_links(old.role.value("company"), old.role.get(names.ADVERT.key), links)
+
+
+def _host(site: str) -> str:
+    return re.sub(r"https?://(?:www\.)?", "", site)
 
 
 def _feed(text: str) -> str:

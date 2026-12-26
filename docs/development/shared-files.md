@@ -56,7 +56,7 @@ A note is emptied before it is filled, so a full disk or a stopped program could
 - **Several notes that belong together** are saved in one file first, as when an older role gets the format of today. If one cannot be written, the ones before it get their old text back. If the program is stopped, the next command writes the rest. A note that you save in that moment keeps your text, and the others go back.
 - **A note that was cut off** is finished when the next command starts, or at the watcher's next look. That takes a few seconds when the watcher starts again by itself.
 - **A note you save while rolecrawl changes it** keeps your text. rolecrawl looks at the note once more just before it writes. If it changed, rolecrawl reads it again and works from that.
-- **A note you changed after a write was cut off** is left as it is. So is one that is no longer in the vault your settings name. One that is not there, because it was moved, deleted or never made, is not made again. A warning and an alert name the note, and the file in your backups folder that has its full text.
+- **A note you changed after a write was cut off** is left as it is. When it is one of several that belong together, the others still get their new text. So is one that is no longer in the vault your settings name. One that is not there, because it was moved, deleted or never made, is not made again. A warning and an alert name the note, and the file in your backups folder that has its full text.
 - **Lines you deleted from the end of a cut note** come back once, as nothing tells them from lines the stop cut off. The message says so.
 - **A note that is only in the cloud** waits until it is downloaded. A vault on a drive that is not connected waits too.
 

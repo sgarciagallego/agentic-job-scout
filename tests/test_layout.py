@@ -237,7 +237,7 @@ class TheFormat(Tracker):
         self.assertLessEqual(set(layout.ROWS), every)
 
     def test_an_index_shows_only_the_properties_you_fill_in(self) -> None:
-        self.assertIn(f"cssclasses:\n  - {layout.CSS_CLASS}\n", self.note(self.role(), roles.INDEX))
+        self.assertIn(f"cssclasses:\n  - {names.INDEX_CLASS}\n", self.note(self.role(), roles.INDEX))
 
 
 class WhatTheAIAnswers(unittest.TestCase):

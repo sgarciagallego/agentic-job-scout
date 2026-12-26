@@ -54,6 +54,7 @@ from rolecrawl import (
     layout,
     llm,
     notify,
+    pace,
     publish,
     render,
     research,
@@ -984,24 +985,25 @@ def own_home(folder: Path) -> contextlib.AbstractContextManager[Any]:
 
 
 def forget_sites() -> None:
-    """Empty what common remembers of the sites it asked: their rules, turns, refusals and pace."""
+    """Empty what common and pace remember of the sites they asked: their rules, turns, refusals and pace."""
     for kept in (
         common._robots,
         common._robots_until,
         common._robots_turns,
         common._robots_unsaved,
-        common._next_slot,
-        common._slowed,
-        common._paused,
-        common._left,
-        common._not_before,
-        common._refused_in_a_row,
+        pace._next_slot,
+        pace._slowed,
+        pace._paused,
+        pace._left,
+        pace._not_before,
+        pace._refused_in_a_row,
     ):
         kept.clear()
     common._robots_saved_at = -math.inf
-    common._least_gap = 0.0  # what a search for new companies sets for its whole process
+    pace._least_gap = 0.0  # what a search for new companies sets for its whole process
     common._robots_file = (None, {})
     common._last_fetch = threading.local()  # why the last page asked for gave none
+    pace._my_turns = type(pace._my_turns)()  # which sites turned this thread away, for each thread as before
 
 
 def own_state_folder(test: unittest.TestCase) -> Path:

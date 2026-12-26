@@ -470,7 +470,8 @@ rolecrawl/                 a clone of the repository
     vault_files.py    writes a note, with its text saved first, so that one left cut short can be made whole
     connections.py    connects only to public addresses, and stops reading a body that is too long or too slow
     job_boards.py     company job boards: which one an address is on, what its slug may hold, and the two lists of them
-    common.py         fetching from the web: pages and JSON, each site's turns and robots.txt, and why there was no answer
+    pace.py           the pace of each site: when it may be asked next, and when it is left alone because it refused
+    common.py         fetching from the web: pages and JSON, each site's robots.txt, and why there was no answer
   scripts/            developer tooling: the commit-message check, build_reference.py and more
   tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)
 ```

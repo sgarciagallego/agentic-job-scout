@@ -15,7 +15,7 @@ from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, common, discover, figures, gate, listings, places, roles, saved_files
+from rolecrawl import changes, collect, common, discover, figures, gate, listings, pace, places, roles, saved_files
 from rolecrawl.listings import Job
 
 from .support import CFG, GOLDEN, one_day, own_state_folder, seconds, wait_for
@@ -1727,7 +1727,7 @@ class SecondTry(unittest.TestCase):
             mock.patch.object(collect, "board", board),
             mock.patch.object(collect, "load_companies", return_value=companies),
             mock.patch.object(collect, "feeds_due", return_value=False),
-            mock.patch.object(common, "rest_left", return_value=rest) as rested,
+            mock.patch.object(pace, "rest_left", return_value=rest) as rested,
             mock.patch.object(
                 common, "second_try", side_effect=lambda s: contextlib.nullcontext(time.monotonic() + s)
             ) as again,
@@ -1777,13 +1777,13 @@ class SecondTry(unittest.TestCase):
 
     def test_the_site_a_redirect_led_to_is_waited_for_too(self) -> None:
         def refused(_url: str, **_: Any) -> None:
-            common._note_refused_by("acme.jobs.personio.com")
+            pace.note_refused_by("acme.jobs.personio.com")
 
         with (
             mock.patch.object(collect, "load_companies", return_value=[{"ats": "personio", "slug": "acme"}] * 1),
             mock.patch.object(collect, "to_ask_again", side_effect=lambda boards, *_: boards),
             mock.patch.object(collect, "get", refused),
-            mock.patch.object(common, "rest_left", return_value=0) as rested,
+            mock.patch.object(pace, "rest_left", return_value=0) as rested,
         ):
             collect.collect(feeds=False)
         self.assertEqual(rested.call_args.args[0], {"acme.jobs.personio.de", "acme.jobs.personio.com"})
@@ -1822,7 +1822,7 @@ class SecondTry(unittest.TestCase):
         why = [common.Refusal.NO_ANSWER, common.Refusal.BUSY]
 
         def board(_entry: dict[str, str]) -> list[Job]:
-            common._last_fetch.no_turn = len(why) == 1
+            pace._my_turns.no_turn = len(why) == 1
             raise collect.SourceDownError("https://acme.example", why=why.pop(0))
 
         with (

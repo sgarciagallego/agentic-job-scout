@@ -103,6 +103,7 @@ modules = [
     "llm",
     "master_cv",
     "notify",
+    "pace",
     "saved_files",
     "schedule",
     "scratch",

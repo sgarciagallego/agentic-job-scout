@@ -32,12 +32,13 @@ from typing import Any
 # ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import changes, common, files, listings, names, places, ui, work_marks
-from .common import Refusal, allowed, feed_hours, fetch, get, get_json
+from . import changes, common, files, listings, names, pace, places, ui, work_marks
+from .common import Refusal, allowed, fetch, get, get_json
 from .connections import got_through
 from .job_boards import ID, board_of, load_companies, slug_ok
 from .listings import Job, clean
 from .log_lines import setup_logging
+from .pace import feed_hours
 from .saved_files import load_state, save_state
 from .settings import matcher, title_matcher
 from .settings_file import Config, config
@@ -1387,7 +1388,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
 
     def run(t: Task) -> Read:
         _unread.count = 0
-        common.refused_by(), common.had_no_turn()  # what an earlier source on this thread left there
+        pace.refused_by(), pace.had_no_turn()  # what an earlier source on this thread left there
         ok, why = True, ""
         try:
             out = t[0](t[1])
@@ -1395,7 +1396,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
             out, ok, why = e.jobs, False, str(e.why)  # the pages read before it stopped are kept
             if e.why == Refusal.ODD:
                 log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
-            refused_by[name(t)] = common.refused_by() | {up.urlsplit(str(e)).netloc.lower()}
+            refused_by[name(t)] = pace.refused_by() | {up.urlsplit(str(e)).netloc.lower()}
             if not got_through(str(e)):
                 unreached.add(name(t))
         except Exception:  # noqa: BLE001 - one bad source never stops the run
@@ -1403,7 +1404,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
             out, ok = [], False
         whole = [j for j in out if j["url"] and j["title"]]
         found = {"count": len(out), "ok": ok} | ({"why": why} if why else {})
-        if common.had_no_turn():
+        if pace.had_no_turn():
             found["cut"] = True  # by the end of the second try (ask_again)
         if left_out := _unread.count + len(out) - len(whole):
             log.warning(
@@ -1477,7 +1478,7 @@ def ask_again(
     again: list[Task], first: dict[str, Read], run: Callable[[Task], Read], refused_by: set[str]
 ) -> dict[str, Read]:
     """What these job boards give the second time, once the hosts that refused have had their rest."""
-    rest = common.rest_left(refused_by)
+    rest = pace.rest_left(refused_by)
     wait = f" in {math.ceil(rest / 60)} minutes, as some sites asked for fewer requests" if rest else ""
     log.info("asking %s job board%s again%s", f"{len(again):,}", "s" if len(again) != 1 else "", wait)
     time.sleep(rest)

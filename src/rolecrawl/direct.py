@@ -34,10 +34,11 @@ from typing import Any
 
 from . import changes
 from .collect import KEEPS_LINK, board
-from .common import allowed, note_refusal, user_agent, wait_turn
+from .common import allowed, user_agent, wait_turn
 from .connections import NO_REDIRECT_OPENER
 from .job_boards import add_companies, board_of
 from .listings import Job, key
+from .pace import note_refusal
 from .saved_files import load_state, save_state
 from .sites import is_web
 

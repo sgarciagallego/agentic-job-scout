@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unittest
 
-from rolecrawl import cards, collect, common, names, publish, website, yaml_text
+from rolecrawl import cards, collect, names, pace, publish, website, yaml_text
 
 from .support import listing
 
@@ -155,7 +155,7 @@ class FromTheAdvert(unittest.TestCase):
                 self.assertEqual(website.from_answer(company, ADVERT, link), "")
 
     def test_the_job_sites_that_rolecrawl_reads_are_all_known_as_such(self) -> None:
-        known = {re.sub(r"^www\.", "", host) for host in common._SHIPPED_HOSTS["one_site"]}
+        known = {re.sub(r"^www\.", "", host) for host in pace.SHIPPED_HOSTS["one_site"]}
         for host in {*known, *collect.KEEPS_LINK.values(), "greenhouse.io", "ashbyhq.com", "lever.co"}:
             with self.subTest(host):
                 self.assertEqual(website.from_answer(COMPANY, ADVERT, f"https://fennelbridge.{host}"), "")

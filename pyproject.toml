@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rolecrawl"
-version = "5.17.2"
+version = "5.17.3"
 description = "Personal job search pipeline: collect adverts, filter, review with an AI, track in Obsidian."
 dynamic = ["readme"]  # setup.py makes it from README.md, with links that work on PyPI
 requires-python = ">=3.12"

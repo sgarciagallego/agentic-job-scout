@@ -37,6 +37,7 @@ from rolecrawl import (
     run,
     status,
     ui,
+    unfinished_notes,
 )
 from rolecrawl.common import clean, key
 
@@ -936,7 +937,7 @@ class VaultWrites(unittest.TestCase):
         self.settings(self.vault)
         self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(self.tmp / "config.toml")}))
         self.enterContext(mock.patch.object(common, "BACKUPS", self.backups))
-        self.enterContext(mock.patch.object(common, "_refused", {}))
+        self.enterContext(mock.patch.object(unfinished_notes, "_refused", {}))
         self.enterContext(mock.patch.object(common, "NOTE_LOCK_WAIT", 0.0))
         self.alert = self.enterContext(mock.patch.object(notify, "send"))
         self.log = self.enterContext(self.assertLogs("rolecrawl.common", "DEBUG"))
@@ -1000,7 +1001,7 @@ class NotesAreWrittenWhole(VaultWrites):
     def test_a_note_that_is_finished_later_is_on_the_disk_before_its_saved_text_goes(self) -> None:
         self.cut(NEW.encode()[:10])
         with self.flushed(self.text) as steps:
-            common.finish_writes()
+            unfinished_notes.finish_writes()
         self.assertEqual((steps, self.saved()), ([(1, NEW)], []))
 
     @posix_only("Windows keeps no such mode")
@@ -1079,7 +1080,7 @@ class NotesAreWrittenWhole(VaultWrites):
         self.cut(NEW.encode()[:10])
         with self.assertRaises(OSError):
             common.write_note(self.note, self.text() + "a line")
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW)
 
     def test_the_text_a_damaged_name_or_encoding_holds_is_saved_as_it_is(self) -> None:
@@ -1141,7 +1142,7 @@ class SeveralNotesAtOnce(VaultWrites):
         with self.failing_at(1, FULL), stopped, self.assertRaises(OSError):
             self.write()
         with self.flushed(self.written) as steps:
-            common.finish_writes()
+            unfinished_notes.finish_writes()
         self.assertEqual(steps, [(1, list(self.NAMES[:n])) for n in (2, 3)])
 
     def test_a_write_that_fails_at_any_of_them_puts_all_of_them_back(self) -> None:
@@ -1179,7 +1180,7 @@ class SeveralNotesAtOnce(VaultWrites):
                     self.assertEqual(done.returncode, 9)
                     self.assertNotEqual(self.held(), self.new())
                     with mock.patch.object(common, "STATE", self.tmp / "xdg" / "rolecrawl"):
-                        common.finish_writes()
+                        unfinished_notes.finish_writes()
                         self.assertEqual((self.held(), self.saved()), (self.new(), []))
         self.alert.assert_not_called()
 
@@ -1243,7 +1244,7 @@ class SeveralNotesAtOnce(VaultWrites):
         ):
             self.write()
         files.write_text(self.folder / "Index.md", "Mine now.\n")
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.held(), self.new() | {"Index": b"Mine now.\n"})
         [kept] = self.kept()
         self.assertEqual(kept.read_bytes(), self.new()["Index"])
@@ -1255,7 +1256,7 @@ class SeveralNotesAtOnce(VaultWrites):
         files.make_dir(copy.parent)
         for text in ("", "{}", '{"together": [{"note": 1}]}', '{"together": 3}'):
             files.write_text(copy, text)
-            common.finish_writes()
+            unfinished_notes.finish_writes()
             self.assertEqual((self.held(), self.saved()), (self.before, []), text)
 
 
@@ -1276,7 +1277,7 @@ class CutNotesAreFinished(VaultWrites):
             with self.subTest(leaves=leaves):
                 files.write_text(self.note, OLD)
                 self.cut(leaves)
-                common.finish_writes()
+                unfinished_notes.finish_writes()
                 self.assertEqual(self.text(), NEW)
                 self.assertEqual((self.saved(), self.kept()), ([], []))
         self.alert.assert_not_called()
@@ -1291,7 +1292,7 @@ class CutNotesAreFinished(VaultWrites):
         done = subprocess.run([sys.executable, "-c", kill, str(self.note)], input=NEW.encode(), env=env, check=False)
         self.assertEqual((done.returncode, self.note.read_bytes()), (9, NEW.encode()[:12]))
         with mock.patch.object(common, "STATE", self.tmp / "xdg" / "rolecrawl"):
-            common.finish_writes()
+            unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW)
 
     def test_a_note_that_is_whole_or_was_never_touched_is_left_alone(self) -> None:
@@ -1300,7 +1301,7 @@ class CutNotesAreFinished(VaultWrites):
                 files.write_text(self.note, OLD)
                 self.cut(text.encode())
                 os.utime(self.note, (1_000_000, 1_000_000))
-                common.finish_writes()
+                unfinished_notes.finish_writes()
                 self.assertEqual((self.text(), self.note.stat().st_mtime), (text, 1_000_000))
                 self.assertEqual((self.saved(), self.kept()), ([], []))
 
@@ -1311,9 +1312,9 @@ class CutNotesAreFinished(VaultWrites):
             self.note.write_bytes(left)  # by the repair, which gives the note a new time
             os.utime(self.note, (later, later))
             with self.disk(left, KeyboardInterrupt()), self.assertRaises(KeyboardInterrupt):
-                common.finish_writes()
+                unfinished_notes.finish_writes()
             os.utime(self.note, (later, later))
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual((self.text(), self.saved(), self.kept()), (NEW, [], []))
         self.alert.assert_not_called()
 
@@ -1323,25 +1324,25 @@ class CutNotesAreFinished(VaultWrites):
         self.cut(NEW.encode()[:9])
         drive = self.vault.rename(self.tmp / "drive")
         self.vault.mkdir()
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual((len(self.saved()), self.kept(), list(self.vault.iterdir())), (1, [], []))
         self.vault.rmdir()
         drive.rename(self.vault)
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual((self.text(), self.saved(), self.kept()), (NEW, [], []))
         self.alert.assert_not_called()
 
     def test_a_new_note_that_was_cut_short_is_whole(self) -> None:
         index = self.folder / "Index.md"
         self.cut(b"", index)
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.text(index), NEW)
 
     def test_a_new_note_that_is_not_there_is_kept_in_the_backups_and_never_made(self) -> None:
         index = self.folder / "Index.md"  # stopped before it was made, or deleted since: nothing tells which
         self.cut(b"", index)
         index.unlink()
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertFalse(index.exists())
         self.told("not there now", note="Index")
 
@@ -1349,7 +1350,7 @@ class CutNotesAreFinished(VaultWrites):
         self.cut()
         self.note.unlink()
         self.note.mkdir()
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         (line,) = [x for x in self.log.output if "WARNING" in x]
         self.assertIn("Acme, Engineer - UK/Application.md was being written", line)
         self.assertNotIn("\n", line)
@@ -1374,31 +1375,31 @@ class CutNotesAreFinished(VaultWrites):
     def test_a_note_somebody_typed_in_since_is_left_as_it_is(self) -> None:
         self.cut()
         files.write_text(self.note, "I typed this since.\n")
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.text(), "I typed this since.\n")
         self.told("changed since")
 
     def test_lines_somebody_took_from_the_end_since_come_back_once_and_that_is_said(self) -> None:
         self.cut(NEW.encode())  # whole: stopped just before the saved text was removed
         files.write_text(self.note, NEW[:-14])
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW)
         self.assertIn("If you deleted lines from its end since then, they are back", "\n".join(self.log.output))
         files.write_text(self.note, NEW[:-14])
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW[:-14])
 
     def test_a_note_that_has_gone_is_not_made_again(self) -> None:
         self.cut()
         self.note.unlink()
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertFalse(self.note.exists())
         self.told("not there now")
 
     def test_a_role_that_was_moved_is_not_made_again(self) -> None:
         self.cut()
         self.folder.rename(self.vault / "Archive")
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertFalse(self.folder.exists())
         self.told("not there now")
 
@@ -1409,7 +1410,7 @@ class CutNotesAreFinished(VaultWrites):
         self.cut()
         self.note.unlink()
         self.note.symlink_to(outside)
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(outside.read_bytes(), b"")
         self.told("not in your vault")
 
@@ -1418,7 +1419,7 @@ class CutNotesAreFinished(VaultWrites):
         self.cut()
         self.folder.rename(self.tmp / "elsewhere")
         self.folder.symlink_to(self.tmp / "elsewhere")
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual((self.tmp / "elsewhere" / "Application.md").read_bytes(), b"")
         self.told("not in your vault")
 
@@ -1426,7 +1427,7 @@ class CutNotesAreFinished(VaultWrites):
         self.cut()
         (self.tmp / "vault two").mkdir()  # it starts with the old one's path, and is not inside it
         self.settings(self.tmp / "vault two")
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.text(), "")
         self.told("not in your vault")
 
@@ -1440,20 +1441,20 @@ class CutNotesAreFinished(VaultWrites):
         )
         for change in changes:
             change()
-            common.finish_writes()
+            unfinished_notes.finish_writes()
             self.assertEqual((self.text(), len(self.saved()), self.kept()), ("", 1, []))
         self.settings(self.vault)
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW)
 
     def test_a_note_only_in_the_cloud_waits_until_it_is_downloaded(self) -> None:
         self.cut()
         cloud = {self.note}
         with only_in_cloud(cloud):
-            common.finish_writes()
+            unfinished_notes.finish_writes()
             self.assertEqual(len(self.saved()), 1)
             cloud.clear()
-            common.finish_writes()
+            unfinished_notes.finish_writes()
         self.assertEqual((self.text(), self.saved()), (NEW, []))
 
     def test_a_damaged_saved_text_is_removed_and_stops_nothing(self) -> None:
@@ -1465,46 +1466,46 @@ class CutNotesAreFinished(VaultWrites):
             + [json.dumps(whole | change).encode() for change in ({"note": 7}, {"note": "Roles/x.md"}, {"new": None}, {"old": 3}, {"note": "/a\0b"})]
         ):  # fmt: skip
             (folder / f"0{n}.json").write_bytes(bad)
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual((self.text(), self.saved(), self.kept()), (NEW, [], []))
 
     def test_one_that_cannot_be_dealt_with_is_left_and_the_rest_are_finished(self) -> None:
         self.cut()
         (self.saved()[0].parent / "00.json").mkdir()  # it sorts first, and reading it fails
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW)
         self.assertEqual([p.name for p in self.saved()], ["00.json"])
 
     def test_a_second_stop_during_the_repair_is_repaired_too(self) -> None:
         self.cut()
         with self.disk(NEW.encode()[:20], KeyboardInterrupt()), self.assertRaises(KeyboardInterrupt):
-            common.finish_writes()
+            unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW[:20])
-        common.finish_writes()
+        unfinished_notes.finish_writes()
         self.assertEqual((self.text(), self.saved()), (NEW, []))
 
     def test_a_repair_a_full_disk_refuses_is_said_once_and_tried_again_later(self) -> None:
         self.cut()
         with self.disk(), mock.patch.object(files, "write_text", side_effect=FULL) as write:
             for _ in range(3):  # the watcher looks every two seconds: each try is a revision for a sync tool
-                common.finish_writes()
+                unfinished_notes.finish_writes()
             write.assert_called_once()
             self.assertEqual(sum("cannot be finished yet" in line for line in self.log.output), 1)
-        with mock.patch.object(common, "RETRY_AFTER", 0.0):
-            common.finish_writes()
+        with mock.patch.object(unfinished_notes, "RETRY_AFTER", 0.0):
+            unfinished_notes.finish_writes()
         self.assertEqual((self.text(), self.saved()), (NEW, []))
 
     def test_a_full_disk_keeps_the_saved_text_when_it_cannot_go_to_the_backups(self) -> None:
         self.cut()
         files.write_text(self.note, "I typed this since.\n")
         with mock.patch.object(files, "to_disk", side_effect=FULL):
-            common.finish_writes()
+            unfinished_notes.finish_writes()
         self.assertEqual((len(self.saved()), self.kept()), (1, []))
 
     def test_a_write_another_program_is_in_the_middle_of_is_left_to_it(self) -> None:
         self.cut()
         with mock.patch.object(common, "_take_os_lock", side_effect=OSError(errno.EAGAIN, "held")):
-            common.finish_writes()
+            unfinished_notes.finish_writes()
         self.assertEqual((self.text(), len(self.saved())), ("", 1))
 
     def test_two_kept_texts_never_share_a_file(self) -> None:
@@ -1512,14 +1513,14 @@ class CutNotesAreFinished(VaultWrites):
             files.write_text(self.note, OLD)
             self.cut()
             files.write_text(self.note, "Mine.\n")
-            common.finish_writes()
+            unfinished_notes.finish_writes()
         self.assertEqual(len(self.kept()), 3)
 
     def test_every_command_but_help_finishes_notes_first(self) -> None:
         from rolecrawl import cli
 
         with (
-            mock.patch.object(common, "finish_writes") as finish,
+            mock.patch.object(unfinished_notes, "finish_writes") as finish,
             mock.patch("sys.argv", ["rolecrawl"]),
             mock.patch.dict(os.environ),
             mock.patch("rolecrawl.relocate.pending", return_value=False),

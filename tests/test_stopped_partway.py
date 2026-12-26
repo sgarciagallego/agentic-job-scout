@@ -35,6 +35,7 @@ from rolecrawl import (
     run,
     spent,
     undo,
+    unfinished_notes,
 )
 
 from .support import CFG, listing
@@ -304,7 +305,7 @@ class SomebodyTypingAtThatMoment(unittest.TestCase):
             liveness.change_field(self.index, "listing", "Closed")
         text = self.index.read_text(encoding="utf-8")
         self.assertEqual(text, INDEX + MINE * common.CHANGE_TRIES)
-        self.assertEqual(common._saved_texts(), [])
+        self.assertEqual(unfinished_notes._saved_texts(), [])
 
     def test_a_note_that_has_gone_is_not_made_again(self) -> None:
         with self.assertRaises(FileNotFoundError):

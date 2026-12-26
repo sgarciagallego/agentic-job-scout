@@ -94,7 +94,6 @@ from .common import (
     config,
     config_path,
     end_work,
-    finish_writes,
     forget_closed_sites,
     forget_work,
     keep_settings,
@@ -111,6 +110,7 @@ from .names import Plain, Reason, short
 from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import day_list, slots
 from .status import no_column_why
+from .unfinished_notes import finish_writes
 from .yaml_text import frontmatter, set_field
 
 log = logging.getLogger("watch")

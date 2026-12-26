@@ -55,6 +55,7 @@ def read(s: str) -> list[Job]:
             text=(j.get("description") or "") + (j.get("requirements") or ""),
         )
         before = listings.where([where], "Remote" if j.get("remote") else "")
+        listing = listings.with_closing(listing, j.get("close_at"))
         return listings.once_read(listing, pay="", loc=before)
 
     return sources.read_each(d.get("offers", []), one)

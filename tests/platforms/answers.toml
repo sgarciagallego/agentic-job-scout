@@ -7,7 +7,6 @@
 #
 # `asked` is every request, in order, with the file that answers it. `empty` answers for a company with no open jobs.
 # `adverts` is what the reader gives. A field that is not here is empty, and `says` has words from each part of the text.
-# Where the answer says more than its reader gives, a line that starts with #542 has what it says.
 
 [ashby]
 company = "replimune"

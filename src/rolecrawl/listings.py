@@ -156,6 +156,17 @@ def key(job: Job) -> str:
     return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"
 
 
+def with_closing(listing: Job, day: Any) -> Job:
+    """A listing with the day on which its advert closes, when the job board writes it as an ISO date.
+
+    In any other form it is left out: "12/01/2027" is a day in January or in December.
+    """
+    try:
+        return listing | {"closes": date.fromisoformat(day[:10]).isoformat()} if isinstance(day, str) else listing
+    except ValueError:
+        return listing
+
+
 def fingerprint(job: Job) -> str:
     """A short hash of the advert's title, location, pay and text, ignoring links and spacing.
 

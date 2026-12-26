@@ -25,7 +25,7 @@ def read(s: str) -> list[Job]:
             for r in j.get("pay_input_ranges") or []
             if r.get("min_cents")
         )
-        return listings.job(
+        listing = listings.job(
             "greenhouse",
             s,
             j["title"],
@@ -36,5 +36,6 @@ def read(s: str) -> list[Job]:
             text=j.get("content"),
             based=[o.get("location") or "" for o in j.get("offices") or []],
         )
+        return listings.with_closing(listing, j.get("application_deadline"))
 
     return sources.read_each(d.get("jobs", []), one)

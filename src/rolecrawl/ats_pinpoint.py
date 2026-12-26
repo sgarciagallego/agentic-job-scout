@@ -41,6 +41,7 @@ def read(s: str) -> list[Job]:
         )
         name = (j.get("location") or {}).get("name")
         place = listings.where([name], j.get("workplace_type"))
+        listing = listings.with_closing(listing, j.get("deadline_at"))
         return listings.once_read(listing, pay=before, loc=place, text=text)
 
     return sources.read_each(d.get("data", []), one)

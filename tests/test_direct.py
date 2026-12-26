@@ -363,6 +363,10 @@ class AFeedThatKeepsItsLink(unittest.TestCase):
         j, _ = self.resolved("remotive", feed, {"text": ""})  # the feed's text stays, and so do its headings
         self.assertEqual((j["text"], j["shape"]), ("The feed's short copy.", "#"))
 
+    def test_the_day_that_the_employer_says_the_advert_closes_comes_with_its_text(self) -> None:
+        self.assertEqual(self.resolved("remotive", None, {"closes": "2026-12-31"})[0]["closes"], "2026-12-31")
+        self.assertNotIn("closes", self.resolved("remotive")[0])
+
     def test_the_feeds_same_copy_the_next_day_is_no_edit(self) -> None:
         from rolecrawl import changes
 

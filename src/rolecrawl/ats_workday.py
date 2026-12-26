@@ -90,7 +90,7 @@ def _workday_detail(s: str, path: str) -> dict[str, Any]:
 def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
     """One Workday posting as a listing, from what the search found (`j`) and its details (`d`)."""
     tenant, wd, site = s.split("/")
-    return listings.job(
+    listing = listings.job(
         "workday",
         tenant,
         j["title"],
@@ -101,6 +101,7 @@ def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
         text=d.get("jobDescription"),
         based=[(d.get("country") or {}).get("descriptor") or ""],
     )
+    return listings.with_closing(listing, d.get("jobPostingEndDateAsText"))
 
 
 WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath

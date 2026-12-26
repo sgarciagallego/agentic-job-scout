@@ -1,0 +1,348 @@
+# What each job board platform answered when it was asked as rolecrawl asks, and what its reader makes of that.
+# tests/test_ats_answers.py reads it, and docs/development/pipeline.md says how to save an answer.
+#
+# Each file is a real answer in its own form, cut to two or three adverts that keep every field. The names, email
+# addresses and phone numbers of people in it are made up. Where `by_hand` gives a reason, the whole answer is.
+# `fetched` is for whoever reads this: no test compares it with today, as the daily check reads the live job boards.
+#
+# `asked` is every request, in order, with the file that answers it. `empty` answers for a company with no open jobs.
+# `adverts` is what the reader gives. A field that is not here is empty, and `says` has words from each part of the text.
+# Where the answer says more than its reader gives, a line that starts with #542 has what it says.
+
+[ashby]
+company = "replimune"
+fetched = 2026-12-26
+
+[[ashby.asked]]
+url = "https://api.ashbyhq.com/posting-api/job-board/replimune?includeCompensation=true"
+file = "adverts.json"
+
+[[ashby.adverts]]
+title = "Sr. Medical Director, Clinical Development"
+loc = "Woburn (Hybrid)"
+date = "2026-11-10"
+url = "https://jobs.ashbyhq.com/replimune/9498d4ef-1089-4c7b-9fbd-fb078575be87"
+employment = "FullTime"
+based = "United States"
+says = ["Overview\nReplimune’s mission", "Audacious: We Are Bold."]
+
+[[ashby.adverts]]
+title = "Senior QC Analyst"
+loc = "Milton Park (OnSite)"
+date = "2026-12-16"
+url = "https://jobs.ashbyhq.com/replimune/5b99c197-36ce-44fb-b7b7-6f1f91571046"
+employment = "FullTime"
+based = "United Kingdom"
+says = ["Overview\nReplimune’s mission", "Audacious: We Are Bold."]
+
+[breezy]
+company = "acme"
+by_hand = "Breezy refused the network that asked it on 2026-12-26. The daily check reads it from GitHub's"
+
+[[breezy.asked]]
+url = "https://acme.breezy.hr/json"
+file = "adverts.json"
+
+[[breezy.adverts]]
+title = "Frontend Engineer"
+loc = "Remote, UK (Remote)"
+date = "2026-12-07"
+url = "https://acme.breezy.hr/p/1-frontend-engineer"
+pay = "£50k"
+employment = "Full-Time"
+
+[[breezy.adverts]]
+title = "Web Developer"
+loc = "Leeds, UK"
+date = "2026-12-01"
+url = "https://acme.breezy.hr/p/2-web-developer"
+employment = "Part-Time"
+
+[greenhouse]
+company = "digilab"
+fetched = 2026-12-26
+
+[[greenhouse.asked]]
+url = "https://boards-api.greenhouse.io/v1/boards/digilab/jobs?content=true&pay_transparency=true"
+file = "adverts.json"
+
+[[greenhouse.adverts]]
+title = "Head of Forward Deployed Engineering"
+loc = "Bristol, Exeter, London"
+date = "2026-11-23"
+url = "https://job-boards.eu.greenhouse.io/digilab/jobs/5044388101"
+based = "Bristol, England, United Kingdom; Exeter, Devon, United Kingdom; London, England, United Kingdom"
+says = ["digiLab is a formative AI company", "Britain's national security?"]
+
+[[greenhouse.adverts]]
+title = "Senior Software Engineer - Python"
+loc = "Exeter, Bristol "
+date = "2026-11-03"
+url = "https://job-boards.eu.greenhouse.io/digilab/jobs/5025655101"
+based = "Bristol, England, United Kingdom; Exeter, Devon, United Kingdom"
+says = ["digiLab is a formative AI company", "Britain's national security?"]
+
+[hibob]
+company = "save-my-exams"
+fetched = 2026-12-26
+
+[[hibob.asked]]
+url = "https://save-my-exams.careers.hibob.com/api/job-ad"
+file = "adverts.json"
+headers = { companyidentifier = "save-my-exams" }
+
+[[hibob.adverts]]
+title = "Development Editor (MFL)"
+loc = "Remote (UK) Remote United Kingdom"
+date = "2026-12-01"
+url = "https://save-my-exams.careers.hibob.com/jobs/e6379164-551d-4b92-9a12-29800d7dbe28"
+employment = "Contractor"
+says = ["Contractor · 6-month contract", "Produce high-quality MFL resources", "GCSE and A Level (ideally 2+ years)", "our hiring process"]
+
+[[hibob.adverts]]
+title = "Senior Software Engineer (Acquisition)"
+loc = "Remote (UK) Remote United Kingdom"
+date = "2026-12-10"
+url = "https://save-my-exams.careers.hibob.com/jobs/e404548d-07b8-4d81-80d3-52f5f6686ba2"
+employment = "Permanent"
+says = ["Save My Exams is a rapidly growing", "Shape the work, not just implement it."]
+
+[lever]
+company = "zimperium"
+fetched = 2026-12-26
+
+[[lever.asked]]
+url = "https://api.lever.co/v0/postings/zimperium?mode=json"
+file = "adverts.json"
+
+# #542: the text of `additional` too: "Zimperium is an Equal Opportunity employer."
+[[lever.adverts]]
+title = "Pre-Sales Engineer (Mobile Apps & Cybersecurity) - Mexico"
+loc = "Mexico (Remote), Singapore (Remote) (remote)"
+date = "2026-10-19"
+url = "https://jobs.lever.co/zimperium/5b5d7e84-0776-4dfe-9ec1-4932e8f9da0e"
+employment = "Full time"
+based = "MX; Sales"
+says = ["Zimperium® is the world leader", "Primary Responsibilities", "The Pre-Sales Solution Engineer (SE) supports", "Work as an integral part of the sales team", "Required Skills & Experience"]
+
+# #542: the text of `additional` too, as above
+[[lever.adverts]]
+title = "Customer Success Manager"
+loc = "Dallas, Texas (onsite)"
+date = "2026-12-01"
+url = "https://jobs.lever.co/zimperium/72897385-c4c1-457f-824e-5a9196444d0c"
+employment = "Full time"
+based = "United States; Customer Success"
+says = ["Zimperium® is the world leader", "Engineer technical success plans"]
+
+# #542: the text of `description`, which starts with "Zimperium, Inc. is a global leader"
+[[lever.adverts]]
+title = "QA Automation Engineer (SDET) - Dallas, TX Only (Hybrid)"
+loc = "Dallas, Texas (remote)"
+date = "2026-11-20"
+url = "https://jobs.lever.co/zimperium/45e09048-ca09-4d15-ba2e-cddb451e7e41"
+employment = "Full time"
+based = "United States; Engineering"
+
+[personio]
+company = "deltavision"
+fetched = 2026-12-26
+
+[[personio.asked]]
+url = "https://deltavision.jobs.personio.de/xml?language=en"
+file = "adverts.xml"
+
+[[personio.asked]]
+url = "https://deltavision.jobs.personio.de/xml"
+file = "own-language.xml"
+
+[[personio.adverts]]
+title = "Aerospace Pump & Compressor Development Engineer (m/f/d)"
+loc = "München"
+date = "2026-02-25"
+url = "https://deltavision.jobs.personio.de/job/2545562"
+employment = "permanent full-time"
+says = ["Your mission\nAs a member of our experienced team"]
+
+[[personio.adverts]]
+title = "Fertigungshelfer / Produktionshelfer (m/w/d)"
+loc = "München"
+date = "2026-07-30"
+url = "https://deltavision.jobs.personio.de/job/2735389"
+employment = "permanent full-or-part-time"
+says = ["Deine Mission\nAls Fertigungshelfer", "Years of experience: 1-2"]
+
+[pinpoint]
+company = "pexcard"
+fetched = 2026-12-26
+
+[[pinpoint.asked]]
+url = "https://pexcard.pinpointhq.com/postings.json"
+file = "adverts.json"
+
+# #542: PEX HQ is in New York, the pay is "year", and `benefits` starts with "The base salary range for this role is"
+[[pinpoint.adverts]]
+title = "Campaigns Manager"
+loc = "PEX HQ (remote)"
+url = "https://pexcard.pinpointhq.com/en/postings/1a3b7fd0-b88a-469a-8051-08efb1dd6d3f"
+pay = "100000.0-120000.0 USD"
+employment = "full_time"
+says = ["About the role\nAs our Campaign Marketing Manager", "Partner with Content to turn each research study", "4+ years of B2B or B2C campaign"]
+
+# #542: PEX HQ is in New York, the pay is "year", and `benefits` starts with "Our benefits are robust"
+[[pinpoint.adverts]]
+title = "Account Executive (Mid-Market)"
+loc = "PEX HQ (remote)"
+url = "https://pexcard.pinpointhq.com/en/postings/f3614109-955a-4600-9f89-c95912210867"
+pay = "75000.0-80000.0 USD"
+employment = "full_time"
+says = ["As our Mid-Market Account Executive", "3 to 5 years in B2B sales"]
+
+[recruitee]
+company = "bushburgpropertiesinc"
+fetched = 2026-12-26
+
+[[recruitee.asked]]
+url = "https://bushburgpropertiesinc.recruitee.com/api/offers/"
+file = "adverts.json"
+
+# #542: it is `on_site`, and pays 80000.00 to 85000.00 USD a year
+[[recruitee.adverts]]
+title = "Assistant General Manager"
+loc = "Brooklyn, United States"
+date = "2026-12-10"
+url = "https://bushburgpropertiesinc.recruitee.com/o/assistant-general-manager"
+employment = "fulltime_permanent"
+says = ["The Assistant General Manager supports", "Resident Relations & Customer Service"]
+
+# #542: it is `on_site`, and pays 32.81 USD an hour
+[[recruitee.adverts]]
+title = "Building Maintenance Handyman – Manhattan Residential Community"
+loc = "Brooklyn , United States"
+date = "2026-12-22"
+url = "https://bushburgpropertiesinc.recruitee.com/o/building-maintenance-handyman-manhattan-residential-community"
+employment = "fulltime_permanent"
+says = ["The Handyman / Building Maintenance Technician", "Perform daily inspections of common areas"]
+
+[smartrecruiters]
+company = "acme"
+by_hand = "its robots.txt closes the API to rolecrawl, so nothing was asked. Written from https://developers.smartrecruiters.com/docs/objects"
+
+[[smartrecruiters.asked]]
+url = "https://api.smartrecruiters.com/v1/companies/acme/postings?limit=100"
+file = "adverts.json"
+
+[[smartrecruiters.asked]]
+url = "https://api.smartrecruiters.com/v1/companies/acme/postings/1"
+file = "advert-1.json"
+
+[[smartrecruiters.adverts]]
+title = "Frontend Engineer"
+loc = "Madrid, es (Remote)"
+date = "2026-12-04"
+url = "https://jobs.smartrecruiters.com/acme/1-frontend-engineer"
+employment = "Full-time"
+says = ["We make maps.", "Build what people see & use.", "Care", "A day a week in Madrid."]
+
+[teamtailor]
+company = "rixo"
+fetched = 2026-12-26
+
+[[teamtailor.asked]]
+url = "https://rixo.teamtailor.com/jobs.rss"
+file = "adverts.xml"
+
+[[teamtailor.adverts]]
+title = "Office Manager - Fixed Term Contract"
+loc = "onsite London United Kingdom"
+date = "2026-12-14"
+url = "https://rixo.teamtailor.com/jobs/8885305-office-manager-fixed-term-contract"
+says = ["KEY RESPONSIBILITIES\nWe’re looking for a highly organised"]
+
+# #542: three branches in London, and "none" is the word for a role that is not remote
+[[teamtailor.adverts]]
+title = "Retail Sales Assistant"
+loc = "none London United Kingdom London United Kingdom London United Kingdom"
+date = "2024-07-26"
+url = "https://rixo.teamtailor.com/jobs/4776387-retail-sales-assistant"
+says = ["As a Sales Assistant at RIXO, you will be the face of our brand"]
+
+[workable]
+company = "midlands-contracting"
+fetched = 2026-12-26
+
+[[workable.asked]]
+url = "https://apply.workable.com/api/v1/widget/accounts/midlands-contracting?details=true"
+file = "adverts.json"
+
+[[workable.adverts]]
+title = "Foreman - Johnson Service Company"
+loc = "Kearney, United States"
+date = "2023-10-26"
+url = "https://apply.workable.com/j/28698A20DD"
+employment = "Full-time"
+says = ["Johnson Service Company is seeking a Foreman", "Salary: $85,000 – $150,000"]
+
+[[workable.adverts]]
+title = "Jet Vac Truck Operator - Eastern Nebraska"
+loc = "Norfolk, United States"
+date = "2026-11-11"
+url = "https://apply.workable.com/j/4563F2CBB8"
+employment = "Full-time"
+says = ["seeking a Jet Vac Truck Operator"]
+
+[workday]
+company = "dexcom/wd1/Dexcom"
+fetched = 2026-12-26
+
+[[workday.asked]]
+url = "https://dexcom.wd1.myworkdayjobs.com/wday/cxs/dexcom/Dexcom/jobs"
+file = "empty.json"
+headers = { content-type = "application/json", accept = "application/json" }
+sent = '{"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": "frontend engineer"}'
+
+[[workday.asked]]
+url = "https://dexcom.wd1.myworkdayjobs.com/wday/cxs/dexcom/Dexcom/jobs"
+file = "adverts.json"
+headers = { content-type = "application/json", accept = "application/json" }
+sent = '{"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": "front end developer"}'
+
+[[workday.asked]]
+url = "https://dexcom.wd1.myworkdayjobs.com/wday/cxs/dexcom/Dexcom/jobs"
+file = "empty.json"
+headers = { content-type = "application/json", accept = "application/json" }
+sent = '{"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": "frontend developer"}'
+
+[[workday.asked]]
+url = "https://dexcom.wd1.myworkdayjobs.com/wday/cxs/dexcom/Dexcom/jobs"
+file = "adverts-2.json"
+headers = { content-type = "application/json", accept = "application/json" }
+sent = '{"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": "react developer"}'
+
+[[workday.asked]]
+url = "https://dexcom.wd1.myworkdayjobs.com/wday/cxs/dexcom/Dexcom/job/Athenry-Ireland/Engineering-Technician-3--Front-End-Nights-_JR120826"
+file = "advert-1.json"
+headers = { accept = "application/json" }
+
+[[workday.asked]]
+url = "https://dexcom.wd1.myworkdayjobs.com/wday/cxs/dexcom/Dexcom/job/Athenry-Ireland/Manufacturing-Associate-1--Front-End-Days-_JR122454"
+file = "advert-2.json"
+headers = { accept = "application/json" }
+
+# #542: it has been there since 2026-11-12 (`startDate`), in Ireland (`country`)
+[[workday.adverts]]
+title = "Engineering Technician 3 (Front End Nights)"
+loc = "Athenry, Ireland (Assigned Desk)"
+date = "2026-11-26"
+url = "https://dexcom.wd1.myworkdayjobs.com/Dexcom/job/Athenry-Ireland/Engineering-Technician-3--Front-End-Nights-_JR120826"
+employment = "Full time"
+says = ["The Company \nDexcom Corporation (NASDAQ DXCM)"]
+
+# #542: it has been there since 2026-12-17 (`startDate`), in Ireland (`country`)
+[[workday.adverts]]
+title = "Manufacturing Associate 1 (Front End Days)"
+loc = "Athenry, Ireland (Non-Desk)"
+date = "2026-12-17"
+url = "https://dexcom.wd1.myworkdayjobs.com/Dexcom/job/Athenry-Ireland/Manufacturing-Associate-1--Front-End-Days-_JR122454"
+employment = "Full time"
+says = ["The Company \nDexcom Corporation (NASDAQ DXCM)"]

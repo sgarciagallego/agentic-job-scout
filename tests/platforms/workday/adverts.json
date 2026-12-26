@@ -1,0 +1,101 @@
+{
+ "total": 3,
+ "jobPostings": [
+  {
+   "title": "Engineering Technician 3 (Front End Nights)",
+   "externalPath": "/job/Athenry-Ireland/Engineering-Technician-3--Front-End-Nights-_JR120826",
+   "locationsText": "Athenry, Ireland",
+   "postedOn": "Posted 30+ Days Ago",
+   "bulletFields": [
+    "JR120826"
+   ]
+  },
+  {
+   "title": "Manufacturing Associate 1 (Front End Days)",
+   "externalPath": "/job/Athenry-Ireland/Manufacturing-Associate-1--Front-End-Days-_JR122454",
+   "locationsText": "Athenry, Ireland",
+   "postedOn": "Posted 9 Days Ago",
+   "bulletFields": [
+    "JR122454"
+   ]
+  },
+  {
+   "title": "Staff Process Development Engineer",
+   "externalPath": "/job/San-Diego-California/Staff-Process-Development-Engineer_JR122139-1",
+   "locationsText": "San Diego, California",
+   "postedOn": "Posted 17 Days Ago",
+   "bulletFields": [
+    "JR122139"
+   ]
+  }
+ ],
+ "facets": [
+  {
+   "facetParameter": "jobFamilyGroup",
+   "descriptor": "Job Category",
+   "values": [
+    {
+     "descriptor": "Engineering",
+     "id": "74b7df0b56031000f6b3d41ffc060000",
+     "count": 15
+    },
+    {
+     "descriptor": "Finance",
+     "id": "74b7df0b56031000f6b430e2bb620000",
+     "count": 9
+    },
+    {
+     "descriptor": "Commercial Operations",
+     "id": "8750c682a04c100bb84e3387aa760000",
+     "count": 7
+    },
+    {
+     "descriptor": "Manufacturing and Operations",
+     "id": "74b7df0b56031000f6b42f15615f0000",
+     "count": 7
+    },
+    {
+     "descriptor": "Information Technology",
+     "id": "74b7df0b56031000f6b3b7d328fb0000",
+     "count": 6
+    },
+    {
+     "descriptor": "Marketing",
+     "id": "8750c682a04c100bb84e2944e44c0001",
+     "count": 4
+    },
+    {
+     "descriptor": "Sales",
+     "id": "74b7df0b56031000f6b4348030af0000",
+     "count": 4
+    },
+    {
+     "descriptor": "Quality",
+     "id": "74b7df0b56031000f6b3b9a1d7300000",
+     "count": 2
+    },
+    {
+     "descriptor": "Admin",
+     "id": "74b7df0b56031000f6b3c0dc24690000",
+     "count": 1
+    },
+    {
+     "descriptor": "Program Management",
+     "id": "8750c682a04c100bb84e25a6b6a80001",
+     "count": 1
+    },
+    {
+     "descriptor": "Legal",
+     "id": "74b7df0b56031000f6b3ff7413d10001",
+     "count": 1
+    },
+    {
+     "descriptor": "Clinical",
+     "id": "74b7df0b56031000f6b3cce4b7be0000",
+     "count": 1
+    }
+   ]
+  }
+ ],
+ "userAuthenticated": false
+}

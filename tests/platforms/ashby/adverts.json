@@ -1,0 +1,71 @@
+{
+ "jobs": [
+  {
+   "id": "9498d4ef-1089-4c7b-9fbd-fb078575be87",
+   "title": "Sr. Medical Director, Clinical Development",
+   "department": "Research & Development / Medical Affairs",
+   "team": "Clinical Development",
+   "employmentType": "FullTime",
+   "location": "Woburn",
+   "shouldDisplayCompensationOnJobPostings": false,
+   "secondaryLocations": [],
+   "publishedAt": "2026-11-10T15:55:34.267+00:00",
+   "isListed": true,
+   "isRemote": true,
+   "workplaceType": "Hybrid",
+   "address": {
+    "postalAddress": {
+     "postalCode": "01801",
+     "addressRegion": "Massachusetts",
+     "streetAddress": "500 Unicorn Park Drive 3rd Floor",
+     "addressCountry": "United States",
+     "addressLocality": "Woburn"
+    }
+   },
+   "jobUrl": "https://jobs.ashbyhq.com/replimune/9498d4ef-1089-4c7b-9fbd-fb078575be87",
+   "applyUrl": "https://jobs.ashbyhq.com/replimune/9498d4ef-1089-4c7b-9fbd-fb078575be87/application",
+   "descriptionHtml": "<p style=\"min-height:1.5em\"><strong>Overview</strong></p><p style=\"min-height:1.5em\">Replimune’s mission is to revolutionize cancer treatment with therapies designed to activate a powerful and durable full-body anti-tumor response, boldly transforming cancer care because<strong> patient’s lives depend on it.</strong></p><p style=\"min-height:1.5em\"></p><p style=\"min-height:1.5em\">At Replimune, we live by our values:</p><p style=\"min-height:1.5em\"></p><p style=\"min-height:1.5em\"><strong>United: We Collaborate for a Common Goal.</strong></p><p style=\"min-height:1.5em\"><strong>Audacious: We Are Bold.</strong></p>",
+   "descriptionPlain": "Overview\n\nReplimune’s mission is to revolutionize cancer treatment with therapies designed to activate a powerful and durable full-body anti-tumor response, boldly transforming cancer care because patient’s lives depend on it.\n\n\n\nAt Replimune, we live by our values:\n\n\n\nUnited: We Collaborate for a Common Goal.\n\nAudacious: We Are Bold.",
+   "compensation": {
+    "compensationTierSummary": null,
+    "scrapeableCompensationSalarySummary": null,
+    "compensationTiers": [],
+    "summaryComponents": []
+   }
+  },
+  {
+   "id": "5b99c197-36ce-44fb-b7b7-6f1f91571046",
+   "title": "Senior QC Analyst",
+   "department": "Quality, Manufacturing, Technical Operations",
+   "team": "Quality Control",
+   "employmentType": "FullTime",
+   "location": "Milton Park",
+   "shouldDisplayCompensationOnJobPostings": false,
+   "secondaryLocations": [],
+   "publishedAt": "2026-12-16T22:03:44.376+00:00",
+   "isListed": true,
+   "isRemote": false,
+   "workplaceType": "OnSite",
+   "address": {
+    "postalAddress": {
+     "postalCode": "OX14 4RQ",
+     "addressRegion": "Oxfordshire",
+     "streetAddress": "Unit 69 Milton Park",
+     "addressCountry": "United Kingdom",
+     "addressLocality": "Abingdon"
+    }
+   },
+   "jobUrl": "https://jobs.ashbyhq.com/replimune/5b99c197-36ce-44fb-b7b7-6f1f91571046",
+   "applyUrl": "https://jobs.ashbyhq.com/replimune/5b99c197-36ce-44fb-b7b7-6f1f91571046/application",
+   "descriptionHtml": "<p style=\"min-height:1.5em\"><strong>Overview</strong></p><p style=\"min-height:1.5em\">Replimune’s mission is to revolutionize cancer treatment with therapies designed to activate a powerful and durable full-body anti-tumor response, boldly transforming cancer care because<strong> patient’s lives depend on it.</strong></p><p style=\"min-height:1.5em\"></p><p style=\"min-height:1.5em\">At Replimune, we live by our values:</p><p style=\"min-height:1.5em\"></p><p style=\"min-height:1.5em\"><strong>United: We Collaborate for a Common Goal.</strong></p><p style=\"min-height:1.5em\"><strong>Audacious: We Are Bold.</strong></p>",
+   "descriptionPlain": "Overview\n\nReplimune’s mission is to revolutionize cancer treatment with therapies designed to activate a powerful and durable full-body anti-tumor response, boldly transforming cancer care because patient’s lives depend on it.\n\n\n\nAt Replimune, we live by our values:\n\n\n\nUnited: We Collaborate for a Common Goal.\n\nAudacious: We Are Bold.",
+   "compensation": {
+    "compensationTierSummary": null,
+    "scrapeableCompensationSalarySummary": null,
+    "compensationTiers": [],
+    "summaryComponents": []
+   }
+  }
+ ],
+ "apiVersion": "1"
+}

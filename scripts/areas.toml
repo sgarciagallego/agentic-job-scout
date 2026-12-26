@@ -39,6 +39,10 @@ paths = [
     "tests/ai/*/*.json",
     "tests/ai/*/*.err",
     "tests/ai/*/*.out",
+    "tests/platforms/*.toml",
+    "tests/platforms/*.html",
+    "tests/platforms/*/*.json",
+    "tests/platforms/*/*.xml",
 ]
 
 [[area]]
@@ -149,6 +153,8 @@ paths = [
     "tests/evidence-without-years.md",
     "tests/evidence-without-years-accounts.md",
     "tests/golden.json",
+    "tests/platforms/*/*.json",
+    "tests/platforms/*/*.xml",
 ]
 calls = ["research.ask", "notify.send", "alerts.send", "alerts.heartbeat"]
 defines = [

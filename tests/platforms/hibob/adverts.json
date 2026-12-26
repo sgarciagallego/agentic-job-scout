@@ -1,0 +1,210 @@
+{
+ "filterGroups": {
+  "departments": [
+   {
+    "serverId": "263186928",
+    "value": "Content"
+   },
+   {
+    "serverId": "Engineering",
+    "value": "Engineering"
+   },
+   {
+    "serverId": "Marketing",
+    "value": "Marketing"
+   }
+  ],
+  "sites": [
+   {
+    "serverId": "2544730",
+    "value": "Remote (UK)"
+   }
+  ],
+  "jobTypes": [
+   {
+    "serverId": "Contractor",
+    "value": "Contractor"
+   },
+   {
+    "serverId": "Permanent",
+    "value": "Permanent"
+   }
+  ],
+  "workspaceTypes": [
+   {
+    "serverId": "remote",
+    "value": "Remote"
+   }
+  ],
+  "cities": [
+   {
+    "serverId": "London",
+    "value": "London"
+   }
+  ],
+  "regions": [
+   {
+    "serverId": "London",
+    "value": "London"
+   }
+  ],
+  "countries": [
+   {
+    "serverId": "United Kingdom",
+    "value": "United Kingdom"
+   }
+  ]
+ },
+ "jobAdDetails": [
+  {
+   "id": "e6379164-551d-4b92-9a12-29800d7dbe28",
+   "title": "Development Editor (MFL)",
+   "departmentId": "263186928",
+   "department": "Content",
+   "employmentTypeId": "Contractor",
+   "employmentType": "Contractor",
+   "siteId": 2544730,
+   "site": "Remote (UK)",
+   "country": "United Kingdom",
+   "language": "en",
+   "description": "<p><strong>Contractor · 6-month contract, starting as soon as possible from January 2027 · Remote (UK) · Reports to the Head of Content Delivery</strong></p><p>Save My Exams is a rapidly growing EdTech business on the lookout for a Development Editor to lead our Modern Foreign Languages (MFL) content. We are an exciting, customer-obsessed, remote-first startup that is improving the lives of millions of students every year.</p>",
+   "requirements": "<ul><li>Experience teaching French and Spanish at GCSE and A Level (ideally 2&#43; years)</li><li>A relevant degree, such as French, Spanish or Modern Languages (2:1 or higher)</li><li>Excellent written French and Spanish, and excellent written English</li></ul>",
+   "responsibilities": "<p>Over the 6-month contract, you&#39;ll:</p><ul><li><strong>Produce high-quality MFL resources,</strong> including revision notes, exam questions, model answers, flashcards, and mock exams, using AI tools to support and speed up your work</li></ul>",
+   "benefits": "<p>Here&#39;s an overview of our hiring process, so that you know what to expect. We aim for a fast and straight-forward process.</p><ul><li>A 30-minute phone screen with the Hiring Manager</li><li>An assessment task to be completed at home: checking and correcting an exam question in French and a revision note in Spanish</li></ul>",
+   "sectionLabels": {
+    "benefits": "Process",
+    "description": "Description",
+    "requirements": "Requirements",
+    "responsibilities": "Your Responsibilities"
+   },
+   "publishedAt": "2026-12-01T13:00:26.387151Z",
+   "workspaceTypeId": "remote",
+   "workspaceType": "Remote",
+   "payTransparencyMinSalary": null,
+   "payTransparencyMaxSalary": null,
+   "payTransparencySalaryCurrency": null,
+   "payTransparencySalaryPayPeriod": null,
+   "payTransparencySalaryAdditionalInfo": null,
+   "hideLocationInformation": null,
+   "postingLocations": [
+    {
+     "sourceType": "site",
+     "locationId": 2544730,
+     "name": "Remote (UK)",
+     "country": "United Kingdom",
+     "region": "London",
+     "city": "London",
+     "displayFormat": "name",
+     "displayValue": "Remote (UK)",
+     "showCity": true,
+     "showRegion": true
+    }
+   ]
+  },
+  {
+   "id": "e404548d-07b8-4d81-80d3-52f5f6686ba2",
+   "title": "Senior Software Engineer (Acquisition)",
+   "departmentId": "Engineering",
+   "department": "Engineering",
+   "employmentTypeId": "Permanent",
+   "employmentType": "Permanent",
+   "siteId": 2544730,
+   "site": "Remote (UK)",
+   "country": "United Kingdom",
+   "language": "en",
+   "description": "<p>Save My Exams is a rapidly growing EdTech business on the lookout for a Senior Software Engineer to join our product development team. We are a customer-obsessed, remote-first company that improves the lives of millions of students every year.</p>",
+   "requirements": "<ul><li>Strong professional experience developing and operating web applications across the full stack.</li><li>User centricity and an attitude of taking responsibility for what you ship to students.</li><li>Experience at a senior level taking ownership for larger pieces of work all the way from vague initial idea through to ongoing maintenance.</li></ul>",
+   "responsibilities": "<p>Over the next 12 months, you&#39;ll:</p><ul><li><strong>Build and test the journeys students find us through.</strong> Ship changes as tests, learn from them honestly, and keep what works.</li><li><strong>Shape the work, not just implement it.</strong> Work closely with our Acquisition Lead, SEO team and Marketing team to deeply understand problems before a solution is chosen, propose simplifications, and lead by example on technical quality and sustainable delivery.</li></ul>",
+   "benefits": "<p>Working for a fast-growing, bootstrapped education company is a rare opportunity to build a hugely impactful and sustainable business.</p><p>Here&#39;s what we offer:</p><ul><li>Competitive salary, depending on experience and skills</li></ul>",
+   "sectionLabels": {
+    "benefits": "Benefits",
+    "description": "About the role",
+    "requirements": "Requirements",
+    "responsibilities": "Your responsibilities"
+   },
+   "publishedAt": "2026-12-10T15:52:47.708996Z",
+   "workspaceTypeId": "remote",
+   "workspaceType": "Remote",
+   "payTransparencyMinSalary": null,
+   "payTransparencyMaxSalary": null,
+   "payTransparencySalaryCurrency": null,
+   "payTransparencySalaryPayPeriod": null,
+   "payTransparencySalaryAdditionalInfo": null,
+   "hideLocationInformation": false,
+   "postingLocations": [
+    {
+     "sourceType": "site",
+     "locationId": 2544730,
+     "name": "Remote (UK)",
+     "country": "United Kingdom",
+     "region": "London",
+     "city": "London",
+     "displayFormat": "name",
+     "displayValue": "Remote (UK)",
+     "showCity": true,
+     "showRegion": true
+    }
+   ]
+  }
+ ],
+ "jobOpeningMetadata": [
+  {
+   "path": "/jobOpening/title",
+   "dataPath": "title",
+   "dataJsonPath": "/jobOpening/title",
+   "fieldType": {
+    "type": "text",
+    "typeData": {}
+   },
+   "isSortable": false,
+   "name": "Job title",
+   "displayOnCareerPages": true,
+   "isCalculated": false,
+   "isFormula": false,
+   "isHistorical": false,
+   "visibilityToggles": [],
+   "isDynamic": false,
+   "toggles": [],
+   "companyFeaturesOperator": null,
+   "operators": [
+    "text_equals",
+    "text_not_equals",
+    "text_contains",
+    "text_not_contains",
+    "exists",
+    "not_exists"
+   ],
+   "isFilterable": true,
+   "isContinuous": null,
+   "companyFeatures": [],
+   "isRequired": true,
+   "description": null,
+   "isCalculatedOnWrite": false,
+   "placeholder": "e.g., Customer Success Manager",
+   "isDisplayable": true,
+   "nonArchivable": false,
+   "formula": null,
+   "isPropertyEditable": {
+    "isSortable": false,
+    "displayOnCareerPages": false,
+    "isCalculated": false,
+    "isFormula": false,
+    "isDisplayable": true,
+    "isHistorical": true,
+    "visibilityToggles": false,
+    "isDynamic": false,
+    "toggles": false,
+    "companyFeaturesOperator": false,
+    "operators": false,
+    "isFilterable": true,
+    "isContinuous": true,
+    "companyFeatures": false,
+    "isRequired": false,
+    "description": true,
+    "isCalculatedOnWrite": false,
+    "nonArchivable": true,
+    "formula": true
+   }
+  }
+ ]
+}

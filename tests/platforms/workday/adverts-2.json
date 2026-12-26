@@ -1,0 +1,151 @@
+{
+ "total": 13,
+ "jobPostings": [
+  {
+   "title": "Employee Communications Specialist",
+   "externalPath": "/job/Vilnius-Lithuania/Employee-Communications-Specialist_JR121891-1",
+   "locationsText": "Vilnius, Lithuania",
+   "postedOn": "Posted 16 Days Ago",
+   "bulletFields": [
+    "JR121891"
+   ]
+  },
+  {
+   "title": "Sr Medical Writer",
+   "externalPath": "/job/Remote---United-States/Sr-Medical-Writer_JR121746",
+   "locationsText": "Remote - United States",
+   "postedOn": "Posted 17 Days Ago",
+   "bulletFields": [
+    "JR121746"
+   ]
+  }
+ ],
+ "facets": [
+  {
+   "facetParameter": "jobFamilyGroup",
+   "descriptor": "Job Category",
+   "values": [
+    {
+     "descriptor": "Engineering",
+     "id": "74b7df0b56031000f6b3d41ffc060000",
+     "count": 5
+    },
+    {
+     "descriptor": "Manufacturing and Operations",
+     "id": "74b7df0b56031000f6b42f15615f0000",
+     "count": 3
+    },
+    {
+     "descriptor": "Quality",
+     "id": "74b7df0b56031000f6b3b9a1d7300000",
+     "count": 2
+    },
+    {
+     "descriptor": "Admin",
+     "id": "74b7df0b56031000f6b3c0dc24690000",
+     "count": 1
+    },
+    {
+     "descriptor": "People & Culture",
+     "id": "74b7df0b56031000f6b3a9f56cd90001",
+     "count": 1
+    },
+    {
+     "descriptor": "Clinical",
+     "id": "74b7df0b56031000f6b3cce4b7be0000",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "facetParameter": "workerSubType",
+   "descriptor": "Job Type",
+   "values": [
+    {
+     "descriptor": "Regular",
+     "id": "74b7df0b56031000f6a859a0d1bb0000",
+     "count": 13
+    }
+   ]
+  },
+  {
+   "facetParameter": "timeType",
+   "descriptor": "Time Type",
+   "values": [
+    {
+     "descriptor": "Full time",
+     "id": "8750c682a04c100b72d15e217ed90001",
+     "count": 13
+    }
+   ]
+  },
+  {
+   "facetParameter": "remoteType",
+   "descriptor": "Remote Type",
+   "values": [
+    {
+     "descriptor": "Assigned Desk",
+     "id": "e8a3a2b700911000f5bc4d74c9e60000",
+     "count": 4
+    },
+    {
+     "descriptor": "Flex",
+     "id": "e8a3a2b700911000f5bc4e0ecd120000",
+     "count": 4
+    },
+    {
+     "descriptor": "Remote",
+     "id": "e8a3a2b700911000f5bc4ea8f60e0000",
+     "count": 3
+    },
+    {
+     "descriptor": "Non-Desk",
+     "id": "e8a3a2b700911000f5bc4ea8f60e0001",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "facetParameter": "locationMainGroup",
+   "values": [
+    {
+     "facetParameter": "locations",
+     "descriptor": "Locations",
+     "values": [
+      {
+       "descriptor": "San Diego, California",
+       "id": "74b7df0b56031000f7613f5314270000",
+       "count": 3
+      },
+      {
+       "descriptor": "Athenry, Ireland",
+       "id": "04a78a3e58721001b004d33381e80000",
+       "count": 3
+      },
+      {
+       "descriptor": "Manila, Philippines",
+       "id": "74b7df0b56031000f7618e35a23d0000",
+       "count": 3
+      },
+      {
+       "descriptor": "Remote - United States",
+       "id": "74b7df0b56031000f761a76eedb30000",
+       "count": 2
+      },
+      {
+       "descriptor": "Bengaluru, India",
+       "id": "28233526db001001f9976652322f0000",
+       "count": 1
+      },
+      {
+       "descriptor": "Vilnius, Lithuania",
+       "id": "74b7df0b56031000f7618a00302f0000",
+       "count": 1
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "userAuthenticated": false
+}

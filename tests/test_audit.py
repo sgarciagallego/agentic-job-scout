@@ -34,7 +34,7 @@ from unittest import mock
 
 from rolecrawl import connections, files, job_boards, job_feeds, web
 
-from .support import section
+from .support import SAVED, platform_board, saved_answers, section
 
 
 def load() -> ModuleType:
@@ -1600,14 +1600,11 @@ class PlatformsAudit(unittest.TestCase):
 
     def test_what_each_reader_gives_today_is_no_finding(self) -> None:
         """Else a part that a platform never gave would be a finding every day."""
-        from tests.test_ats import BOARD_LISTINGS
-
-        for platform, listings in BOARD_LISTINGS.items():
+        for platform in SAVED:
+            listings, _ = platform_board(platform, saved_answers(platform))
+            assert isinstance(listings, list), listings
             boards = [f"b{n}" for n in range(3)]
-            dated = (
-                {"date": "2026-12-01"} if platform == "workday" else {}
-            )  # a real answer has a day, and the saved not
-            adverts = [{**listing, **dated, "co": b} for b in boards for listing in listings]
+            adverts = [{**listing, "co": b} for b in boards for listing in listings]
             health = {f"{platform}:{b}": {"count": len(listings), "ok": True} for b in boards}
             with self.subTest(platform):
                 expected = [f"platform-open:{platform}"] if platform in audit.CLOSED else []

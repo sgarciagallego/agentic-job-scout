@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>RIXO</title>
+    <description>JOB OPPORTUNITIES</description>
+    <link>https://rixo.teamtailor.com/jobs</link>
+    <item>
+      <title>Office Manager - Fixed Term Contract</title>
+      <description>&lt;p&gt;&lt;strong&gt;KEY RESPONSIBILITIES&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;We’re looking for a highly organised, hands-on Office Manager to help keep RIXO’s Hammersmith office running smoothly for a 9-month fixed-term contract. We’re a creative, fast-moving business of around 60 people.&lt;/p&gt;&lt;p&gt;We’re looking for someone who notices what needs doing, takes pride in creating a welcoming and efficient workplace, and is confident dealing with office suppliers and contractors.&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Office management and facilities&lt;/strong&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&lt;p&gt;Oversee the daily running of the Hammersmith office and help keep it organised and welcoming.&lt;/p&gt;&lt;/li&gt;&lt;/ul&gt;</description>
+      <pubDate>Mon, 14 Dec 2026 17:09:37 +0000</pubDate>
+      <link>https://rixo.teamtailor.com/jobs/8885305-office-manager-fixed-term-contract</link>
+      <remoteStatus>onsite</remoteStatus>
+      <guid>56516094-f028-446f-9c39-8053721d7026</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Head Office</tt:name>
+          <tt:address>Barrel Yard</tt:address>
+          <tt:zip>W6 0LQ</tt:zip>
+          <tt:city>London</tt:city>
+          <tt:country>United Kingdom</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department>People &amp; Culture</tt:department>
+      <tt:role>Office Manager</tt:role>
+    </item>
+    <item>
+      <title>Retail Sales Assistant</title>
+      <description>&lt;p&gt;&lt;strong&gt;The role:&lt;/strong&gt;&lt;br&gt;&lt;/p&gt;&lt;p&gt;As a Sales Assistant at RIXO, you will be the face of our brand, providing outstanding customer service and styling advice. You will support the day-to-day operations of the store, ensuring a seamless shopping experience for our customers while contributing to sales targets and brand success.&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Key Responsibilities:&lt;/strong&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&lt;p&gt;Deliver exceptional customer service and create a welcoming environment for all customers.&lt;/p&gt;&lt;/li&gt;&lt;li&gt;&lt;p&gt;Provide expert styling advice, demonstrating in-depth product knowledge.&lt;/p&gt;&lt;/li&gt;&lt;/ul&gt;</description>
+      <pubDate>Fri, 26 Jul 2024 13:42:23 +0100</pubDate>
+      <link>https://rixo.teamtailor.com/jobs/4776387-retail-sales-assistant</link>
+      <remoteStatus>none</remoteStatus>
+      <guid>8d28e4e9-a21a-4922-a494-1f9f6dc80720</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name>RIXO Carnaby Street</tt:name>
+          <tt:address>44 Carnaby St</tt:address>
+          <tt:zip>W1F 9QZ</tt:zip>
+          <tt:city>London</tt:city>
+          <tt:country>United Kingdom</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>RIXO Marylebone High Street</tt:name>
+          <tt:address>27 Marylebone High St</tt:address>
+          <tt:zip>W1U</tt:zip>
+          <tt:city>London</tt:city>
+          <tt:country>United Kingdom</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name>RIXO Flagship</tt:name>
+          <tt:address>114 King's Rd</tt:address>
+          <tt:zip>SW3 4QE</tt:zip>
+          <tt:city>London</tt:city>
+          <tt:country>United Kingdom</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department>Retail</tt:department>
+      <tt:role>Sales Assistant</tt:role>
+    </item>
+  </channel>
+</rss>

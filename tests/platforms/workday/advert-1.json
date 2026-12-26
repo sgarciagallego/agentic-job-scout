@@ -1,0 +1,52 @@
+{
+ "jobPostingInfo": {
+  "id": "2a7f24f896a61001aea8b92fe8c50000",
+  "title": "Engineering Technician 3 (Front End Nights)",
+  "jobDescription": "<p><b>The Company </b></p><p>Dexcom Corporation (NASDAQ DXCM) is a pioneer and global leader in continuous glucose monitoring (CGM). Dexcom began as a small company with a big dream: To forever change how diabetes is managed. To unlock information and insights that drive better health outcomes. Here we are 25 years later, having pioneered an industry. And we&#39;re just getting started. We are broadening our vision beyond diabetes to empower people to take control of health. That means personalized, actionable insights aimed at solving important health challenges. To continue what we&#39;ve started: Improving human health. </p>",
+  "location": "Athenry, Ireland",
+  "postedOn": "Posted 30+ Days Ago",
+  "startDate": "2026-11-12",
+  "timeType": "Full time",
+  "jobReqId": "JR120826",
+  "jobPostingId": "Engineering-Technician-3--Front-End-Nights-_JR120826",
+  "jobPostingSiteId": "Dexcom",
+  "country": {
+   "descriptor": "Ireland",
+   "id": "04a05835925f45b3a59406a2a6b72c8a"
+  },
+  "logoImage": {
+   "src": "/wday/cxs/dexcom/Dexcom/sidebarimage/abc2eeade5631001aa6d169451d50004",
+   "alt": "Green Logo No Background"
+  },
+  "canApply": true,
+  "posted": true,
+  "includeResumeParsing": true,
+  "jobRequisitionLocation": {
+   "descriptor": "Athenry",
+   "country": {
+    "descriptor": "Ireland",
+    "id": "04a05835925f45b3a59406a2a6b72c8a",
+    "alpha2Code": "IE"
+   }
+  },
+  "remoteType": "Assigned Desk",
+  "externalUrl": "https://dexcom.wd1.myworkdayjobs.com/Dexcom/job/Athenry-Ireland/Engineering-Technician-3--Front-End-Nights-_JR120826",
+  "questionnaireId": "f31fb7313b401001a24fa29805810000"
+ },
+ "hiringOrganization": {
+  "name": "36 Dexcom International Limited",
+  "url": ""
+ },
+ "similarJobs": [
+  {
+   "title": "Manufacturing Technician 3 (Front End Night Shift)",
+   "externalPath": "/job/Athenry-Ireland/Manufacturing-Technician-3--Front-End-Night-Shift-_JR120825",
+   "timeType": "Full time",
+   "locationsText": "Athenry, Ireland",
+   "postedOn": "Posted 30+ Days Ago",
+   "startDate": "2026-10-05",
+   "remoteType": "Assigned Desk"
+  }
+ ],
+ "userAuthenticated": false
+}

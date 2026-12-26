@@ -210,6 +210,7 @@ WCAG 2.2 itself is under [Writing and documentation](#writing-and-documentation)
 | CPython, tests split into files by feature (`SPLITTESTDIRS`, and `Lib/test/test_concurrent_futures/`) | <https://raw.githubusercontent.com/python/cpython/main/Lib/test/libregrtest/findtests.py> | <https://github.com/python/cpython/issues/108388> | 2026-12-26 |
 | pytest, good integration practices (names of test files) | <https://raw.githubusercontent.com/pytest-dev/pytest/main/doc/en/explanation/goodpractices.rst> | <https://docs.pytest.org/en/stable/explanation/goodpractices.html> | 2026-12-26 |
 | Python, `unittest.mock` (where to patch) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.mock.rst> | <https://docs.python.org/3/library/unittest.mock.html> | 2026-12-23 |
+| VCR.py, answers recorded once for tests, and what to filter out before they are committed | Not looked for: the ordinary page was read | <https://vcrpy.readthedocs.io/en/latest/advanced.html> | 2026-12-26 |
 | Python, `unittest`, `TestCase.addCleanup` (what runs after a test, and in which order) | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/unittest.rst> | <https://docs.python.org/3/library/unittest.html> | 2026-12-26 |
 | PEP 578 (audit hooks) | <https://raw.githubusercontent.com/python/peps/main/peps/pep-0578.rst> | <https://peps.python.org/pep-0578/> | 2026-12-26 |
 | Python, `sys.addaudithook` | <https://raw.githubusercontent.com/python/cpython/main/Doc/library/sys.rst> | <https://docs.python.org/3/library/sys.html> | 2026-12-26 |
@@ -559,6 +560,8 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 | Source | Readable form | Ordinary page | Read |
 |---|---|---|---|
 | We Work Remotely, RSS feed: anyone can use it, with a link back | None found: HTML only. It answers 403 to some automated readers | <https://weworkremotely.com/remote-job-rss-feed> | 2026-12-22 |
+| Lever, postings API: what each field of a posting holds | Not looked for: the ordinary page was read | <https://github.com/lever/postings-api/blob/master/README.md> | 2026-12-26 |
+| SmartRecruiters, the objects and endpoints of its Posting API | <https://developers.smartrecruiters.com/docs/objects.md>, and `endpoints.md` in the same folder | <https://developers.smartrecruiters.com/docs/objects> | 2026-12-26 |
 
 <a id="cover-letters"></a>
 

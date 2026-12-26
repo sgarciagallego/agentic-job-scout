@@ -1,0 +1,119 @@
+{
+ "filterGroups": {
+  "departments": [
+   {
+    "serverId": "263186928",
+    "value": "Content"
+   },
+   {
+    "serverId": "Engineering",
+    "value": "Engineering"
+   },
+   {
+    "serverId": "Marketing",
+    "value": "Marketing"
+   }
+  ],
+  "sites": [
+   {
+    "serverId": "2544730",
+    "value": "Remote (UK)"
+   }
+  ],
+  "jobTypes": [
+   {
+    "serverId": "Contractor",
+    "value": "Contractor"
+   },
+   {
+    "serverId": "Permanent",
+    "value": "Permanent"
+   }
+  ],
+  "workspaceTypes": [
+   {
+    "serverId": "remote",
+    "value": "Remote"
+   }
+  ],
+  "cities": [
+   {
+    "serverId": "London",
+    "value": "London"
+   }
+  ],
+  "regions": [
+   {
+    "serverId": "London",
+    "value": "London"
+   }
+  ],
+  "countries": [
+   {
+    "serverId": "United Kingdom",
+    "value": "United Kingdom"
+   }
+  ]
+ },
+ "jobAdDetails": null,
+ "jobOpeningMetadata": [
+  {
+   "path": "/jobOpening/title",
+   "dataPath": "title",
+   "dataJsonPath": "/jobOpening/title",
+   "fieldType": {
+    "type": "text",
+    "typeData": {}
+   },
+   "isSortable": false,
+   "name": "Job title",
+   "displayOnCareerPages": true,
+   "isCalculated": false,
+   "isFormula": false,
+   "isHistorical": false,
+   "visibilityToggles": [],
+   "isDynamic": false,
+   "toggles": [],
+   "companyFeaturesOperator": null,
+   "operators": [
+    "text_equals",
+    "text_not_equals",
+    "text_contains",
+    "text_not_contains",
+    "exists",
+    "not_exists"
+   ],
+   "isFilterable": true,
+   "isContinuous": null,
+   "companyFeatures": [],
+   "isRequired": true,
+   "description": null,
+   "isCalculatedOnWrite": false,
+   "placeholder": "e.g., Customer Success Manager",
+   "isDisplayable": true,
+   "nonArchivable": false,
+   "formula": null,
+   "isPropertyEditable": {
+    "isSortable": false,
+    "displayOnCareerPages": false,
+    "isCalculated": false,
+    "isFormula": false,
+    "isDisplayable": true,
+    "isHistorical": true,
+    "visibilityToggles": false,
+    "isDynamic": false,
+    "toggles": false,
+    "companyFeaturesOperator": false,
+    "operators": false,
+    "isFilterable": true,
+    "isContinuous": true,
+    "companyFeatures": false,
+    "isRequired": false,
+    "description": true,
+    "isCalculatedOnWrite": false,
+    "nonArchivable": true,
+    "formula": true
+   }
+  }
+ ]
+}

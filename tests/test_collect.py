@@ -552,5 +552,9 @@ class Command(unittest.TestCase):
     def test_a_few_job_boards_down_or_none_with_an_advert_is_a_count_all_the_same(self) -> None:
         most = {f"ashby:{n}": {"count": 1, "ok": n > 3} for n in range(5)}  # 80 in 100, and no more
         quiet = {"ashby:acme": {"count": 0, "ok": True}}
+        told = {f"ashby:{n}": {"count": 0, "ok": False, "why": web.Refusal.BUSY} for n in range(9)}
         self.assertEqual(collect.network_fault([{}], most), "")
         self.assertEqual(collect.network_fault([], quiet), "")
+        silent = {"lever:acme": {"count": 0, "ok": False, "why": web.Refusal.UNREACHED}}
+        self.assertEqual(collect.network_fault([], told | silent), "")  # a site that says "wait" was reached
+        self.assertTrue(collect.network_fault([], silent))

@@ -82,7 +82,7 @@ A site can be busy, answer too late or refuse. None of that may cost a day of ad
 3. **It leaves alone what refuses.** After three companies in a row at one place refuse, no more are asked there. A place is a platform's address, such as `recruitee.com`, or one data centre of Workday, such as `wd5.myworkdayjobs.com`. The watcher, an add and the next run leave it alone too, until the time it asked for is over (`rests.json`, [decision 0077](decisions/0077-a-rest-that-both-programs-keep.md)).
 4. **It says so.** The run note gives every reason under Sources. It names the job boards whose site asked for a rest, and says when that is over. When most job boards of a platform went unread, the note opens with it, and `Status.md` and the alert say so too.
 
-A job board that is gone (404 or 410), or that robots.txt closes, is not asked twice. Nor is a job feed, which sets how often it may be read. With more than 80% of the sources unread, the network is the likely cause, and the run stops for that instead.
+A job board that is gone (404 or 410), or that robots.txt closes, is not asked twice. Nor is a job feed, which sets how often it may be read. With more than 80% of the sources unread, the network is the likely cause, and the run stops for that instead. A site that asked for a rest does not count there, as it was reached.
 
 A refusal is never worked around: no other name, address or browser is tried. If a platform refuses your address for days, its adverts are missing until it stops. Reading it less often is the only thing that helps.
 

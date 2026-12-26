@@ -1523,12 +1523,14 @@ class LostNetwork(unittest.TestCase):
         )
 
     def test_a_day_with_no_advert_anywhere_is_not_called_a_lost_network(self) -> None:
-        with (
-            mock.patch.object(run, "tracked_boards", return_value=[]),
-            mock.patch.object(run, "collect", return_value=([], {"ashby:acme": {"count": 0, "ok": True}})),
-            self.assertRaisesRegex(SystemExit, "every job board and feed answered"),
-        ):
-            run.collect_listings(CFG, None)
+        for health in ({"ok": True}, {"ok": False, "why": web.Refusal.BUSY}):  # or its site asked for a rest
+            with (
+                self.subTest(health),
+                mock.patch.object(run, "tracked_boards", return_value=[]),
+                mock.patch.object(run, "collect", return_value=([], {"ashby:acme": {"count": 0} | health})),
+                self.assertRaisesRegex(SystemExit, "though the job boards and feeds were reached"),
+            ):
+                run.collect_listings(CFG, None)
 
 
 class SourceHealth(unittest.TestCase):

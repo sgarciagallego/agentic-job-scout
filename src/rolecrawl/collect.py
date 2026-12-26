@@ -179,7 +179,7 @@ def to_ask_again(boards: list[Task], health: dict[str, dict[str, Any]], name: Ca
     be read. With most of them unread the network is the likely cause, and the run stops for that (network_fault).
     """
     again = [t for t in boards if health[name(t)].get("why") in web.FOR_NOW]
-    down, asked = sources_down(health)
+    down, asked = sources_down(health, silent=True)
     return again if down <= MAX_SOURCES_DOWN * asked else []
 
 
@@ -215,8 +215,8 @@ def ask_again(
 MAX_SOURCES_DOWN = 0.8  # above this share, assume our network failed rather than the boards
 
 
-def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
-    """How many sources gave no answer at all, and how many there are.
+def sources_down(health: dict[str, dict[str, Any]], silent: bool = False) -> tuple[int, int]:
+    """How many sources gave no answer at all, and how many there are. `silent` leaves out those that answered "wait".
 
     A job feed is one source however many searches it was asked: with a short company list, one feed's
     searches outnumber the rest, and that feed being down would look like a lost network.
@@ -225,14 +225,16 @@ def sources_down(health: dict[str, dict[str, Any]]) -> tuple[int, int]:
     for name, h in health.items():
         kind = name.split(":")[0]
         source = kind if kind in job_feeds.JOB_FEEDS else name
-        answered[source] = answered.get(source, False) or bool(h.get("ok"))
+        asked_to_wait = silent and h.get("why") == Refusal.BUSY
+        answered[source] = answered.get(source, False) or bool(h.get("ok")) or asked_to_wait
     return sum(not ok for ok in answered.values()), len(answered)
 
 
 def network_fault(jobs: list[Job], health: dict[str, dict[str, Any]]) -> str:
     """What to say when so few sources answered that this computer's network is the likely cause, or ""."""
-    down, asked = sources_down(health)
-    if not down or (jobs and down <= MAX_SOURCES_DOWN * asked):
+    down, asked = sources_down(health, silent=True)
+    reached = jobs or sources_down(health)[0] > down  # one that answered "wait" was reached
+    if not down or (reached and down <= MAX_SOURCES_DOWN * asked):
         return ""
     came = f"Only {len(jobs):,} advert{'s' if len(jobs) != 1 else ''} came in" if jobs else "No advert came in"
     boards = (

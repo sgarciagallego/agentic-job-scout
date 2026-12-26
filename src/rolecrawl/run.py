@@ -339,8 +339,8 @@ def collect_listings(cfg: Config, source: str | None) -> tuple[list[Job], dict[s
         sys.exit(names.Reason(f"{why} Nothing was changed.", names.short(why)))
     if not jobs:
         why = names.Reason(
-            "No advert came in, though every job board and feed answered. Nothing was changed. Try again later.",
-            "No job board had an advert, which is unusual. The next run tries again.",
+            "No advert came in, though the job boards and feeds were reached. Nothing was changed. Try again later.",
+            "No job board gave an advert, which is unusual. The next run tries again.",
         )
         sys.exit(why)
     files.write_text(LISTINGS / f"{today()}_listings.json", json.dumps(jobs, ensure_ascii=False))

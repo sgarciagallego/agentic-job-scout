@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 
 from . import files
 
-_log = logging.getLogger("rolecrawl.common")  # the name that its lines have in the logs
+_log = logging.getLogger(__name__)
 HOSTS = files.reference("hosts")
 # Your own copy of hosts.toml can be older than an entry here, so the shipped ones are always read too.
 SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")

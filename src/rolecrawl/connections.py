@@ -16,7 +16,7 @@ from typing import Any
 # Every read of another site connects only to public addresses, over http or https (decision 0008).
 # Addresses reach a fetch from adverts, careers pages, feeds and redirects, and rolecrawl runs on your home
 # network, so one of them could otherwise point a fetch at a router or a server there (OWASP SSRF cheat sheet).
-_log = logging.getLogger("rolecrawl.common")  # the name that its lines have in the logs
+_log = logging.getLogger(__name__)
 MAX_BODY = 50 * 1024 * 1024  # bytes: well above a whole board with every advert's text; past it, no answer
 ANSWER_SECONDS = 120  # for one whole answer: MAX_BODY needs 3.5 Mbit/s, and a board of 5 MB a tenth of that
 READ_CHUNK = 64 * 1024  # bytes read at a time, so a body is cut off within one chunk of MAX_BODY

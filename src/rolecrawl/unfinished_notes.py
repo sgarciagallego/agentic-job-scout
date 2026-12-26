@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import files, names, notify, roles, saved_files, settings, settings_file, ui, vault_files
 
-_log = logging.getLogger("rolecrawl.common")  # the name that its lines have in the logs
+_log = logging.getLogger(__name__)
 RETRY_AFTER = 60.0  # seconds before a note the disk refused is tried again: each try is a revision for a sync tool
 _refused: dict[str, float] = {}  # saved texts that could not be dealt with, by file name, and when
 

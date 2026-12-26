@@ -457,6 +457,6 @@ class BusyCaches(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(web.OPENER, "open", return_value=page))
             stack.enter_context(mock.patch.object(saved_files, "update_state", side_effect=saved_files.busy()))
-            stack.enter_context(self.assertLogs("rolecrawl.common", "WARNING"))
+            stack.enter_context(self.assertLogs("rolecrawl.web", "WARNING"))
             self.assertFalse(web.allowed("https://site.example/private/x"))
             self.assertTrue(web.allowed("https://site.example/jobs"))

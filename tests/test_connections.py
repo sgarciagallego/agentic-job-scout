@@ -55,7 +55,8 @@ class PublicAddressesOnly(unittest.TestCase):
         self.addCleanup(pace._next_slot.clear)
         for origin in ("http://jobs.example", "https://jobs.example", "http://inside.example", "http://hops.example"):
             web._robots[origin] = (None, 0.0)
-        self.enterContext(mock.patch.object(web._log, "disabled", True))  # each refusal logs a warning
+        for module in (connections, web):  # each refusal logs a warning
+            self.enterContext(mock.patch.object(module._log, "disabled", True))
 
     def test_a_fetch_to_a_private_loopback_or_special_address_is_refused(self) -> None:
         for kind, addresses in NOT_PUBLIC.items():
@@ -246,7 +247,7 @@ class GuardedConnections(unittest.TestCase):
     """CPython opens a connection's socket through `_create_connection`, a private name: this pins the guard."""
 
     def setUp(self) -> None:
-        self.enterContext(mock.patch.object(web._log, "disabled", True))
+        self.enterContext(mock.patch.object(connections._log, "disabled", True))
 
     def test_both_connections_open_their_socket_only_through_the_check(self) -> None:
         for kind in (connections.GuardedHTTPConnection, connections.GuardedHTTPSConnection):
@@ -267,7 +268,7 @@ class BodySize(unittest.TestCase):
         web._robots.clear()
         web._robots["http://jobs.example"] = (None, 0.0)
         self.addCleanup(web._robots.clear)
-        self.enterContext(mock.patch.object(web._log, "disabled", True))
+        self.enterContext(mock.patch.object(connections._log, "disabled", True))
 
     def test_a_body_over_the_limit_is_cut_off_and_is_no_answer(self) -> None:
         with (
@@ -324,9 +325,9 @@ class SlowAnswers(unittest.TestCase):
                 self.subTest(slow=slow),
                 FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/apply/jane": page("x" * 500)}) as net,
                 mock.patch("time.monotonic", side_effect=lambda: clock.now),  # noqa: B023 - used at once
-                self.assertLogs("rolecrawl.common", "WARNING") as logged,
+                self.assertLogs("rolecrawl.connections", "WARNING") as logged,
             ):
-                web._log.warning("nothing else")  # assertLogs fails when nothing is logged
+                connections._log.warning("nothing else")  # assertLogs fails when nothing is logged
                 net.drip = lambda: clock.sleep(slow)  # noqa: B023 - used at once
                 self.assertEqual(web.get("http://jobs.example/apply/jane") is not None, answered)
                 self.assertLess(clock.now - 1000, 125)
@@ -349,7 +350,7 @@ class SlowAnswers(unittest.TestCase):
         with (
             FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/robots.txt": rules}) as net,
             mock.patch("time.monotonic", side_effect=lambda: clock.now),
-            mock.patch.object(web._log, "disabled", True),
+            mock.patch.object(connections._log, "disabled", True),
         ):
             net.drip = lambda: clock.sleep(1)
             self.assertFalse(web.allowed("http://jobs.example/jobs"))
@@ -366,12 +367,15 @@ class RefusalLog(unittest.TestCase):
 
     def test_a_refused_address_is_logged_by_its_host_without_its_path(self) -> None:
         url = "http://jobs.example/apply/jane-doe?email=jane%40example.org"
-        with FakeNet({"jobs.example": ["192.168.1.1"]}, {}), self.assertLogs("rolecrawl.common", "WARNING") as logged:
+        with (
+            FakeNet({"jobs.example": ["192.168.1.1"]}, {}),
+            self.assertLogs("rolecrawl.connections", "WARNING") as logged,
+        ):
             self.assertIsNone(web.get(url))
         self.assertEqual(
             logged.output,
             [
-                "WARNING:rolecrawl.common:Refused to connect to jobs.example: it resolves to an address that is not public"
+                "WARNING:rolecrawl.connections:Refused to connect to jobs.example: it resolves to an address that is not public"
             ],
         )
 
@@ -379,9 +383,9 @@ class RefusalLog(unittest.TestCase):
         with (
             mock.patch.object(connections, "MAX_BODY", 1024 * 1024),
             FakeNet({"jobs.example": [PUBLIC]}, {"jobs.example/apply/jane-doe": page("x" * (1024 * 1024 + 1))}),
-            self.assertLogs("rolecrawl.common", "WARNING") as logged,
+            self.assertLogs("rolecrawl.connections", "WARNING") as logged,
         ):
             self.assertIsNone(web.get("http://jobs.example/apply/jane-doe"))
         self.assertEqual(
-            logged.output, ["WARNING:rolecrawl.common:Stopped reading jobs.example: its answer is over 1 MB"]
+            logged.output, ["WARNING:rolecrawl.connections:Stopped reading jobs.example: its answer is over 1 MB"]
         )

@@ -9,9 +9,8 @@ from typing import Any
 from . import files, saved_files
 
 # The company job boards each run reads in full: a shared starting list that ships with the code,
-# plus the boards your own runs found, because they follow your job titles.
+# plus the boards your own runs found, because they follow your job titles (companies.json in saved_files.DATA).
 COMPANIES = files.SHIPPED / "data" / "companies.json"
-MY_COMPANIES = saved_files.DATA / "companies.json"
 # What a board's slug may hold on each ATS. A slug is put into the board's address, so anything else could point a
 # fetch at another host or path: "x.example/?" in https://{slug}.recruitee.com/api/offers/ reaches x.example. Each
 # pattern fits the place its reader puts the slug, and every entry in the shipped list and the career-ops registry.
@@ -36,16 +35,22 @@ def board_key(entry: dict[str, Any]) -> tuple[str, str]:
     return entry["ats"], entry["slug"].lower()
 
 
+def whole(mine: list[Any]) -> list[dict[str, Any]]:
+    """Your own list as it is, or a stop that says which entry names no board. People add to it by hand."""
+    for n, e in enumerate(mine, 1):
+        if not (isinstance(e, dict) and all(isinstance(e.get(part), str) for part in ("ats", "slug"))):
+            where = f" in entry {n}, which needs an ats and a slug in quotes,"
+            raise saved_files.DamagedError(saved_files.saved("companies.json"), where)
+    return mine
+
+
 def load_companies() -> list[dict[str, str]]:
     """Every board to read: the shipped list, then the ones your runs added, without repeats."""
-    out: list[dict[str, str]] = []
-    have: set[tuple[str, str]] = set()
-    for path in (COMPANIES, MY_COMPANIES):
-        for e in json.loads(path.read_text(encoding="utf-8")) if path.exists() else []:
-            if board_key(e) not in have:
-                have.add(board_key(e))
-                out.append(e)
-    return out
+    shipped = json.loads(COMPANIES.read_text(encoding="utf-8")) if COMPANIES.exists() else []
+    out: dict[tuple[str, str], dict[str, str]] = {}
+    for e in shipped + whole(saved_files.load_state("companies.json", [])):
+        out.setdefault(board_key(e), e)
+    return list(out.values())
 
 
 def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -57,7 +62,7 @@ def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     def add(mine: list[dict[str, Any]]) -> list[dict[str, Any]]:
         shipped = json.loads(COMPANIES.read_text(encoding="utf-8")) if COMPANIES.exists() else []
-        have = {board_key(e) for e in shipped + mine}
+        have = {board_key(e) for e in shipped + whole(mine)}
         for e in filter(slug_ok, entries):
             if board_key(e) not in have:
                 have.add(board_key(e))

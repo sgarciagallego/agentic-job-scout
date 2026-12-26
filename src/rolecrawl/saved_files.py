@@ -53,13 +53,16 @@ def saved(name: str) -> Path:
 
 
 class DamagedError(ValueError):
-    """A saved file that cannot be read: which it is, and what to do. `summary` names no folder of yours, for an alert."""
+    """A saved file that cannot be read: which it is, and what to do. `summary` names no folder of yours, for an alert.
 
-    def __init__(self, path: Path) -> None:
+    `where` is the place of the damage, when that is known, such as " on line 3".
+    """
+
+    def __init__(self, path: Path, where: str = "") -> None:
         lost = LOST_WITHOUT.get(path.name, "rolecrawl makes a new one")
         super().__init__(
-            f"{ui.short(path)} is damaged and cannot be read, so this stopped. Put back a copy of it if you have one. "
-            f"If not, delete it: {lost}."
+            f"{ui.short(path)} is damaged{where} and cannot be read, so this stopped. "
+            f"{'Correct it there, or put' if where else 'Put'} back a copy of it if you have one. If not, delete it: {lost}."
         )
         self.summary = f"{path.name} is damaged and cannot be read. Status.md says what to do."
 
@@ -79,9 +82,11 @@ def load_state(name: str, default: Any) -> Any:
     if not p.exists():
         return default
     try:
-        found = json.loads(files.read_text(p))  # companies.json can be edited by hand
+        found = json.loads(files.read_text(p))
     except (ValueError, RecursionError) as e:
-        raise DamagedError(p) from e
+        # People edit one of them by hand, where the line is of use
+        line = e.lineno if name == "companies.json" and isinstance(e, json.JSONDecodeError) else 0
+        raise DamagedError(p, f" on line {line}" if line else "") from e
     emptied = default is not None and not isinstance(found, type(default))  # such as null, from another tool
     if emptied and name in LOST_WITHOUT:
         raise DamagedError(p)

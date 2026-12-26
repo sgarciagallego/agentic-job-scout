@@ -9,10 +9,14 @@ from pathlib import Path
 from unittest import mock
 
 from rolecrawl import (
+    files,
     job_boards,
     saved_files,
+    ui,
 )
 from rolecrawl.job_boards import board_of
+
+from .support import own_state_folder
 
 
 class CompanyLists(unittest.TestCase):
@@ -24,7 +28,6 @@ class CompanyLists(unittest.TestCase):
             shipped.write_text(json.dumps([{"ats": "ashby", "slug": "Acme"}]), encoding="utf-8")
             with (
                 mock.patch.object(job_boards, "COMPANIES", shipped),
-                mock.patch.object(job_boards, "MY_COMPANIES", mine),
                 mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = job_boards.add_companies([{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "beta"}])
@@ -40,13 +43,49 @@ class CompanyLists(unittest.TestCase):
             shipped.write_text("[]", encoding="utf-8")
             with (
                 mock.patch.object(job_boards, "COMPANIES", shipped),
-                mock.patch.object(job_boards, "MY_COMPANIES", mine),
                 mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 self.assertEqual(job_boards.load_companies(), [])
                 self.assertEqual(job_boards.add_companies([beta, beta | {"slug": "Beta"}, gamma]), [beta, gamma])
                 shipped.write_text(json.dumps([beta]), encoding="utf-8")  # as when a later version ships it too
                 self.assertEqual(job_boards.load_companies(), [beta, gamma])
+
+    def test_a_mistake_that_you_made_in_your_list_is_a_stop_that_says_where_it_is(self) -> None:
+        own_state_folder(self)
+        mine, right = saved_files.saved("companies.json"), '{"ats": "ashby", "slug": "acme"}'
+        for held, where in (
+            (f"[{right}\n {right}]", " on line 2"),
+            (f'[{right}, {{"ats": "ashby"}}]', " in entry 2, which needs an ats and a slug in quotes,"),
+            ('[{"ats": "ashby", "slug": 12}]', " in entry 1, which needs an ats and a slug in quotes,"),
+            ('["acme"]', " in entry 1, which needs an ats and a slug in quotes,"),
+            (right, ""),  # without the brackets of a list
+        ):
+            files.write_text(mine, held)
+            for read in (job_boards.load_companies, lambda: job_boards.add_companies([{"ats": "lever", "slug": "b"}])):
+                with self.subTest(held), self.assertRaises(saved_files.DamagedError) as stop:
+                    read()
+                said = f"{ui.short(mine)} is damaged{where} and cannot be read, so this stopped. "
+                self.assertTrue(str(stop.exception).startswith(said), stop.exception)
+                self.assertIn("Correct it there, or put back" if where else "Put back", str(stop.exception))
+            self.assertEqual(files.read_text(mine), held)
+
+    def test_your_list_is_read_though_an_editor_put_a_byte_order_mark_before_it(self) -> None:
+        own_state_folder(self)
+        mine, board = saved_files.saved("companies.json"), {"ats": "ashby", "slug": "a-company-of-this-test"}
+        mine.write_bytes(f"\ufeff{json.dumps([board])}".encode())
+        self.assertEqual(job_boards.load_companies()[-1], board)
+
+
+BAD_SLUGS = {
+    # Each would take its board's address to another host, or to another path on the same host
+    "recruitee": ["x.example/?", "x.example#", "a@x.example", "acme.example", "-acme", "acme-", ""],
+    "hibob": ["x.example/api?", "acme\r\nX-Other: 1"],
+    "teamtailor": ["x.example:8080/", "acme/"],
+    "ashby": ["..", ".", "../x", "a/b", "a?b", "a#b", "a%2F..", "a b", "a@b", ".hidden"],
+    "greenhouse": ["acme/../../x", "acme?x=1"],
+    "smartrecruiters": ["acme/postings/1?", "x" * 101],
+    "workday": ["acme/wd1/../x", "x.example/wd1/site", "acme/wd1", "acme/wdx/site", "acme/wd1/site/extra"],
+}
 
 
 BAD_SLUGS = {
@@ -118,7 +157,6 @@ class BoardSlugs(unittest.TestCase):
             shipped.write_text("[]", encoding="utf-8")
             with (
                 mock.patch.object(job_boards, "COMPANIES", shipped),
-                mock.patch.object(job_boards, "MY_COMPANIES", mine),
                 mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = job_boards.add_companies(

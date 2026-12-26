@@ -807,6 +807,23 @@ class UnwrittenCards(StubBoard):
         kept = watch.watch_state()
         self.assertEqual((kept["owed"], kept["unmarked"]), ({"Acme.md": due}, ["Bolt, Engineer"]))
 
+    def test_a_card_given_another_status_is_never_saved_without_one_by_the_other_thread(self) -> None:
+        class Owed(dict[str, Any]):
+            """The same dictionary, in which one method can be replaced."""
+
+        w, due = self.watcher(), {"advert": "https://jobs.example.com/a/1", "status": "Add failed", "fields": {}}
+        w.owe("Acme.md", due | {"status": "Added"})
+        w.owed = Owed(w.owed)
+        saved: list[Any] = []
+
+        def other() -> None:
+            w.owe("Bolt.md", due)
+            saved.append(watch.watch_state()["owed"])  # all that is left if rolecrawl stops here
+
+        with second_writer_after(w.owed, "pop", other):  # the old status is out, and the new one not in yet
+            w.owe("Acme.md", due)
+        self.assertEqual(saved, [{"Acme.md": due, "Bolt.md": due}])
+
     def test_a_card_that_failed_is_kept_as_told_before_the_alert_goes(self) -> None:
         kept: list[Any] = []
         self.send.side_effect = lambda *_, **__: kept.append(watch.watch_state()["not_added"])

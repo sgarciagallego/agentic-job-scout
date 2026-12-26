@@ -17,7 +17,7 @@ import threading
 import time
 import types
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -955,6 +955,13 @@ class VaultWrites(unittest.TestCase):
         return (note or self.note).read_text(encoding="utf-8")
 
     @contextlib.contextmanager
+    def flushed(self, held: Callable[[], object]) -> Iterator[list[tuple[int, object]]]:
+        """Each time the system is asked to write a file to the disk: how many texts are saved, and what `held` says."""
+        steps: list[tuple[int, object]] = []
+        with mock.patch.object(os, "fsync", side_effect=lambda _: steps.append((len(self.saved()), held()))):
+            yield steps
+
+    @contextlib.contextmanager
     def disk(self, leaves: bytes = b"", error: BaseException = FULL, back: bool = True) -> Any:
         """A write of a note that empties it, leaves `leaves` and stops with `error`. With `back` false, the old text
         is refused too, so the note stays as the write left it, as it does when the program is killed."""
@@ -984,6 +991,17 @@ class NotesAreWrittenWhole(VaultWrites):
         common.write_note(self.note, NEW)
         self.assertEqual(self.note.read_bytes(), NEW.encode())
         self.assertEqual(self.saved(), [])
+
+    def test_the_saved_text_is_on_the_disk_before_the_note_is_emptied_and_the_note_before_that_goes(self) -> None:
+        with self.flushed(self.text) as steps:
+            common.write_note(self.note, NEW)
+        self.assertEqual(steps, [(1, OLD), (1, NEW)])
+
+    def test_a_note_that_is_finished_later_is_on_the_disk_before_its_saved_text_goes(self) -> None:
+        self.cut(NEW.encode()[:10])
+        with self.flushed(self.text) as steps:
+            common.finish_writes()
+        self.assertEqual((steps, self.saved()), ([(1, NEW)], []))
 
     @posix_only("Windows keeps no such mode")
     def test_the_saved_text_is_readable_by_you_alone(self) -> None:
@@ -1109,6 +1127,22 @@ class SeveralNotesAtOnce(VaultWrites):
     def test_all_are_written_and_their_saved_text_is_gone_afterwards(self) -> None:
         self.write()
         self.assertEqual((self.held(), self.saved()), (self.new(), []))
+
+    def written(self) -> list[str]:
+        return [name for name in self.NAMES if self.held().get(name) == self.new()[name]]
+
+    def test_each_note_is_on_the_disk_before_their_saved_text_goes(self) -> None:
+        with self.flushed(self.written) as steps:
+            self.write()
+        self.assertEqual(steps, [(1, list(self.NAMES[:n])) for n in range(4)])
+
+    def test_those_finished_later_are_on_the_disk_before_their_saved_text_goes(self) -> None:
+        stopped = mock.patch.object(common, "_undone", return_value=False)
+        with self.failing_at(1, FULL), stopped, self.assertRaises(OSError):
+            self.write()
+        with self.flushed(self.written) as steps:
+            common.finish_writes()
+        self.assertEqual(steps, [(1, list(self.NAMES[:n])) for n in (2, 3)])
 
     def test_a_write_that_fails_at_any_of_them_puts_all_of_them_back(self) -> None:
         for n in range(3):

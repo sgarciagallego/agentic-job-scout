@@ -208,7 +208,7 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 | An IPv4 address written as IPv6 is checked as IPv4. OWASP: "Unmap or canonicalize an address to its native IPv4 form" ([cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)) | `connections.is_public` |
 | Every address a host resolves to is checked, and one that is not public refuses the whole fetch. The socket connects to an address from that same answer, so a second lookup cannot change it | `connections.connect_public`, through `GuardedHTTPConnection` and `GuardedHTTPSConnection` |
 | HTTPS still checks the certificate against the host's name, not the address | `connections.GuardedHTTPSConnection` |
-| The guard replaces a private function of Python's own (`_create_connection`), so a new Python could undo it. Tests hold it on every version CI runs | `GuardedConnections` in `tests/test_web.py` |
+| The guard replaces a private function of Python's own (`_create_connection`), so a new Python could undo it. Tests hold it on every version CI runs | `GuardedConnections` in `tests/test_connections.py` |
 | A redirect is checked as it connects, followed at most five times, and only to http or https | `web.OPENER` (`_WebRedirects`) |
 | A status check follows no redirect, and is checked the same way | `connections.NO_REDIRECT_OPENER`, in `direct.status` |
 | robots.txt is itself read under these rules. An older copy stands in for up to 30 days when the site cannot give one, and never for a private address | `web._robots_for` and `web._new_robots`, through `OPENER` |

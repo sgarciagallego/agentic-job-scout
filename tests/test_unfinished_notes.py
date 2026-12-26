@@ -15,7 +15,7 @@ from unittest import mock
 from rolecrawl import files, names, saved_files, ui, unfinished_notes
 
 from .support import only_in_cloud, posix_only
-from .test_common import FULL, NEW, OLD, VaultWrites
+from .test_vault_files import FULL, NEW, OLD, VaultWrites
 
 
 class CutNotesAreFinished(VaultWrites):

@@ -9,8 +9,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import job_boards, liveness, vault_files, yaml_text
-from rolecrawl.job_boards import BOARD, board_of, slug_of
+from rolecrawl import liveness, vault_files, yaml_text
+from rolecrawl.job_boards import BOARD, slug_of
 from rolecrawl.yaml_text import set_field
 
 from .support import CFG, only_in_cloud
@@ -82,81 +82,6 @@ class Notes(unittest.TestCase):
         url = "https://astrazeneca.wd3.myworkdayjobs.com/en-US/Careers/job/UK---Cambridge/Frontend_R-1"
         slugs = [slug_of(m, ats) for pattern, ats in BOARD if (m := re.search(pattern, url, re.I))]
         self.assertEqual(slugs, ["astrazeneca/wd3/Careers"])
-
-
-class BoardAddresses(unittest.TestCase):
-    """Which job board an advert's address is on: what liveness, direct.ats_of and a hand-added advert all read."""
-
-    def test_smartrecruiters_teamtailor_and_breezy_addresses_name_their_board(self) -> None:
-        # Shapes from public postings: SmartRecruiters' own (jobs.smartrecruiters.com/<company>/<id>-<title>),
-        # Teamtailor's own careers site and its job ids, and Breezy's <company>.breezy.hr/p/<id>-<title>.
-        cases = {
-            "https://jobs.smartrecruiters.com/smartrecruiters/743999900097990-product-designer": (
-                "smartrecruiters",
-                "smartrecruiters",
-            ),
-            "https://jobs.smartrecruiters.com/Acme/743999900097990-frontend-engineer?trid=x": (
-                "smartrecruiters",
-                "Acme",
-            ),
-            "https://career.teamtailor.com/jobs/8049090-strategic-partnership-manager-chicago": (
-                "teamtailor",
-                "career",
-            ),
-            "https://polestar.teamtailor.com/jobs/7610594-customer-engagement-advisor-denmark/applications/new": (
-                "teamtailor",
-                "polestar",
-            ),
-            "https://acme.teamtailor.com": ("teamtailor", "acme"),
-            "https://shown-media.breezy.hr/p/aa5aa1ecfe83-content-writer": ("breezy", "shown-media"),
-            "https://blenderbox.breezy.hr/p/54b80fa53f6d-ux-strategist/apply": ("breezy", "blenderbox"),
-        }
-        for url, (ats, slug) in cases.items():
-            with self.subTest(url):
-                self.assertEqual(board_of(url), {"ats": ats, "slug": slug})
-
-    def test_the_providers_own_sites_and_lookalike_hosts_name_no_board(self) -> None:
-        for url in (
-            "https://www.teamtailor.com/en/pricing",
-            "https://app.teamtailor.com/companies/x",
-            "https://support.teamtailor.com/en/articles/6494824-job-id",
-            "https://acme.na.teamtailor.com/jobs/1234567-x",  # never read as a company called "na"
-            "https://acme.teamtailor.com.example.org/jobs/1",
-            "https://bixal.na.teamtailor-mail.com/",
-            "https://help.breezy.hr/en/articles/5376762-custom-career-portal-domain",
-            "https://breezy.hr/",
-            "https://acme.breezy.hr.example.org/p/1",
-            "https://www.smartrecruiters.com/smartrecruiters/74944235-experienced-seo-consultant-",
-            "https://careers.acme.example/jobs/1234567-frontend",
-            "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/0b6e3a2c-1111-4c3d-9e8f-123456789abc",
-            "https://apply.workable.com/j/3F4A5B6C7D",  # Workable's short link, never read as a company called "j"
-        ):
-            with self.subTest(url):
-                self.assertIsNone(board_of(url))
-
-    def test_an_address_in_capitals_names_its_board_and_its_job_too(self) -> None:
-        self.assertEqual(board_of("HTTPS://JOBS.ASHBYHQ.COM/Acme/1"), {"ats": "ashby", "slug": "Acme"})
-        for job in ("78d7e682-abcd-4bcd-8bcd-0123456789ab", "/j/3f4a5b6c7d"):
-            with self.subTest(job):
-                self.assertEqual(job_boards.job_ids(f"https://jobs.example/acme/{job}".upper()), {job})
-
-    def test_the_boards_recognised_before_are_recognised_as_before(self) -> None:
-        cases = {
-            "https://jobs.ashbyhq.com/bjakcareer/78d7e682": {"ats": "ashby", "slug": "bjakcareer"},
-            "https://job-boards.greenhouse.io/acme/jobs/4012345": {"ats": "greenhouse", "slug": "acme"},
-            "https://jobs.lever.co/acme/x": {"ats": "lever", "slug": "acme"},
-            "https://jobs.eu.lever.co/acme/x": {"ats": "lever", "slug": "acme"},
-            "https://acme.recruitee.com/o/x": {"ats": "recruitee", "slug": "acme"},
-            "https://apply.workable.com/acme/j/3F4A5B6C7D/": {"ats": "workable", "slug": "acme"},
-            "https://apply.workable.com/jj/j/3F4A5B6C7D/": {"ats": "workable", "slug": "jj"},
-            "https://astrazeneca.wd3.myworkdayjobs.com/en-US/Careers/job/UK/Frontend_R-1": {
-                "ats": "workday",
-                "slug": "astrazeneca/wd3/Careers",
-            },
-        }
-        for url, entry in cases.items():
-            with self.subTest(url):
-                self.assertEqual(board_of(url), entry)
 
 
 def index(folder: Path, advert: str, status: str = "Shortlisted", listing: str = "Open") -> Path:

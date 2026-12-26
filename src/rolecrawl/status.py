@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import threading
@@ -406,6 +407,8 @@ def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str, by_ru
 
 def correct_lists(wrong: Iterable[str], until: str) -> str:
     """Which lists to correct, as an alert says it: by their files' names, with nothing from what they hold."""
+    if not os.access(files.user_dir() / "data", os.X_OK):
+        return f"Give your account access to the data folder of your settings. {until} Status.md says where it is."
     which = [f"{name}.toml" for name in wrong]
     return f"Correct {ui.joined(which)}. {until} Status.md says what is wrong in {'it' if len(which) == 1 else 'them'}."
 
@@ -605,11 +608,12 @@ def correct_it(rel: str) -> str:
 
 def mistaken_lists() -> list[Problem]:
     """Each list of your own that has a mistake, in the words that a command stops for it with."""
-    return [
-        Problem(f"Your copy of {rel}", what, fix or correct_it(rel))
-        for rel in (f"data/{name}.toml" for name in files.own_lists())
-        for what, fix in map(in_two, mistakes_in(rel))
-    ]
+    found: dict[str, Problem] = {}  # one for all, when their folder cannot be opened
+    for name in files.own_lists():
+        rel = f"data/{name}.toml"
+        for what, fix in map(in_two, mistakes_in(rel)):
+            found.setdefault(what, Problem(f"Your copy of {rel}", what, fix or correct_it(rel)))
+    return list(found.values())
 
 
 def standing(
@@ -699,12 +703,11 @@ def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
 
 
 def corrected(attempt: str) -> bool:
-    """Whether a run of this computer stopped for lists of your own. They are right by now, or have a line of their own.
+    """Whether a run here stopped for lists of your own, or their folder. They are right now, or have their own line.
 
     Another computer that shares the vault can have the same paths, and nothing here says how its lists are.
     """
-    lists = [ui.short(files.user_dir() / f"data/{name}.toml") for name in files.LISTS]
-    return attempt == own_words().get("attempt") and any(path in attempt for path in lists)
+    return attempt == own_words().get("attempt") and ui.short(files.user_dir() / "data") in attempt
 
 
 def stopped_why(lines: dict[str, str]) -> str:

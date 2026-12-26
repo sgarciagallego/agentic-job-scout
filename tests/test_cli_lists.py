@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import threading
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -313,6 +314,22 @@ class ToldOfAStop(Lists):
             self.assertIn(f"- **Your copy of data/{path.name}:** ", note)
         ((_, message),) = self.alerts()
         self.assertTrue(message.startswith("Correct hosts.toml and tools.toml. "), message)
+
+    @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "a folder's rights stop neither Windows nor root")
+    def test_a_folder_that_your_account_cannot_open_is_said_once_and_no_list_is_blamed(self) -> None:
+        folder = self.save("tools", "tools = []").parent
+        folder.chmod(0)
+        self.addCleanup(folder.chmod, 0o700)
+        said = f"{ui.short(folder)} cannot be opened: Permission denied. Give your account access to that folder."
+        for command in self.BY_SCHEDULE.values():
+            self.assertTrue(self.start(*command).endswith(f" {said}\n"))
+        ((_, message),) = self.alerts()
+        self.assertTrue(message.startswith("Give your account access to the data folder of your settings. "), message)
+        note = status.as_said(self.said_now())
+        self.assertTrue(note.startswith("**Needs you:** 1 thing."), note)
+        self.assertEqual(note.partition("- **Last run")[0].count(said), 1)
+        folder.chmod(0o700)
+        self.assertNotIn(said, self.look().partition("- **Last run")[0])
 
     def test_a_country_that_only_your_mistaken_list_has_keeps_nobody_from_being_told(self) -> None:
         self.save_config(*self.addresses(), 'country = "Zephyrine"', 'currency = "ZEP"', "fx_to_usd = { ZEP = 0.5 }")

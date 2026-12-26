@@ -203,7 +203,8 @@ class TheFormat(Tracker):
     def test_a_role_with_nothing_known_keeps_them_all_and_says_so(self) -> None:
         verdict = {"decision": "include", "skills_fit": "Medium", "remote": "Unclear", "employment": "Not stated"}
         verdict |= {"reason": "React.", "gaps": ""}
-        folder = self.role(listing(verdict=verdict, pay_info=pay(listing(), [], CFG)))
+        with mock.patch("rolecrawl.pay.itjobswatch", return_value=None):  # the page of salaries does not know the title
+            folder = self.role(listing(verdict=verdict, pay_info=pay(listing(), [], CFG)))
         for note in (roles.INDEX, roles.COMPANY, roles.APPLICATION, roles.PREPARATION):
             self.holds(note, self.note(folder, note))
         self.assertIn("| **Closes** | Not given |", self.note(folder, roles.INDEX))

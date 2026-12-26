@@ -57,9 +57,10 @@ SRC = "src/rolecrawl/"
 # `/**` at the end stands for everything under a folder.
 #
 # Tests: the ones that check the checks, and tests/__init__.py, which keeps every test away from
-# the user's folders, the network and alerts. Weakening one of those loosens a rule for every later
-# change. Other tests are changed alongside the code they test in almost every fix, so changing one
-# is not Ask, or every fix would be; deleting one takes a check away, so that is (see tier()).
+# the user's folders, the network (with tests/no_network.py) and alerts. Weakening one of those
+# loosens a rule for every later change. Other tests are changed alongside the code they test in
+# almost every fix, so changing one is not Ask, or every fix would be; deleting one takes a check
+# away, so that is (see tier()).
 ASK_PATHS = (
     "src/rolecrawl/prompts/*",
     "src/rolecrawl/llm.py",
@@ -81,6 +82,7 @@ ASK_PATHS = (
     "scripts/*",
     "requirements/*",  # the hashed packages CI and the image install (decision 0004)
     "tests/__init__.py",
+    "tests/no_network.py",
     "tests/test_check_change.py",
     "tests/test_documentation.py",
     "tests/test_agent_setup.py",

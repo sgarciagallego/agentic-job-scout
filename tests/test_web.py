@@ -494,6 +494,21 @@ class RateLimits(unittest.TestCase):
                 self.assertEqual(len(self.sent), len(answers))
                 self.assertNotIn("https://limited.example", common.load_state("robots.json", {}))
 
+    def test_a_robots_txt_refused_after_another_threads_wait_is_a_second_refusal(self) -> None:
+        self.ask(1, None, refusals=0)  # this thread's last turn, before the site refuses another one
+        with ThreadPoolExecutor(1) as other:
+            self.assertEqual(other.submit(self.ask, 1, "2", refusals=1).result(5), ["page"])
+        self.sent = []
+        busy = urllib.error.HTTPError("http://busy.example/robots.txt", 429, "x", {"Retry-After": "2"}, io.BytesIO())  # type: ignore[arg-type]
+        with (
+            mock.patch.object(common.OPENER, "open", side_effect=busy) as asked,
+            mock.patch("time.sleep", self.clock.sleep),
+            mock.patch("time.monotonic", lambda: self.clock.now),
+            mock.patch("time.time", lambda: self.clock.now),
+        ):
+            self.assertIsNone(common.get("http://busy.example/x"))  # http has a robots.txt of its own
+        self.assertEqual(asked.call_count, 1)  # a first refusal would be waited out, and asked once more
+
     def test_robots_txt_refused_is_held_to_its_last_copy_for_30_days_and_never_longer(self) -> None:
         for days, read in ((5, "page"), (29, "page"), (31, None)):
             with self.subTest(days=days):
@@ -564,6 +579,20 @@ class RateLimits(unittest.TestCase):
         self.assertEqual(list(common._left), ["other.example"])
         self.assertEqual(common.refused_by(), {"other.example"})  # the one to wait for, though it was never asked for
         self.assertEqual(common.refused_by(), set())
+
+    def test_a_redirect_to_a_site_left_alone_names_that_site_as_the_one_to_wait_for(self) -> None:
+        common._robots["http://hops.example"] = common._robots["http://other.example"] = (None, 0.0)
+        names = {"hops.example": [PUBLIC], "other.example": [PUBLIC]}
+        pages = {
+            "other.example/x": page("", 429),
+            "hops.example/x": page("", 302, Location="http://other.example/x"),
+        }
+        with FakeNet(names, pages) as net, mock.patch("time.monotonic", lambda: self.clock.now):
+            self.assertIsNone(common.get("http://other.example/x"))
+            common.refused_by()
+            self.assertEqual(common.fetch("http://hops.example/x").refused, common.Refusal.BUSY)
+            self.assertEqual(net.looked_up, ["other.example", "hops.example"])  # it was not asked again
+            self.assertEqual(common.rest_left(common.refused_by()), common.ASK_AGAIN_AFTER)
 
     def test_the_watcher_asks_a_site_again_an_hour_later(self) -> None:
         self.ask(1, "600")

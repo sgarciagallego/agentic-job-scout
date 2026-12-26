@@ -51,6 +51,7 @@ from rolecrawl.status import status_lines, waits
 
 from .support import (
     CFG,
+    PATIENCE,
     claude_answers,
     held_files,
     made_up_ai,
@@ -58,6 +59,7 @@ from .support import (
     only_in_cloud,
     own_state_folder,
     second_writer_after,
+    wait_for,
 )
 from .test_undo import MINUTE, ROLE, Board, ended
 
@@ -693,7 +695,7 @@ class DraftsReady(RoleBoard):
 
     def drafted(self, _cfg: Any, folder: Path) -> draft.Outcome:
         """A draft that ends when the test says so, and moves its card as a real one does."""
-        self.assertTrue(self.ends[folder.name].wait(20))
+        wait_for(self.ends[folder.name])
         out = self.outcomes.get(folder.name, draft.Outcome())
         to = "To draft" if out.paused else "Ready to apply" if out.ok else "Draft failed"
         draft.set_status(folder / "Index.md", to, only_from="Drafting")
@@ -706,7 +708,7 @@ class DraftsReady(RoleBoard):
                 if name not in w.drafting:
                     w.look()
             self.ends[name].set()
-            w.drafting[name].result(20)
+            w.drafting[name].result(PATIENCE)
         w.look()
 
     READ_THEM = "They are in Ready to apply. Read each one before you send it."
@@ -878,10 +880,11 @@ class DraftsCutOff(RoleBoard):
         looked = threading.Event()
 
         def generate(*_: Any) -> draft.Outcome:
-            looked.wait(10)
+            wait_for(looked)
             return end()
 
         w = self.watcher()
+        self.addCleanup(looked.set)
         send = mock.Mock()
         with (
             mock.patch.object(draft, "generate", side_effect=generate) as drafts,
@@ -1666,7 +1669,7 @@ class SettingsThatChange(Board):
 
         def generate(cfg: dict[str, Any], *_args: Any, **_more: Any) -> draft.Outcome:
             workers.append(cfg.get("draft_workers"))
-            go.wait(20)
+            wait_for(go)
             return draft.Outcome()
 
         self.addCleanup(go.set)
@@ -1681,7 +1684,7 @@ class SettingsThatChange(Board):
         self.assertEqual(set(self.watcher.drafting), {"Acme"})
         self.assertNotEqual(self.watcher.cfg.get("draft_workers"), 2)
         go.set()
-        wait(self.watcher.drafting.values(), timeout=20)
+        wait(self.watcher.drafting.values(), timeout=PATIENCE)
         self.looks()
         self.watcher.pool.shutdown(wait=True)
         self.assertEqual(workers[1:], [2])
@@ -1692,7 +1695,7 @@ class SettingsThatChange(Board):
 
         def generate(*_args: Any, **_more: Any) -> draft.Outcome:
             for _ in range(3):
-                go.wait(20)
+                wait_for(go)
                 go.clear()
                 cfg = common.config()
                 read.append((cfg["draft_model"], cfg["max_calls_per_day"], cfg["monthly_budget"]))
@@ -1700,6 +1703,7 @@ class SettingsThatChange(Board):
             return draft.Outcome()
 
         done = threading.Event()
+        self.addCleanup(go.set)
         self.generate.side_effect = generate
         self.change('draft_model = "draft-1"\nmax_calls_per_day = 60\nmonthly_budget = 9')
         self.looks()
@@ -1711,10 +1715,10 @@ class SettingsThatChange(Board):
             self.change(text)
             self.looks()
             go.set()
-            self.assertTrue(done.wait(20))
+            wait_for(done)
             done.clear()
         self.assertEqual(read, [("draft-1", 5, 2), ("draft-1", 60, 9), ("draft-1", 7, 3)])
-        wait(self.watcher.drafting.values(), timeout=20)
+        wait(self.watcher.drafting.values(), timeout=PATIENCE)
         self.looks()
         self.assertEqual(common.config()["draft_model"], "draft-4")
 
@@ -1725,7 +1729,7 @@ class SettingsThatChange(Board):
 
         def generate(cfg: dict[str, Any], *_args: Any, **_more: Any) -> draft.Outcome:
             models.append(cfg["draft_model"])
-            go.wait(20)
+            wait_for(go)
             return draft.Outcome()
 
         self.addCleanup(go.set)
@@ -1740,7 +1744,7 @@ class SettingsThatChange(Board):
         self.looks()
         go.set()
         for _ in range(3):
-            wait(self.watcher.drafting.values(), timeout=20)
+            wait(self.watcher.drafting.values(), timeout=PATIENCE)
             self.looks()
         self.assertEqual(models, ["draft-1", "draft-2", "draft-2"])
         self.assertTrue(self.watcher.idle())
@@ -3114,11 +3118,12 @@ class Visibility(MovedCards):
         release = threading.Event()
 
         def slow(*_: object, **__: object) -> draft.Outcome:
-            release.wait(5)
+            wait_for(release)
             return draft.Outcome()
 
         with mock.patch.object(draft, "generate", side_effect=slow):
             w = self.watcher()
+            self.addCleanup(release.set)
             w.look()
             self.assertIn("- **Drafting now:** Acme. A draft usually takes 5 to 15 minutes.", self.status())
             release.set()

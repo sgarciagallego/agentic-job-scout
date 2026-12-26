@@ -16,7 +16,7 @@ from unittest import mock
 
 from rolecrawl import common, draft, files, headings, init, layout, liveness, names, research, restructure, roles, ui
 
-from .support import CFG, own_state_folder, vault_hashes
+from .support import CFG, own_state_folder, vault_hashes, wait_for
 
 FOLDER = "🧭 Projects (new)/Role Hunt"
 MINE = "\n## My notes\n\n# A heading of mine\n\n- Ask about the 4-day week 🚀  \n\n\n- Second\n"
@@ -244,11 +244,11 @@ class WhileOthersWrite(OldNotes):
         def hung() -> None:
             with common.locked():
                 held.set()
-                stop.wait(10)
+                wait_for(stop)
 
         other = threading.Thread(target=hung)
         other.start()
-        held.wait(10)
+        wait_for(held)
         try:
             with mock.patch.object(common, "LOCK_WAIT", 0.05), mock.patch.object(common, "NOTE_LOCK_WAIT", 0.05):
                 todo = [index, self.acme / "Ad.md"]

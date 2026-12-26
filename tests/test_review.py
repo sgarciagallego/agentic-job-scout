@@ -14,7 +14,7 @@ from unittest import mock
 
 from rolecrawl import ai, ai_anthropic, files, llm, places, review
 
-from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing, own_state_folder
+from .support import CFG, EVIDENCE, GOLDEN, TEST_CONFIG, ai_allowed, listing, own_state_folder, wait_for
 
 
 @unittest.skipUnless(os.environ.get("ROLECRAWL_REVIEW"), "set ROLECRAWL_REVIEW=1 to ask Claude")
@@ -163,7 +163,7 @@ class ReviewsPaidFor(unittest.TestCase):
 
         def one(j: dict[str, Any], *_: Any) -> dict[str, Any]:
             if j["url"].endswith("0"):
-                lost.wait(5)
+                wait_for(lost)
                 time.sleep(0.05)
                 return {"decision": "include"}
             lost.set()

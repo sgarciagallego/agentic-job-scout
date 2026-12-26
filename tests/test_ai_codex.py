@@ -14,7 +14,7 @@ from unittest import mock
 
 from rolecrawl import ai, ai_codex, ai_program, review
 
-from .support import ProgramRules, ai_allowed, posix_only, recorded
+from .support import PATIENCE, ProgramRules, ai_allowed, posix_only, recorded
 
 Fault = ai.Fault
 
@@ -317,7 +317,7 @@ class TheFirstCallGoesAlone(unittest.TestCase):
             with ai_program.first_alone(self.row):
                 events.append("starts")
                 if events.count("starts") > 3 - together:
-                    meet.wait(timeout=20)
+                    meet.wait(PATIENCE)
                 events.append("ends")
 
         threads = [threading.Thread(target=call) for _ in range(3)]

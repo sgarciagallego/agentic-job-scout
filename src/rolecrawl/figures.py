@@ -268,6 +268,13 @@ def _rate(f: Figure, usd: dict[str, float]) -> list[tuple[float, str]]:
     ]
 
 
+def _rates_of(
+    in_text: list[Figure], currency: str, usd: dict[str, float]
+) -> list[tuple[Figure, list[tuple[float, str]]]]:
+    """The pay by the month, day or hour that a text gives in your currency, with its ends."""
+    return [(f, ends) for f in in_text if f.about_pay and (ends := [e for e in _rate(f, usd) if e[1] == currency])]
+
+
 def _starts(said: list[Figure], pay: list[tuple[float, str]]) -> list[Figure]:
     """The figures that only say where the pay starts: not one that the next figure caps with a higher sum of that pay."""
     return [
@@ -330,9 +337,11 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
         return [e for f in said for e in _yearly(f, usd, in_text=True) if e[1] == currency]
 
     own_text = of_text(doubtful=False)
-    a_year = [(n * IN_A_YEAR[f.per], code) for f in in_text if f.about_pay for n, code in _rate(f, usd)]
-    clear = max((places.convert(n, code, currency, usd) for n, code in (*yearly, *own_text, *a_year)), default=0)
-    in_doubt = [e for e in of_text(doubtful=True) if e[0] > clear]
+    clear = [places.convert(n, code, currency, usd) for n, code in (*yearly, *own_text)]
+    text_rates = _rates_of(in_text, currency, usd)
+    if not clear:  # a rate in the text is read when no pay is for a year
+        clear = [n * IN_A_YEAR[f.per] for f, ends in text_rates for n, _ in ends]
+    in_doubt = [e for e in of_text(doubtful=True) if e[0] > max(clear, default=0)]
     own_text += in_doubt
     other_sums = [n for f in in_text for n, code in _yearly(f, usd, in_text=True) if code == currency]
     rates = [(f, ends) for f in in_field if (ends := pick(_rate(f, usd)))]
@@ -344,16 +353,16 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
         # A higher sum in the text may be the pay for another place, so a figure from the text alone is not sure then.
         top = max(places.convert(n, code, currency, usd) for n, code in yearly)
         # Nor is one beside a higher sum that was left out, as that can be the salary after all
-        left_out = [n for f in in_text if f.spent for n, code in _yearly(f, usd, in_text=True) if code == currency]
+        aside = [f for f in in_text if f.spent or f.doubtful]
+        left_out = [n for f in aside for n, code in _yearly(f, usd, in_text=True) if code == currency]
         sure = not in_doubt and max(left_out if in_field else other_sums, default=0) <= top
         return reading(yearly, "year", stated, sure)
     if rates:
         same = [e for f, ends in rates if f.per == rates[0][0].per for e in ends if e[1] == rates[0][1][0][1]]
         return reading(same, rates[0][0].per, stated, sure=True)
-    for f in in_text:
-        if f.about_pay and (ends := [e for e in _rate(f, usd) if e[1] == currency]):
-            # A rate in the text can be for being on call, or for a gym.
-            return reading(ends, f.per, f.words, sure=False)
+    if text_rates:  # it can be for being on call, or for a gym
+        by_rate, ends = text_rates[0]
+        return reading(ends, by_rate.per, by_rate.words, sure=False)
     if re.search(r"\d", stated):
         return Reading(words=stated)
     # What is left is too little or too much for a year's pay, so it is often a budget to learn, or for a gym.

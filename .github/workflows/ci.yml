@@ -66,21 +66,18 @@ jobs:
       # the figure rises).
       - run: coverage report
 
-  # The same suite on macOS and Windows, on the oldest and newest Python (decision 0012).
+  # The same suite on Windows and macOS, on the oldest and newest Python (decision 0012).
   # 3.12 is where Windows' ANSI code page and its 15.6 ms clock still show; 3.15 is the newest. Nothing
   # is installed, so coverage stays a Linux measure, and the first `python: [...]` above stays the
   # Linux job's, which tests/test_packaging.py reads. A text read or write that names no encoding fails
-  # here: Python 3.15 defaults to UTF-8, so the 3.12 jobs carry that check.
-  # GitHub often has no Mac free, and then cancels the job before its first step. So a pull request may merge
-  # without the macOS jobs, and the repository audit reports one that fails on main (decision 0032).
-  test-systems:
-    name: Tests on ${{ matrix.os }}, Python ${{ matrix.python }}
-    runs-on: ${{ matrix.os }}
+  # here: Python 3.15 defaults to UTF-8, so the tests on 3.12 carry that check.
+  test-windows:
+    name: Tests on windows-latest, Python ${{ matrix.python }}
+    runs-on: windows-latest
     timeout-minutes: 25 # the tests' own limit below, and time to set up; a hang fails here, not after six hours
     strategy:
-      fail-fast: false # one system's failure never hides another's
+      fail-fast: false # one Python's failure never hides the other's
       matrix:
-        os: [macos-latest, windows-latest]
         python: ["3.12", "3.15"]
     env:
       PYTHONWARNDEFAULTENCODING: "1"
@@ -88,7 +85,7 @@ jobs:
       # A file of tests still going after 10 minutes prints every thread's stack and stops (tests/__init__.py), so
       # the log names the test that hangs. The step's own limit fails the job and prints no stack, so it leaves
       # those 10 minutes to a file that starts last too. docs/development/releases-and-ci.md says when to raise
-      # the three limits.
+      # the limits.
       ROLECRAWL_TEST_WATCHDOG: "600"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,6 +99,42 @@ jobs:
         run: python -c "import locale, platform, sys; print(sys.version); print(platform.platform()); print(locale.getencoding(), sys.getfilesystemencoding(), sys.stdout.encoding, sys.flags.utf8_mode)"
       # Every test's name, and the slowest of each file, so a failure reads from the log without a re-run.
       - run: python scripts/run_tests.py --verbose
+        timeout-minutes: 20
+
+  # Both Pythons share one Mac, one after the other: GitHub often has none free, and then cancels the job before
+  # its first step (decision 0069). So a pull request may merge without this job, and the repository audit reports
+  # one that fails on main (decision 0032). Its steps and limits are those of the Windows job.
+  test-macos:
+    name: Tests on macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 45 # both steps' own limits, and time to set up
+    env:
+      PYTHONWARNDEFAULTENCODING: "1"
+      PYTHONWARNINGS: error::EncodingWarning
+      ROLECRAWL_TEST_WATCHDOG: "600"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing here pushes, so no token is left in .git (zizmor: artipacked)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Show the system and Python 3.12
+        run: python -c "import locale, platform, sys; print(sys.version); print(platform.platform()); print(locale.getencoding(), sys.getfilesystemencoding(), sys.stdout.encoding, sys.flags.utf8_mode)"
+      - name: Run the tests on Python 3.12
+        run: python scripts/run_tests.py --verbose
+        timeout-minutes: 20
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: newer
+        if: ${{ !cancelled() }} # a failure on the older Python never hides one on this
+        with:
+          python-version: "3.15"
+      - name: Show the system and Python 3.15
+        if: ${{ !cancelled() && steps.newer.outcome == 'success' }} # or this would run on the older one again
+        run: python -c "import locale, platform, sys; print(sys.version); print(platform.platform()); print(locale.getencoding(), sys.getfilesystemencoding(), sys.stdout.encoding, sys.flags.utf8_mode)"
+      - name: Run the tests on Python 3.15
+        if: ${{ !cancelled() && steps.newer.outcome == 'success' }}
+        run: python scripts/run_tests.py --verbose
         timeout-minutes: 20
 
   package:

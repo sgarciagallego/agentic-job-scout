@@ -61,8 +61,7 @@ def run(run_id: int, conclusion: str | None, days: float, status: str = "complet
     return {"id": run_id, "status": status, "conclusion": conclusion, "created_at": ago(days)}
 
 
-MAC = "Tests on macos-latest, Python 3.12"
-NEWER_MAC = "Tests on macos-latest, Python 3.15"
+MAC = "Tests on macos-latest"
 
 
 def job(name: str, conclusion: str | None, started: bool = True, minutes: float = 2) -> dict[str, Any]:
@@ -77,11 +76,9 @@ def job(name: str, conclusion: str | None, started: bool = True, minutes: float 
     }
 
 
-def macs(
-    older: str | None = "success", newer: str | None = "success", started: bool = True, minutes: float = 2
-) -> dict[str, Any]:
-    ended = [job(MAC, older, started, minutes), job(NEWER_MAC, newer, started, minutes)]
-    return {"jobs": [job("Lint and types", "success"), *ended]}
+def a_mac(ended: str | None = "success", started: bool = True, minutes: float = 2) -> dict[str, Any]:
+    """The jobs of a run whose tests on macOS ended so."""
+    return {"jobs": [job("Lint and types", "success"), job(MAC, ended, started, minutes)]}
 
 
 def main_ruleset() -> dict[str, Any]:
@@ -139,7 +136,7 @@ def clean() -> dict[str, Any]:
             ]
         },
         f"{R}/actions/workflows/ci.yml/runs": {"workflow_runs": [run(11, "success", 5)]},
-        f"{R}/actions/runs/11/jobs": macs(),
+        f"{R}/actions/runs/11/jobs": a_mac(),
         f"{R}/actions/workflows/codeql.yml/runs": {"workflow_runs": [run(12, "success", 6)]},
         f"{R}/actions/workflows/scorecard.yml/runs": {"workflow_runs": [run(13, "success", 7)]},
         f"{R}/actions/workflows/audit.yml/runs": {"workflow_runs": [run(40, "success", 7)]},
@@ -276,7 +273,7 @@ class RepositoryAudit(unittest.TestCase):
 
     def test_every_optional_check_is_a_job_of_ci(self) -> None:
         ci = audit.job_names((files.ROOT / ".github" / "workflows" / audit.CI).read_text(encoding="utf-8"))
-        self.assertEqual([name for name in ci if audit.is_optional(name)], [MAC, NEWER_MAC])
+        self.assertEqual([name for name in ci if audit.is_optional(name)], [MAC])
         for start in audit.OPTIONAL_CHECKS:
             with self.subTest(start):
                 self.assertTrue([name for name in ci if name.startswith(start)], "no job of ci.yml has this name")
@@ -285,7 +282,7 @@ class RepositoryAudit(unittest.TestCase):
         answers = clean()
         answers[f"{R}/rulesets/1"]["rules"][3]["parameters"]["required_status_checks"].append({"context": MAC})
         found = findings(answers)
-        self.assertEqual(list(found), ["ruleset:optional:Tests%20on%20macos-latest%2C%20Python%203.12"])
+        self.assertEqual(list(found), ["ruleset:optional:Tests%20on%20macos-latest"])
         self.assertIn("optional", *found.values())
         self.assertNotIn("no job", *found.values())
 
@@ -360,8 +357,8 @@ class RepositoryAudit(unittest.TestCase):
         answers = clean()
         runs = [run(22, "cancelled", 1), run(23, None, 0, status="in_progress"), run(11, "success", 8)]
         answers[f"{R}/actions/workflows/ci.yml/runs"] = {"workflow_runs": runs}
-        answers[f"{R}/actions/runs/22/jobs"] = macs("cancelled", "cancelled")
-        answers[f"{R}/actions/runs/23/jobs"] = macs(None, None)
+        answers[f"{R}/actions/runs/22/jobs"] = a_mac("cancelled")
+        answers[f"{R}/actions/runs/23/jobs"] = a_mac(None)
         self.assertEqual(findings(answers), {})
 
     def ci_runs(self, *runs: tuple[dict[str, Any], dict[str, Any]]) -> dict[str, str]:
@@ -372,109 +369,141 @@ class RepositoryAudit(unittest.TestCase):
         return findings(answers)
 
     def test_a_ci_run_that_failed_only_for_want_of_a_mac_gives_no_finding(self) -> None:
-        waited = (run(24, "failure", 1), macs("cancelled", "cancelled", started=False, minutes=15))
-        self.assertEqual(self.ci_runs(waited, (run(11, "success", 8), macs())), {})
+        waited = (run(24, "failure", 1), a_mac("cancelled", started=False, minutes=15))
+        self.assertEqual(self.ci_runs(waited, (run(11, "success", 8), a_mac())), {})
 
     def test_a_ci_run_that_failed_on_another_job_too_is_still_a_finding(self) -> None:
-        jobs = macs("cancelled", "cancelled", started=False)
+        jobs = a_mac("cancelled", started=False)
         jobs["jobs"][0]["conclusion"] = "failure"
-        found = self.ci_runs((run(24, "failure", 1), jobs), (run(11, "success", 8), macs()))
+        found = self.ci_runs((run(24, "failure", 1), jobs), (run(11, "success", 8), a_mac()))
         self.assertEqual(list(found), ["schedule:ci.yml:failed"])
 
     def test_a_failed_ci_run_whose_jobs_say_nothing_is_still_a_finding(self) -> None:
-        found = self.ci_runs((run(24, "startup_failure", 1), {"jobs": []}), (run(11, "success", 8), macs()))
+        found = self.ci_runs((run(24, "startup_failure", 1), {"jobs": []}), (run(11, "success", 8), a_mac()))
         self.assertEqual(list(found), ["schedule:ci.yml:failed"])
 
     def test_tests_that_fail_on_macos_are_one_finding_that_names_the_check_and_links_the_run(self) -> None:
-        found = self.ci_runs((run(24, "failure", 1), macs("failure")), (run(11, "success", 8), macs()))
-        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+        found = self.ci_runs((run(24, "failure", 1), a_mac("failure")), (run(11, "success", 8), a_mac()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest:failed"])
         self.assertIn(f"`{MAC}`", *found.values())
         self.assertIn(f"(https://github.com/{REPO}/actions/runs/24)", *found.values())
 
     def test_a_macos_failure_stays_a_finding_while_later_runs_have_no_mac(self) -> None:
-        waited = (run(25, "failure", 1), macs("cancelled", "cancelled", started=False))
-        found = self.ci_runs(waited, (run(24, "failure", 4), macs("failure")), (run(11, "success", 8), macs()))
-        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+        waited = (run(25, "failure", 1), a_mac("cancelled", started=False))
+        found = self.ci_runs(waited, (run(24, "failure", 4), a_mac("failure")), (run(11, "success", 8), a_mac()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest:failed"])
 
     def test_a_macos_failure_in_a_run_that_a_push_cancelled_is_a_finding(self) -> None:
-        found = self.ci_runs((run(24, "cancelled", 1), macs("failure", "cancelled")), (run(11, "success", 8), macs()))
-        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+        found = self.ci_runs((run(24, "cancelled", 1), a_mac("failure")), (run(11, "success", 8), a_mac()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest:failed"])
+
+    def test_a_failure_on_the_older_python_counts_though_a_newer_push_then_stopped_the_job(self) -> None:
+        stopped = a_mac("cancelled", minutes=4)
+        stopped["jobs"][1]["steps"].append({"name": "Run the tests on Python 3.12", "conclusion": "failure"})
+        found = self.ci_runs((run(24, "cancelled", 1), stopped), (run(11, "success", 8), a_mac()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest:failed"])
 
     def test_a_macos_job_stopped_at_its_time_limit_is_a_finding_though_github_cancels_its_run(self) -> None:
         for ended in ("cancelled", "failure"):  # the run fails instead when another job of it failed
             with self.subTest(run=ended):
-                hung = macs("cancelled", minutes=audit.OPTIONAL_MINUTES + 0.2)
-                hung["jobs"][2] = job(NEWER_MAC, "success")
-                found = self.ci_runs((run(24, ended, 1), hung), (run(11, "success", 8), macs()))
-                failed = "optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"
+                hung = a_mac("cancelled", minutes=audit.OPTIONAL_MINUTES + 0.2)
+                found = self.ci_runs((run(24, ended, 1), hung), (run(11, "success", 8), a_mac()))
+                failed = "optional:Tests%20on%20macos-latest:failed"
                 self.assertIn(failed, found)
                 self.assertIn("`timed_out`", found[failed])
 
     def test_a_macos_job_that_a_newer_push_stopped_says_nothing(self) -> None:
-        stopped = (run(24, "cancelled", 1), macs("cancelled", "cancelled", minutes=3))
-        self.assertEqual(self.ci_runs(stopped, (run(11, "success", 8), macs())), {})
-        found = self.ci_runs(stopped, (run(11, "failure", 8), macs("failure")))
-        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+        stopped = (run(24, "cancelled", 1), a_mac("cancelled", minutes=3))
+        self.assertEqual(self.ci_runs(stopped, (run(11, "success", 8), a_mac())), {})
+        found = self.ci_runs(stopped, (run(11, "failure", 8), a_mac("failure")))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest:failed"])
 
     def test_the_time_limit_is_the_one_ci_gives_the_macos_jobs(self) -> None:
         ci = (files.ROOT / ".github" / "workflows" / audit.CI).read_text(encoding="utf-8")
-        limit = re.search(r"(?ms)^  test-systems:.*?^    timeout-minutes: (\d+)", ci)
+        limit = re.search(r"(?ms)^  test-macos:.*?^    timeout-minutes: (\d+)", ci)
         self.assertEqual(limit and int(limit[1]), audit.OPTIONAL_MINUTES)
 
-    def system_limits(self) -> tuple[int, int]:
-        """The seconds the tests on macOS and Windows have to end by themselves, and the minutes their step has."""
+    def steps(self, name: str) -> list[str]:
+        """What stands above the steps of a job of ci.yml, and then each step, without the comments."""
         ci = (files.ROOT / ".github" / "workflows" / audit.CI).read_text(encoding="utf-8")
-        ci = re.sub(r"(?m)^ *#.*\n", "", ci)
-        job = re.search(r"(?ms)^  test-systems:\n.*?(?=^  [\w-]+:\n|\Z)", ci)
-        assert job, "ci.yml has no job test-systems, whose limits this test reads: give it the job's new name"
-        runs = [step for step in re.split(r"(?m)^      - ", job[0]) if "run_tests.py" in step]
-        self.assertEqual(len(runs), 1, "ci.yml: one step of test-systems, and no more, has to run the tests")
+        ci = re.sub(r"(?m)^ *#.*\n| +# .*$", "", ci)
+        found = re.search(rf"(?ms)^  {name}:\n.*?(?=^  [\w-]+:\n|\Z)", ci)
+        assert found, f"ci.yml has no job {name}, whose steps this test reads: give it the job's new name"
+        return re.split(r"(?m)^      - ", found[0])
 
-        def limit(name: str, where: str) -> int:
-            found = re.search(rf"(?m)^ *{name}: *[\"']?(\d+)\b", where)
-            assert found, f"ci.yml: set {name} to a number for the step of test-systems that runs the tests"
-            return int(found[1])
+    def limits(self, name: str) -> tuple[int, int, list[int]]:
+        """Of a job that runs the tests: its own minutes, the seconds a file of tests has, and each step's minutes."""
+        top, *steps = self.steps(name)
 
-        return limit("ROLECRAWL_TEST_WATCHDOG", job[0]), limit("timeout-minutes", runs[0])
+        def limit(of: str, where: str) -> int:
+            value = re.search(rf"(?m)^ *{of}: *[\"']?(\d+)\b", where)
+            assert value, f"ci.yml: set {of} to a number in {name}, and for each of its steps that runs the tests"
+            return int(value[1])
+
+        tests = [limit("timeout-minutes", step) for step in steps if "run_tests.py" in step]
+        return limit("timeout-minutes", top), limit("ROLECRAWL_TEST_WATCHDOG", top), tests
+
+    def test_the_tests_run_on_macos_on_the_pythons_they_run_on_for_windows(self) -> None:
+        windows = re.search(r"python: \[(.*)\]", self.steps("test-windows")[0])
+        assert windows, "ci.yml: test-windows has no list of Pythons"
+        order = [found for step in self.steps("test-macos") if (found := re.search(r"python-version: (.+)", step))]
+        self.assertEqual([found[1] for found in order], windows[1].split(", "))
+        ran = [i for i, step in enumerate(self.steps("test-macos")) if "run_tests.py" in step]
+        chosen = [i for i, step in enumerate(self.steps("test-macos")) if "python-version:" in step]
+        self.assertEqual(sorted(ran + chosen), [chosen[0], ran[0], chosen[1], ran[1]], "each Python, then its tests")
+
+    def test_a_failure_on_the_older_python_never_stops_the_newer_one(self) -> None:
+        older, newer = (step for step in self.steps("test-macos") if "run_tests.py" in step)
+        self.assertNotIn("if:", older)
+        self.assertIn("if: ${{ !cancelled() && steps.newer.outcome == 'success' }}", newer)
+        [chosen] = [step for step in self.steps("test-macos") if "id: newer" in step]
+        self.assertIn("if: ${{ !cancelled() }}", chosen)
 
     def test_the_tests_on_a_slow_runner_have_time_to_end(self) -> None:
         # The limit is for one file of tests. The longest took 145 seconds with nothing beside it, and the same code
         # can take half as long again on one runner as on another.
-        self.assertGreaterEqual(
-            self.system_limits()[0],
-            600,
-            "ci.yml: set ROLECRAWL_TEST_WATCHDOG to 600 or more, or a slow runner is stopped though no test hangs",
-        )
+        for name in ("test-windows", "test-macos"):
+            with self.subTest(name):
+                self.assertGreaterEqual(
+                    self.limits(name)[1],
+                    600,
+                    f"ci.yml: set ROLECRAWL_TEST_WATCHDOG to 600 or more in {name}, or a slow runner is stopped "
+                    "though no test hangs",
+                )
 
     def test_a_test_that_hangs_is_named_well_before_ci_stops_the_step_or_the_job(self) -> None:
-        watchdog, step = self.system_limits()
-        self.assertGreaterEqual(
-            step * 60,
-            watchdog * 2,
-            "ci.yml: the step of test-systems that runs the tests needs a timeout-minutes of twice "
-            "ROLECRAWL_TEST_WATCHDOG or more, so a file that starts last and hangs is still named",
-        )
-        self.assertGreaterEqual(
-            audit.OPTIONAL_MINUTES,
-            step + 3,
-            "ci.yml: the timeout-minutes of test-systems needs to be 3 minutes or more above that of its step that "
-            "runs the tests. OPTIONAL_MINUTES in scripts/audit.py is the same number",
-        )
+        for name in ("test-windows", "test-macos"):
+            minutes, watchdog, steps = self.limits(name)
+            with self.subTest(name):
+                self.assertGreaterEqual(
+                    min(steps) * 60,
+                    watchdog * 2,
+                    f"ci.yml: each step of {name} that runs the tests needs a timeout-minutes of twice "
+                    "ROLECRAWL_TEST_WATCHDOG or more, so a file that starts last and hangs is still named",
+                )
+                self.assertGreaterEqual(
+                    minutes,
+                    sum(steps) + 3,
+                    f"ci.yml: the timeout-minutes of {name} needs to be 3 minutes or more above those of its steps "
+                    "that run the tests. For macOS, OPTIONAL_MINUTES in scripts/audit.py is the same number",
+                )
 
     def test_a_macos_failure_shows_while_the_rest_of_its_run_is_still_queued(self) -> None:
-        going = (run(24, None, 0, status="queued"), macs("failure", None))
-        found = self.ci_runs(going, (run(11, "success", 8), macs()))
-        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest%2C%20Python%203.12:failed"])
+        jobs = a_mac("failure")
+        jobs["jobs"][0] = job("Lint and types", None)
+        going = (run(24, None, 0, status="queued"), jobs)
+        found = self.ci_runs(going, (run(11, "success", 8), a_mac()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest:failed"])
 
     def test_a_macos_job_still_running_is_no_result(self) -> None:
-        going = (run(24, None, 0, status="in_progress"), macs(None, None))
-        self.assertEqual(self.ci_runs(going, (run(11, "success", 8), macs())), {})
+        going = (run(24, None, 0, status="in_progress"), a_mac(None))
+        self.assertEqual(self.ci_runs(going, (run(11, "success", 8), a_mac())), {})
 
     def test_a_pull_request_from_a_fork_s_main_counts_for_nothing(self) -> None:
         for theirs, ours, expected in (("success", "failure", 1), ("failure", "success", 0)):
             with self.subTest(fork=theirs, ours=ours):
-                fork = (run(24, theirs, 1) | {"event": "pull_request"}, macs(theirs))
-                found = self.ci_runs(fork, (run(11, ours, 3) | {"event": "push"}, macs(ours)))
+                fork = (run(24, theirs, 1) | {"event": "pull_request"}, a_mac(theirs))
+                found = self.ci_runs(fork, (run(11, ours, 3) | {"event": "push"}, a_mac(ours)))
                 self.assertEqual(sum(k.startswith("optional:") for k in found), expected)
 
     def test_an_audit_run_started_by_a_pull_request_counts_for_nothing(self) -> None:
@@ -485,18 +514,12 @@ class RepositoryAudit(unittest.TestCase):
         self.assertEqual(findings(answers), {})
 
     def test_a_macos_failure_that_a_later_run_passes_gives_no_finding(self) -> None:
-        self.assertEqual(self.ci_runs((run(25, "success", 1), macs()), (run(24, "failure", 4), macs("failure"))), {})
+        self.assertEqual(self.ci_runs((run(25, "success", 1), a_mac()), (run(24, "failure", 4), a_mac("failure"))), {})
 
-    def test_no_mac_in_fifteen_days_is_a_finding_for_each_check(self) -> None:
-        waited = (run(24, "failure", 1), macs("cancelled", "cancelled", started=False))
-        found = self.ci_runs(waited, (run(11, "success", 16), macs()))
-        self.assertEqual(
-            list(found),
-            [
-                "optional:Tests%20on%20macos-latest%2C%20Python%203.12:missing",
-                "optional:Tests%20on%20macos-latest%2C%20Python%203.15:missing",
-            ],
-        )
+    def test_no_mac_in_fifteen_days_is_a_finding(self) -> None:
+        waited = (run(24, "failure", 1), a_mac("cancelled", started=False))
+        found = self.ci_runs(waited, (run(11, "success", 16), a_mac()))
+        self.assertEqual(list(found), ["optional:Tests%20on%20macos-latest:missing"])
 
     def test_no_scheduled_run_in_fifteen_days_is_a_finding(self) -> None:
         answers = clean()

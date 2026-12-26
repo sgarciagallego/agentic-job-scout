@@ -73,27 +73,28 @@ def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return new
 
 
-# Each job board's address. A change here reaches board_of, and through it liveness.tracked_boards, liveness.check,
-# direct.resolve, run.watchlist_boards, how collect.advert reads one address, and the name that init finds in one.
+# Each job board's address, from its host on. A change here reaches board_of, and through it liveness.tracked_boards,
+# liveness.check, direct.resolve, run.watchlist_boards, how collect.advert reads one address, and the name that init
+# finds in one.
 BOARD = [
     (r"jobs\.ashbyhq\.com/([^/?#]+)", "ashby"),
     (r"(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io/([^/?#]+)", "greenhouse"),
     (r"jobs(?:\.eu)?\.lever\.co/([^/?#]+)", "lever"),
     # Its short link (apply.workable.com/j/<code>), which is the one its list gives, names no company.
     (r"apply\.workable\.com/(?!j(?:/|$))([^/?#]+)", "workable"),
-    (r"([a-z0-9-]+)\.recruitee\.com", "recruitee"),
-    (r"([a-z0-9-]+)\.pinpointhq\.com", "pinpoint"),
-    (r"([a-z0-9-]+)\.jobs\.personio\.de", "personio"),
-    (r"([a-z0-9-]+)\.careers\.hibob\.com", "hibob"),
+    (r"([a-z0-9-]+)\.recruitee\.com(?=[/:?#]|$)", "recruitee"),
+    (r"([a-z0-9-]+)\.pinpointhq\.com(?=[/:?#]|$)", "pinpoint"),
+    (r"([a-z0-9-]+)\.jobs\.personio\.de(?=[/:?#]|$)", "personio"),
+    (r"([a-z0-9-]+)\.careers\.hibob\.com(?=[/:?#]|$)", "hibob"),
     (r"([a-z0-9-]+\.wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)", "workday"),
     # jobs.smartrecruiters.com/<company>/<posting id>-<title>
     # Its one-click apply pages (jobs.smartrecruiters.com/oneclick-ui/company/<company>/...) name no company first.
     (r"jobs\.smartrecruiters\.com/(?!oneclick-ui/)([^/?#]+)", "smartrecruiters"),
     # <company>.teamtailor.com/jobs/<id>-<title>. Only the first label of the host, so a regional or mail host such
     # as <company>.na.teamtailor.com never reads as a company called "na"; Teamtailor's own sites are left out.
-    (r"(?:^|//)(?!(?:www|app|api|docs|support|partner)\.)([a-z0-9-]+)\.teamtailor\.com(?=[/:?#]|$)", "teamtailor"),
+    (r"(?!(?:app|api|docs|support|partner)\.)([a-z0-9-]+)\.teamtailor\.com(?=[/:?#]|$)", "teamtailor"),
     # <company>.breezy.hr/p/<id>-<title>; Breezy's own sites are left out.
-    (r"(?:^|//)(?!(?:www|app|api|help|developer|resources)\.)([a-z0-9-]+)\.breezy\.hr(?=[/:?#]|$)", "breezy"),
+    (r"(?!(?:app|api|help|developer|resources)\.)([a-z0-9-]+)\.breezy\.hr(?=[/:?#]|$)", "breezy"),
 ]
 # Boards whose reader lists only some roles, so a role missing from them proves nothing: Workday is only
 # searched, and SmartRecruiters' reader skips titles outside your job_titles.
@@ -111,8 +112,10 @@ def slug_of(m: re.Match[str], ats: str) -> str:
 
 def board_of(url: str) -> dict[str, str] | None:
     """The {ats, slug} job board an advert's address belongs to, or None when it is on no board rolecrawl reads."""
+    # From the start of the host alone: evil.example/jobs.ashbyhq.com/acme is no page of Ashby's
+    address = re.sub(r"\A(?:(?:https?:)?//)?(?:www\.)?", "", (url or "").strip(), flags=re.I)
     for pat, ats in BOARD:
-        if m := re.search(pat, url or "", re.I):
+        if m := re.match(pat, address, re.I):
             return {"ats": ats, "slug": slug_of(m, ats)}
     return None
 

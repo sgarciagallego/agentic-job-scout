@@ -212,9 +212,37 @@ class BoardAddresses(unittest.TestCase):
             "https://careers.acme.example/jobs/1234567-frontend",
             "https://jobs.smartrecruiters.com/oneclick-ui/company/Acme/publication/0b6e3a2c-1111-4c3d-9e8f-123456789abc",
             "https://apply.workable.com/j/3F4A5B6C7D",  # Workable's short link, never read as a company called "j"
+            "https://www.recruitee.com/pricing",
+            "https://acme.recruitee.com.example.org/o/1",
+            "https://acme.pinpointhq.community/",
+            "https://acme.jobs.personio.de.example.org",
+            "https://acme.careers.hibob.com.example.org/jobs/1",
+            "https://not-jobs.ashbyhq.com/acme",
         ):
             with self.subTest(url):
                 self.assertIsNone(board_of(url))
+
+    def test_a_page_of_another_site_that_has_a_boards_address_in_its_own_names_no_board(self) -> None:
+        for board in (
+            "jobs.ashbyhq.com/acme/1",
+            "boards.greenhouse.io/acme/jobs/1",
+            "jobs.lever.co/acme/1",
+            "apply.workable.com/acme/j/3F4A5B6C7D",
+            "acme.recruitee.com/o/x",
+            "acme.pinpointhq.com",
+            "acme.jobs.personio.de/job/1",
+            "acme.careers.hibob.com/jobs/1",
+            "acme.wd3.myworkdayjobs.com/en-US/Careers/job/1",
+            "jobs.smartrecruiters.com/Acme/743999900097990-x",
+            "acme.teamtailor.com/jobs/1",
+            "acme.breezy.hr/p/1",
+        ):
+            for before in ("", "https://", "http://", "https://www.", "www.", " HTTPS://"):
+                with self.subTest(before + board):
+                    self.assertIsNotNone(board_of(before + board))
+            for before in ("https://example.org/", "https://example.org//", "https://example.org/?to=https://", "x."):
+                with self.subTest(before + board):
+                    self.assertIsNone(board_of(before + board))
 
     def test_an_address_in_capitals_names_its_board_and_its_job_too(self) -> None:
         self.assertEqual(board_of("HTTPS://JOBS.ASHBYHQ.COM/Acme/1"), {"ats": "ashby", "slug": "Acme"})

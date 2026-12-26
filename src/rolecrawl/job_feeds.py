@@ -30,17 +30,17 @@ def himalayas(q: str, page: int) -> list[Job]:
     )
 
     def one(j: dict[str, Any]) -> Job:
-        return listings.job(
+        listing = listings.job(
             "himalayas",
             j.get("companyName"),
             j.get("title"),
             ", ".join(j.get("locationRestrictions") or []) or "Worldwide",
             listings.epoch(j.get("pubDate")),
             j.get("applicationLink") or j.get("guid"),
-            listings.pay_text(j["minSalary"], j.get("maxSalary"), j.get("currency")) if j.get("minSalary") else "",
-            j.get("employmentType"),
-            j.get("description"),
+            employment=j.get("employmentType"),
+            text=j.get("description"),
         )
+        return listings.with_pay(listing, j.get("minSalary"), j.get("maxSalary"), j.get("currency"))
 
     return sources.read_each(d.get("jobs", []), one)
 
@@ -53,19 +53,17 @@ def jobicy(tag: str) -> list[Job]:
     )
 
     def one(j: dict[str, Any]) -> Job:
-        return listings.job(
+        listing = listings.job(
             "jobicy",
             j["companyName"],
             j["jobTitle"],
             j.get("jobGeo"),
             j.get("pubDate"),
             j["url"],
-            listings.pay_text(j["salaryMin"], j.get("salaryMax"), j.get("salaryCurrency"))
-            if j.get("salaryMin")
-            else "",
-            j.get("jobType"),
-            j.get("jobDescription"),
+            employment=j.get("jobType"),
+            text=j.get("jobDescription"),
         )
+        return listings.with_pay(listing, j.get("salaryMin"), j.get("salaryMax"), j.get("salaryCurrency"))
 
     return sources.read_each(d.get("jobs", []), one)
 
@@ -152,17 +150,16 @@ def remoteok(_: object) -> list[Job]:
     def one(j: dict[str, Any]) -> Job | None:
         if "position" not in j:  # the first is their terms, not an advert
             return None
-        return listings.job(
+        listing = listings.job(
             "remoteok",
             j.get("company"),
             j.get("position"),
             j.get("location") or "Worldwide",
             j.get("date"),
             j.get("url"),
-            listings.pay_text(j["salary_min"], j.get("salary_max"), "USD") if j.get("salary_min") else "",
-            "",
-            (j.get("description") or "") + " " + " ".join(j.get("tags") or []),
+            text=(j.get("description") or "") + " " + " ".join(j.get("tags") or []),
         )
+        return listings.with_pay(listing, j.get("salary_min"), j.get("salary_max"), "USD")
 
     return sources.read_each(d, one)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 from . import listings, sources, web
@@ -10,24 +11,15 @@ from .listings import Job
 from .web import Refusal
 
 
-def lever_pay(posting: dict[str, Any]) -> str:
+def lever_pay(posting: dict[str, Any], text: Callable[..., str] = listings.pay_text) -> str:
     """A Lever posting's pay: its salaryRange (min, max, currency, interval), else its salaryDescription.
 
-    The interval is kept in words ("per-hour-wage" as "per hour"). Only a yearly range keeps its currency
-    beside the figures, where the pay stage reads it: any other is written "30-45 per hour (USD)", which it
-    leaves alone, so an hourly or monthly rate is never read as a year's pay.
+    The interval is kept in words ("per-hour-wage" as "per hour").
     """
     salary = posting.get("salaryRange")
     if isinstance(salary, dict):
         interval = re.sub(r"-(salary|wage)$", "", str(salary.get("interval") or "")).replace("-", " ")
-        currency = salary.get("currency")
-        if interval in ("", "per year"):
-            found = listings.pay_text(salary.get("min"), salary.get("max"), currency, interval)
-        else:
-            found = listings.pay_text(
-                salary.get("min"), salary.get("max"), interval, f"({currency})" if currency else ""
-            )
-        if found:
+        if found := listings.pay_for(salary.get("min"), salary.get("max"), salary.get("currency"), interval, text):
             return found
     return str(posting.get("salaryDescription") or "")
 
@@ -45,6 +37,8 @@ def read(s: str) -> list[Job]:
     def one(j: dict[str, Any]) -> Job:
         c = j.get("categories") or {}
         lists = " ".join(x.get("text", "") + " " + x.get("content", "") for x in j.get("lists") or [])
+        # The plain text can be empty beside its HTML
+        opens, ends = (j.get(f"{part}Plain") or j.get(part) or "" for part in ("description", "additional"))
         listing = listings.job(
             "lever",
             s,
@@ -54,9 +48,11 @@ def read(s: str) -> list[Job]:
             j["hostedUrl"],
             lever_pay(j),
             c.get("commitment"),
-            (j.get("descriptionPlain") or "") + "\n" + lists,
+            f"{opens}\n{lists}\n{ends}",
             based=[j.get("country") or "", c.get("department") or ""],
         )
-        return listings.with_links(listing, j.get("description"))
+        listing = listings.with_links(listing, j.get("description"))
+        before = f"{j.get('descriptionPlain') or ''}\n{lists}"
+        return listings.once_read(listing, pay=lever_pay(j, listings.pay_before), text=before)
 
     return sources.read_each(d, one)

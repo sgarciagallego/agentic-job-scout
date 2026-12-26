@@ -78,10 +78,11 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
         places.append("Remote")
     salary = p.get("baseSalary") or {}
     value = salary.get("value") if isinstance(salary, dict) else None
-    pay = ""
+    pay = before = ""
     if isinstance(value, dict) and (value.get("minValue") or value.get("value")):
-        lo, hi = value.get("minValue") or value.get("value"), value.get("maxValue") or ""
-        pay = listings.pay_text(lo, hi, salary.get("currency"))
+        low, high, exact = (value.get(part) for part in ("minValue", "maxValue", "value"))
+        pay = listings.pay_text(low or exact, high or ("" if low else exact), salary.get("currency"))
+        before = listings.pay_before(low or exact, high or "", salary.get("currency"))
     kind = p.get("employmentType")
     listing = listings.job(
         "careers",
@@ -94,6 +95,7 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
         ", ".join(kind) if isinstance(kind, list) else kind,
         p.get("description"),
     )
+    listing = listings.once_read(listing, pay=before)
     return listings.with_links(listing, *(str(org.get(k)) for k in ("sameAs", "url") if isinstance(org, dict)))
 
 

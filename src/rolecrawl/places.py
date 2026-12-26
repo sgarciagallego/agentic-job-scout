@@ -214,7 +214,7 @@ def rates(cfg: dict[str, Any]) -> dict[str, float]:
 
 
 def convert(amount: float, from_code: str, to_code: str, usd: dict[str, float]) -> float:
-    return amount * usd[from_code] / usd[to_code]
+    return amount if from_code == to_code else amount * usd[from_code] / usd[to_code]
 
 
 def money(amount: int | float | None, code: str) -> str:

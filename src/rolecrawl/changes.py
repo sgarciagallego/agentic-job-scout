@@ -8,30 +8,15 @@ sent back to Claude; a tracked role whose advert changes gets an `advert_changed
 
 from __future__ import annotations
 
-import hashlib
-import re
-
 from . import names, roles
 from .job_boards import job_ids
-from .listings import Job
+from .listings import Job, fingerprint
 from .saved_files import load_state, today, update_state
 from .settings_file import Config
 from .vault_files import change_field
 from .yaml_text import frontmatter
 
 SKIP_STATUS = (names.REJECTED, names.NOT_APPLYING)
-
-
-def fingerprint(job: Job) -> str:
-    """A short hash of the advert's title, location, pay and text, ignoring links and spacing.
-
-    A listing that direct.resolve gave the employer's text keeps the hash of the copy its feed gave.
-    """
-    if kept := job.get("fingerprint"):
-        return str(kept)
-    raw = " | ".join(str(job.get(f) or "") for f in ("title", "loc", "pay", "text"))
-    norm = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", raw)).strip().lower()
-    return hashlib.sha1(norm.encode(), usedforsecurity=False).hexdigest()[:16]
 
 
 def load() -> dict[str, dict[str, str]]:
@@ -59,9 +44,10 @@ def save(fps: dict[str, dict[str, str]], loaded: dict[str, dict[str, str]]) -> N
 def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]]) -> list[Job]:
     """Mark reviewed listings whose advert changed, so the gate lets them through again.
 
-    A reviewed listing with no stored fingerprint just gets one (nothing to compare yet). One
-    run can list the same URL more than once with slightly different text, so an advert only
-    counts as edited when none of today's copies matches the stored fingerprint.
+    A reviewed listing with no stored fingerprint just gets one (nothing to compare yet), but for one whose text its
+    reader gives for the first time (listings.once_read). So does one that is the
+    same advert, read in another way (read_before). One run can list the same URL more than once with slightly
+    different text, so an advert only counts as edited when none of today's copies matches the stored fingerprint.
     """
     copies: dict[str, list[Job]] = {}
     for j in jobs:
@@ -71,13 +57,22 @@ def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]])
     for url, js in copies.items():
         prints = {fingerprint(j) for j in js}
         old = fps.get(url)
-        if old is None:
+        first_text = old is None and any(j.get("first_text") for j in js)
+        if not first_text and (old is None or read_before(old, js)):
             fps[url] = {"fp": fingerprint(js[0]), "date": today()}
-        elif old["fp"] not in prints:
+        elif old is None or old["fp"] not in prints:
             for j in js:  # every copy, so whichever one the gate keeps goes back to Claude
                 j["edited"] = True
             edited.append(js[0])  # counted once
     return edited
+
+
+def read_before(old: dict[str, str], copies: list[Job]) -> bool:
+    """Whether an advert has the stored fingerprint only as the last version read it (listings.once_read).
+
+    Then its reader has changed and the advert has not.
+    """
+    return old["fp"] in {j.get("fingerprint_before") for j in copies} - {fingerprint(j) for j in copies}
 
 
 def set_aside(job: Job) -> bool:
@@ -119,7 +114,7 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
         if old and old["fp"] in prints:
             continue
         fps[slot] = {"fp": fingerprint(copies[0]), "date": today()}
-        if old:
+        if old and not read_before(old, copies):
             with roles.left_if_gone(cfg):
                 change_field(p, "advert_changed", today())
                 changed.append(roles.name_of(p))

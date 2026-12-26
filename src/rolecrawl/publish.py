@@ -313,9 +313,17 @@ def place(location: str, more: str) -> str:
     return more if same_place(more, location) and '"' not in more else f"{location}. {more}"
 
 
+def closing_day(job: Job) -> str | None:
+    """The day on which an advert closes, as its job board gives it or the AI found it in the text.
+
+    The earlier one when both do: a board can write the last minute of 31 December as 04:59 the next day, in UTC.
+    """
+    return min(filter(None, (a_date(job.get("closes")), a_date(job["verdict"].get("closes")))), default=None)
+
+
 def closing(job: Job) -> str:
     """When the advert closes and when it was posted, as far as it says."""
-    closes, posted = a_date(job.get("closes")) or a_date(job["verdict"].get("closes")), a_date(job.get("date"))
+    closes, posted = closing_day(job), a_date(job.get("date"))
     said = long_date(closes) if closes else layout.NOT_GIVEN
     if posted:
         return f"{said}. Posted {long_date(posted)}"
@@ -499,7 +507,7 @@ def write_note(job: Job, cfg: Config, status: str = names.SHORTLISTED) -> Path |
         "status": status,
         "listing": "Open",
         "found": today(),
-        "closes": a_date(job.get("closes")) or a_date(v.get("closes")),
+        "closes": closing_day(job),
     }
     says = layout.sentence(v.get("hiring_for") or v.get("what_they_do") or "")
     head = [*index_note.frontmatter_block(props)[:-2], "cssclasses:", f"  - {names.INDEX_CLASS}", "---", ""]

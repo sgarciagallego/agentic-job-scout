@@ -33,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from typing import Any
 
-from . import changes
+from . import listings
 from .ats import board
 from .connections import NO_REDIRECT_OPENER
 from .job_boards import add_companies, board_of
@@ -180,14 +180,18 @@ def resolve(jobs: list[Job], workers: int = 8) -> list[Job]:
         if match and entry:
             log.info("direct posting for %s, %s: %s", j["co"], j["title"], match["url"])
             facts = {k: match[k] or j[k] for k in ("loc", "pay", "employment", "text", "date")}
+            facts |= {k: match[k] for k in ("closes",) if match.get(k)}
             if match["text"]:  # the lines of the feed's text are not those of the employer's
                 facts["shape"] = match.get("shape", "")
             facts["links"] = list(dict.fromkeys([*j.get("links", []), *match.get("links", [])]))
             via = {"via": j["src"], "via_url": j["url"], "direct": True}
+            keeps = j["src"] in KEEPS_LINK or not match["url"]
+            # Of the copy that the next run finds at the link that stays: with a part of the other one, it would look
+            # edited
+            kept = j if keeps else match
+            facts |= {"fingerprint": listings.fingerprint(kept), "fingerprint_before": kept.get("fingerprint_before")}
             if j["src"] in KEEPS_LINK:
-                # Compared with the feed's copy next time, which the employer's words would make look edited
-                kept = {"fingerprint": changes.fingerprint(j), "employer_page": match["url"], "text_from": entry["ats"]}
-                j.update(facts, **via, **kept)
+                j.update(facts, **via, employer_page=match["url"], text_from=entry["ats"])
             else:
                 j.update(facts, **via, url=match["url"] or j["url"], src=entry["ats"])
         else:

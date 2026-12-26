@@ -80,10 +80,38 @@ class PayFields(unittest.TestCase):
         self.assertEqual((p["pay_min"], p["pay_max"]), (None, 75000))
         self.assertEqual(p["detail"], "Up to £75,000 a year")
 
+    def test_a_pay_that_only_says_where_it_starts_has_no_high_end(self) -> None:
+        for field, text, detail in (
+            ("from 50000 GBP per year", "React.", "From £50,000 a year"),
+            ("", "React. Salary: from £50,000.", "From £50,000 a year"),
+            ("€50k+", "React.", "From £40,000 a year, converted to GBP. The advert says €50k+"),
+        ):
+            with self.subTest(field or text):
+                p = pay(listing(pay=field, text=text), [], self.RATES)
+                low = 40000 if "converted" in detail else 50000
+                self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (low, None, "Advertised"))
+                self.assertEqual((p["detail"], p["pay_advertised"]), (detail, field or "from £50,000"))
+        p = pay(listing(pay="from 25 per hour (GBP)"), [], self.RATES)
+        self.assertEqual((p["pay_min"], p["pay_max"], p["detail"]), (None, None, "from 25 per hour (GBP)"))
+
     def test_company_adverts_used_when_this_one_has_none(self) -> None:
         other = listing(url="https://example.com/2", title="Lead Frontend", pay="£80,000 - £100,000")
         p = pay(listing(), [other], self.RATES)
         self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (80000, 100000, "Company's other adverts"))
+
+    def test_another_advert_of_the_company_that_only_says_where_its_pay_starts_is_used_too(self) -> None:
+        field, text = {"pay": "from 60000 GBP"}, {"text": "React. Salary: from £60,000."}
+        for others, low, high, said in (
+            ([field], 60000, 60000, "Lead: from 60000 GBP"),
+            ([text], 60000, 60000, "Lead: from £60,000"),
+            ([field, {"pay": "50000-55000 GBP"}], 50000, 60000, "Lead: 50000-55000 GBP"),
+            ([field, {"pay": "70000 GBP"}], 60000, 70000, "Lead: 70000 GBP"),
+        ):
+            with self.subTest(others):
+                there = [listing(url=f"https://example.com/{n}", title="Lead", **o) for n, o in enumerate(others, 2)]
+                p = pay(listing(), there, self.RATES)
+                self.assertEqual((p["pay_min"], p["pay_max"], p["pay_basis"]), (low, high, "Company's other adverts"))
+                self.assertIn(said, p["detail"])
 
 
 class Dollars(unittest.TestCase):

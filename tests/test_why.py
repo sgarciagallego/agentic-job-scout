@@ -411,7 +411,7 @@ class ReadByTheAI(Fixture):
     def test_one_listed_for_several_places_is_edited_only_when_none_of_them_is_what_was_read(self) -> None:
         copies = [self.advert(loc=place) for place in ("Remote, UK", "Remote, Ireland")]
         self.seen = [copies[0]["url"], listings.key(copies[0])]
-        read = {copies[0]["url"]: {"fp": changes.fingerprint(copies[1]), "date": YESTERDAY}}
+        read = {copies[0]["url"]: {"fp": listings.fingerprint(copies[1]), "date": YESTERDAY}}
         self.enterContext(mock.patch.object(changes, "load", return_value=read))
         self.run_of(*copies)
         self.assertIn("has read it before", self.why("Jura"))

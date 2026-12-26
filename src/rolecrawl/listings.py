@@ -7,9 +7,10 @@ on several boards.
 from __future__ import annotations
 
 import bisect
+import hashlib
 import html
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -155,6 +156,29 @@ def key(job: Job) -> str:
     return f"{norm(job['co'])[:24]}|{norm(job['title'])[:60]}"
 
 
+def with_closing(listing: Job, day: Any) -> Job:
+    """A listing with the day on which its advert closes, when the job board writes it as an ISO date.
+
+    In any other form it is left out: "12/01/2027" is a day in January or in December.
+    """
+    try:
+        return listing | {"closes": date.fromisoformat(day[:10]).isoformat()} if isinstance(day, str) else listing
+    except ValueError:
+        return listing
+
+
+def fingerprint(job: Job) -> str:
+    """A short hash of the advert's title, location, pay and text, ignoring links and spacing.
+
+    A listing that direct.resolve made of two copies has the hash of the one at its link.
+    """
+    if kept := job.get("fingerprint"):
+        return str(kept)
+    raw = " | ".join(str(job.get(f) or "") for f in ("title", "loc", "pay", "text"))
+    norm = re.sub(r"\s+", " ", re.sub(r"https?://\S+", "", raw)).strip().lower()
+    return hashlib.sha1(norm.encode(), usedforsecurity=False).hexdigest()[:16]
+
+
 def job(
     src: str,
     co: Any,
@@ -200,6 +224,22 @@ def job(
         **({"shape": found} if (found := shape(words, marked)) else {}),
     }
     return with_links(listing, text)
+
+
+def once_read(listing: Job, **before: Any) -> Job:
+    """A listing with the fingerprint it had when its reader gave its place, pay or text as in `before`.
+
+    A reader that gives one of them in another way needs it. Without it, every advert there that a run has seen would
+    look edited, and go to the AI again (changes.read_before). One that had no text then has no fingerprint either,
+    and was reviewed by its title. `first_text` says that it has some now, so that it is reviewed once more.
+
+    The readers that use it changed after 5.17.5. The first run of a later version stores the new fingerprints, so
+    this can go in 6.0.0, with all that names it.
+    """
+    was = job("", "", "", **({"loc": "", "date": "", "url": ""} | before))
+    found = listing | {"fingerprint_before": fingerprint(listing | {part: was[part] for part in before})}
+    had_none = "text" in before and not was["text"].strip()
+    return found | {"first_text": True} if had_none and listing["text"].strip() else found
 
 
 def with_links(listing: Job, *said: Any) -> Job:
@@ -315,12 +355,42 @@ def where(places: Iterable[Any], setup: Any = "", sep: str = ", ") -> str:
 def pay_text(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
     """A pay range as one line the pay stage reads ("40000-60000 USD per year"), leaving out missing parts.
 
+    A figure at both ends is given once. A lower end by itself is "from 40000", as the pay can be any amount more.
     Gives '' when neither end is known, so a range with no figures never reads as pay.
     """
+    ends = [str(n) if str(n or "").strip("0.") else "" for n in (low, high)]
+    figures = f"from {ends[0]}" if ends[0] and not ends[1] else "-".join(dict.fromkeys(filter(None, ends)))
+    return " ".join(str(x) for x in (figures, currency, note) if x) if figures else ""
+
+
+def pay_before(low: Any, high: Any, currency: Any = "", note: Any = "") -> str:
+    """The same as 5.17.5 gave it, for `once_read`."""
     figures = "-".join(str(n) for n in (low, high) if n not in (None, ""))
-    if not figures:
-        return ""
-    return " ".join(str(x) for x in (figures, currency, note) if x)
+    return " ".join(str(x) for x in (figures, currency, note) if x) if figures else ""
+
+
+def with_pay(listing: Job, low: Any, high: Any, currency: Any) -> Job:
+    """A listing with the pay that a source gives as two figures, when it names the lower one."""
+    if not low:
+        return listing
+    pay = printable(pay_text(low, high, currency))[:MAX_NAME]  # as `job` does with what it is given
+    return once_read(listing | {"pay": pay}, pay=pay_before(low, high, currency))
+
+
+def pay_for(low: Any, high: Any, currency: Any, per: str, text: Callable[..., str] = pay_text) -> str:
+    """`pay_text` with the time that the pay is for: "80000 USD per year", or "30-45 per hour (USD)".
+
+    Only a yearly range keeps its currency beside the figures, so no hourly or monthly rate is taken for a year's
+    pay. `per` is "" when the board names no time.
+    """
+    if per in ("", "per year"):
+        return text(low, high, currency, per)
+    return text(low, high, per, f"({currency})" if currency else "")
+
+
+def figure(n: Any) -> str:
+    """A figure of pay without decimals that say nothing: "80000" for "80000.00" or 80000.0."""
+    return re.sub(r"\.0+$", "", str(n or ""))
 
 
 def epoch(v: Any) -> str:

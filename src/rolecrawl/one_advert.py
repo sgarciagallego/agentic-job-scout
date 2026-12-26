@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-from . import ats, careers_pages, changes, job_feeds, listings, sources, web
+from . import ats, careers_pages, job_feeds, listings, sources, web
 from .job_boards import ID, board_of, slug_ok
 from .listings import Job, clean
 from .sites import is_web, never_read
@@ -118,7 +118,7 @@ def in_every_place(copies: list[Job]) -> Job:
         return "; ".join(dict.fromkeys(j[part] for j in copies if j[part]))[:most]
 
     joined = {"loc": every("loc", listings.MAX_FACT), "pay": every("pay", listings.MAX_NAME)}
-    return copies[0] | joined | {"fingerprint": changes.fingerprint(copies[0])}
+    return copies[0] | joined | {"fingerprint": listings.fingerprint(copies[0])}
 
 
 def entries_of(j: Job, jobs: list[Job]) -> list[Job]:

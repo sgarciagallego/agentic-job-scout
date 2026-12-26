@@ -7,7 +7,6 @@
 #
 # `asked` is every request, in order, with the file that answers it. `empty` answers for a company with no open jobs.
 # `adverts` is what the reader gives. A field that is not here is empty, and `says` has words from each part of the text.
-# Where the answer says more than its reader gives, a line that starts with #542 has what it says.
 
 [ashby]
 company = "replimune"
@@ -115,7 +114,6 @@ fetched = 2026-12-26
 url = "https://api.lever.co/v0/postings/zimperium?mode=json"
 file = "adverts.json"
 
-# #542: the text of `additional` too: "Zimperium is an Equal Opportunity employer."
 [[lever.adverts]]
 title = "Pre-Sales Engineer (Mobile Apps & Cybersecurity) - Mexico"
 loc = "Mexico (Remote), Singapore (Remote) (remote)"
@@ -123,9 +121,8 @@ date = "2026-10-19"
 url = "https://jobs.lever.co/zimperium/5b5d7e84-0776-4dfe-9ec1-4932e8f9da0e"
 employment = "Full time"
 based = "MX; Sales"
-says = ["Zimperium® is the world leader", "Primary Responsibilities", "The Pre-Sales Solution Engineer (SE) supports", "Work as an integral part of the sales team", "Required Skills & Experience"]
+says = ["Zimperium® is the world leader", "Primary Responsibilities", "The Pre-Sales Solution Engineer (SE) supports", "Work as an integral part of the sales team", "Required Skills & Experience", "Zimperium is an Equal Opportunity employer."]
 
-# #542: the text of `additional` too, as above
 [[lever.adverts]]
 title = "Customer Success Manager"
 loc = "Dallas, Texas (onsite)"
@@ -133,9 +130,8 @@ date = "2026-12-01"
 url = "https://jobs.lever.co/zimperium/72897385-c4c1-457f-824e-5a9196444d0c"
 employment = "Full time"
 based = "United States; Customer Success"
-says = ["Zimperium® is the world leader", "Engineer technical success plans"]
+says = ["Zimperium® is the world leader", "Engineer technical success plans", "Zimperium is an Equal Opportunity employer."]
 
-# #542: the text of `description`, which starts with "Zimperium, Inc. is a global leader"
 [[lever.adverts]]
 title = "QA Automation Engineer (SDET) - Dallas, TX Only (Hybrid)"
 loc = "Dallas, Texas (remote)"
@@ -143,6 +139,7 @@ date = "2026-11-20"
 url = "https://jobs.lever.co/zimperium/45e09048-ca09-4d15-ba2e-cddb451e7e41"
 employment = "Full time"
 based = "United States; Engineering"
+says = ["Zimperium, Inc. is a global leader"]
 
 [personio]
 company = "deltavision"
@@ -180,23 +177,21 @@ fetched = 2026-12-26
 url = "https://pexcard.pinpointhq.com/postings.json"
 file = "adverts.json"
 
-# #542: PEX HQ is in New York, the pay is "year", and `benefits` starts with "The base salary range for this role is"
 [[pinpoint.adverts]]
 title = "Campaigns Manager"
-loc = "PEX HQ (remote)"
+loc = "PEX HQ, New York (remote)"
 url = "https://pexcard.pinpointhq.com/en/postings/1a3b7fd0-b88a-469a-8051-08efb1dd6d3f"
-pay = "100000.0-120000.0 USD"
+pay = "100000-120000 USD per year"
 employment = "full_time"
-says = ["About the role\nAs our Campaign Marketing Manager", "Partner with Content to turn each research study", "4+ years of B2B or B2C campaign"]
+says = ["About the role\nAs our Campaign Marketing Manager", "Partner with Content to turn each research study", "4+ years of B2B or B2C campaign", "The base salary range for this role is"]
 
-# #542: PEX HQ is in New York, the pay is "year", and `benefits` starts with "Our benefits are robust"
 [[pinpoint.adverts]]
 title = "Account Executive (Mid-Market)"
-loc = "PEX HQ (remote)"
+loc = "PEX HQ, New York (remote)"
 url = "https://pexcard.pinpointhq.com/en/postings/f3614109-955a-4600-9f89-c95912210867"
-pay = "75000.0-80000.0 USD"
+pay = "75000-80000 USD per year"
 employment = "full_time"
-says = ["As our Mid-Market Account Executive", "3 to 5 years in B2B sales"]
+says = ["As our Mid-Market Account Executive", "3 to 5 years in B2B sales", "Our benefits are robust"]
 
 [recruitee]
 company = "bushburgpropertiesinc"
@@ -206,21 +201,21 @@ fetched = 2026-12-26
 url = "https://bushburgpropertiesinc.recruitee.com/api/offers/"
 file = "adverts.json"
 
-# #542: it is `on_site`, and pays 80000.00 to 85000.00 USD a year
 [[recruitee.adverts]]
 title = "Assistant General Manager"
-loc = "Brooklyn, United States"
+loc = "Brooklyn, United States (On-site)"
 date = "2026-12-10"
 url = "https://bushburgpropertiesinc.recruitee.com/o/assistant-general-manager"
+pay = "80000-85000 USD per year"
 employment = "fulltime_permanent"
 says = ["The Assistant General Manager supports", "Resident Relations & Customer Service"]
 
-# #542: it is `on_site`, and pays 32.81 USD an hour
 [[recruitee.adverts]]
 title = "Building Maintenance Handyman – Manhattan Residential Community"
-loc = "Brooklyn , United States"
+loc = "Brooklyn, United States (On-site)"
 date = "2026-12-22"
 url = "https://bushburgpropertiesinc.recruitee.com/o/building-maintenance-handyman-manhattan-residential-community"
+pay = "32.81 per hour (USD)"
 employment = "fulltime_permanent"
 says = ["The Handyman / Building Maintenance Technician", "Perform daily inspections of common areas"]
 
@@ -254,15 +249,14 @@ file = "adverts.xml"
 
 [[teamtailor.adverts]]
 title = "Office Manager - Fixed Term Contract"
-loc = "onsite London United Kingdom"
+loc = "London, United Kingdom (onsite)"
 date = "2026-12-14"
 url = "https://rixo.teamtailor.com/jobs/8885305-office-manager-fixed-term-contract"
 says = ["KEY RESPONSIBILITIES\nWe’re looking for a highly organised"]
 
-# #542: three branches in London, and "none" is the word for a role that is not remote
 [[teamtailor.adverts]]
 title = "Retail Sales Assistant"
-loc = "none London United Kingdom London United Kingdom London United Kingdom"
+loc = "London, United Kingdom"
 date = "2024-07-26"
 url = "https://rixo.teamtailor.com/jobs/4776387-retail-sales-assistant"
 says = ["As a Sales Assistant at RIXO, you will be the face of our brand"]
@@ -329,20 +323,20 @@ url = "https://dexcom.wd1.myworkdayjobs.com/wday/cxs/dexcom/Dexcom/job/Athenry-I
 file = "advert-2.json"
 headers = { accept = "application/json" }
 
-# #542: it has been there since 2026-11-12 (`startDate`), in Ireland (`country`)
 [[workday.adverts]]
 title = "Engineering Technician 3 (Front End Nights)"
 loc = "Athenry, Ireland (Assigned Desk)"
-date = "2026-11-26"
+date = "2026-11-12"
 url = "https://dexcom.wd1.myworkdayjobs.com/Dexcom/job/Athenry-Ireland/Engineering-Technician-3--Front-End-Nights-_JR120826"
 employment = "Full time"
+based = "Ireland"
 says = ["The Company \nDexcom Corporation (NASDAQ DXCM)"]
 
-# #542: it has been there since 2026-12-17 (`startDate`), in Ireland (`country`)
 [[workday.adverts]]
 title = "Manufacturing Associate 1 (Front End Days)"
 loc = "Athenry, Ireland (Non-Desk)"
 date = "2026-12-17"
 url = "https://dexcom.wd1.myworkdayjobs.com/Dexcom/job/Athenry-Ireland/Manufacturing-Associate-1--Front-End-Days-_JR122454"
 employment = "Full time"
+based = "Ireland"
 says = ["The Company \nDexcom Corporation (NASDAQ DXCM)"]

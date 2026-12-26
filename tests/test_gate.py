@@ -65,6 +65,15 @@ class GateRules(unittest.TestCase):
         hybrid = listing(loc="York (Hybrid)", text="React.")
         self.assertEqual(gate([hybrid], cfg, set(), set())[1], {"not in reach": 1})  # hybrid wasn't picked
 
+    def test_a_place_that_offers_both_ways_is_kept_for_somebody_who_takes_either_of_them(self) -> None:
+        for way in ("hybrid", "on-site"):
+            cfg = CFG | {"work_setup": [way], "commutable": ["Leeds"]}
+            for loc in ("Leeds (Hybrid or on-site)", "Leeds (On-site / Hybrid)"):
+                with self.subTest(way, loc=loc):
+                    self.assertTrue(gate([listing(loc=loc, text="React.")], cfg, set(), set())[0])
+        far = listing(loc="Leeds, United Kingdom (Hybrid or on-site)", text="React, in a team with remote colleagues.")
+        self.assertEqual(gate([far], CFG, set(), set())[1], {"not remote": 1})
+
     def test_office_days_are_read_from_the_advert(self) -> None:
         from rolecrawl.gate import office_days
 

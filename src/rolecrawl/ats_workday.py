@@ -37,7 +37,10 @@ def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None
 
 
 def workday_date(posted: str | None) -> str:
-    """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date."""
+    """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date.
+
+    Only for a posting without details: with "30+", one that has been open for a year would always be 30 days old.
+    """
     s = (posted or "").lower()
     if "today" in s:
         return date.today().isoformat()
@@ -45,6 +48,29 @@ def workday_date(posted: str | None) -> str:
         return (date.today() - timedelta(days=1)).isoformat()
     m = re.search(r"(\d+)", s)
     return (date.today() - timedelta(days=int(m.group(1)))).isoformat() if m else ""
+
+
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+_LAST_DAY = re.compile(rf"\b({'|'.join(MONTHS)}) (\d{{1,2}}), (\d{{4}})$")
+
+
+def last_day(said: Any) -> Any:
+    """The day in "End Date: December 31, 2026" as an ISO date. Anything else comes back as it is."""
+    m = _LAST_DAY.search(said) if isinstance(said, str) else None
+    return f"{m[3]}-{MONTHS.index(m[1]) + 1:02}-{int(m[2]):02}" if m else said
 
 
 def read(s: str) -> list[Job]:
@@ -87,16 +113,18 @@ def _workday_detail(s: str, path: str) -> dict[str, Any]:
 def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
     """One Workday posting as a listing, from what the search found (`j`) and its details (`d`)."""
     tenant, wd, site = s.split("/")
-    return listings.job(
+    listing = listings.job(
         "workday",
         tenant,
         j["title"],
         listings.where([d.get("location") or j.get("locationsText")], d.get("remoteType")),
-        workday_date(j.get("postedOn")),
+        listings.posted_on(d.get("startDate")) or workday_date(j.get("postedOn")),
         d.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{j['externalPath']}",
         employment=d.get("timeType") or j.get("timeType"),
         text=d.get("jobDescription"),
+        based=[(d.get("country") or {}).get("descriptor") or ""],
     )
+    return listings.with_closing(listing, last_day(d.get("jobPostingEndDateAsText")))
 
 
 WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath

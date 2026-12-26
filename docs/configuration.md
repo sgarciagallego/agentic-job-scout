@@ -146,6 +146,7 @@ Leave your nationality out of `right_to_work`. While it is set, a draft warns yo
 ### Pay
 
 - **An advert with no pay is kept.** One with a range is dropped only when the top of it is under your floor.
+- **Pay "from £50,000" is kept too,** whatever your floor, as it can be more.
 - **Pay by the hour, day or month** counts as [a full year of it](development/pipeline.md#2-filter). A part-time salary "pro rata" is compared as written, for full-time hours.
 - **Pay in another currency** is converted at rough rates that are built in.
 

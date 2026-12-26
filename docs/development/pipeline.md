@@ -68,7 +68,7 @@ A job board whose slug holds anything else is skipped, with a warning in the run
 
 Pulls every advert from:
 
-- **The company job boards on your list,** over 1,200 to start and more as discovery finds them. They're on Greenhouse (with pay ranges), Ashby, Lever (with pay ranges, including its EU job boards), Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob and Workday. SmartRecruiters has a reader too, but its robots.txt closes it. On Pinpoint each company's robots.txt decides, and about half let readers in. Breezy and Workday refuse some networks: one can answer GitHub's and give yours a 403 or a 429. A [daily check](releases-and-ci.md#scheduled-audits) reads real job boards on each platform, and says when one stops or starts again. Workday job boards cannot be listed in full, so they're searched for your `search_terms`. Personio gives an advert's text only in the language it is asked for. When an advert has no English text, the company's own language is asked for too.
+- **The company job boards on your list,** over 1,200 to start and more as discovery finds them. They're on Greenhouse, Ashby, Lever (with its EU job boards), Workable, Recruitee, Personio, Teamtailor, Breezy, HiBob and Workday. Adverts on Ashby, Breezy, Greenhouse, HiBob, Lever, Pinpoint and Recruitee can give a pay range. SmartRecruiters has a reader too, but its robots.txt closes it. On Pinpoint each company's robots.txt decides, and about half let readers in. Breezy and Workday refuse some networks: one can answer GitHub's and give yours a 403 or a 429. A [daily check](releases-and-ci.md#scheduled-audits) reads real job boards on each platform, and says when one stops or starts again. Workday job boards cannot be listed in full, so they're searched for your `search_terms`. Personio gives an advert's text only in the language it is asked for. When an advert has no English text, the company's own language is asked for too.
 - **The job board of every role in your tracker,** so closed roles can be spotted. Roles with Workable's short link are left out ([Closed roles](#closed-roles)).
 - **Feeds:** Himalayas, Jobicy, Remotive, We Work Remotely, RemoteOK, Arbeitnow, Hacker News "Who is hiring" and Workable search. The searchable ones are asked for your `search_terms`, filtered to your country where they allow it. The others are read whatever your field is, and [your rules](#2-filter) keep the titles you want. We Work Remotely is read through its front-end, back-end, full-stack and DevOps feeds. An advert in more than one is kept once. A run reads the feeds only when six hours have passed since the last run that did, as their terms ask. `./rolecrawl collect` does not read them. So a second run on the same morning leaves them out.
 - **Your watchlist** (`watchlist` in `config.toml`): companies you name, checked every run. A careers page on a supported ATS (applicant tracking system, the software an employer takes applications with) is read as that job board. Any other careers page is read for schema.org `JobPosting` markup, the structured data many careers pages publish for Google. That's read on the page itself and on up to 30 job pages it links to.
@@ -108,7 +108,9 @@ No crawler sees every job, so the run note measures the gap instead of hiding it
 
 A part a source leaves out, such as a city, a work setup or a currency, is left out of the advert's location and pay. So a remote role with no city reads "(Remote)".
 
-Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note gives no posting date.
+Each advert's posting date is kept as a calendar date, whatever form its job board or feed writes it in. A date that cannot be read is left blank, as when the source gives none. Such an advert is never marked down as long open, and its note gives no posting date. On Workday the date is in a posting's details. "Posted 30+ Days Ago" is read only where they are missing, as an advert open for a year says it too.
+
+Greenhouse, Pinpoint, Recruitee and Workday can give the day on which an advert closes. rolecrawl keeps it when it is written as an ISO date, such as "2026-12-31T20:00:00Z", or as Workday has it, "December 31, 2026". The AI can find a day in the text too. The note has the earlier of the two. The job board's time is often in UTC, where 04:59 can still be the day before for the employer.
 
 Job boards have no way to say what's new since yesterday, so everything is fetched and the next stages skip what's been seen. Every fetch connects only to public addresses, over `http` or `https`. The address is checked when connecting, so a redirect or a second DNS answer cannot reach a private or local address. A redirect also follows the robots.txt and the pause of the site it leads to. An answer over 50 MB, or one that takes over two minutes to arrive, is cut off. A proxy in the environment is not used. Text hidden in an advert (invisible styles, zero-width characters) is removed, so it cannot steer the review. The first 200,000 characters of an advert's text are kept, over ten times what the AI is shown.
 
@@ -126,7 +128,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 1. **Title:** it must contain one of your `job_titles` and none of `title_exclude`. A job title of two or three words is found in any order, with up to one other word between them. So "iOS developer" finds "Software Developer, iOS" too. A title that matches `core_titles` only gets the narrower `core_title_exclude`, so "Frontend Platform Engineer" survives "platform".
 2. **Within reach:** this applies if you'd take hybrid or on-site work (`work_setup`).
    - A location that names one of your `commutable` places skips the remote rules that follow. A town's other names count, such as Bangalore for Bengaluru, when `same_town` in `data/places.toml` lists them.
-   - A location marked "Hybrid" or "On-site" must be a kind you picked.
+   - A location marked "Hybrid" or "On-site" must be a kind you picked. One marked "Hybrid or on-site" passes with either.
    - A hybrid advert that asks for more office days a week than `office_days_max` is dropped as **too many office days**.
    - If you left remote out, every other role is dropped as **not in reach**.
 3. **Location:** it must name an acceptable place, and more than a blocked one alone. An empty location names none, so a run drops the advert here.
@@ -168,6 +170,7 @@ Rules only, no AI, so it's cheap and repeatable. An advert is dropped for the fi
 8. **Missing a must-mention word:** none of `advert_must_mention` anywhere in an advert longer than 300 characters. Skipped when the list is empty.
 9. **Pay under the floor:** stated pay in your currency, or other currencies in the pay field converted at rough built-in rates (`fx_to_usd` overrides them).
    - It is the same reading as [the note's](#4-pay).
+   - Pay that names only where it starts, such as "from £50,000" or "£50k+", never drops an advert, as it can be any amount more. Nor does an advert where one of the places has such pay.
    - Pay by the day, hour or month counts only from the pay field, and only when a full year of it is under the floor. A full year is 260 days, 2,080 hours or 14 months.
 10. **Off-stack must-haves:** more than `max_off_stack_terms` skills from `off_stack_must_haves`. Only requirement lines count: those before any nice-to-have heading, and not softened by words like "ideally".
 
@@ -254,15 +257,15 @@ A failed review among others is only counted there, as in "4 roles added, 1 revi
 
 Pay comes from the first of these that gives a figure:
 
-1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A Lever range keeps its interval, such as "40000-60000 USD per year". Lever's hourly and monthly ranges are read as rates.
-2. The same company's other adverts that state pay.
+1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A range on HiBob, Lever, Pinpoint or Recruitee keeps the time that it names, such as "40000-60000 USD per year". Hourly and monthly ranges are read as rates. When a range names no time, none is added. A lower end with no higher one reads as "from 40000".
+2. The same company's other adverts that state pay. `pay_min` and `pay_max` are then the lowest and the highest figure named there.
 3. The market rate for that kind of role, where published salary data covers your country and currency. That is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](../customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".
 
 Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA". The words beside a figure, such as "per month" or "salary", are read in English, German, French and Dutch.
 
-A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A sum that is too low for a salary is quoted, except beside a word such as "budget", "allowance" or "towards". A budget in other words can still be quoted as the pay. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
+A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A sum that is too low for a salary is quoted, except beside a word such as "budget", "allowance" or "towards". A sum that the company pays towards something else, such as relocation, is no salary, however high. A budget in other words can still be quoted as the pay. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
 
 | The advert gives | The note says |
 |---|---|
@@ -298,7 +301,9 @@ Job boards have no way to say what changed, and their dates reset when a job is 
 - **A reviewed advert that changes** goes back to the AI. If it now fits, its note says "Advert edited".
 - **A tracked role whose advert changes** gets an `advert_changed` date and a purple "Advert changed" pill, and the run note lists it. Reread the advert before applying.
 
-The same advert can appear more than once in a run with slightly different text. It only counts as changed when none of the copies matches. An advert whose text failed to download is never counted as changed.
+The same advert can appear more than once in a run with slightly different text. It only counts as changed when none of the copies matches. An advert whose text failed to download is never counted as changed. When a job feed's advert is joined with the employer's own, the fingerprint is that of the copy at the link that stays.
+
+When a reader gives the place, the pay or the text in another way, every fingerprint of its adverts changes. So the reader also says how it gave them before, with `listings.once_read`. The first run then knows each advert by its old fingerprint, stores the new one, and sends none to the AI again. An advert whose text its reader left out before is the exception. It is reviewed once more, with its text.
 
 <a id="company-research"></a>
 
@@ -486,7 +491,7 @@ rolecrawl/                 a clone of the repository
 
 Each platform is read by one file, `ats_<platform>.py` ([decision 0078](decisions/0078-a-file-for-each-job-board-platform.md)). Its `read` takes a slug and gives the adverts. The daily check of the job boards names that file in its finding ([Scheduled audits](releases-and-ci.md#scheduled-audits)).
 
-**When a platform answers in a new form,** [save its answer](#save-an-answer-of-a-platform), then change its file. For Greenhouse, Personio and Workday, look at `light` in `discover.py` too. The search for new companies reads the titles and places of those three there.
+**When a platform answers in a new form,** [save its answer](#save-an-answer-of-a-platform), then change its file. When that changes the place, the pay or the text of an advert, say how it was before too ([Edited adverts](#edited-adverts)). For Greenhouse, Personio and Workday, look at `light` in `discover.py` too. The search for new companies reads the titles and places of those three there.
 
 **A new platform** is such a file, and a line in each list that applies to it:
 

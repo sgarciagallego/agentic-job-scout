@@ -49,6 +49,7 @@ REMOTE_ANYWHERE = ("remote", "anywhere", "worldwide", "work from home", "distrib
 REMOTE_PLACE = re.compile(r"remote|work(?:ing)? from home|\bwfh\b|\bhome-?office\b|t[e\u00e9]l[e\u00e9]travail", re.I)
 HYBRID = re.compile(r"\bhybrid\b|on-?site", re.I)
 ONSITE = re.compile(r"on-?site|in[- ]office|office[- ]based|in[- ]person", re.I)
+EITHER_WAY = re.compile(r"\bhybrid(?: or |\s?/\s?)on-?site\b|\bon-?site(?: or |\s?/\s?)hybrid\b", re.I)
 NUMBER = r"([1-5]|one|two|three|four|five)"
 # "3 days a week in the office", "in the office two days per week", "2 days a week on-site"
 OFFICE_DAYS = re.compile(
@@ -504,7 +505,12 @@ def in_reach(loc: str, r: Rules) -> bool:
 
 
 def office_way(loc: str) -> str:
-    """What a location says of the days in an office, by the word that work_setup has for it, or "" when nothing."""
+    """What a location says of the days in an office, by the word that work_setup has for it.
+
+    It is "" when it says nothing, or offers both ways, as then nobody who takes one of them should lose the role.
+    """
+    if EITHER_WAY.search(loc):
+        return ""
     if re.search(r"\bhybrid\b", loc, re.I):
         return "hybrid"
     return "on-site" if ONSITE.search(loc) else ""

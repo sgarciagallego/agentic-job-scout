@@ -564,6 +564,8 @@ What drifts with no change, and how other projects check it on a timer. Scorecar
 | We Work Remotely, RSS feed: anyone can use it, with a link back | None found: HTML only. It answers 403 to some automated readers | <https://weworkremotely.com/remote-job-rss-feed> | 2026-12-22 |
 | Lever, postings API: what each field of a posting holds | Not looked for: the ordinary page was read | <https://github.com/lever/postings-api/blob/master/README.md> | 2026-12-26 |
 | SmartRecruiters, the objects and endpoints of its Posting API | <https://developers.smartrecruiters.com/docs/objects.md>, and `endpoints.md` in the same folder | <https://developers.smartrecruiters.com/docs/objects> | 2026-12-26 |
+| HiBob, salaries: the words for a pay period | <https://apidocs.hibob.com/reference/post_people-id-salaries.md> | <https://apidocs.hibob.com/reference/post_people-id-salaries> | 2026-12-26 |
+| Teamtailor, job boards: the four words for a remote status | Not looked for: the ordinary page was read | <https://partner.teamtailor.com/job_boards> | 2026-12-26 |
 
 <a id="cover-letters"></a>
 

@@ -363,6 +363,44 @@ class AFeedThatKeepsItsLink(unittest.TestCase):
         j, _ = self.resolved("remotive", feed, {"text": ""})  # the feed's text stays, and so do its headings
         self.assertEqual((j["text"], j["shape"]), ("The feed's short copy.", "#"))
 
+    def test_the_day_that_the_employer_says_the_advert_closes_comes_with_its_text(self) -> None:
+        self.assertEqual(self.resolved("remotive", None, {"closes": "2026-12-31"})[0]["closes"], "2026-12-31")
+        self.assertNotIn("closes", self.resolved("remotive")[0])
+
+    def test_the_employers_same_copy_the_next_day_is_no_edit_and_a_change_of_theirs_is(self) -> None:
+        from pathlib import Path
+        from unittest import mock
+
+        from rolecrawl import changes, roles
+
+        whole = {"src": "ashby", "co": "acme", "url": ASHBY, "text": "The employer's whole advert.", "pay": ""}
+        for said in ({"pay": "£60,000"}, {"title": "Frontend Engineer (m/f/d)"}, {"loc": "Remote"}):
+            with self.subTest(said):
+                j, _ = self.resolved("remotive", said, {"pay": "", "loc": "" if "loc" in said else "London"})
+                self.assertEqual({k: j[k] for k in said}, said)  # what the AI read
+                prints: dict[str, dict[str, str]] = {}
+                changes.remember([j | {"verdict": {"decision": "include"}}], prints)
+                tomorrow = listing(**whole | {"loc": "" if "loc" in said else "London"})
+                later = tomorrow | {"pay": "£70,000"}
+                self.assertEqual(changes.flag_edited([tomorrow], {ASHBY}, prints), [])
+                self.assertEqual(changes.flag_edited([later], {ASHBY}, prints), [later])
+                with (
+                    mock.patch.object(
+                        roles, "read_notes", return_value=[(Path("Acme"), f"---\nadvert: {ASHBY}\n---\n")]
+                    ),
+                    mock.patch.object(roles, "name_of", return_value="Acme"),
+                    mock.patch.object(changes, "change_field"),
+                ):
+                    told = [changes.mark_tracked({}, [copy], prints) for copy in (j, tomorrow, later)]
+                self.assertEqual(told, [[], [], ["Acme"]])
+        j, _ = self.resolved("remotive", None, {"url": ""})  # the feed's link stays, so its copy is the one compared
+        self.assertEqual(j["fingerprint"], self.resolved("himalayas")[0]["fingerprint"])
+
+    def test_the_copy_at_the_link_that_stays_is_the_one_known_as_the_version_before_read_it(self) -> None:
+        both = {"fingerprint_before": "feed"}, {"fingerprint_before": "employer"}
+        for src, before in (("remotive", "employer"), ("himalayas", "feed")):
+            self.assertEqual(self.resolved(src, *both)[0]["fingerprint_before"], before)
+
     def test_the_feeds_same_copy_the_next_day_is_no_edit(self) -> None:
         from rolecrawl import changes
 

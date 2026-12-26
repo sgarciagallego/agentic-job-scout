@@ -14,7 +14,7 @@ from typing import Any
 from unittest import mock
 
 from rolecrawl import binned, cards, collect, common, draft, files, layout, names, roles, undo, watch, website
-from rolecrawl.liveness import frontmatter
+from rolecrawl.yaml_text import frontmatter
 
 from .support import CV, DRAFTED, LETTER, LINK, MINUTE, NEW, ROLE, WANTED, Board, ended, posting
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, liveness, names, notify, research, roles, watch
+from rolecrawl import common, draft, files, names, notify, research, roles, watch, yaml_text
 
 from .support import PATIENCE, RoleBoard, own_state_folder, wait_for
 
@@ -194,7 +194,7 @@ class DraftsCutOff(RoleBoard):
         return p
 
     def status(self, index: Path) -> str:
-        return liveness.frontmatter(index.read_text(encoding="utf-8"), "status")
+        return yaml_text.frontmatter(index.read_text(encoding="utf-8"), "status")
 
     def test_a_draft_that_is_killed_is_queued_again_and_one_still_going_is_left_alone(self) -> None:
         index = self.role("Acme", "Drafting")

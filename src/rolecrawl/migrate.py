@@ -34,7 +34,7 @@ from typing import Any
 
 from . import changes, files, restructure, roles, ui
 from .common import BACKUPS, LISTINGS, REVIEWS, Config, config, load_state, write_note
-from .liveness import frontmatter
+from .yaml_text import frontmatter
 
 MOVED_OUT = ("Company research", "Documents")  # sections that become their own notes
 # This command writes the four notes as they were before Company and Application: restructure.py

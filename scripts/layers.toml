@@ -132,7 +132,6 @@ imports = [
     "common -> notify",
     "roles -> binned",
     "roles -> cards",
-    "roles -> liveness",
     "theme -> render",
     "ui -> files",
     "verify_claims -> check_docs",

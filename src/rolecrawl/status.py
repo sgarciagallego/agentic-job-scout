@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 
 from . import ai, common, files, llm, names, roles, schedule, settings, systems, ui
 from .common import CACHE, LOGS, STATE, Config
-from .liveness import frontmatter
+from .yaml_text import frontmatter
 
 log = logging.getLogger(__name__)
 

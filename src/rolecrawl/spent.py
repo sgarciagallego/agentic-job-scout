@@ -21,7 +21,7 @@ from typing import Any
 
 from . import binned, cards, common, files, layout, names, roles, ui, yaml_text
 from .common import Config
-from .liveness import frontmatter, set_field
+from .yaml_text import frontmatter, set_field
 
 log = logging.getLogger("watch")
 WHAT = "Card you added"  # what it is called in the bin

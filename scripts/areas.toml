@@ -210,10 +210,10 @@ defines = [
     "files.write_text",
     "files.write_whole",
     "liveness.change_field",
-    "liveness.set_field",
     "research.still_there",
     "research.write_if_changed",
     "tracker.base_path",
+    "yaml_text.set_field",
 ]
 
 [[area]]

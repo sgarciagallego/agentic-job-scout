@@ -39,6 +39,7 @@ from rolecrawl import (
     run,
     status,
     tracker,
+    yaml_text,
 )
 from rolecrawl.pay import pay
 from rolecrawl.publish import PROPERTIES, Role, frontmatter_block, write_note
@@ -489,7 +490,7 @@ class Publishing(unittest.TestCase):
                 path = publish.publish(job, self.cfg)
                 assert path is not None
                 self.assertEqual(path.parent.name, f"{name}, Frontend Engineer - UK")
-                self.assertEqual(liveness.frontmatter(path.read_text(encoding="utf-8"), "company"), name)
+                self.assertEqual(yaml_text.frontmatter(path.read_text(encoding="utf-8"), "company"), name)
                 self.assertEqual(publish.tracked_as(self.cfg, job), path)
                 note = publish.write_run_note(
                     self.cfg | {"runs_dir": self.cfg["tracker_dir"]}, stats, [], [job], started=STARTED
@@ -514,7 +515,7 @@ class Publishing(unittest.TestCase):
     def test_a_himalayas_role_keeps_its_link_and_shows_the_employers_page_as_a_second_one(self) -> None:
         job, path = self.himalayas_role()
         text = path.read_text(encoding="utf-8")
-        self.assertEqual(liveness.frontmatter(text, "advert"), job["url"])
+        self.assertEqual(yaml_text.frontmatter(text, "advert"), job["url"])
         self.assertIn(
             f"|Advert]] · [Found on himalayas](<{job['url']}>) · [Employer's own page](<{job['employer_page']}>)\n",
             text,
@@ -879,7 +880,7 @@ class OneReaderForEveryRole(unittest.TestCase):
         for r in publish.tracked_roles(self.cfg):
             self.assertEqual(r.text, r.index.read_text(encoding="utf-8"))
             for k in PROPERTIES:
-                self.assertEqual(r.get(k), liveness.frontmatter(r.text, k), (r.name, k))
+                self.assertEqual(r.get(k), yaml_text.frontmatter(r.text, k), (r.name, k))
 
     def test_an_unreadable_note_is_raised_unless_a_handler_is_given_which_hears_of_it_and_skips_it(self) -> None:
         broken = roles.archive_dir(self.cfg) / "Aardvark, Broken" / "Index.md"

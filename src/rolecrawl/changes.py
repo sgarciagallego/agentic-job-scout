@@ -13,7 +13,8 @@ import re
 
 from . import names, roles
 from .common import Config, Job, load_state, today, update_state
-from .liveness import change_field, frontmatter, job_ids
+from .liveness import change_field, job_ids
+from .yaml_text import frontmatter
 
 SKIP_STATUS = (names.REJECTED, names.NOT_APPLYING)
 

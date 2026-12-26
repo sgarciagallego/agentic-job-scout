@@ -107,11 +107,11 @@ from .common import (
     start_work_soon,
     work_on,
 )
-from .liveness import frontmatter, set_field
 from .names import Plain, Reason, short
 from .publish import tell_hung_run, write_status, write_watcher_status
 from .schedule import day_list, slots
 from .status import no_column_why
+from .yaml_text import frontmatter, set_field
 
 log = logging.getLogger("watch")
 POLL = 2.0  # seconds between looks at the board

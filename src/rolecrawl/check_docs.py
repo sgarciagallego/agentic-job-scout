@@ -33,11 +33,11 @@ from typing import Any, Literal
 
 from . import ai_program, binned, check_look, files, layout, names, render, roles, scratch, systems, theme, ui
 from .common import Config, config
-from .liveness import frontmatter
 from .names import plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
 from .verify_claims import load_settings as load_claim_settings
+from .yaml_text import frontmatter
 
 # Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
 _cfg: dict[str, Any]

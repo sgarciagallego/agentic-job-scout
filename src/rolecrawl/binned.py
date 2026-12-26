@@ -35,7 +35,7 @@ from typing import Any
 
 from . import common, files, names, roles, ui
 from .common import Config
-from .liveness import frontmatter
+from .yaml_text import frontmatter
 
 log = logging.getLogger("bin")
 NAME = ".bin"

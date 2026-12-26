@@ -16,9 +16,9 @@ from contextlib import suppress
 from urllib.parse import urlsplit
 
 from . import common, names, yaml_text
-from .liveness import set_field
 from .settings import OWN_NETWORK
 from .sites import never_read
+from .yaml_text import set_field
 
 # Sites that hold a page about a company, or its adverts. Each covers its subdomains. A company with the name of one
 # gets no website, as "Medium" may be another company than the one at medium.com.

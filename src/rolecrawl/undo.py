@@ -46,8 +46,9 @@ from . import (
 from .add import READ_PROBLEMS
 from .collect import Outcome
 from .common import Config, Job, note_lock
-from .liveness import employer_page, frontmatter
+from .liveness import employer_page
 from .names import Reason
+from .yaml_text import frontmatter
 
 log = logging.getLogger("watch")
 UNDO_AFTER = 60.0  # seconds a card stays where it was moved back to before anything is undone, so a slip can be mended

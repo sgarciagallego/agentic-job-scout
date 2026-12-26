@@ -31,7 +31,7 @@ from pathlib import Path
 
 from . import binned, files, properties, roles, ui
 from .common import BACKUPS, CHANGE_TRIES, Config, NoteChangedError, config, note_lock, write_note
-from .liveness import frontmatter
+from .yaml_text import frontmatter
 
 # Folders in the vault whose Markdown files are not notes of it: a copy in the bin stays as it went there.
 NOT_NOTES = {".obsidian", ".trash", binned.NAME}

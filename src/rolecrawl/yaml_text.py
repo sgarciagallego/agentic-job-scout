@@ -1,15 +1,16 @@
-"""Read one property of a note as text, in each form YAML allows a person to write it.
+"""The properties of a note, as text: read one or set one.
 
-Everything else in rolecrawl reads properties line by line (liveness.frontmatter), because rolecrawl wrote
-them on one line. The exception there is `status`, which Obsidian may save as a list of one. What you type can
-wrap over several lines, by hand or because an editor wrapped it. This reads those forms with the standard
-library alone, and says None for a form it cannot read for certain.
+There are two readers, for two kinds of property. `frontmatter` is for what rolecrawl wrote, which is on one line,
+and `set_field` writes it so. The exception there is `status`, which Obsidian may save as a list of one. `read` is
+for what you type, which can wrap over several lines, by hand or because an editor wrapped it. It reads each form
+that YAML allows a person to write, with the standard library alone, and says None for one it cannot read for certain.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from itertools import dropwhile, takewhile
 
 NULLS = ("null", "Null", "NULL", "~")
@@ -132,3 +133,34 @@ def _as_json(m: re.Match[str]) -> str:
     if code := m[1] or m[2]:
         return json.dumps(chr(int(code, 16)))[1:-1]
     return json.dumps(_ONLY_YAML[m[3]])[1:-1] if m[3] in _ONLY_YAML else m[0]
+
+
+# A status that Obsidian saved as a list of one, as it does for a card you drag where `status` counts as a list
+# (board-and-watcher.md, What the board relies on in Obsidian). With two there is no telling which you meant, so nothing
+# more may be in the list, whatever blank lines and comments come before it. A comment of yours in it counts as more:
+# set_field would take it away with the list.
+LIST_OF_ONE = re.compile(
+    r"""^status:[ \t]*\n[ \t]+-[ \t]+"?(.*?)"?[ \t]*$(?!(?:\n[ \t]*(?:#.*)?)*\n(?:[ \t]+\S|-))""", re.M
+)
+
+
+def frontmatter(text: str, field: str) -> str:
+    """One frontmatter property of a note, unquoted, or "" if it isn't there. A status may also be a list of one."""
+    top = text.split("\n---", 1)[0]
+    m = re.search(rf'^{field}: "?(.*?)"?$', top, re.M)
+    if field == "status" and not (m and m.group(1)):
+        m = LIST_OF_ONE.search(top)
+    return m.group(1) if m else ""
+
+
+def set_field(text: str, field: str, value: str | bool | date) -> str:
+    """Set one frontmatter property, adding it if missing. Booleans and dates are written bare, text quoted."""
+    head, sep, body = text.partition("\n---")
+    line = f"{field}: {str(value).lower()}" if isinstance(value, bool | date) else f'{field}: "{value}"'
+    # The indented lines below it, when you or an editor wrapped the old value, go with it: they would join the new one
+    whole = rf"(?m)^{field}:.*(?:\n(?:[ \t]*\n)*[ \t]+\S.*)*$"
+    if re.search(whole, head):
+        head = re.sub(whole, lambda _: line, head)
+    else:
+        head += "\n" + line
+    return head + sep + body

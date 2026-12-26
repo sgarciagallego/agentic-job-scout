@@ -36,8 +36,8 @@ from typing import Any
 from . import ai, binned, cards, files, layout, llm, names, places, roles, ui, website
 from .common import ANY, Config, change_note, config, keeps_settings, note_lock, read_evidence, write_note
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
-from .liveness import frontmatter, set_field
 from .publish import Role, company_of
+from .yaml_text import frontmatter, set_field
 
 log = logging.getLogger(__name__)
 # The first fields are the rows and headings of the role's Company note, in its order (layout.LIGHT_ROWS, LIGHT_TEXTS).

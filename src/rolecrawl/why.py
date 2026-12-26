@@ -25,7 +25,23 @@ from pathlib import Path
 from typing import Any
 from urllib import parse
 
-from . import binned, changes, collect, common, files, gate, liveness, names, publish, reasons, roles, sites, status, ui
+from . import (
+    binned,
+    changes,
+    collect,
+    common,
+    files,
+    gate,
+    liveness,
+    names,
+    publish,
+    reasons,
+    roles,
+    sites,
+    status,
+    ui,
+    yaml_text,
+)
 from .common import LISTINGS, REVIEWS, Config, Job, key
 from .run import FIT_RANK, watchlist_boards
 from .settings import SETTINGS
@@ -231,7 +247,7 @@ def in_tracker(cfg: Config, asked: Asked) -> Iterator[Tracked]:
     cards = roles.stubs(cfg, cloud, slips)
     for card in [*cards, *slips]:
         text = readable(card) or ""
-        advert = liveness.frontmatter(text, names.ADVERT.key)
+        advert = yaml_text.frontmatter(text, names.ADVERT.key)
         yield Tracked(card_fate(card, text), (advert,), set(), asked.fits(card.stem, links=(advert,)))
     for card in cloud:
         yield unread(card, card.stem, asked)
@@ -272,7 +288,7 @@ def role_fate(role: publish.Role) -> Fate:
 
 def card_fate(card: Path, text: str) -> Fate:
     """What to say of a card you added that is no role yet."""
-    at, failed = liveness.frontmatter(text, "status"), liveness.frontmatter(text, names.WHY_FAILED.key)
+    at, failed = yaml_text.frontmatter(text, "status"), yaml_text.frontmatter(text, names.WHY_FAILED.key)
     where = f"a card of yours, at {at}" if at in roles.STUB_STATUSES else "a card of yours, on no column"
     said = [] if at in roles.STUB_STATUSES else [off_the_board(at)]
     if at == names.ADD_FAILED and failed:

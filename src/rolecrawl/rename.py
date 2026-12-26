@@ -29,7 +29,7 @@ from pathlib import Path
 
 from . import files, names, roles, tracker
 from .common import BACKUPS, Config, config, load_state, note_lock, save_state
-from .liveness import frontmatter
+from .yaml_text import frontmatter
 
 # Set by init on the commands it starts, migrate and tracker, so they run while the rename waits for init.
 FROM_INIT = "ROLECRAWL_FROM_INIT"

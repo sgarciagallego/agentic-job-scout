@@ -470,6 +470,18 @@ class WheelOnWindows(unittest.TestCase):
         self.assertNotIn("shell:", linux)
 
 
+class RunsOnMain(unittest.TestCase):
+    """GitHub marks a commit as failed when its run was stopped, so nothing stops one on main (decision 0072)."""
+
+    def test_a_push_stops_the_older_run_of_its_pull_request_and_never_one_on_main(self) -> None:
+        ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        settings = re.search(r"(?m)^concurrency:\n((?:  .+\n)+)", ci)
+        assert settings, "ci.yml has no concurrency group"
+        # Only a pull request has a number. The ID of a run is its own, so on main no two runs share a group.
+        group = "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}"
+        self.assertEqual(settings[1], f"  group: {group}\n  cancel-in-progress: true\n")
+
+
 class PinnedEverywhere(unittest.TestCase):
     """Workflows, images and Dependabot keep the conventions in releases-and-ci.md's Workflow security."""
 

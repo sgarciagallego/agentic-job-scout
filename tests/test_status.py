@@ -1088,7 +1088,7 @@ class YourOwnLists(Fixture):
         lines = {
             "code": "KE",
             "short": "Kenya",
-            "region": "Africa",
+            "region": "Europe",
             "places": ["Nairobi"],
             "eu": False,
             "currency": "EUR",
@@ -1148,9 +1148,17 @@ class DamagedFiles(Fixture):
             self.assertEqual(self.standing().problems, [])
 
     def test_one_that_holds_nothing_of_use_is_damaged_too(self) -> None:
-        for name in saved_files.LOST_WITHOUT:
-            files.write_text(saved_files.saved(name), "null")
-        self.assertEqual({p.label for p in self.standing().problems}, set(saved_files.LOST_WITHOUT))
+        every = {*saved_files.LOST_WITHOUT, "feeds.json", "source_health.json", "watch.json"}
+        for held in ("null", "3"):
+            for name in every:
+                files.write_text(saved_files.saved(name), held)
+            self.assertEqual({p.label for p in self.standing().problems}, every)
+
+    def test_a_file_there_that_rolecrawl_did_not_save_is_none_of_its_business(self) -> None:
+        for name in ("seen copy.json", "mine.json"):
+            for folder in (saved_files.STATE, saved_files.saved("companies.json").parent):
+                files.write_text(folder / name, '["half')
+        self.assertEqual(self.standing().problems, [])
 
     def test_they_are_named_while_the_settings_have_a_mistake(self) -> None:
         self.save_config("office_days_max = 9")

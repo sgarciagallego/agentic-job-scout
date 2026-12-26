@@ -87,7 +87,7 @@ def _read_rests() -> None:
         if found == _rests_read:
             return
         rests = _still_on(saved_files.load_state(RESTS, {}))
-    except (FileNotFoundError, saved_files.DamagedError):  # each program still knows its own
+    except FileNotFoundError:  # each program still knows its own
         pass
     except OSError:  # what it said before holds, and the next request tries again
         return

@@ -771,7 +771,9 @@ class NeverSeen(Fixture):
         self.run_of(self.advert(co="Kelp"))
         of = {"ats": "ashby", "slug": "hopper"}
         down = self.board("Hopper", of, health={"ashby:hopper": {"ok": False, "count": 0}})
-        self.assertIn("It did not answer in the last run.", down)
+        self.assertIn("In the last run, it did not answer.", down)
+        no = {"ok": False, "count": 0, "why": web.Refusal.REFUSED}
+        self.assertIn("In the last run, it refused to answer.", self.board("Hopper", of, health={"ashby:hopper": no}))
         read = self.board("Hopper web", of, health={"ashby:hopper": {"ok": True, "count": 12}})
         self.assertIn("The last run took 12 adverts from it, and none fits.", read)
         (self.listings / f"{TODAY}_listings.json").unlink()

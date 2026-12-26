@@ -1,4 +1,4 @@
-"""Clean the part of a CV or letter that Claude wrote, by a list of what is allowed.
+"""Clean the part of a CV or letter that the AI wrote, by a list of what is allowed.
 
 A draft is shaped by advert text a stranger wrote, so nothing in it is taken as it stands. It is read with
 the standard library's html.parser, and written again from what was read: a tag, an attribute or an address
@@ -271,7 +271,7 @@ def runs(value: str) -> bool:
 
 
 def cleaned(text: str, master: str = "", printing: bool = False) -> str:
-    """HTML that Claude wrote with only what is allowed, or stands in `master`, your master CV.
+    """HTML that the AI wrote with only what is allowed, or stands in `master`, your master CV.
 
     With `printing`, the "[" of a placeholder in an attribute is written as a character reference, so
     render.filled finds placeholders only in text and in what your master CV holds.

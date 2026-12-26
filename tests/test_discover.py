@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import math
+import os
 import subprocess
 import tempfile
 import threading
@@ -202,6 +203,32 @@ class Sweeps(unittest.TestCase):
         self.assertEqual(sweep.asked, {"ok": 6, "busy": 3})
         self.assertIn("workday wd5 asked for fewer requests", said.output[0])
 
+    def test_a_place_that_asked_the_last_run_for_fewer_requests_is_left_for_the_next_search(self) -> None:
+        busy: dict[str, Any] = {"ok": False, "why": Refusal.BUSY}
+        ok: dict[str, Any] = {"ok": True}
+        health = {f"workday:acme{n}/wd5/Jobs": busy for n in range(3)} | {"workday:acme/wd12/Jobs": busy}
+        health |= {f"recruitee:acme{n}": busy if n < 2 else ok for n in range(4)}
+        health |= {f"himalayas:{term}": busy for term in ("react", "vue", "css")}  # no job boards to search
+        saved_files.save_state("source_health.json", health)
+        rows = [{"ats": "workday", "slug": "bolt/wd5/Jobs"}, {"ats": "workday", "slug": "bolt/wd12/Jobs"}]
+        rows += [{"ats": "recruitee", "slug": "bolt"}]
+        with (
+            mock.patch.object(discover, "cached_registry", return_value=rows),
+            mock.patch.object(discover, "load_companies", return_value=[]),
+            mock.patch.object(discover, "light", return_value=[]) as asked,
+            self.assertLogs("rolecrawl.discover", "WARNING") as said,
+        ):
+            self.addCleanup(forget_sites)  # a search slows its whole process down
+            discover.search(dry=False)
+        self.assertCountEqual([call.args[0]["slug"] for call in asked.call_args_list], ["bolt/wd12/Jobs", "bolt"])
+        self.assertEqual(len(said.output), 1)
+        self.assertIn("workday wd5 asked the last run for fewer requests", said.output[0])
+        self.assertNotIn("himalayas", said.output[0])
+        self.assertNotIn("workday:bolt/wd5/jobs", saved_files.load_state("registry_status.json", {}))  # so it is first
+        # A day later that run says nothing of today
+        os.utime(saved_files.saved("source_health.json"), (time.time() - 90000,) * 2)
+        self.assertEqual(discover.had_enough(), set())
+
     def test_a_board_that_is_gone_or_closed_or_silent_waits_a_week_and_ends_nothing(self) -> None:
         answers = [Refusal.GONE, Refusal.ROBOTS, Refusal.NO_ANSWER, Refusal.UNREACHED, []] * 12
         said, asked = self.sweep({"breezy": answers})
@@ -333,7 +360,7 @@ class Sweeps(unittest.TestCase):
         downloaded.assert_called_once()
 
     def test_a_lost_network_never_marks_the_registry_as_down(self) -> None:
-        for why in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES):
+        for why in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.REFUSED, Refusal.NO_RULES):
             with self.subTest(why):
                 own_state_folder(self)
                 said, asked = self.sweep({"personio": [why] * 200, "ashby": [why] * 200})

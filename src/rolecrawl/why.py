@@ -819,7 +819,7 @@ def said_of_boards(boards: list[dict[str, str]], saved: bool) -> str:
     said = f"Every run reads the job board {shown}."
     last = saved_files.load_state("source_health.json", {}).get(f"{board['ats']}:{board['slug']}")
     if last and not last["ok"]:
-        return f"{said} It did not answer in the last run."
+        return f"{said} In the last run, it {publish.BOARDS_DID.get(last.get('why', ''), 'did not answer')}."
     if last and (saved or not last["count"]):
         said += f" The last run took {last['count']:,} adverts from it" + (", and none fits." if last["count"] else ".")
     if f"{board['ats']}:" in job_boards.PARTIAL:

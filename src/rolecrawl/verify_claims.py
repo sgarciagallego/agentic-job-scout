@@ -98,10 +98,14 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-_LIST = files.reference("tools")  # data/tools.toml
-TOOLS: list[str] = _LIST["tools"]
-# Those that are ordinary words too. Your own copy of the file may be older and have no such list.
-ALSO_WORDS: frozenset[str] = frozenset(_LIST.get("also_words", []))
+def tables(tools: dict[str, Any]) -> dict[str, Any]:
+    """What this module makes of data/tools.toml, by name. Your own copy may be older, and lack the ordinary words."""
+    return {"TOOLS": tools["tools"], "ALSO_WORDS": frozenset(tools.get("also_words", []))}
+
+
+_MADE = tables(files.reference("tools"))
+TOOLS: list[str] = _MADE["TOOLS"]
+ALSO_WORDS: frozenset[str] = _MADE["ALSO_WORDS"]  # those that are ordinary words too
 NEGATED = re.compile(
     r"haven't|have not|hasn't|not yet|new to|never|no experience|don't have|didn't|learning|"
     r"would be new|gap|unfamiliar|not used|isn't something",

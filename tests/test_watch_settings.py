@@ -8,6 +8,7 @@ import os
 import re
 import tempfile
 import threading
+from collections.abc import Callable
 from concurrent.futures import wait
 from pathlib import Path
 from typing import Any
@@ -22,10 +23,13 @@ from rolecrawl import (
     files,
     listings,
     names,
+    pace,
+    pay,
     places,
     roles,
     settings_file,
     status,
+    ui,
     verify_claims,
     wanted_jobs,
     watch,
@@ -109,6 +113,13 @@ class SettingsThatChange(Board):
         """Where your own places.toml goes, with the shipped tables back in use at the end."""
         for module in (places, listings, figures):
             self.enterContext(mock.patch.dict(vars(module)))
+        for module, name in (
+            (pace, "HOSTS"),
+            (pay, "_MARKET"),
+            (verify_claims, "TOOLS"),
+            (verify_claims, "ALSO_WORDS"),
+        ):
+            self.enterContext(mock.patch.object(module, name, vars(module)[name]))
         mine = Path(self.enterContext(tempfile.TemporaryDirectory()), "data", "places.toml")
         self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(mine.parent.parent)}))
         mine.parent.mkdir()
@@ -139,6 +150,67 @@ class SettingsThatChange(Board):
         there, plain = ({"co": "Acme", "title": f"Engineer{place}"} for place in (", Nairobi", ""))
         self.assertEqual(listings.key(there), listings.key(plain))  # its places are known in a title too
         self.assertEqual(figures.figures("KSh 90,000 a year")[0].ends, ((90000, "KES"),))  # and its money in pay
+
+    @staticmethod
+    def paid() -> bool:
+        """Whether the pay of a lighthouse keeper is looked for, which no page that ships is for."""
+        with mock.patch.object(pay, "itjobswatch", return_value=None) as looked:
+            pay.market("Lighthouse Keeper")
+        return looked.called
+
+    def test_each_list_of_yours_that_a_card_needs_is_used_as_soon_as_you_change_it(self) -> None:
+        mine = self.own_places().parent
+        cases: tuple[tuple[str, str, str, Callable[[], bool]], ...] = (
+            ("hosts", "default_gap = 0.25", "default_gap = 9.5", lambda: pace.gap_of("jobs.example") == 9.5),
+            ("tools", "tools = [", 'tools = ["Zephyrine",', lambda: verify_claims.names_a_tool("Zephyrine")),
+            ("market-pay", "[[pages]]", '[[pages]]\npage = "zephyrine"\ntitles = ["keeper"]\n[[pages]]', self.paid),
+        )
+        for name, line, new, said in cases:
+            shipped = (files.SHIPPED / "data" / f"{name}.toml").read_text(encoding="utf-8")
+            self.assertIn(line, shipped)
+            for text, wanted, told in ((shipped.replace(line, new, 1), True, 0), ("x", True, 1), (shipped, False, 0)):
+                self.alert.reset_mock()
+                self.write(mine / f"{name}.toml", text)
+                self.looks()
+                with self.subTest(name, wanted=wanted):
+                    wrong = self.told(names.SETTINGS_WRONG)
+                    self.assertEqual((said(), len(wrong)), (wanted, told))
+                    self.assertTrue(all(f"{name}.toml" in why for why in wrong), wrong)
+
+    def test_a_list_saved_while_the_watcher_starts_is_used_from_its_first_look(self) -> None:
+        mine = self.own_places().parent / "hosts.toml"
+        shipped = (files.SHIPPED / "data/hosts.toml").read_text(encoding="utf-8")
+        for text, gap in ((None, 0.25), (shipped.replace("default_gap = 0.25", "default_gap = 9.5"), 9.5)):
+            if text:
+                self.write(mine, text)  # once pace had read the list, and before main looks at the files
+            with (
+                self.subTest(gap),
+                mock.patch("sys.argv", ["watch"]),
+                mock.patch.object(watch, "config", settings_file.read_config),
+                mock.patch.object(watch, "setup_logging"),
+                mock.patch.object(watch, "start_work_soon", return_value=7),
+                mock.patch.object(watch, "end_work"),
+                mock.patch.object(watch, "watch") as looks,
+            ):
+                watch.main()
+                watcher = watch.Watcher(looks.call_args.args[0], read=looks.call_args.args[3])
+                self.addCleanup(watcher.pool.shutdown)
+                self.addCleanup(watcher.add_pool.shutdown)
+                with self.assertLogs("watch", "INFO") as logs:
+                    watch.log.info("assertLogs fails when nothing is logged")
+                    watcher.new_settings()
+                self.assertEqual((pace.gap_of("jobs.example"), len(logs.output)), (gap, 2 if text else 1))
+                self.assertFalse(watcher.settings.waiting)
+
+    def test_a_data_folder_that_cannot_be_opened_is_not_called_a_mistake_in_config_toml(self) -> None:
+        self.own_places()
+        why = (
+            f"{ui.short(files.user_dir() / 'data')} cannot be opened: Permission denied. "
+            + "Give your account access. " * 9
+        )
+        self.watcher.tell_settings_wrong(why)
+        self.assertEqual(len(told := self.told(names.SETTINGS_WRONG)), 1)
+        self.assertTrue(told[0].startswith("Your last change to the data folder cannot be used."), told)
 
     def test_a_mistake_in_your_own_places_toml_changes_nothing_and_the_run_that_is_due_waits_for_it(self) -> None:
         mine, started = self.own_places(), self.run_due()

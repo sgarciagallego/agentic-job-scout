@@ -1,4 +1,4 @@
-"""Stage 5, publish: write each approved role as a folder of notes the Bases tracker shows.
+"""Stage 5, add: write each approved role as a folder of notes the Bases tracker shows.
 
 Each role gets Index.md (the tracker's note), Ad.md, Company.md, Application.md and Preparation.md
 in its own folder (see roles.py), each with the headings that layout.py gives it. New roles arrive with status "Shortlisted", or "To draft" when
@@ -831,6 +831,7 @@ def rests_over(h: dict[str, Any], kind: str) -> str:
 NOT_READ = {
     str(web.Refusal.BUSY): "the site asked for fewer requests. The next run asks these first.",
     str(web.Refusal.NO_ANSWER): "no answer. The next run asks these first.",
+    str(web.Refusal.REFUSED): "the site refused to answer rolecrawl. The next run asks these first.",
     str(web.Refusal.ODD): "an answer that rolecrawl cannot read. The next run asks these first.",
     str(web.Refusal.UNREACHED): "no connection to the site. The next run asks these first.",
     str(web.Refusal.NO_RULES): "its robots.txt could not be read. The next run asks these first.",
@@ -841,6 +842,7 @@ NOT_READ = {
 BOARDS_DID = {
     str(web.Refusal.BUSY): "asked for fewer requests",
     str(web.Refusal.NO_ANSWER): "gave no answer",
+    str(web.Refusal.REFUSED): "refused to answer",
     str(web.Refusal.ODD): "gave an answer that rolecrawl cannot read",
     str(web.Refusal.UNREACHED): "could not be reached",
     str(web.Refusal.NO_RULES): "gave no robots.txt that could be read",

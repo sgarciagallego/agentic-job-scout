@@ -263,6 +263,12 @@ def _new_robots(origin: str, before: dict[str, Any] | None) -> dict[str, Any]:
     return found | {"asked": status != NOT_ASKED}
 
 
+def _sound(kept: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The entries of robots.json in the form of _new_robots. Any other counts as not there, so its site is asked."""
+    forms = (("text", str), ("status", int), ("fetched", (int, float)))
+    return {o: r for o, r in kept.items() if isinstance(r, dict) and all(isinstance(r.get(k), t) for k, t in forms)}
+
+
 def _robots_on_disk() -> dict[str, Any]:
     """robots.json, read again only when it has changed: it holds thousands of sites once companies were looked for."""
     global _robots_file  # noqa: PLW0603 - one copy for the process
@@ -273,7 +279,7 @@ def _robots_on_disk() -> dict[str, Any]:
         except OSError:
             return {}
         if _robots_file[0] != now:
-            _robots_file = (now, saved_files.load_state("robots.json", {}))
+            _robots_file = (now, _sound(saved_files.load_state("robots.json", {})))
         return _robots_file[1]
 
 
@@ -291,7 +297,7 @@ def _rules(origin: str, found: dict[str, Any]) -> tuple[robots.Robots | None, fl
     if not 200 <= status < 300 or not text.strip():
         return None, 0.0
     rules = robots.Robots(text, "rolecrawl")
-    return rules, min(rules.delay, float(pace.HOSTS["max_gap"]))
+    return rules, rules.delay
 
 
 def _keep_robots(origin: str, found: dict[str, Any]) -> None:
@@ -317,7 +323,7 @@ def save_robots() -> None:
     try:
         saved_files.update_state(
             "robots.json",
-            lambda now: {o: r for o, r in (now | new).items() if r.get("fetched", 0) > oldest or o in new},
+            lambda now: {o: r for o, r in (_sound(now) | new).items() if r["fetched"] > oldest or o in new},
             {},
         )
     except (saved_files.StateBusyError, OSError) as e:
@@ -407,7 +413,7 @@ def wait_turn(url: str) -> bool:
     parts = urllib.parse.urlsplit(url)
     host = parts.netloc.lower()
     _, delay = _robots_for(f"{parts.scheme}://{parts.netloc}")
-    return pace.take_turn(host, pace.gap_of(host, delay))
+    return pace.take_turn(host, pace.gap_of(host, min(delay, float(pace.HOSTS["max_gap"]))))
 
 
 class Refusal(StrEnum):
@@ -423,11 +429,14 @@ class Refusal(StrEnum):
     BUSY = "asked for fewer requests"  # so it is left alone for now (pace.note_refusal)
     GONE = "not there"  # 404 or 410: a job board that was closed or renamed
     NO_ANSWER = "no answer"  # an error status, no answer in time, a refused redirect or a body over MAX_BODY
+    REFUSED = "refused to answer"  # 401 or 403, which it can give to a program or a network that it does not want
     ODD = "an answer rolecrawl cannot read"  # such as a maintenance page in place of a list of jobs
 
 
 # The reasons that can be over an hour later, or tomorrow. The others are the site's answer.
-FOR_NOW = frozenset({Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY, Refusal.NO_ANSWER, Refusal.ODD})
+FOR_NOW = frozenset(
+    {Refusal.NO_RULES, Refusal.UNREACHED, Refusal.BUSY, Refusal.NO_ANSWER, Refusal.REFUSED, Refusal.ODD}
+)
 
 
 @dataclass(frozen=True)
@@ -458,7 +467,9 @@ def _why_error(status: int, wait: float | None) -> Refusal:
     """The reason in an error status, whose answer asked to be left for `wait` seconds."""
     if status in (404, 410):
         return Refusal.GONE
-    return Refusal.BUSY if status == 429 or wait is not None else Refusal.NO_ANSWER
+    if status == 429 or wait is not None:
+        return Refusal.BUSY
+    return Refusal.REFUSED if status in (401, 403) else Refusal.NO_ANSWER
 
 
 _last_fetch = threading.local()

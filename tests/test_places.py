@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import unittest
 from datetime import date
@@ -30,7 +31,7 @@ class Countries(unittest.TestCase):
         self.assertEqual(len(gate([dict(us_job)], de, set(), set())[0]), 0)
 
     def test_a_country_that_you_added_needs_a_line_only_where_no_other_answer_does(self) -> None:
-        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Africa", "places": ["Nairobi"]}
+        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Europe", "places": ["Nairobi"]}
         at_home = {"country": "Kenya"}
         with mock.patch.dict(places.COUNTRIES, Kenya=kenya):
             for cfg, lacks in ((at_home, "eu"), (at_home | {"currency": "USD"}, "eu")):
@@ -48,6 +49,22 @@ class Countries(unittest.TestCase):
             home = places.country(at_home)
             self.assertEqual((home["currency"], home["jobicy"]), ("EUR", ""))  # Jobicy is then asked for every country
             self.assertEqual(places.country({})["name"], "United Kingdom")
+
+    def test_a_region_or_a_currency_that_your_list_has_not_is_a_stop_that_names_your_file(self) -> None:
+        right: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Europe", "places": ["Nairobi"]}
+        right |= {"eu": False, "currency": "eur"}
+        with mock.patch.dict(places.COUNTRIES, Kenya=right):
+            self.assertEqual(places.country({"country": "Kenya"})["currency"], "EUR")
+            for line, wrong, says in (
+                ("region", "Atlantis", "region 'Atlantis'. Add it there, or correct the region of 'Kenya'."),
+                ("currency", "KES", "currency 'KES'. Add it there, or choose another with "),
+            ):
+                with (
+                    self.subTest(line),
+                    mock.patch.dict(right, {line: wrong}),
+                    self.assertRaisesRegex(SystemExit, rf"places\.toml has no {re.escape(says)}"),
+                ):
+                    places.country({"country": "Kenya"})
 
     def test_place_names_ending_in_a_dot(self) -> None:
         us = CFG | {"country": "United States", "locations_ok": [], "locations_blocked": []}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import errno
+import importlib
 import os
 import shutil
 import subprocess
@@ -307,7 +308,7 @@ class StateLock(unittest.TestCase):
                     files.write_text(saved_files.saved(name), held)
                     self.assertEqual(saved_files.load_state(name, {}), {})
                     saved_files.update_state(name, lambda now: now | {"a": 1}, {})
-                self.assertIn(f"{name} is damaged, so what it held is fetched again", logs.output[0])
+                self.assertIn(f"{name} is damaged, so it is started again", logs.output[0])
                 self.assertEqual(saved_files.load_state(name, {}), {"a": 1})
 
     def test_update_state_writes_nothing_when_nothing_changed(self) -> None:
@@ -330,6 +331,18 @@ def save_state_calls(tree: ast.AST) -> list[tuple[str, ast.Call]]:
 
 class SharedStateFiles(unittest.TestCase):
     """The files a run, the watcher and an add all change are written only through update_state."""
+
+    def test_every_file_that_the_code_saves_is_known_as_its_own(self) -> None:
+        ours = set()
+        for source in {*files.SHIPPED.glob("*.py")} - {files.SHIPPED / "saved_files.py", files.SHIPPED / "__main__.py"}:
+            module = importlib.import_module(f"rolecrawl.{source.stem}")
+            for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+                called = getattr(node.func, "id", getattr(node.func, "attr", "")) if isinstance(node, ast.Call) else ""
+                if called in ("save_state", "update_state") and isinstance(node, ast.Call):
+                    name = node.args[0]
+                    ours.add(name.value if isinstance(name, ast.Constant) else getattr(module, ast.unparse(name)))
+        self.assertLessEqual({"seen.json", "cards.json", "older-notes.json", "watch.json"}, ours)
+        self.assertEqual(ours, saved_files.OURS)
 
     def test_the_shared_files_are_the_ones_the_design_names(self) -> None:
         self.assertEqual(

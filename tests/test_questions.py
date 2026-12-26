@@ -141,7 +141,7 @@ class SixQuestions(Session):
         self.assertNotIn(TOWNS, self.questions())
 
     def test_a_country_that_you_added_without_a_locale_or_a_currency_is_no_crash(self) -> None:
-        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Africa", "places": ["Nairobi"], "eu": False}
+        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Europe", "places": ["Nairobi"], "eu": False}
         with mock.patch.dict(places.COUNTRIES, Kenya=kenya):
             with self.assertRaisesRegex(SystemExit, r"no line for currency in \[countries\.Kenya\]"):
                 self.answer(self.ANSWERS | {COUNTRY: ["Kenya"]})
@@ -150,7 +150,7 @@ class SixQuestions(Session):
             self.assertEqual(questions.worked_out(have)["locale"], "en-GB")
 
     def test_a_country_that_you_added_needs_no_currency_when_your_settings_name_one(self) -> None:
-        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Africa", "places": ["Nairobi"], "eu": False}
+        kenya: dict[str, Any] = {"code": "KE", "short": "Kenya", "region": "Europe", "places": ["Nairobi"], "eu": False}
         with mock.patch.dict(places.COUNTRIES, Kenya=kenya):
             setup = questions.Setup(have={"country": "Kenya", "currency": "EUR"})
             self.assertEqual(setup.country["places"], ["Nairobi"])

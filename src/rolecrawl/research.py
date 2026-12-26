@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Company research, by Claude with web search and nothing else.
+"""Company research, by the AI with web search and nothing else.
 
 Two depths:
 
@@ -173,7 +173,7 @@ def ask(
     schema: dict[str, Any] | None = None,
     timeout: float = 300,
 ) -> dict[str, Any] | str:
-    """Ask Claude with web search, following the named prompts/ files in order; JSON when a schema is given.
+    """Ask the AI with web search, following the named prompts/ files in order; JSON when a schema is given.
 
     The only way to a call with web tools. The prompts' {{name}} and {{candidate}} are always NOBODY,
     so no caller can send who you are; of your settings they get only the language `locale` names.
@@ -336,7 +336,7 @@ def own_sections(md: str, wanted: tuple[str, ...], step: str, also: tuple[str, .
     writing step owns, nor the other way round.
     """
     _, found = roles.sections(md)
-    # Claude's words, steered by the advert and the pages it read: nothing in them may load, run or start a section
+    # The AI's words, steered by the advert and the pages it read: nothing in them may load, run or start a section
     mine = {h: roles.inert(found[h]) for h in (*wanted, *also) if h in found}
     missing = [h for h in wanted if h not in mine]
     if len(missing) > len(mine):
@@ -364,7 +364,7 @@ def warn_old_prompt() -> None:
 
 
 def find_out(company: str, title: str, url: str, advert: str) -> dict[str, str]:
-    """The web step: the employer's sections, by Claude with web search and fetch, from public text only.
+    """The web step: the employer's sections, by the AI with web search and fetch, from public text only.
 
     It is sent the advert, its title and link and the employer's name from the role's Index. Never the role's folder name: its
     location comes from the review, which reads it against your own country. Its prompts'
@@ -588,7 +588,7 @@ def main() -> None:
     ap.add_argument("role", help="a company's name, or any unique part of the role's folder name")
     args = ap.parse_args()
     role = find_role(config(), args.role).name  # first: a name that no role has is a stop at once
-    ui.say(f"Researching {role}. This takes a few minutes.")  # before Claude's long silence (clig.dev)
+    ui.say(f"Researching {role}. This takes a few minutes.")  # before the AI's long silence (clig.dev)
     try:
         application = deep(role)
     except llm.ClaudeError as e:  # raised before anything is written; out of reach already says what to do

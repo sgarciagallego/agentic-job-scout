@@ -259,6 +259,7 @@ REFUSED = {
     web.Refusal.BUSY: Outcome.NO_ANSWER,
     web.Refusal.GONE: Outcome.NO_ANSWER,
     web.Refusal.NO_ANSWER: Outcome.NO_ANSWER,
+    web.Refusal.REFUSED: Outcome.NO_ANSWER,
     web.Refusal.ODD: Outcome.NO_ANSWER,
     web.Refusal.NONE: Outcome.NO_ANSWER,  # never given with no body, named so every reason has an outcome
 }

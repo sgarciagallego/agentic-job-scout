@@ -69,7 +69,7 @@ from .page_text import text_of
 from .settings_file import Config, config, keeps_settings
 from .vault_files import NoteChangedError, change_note
 from .verify_claims import names_a_tool, sources, years_to_mend
-from .work_marks import end_work, start_work
+from .work_marks import end_work, start_work_soon
 from .yaml_text import frontmatter, set_field
 
 logger = logging.getLogger("draft")
@@ -1316,7 +1316,7 @@ def main() -> None:
         stop_if_it_cannot_start(cfg, folder, text)
     except (DraftError, llm.ClaudeError, SystemExit) as e:
         sys.exit(f"Nothing was drafted: {said(e).rstrip('.')}." + (f" The card stays in {was}." if was else ""))
-    if (work := start_work(work_name(folder))) is None:
+    if (work := start_work_soon(work_name(folder))) is None:
         if was == names.ADDING:
             sys.exit(f"{folder.name} is being researched again. Its card leaves {names.ADDING} when that ends.")
         sys.exit(

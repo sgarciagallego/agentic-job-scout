@@ -21,6 +21,7 @@ from unittest import mock
 from rolecrawl import (
     binned,
     changes,
+    collect,
     direct,
     evidence_file,
     export,
@@ -1522,6 +1523,36 @@ class LostNetwork(unittest.TestCase):
             "Check your internet connection, then run this again. Nothing was changed.",
         )
 
+    def test_with_no_advert_it_is_said_how_many_refused_and_how_many_gave_no_answer(self) -> None:
+        until = datetime(2026, 12, 26, 18, 44, 30).timestamp()
+        refused: dict[str, Any] = {"ok": False, "why": web.Refusal.REFUSED}
+        away: dict[str, Any] = {"ok": False, "why": web.Refusal.UNREACHED}
+        busy: dict[str, Any] = {"ok": False, "why": web.Refusal.BUSY, "until": until}
+        for each, said in (
+            (
+                [refused] * 5,
+                "5 of 5 job boards and feeds refused to answer. Nothing was changed. Run this again later.",
+            ),
+            (
+                [refused] * 3 + [away] * 7,
+                (
+                    "3 of 10 job boards and feeds refused to answer and 7 gave no answer. Nothing was changed. "
+                    "Run this again later."
+                ),
+            ),
+            (
+                [refused, away, busy, {"ok": True}],
+                (
+                    "1 of 4 job boards and feeds refused to answer, 1 gave no answer and 1 asked rolecrawl to wait, the "
+                    "longest until 18:45 on 26 December. Nothing was changed. Run this again then."
+                ),
+            ),
+        ):
+            health: dict[str, dict[str, Any]] = {f"ashby:{n}": h for n, h in enumerate(each)}
+            with self.subTest(said):
+                self.assertEqual(collect.network_fault([], health), "")
+                self.assertEqual(collect.none_came_in(health), f"No advert came in: {said}")
+
     def test_a_day_with_no_advert_anywhere_is_not_called_a_lost_network(self) -> None:
         busy = {"ok": False, "why": web.Refusal.BUSY}
         until = datetime(2026, 12, 26, 18, 44, 30).timestamp()
@@ -1597,6 +1628,7 @@ class SourceHealth(unittest.TestCase):
             smartrecruiters=(50, "robots.txt says no"),
             ashby=(10, "not there"),
             lever=(4, "no answer"),
+            breezy=(50, "refused to answer"),
         )
         for line in (
             "| Source | Checked | Adverts | Not read |",
@@ -1605,9 +1637,16 @@ class SourceHealth(unittest.TestCase):
             "- SmartRecruiters, 50 of 50: its robots.txt lets no automated reader in, so rolecrawl leaves it alone.",
             "- Ashby, 10 of 50: the job board is not there. The company closed, moved or renamed it.",
             "- Lever, 4 of 50: no answer. The next run asks these first.",
+            "- Breezy, 50 of 50: the site refused to answer rolecrawl. The next run asks these first.",
         ):
             self.assertIn(line, note.splitlines())
-        self.assertEqual(publish.missed_in_words(found), ["41 of the 50 Workday job boards could not be read"])
+        self.assertEqual(
+            publish.missed_in_words(found),
+            ["50 of the 50 Breezy job boards could not be read", "41 of the 50 Workday job boards could not be read"],
+        )
+        self.assertTrue(
+            note.startswith("**Breezy was not read.** All 50 of its job boards refused to answer. "), note[:200]
+        )
 
     def test_a_platform_that_was_asked_to_wait_names_its_boards_and_when_the_longest_rest_is_over(self) -> None:
         busy = "asked for fewer requests"

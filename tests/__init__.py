@@ -19,6 +19,12 @@ from pathlib import Path
 
 from . import no_network
 
+# Its modules work out your folders as they are loaded, so what is set below would come too late for them.
+if any(name.startswith("rolecrawl.") for name in sys.modules):
+    sys.exit(
+        "rolecrawl was loaded before its tests, so it would read and write in your own folders. Nothing was run. "
+        "Start the tests with python3 -m unittest, or import tests first."
+    )
 # First, so that nothing below or after it reaches another computer unseen. A test that tries fails.
 NETWORK = no_network.start()
 _root = Path(__file__).resolve().parent.parent

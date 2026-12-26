@@ -89,7 +89,7 @@ def market(job_title: str) -> dict[str, Any] | None:
             names.insert(0, f"senior {entry['page']}")
         for name in names:
             found = itjobswatch(name)
-            if found and found.get("median") and (found.get("n") or 0) >= _MARKET["min_salaries"]:
+            if found and found.get("median") and (found.get("n") or 0) >= float(_MARKET["min_salaries"]):
                 return found
         return None  # the first entry that fits decides: a broader page would be a different job
     return None

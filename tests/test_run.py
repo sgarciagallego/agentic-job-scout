@@ -25,6 +25,7 @@ from rolecrawl import (
     direct,
     export,
     files,
+    layout,
     llm,
     notify,
     publish,
@@ -230,7 +231,7 @@ class Pipeline:
         modules = {
             "files.make_dir": (files, "make_dir", t.fake("make_dir")),
             "roles.flat_notes": (roles, "flat_notes", t.fake("flat_notes", self.flat)),
-            "roles.refresh_documents": (roles, "refresh_documents", t.fake("refresh_documents")),
+            "layout.refresh_documents": (layout, "refresh_documents", t.fake("refresh_documents")),
             "binned.empty": (binned, "empty", t.fake("binned.empty")),
             "changes.load": (changes, "load", t.fake("changes.load", {})),
             "changes.flag_edited": (changes, "flag_edited", t.fake("changes.flag_edited", ["Bolt"])),
@@ -1560,7 +1561,7 @@ class SourceHealth(unittest.TestCase):
         }
         with mock.patch.object(run, "load_state", return_value={}), mock.patch.object(run, "save_state"):
             found = run.source_health(health)
-        return found, "\n".join([*publish.missed_lines(found), *publish.source_lines(found)])
+        return found, "\n".join([*publish.missed(found), *publish.source_lines(found)])
 
     def test_each_platform_says_how_many_boards_were_not_read_and_why(self) -> None:
         found, note = self.note(
@@ -1583,7 +1584,11 @@ class SourceHealth(unittest.TestCase):
     def test_a_platform_that_was_mostly_not_read_opens_the_note_and_is_in_the_alert(self) -> None:
         found, note = self.note(workable=(50, "asked for fewer requests"), lever=(2, "no answer"))
         self.assertTrue(
-            note.startswith("## Job boards that could not be read\n\n- **Workable:** 50 of its 50 job boards")
+            note.startswith("**Workable was not read.** All 50 of its job boards asked for fewer requests. ")
+        )
+        _, note = self.note(workday=(41, "asked for fewer requests"))
+        self.assertTrue(
+            note.startswith("**Workday was mostly not read.** 41 of its 50 job boards asked for fewer requests. ")
         )
         with mock.patch.object(publish, "desktop") as told:
             publish.notify(CFG, [], {"health": found})
@@ -1594,11 +1599,12 @@ class SourceHealth(unittest.TestCase):
             with self.subTest(why):
                 found, note = self.note(smartrecruiters=(50, why))
                 self.assertEqual(publish.platforms_missed(found), [])
-                self.assertNotIn("could not be read", note)
+                self.assertNotIn("not read.**", note)
 
     def test_every_reason_and_every_platform_has_its_words(self) -> None:
         from rolecrawl import collect, names
 
         never = {common.Refusal.NONE, common.Refusal.NOT_WEB, common.Refusal.NOT_PUBLIC, common.Refusal.TOO_LONG}
         self.assertEqual(set(publish.NOT_READ), set(common.Refusal) - never)
+        self.assertEqual(set(publish.BOARDS_DID), {str(why) for why in common.FOR_NOW})
         self.assertEqual(set(names.PLATFORMS), {*collect.READERS, "careers"})

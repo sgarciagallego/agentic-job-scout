@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, headings, init, liveness, names, research, restructure, roles, ui
+from rolecrawl import common, draft, files, headings, init, layout, liveness, names, research, restructure, roles, ui
 
 from .support import CFG, own_state_folder, vault_hashes
 
@@ -101,10 +101,10 @@ class TakingThemOut(OldNotes):
         self.write(path, roles.application_note(self.cfg, self.acme.name, existing=path.read_text(encoding="utf-8")))
         self.assertTrue(path.read_text(encoding="utf-8").startswith("---\nrating: 4\n---\n\n# Acme"))
         before = self.hashes()
-        self.assertEqual(roles.refresh_documents(self.cfg), 0)  # the first run after the update
+        self.assertEqual(layout.refresh_documents(self.cfg), 0)  # the first run after the update
         self.assertEqual(self.hashes(), before)
         headings.apply(self.cfg, headings.find(self.cfg)[0])
-        self.assertEqual(roles.refresh_documents(self.cfg), 0)  # and the first after the clean-up
+        self.assertEqual(layout.refresh_documents(self.cfg), 0)  # and the first after the clean-up
 
     def test_a_heading_you_changed_or_a_role_you_renamed_keeps_its_title(self) -> None:
         self.write(

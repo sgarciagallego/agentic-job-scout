@@ -9,7 +9,8 @@ research_again() in the thread that adds the cards you add. Whatever is taken aw
 an employer may have never does. Every outcome is a line in the role's Log.
 
 The new research is ready before the old goes. Of the notes it was in, only the sections that cards.is_ours() knows
-are taken. Any other may hold words of yours, so it stays in its note, under "Earlier research".
+are taken. Any other may hold words of yours, so it stays in its note, under "Earlier research". The notes of a role from
+before decision 0067 are in another layout, and stay in it.
 
 Asking Claude is what costs, so everything that can stop the work is tried before it. What comes of asking is kept in
 cards.json until the notes have it, whatever happens to them meanwhile.
@@ -25,7 +26,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import ai, binned, cards, collect, common, draft, files, llm, names, places, publish, research, roles
+from . import (
+    ai,
+    binned,
+    cards,
+    collect,
+    common,
+    draft,
+    files,
+    layout,
+    llm,
+    names,
+    places,
+    publish,
+    research,
+    roles,
+    website,
+)
 from .add import READ_PROBLEMS
 from .collect import Outcome
 from .common import Config, Job, note_lock
@@ -154,14 +171,20 @@ def _where(cfg: Config, aside: binned.Item) -> str:
 
 
 def _log(cfg: Config, folder: Path, line: str, letter_gone: bool = False) -> bool:
-    """Add a line to the role's Log, and with `letter_gone` move what the letter used under "Earlier research".
+    """Add a line to the role's Log, and with `letter_gone` take out what the note said of the letter.
 
-    That line names the letter's place in the bin, so it is there once however often it is given. A Log that cannot be
-    written stops nothing: what it says has happened. Returns whether it was.
+    In a role from before decision 0067, what the letter used moves under "Earlier research" instead. That line names
+    the letter's place in the bin, so it is there once however often it is given. A Log that cannot be written stops
+    nothing: what it says has happened. Returns whether it was.
     """
     path = folder / f"{roles.APPLICATION}.md"
 
     def logged(old: str) -> str:
+        if layout.fixed(folder):
+            had = layout.without_letter(folder.name, old) if letter_gone and old else old
+            if letter_gone and layout.is_logged(old, line):
+                return layout.with_documents(cfg, folder.name, had)
+            return layout.with_log_line(cfg, folder, had, line)
         reasons = roles.sections(old)[1].get(roles.REASONS, "")
         stays = draft.USED.split(reasons)[0].strip()
         gone = {roles.REASONS: stays} if letter_gone and stays != reasons else None
@@ -307,8 +330,8 @@ def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
         advert, why = _advert(folder, text)
         if advert is None:
             return _stays(why)
-        _notes(cfg, folder, text, {"research": {}, "advert": advert.get("text")})
-        called = [f"{name}.md" for name in (roles.AD, roles.COMPANY, roles.APPLICATION)]
+        _notes(cfg, folder, text, {"research": {}, "advert": roles.shaped(advert)})
+        called = [f"{name}.md" for name in (roles.AD, roles.COMPANY, roles.APPLICATION, roles.PREPARATION)]
         files.stop_if_too_long(binned.paths(cfg, folder, binned.RESEARCH, called), binned.to_shorten(cfg))
         binned.stop_if_refused(cfg, folder, to_bin=True, to_keep=False)
     except files.NotTextError as e:
@@ -329,14 +352,15 @@ def _asked(cfg: Config, folder: Path, index: Path) -> dict[str, Any] | None:
     except Exception:
         log.exception("the research of %s failed", folder.name)
         return _stays(FAILED)
-    if not roles.light_sections(advert["research"]):
+    if not layout.from_light(advert["research"]):
         return _stays(FAILED)
-    reads = "" if advert["src"] == PASTED else advert.get("text") or ""
+    reads = "" if advert["src"] == PASTED else roles.shaped(advert)
     return {"asked": asked, "research": advert["research"], "advert": reads}
 
 
 def _filed(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) -> Ended:
     """Put what came of asking Claude in the role's notes, and move its card on."""
+    site = ""
     if why := answer.get("stays"):
         files.note_text(index)  # a role that is away is logged once it is back
         if not answer.get("said"):
@@ -348,8 +372,10 @@ def _filed(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
             cards.answered(folder.name, dict(answer) | {"said": True})
     else:
         _write(cfg, folder, index, answer)
+        site = research.website_in(files.note_text(index), answer["research"].get(names.WEBSITE.key))
     for was in (names.ADDING, names.TO_ADD):  # To add: dragged there again meanwhile, which asks for nothing new
-        draft.set_status(index, names.SHORTLISTED, only_from=was)
+        # In one write with the status. A card you moved on gets its website from the research before its draft
+        draft.set_status(index, names.SHORTLISTED, only_from=was, also=lambda text: website.filled(text, site))
     return Ended(KEPT, Reason(str(why), str(answer.get("short") or ""))) if why else Ended(DONE)
 
 
@@ -373,7 +399,7 @@ def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
         again = f" {ONCE_MORE}" if found.outcome == Outcome.UNREACHED else ""
         why = f"{MAY_HAVE_CLOSED if gone else ''}{READ_PROBLEMS[found.outcome]}{again}"
         return None, Reason(why, names.short(MAY_HAVE_CLOSED) if gone else NOT_READ)
-    return job | {"src": found.job["src"], "text": found.job.get("text") or ""}, ""
+    return job | {k: found.job.get(k) or "" for k in ("src", "text", "shape")}, ""
 
 
 def _write(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) -> None:
@@ -389,15 +415,19 @@ def _write(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
         line = str(answer.get("line") or "") or _binned(cfg, folder, text, answer, notes)
         cards.answered(folder.name, dict(answer) | {"line": line})
         application = folder / f"{roles.APPLICATION}.md"
-        if roles.inline(line) not in roles.sections(notes.new[application])[1].get(roles.LOG, ""):
-            notes.new[application] = roles.log_line(notes.new[application], line)
+        if not layout.is_logged(notes.new[application], line):
+            notes.new[application] = layout.log_line(notes.new[application], line)
         for (
             path,
             new,
         ) in notes.new.items():  # one that you saved meanwhile stops this, and the next look goes on from it
             research.write_if_changed(path, new, was.get(path))
-        light, company = roles.light_sections(answer["research"]), notes.new[folder / f"{roles.COMPANY}.md"]
-        written = {h: t for h, t in roles.sections(company)[1].items() if h in light}
+        company = notes.new[folder / f"{roles.COMPANY}.md"]
+        if layout.fixed(folder):
+            written = layout.marks(roles.COMPANY, company)
+        else:
+            light = layout.light_in_earlier_sections(answer["research"])
+            written = {h: t for h, t in roles.sections(company)[1].items() if h in light}
         if (ad := folder / f"{roles.AD}.md") in notes.new:
             written[roles.AD] = roles.ad_text(notes.new[ad])
         cards.wrote(folder.name, written)
@@ -407,8 +437,11 @@ def _write(cfg: Config, folder: Path, index: Path, answer: Mapping[str, Any]) ->
 def _notes(cfg: Config, folder: Path, index: str, answer: Mapping[str, Any]) -> _Notes:
     """The role's notes as this answer makes them. Nothing is written, so it also shows that each can be read."""
     notes = _Notes()
-    _company(folder, answer["research"], notes)
-    _application(cfg, folder, notes)
+    if layout.fixed(folder):
+        _in_format(cfg, folder, index, answer["research"], notes)
+    else:
+        _company(folder, answer["research"], notes)
+        _application(cfg, folder, notes)
     _ad(cfg, folder, index, str(answer.get("advert") or ""), notes)
     return notes
 
@@ -424,7 +457,32 @@ def _binned(cfg: Config, folder: Path, index: str, answer: Mapping[str, Any], no
         line += f" Copies of its notes from before are in the bin, {_where(cfg, aside)}"
     if notes.yours:
         line += f' What may hold words of yours is under "{roles.EARLIER}" in its note.'
-    return line + notes.said + _differs(cfg, index, answer["research"])
+    return line + notes.said + _differs(cfg, folder, index, answer["research"])
+
+
+def _in_format(cfg: Config, folder: Path, index: str, found: dict[str, Any], notes: _Notes) -> None:
+    """The Company note with the new research, and Preparation as a new role has it, so the next draft prepares it again.
+
+    Application changes only in its Log: what it says of a letter that is still there stays, as it is about that letter.
+    """
+
+    def now(note: str) -> tuple[Path, str]:
+        path = folder / f"{note}.md"
+        return path, files.note_text(path) if path.is_file() else ""
+
+    company = publish.Role(folder / f"{roles.INDEX}.md", False, index).value("company") or folder.name
+    profile, had = now(roles.COMPANY)
+    prepared, was = now(roles.PREPARATION)
+    for path, renewed in (
+        (profile, layout.company_again(folder.name, company, layout.from_light(found), had)),
+        (prepared, layout.unprepared(folder.name, was)),
+    ):
+        notes.new[path] = renewed.text
+        notes.yours |= renewed.yours
+        if renewed.loses:
+            notes.loses.append(path)
+    application, old = now(roles.APPLICATION)
+    notes.new[application] = layout.with_documents(cfg, folder.name, old or layout.application_note(cfg, folder.name))
 
 
 def _company(folder: Path, found: dict[str, Any], notes: _Notes) -> None:
@@ -440,7 +498,7 @@ def _company(folder: Path, found: dict[str, Any], notes: _Notes) -> None:
     notes.yours |= bool(yours)
     without = roles.with_sections(top, left) if old else ""
     # A section of yours moves under EARLIER even when Claude found nothing for it: it is about research that is gone
-    new = dict.fromkeys(yours, "") | roles.light_sections(found)
+    new = dict.fromkeys(yours, "") | layout.light_in_earlier_sections(found)
     notes.new[path] = roles.company_note(new, "light", existing=without)
 
 
@@ -497,7 +555,7 @@ def _ad(cfg: Config, folder: Path, index: str, advert: str, notes: _Notes) -> No
         notes.said += " The Ad note keeps the text from before, as it may hold words of yours."
 
 
-def _differs(cfg: Config, index: str, found: dict[str, Any]) -> str:
+def _differs(cfg: Config, folder: Path, index: str, found: dict[str, Any]) -> str:
     """Where the new research says something else than the Index note, which is not changed: you may have corrected it."""
     said = ""
     rates, has = found.get("values_fit"), frontmatter(index, "values")
@@ -505,7 +563,7 @@ def _differs(cfg: Config, index: str, found: dict[str, Any]) -> str:
         said += f" It rates their values {rates}, and `values` in this role's Index is {has or 'empty'}."
     if found.get("open_to_home") == "No":
         said += (
-            f" It found the role closed to someone living in {places.country(cfg)['name']}: see Where they hire in the "
-            "Company note."
+            f" It found the role closed to someone living in {places.country(cfg)['name']}: see "
+            f"{layout.closed_to_you_in(folder)}."
         )
     return said

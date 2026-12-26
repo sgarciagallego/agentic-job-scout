@@ -2,15 +2,16 @@
 
 Every role gets a folder in the tracker's Roles/ folder, named "<Company>, <Role> - <Location>":
 
-  Index.md         the tracker's note: properties, then summary, fit, what to check, details and your notes
+  Index.md         the tracker's note: properties, then why the role fits, what is missing and your notes
   Ad.md            the advert, word for word, and nothing else
-  Company.md       one profile of the employer: mission, values, culture, benefits, news, where they hire
-  Application.md   what you need to apply: what they want against your evidence, the documents, a log
+  Company.md       one profile of the employer
+  Application.md   what to reread before you send it, the documents, a log
+  Preparation.md   what they want against your evidence, and what they may ask
 
-Each note has one job and its sections in the same order in every role. A section appears
-once it has content, so whatever reads one copes without it (decision 0039). Each fact has
-one home: values live in Index's properties, explanations in its body, the employer in
-Company, and the application in Application. The tracker reads only Index.md.
+Each note has one job, and the same headings in the same order in every role: layout.py has them, and writes them
+(decision 0067). This module has what every note shares. It also has the layout of roles from before: there a section
+appears once it has content, and Application holds what is now in Preparation (decision 0039). A role keeps the layout
+its notes have. The tracker reads only Index.md.
 
 The tailored CV and cover letter are saved in the role's own folder, beside these notes, so
 they sync with the vault. When `documents_dir` is set they go in a folder of the same name there.
@@ -23,22 +24,23 @@ import os
 import re
 import time
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from functools import partial
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
 from . import files, names, ui
-from .common import Config, Job, change_note, config_path, saved, today
+from .common import Config, Job, config_path, saved, today
 
-INDEX, AD, COMPANY, APPLICATION = "Index", "Ad", "Company", "Application"
-NOTES = (INDEX, AD, COMPANY, APPLICATION)
+INDEX, AD, COMPANY, APPLICATION, PREPARATION = "Index", "Ad", "Company", "Application", "Preparation"
+NOTES = (INDEX, AD, COMPANY, APPLICATION, PREPARATION)
+# From here to EARLIER: the layout of roles from before decision 0067. New ones have that of layout.py.
 # Index.md's sections, in order. The pipeline never writes below the last one.
 SUMMARY, FIT, BEFORE, DETAILS, MY_NOTES = "Summary", "Fit", "Before you apply", "Details", "My notes"
 GAPS = "Gaps"  # a section of its own until decision 0039: in Fit now
-# Company.md's sections, in order, and the field of the light research each comes from.
+# Company.md's sections, in order, and the field that the light research had for each. layout.in_earlier_sections()
+# makes them of what the research answers now.
 COMPANY_SECTIONS = {
     "Mission": "stands_for",
     "Values": "values",
@@ -67,9 +69,16 @@ DOCUMENTS, LOG = "Documents", "Log"
 # The last section of a Company or Application note, once research or a new draft has replaced text there. Nothing
 # tells text you typed into a section from the research it was in, so what is replaced is kept, never dropped.
 EARLIER = "Earlier research"
-EARLIER_INTRO = (
-    "What later research or a new draft replaced, kept in case you had typed in it. Delete what you do not need."
+EARLIER_INTRO = "What stood in this note before, in case you typed in it or still need it. Delete what you do not need."
+EARLIER_TITLE = "Open what the older notes said"
+# What earlier versions wrote there in its place, above text that was not folded
+_EARLIER_INTROS = (
+    EARLIER_INTRO,
+    "What later research or a new draft replaced, kept in case you had typed in it. Delete what you do not need.",
+    "From before the company notes had fixed sections. The next research replaces it.",
+    "From before the company notes had fixed sections.",
 )
+FOLDED = "earlier"  # the callout that the stylesheet makes grey
 NOT_PREPARED = "Not prepared yet."
 NOT_RESEARCHED = "Not researched yet."
 # What a new Index has under "My notes" until you write there, now and in earlier versions.
@@ -178,6 +187,11 @@ def inline(text: str) -> str:
     return _inert_line(_INLINE_QUERY.sub(r"\1\\`", _DEFINITION.sub(r"\1\\[", one)), False, "")
 
 
+def without_links(text: str) -> str:
+    """Text without its links to web pages, nor the brackets round one, for a sentence that is quoted elsewhere."""
+    return re.sub(r"\s*\(?\[[^\]\[]*\]\(<?https?://[^)\s]+\)\)?", "", text)
+
+
 def _inert_line(line: str, headings: bool, previous: str) -> str:
     """One line that is not a code fence, made inert as inert() says."""
     if headings:
@@ -207,21 +221,66 @@ def sections(text: str) -> tuple[str, dict[str, str]]:
     return parts[0], out
 
 
+def folded(title: str, text: str) -> str:
+    """Text in a callout that starts closed, for what most readers never need."""
+    body = "\n".join(f"> {line}".rstrip() for line in text.strip().splitlines())
+    return f"> [!{FOLDED}]- {title}\n{body}"
+
+
+def _fold(text: str, title: str) -> tuple[str, str] | None:
+    """What folded() put in the callout with this title, and the text around it. None when there is none."""
+    lines = text.splitlines()
+    head = re.compile(rf">\s*\[!\w+\][-+]?\s*{re.escape(title)}\s*$")
+    start = next((i for i, line in enumerate(lines) if head.match(line)), None)
+    if start is None:
+        return None
+    end = next((i for i, line in enumerate(lines) if i > start and not line.startswith(">")), len(lines))
+    inside = [line[1:].removeprefix(" ") for line in lines[start + 1 : end]]
+    return "\n".join(inside), "\n".join([*lines[:start], *lines[end:]])
+
+
+def unfolded(text: str, title: str) -> str:
+    """What folded() put in the callout with this title, or "" when there is none."""
+    found = _fold(text, title)
+    return found[0] if found else ""
+
+
+def in_earlier(section: str) -> tuple[str, str]:
+    """What the section EARLIER keeps, and what you typed there outside its fold.
+
+    Before it had a fold, all below its introduction is what it keeps.
+    """
+    inside, around = _fold(section, EARLIER_TITLE) or ("", section)
+    for intro in _EARLIER_INTROS:
+        around = around.replace(intro, "", 1)
+    return (inside.strip(), around.strip()) if inside else (around.strip(), "")
+
+
+def with_earlier(section: str, parts: Sequence[str] = ()) -> str:
+    """The section EARLIER with these parts added to what it keeps, all in one fold. "" when that is nothing."""
+    kept, yours = in_earlier(section)
+    inside = "\n\n".join(filter(None, (kept, *(part.strip() for part in parts))))
+    fold = f"{EARLIER_INTRO}\n\n{folded(EARLIER_TITLE, inside)}" if inside else ""
+    return "\n\n".join(filter(None, (fold, yours)))
+
+
 def replaced(old: dict[str, str], new: dict[str, str]) -> dict[str, str]:
     """A note's sections with `new` put in, and what that replaces kept under EARLIER, dated.
 
     A section is kept whole when any line of it is not in its new text. Placeholders are not kept, nor
     is text EARLIER holds already.
     """
-    out = old | new
-    kept = old.get(EARLIER, "")
+    earlier = old.get(EARLIER, "")
+    kept = "\n".join(in_earlier(earlier))
+    parts = []
     for heading, text in new.items():
         was = old.get(heading, "").strip()
         if was in ("", NOT_FOUND, NOT_PREPARED, NOT_RESEARCHED) or was in kept:
             continue
         if not {line.strip() for line in was.splitlines()} <= {line.strip() for line in text.splitlines()} | {""}:
-            kept = f"{kept or EARLIER_INTRO}\n\n### {heading}, until {today()}\n\n{was}"
-    return out | ({EARLIER: kept} if kept else {})
+            parts.append(f"### {heading}, until {today()}\n\n{was}")
+    out = old | new
+    return out | {EARLIER: with_earlier(earlier, parts)} if parts else out
 
 
 def nothing(text: str) -> bool:
@@ -670,13 +729,25 @@ def ad_note_again(note: str, text: str) -> str:
     return f"{head}{inert(text.strip(), headings=False)}\n"
 
 
+def shaped(job: Job) -> str:
+    """An advert's text with its headings and lists in Markdown (collect.shape), as a person reads it."""
+    text = str(job.get("text") or "").strip()
+    lines, shape = text.split("\n"), str(job.get("shape") or "")
+    if len(shape) != len(lines):
+        return text
+    before = {"#": "\n## ", "-": "- "}
+    return "\n".join(
+        f"{before[s]}{line.strip()}" if s in before else line for line, s in zip(lines, shape, strict=True)
+    )
+
+
 def ad_note(job: Job) -> str:
-    """Ad.md: where the advert came from as properties, then the advert as the board gave it.
+    """Ad.md: where the advert came from as properties, then the advert as the board gave it, headings and lists too.
 
     An advert found on a job feed and then on the employer's own job board keeps the feed's link
     too (`found_on`): the feeds ask to be named and linked as the source. `source` is where the text was read.
     """
-    body = inert((job.get("text") or "").strip(), headings=False)
+    body = inert(shaped(job).strip(), headings=False)
     body = body or "The job board gave no advert text: open the advert link to read it."
     found_on = [f"found_on: {json.dumps(job['via_url'], ensure_ascii=False)}"] if job.get("via_url") else []
     head = [
@@ -733,6 +804,11 @@ def _researched_top(above: str, when: str, depth: str) -> str:
     return f"---\n{head}---\n" + (_OPENING.sub(said, above[m.end() :], count=1) if said else above[m.end() :])
 
 
+def opened(above: str, said: str) -> str:
+    """What stands above a Company note's sections, with `said` in place of the sentence that says how it was researched."""
+    return _OPENING.sub(lambda _: said, above, count=1)
+
+
 def light_sections(research: dict[str, Any]) -> dict[str, str]:
     """The light research (research.LIGHT_SCHEMA) as Company.md's sections."""
     out = {}
@@ -743,25 +819,6 @@ def light_sections(research: dict[str, Any]) -> dict[str, str]:
         if value:
             out[heading] = inert(str(value))  # Claude's words, steered by the pages it read
     return out
-
-
-FACTS_FROM = ("stands_for", "news", "culture", "certifications", "values")  # the light research's fields, best first
-SHORTEST_FACT = 40  # characters: a shorter first sentence is read with the next, as "Yes." or "Acme Inc." says little
-
-
-def company_facts(research: dict[str, Any], most: int = 3) -> str:
-    """Up to `most` facts about the company, for you to react to, or "" when the research has none.
-
-    Each is what the light research found, in its own words up to the end of a sentence: never a reason.
-    """
-    facts = []
-    for field in FACTS_FROM:
-        text = " ".join(str(research.get(field) or "").split())
-        if not text or nothing(text) or re.match(r"(?:not|none|nothing) found\b", text, re.I):
-            continue
-        end = re.search(rf"^.{{{SHORTEST_FACT},}}?[.!?](?=\s)", text)
-        facts.append(f"- {inline(end[0] if end else text)}")
-    return "\n".join(["About the company:", "", *facts[:most]]) if facts else ""
 
 
 def documents_folder(cfg: Config, name: str) -> Path:
@@ -809,9 +866,14 @@ def documents_section(cfg: Config, name: str, existing: str = "") -> str:
 
     "" when there is neither, except in a note that says there are none, as each did before decision 0039.
     """
-    yours = [_NO_DOCUMENTS.sub("", x) for x in existing.splitlines() if not _is_document_link(x, name)]
     says_none = any(_NO_DOCUMENTS.match(x) for x in existing.splitlines())
-    return "\n\n".join(filter(None, (_document_links(cfg, name, says_none), "\n".join(yours).strip())))
+    return "\n\n".join(filter(None, (_document_links(cfg, name, says_none), your_documents(existing, name))))
+
+
+def your_documents(existing: str, name: str) -> str:
+    """The lines under Documents that are yours, in a role from before decision 0067."""
+    lines = [_NO_DOCUMENTS.sub("", x) for x in existing.splitlines() if not _is_document_link(x, name)]
+    return "\n".join(lines).strip()
 
 
 def _is_document_link(line: str, name: str) -> bool:
@@ -858,12 +920,17 @@ def application_note(cfg: Config, name: str, prepared: dict[str, str] | None = N
     return _application(top if top.strip() else NOTHING_HERE, new)
 
 
+def without_nothing_here(top: str) -> str:
+    """What stands above an Application note's sections, without the sentence of one that has none."""
+    return _NOTHING_HERE.sub("", top)
+
+
 def _application(top: str, body: dict[str, str]) -> str:
     """An Application note with its sections in order, without the empty ones, or NOTHING_HERE once it has any."""
     ours = (*PREPARED, DOCUMENTS, LOG)
     full = {h: text for h, text in body.items() if text.strip() or h not in ours}
     if full:
-        top = _NOTHING_HERE.sub("", top)
+        top = without_nothing_here(top)
     return with_sections(top, in_order({h: full[h] for h in ours if h in full}, full))
 
 
@@ -872,20 +939,3 @@ def log_line(text: str, line: str) -> str:
     top, body = sections(text)
     entries = body.get(LOG, "").removeprefix(NOTHING_LOGGED).strip()
     return _application(top, body | {LOG: f"{entries}\n- {today()}: {inline(line)}".strip()})
-
-
-def refresh_documents(cfg: Config) -> int:
-    """Rewrite each role's Application.md whose document list changed. Returns how many changed.
-
-    Notes that are already right are left alone: every write is a new revision for sync tools
-    such as Obsidian LiveSync.
-    """
-    changed = 0
-    for index in index_notes(cfg):
-        p = index.parent / f"{APPLICATION}.md"
-        listed = partial(application_note, cfg, name_of(index), None)  # the note as it should be, from what it says
-        old = files.note_text(p) if p.exists() else ""
-        if listed(old) != old:  # nearly every note is right: no lock to wait for
-            with left_if_gone(cfg):
-                changed += change_note(p, listed, make=True)
-    return changed

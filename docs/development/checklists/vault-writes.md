@@ -7,7 +7,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
 
 ## 📝 Writing a note
 
-- [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change `Application` through `roles.application_note(existing=...)`, and write through `common.change_note`. Deep research is the exception: it writes the whole `Company` note again. Text it replaces there and in `Application` is kept under "Earlier research". Research done again after a card was moved back (`undo.py`) takes text out of both notes, and first puts copies of them in the bin.
+- [ ] **A role's notes are written whole only when they are created.** After that, change `Index` with `set_field`, change the others through `layout.py` (`with_log_line`, `record`, `renewed`), and write through `common.change_note`. Two things write a whole note again. One is deep research, for `Company` and `Preparation`. What it replaces and may be the user's is kept under "Earlier research" (`layout.renewed`). The other is `reformat.py`, for an older role that the user asked `init` to move, with copies in the bin first. Research done again after a card was moved back (`undo.py`) takes text out of both notes, and first puts copies of them in the bin.
   Source: project rule, AGENTS.md's Gotchas: the user may be editing the same note on another device.
 - [ ] **A new note is written once, with everything it needs.** It is never written and then updated seconds later. Research runs before a role's notes are saved for this reason.
   Source: project rule, [The pipeline](../pipeline.md#company-research). Two writes to one note within seconds can leave a sync tool with a conflict.
@@ -15,9 +15,13 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md). Research can take 25 minutes. Writing back a note read before it would undo a card moved meanwhile.
 - [ ] **A note that may be open is changed through `common.change_note`.** It reads the note, works out the new text and looks again just before it writes. A save by the user in between is read and kept.
   Source: project rule, the docstring of `change_note`. Those steps take milliseconds, and an editor that saves by itself can fall in them.
+- [ ] **Notes that make sense only together are written with `common.write_together`.** All of them have their new text or none does, whatever stops it. Hold `common.locked()` from reading them to the end of it.
+  Source: project rule, the docstring of `write_together`.
+- [ ] **A new heading, row or limit of words goes in `layout.py`,** and every note has it, also with nothing in it. A test holds the notes of the fictional roles to all three.
+  Source: project rule, [decision 0067](../decisions/0067-one-format-for-every-note.md).
 - [ ] **A note is written only when its text has changed** (`change_note` and `research.write_if_changed` see to it).
   Source: project rule, the docstring of `write_if_changed`: every write is a new revision for a sync tool.
-- [ ] **What the user typed is never lost.** A draft writes new files and its own `Application` note, and never rewrites an `Index` body. "My notes" in `Index` is the user's: nothing writes below that heading. Where research replaces text, it keeps the old text.
+- [ ] **What the user typed is never lost.** A draft writes new files and its own `Application` and `Preparation` notes, and never rewrites an `Index` body. "My notes" in `Index` is the user's: nothing writes below that heading. Where research replaces text, it keeps the old text.
   Source: project rule, [The board and the watcher](../board-and-watcher.md#the-watcher).
 - [ ] **Every file in the vault is written with `common.write_note`,** which saves its text in the state folder first. So a full disk or a stopped program loses nothing. The steps of `init` go through it too. A test in `tests/test_files.py` fails on any other write that is not in its list. That holds places outside the vault, and the bin, whose copies are no live notes.
   Source: project rule, [decision 0023](../decisions/0023-a-note-is-never-lost-to-a-cut-write.md).
@@ -90,7 +94,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, the docstring of `files.named`.
 - [ ] **rolecrawl never renames the board's file.** The user renames it in Obsidian, which updates their links to it.
   Source: project rule, [Rename the board](../../upgrading.md#rename-the-board).
-- [ ] **A change that moves many notes at once (a layout change) is a breaking change.** It is done by `./rolecrawl init` after a backup, with the user asked first (see the [settings checklist](settings.md#a-breaking-change)). A change that moves nothing, is optional and that no command waits for is not one, such as taking the titles out of older notes. Nor is renaming a property while its earlier name is still read ([decision 0044](../decisions/0044-properties-with-clear-names.md)).
+- [ ] **A change that moves many notes at once (a layout change) is a breaking change.** It is done by `./rolecrawl init` after a backup, with the user asked first (see the [settings checklist](settings.md#a-breaking-change)). A change that moves nothing, is optional and that no command waits for is not one, such as taking the titles out of older notes. Nor is giving older roles the format of today, as both layouts are read ([decision 0067](../decisions/0067-one-format-for-every-note.md)). Nor is renaming a property while its earlier name is still read ([decision 0044](../decisions/0044-properties-with-clear-names.md)).
   Source: project rule, AGENTS.md's Ask first list.
 
 <a id="testing-it"></a>

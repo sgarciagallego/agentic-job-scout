@@ -31,7 +31,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from . import ai_program, binned, check_look, files, names, render, roles, scratch, theme, ui
+from . import ai_program, binned, check_look, files, layout, names, render, roles, scratch, theme, ui
 from .common import Config, config, plain
 from .liveness import frontmatter
 from .settings import rule_regex
@@ -623,7 +623,7 @@ def main() -> None:
     for name in args.role:
         folder = find(name)
         bad, warn = check(folder)
-        roles.refresh_documents(_cfg)  # so the role's Application note lists the new files
+        layout.refresh_documents(_cfg)  # so the role's Application note lists the new files
         with ui.result():  # the report is what was asked for: stdout; anything said while checking stays on stderr
             ui.heading(folder.name)
             for b in bad:

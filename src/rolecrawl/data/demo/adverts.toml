@@ -48,7 +48,6 @@ Femke Voorbeeld leads the learning team. Send her your CV and a letter at jobs@f
 decision = "include"
 skills_fit = "High"
 values = "High"
-values_why = "It asks for plain writing, and has every lesson tried by the carers who will use it."
 company_name = "Fennelbridge"
 remote = "Europe"
 location = "Remote, Europe"
@@ -56,33 +55,42 @@ closes = "{{day + 19}}"
 open_to_home = "Yes"
 location_evidence = "from anywhere in Ireland or the rest of the EU"
 employment = "Permanent full-time"
-eligibility_note = "Remote, with two trips a year to Utrecht."
-what_they_do = "Makes the app that home care agencies in Ireland and the Netherlands plan their visits with."
+eligibility_note = "Two trips a year to Utrecht."
 reason = "It turns a classroom induction into short lessons on a phone, and Robin has done that for warehouse staff."
 gaps = "No work in health or social care, which the advert says would help."
 confidence = "High"
 needs_check = false
-would_change = ""
+hiring_for = "The maker of a visit planner for home care agencies, hiring a learning designer to turn a two-day induction into lessons on a carer's phone."
+why_it_fits = "The core of the job is turning a day of slides into short lessons on a phone, and you have done that for warehouse staff, with results in the warehouses' own records."
+values_why = "It asks for plain writing and has carers try every lesson, which matches what matters to you."
+falls_short = "Nothing it must have is missing, and the one gap is something that would only help."
+lacks = []
+has_in_part = ["work with nurses who check that a lesson is safe, as yours were checked by a safety manager"]
+nice_to_have = ["work in health or social care"]
+to_check = ["How often does the learning team meet in person, beyond the two trips to Utrecht?"]
 
 [advert.research]
-stands_for = "Fennelbridge makes a visit planner for home care agencies, and wants carers to spend less of their day on paperwork ([about](https://fennelbridge.example/about))."
-values = "\"Ask the carer first\", \"say it plainly\" and \"leave on time\" ([about](https://fennelbridge.example/about))."
-culture = "Everyone who joins spends their first week with a care agency, whatever their job ([careers](https://fennelbridge.example/careers))."
-benefits = "27 days of leave, a pension with 6% from the company, and €1,000 a year for learning ([careers](https://fennelbridge.example/careers))."
-employees_say = "Not found"
-certifications = "ISO 27001 for its handling of care records, listed as current ([security](https://fennelbridge.example/security))."
-news = "Opened its app to agencies in the Netherlands in the spring ([news](https://fennelbridge.example/news/netherlands))."
-red_flags = "None found"
+what_it_does = "A visit planner for home care agencies in Ireland and the Netherlands ([about](https://fennelbridge.example/about))."
+size = "48 people, and 140 agencies as customers ([about](https://fennelbridge.example/about))."
+stage = "Not found"
 hires_from = "Ireland and the rest of the EU ([careers](https://fennelbridge.example/careers))."
+values = "\"Ask the carer first\", \"say it plainly\" and \"leave on time\" ([about](https://fennelbridge.example/about))."
+red_flags = ["**The learning team is new.** Its first course is yours to get right, so ask who has the last word on it."]
+team = "You would join the learning team, which Femke Voorbeeld leads, and work with two nurses who check that each lesson is safe."
+interview = "Not found"
+working_there = "Everyone who joins spends their first week with a care agency, whatever their job, because the product is for carers ([careers](https://fennelbridge.example/careers))."
+pay = "€54,000 to €62,000 a year, by the advert"
+time_off = "27 days ([careers](https://fennelbridge.example/careers))"
+money = "A pension with 6% from the company ([careers](https://fennelbridge.example/careers))"
+health_and_family = "Not given"
+learning = "€1,000 a year ([careers](https://fennelbridge.example/careers))"
+employees_say = "Not found"
+news = ["**Launch:** opened its app to agencies in the Netherlands in the spring ([news](https://fennelbridge.example/news/netherlands))"]
+not_found = "Who owns the company, how it interviews, and what employees say."
 values_fit = "High"
-values_why = "Its own rules are to ask the carer first and to say it plainly, which match plain language and testing with the people who use it."
+values_why = "Its rules are to ask the carer first and to say it plainly, which match two things that matter to you: plain language, and testing with the people who use it."
 open_to_home = "Yes"
-sources = [
-  "https://fennelbridge.example/about",
-  "https://fennelbridge.example/careers",
-  "https://fennelbridge.example/security",
-  "https://fennelbridge.example/news/netherlands",
-]
+website = "https://fennelbridge.example"
 
 
 [[advert]]
@@ -119,7 +127,6 @@ You write in English. A translator turns it into Swedish. You can work from home
 decision = "include"
 skills_fit = "High"
 values = "Medium"
-values_why = "It has the crews say what they need before anything is written."
 company_name = "Larkwater Ferries"
 remote = "Europe"
 location = "Remote, EU"
@@ -127,33 +134,42 @@ closes = ""
 open_to_home = "Yes"
 location_evidence = "You can work from home anywhere in the EU"
 employment = "Permanent full-time"
-eligibility_note = "Remote, with six days a year on the boats in Sweden."
-what_they_do = "Runs the ferries between 24 islands on the west coast of Sweden."
+eligibility_note = "Six days a year on the boats in Sweden."
 reason = "It asks for safety training with results, and Robin's course on cleaning chemicals raised first-time passes from 64% to 91%."
 gaps = "No drills run by someone else: Robin's courses are read, not practised on deck."
 confidence = "High"
 needs_check = false
-would_change = ""
+hiring_for = "A ferry company on the west coast of Sweden, hiring someone to write a safety course for each job on board."
+why_it_fits = "It wants safety training with results, and your course on cleaning chemicals raised first-time passes from 64% to 91%, because it was cut to what people need."
+values_why = "It has the crews say what they need before anything is written, which matches testing with the people who use it."
+falls_short = "Your courses are read and not practised, so drills on deck would be new to you."
+lacks = ["drills that someone else runs"]
+has_in_part = ["training where a mistake can hurt someone, as yours was about chemicals and not about the sea"]
+nice_to_have = []
+to_check = ["Who runs the drills, and would you be on board to see them?"]
 
 [advert.research]
-stands_for = "Larkwater carries islanders, their post and their shopping all year, and visitors in the summer ([about](https://larkwater.example/about))."
-values = "Not found"
-culture = "Crews work one week on and one week off, and the office follows the boats' timetable ([careers](https://larkwater.example/careers))."
-benefits = "30 days of leave and free travel on every route ([careers](https://larkwater.example/careers))."
-employees_say = "A deck officer writes that training days are when the crews see each other ([a deckhand's blog](https://island-notes.example/training-day))."
-certifications = "None found"
-news = "Two electric ferries start on the southern route next summer ([news](https://larkwater.example/news/electric))."
-red_flags = "None found"
+what_it_does = "Ferries between 24 islands, for islanders, their post and visitors ([about](https://larkwater.example/about))."
+size = "600 crew, by the advert"
+stage = "Not found"
 hires_from = "Anywhere in the EU for office jobs ([careers](https://larkwater.example/careers))."
+values = "Not found"
+red_flags = []
+team = "You would work with the crews and the safety officers, who agree every instruction. The advert does not say who else writes courses."
+interview = "Not found"
+working_there = "Crews work one week on and one week off, and the office follows the boats' timetable ([careers](https://larkwater.example/careers))."
+pay = "SEK 590,000 to 660,000 a year, by the advert"
+time_off = "30 days ([careers](https://larkwater.example/careers))"
+money = "Not given"
+health_and_family = "Not given"
+learning = "Not given"
+employees_say = "A deckhand writes that training days are when the crews see each other ([a deckhand's blog](https://island-notes.example/training-day)). It is one person's view."
+news = ["**Launch:** two electric ferries start on the southern route next summer ([news](https://larkwater.example/news/electric))"]
+not_found = "Its values, who owns it, and how it interviews."
 values_fit = "Medium"
-values_why = "It asks its crews before it writes a course, which matches testing with the people who use it."
+values_why = "It asks its crews before it writes a course, which matches testing with the people who use it, though its values were not found."
 open_to_home = "Yes"
-sources = [
-  "https://larkwater.example/about",
-  "https://larkwater.example/careers",
-  "https://larkwater.example/news/electric",
-  "https://island-notes.example/training-day",
-]
+website = "https://larkwater.example"
 
 
 [[advert]]
@@ -190,7 +206,6 @@ You would be at the museum in Cork two days a week. The role is permanent and fu
 decision = "include"
 skills_fit = "Medium"
 values = "High"
-values_why = "It starts from WCAG 2.2 AA, and watches classes use its lessons."
 company_name = "Quillhaven Museums"
 remote = "Ireland"
 location = "Hybrid, Cork, 2 days a week"
@@ -198,34 +213,42 @@ closes = "{{day + 11}}"
 open_to_home = "Yes"
 location_evidence = "at the museum in Cork two days a week"
 employment = "Permanent full-time"
-eligibility_note = "Two days a week at the museum in Cork."
-what_they_do = "Looks after four small museums in and around Cork, and makes lessons for schools that cannot visit."
+eligibility_note = ""
 reason = "The lessons and the care for access suit Robin, but half of the week is filming and editing, which Robin has hardly done."
 gaps = "Video filmed and edited by Robin: only short screen recordings so far."
 confidence = "High"
 needs_check = true
-would_change = "whether someone at the museum can film while Robin learns"
+hiring_for = "A trust with four small museums around Cork, hiring a producer to make lessons for schools that cannot visit."
+why_it_fits = "The lessons and the care for access suit you, because you have brought 60 courses up to WCAG 2.2 AA. Half of the week is filming, though, and that is new to you."
+values_why = "It starts from WCAG 2.2 AA and watches classes use its lessons, which matches two things that matter to you."
+falls_short = "About half of the job is filming and editing, and your evidence has only short screen recordings."
+lacks = ["video that you filmed and edited yourself"]
+has_in_part = ["lessons for people who are new to a subject, as yours were for staff and not for schools"]
+nice_to_have = []
+to_check = ["Could someone at the museum film while you learn?"]
 
 [advert.research]
-stands_for = "Quillhaven keeps four local collections open and free, and lends boxes of objects to schools ([about](https://quillhaven.example/about))."
-values = "\"Open to everyone\" is its one stated rule, and its access guide says how each building meets it ([access](https://quillhaven.example/access))."
-culture = "A team of 19, with volunteers at every museum ([about](https://quillhaven.example/about))."
-benefits = "28 days of leave and a public service pension ([work with us](https://quillhaven.example/work-with-us))."
+what_it_does = "Four local museums, open and free, which lend boxes of objects to schools ([about](https://quillhaven.example/about))."
+size = "A team of 19, with volunteers at every museum ([about](https://quillhaven.example/about))."
+stage = "Public money, agreed for this post for three years ([annual report](https://quillhaven.example/annual-report))."
+hires_from = "Ireland, as the post is based in Cork ([work with us](https://quillhaven.example/work-with-us))."
+values = "\"Open to everyone\" ([access](https://quillhaven.example/access))."
+red_flags = ["**The money for this post is agreed for three years** ([annual report](https://quillhaven.example/annual-report)), though the advert calls it permanent. Ask what happens then."]
+team = "You would work with the curators and with teachers. The advert does not say who else makes lessons."
+interview = "Not found"
+working_there = "Its access guide says how each building can be used by disabled visitors, so access is part of the daily work ([access](https://quillhaven.example/access))."
+pay = "€48,000 to €53,000 a year, by the advert"
+time_off = "28 days ([work with us](https://quillhaven.example/work-with-us))"
+money = "A public service pension ([work with us](https://quillhaven.example/work-with-us))"
+health_and_family = "Not given"
+learning = "Not given"
 employees_say = "Not found"
-certifications = "None found"
-news = "Its lighthouse reopened after two years of repairs ([news](https://quillhaven.example/news/lighthouse))."
-red_flags = "The money for this post is agreed for three years: ask what happens then ([annual report](https://quillhaven.example/annual-report))."
-hires_from = "Ireland: the post is based in Cork ([work with us](https://quillhaven.example/work-with-us))."
+news = ["**Launch:** its lighthouse reopened after two years of repairs ([news](https://quillhaven.example/news/lighthouse))"]
+not_found = "How it interviews, and what employees say."
 values_fit = "High"
-values_why = "It publishes how each museum can be used by disabled visitors, and tries its lessons in classrooms."
+values_why = "It publishes how disabled visitors can use each museum and tries its lessons in classrooms, which match accessibility and testing with the people who use it."
 open_to_home = "Yes"
-sources = [
-  "https://quillhaven.example/about",
-  "https://quillhaven.example/access",
-  "https://quillhaven.example/work-with-us",
-  "https://quillhaven.example/news/lighthouse",
-  "https://quillhaven.example/annual-report",
-]
+website = "https://quillhaven.example"
 
 
 [[advert]]
@@ -260,7 +283,6 @@ French is useful, as two of our four countries speak it. This is a permanent, fu
 decision = "include"
 skills_fit = "Medium"
 values = "High"
-values_why = "It works in very plain words, and changes each lesson after it hears from the farmers."
 company_name = "Brindlecroft"
 remote = "Europe"
 location = "Remote, Europe or Africa"
@@ -269,32 +291,41 @@ open_to_home = "Yes"
 location_evidence = "you can do it from anywhere in Europe or Africa"
 employment = "Permanent full-time"
 eligibility_note = ""
-what_they_do = "Teaches small farmers in four African countries about their soil, by text message and radio."
 reason = "Robin writes short, plain lessons and tries them with the people who use them, but never by text message or radio."
 gaps = "Lessons for text messages or radio. French, which is useful but not required."
 confidence = "Medium"
 needs_check = true
-would_change = "whether lessons on a warehouse scanner count as a small format"
+hiring_for = "A charity in Nairobi that teaches small farmers about their soil, hiring a designer for lessons by text message and radio."
+why_it_fits = "You write short, plain lessons and try them with the people who use them, which is how it works too, although never by text message or radio."
+values_why = "It works in very plain words and changes each lesson after it hears from the farmers, which matches what matters to you."
+falls_short = "It asks for lessons in a small format, and the nearest you have is a warehouse scanner."
+lacks = ["lessons for text messages or radio"]
+has_in_part = ["work with what stopped people from finishing, as your figures are from an employer's own staff"]
+nice_to_have = ["French"]
+to_check = ["Do lessons on a warehouse scanner count as a small format?"]
 
 [advert.research]
-stands_for = "Brindlecroft wants a farmer with a basic phone to get the same advice as one with a computer ([about](https://brindlecroft.example/about))."
-values = "\"Farmers mark our homework\" ([how we work](https://brindlecroft.example/how-we-work))."
-culture = "Every lesson is read aloud to three farmers before it is sent ([how we work](https://brindlecroft.example/how-we-work))."
-benefits = "25 days of leave and one visit to a farm each year ([join us](https://brindlecroft.example/join))."
-employees_say = "Not found"
-certifications = "None found"
-news = "Published what 90,000 farmers did after a year of lessons, with the parts that did not work ([report](https://brindlecroft.example/report))."
-red_flags = "Paid for by grants, the longest of which has two years left ([report](https://brindlecroft.example/report))."
+what_it_does = "Lessons about soil for 90,000 small farmers, by text message and radio ([about](https://brindlecroft.example/about))."
+size = "Not found"
+stage = "Paid for by grants, the longest of which has two years left ([report](https://brindlecroft.example/report))."
 hires_from = "Anywhere in Europe or Africa ([join us](https://brindlecroft.example/join))."
+values = "\"Farmers mark our homework\" ([how we work](https://brindlecroft.example/how-we-work))."
+red_flags = ["**Its longest grant has two years left** ([report](https://brindlecroft.example/report)), and this post is permanent. Ask what pays for it after that."]
+team = "You would write with the field officers, who are farmers themselves."
+interview = "Not found"
+working_there = "Every lesson is read aloud to three farmers before it is sent, and it is changed after the evening phone-ins ([how we work](https://brindlecroft.example/how-we-work))."
+pay = "€50,000 to €56,000 a year, by the advert"
+time_off = "25 days, and a visit to a farm each year ([join us](https://brindlecroft.example/join))"
+money = "Not given"
+health_and_family = "Not given"
+learning = "Not given"
+employees_say = "Not found"
+news = ["**Report:** published what farmers did after a year of lessons, with the parts that did not work ([report](https://brindlecroft.example/report))"]
+not_found = "How many people work there, how it interviews, and what employees say."
 values_fit = "High"
-values_why = "It reads every lesson aloud to three farmers first, and publishes what did not work."
+values_why = "It reads every lesson aloud to three farmers first and publishes what did not work, which matches testing with the people who use it."
 open_to_home = "Yes"
-sources = [
-  "https://brindlecroft.example/about",
-  "https://brindlecroft.example/how-we-work",
-  "https://brindlecroft.example/join",
-  "https://brindlecroft.example/report",
-]
+website = "https://brindlecroft.example"
 
 
 [[advert]]
@@ -329,7 +360,6 @@ The role is permanent and full-time. You can work from home anywhere in the UK o
 decision = "exclude"
 skills_fit = "Low"
 values = "Medium"
-values_why = "It is a university, though the advert says little about how it teaches."
 company_name = "Marrowdene University"
 remote = "Ireland"
 location = "Remote, UK or Ireland"
@@ -338,12 +368,18 @@ open_to_home = "Yes"
 location_evidence = "You can work from home anywhere in the UK or Ireland"
 employment = "Permanent full-time"
 eligibility_note = "On the help desk one week in three."
-what_they_do = "A university with 11,000 students."
-reason = "The job is to run the Moodle service. Robin has made courses on Moodle, but has never looked after a server."
+reason = "The job is to run the Moodle service, and the evidence has courses made on Moodle but no server looked after."
 gaps = "Two years as the administrator of a learning platform. Databases. Connecting one system to another."
 confidence = "High"
 needs_check = false
-would_change = ""
+hiring_for = ""
+why_it_fits = ""
+values_why = ""
+falls_short = ""
+lacks = []
+has_in_part = []
+nice_to_have = []
+to_check = []
 
 
 [[advert]]

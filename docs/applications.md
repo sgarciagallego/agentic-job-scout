@@ -28,12 +28,12 @@ Add [poppler](install.md#optional-extras) if you can. The checks can then read y
 
 One rough sentence of your own does more for a letter than anything the AI can infer.
 
-1. Open the card, and read the facts about the company under Summary.
+1. Open the card, and read what the employer does. Its `Company` note has more.
 2. Type your reason in `motivation`, near the top, such as "My sister uses a braille display, and theirs is the only one she likes." Spelling and style do not matter.
 
 The card then shows your sentence in place of "Add motivation". If it shows neither, [put that right](troubleshooting.md#cards-and-the-board).
 
-You can leave it empty. The letter then gives a reason that the AI inferred, and the role's Log says so. Put your reason in `motivation`, as the check [does not count one under "My notes"](checks.md#a-reason-that-would-fit-another-company).
+You can leave it empty. The letter then gives a reason that the AI inferred, and the role's `Application` note says so. Put your reason in `motivation`, as the check [does not count one under "My notes"](checks.md#a-reason-that-would-fit-another-company).
 
 <a id="drafting"></a>
 <a id="draft-it"></a>
@@ -42,7 +42,7 @@ You can leave it empty. The letter then gives a reason that the AI inferred, and
 
 1. Move the card into **To draft**, by dragging it or [from the keyboard](daily-use.md#move-a-card-without-dragging). Or run `./rolecrawl draft "<Company>"`.
 2. Wait 5 to 15 minutes, or longer the first time. The card is in Drafting meanwhile.
-3. When the card is in **Ready to apply**, open the role's `Application` note. Its Documents section links the PDFs.
+3. When the card is in **Ready to apply**, open the role's `Application` note. The table under Documents links the PDFs.
 
 You can move several cards at once. [How it works](how-it-works.md#drafting) says what the AI does with them.
 
@@ -50,12 +50,15 @@ You can move several cards at once. [How it works](how-it-works.md#drafting) say
 
 ## 🔍 Read what it wrote
 
-What you send is your own statement, so read both documents. Change anything you would never say yourself. The `Application` note says where to look first:
+What you send is your own statement, so read both documents. Change anything you would never say yourself.
 
-- **"Used in the letter"** has your reasons for applying. Without your motivation, they are the AI's, so keep only the true ones.
-- **"comes only from the advert"** in the Log marks a number that is the employer's, so check that its sentence claims nothing for you.
-- **"may go beyond your evidence"** in the Log quotes a limit you gave. Reword the sentence if a reader would believe more than is true.
-- **"Gaps for the letter"** has what the letter leaves out about you, so have those answers ready for an interview.
+The `Application` note says where to look first, under "Reread before you send". Tick each point once you have looked at it:
+
+- **"comes only from the advert"** marks a number that is the employer's, so check that its sentence claims nothing for you.
+- **"may go beyond your evidence"** quotes a limit you gave. Reword the sentence if a reader would believe more than is true.
+- **"The reason for wanting the job is the AI's, not yours"** is there when you gave none. Read it under "The reason your letter gives", and keep it only if it is true.
+
+Before an interview, read the `Preparation` note. "If they ask about a gap" has an answer for what the letter leaves out about you.
 
 [The rules for CVs and cover letters](application-rules.md) say what each document holds, and what is checked.
 
@@ -71,7 +74,7 @@ Correct the wording yourself, or have it written again.
 1. Open the HTML file of the CV or the letter in a text editor. It is in the role's folder, beside the PDF.
 2. Change the words, and save.
 
-The watcher prints the PDF again, runs the checks, and writes the result at the end of the Log. The card is then in Ready to apply when every check passes, and in Draft failed when one does not.
+The watcher prints the PDF again, runs the checks, and writes the result in the `Application` note. The card is then in Ready to apply when every check passes, and in Draft failed when one does not.
 
 Without the watcher, print the page to PDF from your browser. Then run `./rolecrawl check "<Company>"`, which lists what to fix or says "Ready to send".
 
@@ -86,7 +89,7 @@ The new draft starts from scratch and never reads the one before, which goes to 
 
 ## 🚧 When a draft stops
 
-- **The card is in Draft failed.** The last line of the Log says why. [Look it up](troubleshooting.md#drafts-and-their-checks), and [change the draft](#changing-a-draft), which was kept.
+- **The card is in Draft failed.** The top of its `Application` note says why. [Look it up](troubleshooting.md#drafts-and-their-checks), and [change the draft](#changing-a-draft), which was kept.
 - **The card is back in To draft.** The AI is out of reach, and an [alert](alerts.md) says why. The draft starts once it is back.
 
 <a id="after-you-apply"></a>

@@ -741,7 +741,8 @@ def ai_problems(raw: dict[str, Any]) -> list[str]:
 
 
 # Names that are never on the internet: RFC 6761, RFC 6762, RFC 8375, and ICANN's reservation of .internal in 2024.
-OWN_NETWORK = (".localhost", ".local", ".home.arpa", ".internal")
+# The last five are those that RFC 6762 (appendix G) knows from private networks.
+OWN_NETWORK = (".localhost", ".local", ".home.arpa", ".internal", ".intranet", ".private", ".corp", ".home", ".lan")
 
 
 def in_the_clear(url: str) -> bool:

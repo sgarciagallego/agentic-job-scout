@@ -129,6 +129,7 @@ docker compose run --rm -T rolecrawl init --defaults --force
 docker compose up -d
 ```
 
+- **Older roles keep their headings,** also with `--force`, as that takes calls to the AI. To [move them](older-roles.md), run `docker compose run --rm rolecrawl init` in a terminal.
 - **Without `--force`,** it changes no note, and still exits with code 0. If the update needed that change, the watcher waits and other commands stop.
 - **An exit code of 1** means that the vault or its roles folder is missing, or cannot be written to. Mend that, and try again.
 - **If you took the roles folder away yourself,** run `docker compose run --rm rolecrawl init` once in a terminal, and say yes.

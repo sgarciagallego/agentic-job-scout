@@ -56,7 +56,7 @@ The letter never says what you lack, and never hints that you have it:
 
 It names a gap only when the advert or "My notes" asks, or the law requires what is missing, such as a licence. A limit on your work, such as "it isn't in use yet", stays.
 
-What was left out is in the role's `Application` note, where "Gaps for the letter" has an honest answer to have ready for each. Location, remote work, visas and the office never go in a letter either. Those are under "Questions to ask them", for the interview.
+What was left out is in the role's `Preparation` note, where "If they ask about a gap" has an honest answer to have ready for each. Location, remote work, visas and the office never go in a letter either. Those are under "Questions to ask them", for the interview.
 
 <a id="what-goes-on-the-cv"></a>
 
@@ -120,7 +120,7 @@ The PDF then gets the value and the HTML never does, whatever word in lower case
 
 Every draft is checked, also after you edit it. A new one that fails is written again, up to three times in all. Your own edit never is, so correct it and save it again.
 
-A warning is only listed in the Log.
+A warning is only listed under "Reread before you send", in the role's `Application` note.
 
 | What | Its checks |
 |---|---|

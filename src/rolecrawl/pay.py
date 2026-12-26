@@ -102,6 +102,8 @@ def dollar_note(job: Job, rules: Rules) -> str:
     return 'The advert gives only "$", read as US dollars.' if "$" in job["pay"] else ""
 
 
+NOT_GIVEN = "Not given"  # as layout.py has it for every fact
+MARKET_SOURCE = "https://www.itjobswatch.co.uk"
 # The fixed values of a note's pay_basis property.
 ADVERTISED, COMPANY, MARKET, UNKNOWN = (
     "Advertised",
@@ -111,24 +113,54 @@ ADVERTISED, COMPANY, MARKET, UNKNOWN = (
 )
 
 
-def rate_note(said: figures.Reading, code: str) -> str:
-    """How a rate relates to a year, for the note: nothing for yearly pay."""
-    if said.per == "year" or said.high is None:
-        return ""
-    if said.per == "month":
-        return " The year shown is 12 months of it."
-    most = places.money(said.high * figures.IN_A_YEAR[said.per], code)
-    how = "260 days" if said.per == "day" else "40 hours in each of 52 weeks"
-    return f" That is at most {most} a year, for {how}."
+def in_words(low: int | None, high: int, code: str) -> str:
+    """A range for a year as a sentence has it: "£60,000 to £75,000 a year", or "Up to £75,000 a year"."""
+    start = f"{places.money(low, code)} to" if low else "Up to"
+    return f"{start} {places.money(high, code)} a year"
+
+
+def stated(said: figures.Reading, advertised: str, code: str) -> str:
+    """The pay that an advert states, for the note: for a year where it can be, with its own words when they differ."""
+    if said.per in ("day", "hour") and said.high:
+        most = places.money(said.high * figures.IN_A_YEAR[said.per], code)
+        how = "260 days" if said.per == "day" else "40 hours in each of 52 weeks"
+        converted = f", converted to {code}" if said.converted else ""
+        return f"{advertised}. That is at most {most} a year, for {how}{converted}"
+    low, high = said.yearly
+    amount = in_words(low, high or 0, code)
+    if said.converted:
+        return f"{amount}, converted to {code}. The advert says {advertised}"
+    return f"{amount}, for 12 months. The advert says {advertised}" if said.per == "month" else amount
+
+
+def market_rate(title: str, low: int, high: int) -> str:
+    """What others pay, for the table in Index, with the credit that the figures' licence asks for.
+
+    Rounded figures say so, as market_basis() gives the exact ones a few lines below.
+    """
+    about = "" if (round5k(low), round5k(high)) == (low, high) else "about "
+    return (
+        f"The middle half of UK adverts for {'an' if title[0] in 'aeiou' else 'a'} {title} pay "
+        f"{about}£{round5k(low):,} to £{round5k(high):,} ([ITJobsWatch]({MARKET_SOURCE}), CC BY-NC-SA)"
+    )
+
+
+def market_basis(low: int, high: int, median: int, adverts: int, period: str) -> str:
+    """The exact figures that market_rate() rounds, and what they are from, for the fold below the table."""
+    when = f" in the {period}" if period else ""
+    return (
+        f"The middle half is £{low:,} to £{high:,} and the median £{median:,}, "
+        f"from {adverts:,} permanent adverts{when}. The rate is the market's, not this company's"
+    )
 
 
 def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, Any]:
     """Pay for an included role, in the note's standard form.
 
     Returns pay_min and pay_max (a year, in the pay currency, or None), pay_basis (one of the values
-    above), pay_advertised (the advert's own wording, or ""), detail (a sentence on
-    where the figures came from, for the note's body) and, with a figure of the company's own, check
-    (a currency that was assumed, for you to confirm, or "").
+    above), pay_advertised (the advert's own wording, or ""), detail (the pay in words, or that it is not given and
+    what others say, for the table in Index) and, with a figure of the company's own, check
+    (a currency that was assumed, for you to confirm, or ""). A market rate has more: the figures it is from.
     """
     rules = Rules(settings.with_defaults({"job_titles": []} | (cfg or {})))
     home = places.country(rules.cfg)
@@ -138,23 +170,18 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
     low, high = said.yearly
     if said.high:
         advertised = advertised or (said.words if said.per != "year" else "")
-        detail = "Stated in the advert"
-        if said.converted:
-            detail += f" ({advertised}), converted to {code}"
-        elif said.per != "year":
-            detail += f" ({advertised})"
-        detail += "." + rate_note(said, code)
         return {
             "pay_min": low,
             "pay_max": high,
             "pay_basis": ADVERTISED,
             "pay_advertised": advertised,
-            "detail": detail,
+            "detail": stated(said, advertised, code),
             "check": dollar_note(job, rules),
         }
     advertised = advertised or said.words
-    unread = (
-        f'The advert states pay, but rolecrawl could not read it as a year\'s: "{said.words}". ' if said.words else ""
+    # "Not given" would be wrong of an advert that states pay in a way that cannot be read
+    ungiven = (
+        f'The advert says "{said.words}", which rolecrawl could not read as a year\'s pay' if said.words else NOT_GIVEN
     )
     same: list[tuple[str, str, tuple[int | None, int | None]]] = []
     doubts: list[str] = []
@@ -167,7 +194,7 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
             doubts.append(dollar_note(j, rules).replace("The advert gives", "Another advert of theirs gives"))
     if same:
         lows = [r[0] or r[1] or 0 for _, _, r in same]
-        detail = unread + "The same company's other adverts: " + "; ".join(f"{t}: {p}" for t, p, _ in same) + "."
+        detail = f"{ungiven}. The same company's other adverts: {'; '.join(f'{t}: {p}' for t, p, _ in same)}"
         return {
             "pay_min": min(lows),
             "pay_max": max(r[1] or 0 for _, _, r in same),
@@ -179,22 +206,18 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
     covered = home["code"] == _MARKET["country"] and code == _MARKET["currency"]
     m = market(job["title"]) if covered else None
     if m and m.get("median"):
-        detail = (
-            f"{unread}UK market rate, not this company's: ITJobsWatch '{m['title']}', permanent adverts, {m['period']}: "
-            f"median £{m['median']:,}, middle half £{m['p25']:,} to £{m['p75']:,}, {m['n']} salaries quoted. "
-            f"Data CC BY-NC-SA, itjobswatch.co.uk."
-        )
         return {
             "pay_min": round5k(m["p25"]),
             "pay_max": round5k(m["p75"]),
             "pay_basis": MARKET,
             "pay_advertised": advertised,
-            "detail": detail,
+            "detail": f"{ungiven}. {market_rate(m['title'], m['p25'], m['p75'])}",
+            "more": market_basis(m["p25"], m["p75"], m["median"], m["n"], m["period"]),
         }
     return {
         "pay_min": None,
         "pay_max": None,
         "pay_basis": UNKNOWN,
         "pay_advertised": advertised,
-        "detail": f"{unread}Ask on the first call." if unread else "No pay data found: ask on the first call.",
+        "detail": ungiven,
     }

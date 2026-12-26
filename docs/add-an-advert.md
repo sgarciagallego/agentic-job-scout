@@ -73,7 +73,9 @@ Put the job's title on the first line, and the link in all the same. Leave out a
 
 ## 🎯 What you get
 
-The role has the same notes as any other. If a run would have left it out, "Before you apply" in its `Index` says why, with the setting behind each rule. That can show you [a rule that is too strict](what-it-looks-for.md#job-titles-and-words).
+The role has the same notes as any other. If a run would have left it out, "Your rules" at the top of its `Index` says for what.
+
+Open the fold below that table for the setting behind each rule. That can show you [a rule that is too strict](what-it-looks-for.md#job-titles-and-words).
 
 Each advert costs one rating and one look at the company. `max_calls_per_day` and `monthly_budget` count these, and the limits for a run do not.
 
@@ -90,7 +92,7 @@ A run rates each advert once, and again only when its text changes. After you ch
 ./rolecrawl add <link>
 ```
 
-The run note has the link of each one under "Borderline". For any other, look in `~/.local/share/rolecrawl/reviews/`. The file of the day that it was rated, `<date>_reviewed.json`, has each link with the AI's reasons.
+The run note has the link of each one under "Worth knowing" or "Turned down by the AI". For any other, look in `~/.local/share/rolecrawl/reviews/`. The file of the day that it was rated, `<date>_reviewed.json`, has each link with the AI's reasons.
 
 If its page is closed or cannot be read, [give the advert's text](#when-the-page-cannot-be-read) too.
 

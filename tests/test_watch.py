@@ -1,4 +1,4 @@
-"""Tests for watch.py: the loop, what a card's column asks for, Status.md, the bin and `restore`."""
+"""Tests for watch.py: the loop, what a card's column asks for, Status.md and the bin."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from unittest import mock
 
 from rolecrawl import binned, cards, common, draft, files, names, notify, restore, roles, schedule, settings, ui, watch
 
-from .support import CFG, ROLE, Board, RoleBoard, held_files, own_state_folder, wait_for
+from .support import ROLE, Board, RoleBoard, held_files, own_state_folder, wait_for
 
 
 class MovedCards(RoleBoard):
@@ -942,21 +942,3 @@ class Visibility(MovedCards):
             "- **Watcher:**",
         ):
             self.assertIn(line, text)
-
-
-class Restore(unittest.TestCase):
-    def test_restore_says_what_it_did_on_stderr_and_prints_nothing_on_stdout(self) -> None:
-        import io
-
-        out, err = io.StringIO(), io.StringIO()
-        with (
-            mock.patch.object(restore, "config", return_value=CFG),
-            mock.patch.object(restore, "restore", return_value=Path("Roles/Acme, Engineer")),
-            mock.patch("sys.argv", ["restore", "Acme"]),
-            mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            restore.main()
-        self.assertEqual(out.getvalue(), "")
-        self.assertIn("Restored Acme, Engineer", err.getvalue())

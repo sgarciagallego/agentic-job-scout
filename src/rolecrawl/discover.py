@@ -34,8 +34,9 @@ from typing import Any
 
 from . import common, files, systems, ui, work_marks
 from .collect import READING, SourceDownError, board, must_list, personio_feed, read_each, title_ok, workday_search
-from .common import Refusal, add_companies, load_companies, slug_ok
+from .common import Refusal
 from .gate import Rules
+from .job_boards import add_companies, load_companies, slug_ok
 from .listings import job
 from .log_lines import setup_logging
 from .saved_files import load_state, save_state

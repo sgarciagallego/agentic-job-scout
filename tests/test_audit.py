@@ -32,7 +32,7 @@ from types import ModuleType
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, connections, files
+from rolecrawl import common, connections, files, job_boards
 
 from .support import section
 
@@ -1709,7 +1709,7 @@ print(json.dumps([said, [os.environ.get(name) for name in ("GITHUB_TOKEN", "ROLE
 
         shipped = [{"ats": "ashby", "slug": "shipped"}]
         whole = [{"ats": ats, "slug": "listed"} for ats in discover.TYPES]
-        with mock.patch.object(common, "load_companies", return_value=shipped):
+        with mock.patch.object(job_boards, "load_companies", return_value=shipped):
             for answer, said, listed in (
                 (whole, "", whole),
                 (whole[1:], f"it lists no job board on {whole[0]['ats']}", [*whole[1:], *shipped]),

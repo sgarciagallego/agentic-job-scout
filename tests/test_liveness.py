@@ -9,8 +9,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import liveness, vault_files, yaml_text
-from rolecrawl.liveness import BOARD, board_of, slug_of
+from rolecrawl import job_boards, liveness, vault_files, yaml_text
+from rolecrawl.job_boards import BOARD, board_of, slug_of
 from rolecrawl.yaml_text import set_field
 
 from .support import CFG, only_in_cloud
@@ -134,11 +134,18 @@ class BoardAddresses(unittest.TestCase):
             with self.subTest(url):
                 self.assertIsNone(board_of(url))
 
+    def test_an_address_in_capitals_names_its_board_and_its_job_too(self) -> None:
+        self.assertEqual(board_of("HTTPS://JOBS.ASHBYHQ.COM/Acme/1"), {"ats": "ashby", "slug": "Acme"})
+        for job in ("78d7e682-abcd-4bcd-8bcd-0123456789ab", "/j/3f4a5b6c7d"):
+            with self.subTest(job):
+                self.assertEqual(job_boards.job_ids(f"https://jobs.example/acme/{job}".upper()), {job})
+
     def test_the_boards_recognised_before_are_recognised_as_before(self) -> None:
         cases = {
             "https://jobs.ashbyhq.com/bjakcareer/78d7e682": {"ats": "ashby", "slug": "bjakcareer"},
             "https://job-boards.greenhouse.io/acme/jobs/4012345": {"ats": "greenhouse", "slug": "acme"},
             "https://jobs.lever.co/acme/x": {"ats": "lever", "slug": "acme"},
+            "https://jobs.eu.lever.co/acme/x": {"ats": "lever", "slug": "acme"},
             "https://acme.recruitee.com/o/x": {"ats": "recruitee", "slug": "acme"},
             "https://apply.workable.com/acme/j/3F4A5B6C7D/": {"ats": "workable", "slug": "acme"},
             "https://apply.workable.com/jj/j/3F4A5B6C7D/": {"ats": "workable", "slug": "jj"},

@@ -23,12 +23,12 @@ from rolecrawl import (
     ai_anthropic,
     ai_program,
     changes,
-    common,
     connections,
     draft,
     export,
     files,
     gate,
+    job_boards,
     layout,
     liveness,
     llm,
@@ -697,7 +697,7 @@ class NothingSlowUnderTheLock(unittest.TestCase):
             ):
                 for name in saved_files.SHARED_STATE:
                     saved_files.update_state(name, lambda now: now, {} if name != "seen.json" else [])
-                common.add_companies([{"ats": "lever", "slug": "acme"}])
+                job_boards.add_companies([{"ats": "lever", "slug": "acme"}])
                 llm.record(ai.Usage(model="claude-sonnet-5-5"), "anthropic")
                 changes.save({"a": {"fp": "1"}}, {})
                 run.remember_reviewed([job], {})

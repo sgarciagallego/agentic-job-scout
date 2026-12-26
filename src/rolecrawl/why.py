@@ -29,10 +29,10 @@ from . import (
     binned,
     changes,
     collect,
-    common,
     files,
     gate,
     index_note,
+    job_boards,
     listings,
     liveness,
     names,
@@ -802,7 +802,7 @@ def every_board(cfg: Config) -> Iterator[tuple[str, dict[str, str]]]:
     for w in cfg.get("watchlist", []):
         for board in watchlist_boards({"watchlist": [w]}):
             yield w.get("name", ""), board
-    for board in common.load_companies():
+    for board in job_boards.load_companies():
         yield board.get("name", ""), board
 
 
@@ -818,7 +818,7 @@ def said_of_boards(boards: list[dict[str, str]], saved: bool) -> str:
         return f"{said} It did not answer in the last run."
     if last and (saved or not last["count"]):
         said += f" The last run took {last['count']:,} adverts from it" + (", and none fits." if last["count"] else ".")
-    if f"{board['ats']}:" in liveness.PARTIAL:
+    if f"{board['ats']}:" in job_boards.PARTIAL:
         said += " From there it takes only those with a title like yours (job_titles)."
     return said
 

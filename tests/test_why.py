@@ -23,6 +23,7 @@ from rolecrawl import (
     cli,
     common,
     gate,
+    job_boards,
     listings,
     liveness,
     names,
@@ -67,7 +68,7 @@ class Fixture(unittest.TestCase):
                 side_effect=lambda name, default: self.seen if name == "seen.json" else default,
             ),
             mock.patch.object(settings_file, "config", side_effect=lambda: self.cfg),
-            mock.patch.object(common, "load_companies", return_value=[{"ats": "ashby", "slug": "hopper"}]),
+            mock.patch.object(job_boards, "load_companies", return_value=[{"ats": "ashby", "slug": "hopper"}]),
         ):
             self.enterContext(patch)
 
@@ -725,7 +726,7 @@ class NeverSeen(Fixture):
     def board(self, asked: str, board: dict[str, str], health: dict[str, Any] | None = None) -> str:
         """What is said of a company whose job board is the only one on the lists."""
         with (
-            mock.patch.object(common, "load_companies", return_value=[board]),
+            mock.patch.object(job_boards, "load_companies", return_value=[board]),
             mock.patch.object(
                 saved_files, "load_state", side_effect=lambda name, _: (health or {}) if "health" in name else []
             ),

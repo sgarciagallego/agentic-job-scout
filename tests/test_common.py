@@ -26,6 +26,7 @@ from rolecrawl import (
     common,
     draft,
     files,
+    job_boards,
     layout,
     listings,
     names,
@@ -62,15 +63,30 @@ class CompanyLists(unittest.TestCase):
             shipped, mine = Path(tmp) / "data.json", Path(tmp) / "data" / "companies.json"
             shipped.write_text(json.dumps([{"ats": "ashby", "slug": "Acme"}]), encoding="utf-8")
             with (
-                mock.patch.object(common, "COMPANIES", shipped),
-                mock.patch.object(common, "MY_COMPANIES", mine),
+                mock.patch.object(job_boards, "COMPANIES", shipped),
+                mock.patch.object(job_boards, "MY_COMPANIES", mine),
                 mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
-                added = common.add_companies([{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "beta"}])
+                added = job_boards.add_companies([{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "beta"}])
                 self.assertEqual(added, [{"ats": "lever", "slug": "beta"}])
-                self.assertEqual([c["slug"] for c in common.load_companies()], ["Acme", "beta"])
+                self.assertEqual([c["slug"] for c in job_boards.load_companies()], ["Acme", "beta"])
             self.assertEqual(json.loads(shipped.read_text(encoding="utf-8")), [{"ats": "ashby", "slug": "Acme"}])
             self.assertEqual(json.loads(mine.read_text(encoding="utf-8")), [{"ats": "lever", "slug": "beta"}])
+
+    def test_a_board_found_twice_is_added_once_and_one_in_both_lists_is_read_once(self) -> None:
+        beta, gamma = {"ats": "lever", "slug": "beta"}, {"ats": "lever", "slug": "gamma"}
+        with tempfile.TemporaryDirectory() as tmp:
+            shipped, mine = Path(tmp) / "data.json", Path(tmp) / "data" / "companies.json"
+            shipped.write_text("[]", encoding="utf-8")
+            with (
+                mock.patch.object(job_boards, "COMPANIES", shipped),
+                mock.patch.object(job_boards, "MY_COMPANIES", mine),
+                mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
+            ):
+                self.assertEqual(job_boards.load_companies(), [])
+                self.assertEqual(job_boards.add_companies([beta, beta | {"slug": "Beta"}, gamma]), [beta, gamma])
+                shipped.write_text(json.dumps([beta]), encoding="utf-8")  # as when a later version ships it too
+                self.assertEqual(job_boards.load_companies(), [beta, gamma])
 
 
 BAD_SLUGS = {
@@ -89,15 +105,32 @@ class BoardSlugs(unittest.TestCase):
     """A board's slug becomes part of its address, so only a slug its ATS could have is used."""
 
     def test_every_shipped_board_has_a_slug_its_ats_can_have(self) -> None:
-        shipped = json.loads(common.COMPANIES.read_text(encoding="utf-8"))
+        shipped = json.loads(job_boards.COMPANIES.read_text(encoding="utf-8"))
         self.assertGreater(len(shipped), 1000)
-        self.assertEqual([e for e in shipped if not common.slug_ok(e)], [])
+        self.assertEqual([e for e in shipped if not job_boards.slug_ok(e)], [])
 
     def test_a_slug_that_would_change_the_host_or_path_is_refused(self) -> None:
         for ats, slugs in BAD_SLUGS.items():
             for slug in slugs:
                 with self.subTest(ats=ats, slug=slug):
-                    self.assertFalse(common.slug_ok({"ats": ats, "slug": slug}))
+                    self.assertFalse(job_boards.slug_ok({"ats": ats, "slug": slug}))
+
+    def test_no_ats_takes_a_slug_that_holds_more_than_its_place_in_the_address(self) -> None:
+        anywhere = ["", "..", "../x", "a/b", "a?b", "a#b", "a@x.example", "a b", "acme\r\nX-Other: 1", "x.example/?"]
+        in_the_host = ("recruitee", "pinpoint", "personio", "hibob", "teamtailor", "breezy")
+        in_the_path = ("greenhouse", "ashby", "lever", "workable", "smartrecruiters")
+        for ats in job_boards.SLUGS:
+            bad = list(anywhere)
+            if ats in in_the_host:  # one label: a dot would name another host, and no label is over 63 long
+                bad += ["x.example", "acme_labs", "-acme", "acme-", "a" * 64]
+            elif ats in in_the_path:
+                bad += [".hidden", "a" * 101]
+            else:
+                self.assertEqual(ats, "workday")
+                bad += ["acme", "x.example/wd1/site", "acme/wd1/" + "a" * 101, "acme/wd1/site?x"]
+            for slug in bad:
+                with self.subTest(ats=ats, slug=slug):
+                    self.assertFalse(job_boards.slug_ok({"ats": ats, "slug": slug}))
 
     def test_slugs_as_real_boards_write_them_are_kept(self) -> None:
         for ats, slug in (
@@ -109,26 +142,26 @@ class BoardSlugs(unittest.TestCase):
             ("workday", "zebra/wd501/Zebra_careers"),
         ):
             with self.subTest(ats=ats, slug=slug):
-                self.assertTrue(common.slug_ok({"ats": ats, "slug": slug}))
+                self.assertTrue(job_boards.slug_ok({"ats": ats, "slug": slug}))
 
     def test_a_workday_board_number_in_another_scripts_digits_is_refused(self) -> None:
-        self.assertFalse(common.slug_ok({"ats": "workday", "slug": "acme/wd\u0661/site"}))
+        self.assertFalse(job_boards.slug_ok({"ats": "workday", "slug": "acme/wd\u0661/site"}))
 
     def test_a_board_on_no_ats_rolecrawl_reads_or_with_no_text_slug_is_refused(self) -> None:
         for entry in ({"ats": "careers", "slug": "acme"}, {"ats": "ashby", "slug": None}, {"ats": "ashby"}):
             with self.subTest(entry=entry):
-                self.assertFalse(common.slug_ok(entry))
+                self.assertFalse(job_boards.slug_ok(entry))
 
     def test_a_board_with_a_bad_slug_is_never_added_to_your_list(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             shipped, mine = Path(tmp) / "data.json", Path(tmp) / "data" / "companies.json"
             shipped.write_text("[]", encoding="utf-8")
             with (
-                mock.patch.object(common, "COMPANIES", shipped),
-                mock.patch.object(common, "MY_COMPANIES", mine),
+                mock.patch.object(job_boards, "COMPANIES", shipped),
+                mock.patch.object(job_boards, "MY_COMPANIES", mine),
                 mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
-                added = common.add_companies(
+                added = job_boards.add_companies(
                     [{"ats": "recruitee", "slug": "x.example/?"}, {"ats": "lever", "slug": "beta"}]
                 )
             self.assertEqual(added, [{"ats": "lever", "slug": "beta"}])

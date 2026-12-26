@@ -158,11 +158,11 @@ jobs:
         run: |
           rolecrawl --help
           python - <<'EOF'
-          from rolecrawl import common, files, places
+          from rolecrawl import common, files, job_boards, places  # common reads data/hosts.toml as it loads
           for name in ("review", "research", "research-web", "research-writing"):
               meta, _ = files.prompt_file(name)
               files.prompt(name, **{key: "x" for key in meta["placeholders"]})
-          assert places.COUNTRIES and common.COMPANIES.is_file()
+          assert places.COUNTRIES and job_boards.COMPANIES.is_file()
           for path in ("templates/Evidence.md", "templates/job-tracker.css", "config.example.toml", "config.schema.json"):
               assert files.find(path).is_file(), path
           print("every shipped file is in the wheel")
@@ -193,11 +193,11 @@ jobs:
         run: |
           rolecrawl.exe --help
           python - <<'EOF'
-          from rolecrawl import common, files, places
+          from rolecrawl import common, files, job_boards, places  # common reads data/hosts.toml as it loads
           for name in ("review", "research", "research-web", "research-writing"):
               meta, _ = files.prompt_file(name)
               files.prompt(name, **{key: "x" for key in meta["placeholders"]})
-          assert places.COUNTRIES and common.COMPANIES.is_file()
+          assert places.COUNTRIES and job_boards.COMPANIES.is_file()
           for path in ("templates/Evidence.md", "templates/job-tracker.css", "config.example.toml", "config.schema.json"):
               assert files.find(path).is_file(), path
           print("every shipped file is in the wheel")

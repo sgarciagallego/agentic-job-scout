@@ -1323,10 +1323,17 @@ class BoardSlugsChecked(unittest.TestCase):
                 board(ats, {}, slug=slug)
 
     def test_an_advert_address_with_an_odd_slug_tries_the_page_and_never_the_board(self) -> None:
-        found, asked, fetch = read_advert("https://jobs.ashbyhq.com/..%2F..%2Fx/1234567", {})
-        self.assertEqual(asked, [])
-        fetch.assert_called_once()
-        self.assertNotEqual(found.route, collect.Route.BOARD)
+        for url in (
+            "https://jobs.ashbyhq.com/..%2F..%2Fx/1234567",
+            # The two that are asked for the one posting, and not for their whole board
+            "https://jobs.smartrecruiters.com/..%2F..%2Fx/743999900097990-frontend-engineer",
+            "https://acme.wd1.myworkdayjobs.com/..%2F..%2Fx/job/London/Frontend_R-1234567",
+        ):
+            with self.subTest(url):
+                found, asked, fetch = read_advert(url, {})
+                self.assertEqual(asked, [])
+                fetch.assert_called_once()
+                self.assertNotEqual(found.route, collect.Route.BOARD)
 
 
 class OneAdvertFromABoard(unittest.TestCase):

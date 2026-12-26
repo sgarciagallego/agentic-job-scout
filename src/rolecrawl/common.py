@@ -1,4 +1,4 @@
-"""Shared helpers for the job pipeline: HTTP, and the list of company job boards."""
+"""Fetching from the web: pages and JSON, each site's turns and robots.txt, and why there was no answer."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import http.client
 import json
 import logging
 import math
-import re
 import threading
 import time
 import urllib.error
@@ -23,10 +22,6 @@ from typing import IO, Any
 
 from . import connections, files, robots, saved_files, sites
 
-# The company job boards each run reads in full: a shared starting list that ships with the code,
-# plus the boards your own runs found, because they follow your job titles.
-COMPANIES = files.SHIPPED / "data" / "companies.json"
-MY_COMPANIES = saved_files.DATA / "companies.json"
 PROJECT_URL = "https://github.com/sgarciagallego/rolecrawl"
 ROBOTS_DAYS = 1  # RFC 9309: a cached robots.txt should not be used for more than 24 hours
 ROBOTS_OLDEST = 30  # days: how old a copy may stand in while the site cannot give a new one, as Google's crawler has it
@@ -746,59 +741,3 @@ def get_json(url: str, **kw: Any) -> Any:
         return json.loads(body) if body else None
     except ValueError:
         return None
-
-
-# What a board's slug may hold on each ATS. A slug is put into the board's address, so anything else could point a
-# fetch at another host or path: "x.example/?" in https://{slug}.recruitee.com/api/offers/ reaches x.example. Each
-# pattern fits the place its reader puts the slug, and every entry in the shipped list and the career-ops registry.
-_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"  # a host name's first label: <slug>.recruitee.com
-_SEGMENT = r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}"  # one path segment, never "." or "..": jobs.ashbyhq.com/<slug>
-SLUGS = {
-    **dict.fromkeys(("greenhouse", "ashby", "lever", "workable", "smartrecruiters"), re.compile(_SEGMENT)),
-    **dict.fromkeys(("recruitee", "pinpoint", "personio", "hibob", "teamtailor", "breezy"), re.compile(_LABEL)),
-    "workday": re.compile(rf"{_LABEL}/wd[0-9]{{1,3}}/[A-Za-z0-9_-]{{1,100}}"),  # tenant/wdN/site
-}
-
-
-def slug_ok(entry: dict[str, Any]) -> bool:
-    """Whether a board's slug is one its ATS can have, so its address stays on that ATS's own host."""
-    pattern = SLUGS.get(str(entry.get("ats", "")))
-    slug = entry.get("slug")
-    return bool(pattern and isinstance(slug, str) and pattern.fullmatch(slug))
-
-
-def board_key(entry: dict[str, Any]) -> tuple[str, str]:
-    """A board's identity: its ATS and its slug, ignoring case."""
-    return entry["ats"], entry["slug"].lower()
-
-
-def load_companies() -> list[dict[str, str]]:
-    """Every board to read: the shipped list, then the ones your runs added, without repeats."""
-    out: list[dict[str, str]] = []
-    have: set[tuple[str, str]] = set()
-    for path in (COMPANIES, MY_COMPANIES):
-        for e in json.loads(path.read_text(encoding="utf-8")) if path.exists() else []:
-            if board_key(e) not in have:
-                have.add(board_key(e))
-                out.append(e)
-    return out
-
-
-def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Add boards to your own companies.json (in DATA) unless either list has them already. Returns the ones added.
-
-    A board whose slug its ATS could never have (`slug_ok`) is left out, so it never becomes an address.
-    """
-    new: list[dict[str, Any]] = []
-
-    def add(mine: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        shipped = json.loads(COMPANIES.read_text(encoding="utf-8")) if COMPANIES.exists() else []
-        have = {board_key(e) for e in shipped + mine}
-        for e in filter(slug_ok, entries):
-            if board_key(e) not in have:
-                have.add(board_key(e))
-                new.append(e)
-        return mine + new
-
-    saved_files.update_state("companies.json", add, [])
-    return new

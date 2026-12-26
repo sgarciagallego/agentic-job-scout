@@ -157,7 +157,7 @@ The role's `Index` note says what a run would have done:
 |---|---|
 | A run would have left it out | "Your rules" names the kinds of rule. The fold below has each setting, and your entry that matched |
 | A run would have added it | "Your rules" says "Passes" |
-| The advert gives no location | "Its place was not checked, as the advert gives none", also there |
+| Neither the advert nor its review names a place | "Its place was not checked, as the advert gives none", also there |
 | No run reads that company | To add its careers page to `watchlist`, under "Check before you apply" |
 
 <a id="commands-for-when-you-need-them"></a>

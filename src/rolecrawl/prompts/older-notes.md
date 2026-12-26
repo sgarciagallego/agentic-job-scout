@@ -45,9 +45,10 @@ Fields about the job:
 - falls_short: one sentence of at most 25 words on the main thing that is missing, and how much
   it matters for this job. Leave it empty when the old notes name no gap.
 - lacks, has_in_part, nice_to_have: the gaps in the old notes, each in one list only, in two to
-  twelve words that start with a small letter, as code joins them into one sentence. Put a gap in
-  `nice_to_have` when the notes call it a plus or nice to have. Put it in `has_in_part` when they
-  say what {{name}} has of it. Put every other one in `lacks`.
+  twelve words that start with a small letter, as code joins them into one sentence. Name the
+  thing itself, such as "event planning", and never "evidence of event planning" or "evidenced
+  event planning". Put a gap in `nice_to_have` when the notes call it a plus or nice to have. Put
+  it in `has_in_part` when they say what {{name}} has of it. Put every other one in `lacks`.
 - to_check: what the old notes say to check, each as a full question. Give one for each point. A
   gap that only says what to check goes here, and in none of the lists.
 

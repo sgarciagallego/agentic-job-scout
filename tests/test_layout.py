@@ -24,6 +24,7 @@ from rolecrawl import (
     gate,
     layout,
     liveness,
+    llm,
     names,
     publish,
     research,
@@ -610,6 +611,36 @@ class WhatADraftCameTo(Tracker):
             "- [ ] **Cover letter:** It is long.",
         )
         self.assertEqual(self.drafted()[layout.REREAD], "None.")
+
+    def test_a_draft_that_stopped_says_why_at_the_top_and_leaves_the_rest(self) -> None:
+        at_first = f"> [!failure] The draft stopped\n> - no browser was found\n>\n> Move the card into {names.TO_DRAFT} to try again."
+        for warn, below in (((), layout.NOT_DRAFTED), (("CV: it names Go",), "- [ ] **CV:** It names Go.")):
+            if warn:
+                self.drafted(*warn, reasons=["Maps save lives"])
+            with mock.patch.object(draft, "draft", side_effect=draft.DraftError("no browser was found")):
+                draft.generate(self.cfg, self.folder)
+            body = self.body(self.folder, roles.APPLICATION)
+            self.assertEqual(body[layout.REREAD], f"{at_first}\n\n{below}")
+            self.assertIn(f'The draft stopped. "{layout.REREAD}" says why.\n', body[layout.LOG])
+        self.assertIn("Maps save lives", body[layout.REASON])
+        self.assertNotIn("The draft stopped", self.drafted("CV: it names Go")[layout.REREAD])
+
+    def test_a_draft_that_waits_is_one_short_line_in_the_log(self) -> None:
+        with mock.patch.object(draft, "draft", side_effect=llm.CallLimitError(400)):
+            draft.generate(self.cfg, self.folder)
+        body = self.body(self.folder, roles.APPLICATION)
+        waits = f"Drafting is waiting, and the card is back in {names.TO_DRAFT}. Today's limit of 400 calls to the AI is reached."
+        self.assertIn(f"{waits}\n", body[layout.LOG])
+        self.assertEqual(body[layout.REREAD], layout.NOT_DRAFTED)
+
+    def test_the_log_counts_what_there_is_to_reread_and_never_repeats_it(self) -> None:
+        many = [f"Cover letter: sentence {n} says more than your evidence, so read it again" for n in range(9)]
+        both = ["CV: fitted to 2 pages with compact spacing", "Cover letter: fitted to 1 page with compact spacing"]
+        for more in ({"fitted": both}, {"bad": many, "next_step": "Edit it."}):
+            with self.subTest(more):
+                line = self.drafted(*many, **more)[layout.LOG].split("** ", 1)[1].splitlines()[0]
+                self.assertNotIn("your evidence", line)
+                self.assertLessEqual(len(line.split()), layout.ENTRY + 5, line)
 
     def test_what_you_ticked_stays_ticked_and_what_you_added_stays(self) -> None:
         self.drafted("Cover letter: it is long", "CV: it names Go")

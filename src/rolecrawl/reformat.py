@@ -686,8 +686,8 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
     said, role = what_index_says(body), old.role
     employment, details = role.value("employment") or "Not stated", said.details
     rules = publish.left_out_for(_REASONS.split(said.left_out)) if said.left_out else "Passes"
-    if said.place_unchecked:
-        rules += ". Its place was not checked, as the advert gives none"
+    if said.place_unchecked and not publish.names_a_place(role.value("location")):
+        rules += publish.PLACE_UNCHECKED
     if edited := details.get("Advert edited"):
         rules += f". {layout.sentence(_ISO.sub(lambda m: publish.long_date(m[0]) if m[3] else m[0], edited))}"
     pay_said = _stated(details.get("Pay", ""), role, places.currency(cfg))
@@ -718,7 +718,7 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
             roles.inline(str(answer.get(k) or "")) for k in ("hiring_for", "why_it_fits", "values_why")
         )
         what_it_does = layout.sentence(what_it_does)
-        short = roles.inert(publish.where_you_fall_short({"verdict": answer}))
+        short = roles.inert(publish.where_you_fall_short({"verdict": answer}, no_extras="none noted"))
     else:
         short = f"The review names these gaps.\n\n{publish.listed(said.gaps)}"
     if not said.gaps and all(_empty(answer.get(name)) for name in ("falls_short", *ANSWERED_IN[roles.GAPS][:3])):
@@ -824,9 +824,14 @@ def _last_draft(log: str, whose: str) -> layout.Drafted | None:
         m = _FAILED.search(line) or _DONE.search(line)
         if m and ("drafted the CV" in line or "the drafts were written" in line or "your edit was printed" in line):
             warn = _things(m["warn"].rstrip("."), int(m["n"])) if m["warn"] else []
-            bad = m["bad"].split("; ") if m.re is _FAILED else []
+            bad = _checks(m["bad"]) if m.re is _FAILED else []
             return layout.Drafted(bad=bad, warn=warn, whose=whose, next_step=draft.NEXT_STEP)
     return None
+
+
+def _checks(text: str) -> list[str]:
+    """The checks that failed, which the Log has in one line. Each names its document, and one may quote a semicolon."""
+    return re.split(r"; (?=(?:CV|Cover letter)\b)", text)
 
 
 def _things(text: str, n: int) -> list[str]:
@@ -840,45 +845,124 @@ def _things(text: str, n: int) -> list[str]:
 _LOGGED = re.compile(r"- (\d{4}-\d\d-\d\d): (.*)")
 
 
-def _log(text: str) -> str:
-    """An older Log with a heading for each day, the newest first, and the newest line first in it.
+_REREAD = re.compile(
+    r"((?:drafted the CV and cover letter|your edit was printed to PDF again); every check passed, with \d+ to reread): "
+)
+_FELL_SHORT = re.compile(
+    r"(the drafts were written but failed|your edit was printed to PDF again; it fails) these checks: (.+)"
+)
+_STARTED = "drafting started at "
+_ENDED = re.compile(
+    r"drafted the |the drafts were written |the draft (?:stopped|was stopped|was cut off)|drafting is waiting"
+)
+_DRAFT_BINNED = re.compile(r"the files of an earlier draft are in the bin, `(.+)/[^/`]+`\.")
+_SPAN = re.compile(r"`[^`]*`|\"[^\"]*\"")  # a path or a quotation, in which a full stop ends no sentence
 
-    Each line keeps its words, and what you wrote below one stays below it.
+
+@dataclass
+class _Entry:
+    """One entry of an older Log: its day, its words, what you wrote below it, and what the new Log shows of it."""
+
+    day: date
+    said: str
+    below: list[str] = field(default_factory=list)
+    shown: str = ""
+
+    def like(self, other: _Entry) -> bool:
+        """Whether both say the same on one day but for a number, with nothing of yours between them.
+
+        The first of several folders in the bin has no number after its name, and the second has 2.
+        """
+        shapes = {re.sub(r"\d+", "#", re.sub(r" \d+`", "`", said)) for said in (self.said, other.said)}
+        return self.day == other.day and len(shapes) == 1 and not self.below and not self.said.startswith(_STARTED)
+
+
+def _in_short(said: str) -> str:
+    """What an entry of an older Log comes to. A long one has its main point alone, unless it may be yours.
+
+    rolecrawl starts its own with a small letter or a file's name.
     """
-    entries: list[tuple[date, list[str]]] = []
-    first: list[str] = []
+    if m := _REREAD.match(said):
+        return layout.sentence(m[1])
+    if m := _FELL_SHORT.match(said):
+        found = _FAILED.search(said)
+        n = len(_checks(found["bad"] if found else m[2]))
+        what = (
+            "wrote the drafts, but they"
+            if m[1].startswith("the drafts")
+            else "your edit was printed to PDF again, but it"
+        )
+        return layout.sentence(f"{what} failed {n} check{'s' if n != 1 else ''}")
+    if len(said.split()) <= layout.ENTRY or not re.match(r"[a-z`]", said):
+        return layout.sentence(said)
+    end = re.search(r"[.!?](?= )", _SPAN.sub(lambda m: "x" * len(m[0]), said))
+    first = said[: end.end()] if end else said
+    if len(first.split()) > layout.ENTRY + 5:  # then most of it is a path
+        first = re.sub(r"( in the bin), `[^`]*`", r"\1", first)
+    return layout.sentence(first)
+
+
+def _log(text: str) -> tuple[str, str]:
+    """An older Log with a heading for each day, the newest first, and each entry short, the newest first in its day.
+
+    With it come the entries that this changed, word for word. What you wrote below an entry stays below it.
+    """
+    entries: list[_Entry] = []
+    above: list[str] = []
     for line in text.splitlines():
         if m := _LOGGED.fullmatch(line):
-            entries.append((date.fromisoformat(m[1]), [f"- {layout.sentence(m[2])}"]))
+            entries.append(_Entry(date.fromisoformat(m[1]), m[2], shown=_in_short(m[2])))
         elif line.strip() != roles.NOTHING_LOGGED:
-            (entries[-1][1] if entries else first).append(line)
-    out = ["\n".join(first).strip()]
-    for day in sorted({day for day, _ in entries}, reverse=True):
-        lines = "\n".join("\n".join(said).rstrip() for when, said in reversed(entries) if when == day)
-        out.append(f"### {day.day} {day:%B}{f' {day.year}' if day.year != date.today().year else ''}\n\n{lines}")
-    return "\n\n".join(filter(None, out))
+            (entries[-1].below if entries else above).append(line)
+    for n, entry in enumerate(entries):  # the start of a draft says nothing once its end is there
+        if entry.said.startswith(_STARTED) and not "".join(entry.below).strip():
+            later = (e.said for e in entries[n + 1 :] if e.said.startswith(_STARTED) or _ENDED.match(e.said))
+            entry.shown = "" if _ENDED.match(next(later, "")) else entry.shown
+    alike: list[list[_Entry]] = []
+    for entry in (e for e in entries if e.shown):
+        if alike and alike[-1][-1].like(entry):
+            alike[-1].append(entry)
+        else:
+            alike.append([entry])
+    for group in (g for g in alike if len(g) > 1):
+        *others, last = group
+        if m := _DRAFT_BINNED.match(last.said):
+            last.shown = f"The files of {len(group)} earlier drafts are in the bin, in `{m[1]}`."
+        else:
+            last.shown = f"{last.shown.removesuffix('.')} ({len(group)} times)."
+        for other in others:
+            other.shown = ""
+    out = ["\n".join(above).strip()]
+    for day in sorted({e.day for e in entries if e.shown}, reverse=True):
+        lines = ["\n".join((f"- {e.shown}", *e.below)).rstrip() for e in reversed(entries) if e.day == day and e.shown]
+        year = f" {day.year}" if day.year != date.today().year else ""
+        out.append(f"### {day.day} {day:%B}{year}\n\n{chr(10).join(lines)}")
+    changed = [f"- {e.day.isoformat()}: {e.said}" for e in entries if e.shown != layout.sentence(e.said)]
+    return "\n\n".join(filter(None, out)), "\n".join(changed)
 
 
-def _application(cfg: Config, old: Old) -> tuple[str, layout.Drafted]:
-    """The new Application note, and what its draft came to."""
+def _application(cfg: Config, old: Old) -> tuple[str, layout.Drafted, list[str]]:
+    """The new Application note, what its draft came to, and what of the older one goes in its fold."""
     if old.raw[roles.APPLICATION] is None:
-        return layout.application_note(cfg, old.name), layout.Drafted()
+        return layout.application_note(cfg, old.name), layout.Drafted(), []
     above, body = roles.sections(old.text[roles.APPLICATION])
     _, whose, reasons = _letters_reason(old)
     drafted = _last_draft(body.get(roles.LOG, ""), whose)
     has_draft = bool(roles.document_files(cfg, old.name))
     said = " ".join(map(layout.sentence, reasons))
+    log, changed = _log(body.get(roles.LOG, ""))
     fixed = {
         layout.REREAD: layout.to_reread(old.name, drafted or layout.Drafted()) if has_draft else layout.NOT_DRAFTED,
         layout.DOCUMENTS: layout.documents_table(
             cfg, old.name, roles.your_documents(body.get(roles.DOCUMENTS, ""), old.name)
         ),
         layout.REASON: f"{said} {layout.IF_NOT_TRUE}" if said else layout.NO_REASON,
-        layout.LOG: _log(body.get(roles.LOG, "")) or roles.NOTHING_LOGGED,
+        layout.LOG: log or roles.NOTHING_LOGGED,
     }
     yours = {h: text for h, text in body.items() if h not in roles.PREPARED}
     text = roles.with_sections(roles.without_nothing_here(above), roles.in_order(fixed, yours | fixed))
-    return text, drafted or layout.Drafted()
+    in_full = [f"### The log before {publish.long_date(common.today())}\n\n{changed}"] if changed else []
+    return text, drafted or layout.Drafted(), in_full
 
 
 def _preparation(old: Old) -> str:
@@ -907,8 +991,8 @@ def notes(cfg: Config, old: Old, answer: Mapping[str, Any]) -> tuple[dict[str, s
     new, drafted = {}, layout.Drafted()
     if old.is_older(roles.APPLICATION):
         new[roles.PREPARATION] = _preparation(old)
-        application, drafted = _application(cfg, old)
-        new[roles.APPLICATION] = _with_earlier(application)
+        application, drafted, in_full = _application(cfg, old)
+        new[roles.APPLICATION] = _with_earlier(application, in_full)
     if old.is_older(roles.COMPANY):
         new[roles.COMPANY] = _company(old, answer)
     if old.is_older(roles.INDEX):
@@ -1022,7 +1106,7 @@ def _file(cfg: Config, old: Old, answer: Mapping[str, Any]) -> None:
     aside = binned.put(cfg, old.folder, BINNED, why, there, copies=True)
     if roles.APPLICATION in new:
         line = (
-            "put its notes in the format that every role has now. Copies of the ones from before are in the bin, "
+            "moved the notes to the headings of today. The older ones are in the bin, "
             f"`{binned.where(cfg, aside.folder)}`. {aside.until}."
         )
         new[roles.APPLICATION] = layout.log_line(new[roles.APPLICATION], line)

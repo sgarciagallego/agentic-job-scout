@@ -1162,13 +1162,26 @@ def set_status(index: Path, new: str, only_from: str, fields: Mapping[str, str |
     return found == only_from
 
 
-def log(cfg: Config, folder: Path, line: str) -> None:
-    """Add one line to the Log of the role's Application note."""
+def log(cfg: Config, folder: Path, line: str, instead_of: str = "") -> None:
+    """Add one line to the Log of the role's Application note, in the place of `instead_of` when that is there."""
     change_note(
         folder / f"{roles.APPLICATION}.md",
-        lambda now: layout.with_log_line(cfg, folder, now, line),
+        lambda now: layout.with_log_line(cfg, folder, now, line, instead_of),
         make=True,
     )
+
+
+def say_stopped(cfg: Config, folder: Path, why: str, more: str = "") -> None:
+    """Say why a draft stopped at the top of the role's Application note, which a line in its Log points to.
+
+    A role from before decision 0067 has it all in its Log. `more` is what became of the earlier draft.
+    """
+    try_again = f"Move the card into {names.TO_DRAFT} to try again."
+    if not layout.fixed(folder):
+        log(cfg, folder, f"the draft stopped: {why.rstrip('.')}. {try_again}{more}")
+        return
+    said = f'the draft stopped. "{layout.REREAD}" says why.{more}'
+    layout.record(cfg, folder, layout.Drafted([why], next_step=try_again, log=said, stopped=True), again=True)
 
 
 def no_note_left(cfg: Config, folder: Path) -> Outcome | None:
@@ -1202,12 +1215,12 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
     except llm.UnavailableError as e:
         if gone := no_note_left(cfg, folder):
             return gone
-        log(
-            cfg,
-            folder,
-            f"drafting is waiting: {e} The card is back in {names.TO_DRAFT} and will be drafted once that's fixed."
-            f"{still_there(cfg, folder, before)}",
-        )
+        waits = f"drafting is waiting: {e} The card is back in {names.TO_DRAFT} and will be drafted once that's fixed."
+        if layout.fixed(folder):  # the status note has the whole reason, and it can be the same one each day
+            waits = (
+                f"drafting is waiting, and the card is back in {names.TO_DRAFT}. {layout.sentence(names.short(e.why))}"
+            )
+        log(cfg, folder, f"{waits}{still_there(cfg, folder, before)}")
         researching = needs_research(folder)  # it writes nothing until all of it is there
         set_status(index, names.TO_DRAFT, only_from=names.DRAFTING)
         return Outcome(paused=e.why, paused_for_day=isinstance(e, llm.CallLimitError), researching=researching)
@@ -1216,12 +1229,7 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
             return gone
         why = said(e)  # once, as an error that nobody foresaw is logged there
         out = Outcome(bad=[why])
-        log(
-            cfg,
-            folder,
-            f"the draft stopped: {why.rstrip('.')}. Move the card into {names.TO_DRAFT} to try again."
-            f"{still_there(cfg, folder, before)}",
-        )
+        say_stopped(cfg, folder, why, still_there(cfg, folder, before))
     else:
         if gone := no_note_left(cfg, folder):
             return gone

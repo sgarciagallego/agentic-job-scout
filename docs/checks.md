@@ -32,7 +32,7 @@ A font that is not installed is named, with the one printed in its place. Nothin
 
 A CV or a letter with a page too many is first set tighter, which makes room for about 15% more words. The lines and gaps get closer, then the text gets half a point smaller, and never under 10 points.
 
-If that is enough, the Log says so: "CV: fitted to 2 pages with compact spacing". Otherwise the document is written again, and shorter, as is a letter with over 330 words for each page.
+If that is enough, the Log says so: "CV: fitted to 2 pages with compact spacing", or that both were set tighter. Otherwise the document is written again, and shorter, as is a letter with over 330 words for each page.
 
 This works for [a theme](your-cv.md#pick-a-theme), and for the styles that came with rolecrawl's own `Master CV.html`. Styles that you have changed or written are never touched.
 

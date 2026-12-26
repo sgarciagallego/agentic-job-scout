@@ -279,7 +279,7 @@ If you have Chrome, Chromium or Edge already, set `CHROME_PATH` to it ([Show it 
 
 ### A card is in Draft failed
 
-Open the role's `Application` note. The box at its top says which check failed, and quotes the sentence. In [a role from an older version](board-reference.md#roles-from-an-older-version), the end of the Log does.
+Open the role's `Application` note. The box at its top says which check failed, and quotes the sentence, or why the draft stopped. In [a role from an older version](board-reference.md#roles-from-an-older-version), the end of the Log does.
 
 The AI has already tried three times, so do one of these:
 

@@ -134,10 +134,14 @@ def stated(said: figures.Reading, advertised: str, code: str) -> str:
 
 
 def market_rate(title: str, low: int, high: int) -> str:
-    """What others pay, for the table in Index, with the credit that the figures' licence asks for."""
+    """What others pay, for the table in Index, with the credit that the figures' licence asks for.
+
+    Rounded figures say so, as market_basis() gives the exact ones a few lines below.
+    """
+    about = "" if (round5k(low), round5k(high)) == (low, high) else "about "
     return (
         f"The middle half of UK adverts for {'an' if title[0] in 'aeiou' else 'a'} {title} pay "
-        f"£{round5k(low):,} to £{round5k(high):,} ([ITJobsWatch]({MARKET_SOURCE}), CC BY-NC-SA)"
+        f"{about}£{round5k(low):,} to £{round5k(high):,} ([ITJobsWatch]({MARKET_SOURCE}), CC BY-NC-SA)"
     )
 
 

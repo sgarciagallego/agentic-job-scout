@@ -980,11 +980,11 @@ class Watcher:
                 log.warning("%s was left in %s; queued again", name, DRAFTING)
             return
         if draft.set_status(index, names.DRAFT_FAILED, only_from=DRAFTING):
-            why = f"the draft was cut off twice, so it is not tried again by itself. Move the card into {TO_DRAFT} to try again"
-            log.warning("%s: %s", name, why)
+            why = "the draft was cut off twice, so it is not tried again by itself."
+            log.warning("%s: %s Move the card into %s to try again", name, why, TO_DRAFT)
             forget_work(draft.work_name(index.parent))
             with suppress(OSError, ValueError):
-                draft.log(self.cfg, index.parent, f"{why}.")
+                draft.say_stopped(self.cfg, index.parent, why)
             told = f"{name}: it was cut off twice. Move the card into {TO_DRAFT} to try again."
             notify.send(self.cfg, names.ALERT + names.A_DRAFT_FAILED, told)
         self.count_cut(name, False)

@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 from rolecrawl import figures, places
 from rolecrawl.gate import Rules, drop_reason
-from rolecrawl.pay import pay
+from rolecrawl.pay import market_rate, pay
 
 from .support import CFG, listing, own_state_folder
 
@@ -217,7 +217,7 @@ class MarketPay(unittest.TestCase):
             p = pay(listing(title="iOS Developer", text="Swift."), [], None)
         self.assertEqual(
             p["detail"],
-            "Not given. The middle half of UK adverts for an ios developer pay £65,000 to £85,000 "
+            "Not given. The middle half of UK adverts for an ios developer pay about £65,000 to £85,000 "
             "([ITJobsWatch](https://www.itjobswatch.co.uk), CC BY-NC-SA)",
         )
         self.assertEqual(
@@ -225,6 +225,15 @@ class MarketPay(unittest.TestCase):
             "The middle half is £64,999 to £84,999 and the median £74,999, from 1,454 permanent adverts in the "
             "6 months to 22 Dec 2026. The rate is the market's, not this company's",
         )
+
+    def test_the_rate_is_about_a_figure_only_when_one_was_rounded(self) -> None:
+        for low, high, said in (
+            (65000, 85000, "pay £65,000 to £85,000"),
+            (64999, 85000, "pay about £65,000 to £85,000"),
+            (65000, 83626, "pay about £65,000 to £85,000"),
+        ):
+            with self.subTest(low=low, high=high):
+                self.assertIn(said, market_rate("t", low, high))
 
     def test_a_tool_in_the_advert_never_changes_the_rate_its_title_gives(self) -> None:
         with self.figures(data_engineer=self.page(70000), software_engineer=self.page(65000)):

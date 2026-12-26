@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -1088,6 +1089,7 @@ def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> No
         )
         return
     in_bin = kept = left = 0
+    so_far: dict[Path, list[binned.Taken]] = {}
     for folder in old:
         role = folder.parent.parent.name
         try:
@@ -1096,7 +1098,9 @@ def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> No
             ui.warn(f"Left an earlier draft of {role} where it is", str(e))
             left += 1
             continue
-        log_taken(cfg, folder.parent.parent, taken)  # before the next one moves, as a stop there must leave this said
+        there = so_far.setdefault(folder.parent.parent, [])
+        there.append(taken)
+        log_taken(cfg, folder.parent.parent, there)  # before the next one moves, as a stop there must leave this said
         in_bin += bool(taken.binned)
         kept += bool(taken.kept)
         if taken.why:
@@ -1114,24 +1118,33 @@ def move_earlier_drafts(cfg: dict[str, Any], d: bool, force: bool = False) -> No
         ui.hint(f"Run {files.program()} init again to move the rest.")
 
 
-def log_taken(cfg: dict[str, Any], home: Path, taken: binned.Taken) -> None:
-    """Say in a role's Log where the files of an earlier draft are now. `home` is the folder they were in.
+def log_taken(cfg: dict[str, Any], home: Path, taken: Sequence[binned.Taken]) -> None:
+    """Say in a role's Log where the files of its earlier drafts are now. `home` is the folder they were in.
 
-    An archived role's notes are left as they are, and so is a role's that has none.
+    `taken` is all that has moved so far, the last of it just now. One line says it all, in the place of the one from
+    before. An archived role's notes are left as they are, and so is a role's that has none.
     """
     role = cfg["roles_dir"] / home.name
     if home.parent == roles.archive_dir(cfg) or not (role / f"{roles.INDEX}.md").is_file():
         return
-    said = []
-    if taken.kept:
-        said.append(f"files from an earlier draft are in `{binned.where(cfg, taken.kept.folder)}`. {taken.kept.until}.")
-    if taken.binned:
-        said.append(
-            f"the files of an earlier draft are in the bin, `{binned.where(cfg, taken.binned.folder)}`. {taken.binned.until}."
+
+    def said(items: list[binned.Item], what: str, where: str) -> str:
+        if not items:
+            return ""
+        one, last = len(items) == 1, items[-1]
+        of = "an earlier draft" if one else f"{len(items)} earlier drafts"
+        place = where if one or where == "in" else f"{where} in"
+        return (
+            f"{what} {of} are {place} `{binned.where(cfg, last.folder if one else last.folder.parent)}`. {last.until}."
         )
+
     try:
-        for line in said:
-            draft.log(cfg, role, line)
+        for items, now, what, where in (
+            ([t.kept for t in taken if t.kept], taken[-1].kept, "files from", "in"),
+            ([t.binned for t in taken if t.binned], taken[-1].binned, "the files of", "in the bin,"),
+        ):
+            if now:
+                draft.log(cfg, role, said(items, what, where), instead_of=said(items[:-1], what, where))
     except (OSError, SystemExit) as e:  # the drafts are safe, in the folders named on screen
         ui.warn(f"The Log of {home.name} does not say where they are", str(e))
 
@@ -1331,7 +1344,9 @@ def offer_one_format(cfg: dict[str, Any], d: bool) -> None:
         "The AI writes Index and Company again from what they say, and looks nothing up. It takes "
         f"{count(calls, 'call', 'calls')} to the AI, one for each role, and a second for an answer that fails the check.{kept}"
     )
-    ui.item("What you wrote, set and ticked stays as it is. So do the Log's lines and your documents.")
+    ui.item(
+        "What you wrote, set and ticked stays as it is, and so do your documents. The Log's long entries get short."
+    )
     ui.item(f'What the new notes would lack stays in them, folded under "{roles.EARLIER}".')
     ui.item("The notes from before go to the bin" + (f" for {days} days." if days else ", until you delete them."))
     ui.hint(

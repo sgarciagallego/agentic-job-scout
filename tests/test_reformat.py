@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, files, init, layout, llm, names, reformat, roles, ui
+from rolecrawl import binned, cards, common, draft, files, init, layout, llm, names, publish, reformat, roles, ui
 
 from . import test_undo
 from .support import CFG, made_up_ai, one_day, only_in_cloud, own_state_folder
@@ -208,6 +208,50 @@ def parts(text: str) -> dict[str, str]:
     return {h: said.strip() for h, said in zip(split[1::2], split[2::2], strict=True)}
 
 
+IN_THE_BIN = f"`/documents/.bin/{ROLE}"
+LONG_LOG = f"""- 2025-12-30: added by hand.
+- 2026-11-30: drafting started at 10:41. It usually takes 5 to 15 minutes.
+- 2026-11-30: researched in depth.
+- 2026-11-30: drafted the CV and cover letter; every check passed, with 3 to reread: CV: never says when you can start; Cover letter: number 140 comes only from the advert: "140 agencies use it."; Cover letter: 2 sentences over 30 words (longest 42).
+- 2026-12-01: drafting started at 09:10. It usually takes 5 to 15 minutes.
+- 2026-12-01: the drafts were written but failed these checks: CV: names Moodle, which your evidence never mentions; it is in the advert; Cover letter: the reason for applying would fit another company, with 1 to reread: CV: 3 lines on one job. {draft.NEXT_STEP}
+- 2026-12-01: your edit was printed to PDF again; it fails these checks: CV: names Moodle, which your evidence never mentions Fix them in the HTML and save it again.
+- 2026-12-01: your edit was printed to PDF again; every check passed, with 1 to reread: CV: 3 lines on one job.
+I rang them, and nobody answered.
+- 2026-12-01: the files of an earlier draft are in the bin, {IN_THE_BIN}/2026-12-01-215617 CV and cover letter`. They go for good after 31 December 2026.
+- 2026-12-01: the files of an earlier draft are in the bin, {IN_THE_BIN}/2026-12-01-215617 CV and cover letter 2`. They go for good after 31 December 2026.
+- 2026-12-01: the files of an earlier draft are in the bin, {IN_THE_BIN}/2026-12-01-215617 CV and cover letter 3`. They go for good after 31 December 2026.
+- 2026-12-02: the company was not researched again, so the research from before stays. The advert may have closed. The page was read, and no advert on it matched the link.
+- 2026-12-02: you moved the card back into Shortlisted, so its CV and cover letter are in the bin, {IN_THE_BIN}/2026-12-02-155558 CV and cover letter`. They go for good after 1 January 2027.
+- 2026-12-02: drafting started at 17:07. It usually takes 5 to 15 minutes.
+- 2026-12-02: She rang back herself. We spoke about Utrecht, the two trips a year, the team of nurses, and who would read my first lesson.
+"""
+SHORT_LOG = f"""### 2 December
+
+- She rang back herself. We spoke about Utrecht, the two trips a year, the team of nurses, and who would read my first lesson.
+- Drafting started at 17:07. It usually takes 5 to 15 minutes.
+- You moved the card back into Shortlisted, so its CV and cover letter are in the bin.
+- The company was not researched again, so the research from before stays.
+
+### 1 December
+
+- The files of 3 earlier drafts are in the bin, in {IN_THE_BIN}`.
+- Your edit was printed to PDF again; every check passed, with 1 to reread.
+I rang them, and nobody answered.
+- Your edit was printed to PDF again, but it failed 1 check.
+- Wrote the drafts, but they failed 2 checks.
+
+### 30 November
+
+- Drafted the CV and cover letter; every check passed, with 3 to reread.
+- Researched in depth.
+
+### 30 December 2025
+
+- Added by hand.
+"""
+
+
 class OlderRoles(unittest.TestCase):
     """A tracker in a temporary folder with one older role, and the AI played by a stand-in."""
 
@@ -348,7 +392,7 @@ class WhatAMoveKeeps(OlderRoles):
             self.assertEqual(first[0], "- Ready to apply.")
             self.assertTrue(first[1].startswith("- Drafted the CV and cover letter; every check passed"), first[1])
             self.assertEqual(first[2], "I rang them, and nobody answered.")
-            self.assertIn("Copies of the ones from before are in the bin", log)
+            self.assertIn("The older ones are in the bin", log)
 
     def test_the_documents_are_not_touched(self) -> None:
         before = {name: held for name, held in self.held().items() if "Alex Example" in name or name.endswith("Ad.md")}
@@ -358,7 +402,13 @@ class WhatAMoveKeeps(OlderRoles):
             self.assertEqual({name: now[name] for name in before}, before)
 
     def test_every_link_number_date_quotation_and_doubt_is_in_the_notes_afterwards(self) -> None:
-        old = "\n".join((INDEX, COMPANY, APPLICATION))
+        long = f"{APPLICATION.split('## Log')[0]}## Log\n\n{LONG_LOG}\n## The call{APPLICATION.split('## The call')[1]}"
+        for application in (APPLICATION, long):
+            with self.subTest(long=application is long), mock.patch(f"{__name__}.APPLICATION", application):
+                self.nothing_is_lost(application)
+
+    def nothing_is_lost(self, application: str) -> None:
+        old = "\n".join((INDEX, COMPANY, application))
         for _ in self.each_way():
             new = "\n".join(self.note(n) for n in (roles.INDEX, roles.COMPANY, roles.APPLICATION, roles.PREPARATION))
             gone = reformat.facts(old) - reformat.facts(new)
@@ -659,7 +709,7 @@ class WhatAReaderWouldTripOver(OlderRoles):
             "itjobswatch.co.uk."
         )
         rate = (
-            "The middle half of UK adverts for a learning designer pay £40,000 to £50,000 "
+            "The middle half of UK adverts for a learning designer pay about £40,000 to £50,000 "
             "([ITJobsWatch](https://www.itjobswatch.co.uk), CC BY-NC-SA)"
         )
         unread = 'The advert states pay, but rolecrawl could not read it as a year\'s: "£9/year".'
@@ -683,6 +733,25 @@ class WhatAReaderWouldTripOver(OlderRoles):
         cell = "A run would have left it out, for its title and because it is not fully remote"
         self.assertTrue(self.rows()["Your rules"].startswith(cell), self.rows())
         self.assertIn(f"- **Your rules:** A run would have left it out: {why}", self.below())
+
+    def test_the_place_was_not_checked_only_when_the_table_names_none(self) -> None:
+        rules = "- **Location rules:** The location rules were not checked: the advert gives no location.\n"
+        for location, unchecked in (("Hybrid, Utrecht", False), ("Remote, country not stated", True)):
+            with self.subTest(location):
+                self.index(
+                    ('location: "Remote, Europe"', f'location: "{location}"'),
+                    ("- **Terms:** Two trips a year to Utrecht.\n", rules),
+                )
+                self.move()
+                self.assertEqual(publish.PLACE_UNCHECKED in self.rows()["Your rules"], unchecked)
+
+    def test_the_lists_of_gaps_claim_nothing_of_an_advert_that_nobody_read_again(self) -> None:
+        self.ai.return_value = ANSWER | {"lacks": ["evidence of home care", "Dutch"], "nice_to_have": []}
+        self.move()
+        short = self.body(roles.INDEX)[layout.SHORT]
+        self.assertIn("**Asked for, and you lack:** home care and Dutch", short)
+        self.assertIn("**Nice to have, and you lack:** none noted", short)
+        self.assertIn('never "evidence of', files.prompt_file(reformat.PROMPT, shipped=True)[1])
 
     def test_a_place_that_the_advert_says_again_is_said_once(self) -> None:
         for said, terms, place, below in (
@@ -857,6 +926,64 @@ class SafeToStop(OlderRoles):
         away = self.role("Acme, Writer - UK")
         with only_in_cloud({away / "Company.md"}):
             self.assertEqual(reformat.waiting(self.cfg), ([self.folder], [away]))
+
+
+class ALongLog(OlderRoles):
+    """The Log of a role that was drafted often is read in a glance, and each entry is whole in the fold of the note."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(one_day(reformat))
+        self.move_with(LONG_LOG)
+
+    def move_with(self, log: str) -> None:
+        self.save(self.folder / "Application.md", f"## Log\n\n{log}")
+        self.move(with_ai=False)
+
+    def log(self) -> str:
+        """The Log without what the move itself wrote in it."""
+        return re.split(r"\n\n(?=### )", self.body(roles.APPLICATION)[layout.LOG], maxsplit=1)[1]
+
+    def test_each_entry_has_its_main_point_and_the_newest_comes_first(self) -> None:
+        self.assertEqual(self.log(), SHORT_LOG.strip())
+
+    def test_every_entry_that_changed_is_word_for_word_in_the_fold_with_its_day(self) -> None:
+        kept = self.kept(roles.APPLICATION)["The log before 21 December 2026"].splitlines()
+        for line in (line for line in LONG_LOG.splitlines() if line.startswith("- ")):
+            with self.subTest(line):
+                there = f"- {layout.sentence(line[14:])}" in self.log().splitlines()
+                self.assertNotEqual(line in kept, there)
+        self.assertEqual(kept, [line for line in LONG_LOG.splitlines() if line in kept])  # in their order
+        self.assertNotIn("I rang them", "\n".join(kept))
+
+    def test_an_entry_of_rolecrawls_shows_about_twenty_words_at_most(self) -> None:
+        shown = [line for line in self.log().splitlines() if line.startswith("- ") and "She rang back" not in line]
+        self.assertLessEqual(max(len(line.split()) - 1 for line in shown), layout.ENTRY + 5)
+
+    def test_a_short_log_is_not_kept_a_second_time(self) -> None:
+        shutil.rmtree(self.folder)
+        self.role()
+        self.move_with(
+            "- 2026-12-01: researched in depth.\n- 2026-12-01: drafted the CV and cover letter; every check passed.\n"
+        )
+        self.assertNotIn(roles.EARLIER, self.body(roles.APPLICATION))
+        self.assertIn("- Drafted the CV and cover letter; every check passed.\n- Researched in depth.", self.log())
+
+    def test_the_same_twice_in_a_row_is_one_entry_that_counts(self) -> None:
+        shutil.rmtree(self.folder)
+        self.role()
+        self.move_with(
+            "- 2026-12-01: researched in depth.\n- 2026-12-01: researched in depth.\n- 2026-12-02: researched in depth.\n"
+        )
+        self.assertEqual(
+            self.log(), "### 2 December\n\n- Researched in depth.\n\n### 1 December\n\n- Researched in depth (2 times)."
+        )
+
+    def test_each_check_that_failed_is_a_point_at_the_top_also_one_with_a_semicolon(self) -> None:
+        came_to = reformat._last_draft(LONG_LOG.split("- 2026-12-01: your edit")[0], "")
+        assert came_to is not None
+        self.assertEqual([said.split(":")[0] for said in came_to.bad], ["CV", "Cover letter"])
+        self.assertIn("never mentions; it is in the advert", came_to.bad[0])
 
 
 class TheWatcherAfterwards(test_undo.Board):

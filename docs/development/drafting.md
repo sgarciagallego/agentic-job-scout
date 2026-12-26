@@ -119,7 +119,7 @@ A CV or letter that takes more than `cv_pages` or `letter_pages` is first set ti
 1. Line spacing, gaps and margins become smaller. In a theme, that is the next closer `spacing`, down to `compact`. The margins at the top and the sides stay as they are there. So your CV and your letter still begin in the same place.
 2. The text becomes half a point smaller, and is never under 10 points.
 
-The Log in the role's `Application` note says when this happened: "CV: fitted to 2 pages with compact spacing". The tighter styles are in the document's HTML, so it stays that way when you edit it.
+The Log in the role's `Application` note says when this happened: "CV: fitted to 2 pages with compact spacing". For two documents, it says that both were set tighter. The tighter styles are in the document's HTML, so it stays that way when you edit it.
 
 A letter with more than 330 words for each page is never set tighter. It is written again, and shorter.
 

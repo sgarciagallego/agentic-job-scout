@@ -390,6 +390,7 @@ class AlwaysPublished(Added):
 
     def test_pasted_text_with_no_location_says_the_location_rules_were_not_checked(self) -> None:
         self.adverts[PAGE_URL] = pasted_advert()
+        self.verdict |= {"remote": "Unclear", "location": ""}
         r = self.add_advert(PAGE_URL, text=TEXT)
         self.assertIn("Its place was not checked, as the advert gives none", self.your_rules(r))
         self.assertIn("`watchlist`", self.to_check(r))

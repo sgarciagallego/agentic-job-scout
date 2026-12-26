@@ -107,6 +107,8 @@ The `Ad` note keeps the advert word for word, because adverts get edited or take
 
 The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one. What it replaces and `cards.json` knows as rolecrawl's own goes. A copy is in the bin when the old text has a source that the new one lacks. Any other text may be yours, so it is folded under "Earlier research" at the end of the note ([Role notes](../board-reference.md#role-notes)).
 
+The Log says what was done, in about 20 words for each entry of a draft. What to reread, what failed and why a draft stopped are under "Reread before you send" (`draft.record` and `draft.say_stopped`).
+
 `layout.py` holds every heading, row and limit of words. A role from before decision 0067 has the layout of `roles.py`. Each function that changes a note asks `layout.fixed` which it is, and writes in the layout that is there.
 
 No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](decisions/0018-tracker-file-names-and-no-title-headings.md)). Obsidian calls that the inline title. It ["acts as a heading within Obsidian but does not add a heading to your note"](https://obsidian.md/help/settings). It is an Obsidian setting, "Inline title", so turn it on if your notes show no title. `Evidence.md` is your own file, so its template does start with a title. `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
@@ -263,7 +265,7 @@ macOS and Windows can also start a program at a set time, and rolecrawl does not
 | Applied, on a role you moved there with no date in `applied` | After a minute, writes the day you moved the card in `applied`, and changes nothing else in the note. A note that cannot be written is tried again every minute. [After you apply](../applications.md#after-you-apply) says which day it is, and when the date stays empty |
 | Drafting, when it starts | Sets To draft again: a watcher stopped mid-draft left it there. A card that `./rolecrawl draft` is still drafting on this computer stays |
 | Drafting, when `./rolecrawl draft` was killed on this computer, or the vault went away before a draft could be recorded | Sets To draft again, so the role is drafted once more |
-| Drafting, when its draft was cut off twice in a row | Sets Draft failed, writes why in the Log, and sends an alert |
+| Drafting, when its draft was cut off twice in a row | Sets Draft failed, writes why at the top of `Application`, and sends an alert |
 | Generate, once `init` has moved the vault to 5.0.0 | Sets To draft, in the status line alone, and logs one line naming the role. It is then drafted once, as a card at To draft. If the old name comes back after that draft ended, it sets the status the card was last at instead. So an echo from that device does not draft it again. It remembers which in `watch.json`, as it does for the cards `init` renamed |
 | Any status, while `./rolecrawl init` has role notes to convert or a status to rename | Acts on no card and starts no run. It logs why once, writes it to `Status.md`, and looks again every minute. Once `init` has run, it carries on by itself. It does not stop, so its service never restarts it in a loop. `--once` stops instead, with the same message |
 | Any status, while the vault is not there, or cannot be read or written to | Acts on no card and starts no run. It logs why once, looks again every two seconds, and logs once more when the vault is back. A run that was due starts then, if it is still the same day. `--once` stops instead, with the same message |
@@ -471,12 +473,17 @@ It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title an
 | A link is all that is missing of a sentence | It joins the sources there |
 | rolecrawl does not know who wrote a line of `Company` | More of the line has to be in the new note before it goes |
 | You ticked a point, or added a line or a section | It stays, word for word |
+| An entry of the Log has over 20 words | Its main point stays, such as "Wrote the drafts, but they failed 2 checks" (`layout.ENTRY`). The whole entry is folded under "Earlier research" |
+| Several entries of a day in a row say the same but for a number | One stays, with how many there were |
+| "Drafting started", and a later entry says how it ended | It goes to the fold |
 | A role is being drafted, its company is about to be researched again, or a note changed a moment ago | It is left for the next `init` |
 | Writing one of its notes fails | The ones before it get their text back, so a role is moved whole or not at all (`common.write_together`) |
 | The answer is there, and the notes cannot be written | The answer waits in `older-notes.json`, so it is paid for once |
 | Three roles in a row fail | `init` stops there, and says how many are left |
 | You say no to the AI | The notes keep their words, under the new headings |
 | `init --defaults`, also with `--force` | Moves none, as a server runs that after every update |
+
+An entry that starts with a capital letter may be yours, so it is never shortened.
 
 A move changes `status` in no note, and `headings.is_kept` tells `cards.json` of each write. So the watcher takes none of it for a move of yours.
 

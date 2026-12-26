@@ -16,7 +16,8 @@ Every new role has the same parts in the same order, so you learn where to look.
 |---|---|
 | `Index` and `Company` | The AI writes them again, from what they say and nothing else |
 | `Application` | Its parts move word for word, most of them to the new `Preparation` |
-| My notes, properties, ticks, the Log, your documents | They stay as they are |
+| My notes, properties, ticks, your documents | They stay as they are |
+| The Log | The newest entry comes first, and long ones are shortened. Each is kept whole, folded under "Earlier research" |
 | A fact that the new notes lack | It stays in its note, folded under "Earlier research" |
 
 The AI looks nothing up here. rolecrawl compares its answer with your notes, and refuses one with a link, a number or a date that they do not have.

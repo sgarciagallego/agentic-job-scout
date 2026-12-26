@@ -224,6 +224,31 @@ class NoteProperties(unittest.TestCase):
         for said in ("lack:** nothing", "in part:** nothing", "lack:** the advert names none"):
             self.assertIn(said, body[layout.SHORT])
 
+    def test_a_gap_is_named_by_the_thing_itself(self) -> None:
+        job = reviewed()
+        job["verdict"] |= {
+            "lacks": ["evidence of stock control", "No evidence of forklift driving", "evidence-based planning"],
+            "has_in_part": ["evidence so far of running a rota, as you have only filled one in"],
+            "nice_to_have": ["Evidence of a first aid course", "evidenced night shifts"],
+        }
+        body = publish.index_body(job)[layout.SHORT]
+        self.assertIn("and you lack:** stock control, forklift driving and evidence-based planning", body)
+        self.assertIn("in part:** running a rota, as you have only filled one in", body)
+        self.assertIn("**Nice to have, and you lack:** a first aid course and night shifts", body)
+
+    def test_a_place_that_was_not_checked_is_said_only_when_the_note_names_none(self) -> None:
+        job = reviewed() | {"by_hand": True, "location_unchecked": True}
+        for location, unchecked in (
+            ("Hybrid, Utrecht or Leiden", False),
+            ("Remote, worldwide", False),
+            ("Remote, country not stated", True),
+            ("Hybrid", True),
+            ("Remote or on-site", True),
+        ):
+            with self.subTest(location):
+                job["verdict"]["location"] = location
+                self.assertEqual("Its place was not checked" in publish.your_rules(job)[0], unchecked)
+
     def test_a_review_from_before_the_lists_still_makes_a_whole_note(self) -> None:
         job = reviewed()
         old = {k: v for k, v in job["verdict"].items() if k not in NEW_FIELDS}

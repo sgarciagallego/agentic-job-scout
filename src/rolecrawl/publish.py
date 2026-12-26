@@ -223,6 +223,16 @@ def note_name(job: Job) -> str:
     return roles.folder_name(company_of(job), job["title"], roles.where_label((job.get("verdict") or {}).get("remote")))
 
 
+_WAY_OF_WORKING = re.compile(
+    r"(?i)\b(?:remote|hybrid|on[- ]?site|in[- ]person|office|based|fully|first|or|and|not|given)\b"
+)
+
+
+def names_a_place(location: str) -> bool:
+    """Whether a role's location says where, and not only how, as "Hybrid" and "Remote, country not stated" do."""
+    return "not stated" not in location.lower() and bool(re.search(r"\w", _WAY_OF_WORKING.sub("", location)))
+
+
 def location_of(job: Job) -> str:
     """Where the role can be done from, in a few words: the review's own wording, or one built from its remote value."""
     v = job.get("verdict") or {}
@@ -311,6 +321,10 @@ def left_out_for(why: Iterable[str]) -> str:
     return f"A run would have left it out, {' and '.join(parts)}"
 
 
+# Only when the row for the place names none either, as the two would contradict each other
+PLACE_UNCHECKED = ". Its place was not checked, as the advert gives none"
+
+
 def your_rules(job: Job) -> tuple[str, str]:
     """Whether a run would have added this role, a question only for one you added by hand, and the full reasons.
 
@@ -319,8 +333,8 @@ def your_rules(job: Job) -> tuple[str, str]:
     """
     why = job.get("left_out_because") if job.get("by_hand") else None
     said = left_out_for(why) if why else "Passes"
-    if job.get("by_hand") and job.get("location_unchecked"):
-        said += ". Its place was not checked, as the advert gives none"
+    if job.get("by_hand") and job.get("location_unchecked") and not names_a_place(location_of(job)):
+        said += PLACE_UNCHECKED
     if job.get("edited"):
         said += f". Reviewed again on {long_date(today())}, as the advert changed after an earlier review"
     return said, f"A run would have left it out: {'; '.join(why)}" if why else ""
@@ -384,8 +398,19 @@ def why_it_fits(job: Job) -> str:
     return " ".join(filter(None, map(layout.sentence, (v.get("why_it_fits") or v["reason"], values_of(job)[1]))))
 
 
-def where_you_fall_short(job: Job) -> str:
-    """Index's sentence on what is missing, then what the advert asks for, in part and in whole, and what is only nice to have."""
+_EVIDENCE_OF = re.compile(r"(?i)^(?:(?:no|any) )?(?:evidence (?:so far )?of|evidenced) ")
+
+
+def _things(gaps: Iterable[Any] | None) -> str:
+    """Gaps in one sentence, each by the thing itself, as "evidence of" before every one of them says nothing."""
+    return layout.listed([_EVIDENCE_OF.sub("", str(gap).strip()) for gap in gaps or []])
+
+
+def where_you_fall_short(job: Job, no_extras: str = "the advert names none") -> str:
+    """Index's sentence on what is missing, then what the advert asks for, in part and in whole, and what is only nice to have.
+
+    `no_extras` is said when none of the last kind is known. Only a review that read the advert knows that it names none.
+    """
     v = job["verdict"]
     gaps = layout.listed(bullets(v.get("gaps") or ""))
     said = "" if layout.nothing(v.get("falls_short") or "") else v["falls_short"]
@@ -399,9 +424,9 @@ def where_you_fall_short(job: Job) -> str:
                 layout.sentence(said),
                 listed(
                     (
-                        f"**Asked for, and you lack:** {layout.listed(v.get('lacks') or []) or 'nothing'}",
-                        f"**Asked for, and you have in part:** {layout.listed(v.get('has_in_part') or []) or 'nothing'}",
-                        f"**Nice to have, and you lack:** {layout.listed(v.get('nice_to_have') or []) or 'the advert names none'}",
+                        f"**Asked for, and you lack:** {_things(v.get('lacks')) or 'nothing'}",
+                        f"**Asked for, and you have in part:** {_things(v.get('has_in_part')) or 'nothing'}",
+                        f"**Nice to have, and you lack:** {_things(v.get('nice_to_have')) or no_extras}",
                     )
                 ),
             ),

@@ -185,7 +185,7 @@ It has the quick research of a run, until a draft needs more. A link shows where
 | Reread before you send | What the checks were not sure of, with boxes to tick. After a failed draft, what to correct |
 | Documents | Your CV, letter and other files, with a link to read each and one to change it |
 | The reason your letter gives | Why it says you want the job. If that is not true, write your own in `motivation` |
-| Log | What was done with the role, the newest first |
+| Log | What was done with the role, the newest first. It counts what to reread, and the first part lists it |
 
 If you rename a role's folder outside Obsidian, delete the links to its old name under Documents yourself.
 

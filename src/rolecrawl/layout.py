@@ -668,6 +668,7 @@ class Drafted:
     whose: str = ""  # what to reread about whose reason it is, "" when it is yours
     next_step: str = ""  # what to do about a draft that failed
     log: str = field(default="")  # the line for the Log, when it is not the one a new draft gets
+    stopped: bool = False  # it never came to its checks, so `bad` says why, and what was there before stays
 
 
 def application_note(cfg: Config, name: str) -> str:
@@ -793,8 +794,10 @@ def _reread(name: str, existing: str, new: Drafted, keep: bool) -> str:
     parts = []
     if new.bad:
         failed = "\n".join(f"> - {roles.inline(b)}" for b in new.bad)
-        parts.append(f"> [!failure] This draft did not pass its checks\n{failed}\n>\n> {new.next_step}")
-    parts.append("\n".join(f"- [{done.get(i, ' ')}] {i}" for i in items) or f"{NONE}.")
+        title = "The draft stopped" if new.stopped else "This draft did not pass its checks"
+        parts.append(f"> [!failure] {title}\n{failed}\n>\n> {new.next_step}")
+    nothing = NOT_DRAFTED if new.stopped and NOT_DRAFTED in existing else f"{NONE}."
+    parts.append("\n".join(f"- [{done.get(i, ' ')}] {i}" for i in items) or nothing)
     return "\n\n".join(filter(None, (*parts, "\n".join(yours).strip())))
 
 
@@ -839,7 +842,7 @@ def record(cfg: Config, folder: Path, new: Drafted, again: bool = False) -> None
 
 
 def _drafted_line(new: Drafted) -> str:
-    """The Log's line on a new draft. What to reread and what failed stand under their own heading."""
+    """The Log's line on a new draft. It only counts what to reread and what failed, which stand under their own heading."""
     n = len(new.warn) + bool(new.whose)
     if new.bad:
         failed = f"{len(new.bad)} check{'s' if len(new.bad) != 1 else ''} failed"
@@ -847,7 +850,8 @@ def _drafted_line(new: Drafted) -> str:
     else:
         reread = f", with {n} thing{'s' if n != 1 else ''} to reread" if n else ""
         said = f"drafted the CV and letter. Every check passed{reread}."
-    return " ".join([said, *map(sentence, new.fitted)])
+    fitted = new.fitted if len(new.fitted) < 2 else ["both were set tighter to fit their pages"]
+    return " ".join([said, *map(sentence, fitted)])
 
 
 def without_letter(name: str, existing: str) -> str:
@@ -862,6 +866,8 @@ def without_letter(name: str, existing: str) -> str:
 
 
 # ---------- the log ----------
+
+ENTRY = 20  # words: about the most that one entry shows. What it is about in full has a heading of its own
 
 _DAY = re.compile(r"(?m)^### .+$")
 _STARTED_AT = re.compile(r" at \d\d:\d\d(?=\.)")  # the older layout has no time but this, and here each line has one
@@ -912,9 +918,17 @@ def _application_is_fixed(folder: Path, now: str) -> bool:
     return is_fixed(roles.APPLICATION, now) if now.strip() else fixed(folder)
 
 
-def with_log_line(cfg: Config, folder: Path, now: str, line: str) -> str:
-    """A role's Application note with its documents as they are now and one line more in its Log. `now` is its text."""
-    if not _application_is_fixed(folder, now):
+def with_log_line(cfg: Config, folder: Path, now: str, line: str, instead_of: str = "") -> str:
+    """A role's Application note with its documents as they are now and one line more in its Log. `now` is its text.
+
+    A line that was logged a moment ago and that this one says again, with more, is `instead_of`: it takes its place.
+    """
+    in_format = _application_is_fixed(folder, now)
+    had, has = ((_logged if in_format else roles.inline)(said) for said in (instead_of, line))
+    if instead_of and had in roles.sections(now)[1].get(LOG, ""):
+        before, after = now.split(had, 1) if in_format else now.rsplit(had, 1)  # the newest is first there, or last
+        return f"{before}{has}{after}"
+    if not in_format:
         return roles.log_line(roles.application_note(cfg, folder.name, existing=now), line)
     return log_line(with_documents(cfg, folder.name, now or application_note(cfg, folder.name)), line)
 

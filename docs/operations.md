@@ -119,7 +119,7 @@ On this computer or another:
 
 1. [Install rolecrawl](install.md), without setting it up.
 2. On a computer where it already runs, stop it with `./rolecrawl schedule --off`.
-3. Copy everything back to the same places.
+3. Copy everything back to the same places. On another computer that shares the vault, leave out `status.json`, which tells the two apart.
 4. If your vault or your files are elsewhere now, correct their paths in `config.toml`.
 5. Run `./rolecrawl init`, and then `./rolecrawl schedule`.
 

@@ -15,7 +15,7 @@ In this order, no advert is reviewed twice, and two machines never write to your
 2. On the server, do steps 1 and 2 of the [quick start](deployment.md#quick-start), and build the image.
 3. Copy your `config.toml` to `config/rolecrawl/`, and change [the settings with a path](deployment.md#settings-on-a-server).
 4. Copy your evidence, master CV and fonts to `profile/`.
-5. Copy what rolecrawl remembers. On Windows, it is [in other folders](files.md):
+5. Copy what rolecrawl remembers, without `status.json`, which tells the two computers apart. On Windows, it is [in other folders](files.md):
 
    | From your computer | To the server |
    |---|---|

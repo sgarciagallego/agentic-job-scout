@@ -434,7 +434,7 @@ def tested(platform: str) -> str:
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     runners: set[str] = set()
     for job in re.split(r"\n(?=  [\w-]+:\n)", ci.split("\njobs:\n", 1)[1]):
-        if "-m unittest" in job:
+        if "run_tests.py" in job:
             runners |= set(re.findall(r"runs-on: ([\w-]+)", job))
             if listed := re.search(r"^\s+os: \[(.*)\]", job, re.MULTILINE):
                 runners |= {name.strip() for name in listed[1].split(",")}

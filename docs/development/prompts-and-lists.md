@@ -109,7 +109,7 @@ A full copy made before the prices had a table for each AI still works, with its
 To check the shipped files after editing them in a clone, run the tests:
 
 ```sh
-python3 -m unittest
+python3 scripts/run_tests.py
 ```
 
 They check that every TOML file parses, and that each country points at a real currency and region. They also check that each currency pattern is a valid regular expression, and that every prompt fills in completely. The tests ignore your copies in `~/.config` and check the shipped files.

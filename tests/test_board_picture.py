@@ -22,6 +22,8 @@ from unittest import mock
 
 from rolecrawl import files, names
 
+from .support import LocalServer
+
 
 def loaded() -> Any:
     """The script as a module, read afresh."""
@@ -145,7 +147,7 @@ class AnObsidianOfItsOwn(unittest.TestCase):
             def log_message(self, *_: Any) -> None:
                 pass
 
-        with http.server.HTTPServer(("127.0.0.1", 0), Answer) as server:
+        with LocalServer(("127.0.0.1", 0), Answer) as server:
             thread = threading.Thread(target=server.handle_request, daemon=True)
             thread.start()
             nowhere = {"http_proxy": "http://127.0.0.1:1", "HTTP_PROXY": "http://127.0.0.1:1", "no_proxy": ""}

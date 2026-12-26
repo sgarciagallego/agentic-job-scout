@@ -95,7 +95,7 @@ CI = "ci.yml"
 REQUIRED_FROM = (CI, "change-rules.yml")  # every job in these is a required check, but for the next line's
 # How the name of each optional check starts: it runs, and a pull request may merge without it (decision 0032).
 OPTIONAL_CHECKS = ("Tests on macos-latest, ",)
-OPTIONAL_MINUTES = 35  # those jobs' timeout-minutes in ci.yml; a test compares
+OPTIONAL_MINUTES = 25  # those jobs' timeout-minutes in ci.yml; a test compares
 OPTIONAL_RUNS = 100  # the most of CI's runs on main read for them; it stops once each check has a result
 SCHEDULED = (CI, "codeql.yml", "scorecard.yml")
 SCHEDULE_DAYS = 15

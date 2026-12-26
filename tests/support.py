@@ -22,6 +22,7 @@ import re
 import shutil
 import signal
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -421,6 +422,14 @@ class Asked:
     raw: str  # all of it as text, to look for what must not be there
 
 
+class LocalServer(http.server.ThreadingHTTPServer):
+    """A server on this computer that never asks for its own name, which took a Mac on GitHub 35 seconds."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+
+
 class Replay:
     """A server on this computer that stands in for an AI: it gives `replies` in order and keeps what it was `asked`."""
 
@@ -442,7 +451,7 @@ class Replay:
             def log_message(self, *_args: Any) -> None:
                 pass
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = LocalServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
 
     def give(self, to: http.server.BaseHTTPRequestHandler, reply: Reply) -> None:
@@ -856,7 +865,7 @@ class ProgramRules:
     def test_one_that_hangs_is_stopped_at_the_time_limit_and_leaves_nothing(self: Any) -> None:
         self.told["hangs"] = True
         with self.assertRaises(ai.Failed) as failed:
-            self.ask(timeout=1.0)
+            self.ask(timeout=3.0)  # time for the stand-in to start on a busy computer
         self.assertIs(failed.exception.fault, ai.Fault.SLOW)
         self.nothing_left()
 

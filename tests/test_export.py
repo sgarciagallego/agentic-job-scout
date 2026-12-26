@@ -262,7 +262,8 @@ class Exporting(ExportCase):
     def test_nothing_is_written_in_the_project_folder(self) -> None:
         def tree() -> set[Path]:
             skip = {".git", "__pycache__", ".mypy_cache", ".ruff_cache"}
-            return {p for p in files.ROOT.rglob("*") if not skip & set(p.relative_to(files.ROOT).parts)}
+            found = {p for p in files.ROOT.rglob("*") if not skip & set(p.relative_to(files.ROOT).parts)}
+            return {p for p in found if not p.name.startswith(".coverage")}  # other files of tests end meanwhile
 
         before = tree()
         self.command()

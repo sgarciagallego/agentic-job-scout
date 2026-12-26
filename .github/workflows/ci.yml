@@ -53,9 +53,17 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install --require-hashes --only-binary ':all:' -r requirements/test.txt
-      # The whole suite, measured. It fails if coverage falls under the floor in pyproject.toml, which
-      # only ever goes up (ratchet it when the figure rises).
-      - run: coverage run -m unittest
+      # The whole suite, measured, with several files of tests side by side. Each has a process of its own, and
+      # that hides a test that leaves something behind for the next. So on the newest Python, the fastest, every
+      # test runs in one process (decision 0069).
+      - if: matrix.python != '3.15'
+        run: |
+          python scripts/run_tests.py --coverage
+          coverage combine --quiet
+      - if: matrix.python == '3.15'
+        run: coverage run -m unittest
+      # It fails if coverage falls under the floor in pyproject.toml, which only ever goes up (ratchet it when
+      # the figure rises).
       - run: coverage report
 
   # The same suite on macOS and Windows, on the oldest and newest Python (decision 0012).
@@ -68,7 +76,7 @@ jobs:
   test-systems:
     name: Tests on ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35 # the tests' own limit below, and time to set up; a hang fails here, not after six hours
+    timeout-minutes: 25 # the tests' own limit below, and time to set up; a hang fails here, not after six hours
     strategy:
       fail-fast: false # one system's failure never hides another's
       matrix:
@@ -77,11 +85,11 @@ jobs:
     env:
       PYTHONWARNDEFAULTENCODING: "1"
       PYTHONWARNINGS: error::EncodingWarning
-      # A run still going after 25 minutes prints every thread's stack and stops (tests/__init__.py), so the
-      # log names the test that hangs. That is well before the step's own limit, which fails the job and prints
-      # no stack. It is about twice the slowest run, not the usual one: the same code can take half as long again
-      # on one runner as on another. docs/development/releases-and-ci.md says when to raise the three limits.
-      ROLECRAWL_TEST_WATCHDOG: "1500"
+      # A file of tests still going after 10 minutes prints every thread's stack and stops (tests/__init__.py), so
+      # the log names the test that hangs. The step's own limit fails the job and prints no stack, so it leaves
+      # those 10 minutes to a file that starts last too. docs/development/releases-and-ci.md says when to raise
+      # the three limits.
+      ROLECRAWL_TEST_WATCHDOG: "600"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,9 +100,9 @@ jobs:
       # What a failure is read against: the Python, the system, and the encodings Python chose there.
       - name: Show the system and Python
         run: python -c "import locale, platform, sys; print(sys.version); print(platform.platform()); print(locale.getencoding(), sys.getfilesystemencoding(), sys.stdout.encoding, sys.flags.utf8_mode)"
-      # Every test's name, and the slowest twenty, so a failure reads from the log without a re-run.
-      - run: python -m unittest -v --durations 20
-        timeout-minutes: 30
+      # Every test's name, and the slowest of each file, so a failure reads from the log without a re-run.
+      - run: python scripts/run_tests.py --verbose
+        timeout-minutes: 20
 
   package:
     name: Install the wheel

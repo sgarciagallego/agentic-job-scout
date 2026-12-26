@@ -35,13 +35,13 @@ except subprocess.TimeoutExpired:
 fi
 
 # Capped, so if anything ever spawns out of control only this scope is killed, not the desktop.
-# 300 tasks, not fewer: the browser test alone can pass 150, and under too low a cap Chromium hangs
-# instead of printing.
+# 800 tasks, not fewer: the tests print with several browsers at once and reached 419, and under too low a
+# cap Chromium hangs instead of printing.
 # Whether a scope can be started is tried directly: systemctl --user is-system-running exits non-zero
 # whenever any user unit has failed ("degraded"), though scopes still work then.
 # Without a usable user manager, the checks run uncapped, but still time-limited.
 if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope -q true >/dev/null 2>&1; then
-    checks=(systemd-run --user --scope -q -p MemoryMax=3G -p TasksMax=300 "${limited[@]}" pre-commit run --all-files)
+    checks=(systemd-run --user --scope -q -p MemoryMax=3G -p TasksMax=800 "${limited[@]}" pre-commit run --all-files)
 else
     checks=("${limited[@]}" pre-commit run --all-files)
 fi

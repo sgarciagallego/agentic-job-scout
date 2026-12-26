@@ -183,9 +183,9 @@ class HostileFiles(Files):
         levels = "".join(f'<!ENTITY a{n} "{f"&a{n - 1};" * 10}">' for n in range(1, 9))
         bomb = f'<!DOCTYPE d [<!ENTITY a0 "aaaaaaaaaa">{levels}]><w:document {W}><w:body><w:p>&a8;</w:p></w:body></w:document>'
         path = self.zipped("CV.docx", {"[Content_Types].xml": "", "word/document.xml": bomb})
-        started = time.monotonic()
+        started = time.process_time()
         self.assertEqual(self.refused(path), cv.DAMAGED)
-        self.assertLess(time.monotonic() - started, 2)
+        self.assertLess(time.process_time() - started, 2)
 
     def test_a_file_of_the_computers_own_is_never_read_through_an_entity(self) -> None:
         secret = self.file("secret.txt", "the secret word " * 20)
@@ -420,10 +420,10 @@ class ContactDetails(unittest.TestCase):
     def test_a_run_of_letters_as_long_as_a_book_takes_no_time(self) -> None:
         for line in ("1" * 60_000, "a." * 30_000 + "@", "A" * 60_000, "A.'" * 20_000, "-" * 60_000, " " * 60_000 + "x"):
             with self.subTest(line[:6]):
-                started = time.monotonic()
+                started = time.process_time()
                 tidy = "".join(cv._tidy([line]))
                 self.assertEqual(self.left(tidy), (tidy, []))
-                self.assertLess(time.monotonic() - started, 2)
+                self.assertLess(time.process_time() - started, 2)
 
     def test_a_street_far_from_how_to_reach_you_is_part_of_the_work(self) -> None:
         lines = [f"Line {n}" for n in range(30)]

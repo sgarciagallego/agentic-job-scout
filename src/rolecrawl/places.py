@@ -22,7 +22,7 @@ from typing import Any
 from . import files
 
 # The tables themselves are in data/places.toml (or your copy of it), with a comment on each field.
-_REF = files.reference("places", "anywhere", "regions", "currencies", "countries")
+_REF = files.reference("places")
 CURRENCIES: dict[str, dict[str, Any]] = _REF["currencies"]
 REGIONS: dict[str, list[str]] = _REF["regions"]
 ANYWHERE: list[str] = _REF["anywhere"]

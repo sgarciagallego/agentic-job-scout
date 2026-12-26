@@ -874,11 +874,19 @@ def _form(part: object) -> str:
     return "{} as one value"
 
 
-def reference(name: str, *needed: str) -> dict[str, Any]:
-    """data/<name>.toml, or your copy of it. A stop names what a copy lacks of `needed`, and what has another form there.
+# The parts that rolecrawl cannot do without in each list of data/. Only those that a list has had from its first
+# version, as your copy can be older than the others.
+NEEDED = {
+    "gap-labels": ("gaps", "same_tool"),
+    "hosts": ("default_gap", "max_gap", "gaps", "feeds"),
+    "market-pay": ("country", "currency", "min_salaries", "pages"),
+    "places": ("anywhere", "regions", "currencies", "countries"),
+    "tools": ("tools",),
+}
 
-    Ask only for parts that the list has had from its first version, as a copy can be older than the others.
-    """
+
+def reference(name: str) -> dict[str, Any]:
+    """data/<name>.toml, or your copy of it. A stop names what a copy lacks of NEEDED, and what has another form there."""
     path, original = find(f"data/{name}.toml"), SHIPPED / f"data/{name}.toml"
     mine = read_toml(path)
     if path == original:
@@ -888,7 +896,7 @@ def reference(name: str, *needed: str) -> dict[str, Any]:
     for part, theirs in shipped.items():
         form, yours = _form(theirs), mine.get(part)
         if part not in mine:
-            if part in needed:
+            if part in NEEDED.get(name, ()):
                 wrong.append(f"no {form if form.startswith('[') else 'line for {}'}".format(part))
         elif _form(yours) != form and not (yours == [] and isinstance(theirs, list)):  # a list can be empty
             wrong.append(f"{_form(yours)} in place of {form}".format(part, part))

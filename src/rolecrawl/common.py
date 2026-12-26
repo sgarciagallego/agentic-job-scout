@@ -574,7 +574,7 @@ def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:
     return b"".join(pieces)
 
 
-_HOSTS = files.reference("hosts", "default_gap", "max_gap", "gaps", "feeds")
+_HOSTS = files.reference("hosts")
 # Your own copy of hosts.toml can be older than an entry here, so the shipped ones are always read too.
 _SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")
 _SHIPPED_APIS = _SHIPPED_HOSTS["documented_apis"]

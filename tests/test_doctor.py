@@ -445,6 +445,7 @@ class RateThem(Fixture):
             for name, text, said in (
                 ("models.toml", '{"', "models.toml has a mistake on line 1"),
                 ("models.toml", 'prices = ["a"]', "prices as a list in place of [prices]"),
+                ("gap-labels.toml", "[gaps]\n", "gap-labels.toml has no [same_tool]"),
                 ("companies.json", '{"', "line 1"),
             ):
                 files.write_text(mine / "data" / name, text)

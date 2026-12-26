@@ -36,7 +36,7 @@ from .verify_claims import TOOLS, as_written
 
 # data/gap-labels.toml: what else counts as a gap in any field, as word lists, and tools counted as one.
 # What counts in yours alone comes from your outside_field.
-_LABELS = files.reference("gap-labels", "gaps", "same_tool")
+_LABELS = files.reference("gap-labels")
 GAP_LABELS = {label: settings.matcher(words) for label, words in _LABELS["gaps"].items()}
 SAME_TOOL: dict[str, str] = _LABELS["same_tool"]
 

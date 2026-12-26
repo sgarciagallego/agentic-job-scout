@@ -1,12 +1,9 @@
 <!-- Diátaxis: how-to -->
-[Guides](README.md) › [Keep it running](README.md#keep-it-running) · 2 minutes to read
+[Guides](README.md) › [Keep it running](README.md#keep-it-running) · 4 minutes to read
 
 # Give older roles the same headings
 
 Every new role has the same parts in the same order, so you learn where to look. Roles from an older version have other headings. They work as they are, and you can move them when you like.
-
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
 
 <a id="what-changes-in-a-role"></a>
 
@@ -53,7 +50,7 @@ It compares words, not what they mean. So check the older text before you rely o
 ## 📓 Move them
 
 1. Let your vault sync, and close those notes in Obsidian.
-2. Run `./rolecrawl init` in a terminal. On a server, run `docker compose run --rm rolecrawl init`.
+2. Run `rolecrawl init` in a terminal. On a server, run `docker compose run --rm rolecrawl init`.
 3. Read how many roles there are, and how many calls they take: one for each, or two when an answer is refused.
 4. Say yes to "Have the AI write them again now?". A role takes up to a minute.
 

@@ -1,12 +1,9 @@
 <!-- Diátaxis: how-to -->
-[Guides](README.md) › [Every day](README.md#every-day) · 3 minutes to read
+[Guides](README.md) › [Every day](README.md#every-day) · 2 minutes to read
 
 # Looking back
 
 See every role in a spreadsheet, or how well your AI assistant's ratings match what you decided. Both only read your vault, so neither changes the board.
-
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
 
 <a id="export-your-roles-to-a-spreadsheet"></a>
 <a id="see-every-role-in-a-spreadsheet"></a>
@@ -14,7 +11,7 @@ See every role in a spreadsheet, or how well your AI assistant's ratings match w
 ## 📤 See every role in a spreadsheet
 
 ```sh
-./rolecrawl export --output ~/Documents/roles.csv
+rolecrawl export --output ~/Documents/roles.csv
 ```
 
 The file has a row for each role, those in `Archive/` too, as they are at that moment. Run it again for a newer copy.
@@ -33,7 +30,7 @@ Older notes also give it `contact` and `referral`, which may name other people. 
 
 ### Keep the spreadsheet up to date
 
-Name the file in `config.toml`, by its full path, and each run writes it again when it ends:
+Name the file in your settings, by its full path, and each run writes it again when it ends. They are in `config.toml`, in `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows ([how to open it](your-files.md#open-your-settings)).
 
 ```toml
 tracker_csv_file = "~/Documents/roles.csv"
@@ -46,7 +43,7 @@ A card that you move shows there after the next run.
 Without `--output`, the rows go to the program after the `|`:
 
 ```sh
-./rolecrawl export | head
+rolecrawl export | head
 ```
 
 <a id="calibration"></a>
@@ -55,14 +52,14 @@ Without `--output`, the rows go to the program after the `|`:
 ## 📊 Compare the ratings with your decisions
 
 ```sh
-./rolecrawl calibrate
+rolecrawl calibrate
 ```
 
 It prints a report, and changes nothing. Run it once you have turned some roles down with a reason in `dealbreaker`, as it gives a rate from five roles up:
 
 | It answers | What you can do about it |
 |---|---|
-| How often did you go ahead with what the AI rated well? | Correct your `Evidence.md`, which every advert is held against |
+| How often did you go ahead with what the AI rated well? | Correct [`Evidence.md`](evidence-and-master-cv.md#your-evidence), in `Career` in your home folder |
 | Do you turn down most Medium fits? | Set `tracker_min_fit` to High |
 | Do better ratings get more interviews? | Trust them more, or less |
 | Which gaps rule out most adverts? | Learn one, or look at whether a rule is wrong |

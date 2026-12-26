@@ -1,29 +1,37 @@
 <!-- Diátaxis: how-to -->
-[Guides](README.md) › [Every day](README.md#every-day) · 5 minutes to read
+[Guides](README.md) › [Every day](README.md#every-day) · 6 minutes to read
 
 # Daily use
 
 Look through the new matches on your board, say why you want a job, and move its card. rolecrawl does the work behind each move, and you send every application yourself.
 
-You need a role on the board ([Quick start](../README.md#quick-start)) and the watcher, the part that acts when you move a card. `./rolecrawl schedule` starts it together with the daily run. To have the watcher alone, run `./rolecrawl watch`.
+![Five columns of the board side by side. Shortlisted has two cards, To draft has one, Drafting and Draft failed are empty, and Ready to apply has one. A card shows the company, how well the job fits, the place, the pay, a link to the advert, and your reason.](images/board.png)
 
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
+<a id="before-you-begin"></a>
+
+## 📦 Before you begin
+
+You need a job on the board ([Quick start](../README.md#quick-start)), and the watcher, the part of rolecrawl that acts when you move a card. This starts it, together with the daily run:
+
+```sh
+rolecrawl schedule
+```
+
+To check it at any time, run `rolecrawl status`. Beside "Watcher", it says whether it is at work.
 
 <a id="go-through-new-matches"></a>
 
 ## 🚸 Go through new matches
 
-1. **Open the board:** `Tracker.base` in Obsidian, in its **Pipeline** view. New matches are in Shortlisted.
-2. **Read a card.** It shows how well the job fits, where it is, what it pays, and when the advert closes.
-3. **Open it to read more:**
-   - `Index` has the company's website, the facts in a table, why the job fits you, where you fall short, and what to check
-   - `Company` says who the employer is, and if anything is wrong
-   - `Ad` is the advert, word for word
-4. **Say why you want it.** Type one rough sentence in `motivation`, which [the letter puts before any other reason](applications.md#say-why-you-want-the-job).
-5. **Move the card** into **To draft**, or to Not applying, by dragging it or [from the keyboard](#move-a-card-without-dragging).
+1. In Obsidian, open `Tracker`, in the folder `Job search`. New matches are under **Shortlisted**, which can be off to the right.
+2. Read a card. **Skills** says how well you can do the job, and **Values** how well the company suits [what you value](applications.md#sound-like-you).
+3. Click its title. The note says why the job fits, where you fall short and what to check.
+4. If you want the job, type why in `motivation`, near the top of the note. One rough sentence is enough.
+5. Go back to the board, and drag the card into **To draft**. For a job that you do not want, drag it to **Not applying**.
 
-Linux and macOS show a notification when a run has ended, with how many roles it added. To hear of new roles on your phone, or on Windows, [set `notify_url`](alerts.md).
+Links at the top of the note lead to the company and the advert. Cards move [from the keyboard](#move-a-card-without-dragging) too.
+
+Linux and macOS show a notification when a run has ended. To hear of new jobs on your phone, or on Windows, [set `notify_url`](alerts.md).
 
 <a id="what-moving-a-card-does"></a>
 
@@ -32,16 +40,15 @@ Linux and macOS show a notification when a run has ended, with how many roles it
 | You move a card | What happens |
 |---|---|
 | Into **To draft** | Your AI assistant writes a CV and letter. The card moves to Ready to apply or Draft failed |
-| To Not applying | Its folder moves to `Archive/`, off the board. `./rolecrawl restore "<Company>"` brings it back |
+| To Not applying | Its folder moves to `Archive/`, off the board. `rolecrawl restore "<Company>"` brings it back |
 | To Applied | `applied` gets the day you moved it, unless it has a date |
 | Back to Shortlisted | Its CV and letter go to a bin for 30 days |
 | Back into **To add** | The same, and its company is researched again |
 
-A draft starts within seconds, usually takes 5 to 15 minutes, and is finished even if you move the card back. Every other move waits a minute, in case of a slip.
+A draft starts within seconds and usually takes 5 to 15 minutes. It is finished even if you move the card back. Every other move waits a minute, in case of a slip.
 
 - [Statuses](board-reference.md#statuses) says what each column means, and [Moving a card back](undo.md) what stays.
-- Say why in `dealbreaker` before you turn a job down, to [compare the AI's ratings](look-back.md#calibration) later.
-- Without the watcher, `./rolecrawl draft "<Company>"` drafts one role.
+- Before you turn a job down, say why in `dealbreaker`, below `motivation`. You can then [compare the AI's ratings](look-back.md#calibration) with your own.
 
 ### Move a card without dragging
 
@@ -61,34 +68,37 @@ If your table has no **Status (edit)** column, [get the newer tracker views](upg
 [A card you add](add-an-advert.md#from-the-board) is in no table, so change `status` in its own note.
 
 1. On the board, press `Tab` until you are at the card, and `Enter` to open its note.
-2. From the first line, press the up arrow to go into the properties.
+2. From the first line, press the up arrow to go into the properties, the lines of facts at the top.
 3. Change `status`, and take the new one from the list. A card with a misspelt status is on no column.
 
 <a id="apply"></a>
 
 ## 📮 Apply
 
-1. **Read both drafts** of a role in Ready to apply. Its `Application` note links them, and says what to read again.
-2. **Send them** on the company's own site.
-3. **Move the card to Applied.** The **Applied** view lists these roles, the latest first.
+1. On a card in **Ready to apply**, click the title, and then **Application** at the top of the note.
+2. Under "Documents", open the CV and the letter, and read both. "Reread before you send" says where to look first.
+3. Send them on the company's own site. The advert's link is on the card.
+4. Move the card to **Applied**. The **Applied** view lists these roles, the latest first.
 
-[Drafting and checking an application](applications.md) says how to read a draft, change it, or have it written again.
+[Drafting and checking an application](applications.md) says how to change a draft, or have it written again.
 
 <a id="add-an-advert-the-runs-missed"></a>
 
 ## 📥 Add an advert the runs missed
 
-On the board, click the plus on the **To add** column, type the company as the title, and paste the advert's link into "Advert link". Or run `./rolecrawl add <link>`. Either way the job is rated, priced and researched, and is then in Shortlisted.
+1. On the board, click the plus on the **To add** column.
+2. Type the company as the title, and paste the advert's link into **Advert link**.
+3. Close the note. After a few minutes, the job is in Shortlisted, with its rating and its notes.
 
-To see why the runs missed it, run `./rolecrawl why "<company>"`.
+Or run `rolecrawl add <link>`. To see why the runs missed it, run `rolecrawl why "<company>"`.
 
-[Adding an advert](add-an-advert.md#from-the-board) has the steps, and what to do for a page that rolecrawl cannot read, such as LinkedIn's.
+[Adding an advert](add-an-advert.md#from-the-board) says what to do for a page that rolecrawl cannot read, such as LinkedIn's.
 
 <a id="see-that-it-still-runs"></a>
 
 ## 💓 See that it still runs
 
-`./rolecrawl status` says what needs you, when the last and the next run are, and whether the watcher is at work. On another device, open `Status.md`, beside the tracker.
+`rolecrawl status` says what needs you, when the last and the next run are, and whether the watcher is at work. On another device, open `Status`, beside the tracker.
 
 A next run that is in the past means that the runs have stopped. [Find out why](troubleshooting.md#the-daily-run-did-not-happen).
 
@@ -112,7 +122,7 @@ Look at **Kept out by your rules** now and then, even when all is well. [The ref
 ## 📚 More things to do
 
 - [See every role in a spreadsheet](look-back.md#export-your-roles-to-a-spreadsheet)
-- [Have a role reviewed again](add-an-advert.md#review-a-role-again), after its advert or your evidence changed
+- [Have an advert reviewed again](add-an-advert.md#review-a-role-again) that a run left out, after you changed your evidence
 - [See how the AI's ratings compare with your decisions](look-back.md#calibration), once you have turned some roles down
 
 ---

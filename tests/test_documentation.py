@@ -532,7 +532,15 @@ MANY_SECTIONS = 10  # from here on, a guide opens with a table of its sections
 LONG = 2500  # words from which nobody reads a guide from top to bottom, over ten minutes
 WORDS_A_MINUTE = 200
 PLACE = re.compile(r"\[Guides\]\(README\.md\) › \[([^\]]+)\]\(README\.md#([a-z-]+)\) · (.+)")
-OF_A_CLONE = "> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`."
+
+
+# The reader's own files, and what a how-to says of the place of each where it first names it. A guide for a server is
+# about the folders beside compose.yaml, which it names itself.
+PLACES = {
+    "config.toml": ("~/.config/rolecrawl/", "%APPDATA%\\rolecrawl\\"),
+    "Evidence.md": ("`Career`",),
+    "Master CV.html": ("`Career`",),
+}
 
 
 def guides() -> list[Path]:
@@ -540,8 +548,33 @@ def guides() -> list[Path]:
     return [p for p in sorted(DOCS.glob("*.md")) if p.name != "README.md"]
 
 
+def unplaced_files(markdown: str) -> list[str]:
+    """The reader's own files that a how-to names before it says where they are (documentation.md, "Steps that stand")."""
+    if "how-to" not in markdown.partition("\n")[0] or "#on-a-server)" in markdown[:300]:
+        return []
+    problems, before = [], ""
+    named: set[str] = set()
+    for part in re.split(r"(?m)^(?=## )", markdown):
+        before += part
+        for name in PLACES.keys() - named:
+            if re.search(rf"(?<!templates/){re.escape(name)}", part):  # that one is the form it starts as
+                named.add(name)
+                problems += [f"{name} is named without {place}" for place in PLACES[name] if place not in before]
+    return sorted(problems)
+
+
+def typed_as_in_a_clone(markdown: str) -> list[str]:
+    """The lines that type `./rolecrawl` where neither they nor their heading speak of a clone."""
+    heading, found = "", []
+    for line in markdown.splitlines():
+        heading = line if re.match(r"#{1,6} ", line) else heading
+        if "./rolecrawl" in line and not re.search(r"\bclone\b", f"{heading}\n{line}"):
+            found.append(line)
+    return found
+
+
 def frame_problems(markdown: str) -> list[str]:
-    """What a guide lacks of the frame: its place and time, a table of many sections, the command's name, the way on."""
+    """What a guide lacks of the frame: its place and time, a table of many sections, the way on."""
     kind, _, body = markdown.partition("\n")
     count = len(re.findall(r"\S+", outside_code(body)))
     problems = []
@@ -558,8 +591,6 @@ def frame_problems(markdown: str) -> list[str]:
     sections = [github_slug(words) for words in re.findall(r"(?m)^## \S+ (.+)", outside_code(markdown))]
     if len(sections) >= MANY_SECTIONS and "explanation" not in kind:
         problems += [f"the table at the top leaves out #{s}" for s in sections if f"(#{s})" not in top]
-    if "how-to" in kind and markdown.count("./rolecrawl") > 3 and OF_A_CLONE not in top:
-        problems.append("a reader who installed rolecrawl types another name for the command")
     end = markdown.rstrip("\n").rsplit("\n---\n\n", 1)[-1]
     if end != "[All guides](README.md)":
         problems.append("it ends with a line, then [All guides](README.md) and nothing else")
@@ -588,12 +619,45 @@ class Guides(unittest.TestCase):
             (self.PAGE.replace("1 minutes", "9 minutes"), "takes 0 to read"),
             (self.PAGE.replace("Words.", "word " * LONG), "Go to the part you need"),
             (self.PAGE.replace('<a id="part">', parts + '<a id="part">').replace("it is", "[p](#p0)"), "#p1"),
-            (self.PAGE.replace("Words.", "`./rolecrawl run` " * 4), "another name"),
             (self.PAGE.replace("---\n\n[All", "[All"), "ends with"),
             (self.PAGE.replace("[All guides]", "**Next:** [Other](other.md) · [All guides]"), "ends with"),
         ):
             with self.subTest(said):
                 self.assertIn(said, "\n".join(frame_problems(bad)))
+
+    def test_a_how_to_says_where_your_file_is_when_it_first_names_it(self) -> None:
+        for page in guides():
+            with self.subTest(page.name):
+                self.assertEqual(unplaced_files(page.read_text(encoding="utf-8")), [])
+
+    def test_the_check_of_places_reads_what_comes_before_the_name_and_leaves_a_server_alone(self) -> None:
+        both = "`~/.config/rolecrawl/`, or `%APPDATA%\\rolecrawl\\` on Windows"
+        for words, said in (
+            ("Open `config.toml`.", ["%APPDATA%", "~/.config"]),
+            ("Open `config.toml`, in `~/.config/rolecrawl/`.", ["%APPDATA%"]),
+            (f"Open `config.toml`, in {both}.", []),
+            (f"Settings are in {both}.\n\n## 🔤 Next\n\nOpen `config.toml`.", []),
+            ("Open `Evidence.md`.", ["`Career`"]),
+        ):
+            with self.subTest(words):
+                problems = unplaced_files(self.PAGE.replace("Words.", words))
+                self.assertEqual(len(problems), len(said), problems)
+                for part, problem in zip(said, problems, strict=True):
+                    self.assertIn(part, problem)
+        server = self.PAGE.replace("[Every day](README.md#every-day)", "[On a server](README.md#on-a-server)")
+        self.assertEqual(unplaced_files(server.replace("Words.", "Open `config.toml`.")), [])
+        self.assertEqual(
+            unplaced_files(self.PAGE.replace("how-to", "reference").replace("Words.", "`Evidence.md`")), []
+        )
+
+    def test_a_command_is_typed_as_uv_and_pipx_install_it_unless_the_part_is_about_a_clone(self) -> None:
+        for page in [ROOT / "README.md", DOCS / "README.md", *guides()]:
+            with self.subTest(page.name):
+                self.assertEqual(typed_as_in_a_clone(page.read_text(encoding="utf-8")), [])
+        self.assertEqual(typed_as_in_a_clone("## From a clone\n\n```sh\n./rolecrawl init\n```"), [])
+        self.assertEqual(
+            typed_as_in_a_clone("In a clone, type `./rolecrawl`.\n\nRun `./rolecrawl run`."), ["Run `./rolecrawl run`."]
+        )
 
     def test_the_contents_page_lists_every_guide_in_the_group_that_the_guide_names(self) -> None:
         contents = (DOCS / "README.md").read_text(encoding="utf-8")
@@ -797,7 +861,7 @@ def documented_commands(deprecated: bool = False) -> dict[str, set[str]]:
         table = COMMANDS_PAGE.read_text(encoding="utf-8").replace(table, "")
     out: dict[str, set[str]] = {}
     for row in table.splitlines():
-        if m := re.match(r"\|\s*`\./rolecrawl (\w+)", row):
+        if m := re.match(r"\|\s*`rolecrawl (\w+)", row):
             typed = row.split("|")[1] if deprecated else row  # the other cells name what replaces it
             out.setdefault(m.group(1), set()).update(re.findall(r"(--[a-z][a-z-]*)", typed))
     return out
@@ -827,9 +891,9 @@ class CommandsInReference(unittest.TestCase):
         for name, (instead, removed) in DEPRECATED.items():
             with self.subTest(command=name):
                 self.assertIn(name, COMMANDS)  # it still runs
-                rows = [r for r in table.splitlines() if r.startswith(f"| `./rolecrawl {name}")]
+                rows = [r for r in table.splitlines() if r.startswith(f"| `rolecrawl {name}")]
                 self.assertEqual(len(rows), 1, rows)
-                self.assertIn(f"`./rolecrawl {instead}", rows[0])
+                self.assertIn(f"`rolecrawl {instead}", rows[0])
                 self.assertIn(f"| {removed} |", rows[0])
                 command, *flags = instead.split()
                 self.assertLessEqual(set(flags), options[command])  # the replacement exists
@@ -843,8 +907,8 @@ class CommandsInReference(unittest.TestCase):
         for name, instead in REMOVED.items():
             with self.subTest(command=name):
                 self.assertNotIn(name, COMMANDS)
-                self.assertIn(f"`./rolecrawl {name}` was removed", table)
-                self.assertIn(f"`./rolecrawl {instead}", table)
+                self.assertIn(f"`rolecrawl {name}` was removed", table)
+                self.assertIn(f"`rolecrawl {instead}", table)
                 command, *flags = instead.split()
                 self.assertLessEqual(set(flags), options[command])  # the replacement exists
 
@@ -1260,6 +1324,18 @@ class SettingsInConfiguration(unittest.TestCase):
         keys = configuration_keys()
         self.assertEqual(sorted(set(SETTINGS) - keys), [], "settings with no entry in docs/configuration.md")
         self.assertEqual(sorted(keys - set(SETTINGS)), [], "entries in docs/configuration.md for no setting")
+
+
+class YourFiles(unittest.TestCase):
+    """docs/your-files.md is the one place that has every file of the reader's own."""
+
+    def test_every_setting_that_names_a_file_of_yours_is_on_the_page(self) -> None:
+        from rolecrawl.settings import SETTINGS
+
+        page = (DOCS / "your-files.md").read_text(encoding="utf-8")
+        named = [name for name, s in SETTINGS.items() if s.kind == "path"] + ["writing_guides"]
+        self.assertGreater(len(named), 5)
+        self.assertEqual([name for name in named if f"`{name}`" not in page], [])
 
 
 def board_section(heading: str) -> str:

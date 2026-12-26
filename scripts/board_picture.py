@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Take the README's pictures of the board: the demo's, in Obsidian.
+"""Take the pictures of the board and of a role's notes for the README and the guides: the demo's, in Obsidian.
 
-  python3 scripts/board_picture.py /usr/bin/obsidian            # the still one, board.png
-  python3 scripts/board_picture.py /usr/bin/obsidian --moving   # the one that moves, board.gif, which needs ffmpeg
+  python3 scripts/board_picture.py /usr/bin/obsidian                      # the still one, board.png
+  python3 scripts/board_picture.py /usr/bin/obsidian --moving             # the one that moves, board.gif, which needs ffmpeg
+  python3 scripts/board_picture.py /usr/bin/obsidian --note Index         # where you say why you want a job, note-index.png
+  python3 scripts/board_picture.py /usr/bin/obsidian --note Application   # what to read again, note-application.png
 
 It runs `./rolecrawl demo` in a temporary folder and opens the board in an Obsidian with settings of its own there too.
 So it never opens your vault, nor changes your Obsidian. The pictures are asked for over the DevTools protocol, which
@@ -11,6 +13,9 @@ every Electron app has. On Linux no window opens.
 In the still one, one card is in To draft, as the tutorial leaves it. In the moving one the demo's jobs arrive, and one
 is dragged there with the mouse, so Obsidian changes its note. Then the script writes the two statuses that a draft
 writes, without the minutes between them, and shows the CV and the letter that the demo has for that job.
+
+In a note, a line in rolecrawl's orange goes round what the guide speaks of. It is drawn over the page, so the note has
+no such line itself.
 
 The columns are as narrow as Obsidian's own Column width option lets them be read, because the README shrinks a wide
 picture until nobody can.
@@ -45,6 +50,11 @@ MOVED = "Larkwater Ferries"  # the card the tutorial moves
 DRAFTED = "Fennelbridge"  # the card the demo has a draft of
 COLUMN = 250  # Obsidian's Column width goes from 200 to 500, and starts at 280
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # no proxy: it would not reach this computer
+NOTES = {  # each note: whose it is, what the line goes round, and how much of the note to take, in pixels of the page
+    "Index": ("Brindlecroft", '.metadata-property[data-property-key="motivation"]', 330),
+    "Application": (DRAFTED, "table", 372),
+}
+NOTE_WIDTH = 760  # as wide as Obsidian lets a note's lines be, with a margin
 HEIGHT, SCALE = 660, 2  # the window, in pixels of the page; two of the picture's for each, for a sharp screen
 # From the first column of SHOWN to the last, in the page, or nothing until each is drawn with its cards.
 FRAME = """(() => {
@@ -295,6 +305,35 @@ def take(page: Page) -> bytes:
     return picture(page, open_board(page))
 
 
+# The line round a part of the note, or nothing until the note is drawn. Then the part of the page to take.
+MARKED = """(() => {
+  const view = document.querySelector('.workspace-leaf.mod-active .markdown-preview-view');
+  const headings = [...(view?.querySelectorAll('.metadata-properties-heading, h2') ?? [])];
+  const part = view?.querySelector(%s), top = headings.find(h => h.getBoundingClientRect().height);
+  if (!part || !top) return null;
+  const r = part.getBoundingClientRect(), v = view.getBoundingClientRect(), line = document.createElement('div');
+  Object.assign(line.style, {position: 'fixed', left: r.left - 8 + 'px', top: r.top - 5 + 'px', width: r.width + 16 + 'px',
+    height: r.height + 10 + 'px', border: '3px solid #E04B00', borderRadius: '8px', zIndex: 99, pointerEvents: 'none'});
+  document.body.append(line);
+  return {x: v.left, y: top.getBoundingClientRect().top - 9, width: v.width - 12, height: %d};  // no scroll bar
+})()"""
+
+
+def take_note(page: Page, folder: Path, name: str) -> bytes:
+    """One note of a role as Obsidian shows it, with a line round the part that a guide speaks of."""
+    company, part, tall = NOTES[name]
+    page.wait("Boolean(window.app?.workspace?.layoutReady)", "Obsidian's window")
+    page.call(
+        "Emulation.setDeviceMetricsOverride", width=NOTE_WIDTH, height=1000, deviceScaleFactor=SCALE, mobile=False
+    )
+    page.run("app.changeTheme('moonstone'); app.workspace.leftSplit.collapse(); app.workspace.rightSplit.collapse()")
+    note = json.dumps(str((card(folder, company).parent / f"{name}.md").relative_to(folder)))
+    page.run(f"app.workspace.openLinkText({note}, '', false, {{state: {{mode: 'preview'}}}}).then(() => 1)")
+    page.wait(f"Boolean(document.querySelector('.markdown-preview-view {part}'))", f"The note {name}")
+    time.sleep(2)  # for the sidebars to slide away and the note to settle
+    return picture(page, dict(page.wait(MARKED % (json.dumps(part), tall), f"The note {name}")))
+
+
 class Recording:
     """The moving picture: four jobs arrive, one is dragged to To draft, and its CV and letter come back."""
 
@@ -427,6 +466,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("obsidian", type=Path, help="the Obsidian program")
     ap.add_argument("--moving", action="store_true", help="record a card on its way to Ready to apply, as a GIF")
+    ap.add_argument("--note", choices=NOTES, help="take this note of a role instead, for the guides")
     ap.add_argument(
         "--fonts", type=Path, nargs=3, default=[], metavar=("WORDS", "BOLD", "NAME"),
         help="font files for the words over the moving one (default: Obsidian's own font)",
@@ -437,7 +477,8 @@ def main() -> None:
     if args.moving and not ffmpeg:
         sys.exit("The moving picture needs ffmpeg, which is not installed.")
     fonts = [(font, encoded(font)) for font in args.fonts]
-    output = args.output or (MOVING if args.moving else PICTURE)
+    note = PICTURE.with_name(f"note-{args.note}.png".lower()) if args.note else PICTURE
+    output = args.output or (MOVING if args.moving else note)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         board, settings = Path(tmp) / "rolecrawl-demo", Path(tmp) / "obsidian"
         make_board(board, args.moving)
@@ -446,9 +487,10 @@ def main() -> None:
         app = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             page = connect(settings, app)
-            taken = (
-                as_gif(Recording(page, board, aside, fonts).record(), ffmpeg, Path(tmp)) if args.moving else take(page)
-            )
+            if args.moving:
+                taken = as_gif(Recording(page, board, aside, fonts).record(), ffmpeg, Path(tmp))
+            else:
+                taken = take_note(page, board, args.note) if args.note else take(page)
         finally:
             app.terminate()
             try:

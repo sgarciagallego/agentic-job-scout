@@ -3,7 +3,7 @@ The quarterly review, for what no check can judge ([decision 0015](https://githu
 1. [ ] Run the golden cases on `main`'s tip with `ROLECRAWL_REVIEW=1 python3 -m unittest`, and paste the result here under `Golden run on <commit>:`.
 2. [ ] Run `GITHUB_TOKEN=$(gh auth token) python3 scripts/audit.py repository --admin`, for the settings only an admin can read.
 3. [ ] Compare Fedora's Ruff, mypy and coverage (`dnf info ruff python3-mypy python3-coverage`) with `requirements/lint.txt` and `requirements/test.txt`. Merge the `fedora-tools` pull request once Fedora has them.
-4. [ ] Follow the tutorial and the README's quick start in `scripts/sandboxed.sh` as a newcomer would, and note anything unclear.
+4. [ ] Follow the tutorial and the README's quick start in `scripts/sandboxed.sh` as a newcomer would, and note anything unclear. Better still, watch someone who has never seen rolecrawl follow a guide, and write down where they stop.
 5. [ ] List the changes since the last review to the modules that fetch, the watcher, the prompts and the settings (`git log --since=<date>`). Check that each new input, output or outbound request has its row in the threat model. Check that the table of gaps is still true.
 6. [ ] Read each checklist and Standards. Each rule is still followed, and each "Enforced by" still names what enforces it. Propose removing a rule nothing needs, in an Ask change.
 7. [ ] AGENTS.md: add a line for a mistake agents made twice since the last review. Remove one a tool now enforces, as its own last section says.

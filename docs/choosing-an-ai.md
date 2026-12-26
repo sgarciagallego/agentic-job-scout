@@ -1,14 +1,11 @@
 <!-- Diátaxis: how-to -->
-[Guides](README.md) › [Get started](README.md#get-started) · 6 minutes to read
+[Guides](README.md) › [Get started](README.md#get-started) · 7 minutes to read
 
 # Choosing an AI
 
 Your AI assistant reads the adverts, looks up the companies and writes your letters. You choose which AI that is, and you can change it whenever you like.
 
-The commands here need [rolecrawl to be installed](install.md) first.
-
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
+[Install rolecrawl](install.md) first, as the commands here need it. Your choice is saved in `config.toml`, in `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows ([how to open it](your-files.md#open-your-settings)).
 
 <a id="choose-in-a-minute"></a>
 
@@ -56,13 +53,13 @@ This is for a plan that you pay for already, with Claude or ChatGPT. rolecrawl s
 2. Name the AI:
 
    ```sh
-   ./rolecrawl init --only ai
+   rolecrawl init --only ai
    ```
 
 3. Have five adverts rated, and read what it says of them:
 
    ```sh
-   ./rolecrawl run --limit 5 --no-discover
+   rolecrawl run --limit 5 --no-discover
    ```
 
 The program could run commands and change files, but rolecrawl turns all of that off. It also leaves out [your own setup of the program](ais.md#what-the-programs-are-given).
@@ -77,17 +74,17 @@ A key lets rolecrawl use an AI without a plan, and its maker bills you for what 
 2. Give rolecrawl the key. This asks which AI to use, saves the key and tries it at once:
 
    ```sh
-   ./rolecrawl init --only ai
+   rolecrawl init --only ai
    ```
 
 3. In `config.toml`, set `monthly_budget` to the most you want to spend in a month, in US dollars. `20` is a good first figure.
 4. Have five adverts rated, and read what it says of them:
 
    ```sh
-   ./rolecrawl run --limit 5 --no-discover
+   rolecrawl run --limit 5 --no-discover
    ```
 
-Claude needs [one more package](ais.md#use-claude-with-a-key) before step 2. `./rolecrawl status` shows what the AI has cost this month.
+Claude needs [one more package](ais.md#use-claude-with-a-key) before step 2. `rolecrawl status` shows what the AI has cost this month.
 
 <a id="use-a-model-on-your-own-computer"></a>
 
@@ -100,13 +97,13 @@ Adverts, your evidence and your letters then stay on that computer.
 3. Name the AI, its address and the model:
 
    ```sh
-   ./rolecrawl init --only ai
+   rolecrawl init --only ai
    ```
 
 4. Have five adverts rated, and read what it says of them:
 
    ```sh
-   ./rolecrawl run --limit 5 --no-discover
+   rolecrawl run --limit 5 --no-discover
    ```
 
 One advert can take minutes, and rolecrawl waits up to 20 for each answer.
@@ -130,7 +127,7 @@ draft_provider = "claude-code"
 2. If your runs are scheduled, start them again:
 
    ```sh
-   ./rolecrawl schedule
+   rolecrawl schedule
    ```
 
 - **To go back,** do the same with the AI you had. Its key can stay where it is, as only `ai_provider` chooses the AI.

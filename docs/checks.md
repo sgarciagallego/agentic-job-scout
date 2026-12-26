@@ -1,9 +1,9 @@
 <!-- Diátaxis: reference -->
-[Guides](README.md) › [Every day](README.md#every-day) · 9 minutes to read
+[Guides](README.md) › [Every day](README.md#every-day) · 10 minutes to read
 
 # What the checks look for
 
-Every draft is checked before its card gets to **Ready to apply**, and again when you edit it. You can also run the checks yourself, with `./rolecrawl check "<Company>"`.
+Every draft is checked before its card gets to **Ready to apply**, and again when you edit it. You can also run the checks yourself, with `rolecrawl check "<Company>"`.
 
 - **"Fails"** means that a new draft is written again, up to three times in all. If it still fails, the card is in Draft failed.
 - **Your own edit** is never written over. If it fails, the card is in Draft failed until you correct the document and save it.
@@ -90,7 +90,7 @@ Any other value, such as `[street]` or `[phone]`, is never pushed into a letter.
 
 ## 🔢 The claim check
 
-It compares both documents with your evidence, without an AI. `./rolecrawl check --claims "<Company>"` runs it alone.
+It compares both documents with your evidence, without an AI. `rolecrawl check --claims "<Company>"` runs it alone.
 
 Your evidence is `Evidence.md`, your master CV and your own words in `config.toml`. The part "Known gaps" of `Evidence.md` does not count.
 

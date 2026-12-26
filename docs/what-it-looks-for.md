@@ -3,31 +3,43 @@
 
 # What rolecrawl looks for
 
-Change the job titles, the kinds of work, the places and the companies that rolecrawl looks for. After a change, look at "Kept out by your rules" in the next [run note](daily-use.md#the-run-note), which names jobs like yours that a rule dropped.
+Change the job titles, the places, the kinds of work and the companies that rolecrawl looks for.
 
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
+<a id="before-you-begin"></a>
+
+## 📦 Before you begin
+
+What you look for is in your settings, `config.toml`, in `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows ([how to open it](your-files.md#open-your-settings)). Change it in one of two ways:
+
+- **Answer again.** `rolecrawl init` shows your answers on one page, with your titles, field and places. Type the number of the one to change.
+- **Edit the file.** Each setting is there with a comment. If its line starts with a `#`, take that out.
+
+A change counts from the next run. `rolecrawl run` starts one now, and "Kept out by your rules" in its [run note](daily-use.md#the-run-note) names the jobs like yours that a rule dropped. The jobs on your board stay.
 
 <a id="job-titles-and-words"></a>
 
 ## 🔎 Job titles and words
 
-The setup can ask you again what drops an advert, and shows the words that it has seen most in titles:
+Your titles are a line of `rolecrawl init`. For the words that drop a title, `rolecrawl init --only jobs` asks again, and shows those it has seen most. In `config.toml`, these are lists:
 
-```sh
-./rolecrawl init --only jobs
+```toml
+job_titles = ["learning designer", "instructional designer*"]
+search_terms = ["learning designer", "instructional designer"]
 ```
-
-Or change the lists in `config.toml` yourself:
 
 | You want | Change |
 |---|---|
 | More jobs, or other ones | `job_titles`. A title has to contain one of these |
+| Job feeds to be asked for them as well | `search_terms`, in plain words. `rolecrawl init` keeps it in step with your titles, and an edit by hand does not |
 | To lose a kind of title, such as "junior" | `title_exclude` |
 | To keep a title of yours that such a word drops | `core_titles`, for the titles that plainly name your work |
 | Only adverts that name a skill of yours | `advert_must_mention` |
 
 An asterisk stands for any ending, so `"engineer*"` finds "engineer" and "engineering". [Word lists](configuration.md#word-lists) has the rest of what you can write, and [What to search for](configuration.md#what-to-search-for) every setting.
+
+### Work outside software
+
+Any job title works, such as `"nurse*"`. Set `field` as well, in a few words such as `"community nursing"`, as the AI rates each advert by it. The companies that rolecrawl starts with are mostly for software jobs, so [add those that hire in your field](#a-company-or-a-careers-page).
 
 <a id="contract-part-time-or-internship-work"></a>
 
@@ -35,18 +47,32 @@ An asterisk stands for any ending, so `"engineer*"` finds "engineer" and "engine
 
 rolecrawl looks for permanent work until you say otherwise.
 
-1. List every kind that you would take in `config.toml`:
+1. List every kind that you would take:
 
    ```toml
    employment_types = ["permanent", "contract"]
    ```
 
-2. Run `./rolecrawl init`. It names each word of yours that still drops such work, like `contract*` in `title_exclude`, and offers to take it out.
-3. Run `./rolecrawl run`.
+2. Run `rolecrawl init`. It names each word of yours that still drops such work, like `contract*` in `title_exclude`, and offers to take it out.
+3. Run `rolecrawl run`.
 
 Adverts that a rule dropped before are read again if they are still open. One that your AI assistant turned down is not, unless its text changes.
 
 A day rate is shown as the advert gives it, with the most it can come to in a year in the role's note. It gets no estimate from the market.
+
+<a id="places"></a>
+<a id="remote-work-and-towns-you-can-reach"></a>
+
+## 📍 Remote work, and towns you can reach
+
+| You want | Set |
+|---|---|
+| Remote work only | `work_setup = ["remote"]`, as it is from the start |
+| Hybrid or on-site work too | Add `"hybrid"` or `"on-site"` to `work_setup` |
+| Office jobs only where you can get to | `commutable`, with each town, such as `["Leeds", "Bradford"]` |
+| Few office days | `office_days_max`, from 1 to 5 days a week |
+
+A hybrid or on-site job is dropped when it is in none of your `commutable` towns, so name them all.
 
 <a id="a-second-country"></a>
 
@@ -75,11 +101,10 @@ watchlist = [
 ]
 ```
 
-Then run `./rolecrawl init`, which names any mistake. rolecrawl can read a page on a job board it knows, or one with the hidden labels (`JobPosting`) made for search engines.
+Then run `rolecrawl init`, which names any mistake. rolecrawl can read a page on a job board it knows, or one with the hidden labels (`JobPosting`) made for search engines.
 
 - **A page with neither** goes in [`manual_check`](configuration.md#extra-sources), and the run note links it for you every day.
-- **A page on SmartRecruiters** is skipped while that site turns automated readers away. So is one on Pinpoint, when the company does.
-- **A page on LinkedIn, Indeed, Glassdoor or Levels.fyi** is never read.
+- **A page on a site that turns programs away,** such as SmartRecruiters or LinkedIn, is [never read](known-limits.md#jobs-it-can-miss).
 
 <a id="add-a-job-board-by-its-name"></a>
 <a id="company-lists"></a>
@@ -103,7 +128,7 @@ A company's job board can go in your own list of job boards instead, which rolec
 | `hibob`, `pinpoint` | Before `.careers.hibob.com` or `.pinpointhq.com` |
 | `workday` | `tenant/wdN/site`, from `tenant.wdN.myworkdayjobs.com/site` |
 
-A job board whose slug is wrong is under Sources in the run note, as giving no answer. When its platform is misspelt, `./rolecrawl status` names it. [Company lists](development/pipeline.md#company-lists) says what a slug may hold.
+A job board whose slug is wrong is under Sources in the run note, as giving no answer. When its platform is misspelt, `rolecrawl status` names it. [Company lists](development/pipeline.md#company-lists) says what a slug may hold.
 
 ---
 

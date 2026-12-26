@@ -1,5 +1,5 @@
 <!-- Diátaxis: explanation -->
-[Guides](README.md) › [Look it up](README.md#look-it-up) · 6 minutes to read
+[Guides](README.md) › [Look it up](README.md#look-it-up) · 7 minutes to read
 
 # How it works
 
@@ -97,7 +97,7 @@ Each role that fits becomes a card, with a folder of notes behind it. The notes 
 
 Some AIs cannot be kept off the sites that ban bots. With one of those, [no company is looked up](choosing-an-ai.md#an-ai-that-researches-no-companies).
 
-Later runs look again at the adverts of the roles on your board. A card says so when one was edited or, on most job boards, taken down.
+A role stays on your board when you change a rule or your evidence, with the ratings it has. Later runs look again at its advert. A card says so when one was edited or, on most job boards, taken down.
 
 <a id="drafting"></a>
 <a id="what-happens-to-your-cv"></a>
@@ -157,7 +157,7 @@ rolecrawl is free, but the AI may cost something:
 
 Two settings stop it from running away. `max_calls_per_day` ends the day's work at 400 questions to the AI, whichever one you use. `monthly_budget` stops an AI you pay by use at an amount you choose.
 
-When a limit is reached, rolecrawl keeps what was done, tells you, and goes on when it can. The next run also goes on from the finished reviews of one that was stopped. `./rolecrawl status` shows this month's cost.
+When a limit is reached, rolecrawl keeps what was done, tells you, and goes on when it can. The next run also goes on from the finished reviews of one that was stopped. `rolecrawl status` shows this month's cost.
 
 ---
 

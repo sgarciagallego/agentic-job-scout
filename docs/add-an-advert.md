@@ -5,16 +5,13 @@
 
 When you find a job yourself, give rolecrawl the advert's link, on the board or on the command line. Your AI assistant rates it like any other advert, and it goes on your board even if your rules would have dropped it.
 
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
-
 <a id="from-the-board"></a>
 
 ## 📋 From the board
 
-This needs the watcher, which `./rolecrawl schedule` starts.
+This needs the watcher, which `rolecrawl schedule` starts.
 
-1. In the **Pipeline** view, click the plus at the top of the **To add** column. A new note opens.
+1. In Obsidian, open `Tracker`, and click the plus at the top of the **To add** column. A new note opens.
 2. Type the company's name as the title, such as `Acme`. Never put the link there, as the title is a file name.
 3. Paste the advert's link into **Advert link**.
 4. To have the CV and letter written as well, tick **Draft when added**.
@@ -30,24 +27,24 @@ A role that your tracker had already is not added twice.
 
 ### If your board has no To add column
 
-Run `./rolecrawl init`, and say yes to [the newer tracker views](upgrading.md#get-the-newer-tracker-views). Adding from the board was tried in Obsidian on a desktop, and never in its mobile app.
+Run `rolecrawl init`, and say yes to [the newer tracker views](upgrading.md#get-the-newer-tracker-views).
 
 <a id="from-the-command-line"></a>
 
 ## 💻 From the command line
 
 ```sh
-./rolecrawl add https://jobs.ashbyhq.com/example/1234
+rolecrawl add https://jobs.ashbyhq.com/example/1234
 ```
 
 It prints `added` and the path of the role's `Index` note, or `already tracked` when your tracker has the role.
 
 | To | Type |
 |---|---|
-| Have the watcher draft it as well | `./rolecrawl add --draft <link>` |
-| See what your rules make of it, without the AI | `./rolecrawl add --dry-run <link>` |
-| Add several | `./rolecrawl add <link> <link>` |
-| Add every link in a file, one on each line | `./rolecrawl add - < adverts.txt` |
+| Have the watcher draft it as well | `rolecrawl add --draft <link>` |
+| See what your rules make of it, without the AI | `rolecrawl add --dry-run <link>` |
+| Add several | `rolecrawl add <link> <link>` |
+| Add every link in a file, one on each line | `rolecrawl add - < adverts.txt` |
 
 [Every option and result](commands.md#adding-an-advert-by-hand) is in the reference.
 
@@ -64,7 +61,7 @@ Give rolecrawl the advert's text for a page that it could not read, and for thes
 **On the board,** paste the text into the card's note, below the properties. **On the command line,** save it to a file and give both:
 
 ```sh
-./rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
+rolecrawl add --text advert.txt --company "Example Ltd" https://www.linkedin.com/jobs/view/1234
 ```
 
 Put the job's title on the first line, and the link in all the same. Leave out anything about you, such as a message that greets you by name. The text goes to a step that can read the web.
@@ -89,16 +86,16 @@ When the AI is out of reach, the card waits in To add, and is tried again by its
 A run rates each advert once, and again only when its text changes. After you change your evidence, add the advert yourself:
 
 ```sh
-./rolecrawl add <link>
+rolecrawl add <link>
 ```
 
-The run note has the link of each one under "Worth knowing" or "Turned down by the AI". For any other, look in `~/.local/share/rolecrawl/reviews/`. The file of the day that it was rated, `<date>_reviewed.json`, has each link with the AI's reasons.
+The run note has the link of each one under "Worth knowing" or "Turned down by the AI". For any other, look in `~/.local/share/rolecrawl/reviews/`, or `%LOCALAPPDATA%\rolecrawl\data\reviews\` on Windows. The file of the day that it was rated, `<date>_reviewed.json`, has each link with the AI's reasons.
 
 If its page is closed or cannot be read, [give the advert's text](#when-the-page-cannot-be-read) too.
 
 **A role that is on your board** is not rated again. Correct `skills` or `values` in its `Index` yourself.
 
-**A role in `Archive/`** comes back with `./rolecrawl restore "<Company>"`.
+**A role in `Archive/`** comes back with `rolecrawl restore "<Company>"`.
 
 ---
 

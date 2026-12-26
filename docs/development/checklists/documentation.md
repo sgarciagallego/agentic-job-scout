@@ -30,8 +30,10 @@ Use this for every change a user or contributor can see. The reasons and sources
   Source: project rule, [Where a change goes](../documentation.md#where-a-change-goes).
 - [ ] **It says how things are, not what changed.** "New", "now" and "currently" go out of date.
   Source: Google, "document the current version of a product or feature" ([Google](https://developers.google.com/style/timeless-documentation.md.txt)).
-- [ ] **Each fact is stated once, on the page for its area.** Search for the subject: every other page that mentions it is still true, and links to it. A design note links to the rule and never holds it.
+- [ ] **Each fact is stated once, on the page for its area, but for what a step needs.** Search for the subject: every other page that mentions it is still true, and links to it. A design note links to the rule and never holds it.
   Source: Write the Docs, "Eliminate content overlap between separate sources" ([Write the Docs](https://raw.githubusercontent.com/writethedocs/www/master/docs/guide/writing/docs-principles.rst)); project rule, [Workflow](../workflow.md#design-notes).
+- [ ] **Someone can follow each task from the page it is on.** What it needs, where each file is and how to check it stand before the steps or in them. A step links away only when the reader has to go there.
+  Source: Home Assistant, "Keep that context close to the instruction" ([Home Assistant](https://raw.githubusercontent.com/home-assistant/developers.home-assistant/master/docs/documenting/topic-based-authoring.md)); project rule, [Steps that stand on their own](../documentation.md#steps-that-stand-on-their-own).
 - [ ] **A new page holds a subject that no present page can, or is of a different kind.**
   Source: project rule, [Where a change goes](../documentation.md#where-a-change-goes).
 - [ ] **A new page in `docs/` starts with `<!-- Diátaxis: <kind> -->` and is one kind only:** tutorial, how-to, reference or explanation.
@@ -72,8 +74,8 @@ Use this for every change a user or contributor can see. The reasons and sources
 
 - [ ] **Link text says where it goes.** Never "click here" or "more".
   Source: WCAG 2.2, 2.4.4 Link Purpose ([WCAG data](https://raw.githubusercontent.com/w3c/wai-wcag-quickref/gh-pages/_data/wcag22.json)); GOV.UK, [add links](https://guidance.publishing.service.gov.uk/writing-to-gov-uk-standards/writing-guidelines/add-links/).
-- [ ] **Every image has alt text.**
-  Source: WCAG 2.2, 1.1.1 Non-text Content.
+- [ ] **Every image has alt text, and the text around it says all that it shows.**
+  Source: WCAG 2.2, 1.1.1 Non-text Content; project rule, [Pictures](../documentation.md#pictures).
 - [ ] **Headings go in order with no level skipped, and say what their section is about.**
   Source: WCAG 2.2, 1.3.1 Info and Relationships and 2.4.6 Headings and Labels.
 - [ ] **A folded part is long and rarely needed,** and holds no warning, step, cost or credit.

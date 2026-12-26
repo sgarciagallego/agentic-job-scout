@@ -5,17 +5,19 @@
 
 What you may want once rolecrawl [runs on a server](deployment.md), or just before. Take the part that you need, in any order.
 
+Run each `docker compose` command in the folder that has `compose.yaml`, such as `~/rolecrawl`. `.env` is there too, and your settings are in `config/rolecrawl/config.toml`.
+
 <a id="move-from-your-own-computer"></a>
 
 ## 🚚 Move from your own computer
 
 In this order, no advert is reviewed twice, and two machines never write to your vault at once.
 
-1. On your computer, stop the runs and the watcher, and keep them off: `./rolecrawl schedule --off`.
+1. On your computer, stop the runs and the watcher, and keep them off: `rolecrawl schedule --off`.
 2. On the server, do steps 1 and 2 of the [quick start](deployment.md#quick-start), and build the image.
-3. Copy your `config.toml` to `config/rolecrawl/`, and change [the settings with a path](deployment.md#settings-on-a-server).
-4. Copy your evidence, master CV and fonts to `profile/`.
-5. Copy what rolecrawl remembers, without `status.json`, which tells the two computers apart. On Windows, it is [in other folders](files.md):
+3. Copy `config.toml` from `~/.config/rolecrawl/` to `config/rolecrawl/`, and change [the settings with a path](deployment.md#settings-on-a-server).
+4. Copy your evidence, master CV and fonts from `Career` to `profile/`.
+5. Copy what rolecrawl remembers, without `status.json`, which tells the two computers apart. On Windows, this and `config.toml` are [in other folders](files.md):
 
    | From your computer | To the server |
    |---|---|
@@ -24,7 +26,7 @@ In this order, no advert is reviewed twice, and two machines never write to your
 
 6. Run `docker compose up -d`. The watcher waits until your vault has synced to the server.
 
-If you had a `documents_dir`, copy the folders in it too, to [where drafts will live](#keep-your-documents-on-the-server). After the next run, `Status.md` shows it. To go back, stop the container before you turn the schedule on.
+If you had a `documents_dir`, copy the folders in it to [where drafts will live](#keep-your-documents-on-the-server). After the next run, `Status.md` shows it. To go back, stop the container before you turn the schedule on.
 
 <a id="your-vault-on-the-server"></a>
 

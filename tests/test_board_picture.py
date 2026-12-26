@@ -204,6 +204,54 @@ class TheBoard(unittest.TestCase):
         self.assertIn('href="docs/images/board.png"', readme)  # the still one, for who wants nothing to move
 
 
+class ANote(unittest.TestCase):
+    """The pictures of a role's notes, which the guides show: which note is opened, and which part is marked."""
+
+    def taken(self, name: str) -> tuple[mock.Mock, bytes]:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "rolecrawl-demo"
+            with mock.patch.dict(os.environ, {"CHROME_PATH": "no browser"}):
+                board_picture.make_board(folder)
+            page = mock.Mock()
+            page.wait.return_value = {"x": 0, "y": 40, "width": 748, "height": 330}
+            page.call.return_value = {"data": "cGljdHVyZQ=="}
+            with mock.patch.object(board_picture.time, "sleep"):
+                return page, board_picture.take_note(page, folder, name)
+
+    def test_each_opens_a_note_that_the_demo_has_and_marks_a_part_of_it(self) -> None:
+        for name, (company, part, _) in board_picture.NOTES.items():
+            with self.subTest(name):
+                page, picture = self.taken(name)
+                self.assertEqual(picture, b"picture")
+                scripts = " ".join(str(call.args[0]) for call in (*page.run.call_args_list, *page.wait.call_args_list))
+                self.assertRegex(scripts, rf"openLinkText\(\"Roles/{company}[^\"]*/{name}\.md\"")
+                self.assertIn(json.dumps(part), scripts)
+
+    def test_what_is_marked_is_empty_in_the_demo_or_has_the_links_that_the_guide_speaks_of(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CHROME_PATH": "no browser"}):
+            folder = Path(tmp) / "rolecrawl-demo"
+            board_picture.make_board(folder)
+            index = board_picture.card(folder, board_picture.NOTES["Index"][0]).read_text(encoding="utf-8")
+            drafted = board_picture.card(folder, board_picture.NOTES["Application"][0]).with_name("Application.md")
+            application = drafted.read_text(encoding="utf-8")
+        self.assertRegex(index, r'(?m)^motivation:\s*(?:"")?$')
+        self.assertIn("|Edit]]", application.replace("\\|", "|"))
+
+    def test_it_goes_beside_the_picture_of_the_board_unless_told_where(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(board_picture, "PICTURE", Path(tmp) / "board.png"),
+            mock.patch.object(sys, "argv", ["board_picture.py", "obsidian", "--note", "Index"]),
+            mock.patch.object(board_picture, "make_board"),
+            mock.patch.object(board_picture, "connect"),
+            mock.patch.object(board_picture, "take_note", return_value=b"a picture"),
+            mock.patch.object(subprocess, "Popen"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            board_picture.main()
+            self.assertEqual((Path(tmp) / "note-index.png").read_bytes(), b"a picture")
+
+
 class Board:
     """Stands in for Obsidian with the board open: a card is where its note says, and a drag that ends in a column
     writes that column's status, when it began on the card and the left button was held on the way."""

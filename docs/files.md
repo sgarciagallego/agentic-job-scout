@@ -49,7 +49,7 @@ In `~/.config/rolecrawl/`:
 | File | What it is |
 |---|---|
 | `config.toml` | [Your settings](configuration.md) |
-| `config.toml.<date>-<time>.bak` | The settings from before `./rolecrawl init` changed them. A second copy in the same second ends in `-2.bak` |
+| `config.toml.<date>-<time>.bak` | The settings from before `rolecrawl init` changed them. A second copy in the same second ends in `-2.bak` |
 | `env` | [The key](#the-key-file) of your AI, if it needs one |
 | `prompts/`, `data/`, `templates/` | [Your own copies](customising.md) of shipped files, which rolecrawl uses in place of its own |
 
@@ -64,7 +64,7 @@ Two more go wherever `config.toml` says:
 
 ## 🔑 The key file
 
-`~/.config/rolecrawl/env` holds the key of your AI, and every command reads it when it starts. `./rolecrawl init --only ai` writes it for you, or you can do it yourself:
+`~/.config/rolecrawl/env` holds the key of your AI, and every command reads it when it starts. `rolecrawl init --only ai` writes it for you, or you can do it yourself:
 
 ```sh
 # For ai_provider = "openai"
@@ -78,7 +78,7 @@ OPENAI_API_KEY=<your key>
 | Your own variables win | One that you exported is never replaced by the file |
 | Nobody else reads it | Run `chmod 600` on it. On Windows, never keep it in a shared or synced folder |
 | After a change | The watcher reads it again within seconds, once no draft is being written |
-| After moving your settings folder | Run `./rolecrawl schedule` again |
+| After moving your settings folder | Run `rolecrawl schedule` again |
 
 A key never chooses the AI: `ai_provider`, `research_provider` and `draft_provider` do. Claude Code and Codex are never given one, so they use the account you signed in with.
 
@@ -93,7 +93,7 @@ In `~/.local/share/rolecrawl/`:
 | File | What it is |
 |---|---|
 | `companies.json` | [The job boards that your runs found](what-it-looks-for.md#a-company-or-a-careers-page), beside the list that rolecrawl ships |
-| `reviews/<date>_reviewed.json` | What the AI said of each advert that day, and why. `./rolecrawl calibrate` reads them all |
+| `reviews/<date>_reviewed.json` | What the AI said of each advert that day, and why. `rolecrawl calibrate` reads them all |
 | `reviews/<date>_reviewed.json.damaged` | One that could not be read. Delete it if you do not need it |
 | `market_pay.json` | Published salary figures, fetched at most every 30 days |
 
@@ -149,7 +149,7 @@ None of these needs you. Never delete `state.lock` or `working/`, and the others
 | `bin.json` | When [the bin](undo.md#the-bin) was last emptied of what is old |
 | `status.json` | What tells this computer's lines in `Status.md` from those of another one that writes there too |
 | `notices.json` | The messages that you need to read only once, such as one about a mistake in a list |
-| `cv.json` | Where the CV is that you gave `./rolecrawl init` |
+| `cv.json` | Where the CV is that you gave `rolecrawl init` |
 | `init_answers.json` | Your answers in a setup that has not finished, without any key. It goes once your settings are written |
 | `ai/codex/` | What Codex needs when rolecrawl starts it, such as links to your sign-in |
 | `writing/` | A note's text while it is written, in case that is cut off |
@@ -168,7 +168,7 @@ Everything in `~/.cache/rolecrawl/`, as it is made again. Backup tools skip the 
 |---|---|
 | `listings/<date>_listings.json` | Every advert that a run collected |
 | `listings/<date>_discards.jsonl` | Every advert that your rules dropped. `rule` is the first one it broke, and `matched` the settings behind that |
-| `preview/` | The PDFs that `./rolecrawl preview` made, with your contact details |
+| `preview/` | The PDFs that `rolecrawl preview` made, with your contact details |
 | `registry.json` | The list of companies to search, downloaded every week |
 
 `listings/` empties itself: a day's files go after `keep_run_files_days`.
@@ -182,7 +182,7 @@ In the folder that `tracker_folder` names:
 | File or folder | What it is |
 |---|---|
 | `Tracker.base` | The board and its tables. In an older tracker it can be [`Job search tracker.base`](upgrading.md#rename-the-board) |
-| `Status.md` | What needs you, then the runs, the watcher and the AI: what `./rolecrawl status` says |
+| `Status.md` | What needs you, then the runs, the watcher and the AI: what `rolecrawl status` says |
 | `Status values.md` | A note that makes Obsidian offer you every status. Its warning about a property's type is expected |
 | `Roles/` | A folder for each role, with [its five notes](board-reference.md#role-notes), its CV and its letter |
 | `Archive/` | The roles you moved to Not applying |
@@ -225,20 +225,20 @@ On Windows, a path of 260 characters or more stops the command with a message, u
 
 | File | What it is |
 |---|---|
-| `~/rolecrawl-demo/` | What `./rolecrawl demo` made, with nothing of yours. Delete it when you have seen it |
-| `~/.config/systemd/user/rolecrawl*` | On Linux, the timer and the services that `./rolecrawl schedule` wrote |
+| `~/rolecrawl-demo/` | What `rolecrawl demo` made, with nothing of yours. Delete it when you have seen it |
+| `~/.config/systemd/user/rolecrawl*` | On Linux, the timer and the services that `rolecrawl schedule` wrote |
 | `~/.config/systemd/user/<unit>.<date>-<time>.bak` | One of those that you had edited, from before it was written again |
 | `$XDG_RUNTIME_DIR/rolecrawl-told` | On Linux, an empty file that stops a second alert about the same run |
 | `~/Library/LaunchAgents/rolecrawl.watch.plist` | On macOS, what starts the watcher when you log in |
 | The task `rolecrawl\watch` | The same on Windows, in Task Scheduler |
 
-`./rolecrawl schedule --off` takes away the one on macOS and on Windows. On Linux, [Uninstall](operations.md#uninstall) says how.
+`rolecrawl schedule --off` takes away the one on macOS and on Windows. On Linux, [Uninstall](operations.md#uninstall) says how.
 
 <a id="csv-export"></a>
 
 ## 📤 CSV export
 
-`./rolecrawl export` writes every role, one a line, as [Looking back](look-back.md) shows. With `tracker_csv_file` set, each run writes that file too. rolecrawl never reads either back.
+`rolecrawl export` writes every role, one a line, as [Looking back](look-back.md) shows. With `tracker_csv_file` set, each run writes that file too. rolecrawl never reads either back.
 
 The columns, in order:
 
@@ -295,7 +295,7 @@ rolecrawl runs on Linux, macOS and Windows. Developing rolecrawl itself needs Li
 | | Linux | macOS | Windows |
 |---|---|---|---|
 | Supported | Yes | Yes | Yes, to run it. Developing rolecrawl needs Linux or macOS |
-| How to get it | A clone of the repository, or `pipx install rolecrawl` | A clone of the repository, or `pipx install rolecrawl` | `pipx install rolecrawl`, which gives `rolecrawl.exe` and is recommended; or a clone of the repository |
+| How to get it | `uv tool install rolecrawl` or `pipx install rolecrawl`, or a clone of the repository | `uv tool install rolecrawl` or `pipx install rolecrawl`, or a clone of the repository | `uv tool install rolecrawl` or `pipx install rolecrawl`, which give `rolecrawl.exe`; or a clone of the repository |
 | How a command is typed from a clone, and how messages name it | `./rolecrawl <command>` | `./rolecrawl <command>` | `python rolecrawl <command>`, since Windows runs no shebang line |
 | Your settings, the key file and your own copies | `~/.config/rolecrawl/` | `~/.config/rolecrawl/` | `%APPDATA%\rolecrawl\` |
 | Data worth backing up | `~/.local/share/rolecrawl/` | `~/.local/share/rolecrawl/` | `%LOCALAPPDATA%\rolecrawl\data\` |
@@ -323,13 +323,7 @@ rolecrawl runs on Linux, macOS and Windows. Developing rolecrawl itself needs Li
 
 ## 🧪 Tested on
 
-| System | Tested on every change | Tried by a person |
-|---|---|---|
-| Linux | Yes | Yes |
-| macOS | Yes, when GitHub has a Mac free | Not yet |
-| Windows | Yes | Not yet |
-
-If you use rolecrawl on a Mac or a Windows computer, please [say what works and what fails](https://github.com/sgarciagallego/rolecrawl/issues). [What the tests prove](development/releases-and-ci.md#tested-on-macos-and-windows) lists what nobody has tried.
+The project's own tests run on all three, and only Linux has been tried by a person so far. [Known limits](known-limits.md#tested-on) has the table.
 
 ---
 

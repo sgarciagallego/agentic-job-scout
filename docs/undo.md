@@ -1,5 +1,5 @@
 <!-- Diátaxis: how-to -->
-[Guides](README.md) › [Every day](README.md#every-day) · 5 minutes to read
+[Guides](README.md) › [Every day](README.md#every-day) · 6 minutes to read
 
 # Moving a card back, and the bin
 
@@ -16,7 +16,7 @@ Move a card back on the board, and what rolecrawl made for it goes to a bin. It 
 | From Shortlisted into **To add** | Its company is researched again, and the old research goes to the bin |
 | From Ready to apply or Draft failed into **To add** | Both |
 
-The watcher does it once the card has been there for a minute, so you have time to undo a slip. `./rolecrawl schedule` starts the watcher. The Log in the role's `Application` note says what was done, where the files are, and when they go.
+The watcher does it once the card has been there for a minute, so you have time to undo a slip. `rolecrawl schedule` starts the watcher. The Log in the role's `Application` note says what was done, where the files are, and when they go.
 
 If you only want another draft, move the card into **To draft** instead ([Have it written again](applications.md#changing-a-draft)).
 
@@ -51,7 +51,7 @@ For research, move the card into **To add** once more. [How the watcher tells](d
 
 ## 🚮 The bin
 
-Your files wait in a folder called `.bin`, and are deleted for good after 30 days. It is in `documents_dir`, or in the tracker's folder when you have not set that. These go there:
+Your files wait in a folder called `.bin`, and are deleted for good after 30 days. It is in the tracker's folder, `Notes/Job search/` unless you chose another, or in `documents_dir` when you have set that. These go there:
 
 - **An earlier draft,** once the AI has written both new documents. If the new draft stops before that, the earlier one stays.
 - **What a card you moved back had made for it.**
@@ -62,7 +62,7 @@ Your files wait in a folder called `.bin`, and are deleted for good after 30 day
 
 ### Putting something back
 
-1. In the bin, open the folder that the Log names. To see `.bin`, press Ctrl+H on Linux, or Command+Shift+. on macOS.
+1. In your file manager, open the folder that the Log names. To see `.bin`, press `Ctrl`+`H` on Linux, or `Cmd`+`Shift`+`.` on macOS.
 2. If the role's folder has newer files with the same names, move those somewhere else.
 3. Move the files you want to the role's folder. `About this.txt`, beside them, says where each one goes.
 
@@ -97,11 +97,13 @@ A card you added goes back in `Roles/` itself, beside the role folders, and stay
 
 ### Keeping something longer, or deleting it sooner
 
+Two of these are a setting in `config.toml`, in `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows ([how to open it](your-files.md#open-your-settings)).
+
 | You want | Do this |
 |---|---|
 | To keep one thing for good | Move it out of the bin, or rename its folder there |
 | To delete something at once | Delete its folder. To empty the whole bin, delete `.bin` |
-| To change how long things wait | Set [`keep_binned_days`](configuration.md#housekeeping) in `config.toml` |
+| To change how long things wait | Set [`keep_binned_days`](configuration.md#housekeeping) |
 | To stop the bin emptying itself | Set `keep_binned_days = 0` |
 
 A new number counts for what is in the bin already, though `About this.txt` still gives the old date.
@@ -114,7 +116,7 @@ rolecrawl deletes only what it moved to the bin itself. It looks once a day, and
 
 - `applied` in its `Index` has a date
 - its card is in Applied, Interviewing, Offer or Rejected, or the watcher has seen it there
-- `./rolecrawl restore` brought it back from `Archive/`, or a role with the same folder name is there
+- `rolecrawl restore` brought it back from `Archive/`, or a role with the same folder name is there
 
 #### Type the date yourself
 

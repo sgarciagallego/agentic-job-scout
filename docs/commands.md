@@ -3,9 +3,9 @@
 
 # Commands
 
-Type `./rolecrawl <command>` in a clone's folder, or `rolecrawl <command>` in any folder when you installed it with pipx or uv. In a clone on Windows, it is `python rolecrawl <command>`.
+Type `rolecrawl <command>` in a terminal, in any folder. [In a clone](install.md#from-a-clone), it is `./rolecrawl <command>`, and on Windows `python rolecrawl <command>`.
 
-`./rolecrawl` alone lists the commands, and `./rolecrawl <command> --help` shows examples of one. Type one wrong, or by another tool's name, such as `update` or `logs`, and rolecrawl names the one you want. `./rolecrawl --version` says which version you have.
+`rolecrawl` alone lists the commands, and `rolecrawl <command> --help` shows examples of one. Type one wrong, or by another tool's name, such as `update` or `logs`, and rolecrawl names the one you want. `rolecrawl --version` says which version you have.
 
 | For | Go to |
 |---|---|
@@ -20,24 +20,24 @@ Type `./rolecrawl <command>` in a clone's folder, or `rolecrawl <command>` in an
 
 | Command | What it does |
 |---|---|
-| `./rolecrawl demo` | Shows what rolecrawl does, with a made-up person and eight made-up adverts |
-| `./rolecrawl demo --folder <folder>` | The same, in a new folder that you name |
-| `./rolecrawl init` | Sets rolecrawl up. Later, checks your setup and moves what an older version saved |
-| `./rolecrawl init --only jobs` | Asks what drops an advert: the lowest pay, words in a title, kinds of role. Also which companies to check |
-| `./rolecrawl init --only skills` | Asks for your strengths, the skills you lack, the tools you could pick up, and what is outside your field |
-| `./rolecrawl init --only ai` | Asks which AI does the work, and tries its key at once |
-| `./rolecrawl init --from <your CV>` | Starts `Evidence.md` from your CV, word for word |
-| `./rolecrawl init --defaults` | Sets up without a question, for a machine with no terminal |
-| `./rolecrawl init --defaults --force` | The same, and changes notes from an older version without asking |
-| `./rolecrawl run` | Finds new adverts now, reviews them and adds the good ones to your board |
-| `./rolecrawl run --discover` | Looks for new companies afterwards, even when that is not due |
-| `./rolecrawl run --no-discover` | Does not look for new companies. A run takes one of these two |
-| `./rolecrawl run --no-review` | Lists the adverts that your AI assistant would review, and stops there |
-| `./rolecrawl run --dry-run --limit 5` | Reviews five adverts and writes nothing. `--limit` takes a whole number from 1 |
-| `./rolecrawl run --from <file>` | Uses the adverts that an earlier run saved. `--from -` reads them from stdin |
-| `./rolecrawl schedule` | Runs rolecrawl at your `run_days` and `run_times`, and keeps the watcher going |
-| `./rolecrawl schedule --show` | Says when it runs, and whether anything watches the board |
-| `./rolecrawl schedule --off` | Stops both |
+| `rolecrawl demo` | Shows what rolecrawl does, with a made-up person and eight made-up adverts |
+| `rolecrawl demo --folder <folder>` | The same, in a new folder that you name |
+| `rolecrawl init` | Sets rolecrawl up. Later, checks your setup and moves what an older version saved |
+| `rolecrawl init --only jobs` | Asks what drops an advert: the lowest pay, words in a title, kinds of role. Also which companies to check |
+| `rolecrawl init --only skills` | Asks for your strengths, the skills you lack, the tools you could pick up, and what is outside your field |
+| `rolecrawl init --only ai` | Asks which AI does the work, and tries its key at once |
+| `rolecrawl init --from <your CV>` | Starts `Evidence.md` from your CV, word for word |
+| `rolecrawl init --defaults` | Sets up without a question, for a machine with no terminal |
+| `rolecrawl init --defaults --force` | The same, and changes notes from an older version without asking |
+| `rolecrawl run` | Finds new adverts now, reviews them and adds the good ones to your board |
+| `rolecrawl run --discover` | Looks for new companies afterwards, even when that is not due |
+| `rolecrawl run --no-discover` | Does not look for new companies. A run takes one of these two |
+| `rolecrawl run --no-review` | Lists the adverts that your AI assistant would review, and stops there |
+| `rolecrawl run --dry-run --limit 5` | Reviews five adverts and writes nothing. `--limit` takes a whole number from 1 |
+| `rolecrawl run --from <file>` | Uses the adverts that an earlier run saved. `--from -` reads them from stdin |
+| `rolecrawl schedule` | Runs rolecrawl at your `run_days` and `run_times`, and keeps the watcher going |
+| `rolecrawl schedule --show` | Says when it runs, and whether anything watches the board |
+| `rolecrawl schedule --off` | Stops both |
 
 ### More on demo
 
@@ -49,7 +49,7 @@ What it makes goes into a new folder, `~/rolecrawl-demo`, or `/documents/rolecra
 
 The first setup asks six questions, and a seventh when Claude Code is not the only AI that is ready. `back` goes to the question before.
 
-Then you see every answer on one page, where typing a line's number changes it, and nothing is written until you accept that page. If setup ends early, the next `./rolecrawl init` goes on where it was. Once you are set up, it shows the same page with your answers.
+Then you see every answer on one page, where typing a line's number changes it, and nothing is written until you accept that page. If setup ends early, the next `rolecrawl init` goes on where it was. Once you are set up, it shows the same page with your answers.
 
 With `--only jobs` and `--only skills`, Enter keeps an answer as it is. The first names the words it sees most in titles, and the second the gaps that ruled out most adverts.
 
@@ -87,18 +87,18 @@ The adverts of a run are in `~/.cache/rolecrawl/listings/<date>_listings.json`. 
 
 | Command | What it does |
 |---|---|
-| `./rolecrawl status` | Says what needs you and how to put it right. Then the runs, the watcher, the board and the AI |
-| `./rolecrawl status --json` | [The same as JSON](#the-status-as-json), for a script or a monitor |
-| `./rolecrawl doctor` | Tries each part of your setup now, and says what puts right the ones that do not work |
-| `./rolecrawl doctor --report` | The same for a bug report, without your names, files, addresses or settings |
-| `./rolecrawl why "Acme"` | Says what became of an advert, and which rule or reason left it out |
-| `./rolecrawl why "<link>"` | The same, for the advert with that link |
-| `./rolecrawl add <link>` | Adds an advert that you found, as a role in Shortlisted. It takes several links |
-| `./rolecrawl add --draft <link>` | The same, but in To draft, so that the watcher drafts it |
-| `./rolecrawl add --text <file> --company <name> <link>` | Takes the advert's text from a file, or from stdin with `--text -`. One link only |
-| `./rolecrawl add --dry-run <link>` | Says what your rules make of it. The AI is not asked, and nothing is added |
-| `./rolecrawl add -` | Reads the links from stdin, one a line. Empty lines and lines that start with `#` do not count |
-| `./rolecrawl draft "Acme"` | Writes and checks the role's CV and cover letter now, whatever its column |
+| `rolecrawl status` | Says what needs you and how to put it right. Then the runs, the watcher, the board and the AI |
+| `rolecrawl status --json` | [The same as JSON](#the-status-as-json), for a script or a monitor |
+| `rolecrawl doctor` | Tries each part of your setup now, and says what puts right the ones that do not work |
+| `rolecrawl doctor --report` | The same for a bug report, without your names, files, addresses or settings |
+| `rolecrawl why "Acme"` | Says what became of an advert, and which rule or reason left it out |
+| `rolecrawl why "<link>"` | The same, for the advert with that link |
+| `rolecrawl add <link>` | Adds an advert that you found, as a role in Shortlisted. It takes several links |
+| `rolecrawl add --draft <link>` | The same, but in To draft, so that the watcher drafts it |
+| `rolecrawl add --text <file> --company <name> <link>` | Takes the advert's text from a file, or from stdin with `--text -`. One link only |
+| `rolecrawl add --dry-run <link>` | Says what your rules make of it. The AI is not asked, and nothing is added |
+| `rolecrawl add -` | Reads the links from stdin, one a line. Empty lines and lines that start with `#` do not count |
+| `rolecrawl draft "Acme"` | Writes and checks the role's CV and cover letter now, whatever its column |
 
 `"Acme"` stands for a company's name, or any part of the role's folder name that no other role has.
 
@@ -110,11 +110,11 @@ It names [your own lists](customising.md#lists) and rolecrawl's files that canno
 
 Any other command stops when it needs such a list. A run or a watcher that the schedule started then says so in `Status.md` and in [one alert](alerts.md#every-alert).
 
-On Linux it reads the timer's files, so it does not see a timer that is enabled but stopped. `./rolecrawl doctor` does.
+On Linux it reads the timer's files, so it does not see a timer that is enabled but stopped. `rolecrawl doctor` does.
 
 ### More on doctor
 
-`status` reads what has happened, and `doctor` finds out what works now. It takes ten seconds at most, as it asks each program and connection side by side. `./rolecrawl init` ends with the same checks.
+`status` reads what has happened, and `doctor` finds out what works now. It takes ten seconds at most, as it asks each program and connection side by side. `rolecrawl init` ends with the same checks.
 
 It changes none of your files and asks the AI nothing. So it can say that you are signed in, but not that your plan has calls left.
 
@@ -122,7 +122,7 @@ The exit code is 1 when something you have set up cannot work, and 0 otherwise. 
 
 ### More on why
 
-Words of the job's title after the company pick out one advert: `./rolecrawl why "Acme frontend"`. It looks in your tracker and its archive, the bin, the AI's verdicts, and the adverts of the last `keep_run_files_days`.
+Words of the job's title after the company pick out one advert: `rolecrawl why "Acme frontend"`. It looks in your tracker and its archive, the bin, the AI's verdicts, and the adverts of the last `keep_run_files_days`.
 
 A dropped advert is held to your settings as they are now, so ask again after a change. It says whether the advert gets through, or what else would drop it.
 
@@ -170,18 +170,18 @@ The role's `Index` note says what a run would have done:
 
 | Command | What it does |
 |---|---|
-| `./rolecrawl preview` | Prints your master CV and a sample letter in the look that is set, and opens both PDFs |
-| `./rolecrawl preview --theme banner` | The same in one theme, without styles of your own |
-| `./rolecrawl preview --all` | Prints your CV in every theme, without the letter |
-| `./rolecrawl preview --watch` | Prints again each time you save your settings, CV, fonts, logo or photo. Ctrl+C ends it |
-| `./rolecrawl preview --no-open` | Says where the PDFs are, and does not open them |
-| `./rolecrawl check "Acme"` | Checks an application's CV and letter: the page count, the wording, and each claim against your evidence |
-| `./rolecrawl check --claims "Acme"` | Checks the claims alone |
-| `./rolecrawl restore "Acme"` | Brings a role back from `Archive/`, into Shortlisted |
-| `./rolecrawl research "Acme"` | Researches the company in depth, for its `Company` and `Preparation` notes. A draft does this when needed |
-| `./rolecrawl export` | Writes every role as CSV on stdout, those in `Archive/` too |
-| `./rolecrawl export --output FILE` | Writes the CSV to a file, whose name must end in `.csv`. `--output -` is stdout |
-| `./rolecrawl calibrate` | Compares the AI's ratings with [what you decided](look-back.md#compare-the-ratings-with-your-decisions). It writes nothing |
+| `rolecrawl preview` | Prints your master CV and a sample letter in the look that is set, and opens both PDFs |
+| `rolecrawl preview --theme banner` | The same in one theme, without styles of your own |
+| `rolecrawl preview --all` | Prints your CV in every theme, without the letter |
+| `rolecrawl preview --watch` | Prints again each time you save your settings, CV, fonts, logo or photo. Ctrl+C ends it |
+| `rolecrawl preview --no-open` | Says where the PDFs are, and does not open them |
+| `rolecrawl check "Acme"` | Checks an application's CV and letter: the page count, the wording, and each claim against your evidence |
+| `rolecrawl check --claims "Acme"` | Checks the claims alone |
+| `rolecrawl restore "Acme"` | Brings a role back from `Archive/`, into Shortlisted |
+| `rolecrawl research "Acme"` | Researches the company in depth, for its `Company` and `Preparation` notes. A draft does this when needed |
+| `rolecrawl export` | Writes every role as CSV on stdout, those in `Archive/` too |
+| `rolecrawl export --output FILE` | Writes the CSV to a file, whose name must end in `.csv`. `--output -` is stdout |
+| `rolecrawl calibrate` | Compares the AI's ratings with [what you decided](look-back.md#compare-the-ratings-with-your-decisions). It writes nothing |
 
 ### More on preview
 
@@ -201,16 +201,16 @@ The schedule starts `watch`, a run starts `discover` when it is due, and `init` 
 
 | Command | What it does |
 |---|---|
-| `./rolecrawl watch` | Acts on your board until you stop it ([What the watcher does](board-reference.md#what-the-watcher-does)) |
-| `./rolecrawl watch --runs` | Also starts the runs at `run_times`, for a machine with no systemd timer. Never use it beside `./rolecrawl schedule` |
-| `./rolecrawl watch --once` | Looks at the board once, waits for the work that it starts, and stops |
-| `./rolecrawl discover` | Looks for new companies, and adds their job boards to your list. Never during a run |
-| `./rolecrawl discover --dry-run` | Lists the job boards that it would add |
-| `./rolecrawl collect` | Counts today's adverts on every job board, and saves none |
-| `./rolecrawl tracker` | Writes the tracker's views, colours, property types and `Status values.md` again, over any change of yours |
-| `./rolecrawl tracker --dry-run` | Lists those files, and writes none |
-| `./rolecrawl migrate` | Lists the notes in the oldest layout, one file a role, that would move into folders. So does `--dry-run` |
-| `./rolecrawl migrate --apply` | Moves them |
+| `rolecrawl watch` | Acts on your board until you stop it ([What the watcher does](board-reference.md#what-the-watcher-does)) |
+| `rolecrawl watch --runs` | Also starts the runs at `run_times`, for a machine with no systemd timer. Never use it beside `rolecrawl schedule` |
+| `rolecrawl watch --once` | Looks at the board once, waits for the work that it starts, and stops |
+| `rolecrawl discover` | Looks for new companies, and adds their job boards to your list. Never during a run |
+| `rolecrawl discover --dry-run` | Lists the job boards that it would add |
+| `rolecrawl collect` | Counts today's adverts on every job board, and saves none |
+| `rolecrawl tracker` | Writes the tracker's views, colours, property types and `Status values.md` again, over any change of yours |
+| `rolecrawl tracker --dry-run` | Lists those files, and writes none |
+| `rolecrawl migrate` | Lists the notes in the oldest layout, one file a role, that would move into folders. So does `--dry-run` |
+| `rolecrawl migrate --apply` | Moves them |
 
 ### More on watch --once
 
@@ -243,7 +243,7 @@ Every option can also be typed as one letter, except those that start with `--no
 | Full name | Letter | Taken by |
 |---|---|---|
 | `--help` | `-h` | Every command |
-| `--version` | `-V` | `./rolecrawl` alone |
+| `--version` | `-V` | `rolecrawl` alone |
 | `--quiet` | `-q` | Every command |
 | `--dry-run` | `-n` | `add`, `run`, `discover`, `migrate`, `tracker` |
 | `--force` | `-f` | `init` |
@@ -333,11 +333,11 @@ Use an option's full name there, as it explains itself.
 
 | To | Do this |
 |---|---|
-| Keep the result alone | `./rolecrawl calibrate > report.md`, or a pipe: `./rolecrawl discover --dry-run \| cut -f2` |
-| Keep every message too | Add `2>&1`, as in `./rolecrawl run >> run.log 2>&1` |
+| Keep the result alone | `rolecrawl calibrate > report.md`, or a pipe: `rolecrawl discover --dry-run \| cut -f2` |
+| Keep every message too | Add `2>&1`, as in `rolecrawl run >> run.log 2>&1` |
 | See warnings and errors only | Add `--quiet` |
 | Never wait for an answer | Add `--no-input` |
-| Set up, and change older notes too | `./rolecrawl init --defaults --force` |
+| Set up, and change older notes too | `rolecrawl init --defaults --force` |
 | Tell success from failure | Read the exit code. For `status`, read `ok` in its JSON |
 
 <a id="the-status-as-json"></a>
@@ -345,7 +345,7 @@ Use an option's full name there, as it explains itself.
 
 ## 🧾 The status as JSON
 
-`./rolecrawl status --json` prints one object, whose fields stay from one minor version to the next. New ones may come, so let a script pass over what it does not know.
+`rolecrawl status --json` prints one object, whose fields stay from one minor version to the next. New ones may come, so let a script pass over what it does not know.
 
 | Field | What it holds |
 |---|---|
@@ -375,7 +375,7 @@ Each action has one name on the board and on the command line, so the words you 
 
 | Action | On the board | On the command line |
 |---|---|---|
-| Add an advert you found | The plus on the To add column | `./rolecrawl add <link>` |
+| Add an advert you found | The plus on the To add column | `rolecrawl add <link>` |
 | The advert's link | The card's "Advert link" field (`advert`) | `LINK` |
 | Draft the role once it is added | The card's "Draft when added" checkbox (`draft_when_added`). The role is added at To draft | `--draft`, which also adds it at To draft |
 | The company's name | The card's title | `--company` |
@@ -384,9 +384,9 @@ Each action has one name on the board and on the command line, so the words you 
 | The role was written | The card goes to Added, with a link in `added` | `added` |
 | The tracker has the role already | The card goes to Added, with a link to that role | `already tracked` |
 | It could not be added | The card goes to Add failed, with the reason in `why_failed` | `failed` |
-| Draft the CV and cover letter | Move the card into To draft | `./rolecrawl draft "<Company>"` |
-| Bring back an archived role | Not on the board | `./rolecrawl restore "<Company>"` |
-| Check only an application's claims | Not on the board | `./rolecrawl check --claims "<Company>"` |
+| Draft the CV and cover letter | Move the card into To draft | `rolecrawl draft "<Company>"` |
+| Bring back an archived role | Not on the board | `rolecrawl restore "<Company>"` |
+| Check only an application's claims | Not on the board | `rolecrawl check --claims "<Company>"` |
 
 <a id="environment-variables"></a>
 
@@ -453,7 +453,7 @@ rolecrawl sets `ROLECRAWL_HEADLESS`, `ROLECRAWL_PROG`, `ROLECRAWL_PROGRAM` and `
 
 A deprecated command works until the release that removes it, and says each time what to type instead. No command is deprecated at present.
 
-`./rolecrawl claims` was removed in 5.0.0. Use `./rolecrawl check --claims "Acme"`, which prints the same and has the same exit codes.
+`rolecrawl claims` was removed in 5.0.0. Use `rolecrawl check --claims "Acme"`, which prints the same and has the same exit codes.
 
 ---
 

@@ -5,18 +5,18 @@
 
 ![The same CV in three themes, side by side. Clear has the name at the left, over a blue line. Classic has the name in the middle, and headings in small capitals between fine lines. Banner has the name in white on a dark green band across the top.](images/themes.png)
 
-Choose a theme, your colour, your font, a logo and the paper, for your CV and your letters alike. Each is one line in `config.toml` ([where it is](configuration.md#change-a-setting)), and you can leave them all out.
-
-> [!NOTE]
-> Commands here start with `./rolecrawl`, as in a clone. If you installed rolecrawl with uv or pipx, type `rolecrawl`.
+Choose a theme, your colour, your font, a logo and the paper, for your CV and your letters alike. Each is one line in your settings, and you can leave them all out.
 
 <a id="before-you-begin"></a>
 
 ## 📦 Before you begin
 
-You need a master CV, which `./rolecrawl init` makes from a template for you to fill in. It is the HTML file that `master_cv` names. Keep your contact details above its first `<h2>`, which ends the header.
+- **`config.toml`, your settings,** is in `~/.config/rolecrawl/`, or `%APPDATA%\rolecrawl\` on Windows. [Open it](your-files.md#open-your-settings) in a text editor.
+- **`Master CV.html`, your whole CV,** is in `Career` in your home folder. [Fill it in](evidence-and-master-cv.md#your-master-cv) first, or you see an invented person's CV here.
 
-If that file has a `<style>` block that you wrote or changed, your own styles are used, and most of these settings do nothing. See [Your own CSS](your-own-css.md).
+Each setting on this page is in `config.toml` already. Take the `#` from the start of its line, and change it.
+
+If that CV has a `<style>` block that you wrote or changed, your own styles are used, and most of these settings do nothing. See [Your own CSS](your-own-css.md).
 
 <details>
 <summary>My master CV is from version 5.14.0 or older. What changes?</summary>
@@ -30,16 +30,16 @@ Nothing, until you set one of these. As long as you never changed the styles tha
 ## 👀 See how it looks
 
 ```sh
-./rolecrawl preview
+rolecrawl preview
 ```
 
 This prints your whole master CV and a sample letter, and opens both. It asks no AI, uses no network and changes nothing of yours. Until your master CV is filled in, you see an invented person's.
 
 | To | Run |
 |---|---|
-| See your CV in every theme | `./rolecrawl preview --all` |
-| Try one theme without saving it | `./rolecrawl preview --theme banner` |
-| See each change as you save it | `./rolecrawl preview --watch` |
+| See your CV in every theme | `rolecrawl preview --all` |
+| Try one theme without saving it | `rolecrawl preview --theme banner` |
+| See each change as you save it | `rolecrawl preview --watch` |
 
 A `!` marks what a draft would warn you about too, and a `•` something that you may not expect. Your master CV may take more pages here than a draft, which takes only a part of it.
 
@@ -53,7 +53,7 @@ A setting counts from the next draft. One that you have already keeps its look a
 
 ## 🎨 Pick a theme
 
-1. Compare them on your own CV with `./rolecrawl preview --all`.
+1. Compare them on your own CV with `rolecrawl preview --all`.
 2. Set the one you like:
 
    ```toml

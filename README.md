@@ -24,19 +24,19 @@
 
 ## 👀 Look around first
 
-With uv ([step 1](#quick-start)), this takes a made-up person through every step in a few seconds. It needs no setup and no AI, and costs nothing:
+With uv ([step 1](#quick-start)), this takes a made-up person through every step in seconds. It needs no setup and no AI:
 
 ```sh
 uvx rolecrawl demo
 ```
 
-[The tutorial](docs/tutorial.md) shows you round what it leaves.
+[The tutorial](docs/tutorial.md) shows you round it, in [Obsidian](https://obsidian.md).
 
 <a id="what-it-does-for-you"></a>
 
 ## 🔎 What it does for you
 
-- **Too many adverts to read?** It reads more than 1,200 company job boards, and drops the jobs that break your rules.
+- **Too many adverts to read?** It reads over 1,200 company job boards, and drops the jobs that break your rules.
 - **Which ones suit you?** An AI compares the rest with your experience, and the matches become cards on your board.
 - **Another CV and letter to write?** Move a card into **To draft**, and rolecrawl writes both.
 - **Is it true to you?** Both are checked against your experience.
@@ -47,7 +47,7 @@ uvx rolecrawl demo
 ## ✋ What it will not do
 
 - **Apply for you.** You send every application yourself.
-- **Be right every time.** Read every review, CV and letter before you rely on it, as what you send is your own statement.
+- **Be right every time.** Read every CV and letter before you send it, as it is your own statement.
 - **Read LinkedIn, Indeed or Glassdoor.** Their terms ban bots. You can [give it an advert from there](docs/add-an-advert.md#from-the-command-line) yourself.
 
 <a id="what-leaves-your-computer"></a>
@@ -75,12 +75,12 @@ Your files stay on it, and rolecrawl collects nothing about how you use it. It s
 
 ## 🎯 Who it is for
 
-- **The work:** software jobs, remote, hybrid or on-site. The rules look for English words, and can misjudge other languages.
+- **The work:** software jobs, remote, hybrid or on-site. Other work is possible, [with more to set up](docs/what-it-looks-for.md#work-outside-software). The rules look for English words.
 - **The place:** jobs open to people where you live. It knows these countries: Australia, Canada, France, Germany, India, Ireland, the Netherlands, New Zealand, Poland, Portugal, Singapore, Spain, Sweden, Switzerland, the UK and the US. For another, [add it](docs/customising.md#reference-lists) before the setup.
-- **The computer:** rolecrawl runs on Linux, macOS and Windows. You type a few commands.
+- **The computer:** rolecrawl runs on Linux, macOS and Windows. No person has [tried the last two](docs/known-limits.md#tested-on) yet.
 - **The cost:** rolecrawl and Obsidian are free. [The AI is yours to choose](docs/choosing-an-ai.md):
   - a plan you have, such as Claude Pro or ChatGPT Plus: usually nothing more
-  - a key, paid by use: about $0.30 to $5 for a full day, less on most days
+  - a key, which its maker bills by use: about $0.30 to $5 for a full day
   - a model on your own computer: nothing, and more mistakes
 
 <a id="prerequisites"></a>
@@ -89,20 +89,18 @@ Your files stay on it, and rolecrawl collects nothing about how you use it. It s
 ## 📦 What you need
 
 - **An AI.** Claude is the one checked on our test adverts, with a plan [from about $20 a month](https://claude.com/pricing).
-- **[Obsidian](https://obsidian.md) 1.14 or later,** to see the board.
+- **Obsidian 1.14 or later.**
 - **Your CV,** best as a Word or OpenDocument file.
-- **Chrome, Chromium or Edge,** to print PDFs. This can wait.
+- **Chrome, Chromium or Edge,** before your first preview or draft.
 - **Git,** optional, to find more companies.
-
-[Installing rolecrawl](docs/install.md) has every step for your system.
 
 <a id="quick-start"></a>
 
 ## 🚀 Quick start
 
-In about half an hour, your first matches are on the board.
+It takes about half an hour, in a terminal. If you have never used one, follow [Installing rolecrawl](docs/install.md), which leaves nothing out.
 
-1. **Install uv,** which brings the Python that rolecrawl needs:
+1. **Install uv,** which brings the Python that rolecrawl needs. Then open a new terminal:
 
    | System | Command |
    |---|---|
@@ -119,7 +117,7 @@ In about half an hour, your first matches are on the board.
 
    If your terminal cannot find it afterwards, run `uv tool update-shell` and open a new one.
 
-3. **Get your AI ready.** For Claude, [install Claude Code](https://code.claude.com/docs/en/setup), run `claude` once and sign in. For another, follow [its section](docs/ais.md).
+3. **Get your AI ready.** For Claude, [install Claude Code](https://code.claude.com/docs/en/setup), run `claude` once, sign in, and type `/exit`. For another, follow [its section](docs/ais.md).
 
 4. **Set it up:**
 
@@ -127,27 +125,29 @@ In about half an hour, your first matches are on the board.
    rolecrawl init
    ```
 
-   It asks six or seven questions, starting with your CV. Enter takes the answer in brackets, and you can stop and return later. Then it offers a first search, which takes several minutes and downloads about 350 MB. The AI rates ten adverts, and the good ones go on the board.
+   For your CV, drag the file onto the window. Then it asks where you live, how you want to work and [a few more things](docs/install.md#what-setup-asks).
 
-5. **Open the board.** In Obsidian, choose **Open folder as vault** and pick `Notes` in your home folder, or the folder you named. Then open `Tracker` in `Job search`. For colour, turn on `job-tracker` in Settings, Appearance, CSS snippets.
+5. **Check your evidence,** while setup waits at "Look for jobs now?". It is `Evidence.md`, in `Career` in your home folder. The AI rates every advert against it, so [add what your CV leaves out](docs/evidence-and-master-cv.md).
 
-6. **Read `Evidence.md`,** in `Career` in your home folder. Setup wrote it from your CV, and every rating and letter rests on it. Add what is missing, and list what you have never used under "Known gaps".
+   Then answer yes. The search takes several minutes and downloads about 350 MB. The AI rates ten adverts, and the good ones go on the board.
 
-`rolecrawl status` says what needs you, `rolecrawl doctor` what does not work, and `rolecrawl why "Acme"` why a job is not on your board. [Fixing problems](docs/troubleshooting.md) has more.
+6. **Open the board.** Install [Obsidian](https://obsidian.md), choose **Open folder as vault**, and pick `Notes` in your home folder, or the folder you named. Then open `Tracker` in `Job search`, and scroll right to **Shortlisted**. For colour, turn on `job-tracker` in Settings, Appearance, CSS snippets.
+
+`rolecrawl status` says what needs you, and `rolecrawl doctor` what does not work. [Fixing problems](docs/troubleshooting.md) has more.
 
 <a id="draft-your-first-application"></a>
 
 ## 📝 Draft your first application
 
-1. **Fill in `Master CV.html`,** beside `Evidence.md`, with all you might put on a CV. `rolecrawl preview` shows how it looks, and [the look is yours to change](docs/your-cv.md).
-2. **Start the daily run,** which also watches the board:
+1. **Fill in `Master CV.html`,** beside `Evidence.md`, with all you might put on a CV. [Each step is here](docs/evidence-and-master-cv.md#your-master-cv), and `rolecrawl preview` shows the result.
+2. **Start the daily run,** which also watches the board. On macOS and Windows, it can start a run at once:
 
    ```sh
    rolecrawl schedule
    ```
 
-3. **Move a card into To draft,** by dragging it or [from the keyboard](docs/daily-use.md#move-a-card-without-dragging). The AI writes both documents, usually in 5 to 15 minutes, and [some AIs](docs/choosing-an-ai.md) read up on the company first. When both are done, the card is in **Ready to apply**.
-4. **Read both documents.** The role's `Application` note links them, and [says what to check](docs/applications.md#drafting). Then apply on the company's own site.
+3. **Move a card into To draft,** by dragging it or [from the keyboard](docs/daily-use.md#move-a-card-without-dragging). The AI writes both documents, usually in 5 to 15 minutes. The card is then in **Ready to apply**.
+4. **Read both documents,** which the role's `Application` note links. [Change what you would never say](docs/applications.md#change-it), then send them on the company's own site.
 
 <a id="learn-more"></a>
 
@@ -156,8 +156,10 @@ In about half an hour, your first matches are on the board.
 | To | Read |
 |---|---|
 | Work through your matches | <a id="daily-use"></a><a id="the-run-note"></a>[Daily use](docs/daily-use.md) |
-| Change what it looks for | [Configuration](docs/configuration.md) |
+| Find a file of yours | [Your files](docs/your-files.md) |
+| Change what it looks for | [What it looks for](docs/what-it-looks-for.md) |
 | Upgrade, back up or uninstall | [Running it](docs/operations.md) |
+| See what it cannot do | [Known limits](docs/known-limits.md) |
 | Find any page | [All the guides](docs/README.md) |
 | Change the code | <a id="development"></a>[Contributing](CONTRIBUTING.md). Developing rolecrawl itself needs Linux or macOS |
 
@@ -169,7 +171,7 @@ In about half an hour, your first matches are on the board.
 - **A security problem:** [report it privately](SECURITY.md).
 - **rolecrawl read your website:** see [how to turn it away](docs/data-sources.md#if-you-run-a-site).
 
-[Sergio Garcia Gallego](https://github.com/sgarciagallego) maintains rolecrawl in spare time, so an answer can take a few days.
+[Sergio Garcia Gallego](https://github.com/sgarciagallego) maintains rolecrawl in spare time. An answer can take days.
 
 <a id="credits"></a>
 <a id="data-sources-and-terms"></a>

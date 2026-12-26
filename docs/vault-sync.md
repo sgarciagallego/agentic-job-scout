@@ -34,7 +34,7 @@ To keep the vault on your computer:
 
 On a Mac, you can also turn off **Optimise Mac Storage** in iCloud's settings, which keeps every file.
 
-To see that it worked, open `Status.md` a minute later. It no longer has a line about notes that are only in the cloud.
+To see that it worked, open `Status.md`, beside the tracker, a minute later. It no longer has a line about notes that are only in the cloud.
 
 ### What happens until then
 

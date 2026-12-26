@@ -114,6 +114,36 @@ class TurnedRound(unittest.TestCase):
         given = "They do not sponsor visas.\nThe planner may be sold.\nThey plan visits for nurses."
         self.assertEqual(self.found("They plan visits for nurses", given), (False, False))
 
+    def test_a_not_covers_only_what_it_denies(self) -> None:
+        for given, said in (
+            ("They sell to clinics directly and not through agents.", "They sell to clinics directly"),
+            ("A pension at 5% and life cover, at no extra cost.", "A pension at 5% and life cover"),
+            ("They have staff in 25 countries, but the page does not name them.", "They have staff in 25 countries"),
+            ("A bonus and a pension (details not given).", "A bonus and a pension"),
+            ("The advert gives no salary or leave figure.", "Ask for the salary and leave figure"),
+        ):
+            with self.subTest(given):
+                self.assertEqual(self.found(said, given), (False, False))
+
+    def test_a_doubt_covers_only_what_it_is_about(self) -> None:
+        for given, said in (
+            ("The role is about growth, which may matter to you.", "The role is about growth"),
+            ("The office is in Leeds, so the contract type and the employer are unclear.", "The office is in Leeds"),
+            ("Teams are expected to plan their own visits.", "Teams plan their own visits"),
+        ):
+            with self.subTest(given):
+                self.assertEqual(self.found(said, given), (False, False))
+
+    def test_a_doubt_or_a_not_that_another_point_has_is_not_missing(self) -> None:
+        for given, other in (
+            ("Figures differ: the advert says 48 people, the profile 60.", "48 people or 60: the figures differ."),
+            ("They do not sponsor visas for this role.", "Visas: they do not sponsor them for this role."),
+        ):
+            with self.subTest(given):
+                said = given.removeprefix("Figures differ: ").replace(" not", "")
+                self.assertNotEqual(faithful.turned_round([said], given), ("", ""))
+                self.assertEqual(faithful.turned_round([said, other], given), ("", ""))
+
     def test_a_fact_told_wrongly_in_other_words_is_not_found(self) -> None:
         # What it cannot do, as decision 0067 says: it compares words, not what they mean
         self.assertEqual(self.found("They pay for permits", "They do not sponsor visas."), (False, False))

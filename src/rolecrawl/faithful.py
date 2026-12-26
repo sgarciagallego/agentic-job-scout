@@ -84,12 +84,16 @@ def invented(text: str, given: str) -> list[str]:
 
 # ---------- what a sentence says ----------
 
+# These doubt what comes after them. The others in _DOUBT doubt what came before
+_MAYBE = re.compile(
+    r"\b(?:reported|apparent|alleged|supposed|possib|probab|like|unlike)ly\b|\b(?:perhaps|rumou?r|rumou?red|rumou?rs)\b"
+    r"|\b(?:appears?|seems?|suggests?|might|could be|(?:is|are|was|were) (?:said|thought|believed|about) to|(?:is|was) expected to)\b"
+    r"|(?-i:\bmay\b)",
+    re.I,
+)
 _DOUBT = re.compile(
     r"not confirmed|unconfirmed|not verified|unverified|estimate|search summar|unclear|not clear|not certain|not sure"
-    r"|could(?:n't| not)|cannot be|no source|partial|disagree|conflict|differ\b"
-    r"|\b(?:reported|apparent|alleged|supposed|possib|probab|like|unlike)ly\b|\b(?:perhaps|rumou?r|rumou?red|rumou?rs)\b"
-    r"|\b(?:appears?|seems?|suggests?|might|could be|(?:is|are|was|were) (?:said|thought|believed|expected|about) to)\b"
-    r"|(?-i:\bmay\b)",
+    rf"|could(?:n't| not)|cannot be|no source|partial|disagree|conflict|differ\b|{_MAYBE.pattern}",
     re.I,
 )
 _DENIES = re.compile(r"\b(?:not|no|never|without|nobody|none|nothing|cannot)\b|n't\b", re.I)
@@ -105,6 +109,8 @@ _NOT_THERE = re.compile(  # a sentence that says only that something was not fou
     r"|the advert says nothing)\b",
     re.I,
 )
+_ASKS = re.compile(r"^(?:Ask|Check|Find out)\b|\?$")
+_CLAUSE_ENDS = re.compile(r"[,;:()\u2013]|\.(?=\s|$)|\b(?:although|because|but|so|though|which|while)\b", re.I)
 _AND_YET = re.compile(r"\b(?:although|but|however|so|though)\b", re.I)
 _GOES_ON = re.compile(r"(?:After that|Both|He|It|Its|She|That|The same|Their|These|They|This|Those|Treat)\b")
 _LINKED = re.compile(r"\[([^\]\[]*)\]\(<?(https?://[^)>\s]+)>?\)")
@@ -148,9 +154,27 @@ def _about(sentence: str) -> set[str]:
     return words | facts(said)
 
 
-def _denies(sentence: str) -> bool:
-    """Whether a sentence says that something is not so. "Not confirmed" is a doubt."""
-    return bool(_DENIES.search(_DOUBT.sub(" ", sentence)))
+def _leaves_out(said: str, older: str, words: re.Pattern[str]) -> bool:
+    """Whether a sentence says plainly what the older one, which it is near, denies or doubts with one of these words.
+
+    A word covers its part of the sentence, up to a comma or a bracket. In "They sell to firms, not to people" that is
+    "people" alone, so "They sell to firms" leaves nothing out. A doubt with too little beside it to say what it is
+    about, as in "by one estimate", covers all of it.
+    """
+    about = _about(said)
+    for m in words.finditer(older):
+        ahead = words is _DENIES or _MAYBE.match(m[0])
+        beside = _CLAUSE_ENDS.split(older[m.end() :])[0] if ahead else _CLAUSE_ENDS.split(older[: m.start()])[-1]
+        covered = _about(beside)
+        if (not ahead and len(covered) < 2) or (covered and len(covered & about) >= ENOUGH * len(covered)):
+            return True
+    return False
+
+
+def _still_there(older: str, texts: Iterable[str], words: re.Pattern[str]) -> bool:
+    """Whether one of these texts has most of an older sentence and a doubt, or a "not", as a red flag on it has."""
+    about = _about(older)
+    return any(words.search(text) and len(about & _about(text)) >= ENOUGH * len(about) for text in texts)
 
 
 def _nearest(sentence: str, older: Iterable[tuple[str, set[str]]]) -> list[str]:
@@ -166,13 +190,16 @@ def turned_round(texts: Iterable[str], given: str) -> tuple[str, str]:
 
     Each sentence of the texts is held against those that share the most words with it. When one of these has no doubt
     or no "not" either, it is taken to be the source. So this finds a word that was left out, as in "They sponsor visas".
+    A question, or what to ask for, says nothing that could be wrong. A doubt that another of the texts has is not missing.
     """
-    older = [(sentence, _about(sentence)) for sentence in sentences(given)]
-    doubted = denied = ""
-    for said in (sentence for text in texts for sentence in sentences(text)):
+    texts, older = list(texts), [(sentence, _about(sentence)) for sentence in sentences(given)]
+    missing = {_DOUBT: "", _DENIES: ""}
+    for said in (sentence for text in texts for sentence in sentences(text) if not _ASKS.search(sentence)):
         near = _nearest(said, older)
-        if near and not doubted and not _DOUBT.search(said) and all(map(_DOUBT.search, near)):
-            doubted = near[0]
-        elif near and not denied and not _DENIES_TOO.search(said) and all(map(_denies, near)):
-            denied = near[0]
-    return doubted, denied
+        for words, in_new in ((_DOUBT, _DOUBT), (_DENIES, _DENIES_TOO)):
+            if missing[words] or not near or in_new.search(said):
+                continue
+            if all(_leaves_out(said, its, words) and not _still_there(its, texts, in_new) for its in near):
+                missing[words] = near[0]
+                break
+    return missing[_DOUBT], missing[_DENIES]

@@ -75,6 +75,7 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
         headers: http.client.HTTPMessage,
         newurl: str,
     ) -> urllib.request.Request | None:
+        newurl = sites.without_own_port(newurl)
         if not sites.is_web(newurl):
             _log.warning("Refused a redirect from %s to an address that is not http or https", req.host)
             raise urllib.error.HTTPError(
@@ -470,6 +471,7 @@ def _fetch(
     notify_url, often on your home network: those use the system's opener. A body over MAX_BODY is
     no answer either way.
     """
+    url = sites.without_own_port(url)
     if not sites.is_web(url):
         return Fetched(None, Refusal.NOT_WEB)
     if polite:

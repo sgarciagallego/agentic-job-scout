@@ -55,6 +55,24 @@ class OneSite(unittest.TestCase):
         self.assertEqual(pace.site_of("notrecruitee.com"), "notrecruitee.com")
         self.assertEqual(pace.site_of("acme.recruitee.com"), "recruitee.com")
 
+    def test_an_address_with_the_port_of_its_scheme_written_out_is_the_same_site(self) -> None:
+        self.ask("acme.recruitee.com", "acme.recruitee.com:443", "acme.recruitee.com:8443")
+        same, other = "acme.recruitee.com", "acme.recruitee.com:8443"
+        self.assertEqual([host for host, _ in self.sent], [same, same, same, other, other])  # each robots.txt first
+
+    def test_a_site_that_asked_for_time_is_not_asked_through_a_redirect_or_a_check_with_its_port_written_out(
+        self,
+    ) -> None:
+        from rolecrawl import direct
+
+        pages = {"other.example/": page("", 302, Location="http://busy.example:80/jobs")}
+        with FakeNet({"other.example": [PUBLIC], "busy.example": [PUBLIC]}, pages) as net:
+            web._robots.update({"http://other.example": (None, 0.0), "http://busy.example": (None, 0.0)})
+            pace._left["busy.example"] = time.monotonic()
+            self.assertEqual(web.fetch("http://other.example/").refused, web.Refusal.BUSY)
+            self.assertIsNone(direct.status("http://busy.example:80/jobs"))
+        self.assertEqual(net.looked_up, ["other.example"])
+
     def test_one_address_that_refuses_costs_no_other(self) -> None:
         acme, bolt = "acme.recruitee.com", "bolt.recruitee.com"
         for read in (False, True):  # whether it refuses its robots.txt, or that was read and it refuses a page

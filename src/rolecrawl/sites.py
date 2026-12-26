@@ -12,6 +12,13 @@ def is_web(url: str) -> bool:
     return url.lower().startswith(("https://", "http://"))
 
 
+def without_own_port(url: str) -> str:
+    """The address without the port that its scheme has anyway: https://x.example:443/jobs is https://x.example/jobs."""
+    for scheme, port in (("https", 443), ("http", 80)):
+        url = re.sub(rf"(?i)^({scheme}://[^/?#]*):(0*{port})?(?=[/?#]|$)", r"\1", url)
+    return url
+
+
 # Sites whose terms ban automated collection, never read by rolecrawl and blocked from the AI's research (ai_*.py).
 # A project rule, not a preference, so it lives here: a user's copy of data/hosts.toml replaces the shipped one whole,
 # and a copy made to tune pacing would drop it. Each name covers its subdomains too. never_read and Claude Code know a

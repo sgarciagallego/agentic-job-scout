@@ -140,7 +140,7 @@ class PublicAddressesOnly(unittest.TestCase):
                 self.assertEqual(net.connected, [PUBLIC])
 
     def test_a_port_that_browsers_refuse_is_never_connected_to(self) -> None:
-        for port, reached in ((22, False), (25, False), (6667, False), (10080, False), (80, True), (8443, True)):
+        for port, reached in ((22, False), (25, False), (6667, False), (10080, False), (8080, True), (8443, True)):
             site = f"jobs.example:{port}"
             web._robots[f"http://{site}"] = (None, 0.0)
             pages = {"jobs.example/": page("", 302, Location=f"http://{site}/next"), f"{site}/next": page("next")}

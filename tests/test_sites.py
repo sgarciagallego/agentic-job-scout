@@ -1,4 +1,4 @@
-"""Tests for sites.py: the sites whose terms ban bots."""
+"""Tests for sites.py: the sites whose terms ban bots, and one address for each site."""
 
 from __future__ import annotations
 
@@ -101,3 +101,29 @@ class NeverRead(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnPort(unittest.TestCase):
+    """An address that writes out the port of its own scheme is the same address without it."""
+
+    def test_only_the_port_of_its_own_scheme_is_dropped_from_an_address(self) -> None:
+        from rolecrawl import sites
+
+        for written, plain in {
+            "https://acme.example:443/jobs?at=1:443": "https://acme.example/jobs?at=1:443",
+            "HTTP://Acme.example:80": "HTTP://Acme.example",
+            "https://acme.example:/jobs": "https://acme.example/jobs",
+            "https://acme.example:0443#top": "https://acme.example#top",
+            "http://[2606:2800:21f:cb07::1]:80/": "http://[2606:2800:21f:cb07::1]/",
+        }.items():
+            with self.subTest(written):
+                self.assertEqual(sites.without_own_port(written), plain)
+        for other in (
+            "https://acme.example:80/",
+            "http://acme.example:443/",
+            "https://acme.example:8443/",
+            "https://acme.example/a:443/b",
+            "https://[2606:2800:21f:cb07::443]/",
+        ):
+            with self.subTest(other):
+                self.assertEqual(sites.without_own_port(other), other)

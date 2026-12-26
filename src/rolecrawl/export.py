@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Protocol
 
 from . import files, names, roles, ui
-from .common import Config, config
 from .index_note import Role
 from .publish import tracked_roles
+from .settings_file import Config, config
 
 # The columns read from each role's properties: every one in index_note.PROPERTIES, and those only older notes have,
 # which may hold what you typed (decision 0039). A new one goes last, so a script that reads by position keeps its columns.

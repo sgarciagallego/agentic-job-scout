@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import binned, cards, draft, files, names, roles, ui, yaml_text
-from .common import Config, config
+from .settings_file import Config, config
 
 
 def restore(cfg: Config, name: str) -> Path:

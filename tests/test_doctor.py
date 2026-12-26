@@ -25,7 +25,6 @@ from rolecrawl import (
     ai_http,
     ai_program,
     cli,
-    common,
     doctor,
     draft,
     files,
@@ -37,6 +36,7 @@ from rolecrawl import (
     saved_files,
     schedule,
     settings,
+    settings_file,
     status,
     systems,
     tracker,
@@ -254,7 +254,7 @@ class TheScreen(Fixture):
 
 class FindJobs(Fixture):
     def test_with_no_settings_it_names_init_and_tries_the_network(self) -> None:
-        with mock.patch.object(common, "config_path", return_value=self.root / "none.toml"):
+        with mock.patch.object(settings_file, "config_path", return_value=self.root / "none.toml"):
             said, code = self.doctor(trouble=status.trouble())
             with mock.patch.object(run, "reachable", return_value=False):
                 offline, _ = self.doctor(trouble=status.trouble())
@@ -274,7 +274,7 @@ class FindJobs(Fixture):
 
     def test_a_step_from_an_older_version_without_settings_is_no_new_setup(self) -> None:
         step = status.Problem("Setup", "Your settings are in config.json.", "Run rolecrawl init.")
-        with mock.patch.object(common, "config_path", return_value=self.root / "none.toml"):
+        with mock.patch.object(settings_file, "config_path", return_value=self.root / "none.toml"):
             self.assertEqual(doctor.look(None, [step])[0][1][0].text, "an update left a step for init")
 
     def test_a_step_that_init_has_left_is_a_failure(self) -> None:

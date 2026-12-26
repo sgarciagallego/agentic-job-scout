@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from . import files, fonts, master_cv, pdf_pages, places, read_back, render, safe_html, scratch, theme, typefaces, ui
-from .common import Config
+from .settings_file import Config
 
 FONT_TYPES = tuple(kind for kind, media in render.MEDIA.items() if media.startswith("font/"))
 IMAGE_TYPES = tuple(kind for kind, media in render.MEDIA.items() if media.startswith("image/"))

@@ -37,7 +37,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from . import files, master_cv, pdf_properties, pictures, safe_html, scratch, systems, theme, typefaces, ui
-from .common import Config
+from .settings_file import Config
 
 logger = logging.getLogger(__name__)
 

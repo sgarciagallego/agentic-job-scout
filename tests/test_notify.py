@@ -49,8 +49,8 @@ from rolecrawl import (
     watch,
     work_marks,
 )
-from rolecrawl.common import Config
 from rolecrawl.names import Reason, short
+from rolecrawl.settings_file import Config
 
 from .support import CFG, TEST_CONFIG, in_the_container, own_state_folder, posix_only
 
@@ -606,7 +606,7 @@ class HelpBeforeSetup(unittest.TestCase):
     def test_settings_come_only_from_config_toml_even_for_help(self) -> None:
         import os
 
-        from rolecrawl import common
+        from rolecrawl import settings_file
 
         with (
             tempfile.TemporaryDirectory() as tmp,
@@ -614,7 +614,7 @@ class HelpBeforeSetup(unittest.TestCase):
         ):
             for argv in (["rolecrawl draft", "--help"], ["rolecrawl run"]):
                 with self.subTest(argv=argv), mock.patch("sys.argv", argv), self.assertRaises(SystemExit):
-                    common.config()
+                    settings_file.config()
 
     def test_settings_are_read_once_and_only_when_first_needed(self) -> None:
         import importlib
@@ -626,7 +626,7 @@ class HelpBeforeSetup(unittest.TestCase):
         with (
             mock.patch.dict(sys.modules),
             mock.patch.object(rolecrawl, "collect", collect),  # the package keeps the module every other test uses
-            mock.patch("rolecrawl.common.config", return_value=CFG) as config,
+            mock.patch("rolecrawl.settings_file.config", return_value=CFG) as config,
         ):
             sys.modules.pop("rolecrawl.collect")
             fresh = importlib.import_module("rolecrawl.collect")
@@ -660,7 +660,7 @@ class SettingsReadOnce(unittest.TestCase):
                 mock.patch.object(rolecrawl, "verify_claims", verify_claims),
                 mock.patch.object(rolecrawl, "collect", collect),
                 mock.patch.object(rolecrawl, "check_docs", check_docs),
-                mock.patch("rolecrawl.common.config", side_effect=slow) as config,
+                mock.patch("rolecrawl.settings_file.config", side_effect=slow) as config,
             ):
                 for m in ("rolecrawl.check_docs", "rolecrawl.verify_claims", "rolecrawl.collect"):
                     sys.modules.pop(m, None)

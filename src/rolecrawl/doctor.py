@@ -47,7 +47,7 @@ from . import (
     tracker,
     ui,
 )
-from .common import Config
+from .settings_file import Config
 from .status import counted, in_two
 
 FINE, WRONG, LOOK, ASIDE = "fine", "wrong", "look", "aside"

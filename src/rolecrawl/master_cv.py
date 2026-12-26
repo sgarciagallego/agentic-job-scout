@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from . import files
-from .common import Config
+from .settings_file import Config
 
 # Up to and including the first real <body> tag: one in a comment, a style or a title is passed over.
 TO_BODY = re.compile(

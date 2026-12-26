@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, common, files, notify, run, saved_files, ui
+from rolecrawl import cli, common, files, notify, run, saved_files, settings_file, ui
 
 from . import support
 from .support import TEST_CONFIG, own_state_folder
@@ -562,7 +562,7 @@ class GuessedCommand(unittest.TestCase):
     # What someone typed, and what its answer must hold, on the tests' own settings and installed with pip.
     ANSWERED: ClassVar[dict[tuple[str, ...], tuple[str, ...]]] = {
         ("update", "upgrade"): ("-m pip install --upgrade rolecrawl", "rolecrawl init", "upgrading.md#upgrade"),
-        ("config", "settings", "edit"): (ui.short(common.config_path()), "rolecrawl init"),
+        ("config", "settings", "edit"): (ui.short(settings_file.config_path()), "rolecrawl init"),
         ("log", "logs"): (ui.short(saved_files.LOGS), "pipeline.log", "watch.log"),
         ("start", "restart"): ("rolecrawl schedule sets up",),
         ("stop", "pause"): ("rolecrawl schedule --off turns off", "rolecrawl schedule sets them up again"),
@@ -590,7 +590,7 @@ class GuessedCommand(unittest.TestCase):
         ),
         ("model",): (
             "review_model, research_model and draft_model",
-            ui.short(common.config_path()),
+            ui.short(settings_file.config_path()),
             "configuration.md#how-the-ai-reviews",
         ),
         ("ai", "login"): ("ai_provider", "choosing-an-ai.md#switch-to-another-ai"),
@@ -654,7 +654,7 @@ class GuessedCommand(unittest.TestCase):
             (home / "Documents").mkdir()
             as_home = {"HOME": folder, "USERPROFILE": folder}
             with mock.patch.dict(os.environ, as_home), contextlib.chdir(files.ROOT):
-                common.config()["roles_dir"].mkdir(parents=True)
+                settings_file.config()["roles_dir"].mkdir(parents=True)
                 offered = re.search(r"rolecrawl (export --output \S+)", self.typed("list")[2])
                 assert offered
                 code, out, err = self.typed(*offered[1].split())

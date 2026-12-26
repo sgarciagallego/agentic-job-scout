@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from . import files, names, roles, saved_files, ui
-from .common import Config
+from .settings_file import Config
 from .yaml_text import frontmatter
 
 log = logging.getLogger("bin")

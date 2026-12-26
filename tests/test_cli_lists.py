@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, common, files, notify, run, saved_files, status, ui, watch
+from rolecrawl import cli, files, notify, run, saved_files, settings_file, status, ui, watch
 
 from .support import LocalServer
 from .test_status import Fixture
@@ -469,12 +469,12 @@ class TheMemoryOfIt(Lists):
         one_day = self.cfg | {"run_days": ["Mon"]}
         self.start("watch", tools="no tools")
         with mock.patch("sys.stderr.isatty", return_value=True, create=True), mock.patch("rolecrawl.ui.warn") as said:
-            common.say_one_day(one_day)
+            settings_file.say_one_day(one_day)
             self.assertEqual(self.remembered().keys(), {"tools"})
             (self.mine / "data" / "tools.toml").unlink()
             status.write_watcher_status(self.cfg, "2026-12-24 16:50", [])
             self.assertEqual(self.remembered(), {})
-            common.say_one_day(one_day)
+            settings_file.say_one_day(one_day)
         said.assert_called_once()
 
     def test_at_a_terminal_it_is_only_shown(self) -> None:

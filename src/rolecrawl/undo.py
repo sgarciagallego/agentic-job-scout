@@ -46,11 +46,11 @@ from . import (
 )
 from .add import READ_PROBLEMS
 from .collect import Outcome
-from .common import Config
 from .listings import Job
 from .liveness import employer_page
 from .names import Reason
 from .saved_files import note_lock
+from .settings_file import Config
 from .yaml_text import frontmatter
 
 log = logging.getLogger("watch")

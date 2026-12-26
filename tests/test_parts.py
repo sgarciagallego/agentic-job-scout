@@ -30,7 +30,7 @@ class Parts(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = self.root / "config.toml"
         self.enterContext(mock.patch.dict(saved_files.SAVED_IN, {questions.STOPPED_FILE: self.root}))
-        self.enterContext(mock.patch("rolecrawl.common.config_path", return_value=self.path))
+        self.enterContext(mock.patch("rolecrawl.settings_file.config_path", return_value=self.path))
         self.enterContext(mock.patch.object(saved_files, "REVIEWS", self.root))
         self.old = files.read_toml(TEST_CONFIG) | {"country": "Germany", "currency": "", "salary_floor": 0}
         self.old |= {"title_exclude": [], "never": [], "employment": "", "work_setup": ["remote"]}

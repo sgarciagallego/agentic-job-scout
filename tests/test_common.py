@@ -35,6 +35,7 @@ from rolecrawl import (
     research,
     run,
     saved_files,
+    settings_file,
     status,
     ui,
     unfinished_notes,
@@ -138,8 +139,11 @@ class NoSettings(unittest.TestCase):
     def test_a_missing_settings_file_says_how_to_make_one_and_what_to_do_with_a_backup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             gone = Path(tmp) / "config.toml"
-            with mock.patch.object(common, "config_path", return_value=gone), self.assertRaises(SystemExit) as stop:
-                common.config()
+            with (
+                mock.patch.object(settings_file, "config_path", return_value=gone),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                settings_file.config()
         self.assertEqual(
             str(stop.exception.code),
             f"There are no settings at {ui.short(gone)}. Run {files.program()} init to make them. If you had settings "
@@ -322,6 +326,25 @@ class StateLock(unittest.TestCase):
         self.assertGreaterEqual(time.monotonic() - start, 0.6)
         self.assertIn("Try again in a minute", str(stop.exception))
         self.assertIn("such as a run or the watcher, kept its shared files busy for 0.6 seconds", str(stop.exception))
+
+    def test_a_note_waits_ten_seconds_for_a_lock_that_hangs_where_any_other_file_waits_a_minute(self) -> None:
+        waited = 0.0
+
+        def sleep(seconds: float) -> None:  # no real waiting: the clock of the lock is this one
+            nonlocal waited
+            waited += seconds
+
+        clock = mock.Mock(monotonic=lambda: waited, sleep=sleep)
+        files.make_dir(self.state)
+        with (self.state / saved_files.LOCK_FILE).open("wb") as other, mock.patch.object(saved_files, "time", clock):
+            saved_files._take_os_lock(other.fileno())  # as another program: each opening of the file has its own lock
+            with saved_files.note_lock():
+                self.assertFalse(saved_files.holding_lock())  # the note is written without it
+            self.assertEqual(round(waited), 10)
+            waited = 0.0
+            with self.assertRaises(saved_files.StateBusyError), saved_files.locked():
+                self.fail("took a lock another program holds")
+            self.assertEqual(round(waited), 60)
 
     def test_a_second_process_gets_the_lock_once_the_first_lets_go(self) -> None:
         self.other_process(OTHER_PROCESS, "5", "0.5")
@@ -592,10 +615,10 @@ class OneSetOfSettings(unittest.TestCase):
     """A command that takes minutes, with config.toml changed while it works."""
 
     def setUp(self) -> None:
-        self.shipped = common.config_path().read_text(encoding="utf-8")  # the tests' own
+        self.shipped = settings_file.config_path().read_text(encoding="utf-8")  # the tests' own
         self.file = Path(self.enterContext(tempfile.TemporaryDirectory())) / "config.toml"
         self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(self.file)}))
-        self.addCleanup(common.keep_settings, None)
+        self.addCleanup(settings_file.keep_settings, None)
         self.read: list[tuple[str, int]] = []
         self.change("model-1", "60")
 
@@ -605,7 +628,7 @@ class OneSetOfSettings(unittest.TestCase):
         files.write_text(self.file, "\n".join(said + kept) + "\n")
 
     def look(self) -> None:
-        cfg = common.config()
+        cfg = settings_file.config()
         self.read.append((cfg["draft_model"], cfg["max_calls_per_day"]))
 
     def work(self, *_args: object, **_more: object) -> None:
@@ -618,7 +641,7 @@ class OneSetOfSettings(unittest.TestCase):
         self.look()
 
     def test_a_command_ends_with_the_settings_it_began_with_and_the_limits_there_are_now(self) -> None:
-        common.keeps_settings(self.work)()
+        settings_file.keeps_settings(self.work)()
         self.assertEqual(self.read, [("model-1", 60), ("model-1", 5), ("model-1", 60), ("model-1", 7)])
         self.look()
         self.assertEqual(self.read[-1], ("model-3", 7))  # and the next one reads the file
@@ -629,7 +652,7 @@ class OneSetOfSettings(unittest.TestCase):
             sys.exit("stopped")
 
         with self.assertRaises(SystemExit):
-            common.keeps_settings(stops)()
+            settings_file.keeps_settings(stops)()
         self.change("model-2", "5")
         self.look()
         self.assertEqual(self.read[-1], ("model-2", 5))

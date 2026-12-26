@@ -20,8 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import files, names, roles, ui, yaml_text
-from .common import Config
 from .index_note import Role, both_reasons
+from .settings_file import Config
 
 # The tag rolecrawl gave each note, by the note's name. Any other tag is yours.
 OWN_TAGS = {

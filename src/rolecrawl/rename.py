@@ -28,8 +28,8 @@ from datetime import datetime
 from pathlib import Path
 
 from . import files, names, roles, tracker
-from .common import Config, config
 from .saved_files import BACKUPS, load_state, note_lock, save_state
+from .settings_file import Config, config
 from .yaml_text import frontmatter
 
 # Set by init on the commands it starts, migrate and tracker, so they run while the rename waits for init.

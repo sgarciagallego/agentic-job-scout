@@ -47,9 +47,9 @@ from . import (
     ui,
     verify_claims,
 )
-from .common import Config, config
 from .names import plain
 from .settings import rule_regex
+from .settings_file import Config, config
 from .verify_claims import check_folder
 from .verify_claims import load_settings as load_claim_settings
 from .yaml_text import frontmatter

@@ -54,13 +54,14 @@ from . import (
     saved_files,
     schedule,
     settings,
+    settings_file,
     systems,
     theme,
     tracker,
     ui,
 )
-from .common import LEGACY_CONFIG
 from .saved_files import ROOT
+from .settings_file import LEGACY_CONFIG
 
 SCHEMA = (files.SHIPPED / "config.schema.json").as_uri()  # for editors: see docs/customising.md
 
@@ -79,9 +80,9 @@ def offer_overlaps(raw: dict[str, Any], d: bool) -> dict[str, Any]:
     if found:
         ui.heading("Employment you accept")
     for o in found:
-        ui.warn(common.overlap_text(o))
+        ui.warn(settings_file.overlap_text(o))
         if o.how != "remove":
-            hint = common.overlap_hint(o)
+            hint = settings_file.overlap_hint(o)
             ui.hint(f"{hint[0].upper()}{hint[1:]}.")
         elif d:
             ui.hint(f"It stays. Run {files.program()} init without --defaults to be asked about it.")
@@ -219,9 +220,9 @@ def point_schema(path: Path) -> None:
         ui.ok(f"Updated the schema line in {ui.short(path)}", "so your editor checks it against this version")
 
 
-def settings_file(d: bool, given: questions.Given | None = None) -> tuple[dict[str, Any], bool, questions.Given | None]:
+def your_settings(d: bool, given: questions.Given | None = None) -> tuple[dict[str, Any], bool, questions.Given | None]:
     """Your checked settings, written when anything changed, whether they existed before, and the CV you gave."""
-    path = common.config_path()  # ROLECRAWL_CONFIG if set, as every other command reads
+    path = settings_file.config_path()  # ROLECRAWL_CONFIG if set, as every other command reads
     legacy = not path.exists() and LEGACY_CONFIG.exists() and "ROLECRAWL_CONFIG" not in os.environ
     if not path.exists() and not legacy:
         return first_settings(path, d, given)
@@ -266,7 +267,7 @@ def settings_file(d: bool, given: questions.Given | None = None) -> tuple[dict[s
     for text in settings.corrections(raw):
         ui.warn(text)
     say_example(raw)
-    common.say_one_day(raw)
+    settings_file.say_one_day(raw)
     if legacy:
         moved = files.keep_copy(LEGACY_CONFIG)
         LEGACY_CONFIG.unlink()
@@ -295,7 +296,7 @@ def first_settings(
     ui.say()
     ui.ok(f"Wrote {ui.short(path)}")
     say_example(raw)
-    common.say_one_day(raw, chosen=True)
+    settings_file.say_one_day(raw, chosen=True)
     return raw, False, given
 
 
@@ -329,7 +330,7 @@ def write(path: Path, raw: dict[str, Any], changes: dict[str, Any], whole: bool)
 
 def ask_part(part: str) -> None:
     """Ask the questions of one part (parts.py), and write only what changed."""
-    path = common.config_path()
+    path = settings_file.config_path()
     if not path.exists():
         sys.exit(f"There are no settings at {ui.short(path)} yet. Run {files.program()} init first.")
     raw = files.read_toml(path)
@@ -507,11 +508,11 @@ def main() -> None:
     ui.say(ui.paint("rolecrawl setup", ui.BOLD))
     # Read first, so nobody answers questions before a stop
     given = read_cv(args.source) if args.source is not None else None
-    if given and common.config_path().exists():
-        take_cv(common.config(), given)
+    if given and settings_file.config_path().exists():
+        take_cv(settings_file.config(), given)
         return
     move_renamed_folders(d or args.force)  # first: your config.toml may be in one of them
-    raw, existed, given = settings_file(d, given)
+    raw, existed, given = your_settings(d, given)
     cfg = settings.load(raw)
     move_saved_files(d or args.force)
     anew = stop_for_vault_away(cfg, d or args.force)
@@ -581,7 +582,7 @@ def options() -> argparse.Namespace:
     if args.only and (args.source is not None or args.force or args.defaults):
         ap.error("--only asks questions, so it goes without --from, --force and --defaults")
     args.defaults = args.defaults or bool(os.environ.get("ROLECRAWL_NO_INPUT"))  # --no-input: never ask
-    asks = not (args.source is not None and common.config_path().exists())
+    asks = not (args.source is not None and settings_file.config_path().exists())
     if args.only and not ui.interactive():
         sys.exit("There's no terminal to answer questions on. Nothing was changed.")
     if asks and not args.defaults and not ui.interactive():
@@ -610,7 +611,7 @@ def stop_for_vault_away(cfg: dict[str, Any], d: bool) -> bool:
         ui.say()
         ui.warn(f"{e.what}, and rolecrawl has used it before", f"{e.check}, then run {init} again")
         if not yes("Make the tracker's folders there again, with no roles?", d, default=False):
-            moved = f" {e.moved} in {ui.short(common.config_path())}." if e.moved else ""
+            moved = f" {e.moved} in {ui.short(settings_file.config_path())}." if e.moved else ""
             again = f" If you took them away yourself, say yes in {init} at a terminal." if d else ""
             sys.exit(f"The tracker's folders were not made again, so the setup stopped here.{moved}{again}")
         return True
@@ -700,7 +701,9 @@ def start_evidence(cfg: dict[str, Any], name: str, lines: list[str]) -> None:
     """Start Evidence.md from the CV's lines, without how to reach you. One you have filled in stays: this goes beside it."""
     kept, left_out = cv.without_contact(lines)
     target = Path(cfg["evidence_file"])
-    where = f"Correct evidence_file in {ui.short(common.config_path())}, then run this again. Nothing was changed."
+    where = (
+        f"Correct evidence_file in {ui.short(settings_file.config_path())}, then run this again. Nothing was changed."
+    )
     if target.is_dir():
         sys.exit(f"{ui.short(target)} is a folder, not Evidence.md itself. {where}")
     if not target.parent.is_dir():

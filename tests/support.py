@@ -64,8 +64,8 @@ from rolecrawl import (
     watch,
     work_marks,
 )
-from rolecrawl.common import config
 from rolecrawl.index_note import Role
+from rolecrawl.settings_file import config
 from rolecrawl.status import System, status_lines, waits
 
 GOLDEN = json.loads((Path(__file__).parent / "golden.json").read_text(encoding="utf-8"))

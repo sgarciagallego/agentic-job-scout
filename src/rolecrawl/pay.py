@@ -24,11 +24,12 @@ import urllib.parse as up
 from typing import Any
 
 from . import figures, files, places, settings
-from .common import Config, get
+from .common import get
 from .gate import Rules, advert_pay, in_your_country
 from .listings import Job
 from .saved_files import StateBusyError, load_state, update_state
 from .settings import matcher
+from .settings_file import Config
 
 # data/market-pay.toml: where the salary source applies, and which of its pages fits a title.
 _MARKET = files.reference("market-pay")

@@ -37,8 +37,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import ai, files, names, systems, ui, work_marks
-from .common import Config, config
 from .saved_files import LOGS, ROOT
+from .settings_file import Config, config
 
 UNITS = files.SHIPPED / "systemd"
 # Where systemd looks, whatever XDG_CONFIG_HOME your shell has: systemd may not have the same value.

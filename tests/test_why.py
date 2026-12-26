@@ -29,6 +29,7 @@ from rolecrawl import (
     rename,
     roles,
     saved_files,
+    settings_file,
     ui,
     unfinished_notes,
     why,
@@ -65,7 +66,7 @@ class Fixture(unittest.TestCase):
                 "load_state",
                 side_effect=lambda name, default: self.seen if name == "seen.json" else default,
             ),
-            mock.patch.object(common, "config", side_effect=lambda: self.cfg),
+            mock.patch.object(settings_file, "config", side_effect=lambda: self.cfg),
             mock.patch.object(common, "load_companies", return_value=[{"ats": "ashby", "slug": "hopper"}]),
         ):
             self.enterContext(patch)
@@ -136,7 +137,7 @@ class LeftOutByARule(Fixture):
         with mock.patch.object(gate, "broken", return_value=[gate.Broken("pay under floor", "salary_floor")]):
             self.assertIn("change salary_floor: run ", self.why("Jura Web"))
         with mock.patch.object(gate, "broken", return_value=[gate.Broken("not remote", "work_setup")]):
-            self.assertIn(f"change work_setup in {ui.short(common.config_path())}.", self.why("Jura Web"))
+            self.assertIn(f"change work_setup in {ui.short(settings_file.config_path())}.", self.why("Jura Web"))
 
     def test_every_rule_it_breaks_is_named(self) -> None:
         self.run_of(self.advert(title="Junior Frontend Engineer", loc="Paris, France"))

@@ -34,6 +34,7 @@ from rolecrawl import (
     roles,
     saved_files,
     settings,
+    settings_file,
     systems,
     ui,
 )
@@ -122,13 +123,13 @@ class SettingsStep(unittest.TestCase):
 
         said = io.StringIO()
         with (
-            mock.patch("rolecrawl.common.config_path", return_value=self.path),
+            mock.patch("rolecrawl.settings_file.config_path", return_value=self.path),
             mock.patch("rolecrawl.ui.ask", side_effect=answer),
             mock.patch("rolecrawl.ui.confirm", side_effect=lambda _question, default=False: default),
             contextlib.redirect_stderr(said),
         ):
             try:
-                init.settings_file(d)
+                init.your_settings(d)
             except SystemExit as e:
                 said.write(f"\nexit {e.code}")
         return said.getvalue()
@@ -157,8 +158,11 @@ class MadeUpPerson(SettingsStep):
     def test_defaults_still_writes_settings_and_says_whose_they_are(self) -> None:
         self.path.unlink(missing_ok=True)
         said = io.StringIO()
-        with mock.patch("rolecrawl.common.config_path", return_value=self.path), contextlib.redirect_stderr(said):
-            raw, existed, _ = init.settings_file(True)
+        with (
+            mock.patch("rolecrawl.settings_file.config_path", return_value=self.path),
+            contextlib.redirect_stderr(said),
+        ):
+            raw, existed, _ = init.your_settings(True)
         self.assertEqual((raw["applicant_name"], raw["country"], existed), ("Alex Example", "United Kingdom", False))
         self.assertEqual(settings.problems(files.read_toml(self.path)), [])
         self.assertIn("These settings are about a made-up person, Alex Example", " ".join(said.getvalue().split()))
@@ -203,9 +207,9 @@ class FromYourCv(unittest.TestCase):
         with (
             mock.patch("sys.argv", ["rolecrawl init", *options]),
             mock.patch("rolecrawl.ui.interactive", return_value=False),
-            mock.patch.object(common, "config_path", return_value=self.settings),
-            mock.patch.object(common, "config", return_value=CFG | {"evidence_file": str(self.evidence)}),
-            mock.patch.object(init, "settings_file", side_effect=AssertionError("asked for settings")),
+            mock.patch.object(settings_file, "config_path", return_value=self.settings),
+            mock.patch.object(settings_file, "config", return_value=CFG | {"evidence_file": str(self.evidence)}),
+            mock.patch.object(init, "your_settings", side_effect=AssertionError("asked for settings")),
             contextlib.redirect_stderr(said),
         ):
             try:
@@ -831,7 +835,7 @@ class SetupHarness:
 
         fakes = {
             "move_renamed_folders": (init, t.fake("move_renamed_folders")),
-            "settings_file": (init, t.fake("settings_file", ({"raw": True}, self.existed, self.given))),
+            "your_settings": (init, t.fake("your_settings", ({"raw": True}, self.existed, self.given))),
             "first_look": (init, t.fake("first_look", False)),
             "move_saved_files": (init, t.fake("move_saved_files")),
             "convert_role_notes": (init, t.fake("convert_role_notes")),
@@ -858,7 +862,7 @@ class SetupHarness:
             "python_for": (schedule, t.fake("schedule.python_for", "/usr/bin/python3")),
             "describe": (schedule, t.fake("schedule.describe", "runs every day at 07:00")),
             "cron_line": (schedule, t.fake("schedule.cron_line", ["0 7 * * * run", "* * * * * watch"])),
-            "config_path": (common, mock.Mock(return_value=self.home / ".config/rolecrawl/config.toml")),
+            "config_path": (settings_file, mock.Mock(return_value=self.home / ".config/rolecrawl/config.toml")),
         }
         state = self.home / ".local/state/rolecrawl"
         folders = {
@@ -1041,7 +1045,7 @@ class SetupSteps(unittest.TestCase):
         fakes["load"].assert_called_once_with({"raw": True})
         fakes["at_the_end_of_init"].assert_called_once_with(s.cfg)
         fakes["move_renamed_folders"].assert_called_once_with(True)
-        fakes["settings_file"].assert_called_once_with(True, None)
+        fakes["your_settings"].assert_called_once_with(True, None)
         fakes["move_saved_files"].assert_called_once_with(True)
         fakes["convert_role_notes"].assert_called_once_with(s.cfg, True, False)  # --defaults, without --force
         fakes["rename_statuses"].assert_called_once_with(s.cfg, True, False)
@@ -1462,7 +1466,7 @@ class NextSteps(unittest.TestCase):
         self.assertIn("which each CV is chosen from. 6. Move a card", self.said(blank, **words))
 
 
-SETTINGS_STEPS = ["call move_renamed_folders", "call settings_file", "call settings.load", "call move_saved_files"]
+SETTINGS_STEPS = ["call move_renamed_folders", "call your_settings", "call settings.load", "call move_saved_files"]
 ASKING = [
     "call interactive",
     "print rolecrawl setup",
@@ -2327,7 +2331,7 @@ class ForScripts(unittest.TestCase):
             mock.patch("sys.argv", ["init", "--force"]),
             mock.patch("rolecrawl.ui.interactive", return_value=True),
             mock.patch.object(init, "move_renamed_folders", side_effect=moves.append),
-            mock.patch.object(init, "settings_file", side_effect=StopError),
+            mock.patch.object(init, "your_settings", side_effect=StopError),
             contextlib.redirect_stderr(io.StringIO()),
             self.assertRaises(StopError),
         ):
@@ -2600,11 +2604,11 @@ class InstallHints(unittest.TestCase):
             path.write_bytes('#:schema of-an-earlier-version.json\napplicant_name = "Zoë"\n'.encode("latin-1"))
             before = path.read_bytes()
             with (
-                mock.patch.object(common, "config_path", return_value=path),
+                mock.patch.object(settings_file, "config_path", return_value=path),
                 contextlib.redirect_stderr(io.StringIO()),
                 self.assertRaises(SystemExit) as stop,
             ):
-                init.settings_file(True)
+                init.your_settings(True)
             self.assertIn("UTF-8", str(stop.exception))
             self.assertEqual(path.read_bytes(), before)
 

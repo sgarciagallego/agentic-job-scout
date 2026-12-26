@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from . import binned, cards, common, files, layout, names, roles, ui, yaml_text
-from .common import Config
+from .settings_file import Config
 from .yaml_text import frontmatter, set_field
 
 log = logging.getLogger("watch")

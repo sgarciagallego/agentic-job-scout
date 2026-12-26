@@ -369,7 +369,7 @@ class LeverPay(unittest.TestCase):
     def test_a_yearly_salary_range_reads_as_its_low_and_high(self) -> None:
         salary = {"min": 40000, "max": 60000, "currency": "USD", "interval": "per-year-salary"}
         job = read("lever", [self.posting(salaryRange=salary)])[0]
-        self.assertEqual(job["pay"], "40000-60000 USD per year")
+        self.assertEqual(job["pay"], "40000-60000 USD")
         self.assertEqual(figures.read(job, "USD", places.rates({})).yearly, (40000, 60000))
 
     def test_an_hourly_wage_is_never_read_as_a_salary(self) -> None:
@@ -449,14 +449,19 @@ class PayInTwoFigures(unittest.TestCase):
     def test_a_lower_end_by_itself_is_where_the_pay_starts_and_never_drops_the_advert(self) -> None:
         for name, job in self.sources(50000, None).items():
             with self.subTest(name):
-                self.assertRegex(job["pay"], r"^from 50000 (GBP|USD)( per year)?$")
+                self.assertRegex(job["pay"], r"^from 50000 (GBP|USD)$")
                 self.assertEqual(self.under_the_floor(job), [])
 
     def test_the_same_figure_at_both_ends_is_given_once_and_is_the_whole_pay(self) -> None:
         for name, job in self.sources(50000, 50000).items():
             with self.subTest(name):
-                self.assertRegex(job["pay"], r"^50000 (GBP|USD)( per year)?$")
+                self.assertRegex(job["pay"], r"^50000 (GBP|USD)$")
                 self.assertEqual(self.under_the_floor(job), ["pay under floor"])
+
+    def test_a_year_that_an_employer_says_beside_a_months_pay_drops_nothing(self) -> None:
+        for name, job in self.sources(3000, 4500).items():
+            with self.subTest(name):
+                self.assertEqual(self.under_the_floor(job), [])
 
     def test_the_pay_of_a_source_that_did_not_name_a_time_before_is_known_as_the_version_before_read_it(self) -> None:
         for ends, figures_before in (((50000, None), "50000"), ((50000, 50000), "50000-50000")):
@@ -508,6 +513,7 @@ class PayInTwoFigures(unittest.TestCase):
             ("WEEK", 800, 900, "GBP", "800-900 per week (GBP)", True),  # not read, so it drops nothing
             ("YEAR", 50000, 59000, "GBP", "50000-59000 GBP", False),
             ("YEAR", 50000, None, "GBP", "from 50000 GBP", True),
+            ("Annual", 50000, 59000, "GBP", "50000-59000 GBP", False),
             ("YEAR", 3000, 4500, "GBP", "3000-4500 GBP", True),  # a month's, so the word is a mistake
             ("per annum", 50000, 59000, "GBP", "50000-59000 GBP", False),
             ("per annum", 3000, 4500, "GBP", "3000-4500 GBP", True),

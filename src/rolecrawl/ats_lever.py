@@ -47,7 +47,7 @@ def read(s: str) -> list[Job]:
             listings.where(places, "" if setup == "unspecified" else setup),
             listings.epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
             j["hostedUrl"],
-            lever_pay(j),
+            lever_pay(j).removesuffix(" per year"),  # `listings.pay_named` says why
             c.get("commitment"),
             f"{opens}\n{lists}\n{ends}",
             based=[j.get("country") or "", c.get("department") or ""],

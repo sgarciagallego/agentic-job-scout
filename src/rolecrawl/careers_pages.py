@@ -60,8 +60,8 @@ def job_postings(html: str) -> list[dict[str, Any]]:
     return found
 
 
-# What Google's page on job postings allows as `unitText`, the time that a salary is for
-PERIODS = {word: f"per {word.lower()}" for word in ("HOUR", "DAY", "WEEK", "MONTH", "YEAR")}
+# What Google's page on job postings allows as `unitText`, the time that a salary is for, and a word that means the last
+PERIODS = {time.upper(): per for time, per in listings.PER.items()} | {"ANNUAL": "per year"}
 
 
 def salary(posting: dict[str, Any]) -> tuple[str, str]:

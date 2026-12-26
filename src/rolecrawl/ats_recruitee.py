@@ -38,8 +38,7 @@ def recruitee_pay(offer: dict[str, Any]) -> str:
     if not isinstance(salary, dict):
         return ""
     low, high = (listings.figure(salary.get(end)) for end in ("min", "max"))
-    period = salary.get("period")
-    return listings.pay_for(low, high, salary.get("currency"), f"per {period}" if period else "")
+    return listings.pay_named(low, high, salary.get("currency"), salary.get("period") or "", listings.PER)
 
 
 def read(s: str) -> list[Job]:

@@ -251,6 +251,17 @@ class SalariesInTheText(unittest.TestCase):
                 self.assertEqual(read("", "GBP", f"{text}\nSalary: £55,000").yearly, (None, 55000))
                 self.assertEqual(read("55000 GBP", "GBP", text).most, 55000)
 
+    def test_a_sum_in_doubt_gives_way_to_higher_pay_in_another_currency_or_for_a_shorter_time(self) -> None:
+        text = "We pay up to £20,000 (to help with relocation)."
+        self.assertEqual(read("90000 USD", "GBP", text).most, 70312)
+        by_day = read("", "GBP", f"{text}\nWe pay £500 per day.")
+        self.assertEqual((by_day.high, by_day.per, by_day.most), (500, "day", None))
+        # Lower pay gives way to it, as it can be the salary after all
+        for pay, more in (("20000 USD", ""), ("", "\nWe pay £20 per hour for a weekend on call.")):
+            with self.subTest(pay=pay, more=more):
+                said = read(pay, "GBP", f"We pay £70,000 (relocation included).{more}")
+                self.assertEqual((said.high, said.per, said.most), (70000, "year", None))
+
     def test_a_sum_that_was_left_out_and_is_higher_than_the_pay_leaves_the_floor_unsure(self) -> None:
         said = read("50000 GBP", "GBP", "We pay up to £70,000 towards relocation.")
         self.assertEqual((said.high, said.most), (50000, None))

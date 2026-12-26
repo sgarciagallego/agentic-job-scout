@@ -330,7 +330,8 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
         return [e for f in said for e in _yearly(f, usd, in_text=True) if e[1] == currency]
 
     own_text = of_text(doubtful=False)
-    clear = max((n for n, code in (*yearly, *own_text) if code == currency), default=0)
+    a_year = [(n * IN_A_YEAR[f.per], code) for f in in_text if f.about_pay for n, code in _rate(f, usd)]
+    clear = max((places.convert(n, code, currency, usd) for n, code in (*yearly, *own_text, *a_year)), default=0)
     in_doubt = [e for e in of_text(doubtful=True) if e[0] > clear]
     own_text += in_doubt
     other_sums = [n for f in in_text for n, code in _yearly(f, usd, in_text=True) if code == currency]

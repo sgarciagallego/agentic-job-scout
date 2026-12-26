@@ -392,6 +392,9 @@ def pay_for(low: Any, high: Any, currency: Any, per: str, text: Callable[..., st
     return text(low, high, per, f"({currency})" if currency else "")
 
 
+PER = {time: f"per {time}" for time in ("hour", "day", "week", "month", "year")}  # as Pinpoint and Recruitee name them
+
+
 def pay_named(low: Any, high: Any, currency: Any, word: str, known: dict[str, str]) -> str:
     """`pay_for` where a source has words of its own for the time, each with ours in `known`.
 

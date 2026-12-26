@@ -24,7 +24,7 @@ Each column of the board is a value of a role's `status`, in this order:
 | Shortlisted | A run, `./rolecrawl add`, the watcher or `./rolecrawl restore`. You, to undo a draft | A role for you to decide on | Cyan |
 | To draft | You, or an advert added with "Draft when added" or `--draft` | Write the CV and cover letter | Yellow |
 | Drafting | The watcher, or `./rolecrawl draft` | They are being written | Yellow |
-| Draft failed | The watcher, or `./rolecrawl draft` | The last line of the Log in `Application` says why | Red |
+| Draft failed | The watcher, or `./rolecrawl draft` | `Application` says why, under "Reread before you send" | Red |
 | Ready to apply | The watcher, or `./rolecrawl draft` | They are written and checked | Blue |
 | Applied | You | You have applied | Purple |
 | Interviewing | You | You are in the interviews | Yellow |
@@ -139,63 +139,99 @@ A minute after it is Added, the card goes to [the bin](undo.md#the-bin). One tha
 
 ## 📓 Role notes
 
-Each role is a folder in `Roles/`, named "Company, Role - Location". The location is your country, your region or Worldwide, and is left out when the advert gives none or the job's title has it. In the folder are four notes:
+Each role is a folder in `Roles/`, named "Company, Role - Location". The location is your country, your region or Worldwide, and is left out when the advert gives none or the job's title has it. In the folder are five notes, and each answers one question:
 
-| Note | What is in it |
-|---|---|
-| `Index` | The properties, then Summary, Fit, Before you apply, Details and My notes |
-| `Ad` | The advert word for word, with its link, the date and where the text was read |
-| `Company` | A profile of the employer. It starts with "Quick research", or "Full research" once a draft needed more |
-| `Application` | What you need to apply, then Documents and Log |
+| Note | The question | Its parts, in order |
+|---|---|---|
+| `Index` | Do I want this job? | At a glance, Why it fits, Where you fall short, Check before you apply, What to do next, My notes |
+| `Company` | Who are they, and is anything wrong? | At a glance, Red flags, and [seven more](#in-company) |
+| `Application` | Is it ready to send? | Reread before you send, Documents, The reason your letter gives, Log |
+| `Preparation` | What will they ask me? | What they want most, and [four more](#in-preparation) |
+| `Ad` | What does the advert say? | The advert word for word, with its link, the date and where the text was read |
 
-A part with nothing in it is left out, so no "Red flags" means that none were found.
+Every role has these parts, in this order. One with nothing in it stays, and says "Not found", "Not given" or "None".
 
 ### In Index
 
 | Part | What it gives you |
 |---|---|
-| Summary | Up to three facts about the company |
-| Fit | How you match the advert, what you lack, and what the ratings mean |
-| Before you apply | Only what you have to check or do |
-| Details | How the pay was worked out, the years they ask for, and when and where the advert was found |
+| At a glance | Your rules, place, pay, contract, closing date and two ratings. Exact figures and full reasons are folded below |
+| Why it fits | The reason for each rating |
+| Where you fall short | The main gap, then what you lack, what you have in part, and what is only nice to have |
+| Check before you apply | What to ask or look up, each with a box to tick |
+| What to do next | Where to move the card |
 | My notes | Yours: rolecrawl never writes there, and a draft reads it |
+
+"Your rules" says "Passes", or which kinds of rule would have left out a role that you added.
 
 ### In Company
 
-Mission, Values, Culture, Benefits, What employees say, Certifications, Recent news, Red flags, Where they hire and Sources.
-
-### In Application
-
-A new role has nothing here until its first draft, or `./rolecrawl research`. Then it has:
+It has the quick research of a run, until a draft needs more. A link shows where a fact came from.
 
 | Part | What it gives you |
 |---|---|
-| What they want most | Four to six things, the most wanted first, each with your best evidence |
-| Must-haves against the evidence | Everything else they ask for, as Strong, Partial or Gap |
-| Gaps for the letter | For each gap: what is missing, what the letter can use, and an honest answer for the interview |
-| Their words | The company's own phrases, each with its source |
-| Who to address and tone | A name, if the advert gives one, and how formal to be |
-| Reasons to want this job | Facts about the product or the team, tied to your work or your interests. Check them |
-| How the letter could open | Two first paragraphs |
-| Questions to ask them | For the interview |
-| Documents | Every file in the folder that is not one of these notes, your own files too |
-| Log | A line with the date for each research, draft and check |
+| At a glance | What they do, their size and stage, where they hire, and what they value |
+| Red flags | Each with why it matters to you, and what to ask |
+| The team, How they interview, Working there | What the advert and their own pages say |
+| Benefits | Pay, time off, money, health and family, and learning |
+| What employees say | On Hacker News, Reddit and blogs |
+| News and awards | News from the last year, and certificates that others gave them |
+| Not found | What nobody could find or open |
 
-The gaps are for you alone, as [the letter never names one](application-rules.md#what-the-letter-says-about-gaps). If you rename a role's folder outside Obsidian, delete the links to its old name under Documents yourself.
+### In Application
+
+| Part | What it gives you |
+|---|---|
+| Reread before you send | What the checks were not sure of, with boxes to tick. After a failed draft, what to correct |
+| Documents | Your CV, letter and other files, with a link to read each and one to change it |
+| The reason your letter gives | Why it says you want the job. If that is not true, write your own in `motivation` |
+| Log | What was done with the role, the newest first |
+
+If you rename a role's folder outside Obsidian, delete the links to its old name under Documents yourself.
+
+### In Preparation
+
+It fills up with the first draft, or with `./rolecrawl research`.
+
+| Part | What it gives you |
+|---|---|
+| What they want most | Four to six things, the most wanted first, and how strong your evidence is for each |
+| If they ask about a gap | An honest answer to have ready |
+| Your best examples | What you did for the wants where your evidence is strong |
+| Questions to ask them | For the interview |
+| What the letter was written from | All of the research for it, folded. A draft reads it here |
+
+The gaps are for you alone, as [the letter never names one](application-rules.md#what-the-letter-says-about-gaps).
 
 ### What you type in a note
 
-It is kept. When research or a draft replaces a part of `Company` or `Application`, the old text goes to **Earlier research** at the end. No draft reads that, so delete what you do not need.
+It is kept. When research or a draft replaces a part that you may have changed, the old text is folded under **Earlier research** at the end. No draft reads that, so delete what you do not need.
 
-After you [move a card back](applications.md#moving-a-card-back), only the parts that you changed go there, and the rest goes to the bin.
+Research that you did not change goes when newer research replaces it. If it had more than the new one, a copy is in [the bin](undo.md#the-bin).
 
 Write why you want the job in `motivation`, and anything else under My notes in `Index`. A draft reads both.
+
+<a id="roles-from-an-older-version"></a>
+
+### Roles from an older version
+
+They have other headings, such as Summary, Fit and Before you apply, and no `Preparation`. rolecrawl goes on writing them that way.
+
+| In an older role | Look in |
+|---|---|
+| What to reread, and what failed | The last line of the Log |
+| What they want most, and answers about gaps | `Application` |
+| Pay, and when the advert was posted | Details, in `Index` |
+
+`./rolecrawl init` can [give them the headings above](older-roles.md).
 
 <a id="role-properties"></a>
 
 ## 🔖 Role properties
 
 Every new `Index` note has these, in this order. Those under "Yours to edit" are for you, and rolecrawl writes the others.
+
+`Index` shows only the four that are yours. The board has the others, and so does the note on a device without [the board's colours](files.md#in-obsidian).
 
 | Group | Property | Values |
 |---|---|---|
@@ -223,27 +259,34 @@ Notes from earlier versions can have `years_asked`, `posted`, `needs_check`, `re
 
 ## 📰 The run note
 
-Each run writes one, such as `Runs/2026-12-23-1830.md`, named by when it started. [Daily use](daily-use.md#the-run-note) says which parts are for you to act on. A part with nothing to say is left out.
+Each run writes one, such as `Runs/2026-12-23-1830.md`, named by when it started. [Daily use](daily-use.md#the-run-note) says which parts are for you to act on. Every run has the same parts, and one with nothing in it says "None".
 
 | Part, in order | What it lists |
 |---|---|
-| Job boards that could not be read | The platforms, such as Workable, where most job boards could not be read. Their adverts are missing from this run |
-| Adverts that were not reviewed | Up to 25 whose review failed, and how many a stopped run left. The next run tries them all |
-| Roles that could not be written | Roles whose notes could not be saved. The next run tries them again |
+| Result | Four numbers: new roles, adverts read, those that passed your rules, and those the AI reviewed |
+| Worth knowing | What needs you or is missing, as in the next table |
 | New roles | Those that are now on your board |
-| Only on job boards | New roles with no advert on the employer's own careers page. Look for one before you apply |
-| Roles whose company was not researched | Why, and what to do about it |
-| Tracked adverts that changed | Roles on your board whose advert was edited. Read them again before you apply |
-| Tracked roles that closed | Roles that closed before you applied |
-| Borderline, not added | Roles that fit your rules, below your `tracker_min_fit`. Add the ones you like yourself |
-| Check the rules | Roles with titles like yours that a rule dropped, with the setting behind it and your entry that matched |
-| Check by hand | The careers pages in your `manual_check`, which rolecrawl cannot read |
-| Reviewed but left out | Up to 15, each with the reason |
-| Reviewed again after an edit | Adverts that changed since their last review, and the new verdict |
-| The numbers | From adverts collected to roles added, and what each rule dropped |
-| Sources | What each job board and feed gave, and why any were not read |
+| Turned down by the AI | Five, each with the reason. Up to 25 more are folded |
+| Kept out by your rules | Roles with titles like yours that a rule dropped, with the setting behind it and your entry that matched |
+| Numbers and sources | Folded: what each rule dropped, what each job board gave, and up to 25 adverts whose review failed |
 
-"Check the rules" only counts the roles that are also closed to people where you live, as no setting changes that. It leaves out roles in places that rolecrawl knows, and shows up to ten places it does not know.
+### Worth knowing
+
+Each of these is there only when it happened:
+
+| It says | What it means |
+|---|---|
+| Adverts could not be reviewed, or are left for the next run | The next run tries them. One that the AI declined twice is for you to read |
+| A platform was not read | Most job boards on it, such as Workable, gave no answer. Their adverts are missing from this run |
+| Roles could not be written | Their notes could not be saved. The next run tries them again |
+| New roles have no company research | Why, and what to do about it |
+| Employers changed their advert | It is about roles on your board. Read those adverts again before you apply |
+| Roles you track have closed | They closed before you applied |
+| New roles are only on job boards | The employer's own careers page has no such advert. Look for one before you apply |
+| Adverts fit on paper but lean on gaps | They are below your `tracker_min_fit`. Add the ones you like yourself |
+| Careers pages to look at yourself | Those in your `manual_check`, which rolecrawl cannot read |
+
+"Kept out by your rules" only counts the roles that are also closed to people where you live, as no setting changes that. It leaves out roles in places that rolecrawl knows, and shows up to ten places it does not know.
 
 ---
 

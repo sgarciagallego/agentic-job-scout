@@ -134,6 +134,7 @@ None of these needs you. Never delete `state.lock` or `working/`, and the others
 | `fingerprints.json` | What each reviewed advert said, to notice an edit |
 | `rated.jsonl` | The finished reviews of a run that was stopped. The next run goes on from them |
 | `cards.json` | The column that each role was last in, and what its notes held |
+| `older-notes.json` | What the AI wrote for [an older role](older-roles.md) whose notes could not be changed yet |
 | `watch.json` | The last run that the watcher started, and the work it has yet to finish |
 | `usage.json` | What your AI cost each month, and this month's calls by day |
 | `source_health.json` | Whether each job board and feed answered, with how many adverts, or why not |
@@ -182,7 +183,7 @@ In the folder that `tracker_folder` names:
 | `Tracker.base` | The board and its tables. In an older tracker it can be [`Job search tracker.base`](upgrading.md#rename-the-board) |
 | `Status.md` | What needs you, then the runs, the watcher and the AI: what `./rolecrawl status` says |
 | `Status values.md` | A note that makes Obsidian offer you every status. Its warning about a property's type is expected |
-| `Roles/` | A folder for each role, with [its four notes](board-reference.md#role-notes), its CV and its letter |
+| `Roles/` | A folder for each role, with [its five notes](board-reference.md#role-notes), its CV and its letter |
 | `Archive/` | The roles you moved to Not applying |
 | `Runs/` | [A note for each run](board-reference.md#the-run-note) |
 | `.bin/` | [The bin](undo.md#the-bin), where each folder has an `About this.txt` that says when it goes |

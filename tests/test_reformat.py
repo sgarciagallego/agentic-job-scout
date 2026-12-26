@@ -907,6 +907,34 @@ class TheWatcherAfterwards(test_undo.Board):
         self.assertEqual(self.documents(index), [])
         self.assert_yours_is_there(index)
 
+    def test_older_notes_put_back_as_the_guide_says_move_no_card(self) -> None:
+        # docs/older-roles.md, "Put the older notes back": its card went on after the notes were moved
+        index = self.role(names.READY_TO_APPLY)
+        self.wait(6)
+        self.moved(index)
+        folder, [item] = index.parent, list((self.root / ".bin" / index.parent.name).glob("* Notes"))
+        older = item / index.name
+        self.assertIn("## Summary", older.read_text(encoding="utf-8"))
+        draft.set_status(index, names.APPLIED, only_from=names.READY_TO_APPLY)
+        self.dated(index, 0)
+        self.wait(300)
+        documents = self.documents(index)
+        older.write_text(
+            older.read_text(encoding="utf-8").replace(names.READY_TO_APPLY, names.APPLIED), encoding="utf-8"
+        )
+        for note in (roles.INDEX, roles.COMPANY, roles.APPLICATION, roles.PREPARATION):
+            (folder / f"{note}.md").unlink()
+        for copy in item.glob("*.md"):
+            shutil.copy(copy, folder / copy.name)
+            self.dated(folder / copy.name, 0)
+        self.wait(300)
+        self.assertFalse(layout.fixed(folder))
+        self.assertEqual(self.status(index), names.APPLIED)
+        self.assertEqual(self.documents(index), documents)
+        self.assertTrue(documents)
+        self.assert_yours_is_there(index)
+        self.assertEqual(reformat.waiting(self.cfg)[0], [folder])
+
 
 class TheStepOfInit(OlderRoles):
     """What init says and asks, and where it stops."""

@@ -48,17 +48,18 @@ git reset --keep origin/main
 
 ## 💬 What the setup may ask
 
-Each question is about something older or missing. If you say no, nothing changes. Views and notes are first copied to `backups/`, in your data folder.
+Each question is about something older or missing. If you say no, nothing changes. Views and notes are copied first, to `backups/` in your data folder or to the bin.
 
 | It asks | A yes gives you | Our advice |
 |---|---|---|
-| "Change the labels?" | Newer labels on views that you changed before 5.2.0. Your changes stay | Yes |
+| "Change the labels?" | Newer labels on views you changed before 5.2.0. Your changes stay | Yes |
 | "Rewrite the tracker views?" | The board and tables as they are now | Yes, unless [you changed yours](#get-the-newer-tracker-views) |
 | "Write it?" | The board, when there is none | Yes |
 | "Add that note?" | `Status values.md`, so that Obsidian offers every status | Yes. First, make [`status` text](vault-sync.md#a-device-that-gets-no-obsidian-folder) on a device without `.obsidian` |
-| "Write this version's colours?" | The board's colours as they are now, if you never changed them | Yes |
-| "Take those titles out?" | Notes from before 5.1.0 without their title, which repeats the file's name | As you like |
+| "Write this version's colours?" | Today's colours, if you never changed them | Yes |
+| "Take those titles out?" | Notes from before 5.1.0 without their title | As you like |
 | "Change them now?" | [Clearer properties](#give-older-notes-the-clearer-properties) in older notes | Yes, once your vault has synced |
+| "Have the AI write them again now?" | Older roles in [the newer format](older-roles.md) | Yes |
 | "Move them now?" | Earlier drafts in [the bin](undo.md#the-bin), for 30 days. Those of a role you applied for are kept | Yes |
 
 
@@ -120,17 +121,18 @@ An older version stops on a setting that it does not know, so it needs your olde
 
 | Going back to | Do this first |
 |---|---|
+| 5.16.4 or earlier | Put back [the older notes](older-roles.md#put-the-older-notes-back) of roles to draft |
 | 5.14.0 or earlier | It works with Claude alone. In place of `ai_provider = "anthropic"`, write `claude_backend = "api"` |
-| Before 5.12.0 | Nothing. It leaves out the reasons you typed under `dealbreaker` |
+| Before 5.12.0 | Nothing. It leaves out reasons typed under `dealbreaker` |
 | Before 5.1.0 | Rename `Tracker.base` to `Job search tracker.base` in Obsidian, or you get two trackers |
 | 4.x | Move each card out of To draft, and later into Generate. Or [use your older notes](#put-back-the-older-roles-folder) |
-| Before 4.4.0 | Nothing. It leaves the cards in To add alone |
+| Before 4.4.0 | Nothing. It ignores cards in To add |
 
 - **With uv,** add `--with 'anthropic>=2'` if your AI is `anthropic`. PyPI has the versions from 4.3.1 on.
 - **On a server,** the image is `ghcr.io/sgarciagallego/rolecrawl:5.13.0`, with `-claude-code` on the end for a Claude plan.
 - **On a server that builds its own image,** run `git -C src checkout v5.13.0`, then `docker compose build`.
 
-To upgrade again later, use `uv tool install rolecrawl@latest`, `git switch main` in a clone, or the newer image. On a server that builds its own, run `git -C src switch main`. Then follow [Upgrade](#upgrade).
+To upgrade again, use `uv tool install rolecrawl@latest`, `git switch main` in a clone, or the newer image. On a server that builds its own, run `git -C src switch main`. Then follow [Upgrade](#upgrade).
 
 <a id="upgrading-from-an-older-version"></a>
 <a id="from-before-version-5"></a>

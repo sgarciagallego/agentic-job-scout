@@ -79,7 +79,7 @@ Each draft replaces everything from the first `<h2>` on. A box that opens above 
 
 ## 🚧 When something does not load
 
-A draft prints your master CV first, before the AI is asked for anything. What did not load is named in the terminal or the log, and again in the role's Log. The draft goes on, as only the look is affected.
+A draft prints your master CV first, before the AI is asked for anything. What did not load is named in the terminal or the log, and again in the role's `Application` note. The draft goes on, as only the look is affected.
 
 Two things stop it: a `logo` or `photo` in your settings that is not there, or a side column that takes your CV over `cv_pages`.
 

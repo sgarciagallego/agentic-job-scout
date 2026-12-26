@@ -109,7 +109,7 @@ An alert gives the reason in a few words. The whole reason is in the card or the
 | Alert | What it means | What to do |
 |---|---|---|
 | "Draft ready", or "3 drafts ready" | They are in Ready to apply. It comes once no other can be written | Read them |
-| "A draft failed" | The role's card is in Draft failed | Read the end of the Log in its `Application` |
+| "A draft failed" | The role's card is in Draft failed | Read the top of its `Application` |
 | "Drafting is waiting" | The AI is out of reach: your sign-in, a usage limit, the month's budget or the day's calls | Put right what it names. The cards go on by themselves |
 
 ### About a card or a note

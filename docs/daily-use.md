@@ -17,9 +17,9 @@ You need a role on the board ([Quick start](../README.md#quick-start)) and the w
 1. **Open the board:** `Tracker.base` in Obsidian, in its **Pipeline** view. New matches are in Shortlisted.
 2. **Read a card.** It shows how well the job fits, where it is, what it pays, and when the advert closes.
 3. **Open it to read more:**
-   - `Index` has the summary, how the job fits you, and what to check before you apply
+   - `Index` has the facts in a table, why the job fits you, where you fall short, and what to check
+   - `Company` says who the employer is, and if anything is wrong
    - `Ad` is the advert, word for word
-   - `Company` says what the employer does and values, and what employees say
 4. **Say why you want it.** Type one rough sentence in `motivation`, which [the letter puts before any other reason](applications.md#say-why-you-want-the-job).
 5. **Move the card** into **To draft**, or to Not applying, by dragging it or [from the keyboard](#move-a-card-without-dragging).
 
@@ -68,7 +68,7 @@ If your table has no **Status (edit)** column, [get the newer tracker views](upg
 
 ## 📮 Apply
 
-1. **Read both drafts** of a role in Ready to apply. Its `Application` note links them, and says what to check first.
+1. **Read both drafts** of a role in Ready to apply. Its `Application` note links them, and says what to read again.
 2. **Send them** on the company's own site.
 3. **Move the card to Applied.** The **Applied** view lists these roles, the latest first.
 
@@ -100,13 +100,12 @@ Each run writes a note in `Runs/`, beside the tracker, named after the time it s
 
 | Part | What to do |
 |---|---|
-| Check the rules | See whether a rule dropped a job you would want. Each line names the setting to change |
-| Borderline, not added | Add one yourself if you like it. It fits less well than `tracker_min_fit` asks |
-| Only on job boards | Look for the advert on the employer's own site before you apply |
-| Tracked adverts that changed | Read the advert again before you apply |
-| Check by hand | Open these careers pages yourself, as rolecrawl cannot read them |
+| Worth knowing | Do what each point says, such as reading an advert again that its employer changed |
+| New roles | [Go through them](#go-through-new-matches) on the board |
+| Turned down by the AI | Add one yourself if you think it was wrong |
+| Kept out by your rules | See whether a rule dropped a job you would want. Each line names the setting to change |
 
-Look at **Check the rules** now and then, even when all is well. The other parts say what the run did, and [the reference has each one](board-reference.md#the-run-note).
+Look at **Kept out by your rules** now and then, even when all is well. [The reference](board-reference.md#the-run-note) says what each part and each point means.
 
 <a id="more-things-to-do"></a>
 

@@ -49,7 +49,7 @@ No AI takes part here. An advert is dropped when it plainly breaks one of the ru
 
 An advert with no salary is kept, and so is one with little text, but one that names no place at all is dropped. When a rule cannot tell, the advert is kept and the AI is told of the doubt.
 
-**A rule can be too strict.** Look at "Check the rules" in the [run note](daily-use.md#the-run-note) now and then. It names jobs with titles like yours that were dropped, and the setting that did it.
+**A rule can be too strict.** Look at "Kept out by your rules" in the [run note](daily-use.md#the-run-note) now and then. It names jobs with titles like yours that were dropped, and the setting that did it.
 
 [The rules in order](development/pipeline.md#2-filter) has every detail.
 
@@ -80,7 +80,7 @@ An advert is judged once, and again only if its text changes. If the AI could no
 | Low | It asks for something you do not have, such as years in a language you never used |
 
 - **A small gap** is a tool close to one you know, or up to a year less experience than asked.
-- **When the AI is unsure,** it calls the gap small. You then see the role, and "Before you apply" says what to check.
+- **When the AI is unsure,** it calls the gap small. You then see the role, and "Check before you apply" says what to ask.
 
 The rating looks at skills alone. How well the company matches your values is rated beside it, and never hides a role.
 

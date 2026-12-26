@@ -27,7 +27,7 @@ For contributors: how cards and role notes work, and what the watcher does when 
 
 On the board, a card you add does the same ([From the board](#from-the-board)).
 
-The role is always added. Where a run would have left it out, its `Index` note's "Before you apply" starts by saying why. The reason can be one of your rules, the AI's exclusion or a fit under `tracker_min_fit`. It can also be that research found the role closed to where you live. Each rule and threshold names the setting behind it, where there is one to change, and the entry of yours that matched. The AI's own words are quoted, so they never read as rolecrawl's. The AI's reason in the Fit section stays as the AI gave it.
+The role is always added. Where a run would have left it out, "Your rules" at the top of its `Index` names each kind of rule. The full reasons are folded below that table. The reason can be one of your rules, the AI's exclusion or a fit under `tracker_min_fit`. It can also be that research found the role closed to where you live. Each rule and threshold names the setting behind it, where there is one to change, and the entry of yours that matched. The AI's own words are quoted, so they never read as rolecrawl's.
 
 After writing the role, rolecrawl remembers the advert as a run does. It goes in `seen.json` under three names: its address, the link you gave, and its company and title. Its fingerprint goes in `fingerprints.json`, and its verdict in the day's reviews file. Pasted text gets no fingerprint. Its words differ from the job board's, so the next run would take that for an edit. When the advert's link is on a job board rolecrawl reads, that job board is added to your `companies.json`, so later runs read it. That holds for pasted text too, and when the job board's reader missed the advert. With pasted text nothing is opened, so Workable's short link adds no job board. For any other link, the role's note suggests adding its careers page to `watchlist`.
 
@@ -91,7 +91,7 @@ The watcher can still repeat the AI's work on a card by itself when:
 
 ## 📁 Role folders
 
-Each role is a folder of four notes, each with one job: `Index`, `Ad`, `Company` and `Application` ([Role notes](../board-reference.md#role-notes) lists what each holds). The sections come in the same order in every role, and each appears once it has content ([decision 0039](decisions/0039-role-notes-that-follow-your-decision.md)).
+Each role is a folder of five notes, and each answers one question: `Index`, `Company`, `Application`, `Preparation` and `Ad` ([Role notes](../board-reference.md#role-notes) lists what each holds). Every role has the same headings and rows in the same order, and one with nothing in it says so ([decision 0067](decisions/0067-one-format-for-every-note.md)).
 
 Each fact has one home:
 
@@ -100,11 +100,14 @@ Each fact has one home:
 | A value the tracker sorts or filters by (location, pay, ratings, dates, status) | A property of `Index` |
 | Why a value is what it is | The body of `Index` |
 | Anything about the employer | `Company` |
-| Anything about applying | `Application` |
+| Whether the application is ready, and what was done | `Application` |
+| Anything for an interview, and all that the letter is written from | `Preparation` |
 
 The `Ad` note keeps the advert word for word, because adverts get edited or taken down. It's the copy you applied to.
 
-The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one. The note's first sentence says which of the two it has. The text it replaces moves to "Earlier research", at the end of the note, in case you had typed in it ([Role notes](../board-reference.md#role-notes)).
+The pipeline never writes below `Index`'s "My notes" heading: that part is yours. Drafting reads it from the last line with that heading, so text above it can never pass for your notes. The daily run fills `Company` from the light research, and the research before an application replaces it with a deeper one. What it replaces and `cards.json` knows as rolecrawl's own goes. A copy is in the bin when the old text has a source that the new one lacks. Any other text may be yours, so it is folded under "Earlier research" at the end of the note ([Role notes](../board-reference.md#role-notes)).
+
+`layout.py` holds every heading, row and limit of words. A role from before decision 0067 has the layout of `roles.py`. Each function that changes a note asks `layout.fixed` which it is, and writes in the layout that is there.
 
 No note rolecrawl writes has a title heading, because Obsidian shows the file name above it ([decision 0018](decisions/0018-tracker-file-names-and-no-title-headings.md)). Obsidian calls that the inline title. It ["acts as a heading within Obsidian but does not add a heading to your note"](https://obsidian.md/help/settings). It is an Obsidian setting, "Inline title", so turn it on if your notes show no title. `Evidence.md` is your own file, so its template does start with a title. `./rolecrawl init` offers to take the titles out of notes written before 5.1.0.
 
@@ -118,7 +121,7 @@ Where some of what a note holds comes from:
 | `values` in `Index` | The review rates it from the advert. The light research reads the company's own pages, and replaces that rating when it finds enough to say |
 | `source` in `Ad` | Where the text was read: the job board or feed, `careers` for a company's own page, or `pasted`. So it differs from `Index`, where a role you added has `by hand` |
 | `found_on` in `Ad` | The feed's link, for an advert first found on a job feed. For Himalayas that is the advert's link too, and `Index` shows the employer's own page |
-| "Gaps" on its own, "Not found" or "Not prepared yet" in `Application` | An earlier version. Such a note keeps the sections it has |
+| Summary, Fit, "Before you apply" or Details in `Index`, and "Gaps for the letter" in `Application` | An earlier version. Such a role keeps the sections it has, until [`init` moves it](#what-init-moves-and-changes) |
 
 ### The files in the vault, and how they are named
 
@@ -207,7 +210,7 @@ Nine rules keep it safe beside a sync tool and beside you:
 - A note changed in the last three seconds is left for the next look, so a sync has finished writing it.
 - A card you add is left alone until it has been unchanged for 30 seconds, so you have finished typing.
 - A status is only changed if it is still the one the work started from. If you move a card while it's drafting, your move stays. The same rule applies to `./rolecrawl draft`, `./rolecrawl restore` and every other command that sets a status.
-- A draft writes new files and its own `Application` note. It never rewrites an `Index` body.
+- A draft writes new files, and its own `Application` and `Preparation` notes. It never rewrites an `Index` body.
 - One watcher runs at a time on a computer. A second one stops with a message, so no card is acted on twice.
 - Each card is handled on its own. A role whose `Index` cannot be read or acted on is reported once and skipped. The container's health check fails until it can be. An unreadable card you add, or a note that is only in the cloud, is skipped too, and the watcher still counts as healthy.
 - It keeps running when the disk is full, when the vault is away, and when `config.toml` gets a mistake. It logs each failure once and keeps trying, so work that waited goes on by itself once that is over. [Its heartbeat](board-and-watcher.md#when-the-heartbeat-is-old) grows old meanwhile, if it cannot be written or the cards cannot be read.
@@ -365,7 +368,7 @@ Research done again is paid for once, and nothing is lost on the way:
 - **The documents of a role you applied for,** or may have ([What is deleted, and what never is](../undo.md#what-is-deleted-and-what-never-is)).
 - **A draft you changed after you moved the card.** One you changed before that goes to the bin, with your changes in it.
 - **A draft that was still being written when you moved its card.** A card moved out of Drafting stays where you put it. The draft is finished, as it is paid for, and the Log says that it stays.
-- **Research that you changed, or that an earlier version of rolecrawl wrote.** It moves to "Earlier research", at the end of the same note, and no draft reads it.
+- **Research that you changed, or that an earlier version of rolecrawl wrote.** It is folded under "Earlier research", at the end of the same note, and no draft reads it.
 - **The advert you applied to.** The `Ad` note keeps its text when you may have applied, even when the page reads differently now. So does one you wrote in. Any other gets the new text, and the old goes to the bin.
 - **The old research, when the new cannot be had.** The advert may have closed, or its page may not be readable. An alert and the Log say why.
 
@@ -373,7 +376,7 @@ Until the notes have the new research, a card you move into To draft waits there
 
 In one case the Log says nothing: rolecrawl did not know where the card was before you moved it to Shortlisted. That happens the first time it reads a card, such as after an update from a version without this. It happens too when [`cards.json`](../files.md#history-and-logs) was lost, or could not be saved.
 
-A `Research` folder holds copies of the notes that new research took text from, whole, as they were before it. That can be `Company`, `Application` and `Ad`. It is never `Index`, which keeps its text.
+A `Research` folder holds copies of the notes that new research took text from, whole, as they were before it. That can be `Company`, `Application`, `Preparation` and `Ad`. It is never `Index`, which keeps its text.
 
 ### How the bin empties, and what it spares
 
@@ -422,6 +425,7 @@ If you did not apply, move the card back, clear `applied`, and then delete `.app
 | Before version 4, `Research` and `Application Documents` notes, and the `skills_fit`, `remote` and `mission` properties | Converts each role to `Company` and `Application` notes, and `skills`, `location` and `values`, after copying the Roles folder to `backups/` in your data folder. Anything you wrote in an `Index` under "My notes" is kept. Roles reviewed before `values` existed keep it empty |
 | Before version 5, the status Generate | Renames it To draft in each role's `Index` at Generate, and nothing else in the note. It writes the tracker's views again with the new column. It copies the Roles folder and the views to `backups/` in your data folder first. A card you move while it runs stays where you put it |
 | Earlier drafts in `.earlier-drafts`, a hidden folder in a role's documents | Offers to move them to [the bin](../undo.md#the-bin), where their 30 days start that day. Those of an archived role, or one you applied for, go to `Earlier documents` in its folder, which nothing deletes. So does any page or PDF that does not have [the name a draft gives](../files.md#how-files-are-named). Until you agree they stay where they are, and no command waits for it |
+| Roles from before every note had the same headings | Offers to move those in `Roles/`, and puts copies of their notes in [the bin](../undo.md#the-bin). [Older roles in the format of today](#older-roles-in-the-format-of-today) has the rules. No command waits for it |
 | Role notes in the older one-file layout | Offers to move each into a folder of its own, after copying the Roles folder to `backups/` in your data folder |
 
 ### The column that was called Generate
@@ -454,6 +458,27 @@ It covers `Roles/`, `Archive/` and `Runs/`. In each note it removes the title an
 | A note that changed a moment ago, or whose role is being drafted | It is left for the next `init` |
 | A card you add | Never touched |
 | `Status.md` | It is not part of this. It loses its title the next time rolecrawl writes it |
+
+### Older roles in the format of today
+
+`reformat.py` moves them, as [decision 0067](decisions/0067-one-format-for-every-note.md) says. The AI writes `Index` and `Company` again, in one call without tools that holds what those notes say and nothing else. Code moves the rest word for word.
+
+| Case | What happens |
+|---|---|
+| The answer has a link, a number or a date that the notes lack | It is asked for once more, with what was wrong. After a second time the role stays as it was |
+| The answer speaks of the older notes, or gives the rating as the reason | The same |
+| A sentence of the older notes is not in the new ones | It is folded under "Earlier research". A sentence counts as there with each of its numbers, dates, names and quotations, and most of its other words |
+| A link is all that is missing of a sentence | It joins the sources there |
+| rolecrawl does not know who wrote a line of `Company` | More of the line has to be in the new note before it goes |
+| You ticked a point, or added a line or a section | It stays, word for word |
+| A role is being drafted, its company is about to be researched again, or a note changed a moment ago | It is left for the next `init` |
+| Writing one of its notes fails | The ones before it get their text back, so a role is moved whole or not at all (`common.write_together`) |
+| The answer is there, and the notes cannot be written | The answer waits in `older-notes.json`, so it is paid for once |
+| Three roles in a row fail | `init` stops there, and says how many are left |
+| You say no to the AI | The notes keep their words, under the new headings |
+| `init --defaults`, also with `--force` | Moves none, as a server runs that after every update |
+
+A move changes `status` in no note, and `headings.is_kept` tells `cards.json` of each write. So the watcher takes none of it for a move of yours.
 
 ### The properties of older notes
 

@@ -329,7 +329,8 @@ def earlier_layout(cfg: dict[str, Any], index: Path, light: dict[str, str] | Non
         roles.DETAILS: "- **Pay:** £60k",
         roles.MY_NOTES: body[roles.MY_NOTES],
     }
-    files.write_text(index, roles.with_sections(top.replace("|Preparation]]", "|Application]]"), old))
+    top = " · ".join(link for link in top.split(" · ") if not link.endswith("|Preparation]]"))  # a note it did not have
+    files.write_text(index, roles.with_sections(top, old))
     files.write_text(folder / f"{roles.COMPANY}.md", roles.company_note(light or {}, "light" if light else ""))
     files.write_text(folder / f"{roles.APPLICATION}.md", roles.application_note(cfg, folder.name))
     (folder / f"{roles.PREPARATION}.md").unlink()

@@ -1332,7 +1332,7 @@ def offer_one_format(cfg: dict[str, Any], d: bool) -> None:
         f"{count(calls, 'call', 'calls')} to the AI, one for each role, and a second for an answer that fails the check.{kept}"
     )
     ui.item("What you wrote, set and ticked stays as it is. So do the Log's lines and your documents.")
-    ui.item(f'A link, number, date or doubt that would get lost stays under "{roles.EARLIER}".')
+    ui.item(f'What the new notes would lack stays in them, folded under "{roles.EARLIER}".')
     ui.item("The notes from before go to the bin" + (f" for {days} days." if days else ", until you delete them."))
     ui.hint(
         "You can stop with Ctrl+C and go on another day: a role is moved whole or not at all. Archived roles stay as "

@@ -67,6 +67,8 @@ In a container, put the file in `profile/` first, and give its name alone.
 
 Every setting takes its default, and nothing is scheduled. The name is a made-up one, `Alex Example`, which it reminds you to change. Notes from an older version wait until you confirm, or add `--force`.
 
+It never gives [older roles the same headings](older-roles.md), also with `--force`, as that takes calls to the AI.
+
 Without `search_terms` in `config.toml`, it searches for your job titles. If you take hybrid or on-site work and have no `commutable`, it uses the town in `home`. When it has neither, it stops and says what to add.
 
 ### More on run
@@ -153,10 +155,10 @@ The role's `Index` note says what a run would have done:
 
 | When | What the note says |
 |---|---|
-| A run would have left it out | "Before you apply" has each reason, with the setting behind it and the entry of yours that matched |
-| A run would have added it | "A run would have added it too.", under Details |
-| The advert gives no location | "The location rules were not checked: the advert gives no location." |
-| No run reads that company | To add its careers page to `watchlist`, under Details |
+| A run would have left it out | "Your rules" names the kinds of rule. The fold below has each setting, and your entry that matched |
+| A run would have added it | "Your rules" says "Passes" |
+| The advert gives no location | "Its place was not checked, as the advert gives none", also there |
+| No run reads that company | To add its careers page to `watchlist`, under "Check before you apply" |
 
 <a id="commands-for-when-you-need-them"></a>
 
@@ -172,7 +174,7 @@ The role's `Index` note says what a run would have done:
 | `./rolecrawl check "Acme"` | Checks an application's CV and letter: the page count, the wording, and each claim against your evidence |
 | `./rolecrawl check --claims "Acme"` | Checks the claims alone |
 | `./rolecrawl restore "Acme"` | Brings a role back from `Archive/`, into Shortlisted |
-| `./rolecrawl research "Acme"` | Researches the company in depth, for its `Company` and `Application` notes. A draft does this when needed |
+| `./rolecrawl research "Acme"` | Researches the company in depth, for its `Company` and `Preparation` notes. A draft does this when needed |
 | `./rolecrawl export` | Writes every role as CSV on stdout, those in `Archive/` too |
 | `./rolecrawl export --output FILE` | Writes the CSV to a file, whose name must end in `.csv`. `--output -` is stdout |
 | `./rolecrawl calibrate` | Compares the AI's ratings with [what you decided](look-back.md#compare-the-ratings-with-your-decisions). It writes nothing |

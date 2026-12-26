@@ -157,8 +157,9 @@ def _where(cfg: Config, aside: binned.Item) -> str:
 def _log(cfg: Config, folder: Path, line: str, letter_gone: bool = False) -> bool:
     """Add a line to the role's Log, and with `letter_gone` take out what the note said of the letter.
 
-    In a role from before decision 0067, what the letter used moves under "Earlier research" instead. That line names the letter's place in the bin, so it is there once however often it is given. A Log that cannot be
-    written stops nothing: what it says has happened. Returns whether it was.
+    In a role from before decision 0067, what the letter used moves under "Earlier research" instead. That line names
+    the letter's place in the bin, so it is there once however often it is given. A Log that cannot be written stops
+    nothing: what it says has happened. Returns whether it was.
     """
     path = folder / f"{roles.APPLICATION}.md"
 

@@ -32,7 +32,7 @@ If the advert has closed or its page cannot be read, the old research stays, and
 - **The ratings, the pay and the summary,** as you may have corrected them. The Log says when new research rates the company differently.
 - **The documents of a role you applied for,** or may have.
 - **A draft you changed after you moved its card,** or that was still being written. One you changed before goes, with your changes.
-- **Research you changed.** It moves to "Earlier research" in the same note, and no draft reads it.
+- **Research you changed.** It is folded under "Earlier research" in the same note, and no draft reads it.
 - **The advert,** when you wrote in its `Ad` note or may have applied. Otherwise the note gets the text as it reads now.
 
 ### When a card moves back and nothing goes
@@ -51,12 +51,14 @@ For research, move the card into **To add** once more. [How the watcher tells](d
 
 ## 🚮 The bin
 
-Your files wait in a folder called `.bin`, and are deleted for good after 30 days. It is in `documents_dir`, or in the tracker's folder when you have not set that. Four things go there:
+Your files wait in a folder called `.bin`, and are deleted for good after 30 days. It is in `documents_dir`, or in the tracker's folder when you have not set that. These go there:
 
 - **An earlier draft,** once the AI has written both new documents. If the new draft stops before that, the earlier one stays.
 - **What a card you moved back had made for it.**
 - **A card you [added from the board](add-an-advert.md#from-the-board),** a minute after its role is there.
-- **Drafts that an older version set aside,** if you say yes when `./rolecrawl init` offers it.
+- **Research that a newer one replaced,** as copies of the notes it was in.
+- **An older role's notes,** once `init` has [given them the headings of new ones](older-roles.md).
+- **Drafts that an older version set aside,** if you say yes when `init` offers it.
 
 ### Putting something back
 

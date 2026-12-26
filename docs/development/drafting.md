@@ -15,7 +15,7 @@ Move a role's card into **To draft** on the board, or run `./rolecrawl draft "<C
 
 | Step | What happens | Card |
 |---|---|---|
-| 1 | Your master CV is printed once, to find [what does not load](../your-own-css.md#its-fonts-images-and-layout). The role is researched in depth, if that's not done yet. Its `Application` note gets "What they want most": the four to six things the employer most wants, ranked, with your best evidence for each | Drafting |
+| 1 | Your master CV is printed once, to find [what does not load](../your-own-css.md#its-fonts-images-and-layout). The role is researched in depth, if that's not done yet. Its `Preparation` note gets "What they want most": the four to six things the employer most wants, ranked, with your best evidence for each | Drafting |
 | 2 | The cover letter is drafted from the whole advert, that list, the company's profile, your `Evidence.md`, your own words and your `writing_guides` | Drafting |
 | 3 | Your master CV (`master_cv`) is tailored to the role | Drafting |
 | 4 | Both are saved as HTML in the role's folder and printed to PDF. One that runs a few lines over its pages [may be set tighter](#when-a-document-runs-over) | Drafting |
@@ -27,7 +27,7 @@ One role usually takes 5 to 15 minutes, most of it the AI's reading and writing.
 
 ### How it is built
 
-- **One role at a time, from the whole advert.** Each draft is its own request. It's given the company, the job title, the full `Ad` note, the `Application` note's prepared sections and the company's profile. It also gets `Evidence.md`, the master CV, your own words and your `writing_guides`. Then comes what you wrote in the role's `Index`: your `motivation`, and anything under "My notes". What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own. So nothing in them can pass for your notes, your writing guides or part of the instructions. The coverage reading gets the wants, the letter, the CV, your evidence and your notes the same way.
+- **One role at a time, from the whole advert.** Each draft is its own request. It's given the company, the job title, the full `Ad` note, what is folded under "What the letter was written from" in `Preparation`, and the company's profile. It also gets `Evidence.md`, the master CV, your own words and your `writing_guides`. Then comes what you wrote in the role's `Index`: your `motivation`, and anything under "My notes". What is the same for every role (evidence, master CV, guides) is sent first, so the API can cache it. The advert, the prepared sections and the profile each go in a block they cannot close. So do the openings of your other letters, and the checks a retry quotes. None of them can open a block of its own. So nothing in them can pass for your notes, your writing guides or part of the instructions. The coverage reading gets the wants, the letter, the CV, your evidence and your notes the same way.
 - **The letter is content, the page is code.** The AI returns the greeting, paragraphs and sign-off. `draft.py` puts them in a page built from your master CV's header, with your CV's styles or theme (`theme.py`). So every letter looks like your CV, and no draft can break the layout. The date and the company's name above the greeting are written by code too.
 - **The CV is chosen from the master.** Its length follows the master too, up to `cv_pages` ([decision 0037](decisions/0037-short-summaries-and-a-page-limit.md)). The AI returns the sections after the header. A page element it was told to leave out (`<script>`, `<style>`) stops the draft.
 - **Checked by a separate reading.** After the usual checks, a second request, which had no part in writing the letter, reads it. It goes to `review_model`. With another AI in `draft_provider` it goes to that one, so your documents reach no AI but the one you chose for them. It says whether each of the top three wants is answered. One your evidence lacks may be left out. Failures go back to the writer, and only the document that failed is written again. A want the reading leaves out is asked about once more. If it is still left out, the draft fails without being written again, since the gap is in the check. The same request compares the letter and the CV with your evidence, and lists statements that go against a limit given there. Code then looks for both quotations, so a limit that the AI made up fails nothing. It costs no further call. It does send the evidence and the CV once more with each round of checks. That is about 4,300 tokens with 9 KB of evidence, and more with a longer file. The reading is not asked for work that your evidence never mentions. The claim check looks for that in numbers and tools, and your own reading does the rest.
@@ -39,7 +39,7 @@ A letter can be well written and still miss the job. Requirements lists name too
 
 Answering the three in turn would give each the same weight. So the letter leads with the one piece of work closest to the main problem of the job, and tells it fully. The rest is shorter, and the reason for applying has a paragraph of its own.
 
-It never says what you lack. The `Application` note tells you that, with an honest answer to have ready ([What the letter says about gaps](../application-rules.md#what-the-letter-says-about-gaps)).
+It never says what you lack. The `Preparation` note tells you that, with an honest answer to have ready ([What the letter says about gaps](../application-rules.md#what-the-letter-says-about-gaps)).
 
 It always gives an address that a private value in your master CV opens, such as a password. That is the work a reader most needs to see, and they cannot open it without the value.
 
@@ -119,7 +119,7 @@ A CV or letter that takes more than `cv_pages` or `letter_pages` is first set ti
 1. Line spacing, gaps and margins become smaller. In a theme, that is the next closer `spacing`, down to `compact`. The margins at the top and the sides stay as they are there. So your CV and your letter still begin in the same place.
 2. The text becomes half a point smaller, and is never under 10 points.
 
-The role's Log says when this happened: "CV: fitted to 2 pages with compact spacing". The tighter styles are in the document's HTML, so it stays that way when you edit it.
+The Log in the role's `Application` note says when this happened: "CV: fitted to 2 pages with compact spacing". The tighter styles are in the document's HTML, so it stays that way when you edit it.
 
 A letter with more than 330 words for each page is never set tighter. It is written again, and shorter.
 
@@ -162,7 +162,7 @@ A separate reading of each letter asks whether the reason for applying would sti
 
 | The role's `motivation` | What happens |
 |---|---|
-| Holds your sentence | The draft passes, as your reason is yours to give. The Log has a note to reread: "the reason for applying is your own, and would fit another company too" |
+| Holds your sentence | The draft passes, as your reason is yours to give. "Reread before you send" has a point on it: "the reason for applying is your own, and would fit another company too" |
 | Is empty, or could not be read | The letter is written again, up to twice, and then the draft fails. The same goes for a role with only "My notes", as those may hold no reason |
 
 To make your own reason stronger, add a detail about this company to `motivation`, such as something they make that you use. The facts under Summary may hold one. Then move the card back into **To draft**, or change the sentence in the letter's HTML and save it. You can also leave the letter as it is.

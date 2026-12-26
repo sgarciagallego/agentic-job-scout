@@ -39,6 +39,7 @@ Every page about using rolecrawl, by what you want to do. New here? Start with [
 
 - **[Fixing problems](troubleshooting.md):** fix something that went wrong
 - **[Running rolecrawl](operations.md):** schedule it, stop it, back it up or uninstall it
+- **[Give older roles the same headings](older-roles.md):** have their notes in the format of new ones, or go back
 - **[Upgrading](upgrading.md):** get the newest version, or go back to an older one
 - **[Alerts](alerts.md):** be told when something needs you
 

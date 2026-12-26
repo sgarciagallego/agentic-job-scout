@@ -303,7 +303,7 @@ Job boards have no way to say what changed, and their dates reset when a job is 
 
 The same advert can appear more than once in a run with slightly different text. It only counts as changed when none of the copies matches. An advert whose text failed to download is never counted as changed. When a job feed's advert is joined with the employer's own, the fingerprint is that of the copy at the link that stays.
 
-When a reader gives the place, the pay or the text in another way, every fingerprint of its adverts changes. So the reader also says how it gave them before, with `listings.once_read`. The first run then knows each advert by its old fingerprint, stores the new one, and sends none to the AI again.
+When a reader gives the place, the pay or the text in another way, every fingerprint of its adverts changes. So the reader also says how it gave them before, with `listings.once_read`. The first run then knows each advert by its old fingerprint, stores the new one, and sends none to the AI again. An advert whose text its reader left out before is the exception. It is reviewed once more, with its text.
 
 <a id="company-research"></a>
 

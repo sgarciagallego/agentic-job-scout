@@ -44,7 +44,8 @@ def save(fps: dict[str, dict[str, str]], loaded: dict[str, dict[str, str]]) -> N
 def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]]) -> list[Job]:
     """Mark reviewed listings whose advert changed, so the gate lets them through again.
 
-    A reviewed listing with no stored fingerprint just gets one (nothing to compare yet). So does one that is the
+    A reviewed listing with no stored fingerprint just gets one (nothing to compare yet), but for one whose text its
+    reader gives for the first time (listings.once_read). So does one that is the
     same advert, read in another way (read_before). One run can list the same URL more than once with slightly
     different text, so an advert only counts as edited when none of today's copies matches the stored fingerprint.
     """
@@ -56,9 +57,10 @@ def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]])
     for url, js in copies.items():
         prints = {fingerprint(j) for j in js}
         old = fps.get(url)
-        if old is None or read_before(old, js):
+        first_text = old is None and any(j.get("first_text") for j in js)
+        if not first_text and (old is None or read_before(old, js)):
             fps[url] = {"fp": fingerprint(js[0]), "date": today()}
-        elif old["fp"] not in prints:
+        elif old is None or old["fp"] not in prints:
             for j in js:  # every copy, so whichever one the gate keeps goes back to Claude
                 j["edited"] = True
             edited.append(js[0])  # counted once

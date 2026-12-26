@@ -230,13 +230,16 @@ def once_read(listing: Job, **before: Any) -> Job:
     """A listing with the fingerprint it had when its reader gave its place, pay or text as in `before`.
 
     A reader that gives one of them in another way needs it. Without it, every advert there that a run has seen would
-    look edited, and go to the AI again (changes.read_before).
+    look edited, and go to the AI again (changes.read_before). One that had no text then has no fingerprint either,
+    and was reviewed by its title. `first_text` says that it has some now, so that it is reviewed once more.
 
     The readers that use it changed after 5.17.5. The first run of a later version stores the new fingerprints, so
     this can go in 6.0.0, with all that names it.
     """
     was = job("", "", "", **({"loc": "", "date": "", "url": ""} | before))
-    return listing | {"fingerprint_before": fingerprint(listing | {part: was[part] for part in before})}
+    found = listing | {"fingerprint_before": fingerprint(listing | {part: was[part] for part in before})}
+    had_none = "text" in before and not was["text"].strip()
+    return found | {"first_text": True} if had_none and listing["text"].strip() else found
 
 
 def with_links(listing: Job, *said: Any) -> Job:

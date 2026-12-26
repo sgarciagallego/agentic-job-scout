@@ -102,10 +102,22 @@ class AnotherReading(unittest.TestCase):
             seen = {j["url"] for j in jobs}
             stored = {j["url"]: {"fp": fp, "date": "2026-12-26"} for j, fp in zip(jobs, prints, strict=True) if fp}
             with self.subTest(name):
-                self.assertEqual(changes.flag_edited(jobs, seen, dict(stored)), [])
+                # Only the one that had no text is looked at again, with the text it has now
                 self.assertEqual(
-                    changes.flag_edited(edited, seen, dict(stored)), [j for j in edited if j["url"] in stored]
+                    changes.flag_edited(jobs, seen, dict(stored)), [j for j in jobs if j["url"] not in stored]
                 )
+                self.assertEqual(changes.flag_edited(edited, seen, dict(stored)), edited)
+
+    def test_an_advert_reviewed_without_its_text_is_edited_once_when_its_reader_first_gives_one(self) -> None:
+        now = listings.job("acme", "Acme", "Dev", "London", "", self.URL, text="React.")
+        first, seen = listings.once_read(now, text="\n"), {self.URL}
+        fps: dict[str, Any] = {}
+        self.assertEqual(changes.flag_edited([first], seen, fps), [first])
+        changes.remember([first | {"verdict": {"decision": "exclude"}}], fps)
+        self.assertEqual(changes.flag_edited([first], seen, fps), [])
+        for other in (now, listings.once_read(now, text="Vue."), listings.once_read(now, pay="£1")):
+            self.assertEqual(changes.flag_edited([other], seen, {}), [])  # no fingerprint, and it had its text
+        self.assertEqual(changes.flag_edited([first], set(), {}), [])  # a new one
 
 
 class SavingFingerprints(unittest.TestCase):

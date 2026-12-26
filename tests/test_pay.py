@@ -259,34 +259,34 @@ class MarketPayCache(unittest.TestCase):
     def test_the_page_is_fetched_without_the_lock_and_merged_with_the_file_as_it_is_now(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common
         from rolecrawl import pay as module
+        from rolecrawl import saved_files
 
         own_state_folder(self)
         locked_while_fetching: list[bool] = []
 
         def get(_url: str, **_kw: Any) -> str:
-            locked_while_fetching.append(common.holding_lock())
+            locked_while_fetching.append(saved_files.holding_lock())
             # Another process saves a title meanwhile, as a run and an add both may.
-            common.update_state("market_pay.json", lambda now: now | {"Other": {"fetched": 1.0}}, {})
+            saved_files.update_state("market_pay.json", lambda now: now | {"Other": {"fetched": 1.0}}, {})
             return "Median annual salary (50 th Percentile) £70,000 Number of salaries quoted 300"
 
         with mock.patch.object(module, "get", side_effect=get):
             self.assertEqual(module.itjobswatch("Frontend Developer")["median"], 70000)  # type: ignore[index]
         self.assertEqual(locked_while_fetching, [False])
-        self.assertEqual(sorted(common.load_state("market_pay.json", {})), ["Frontend Developer", "Other"])
+        self.assertEqual(sorted(saved_files.load_state("market_pay.json", {})), ["Frontend Developer", "Other"])
 
     def test_a_busy_lock_returns_the_figures_without_caching_them(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common
         from rolecrawl import pay as module
+        from rolecrawl import saved_files
 
         own_state_folder(self)
         page = "Median annual salary (50 th Percentile) £70,000 Number of salaries quoted 300"
         with (
             mock.patch.object(module, "get", return_value=page),
-            mock.patch.object(module, "update_state", side_effect=common.busy()),
+            mock.patch.object(module, "update_state", side_effect=saved_files.busy()),
             self.assertLogs("rolecrawl.pay", "WARNING"),
         ):
             self.assertEqual(module.itjobswatch("Frontend Developer")["median"], 70000)  # type: ignore[index]

@@ -38,11 +38,11 @@ from . import (
 )
 from . import notify as alerts
 from .changes import set_aside
-from .common import Config, locked, note_lock
+from .common import Config
 from .listings import Job, key
 from .liveness import EMPLOYER_PAGE, FOUND_ON, employer_page
 from .notify import desktop
-from .saved_files import today
+from .saved_files import locked, note_lock, today
 from .settings import matcher, title_matcher
 from .yaml_text import frontmatter
 

@@ -155,7 +155,7 @@ class AFolderItCannotWriteTo(unittest.TestCase):
         self.assertNotIn("a bug", gone + held + changing)
 
     def test_a_damaged_file_says_what_to_do_and_is_never_called_a_bug(self) -> None:
-        said = self.stop(common.DamagedError(saved_files.STATE / "seen.json"))
+        said = self.stop(saved_files.DamagedError(saved_files.STATE / "seen.json"))
         self.assertIn("seen.json is damaged and cannot be read, so this stopped. Put back a copy of it", said)
         self.assertNotIn("a bug", said)
 

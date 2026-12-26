@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import asking, choose_ai, common, cv, files, init, parts, questions, saved_files, settings, ui
+from rolecrawl import asking, choose_ai, cv, files, init, parts, questions, saved_files, settings, ui
 
 from .support import TEST_CONFIG, in_the_container, own_home, posix_only
 
@@ -363,12 +363,12 @@ class StoppedSetup(Session):
         self.assertIn("Going on from the setup you stopped", said)
         self.assertEqual(self.asked[0], (WAYS, "2"))  # a question that was half answered is asked again, as it stands
         self.assertEqual((self.set()["country"], self.set()["work_setup"]), ("Spain", ["hybrid"]))
-        self.assertFalse(common.saved(questions.STOPPED_FILE).exists())
+        self.assertFalse(saved_files.saved(questions.STOPPED_FILE).exists())
 
     def test_the_cv_is_read_again_and_asked_for_when_it_has_gone(self) -> None:
         typed = {"Where is your CV?": [str(self.cv)]}
         self.answer(typed, stop_at=COUNTRY)
-        self.assertNotIn("Cared for", common.saved(questions.STOPPED_FILE).read_text(encoding="utf-8"))
+        self.assertNotIn("Cared for", saved_files.saved(questions.STOPPED_FILE).read_text(encoding="utf-8"))
         self.answer({}, stop_at=TITLES)
         self.assertEqual(self.asked[-1], (TITLES, "Nurse"))
         self.cv.unlink()
@@ -383,7 +383,7 @@ class StoppedSetup(Session):
     @posix_only("Windows has no such rights")
     def test_the_answers_and_the_settings_are_readable_only_by_you(self) -> None:
         self.answer({TITLES: ["data engineer"]}, stop_at=CHECK)
-        self.assertEqual(common.saved(questions.STOPPED_FILE).stat().st_mode & 0o777, 0o600)
+        self.assertEqual(saved_files.saved(questions.STOPPED_FILE).stat().st_mode & 0o777, 0o600)
         self.answer({})
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
@@ -394,7 +394,7 @@ class StoppedSetup(Session):
             json.dumps({"Which country do you live in?": "Spain"}),
             '{"part": "first", "settings": 3}',
         ):
-            common.saved(questions.STOPPED_FILE).write_text(text, encoding="utf-8")
+            saved_files.saved(questions.STOPPED_FILE).write_text(text, encoding="utf-8")
             with self.subTest(text):
                 self.answer({TITLES: ["data engineer"]})
                 self.assertEqual(self.set()["country"], "Ireland")
@@ -402,7 +402,7 @@ class StoppedSetup(Session):
 
     def test_answers_of_one_part_are_not_taken_up_by_another(self) -> None:
         self.answer({COUNTRY: ["Spain"]}, stop_at=WAYS)
-        kept = json.loads(common.saved(questions.STOPPED_FILE).read_text(encoding="utf-8"))
+        kept = json.loads(saved_files.saved(questions.STOPPED_FILE).read_text(encoding="utf-8"))
         for part, before, taken in (("", {}, "Spain"), ("jobs", {}, None), ("", {"country": "Peru"}, None)):
             setup = questions.Setup(have={}, before=before, part=part)
             with self.subTest(part=part, before=before), contextlib.redirect_stderr(io.StringIO()):
@@ -411,7 +411,7 @@ class StoppedSetup(Session):
         self.assertEqual(kept["part"], "first")
 
     def test_answers_that_cannot_be_kept_stop_no_question_and_are_said_to_be_lost(self) -> None:
-        with mock.patch.object(common, "save_state", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+        with mock.patch.object(saved_files, "save_state", side_effect=OSError(errno.ENOSPC, "No space left on device")):
             said = self.answer({}, stop_at=TITLES)
         self.assertIn("Your answers could not be kept (No space left on device), and nothing was changed", said)
 

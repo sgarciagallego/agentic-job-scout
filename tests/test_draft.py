@@ -24,7 +24,6 @@ from rolecrawl import (
     binned,
     cards,
     check_look,
-    common,
     draft,
     files,
     layout,
@@ -36,6 +35,7 @@ from rolecrawl import (
     research,
     restore,
     roles,
+    saved_files,
     ui,
     verify_claims,
     watch,
@@ -1051,7 +1051,7 @@ class DocumentsAlreadySent(DraftCase):
                 self.sent()
                 self.card("Applied")
                 w = self.look()
-                files.write_text(common.saved(binned.LOOKS), damage)  # as a power cut can leave it
+                files.write_text(saved_files.saved(binned.LOOKS), damage)  # as a power cut can leave it
                 w.emptied = None  # the next day's look at the bin
                 self.look(w)
                 self.redrafted()

@@ -24,7 +24,6 @@ from unittest import mock
 from rolecrawl import (
     add,
     calibrate,
-    common,
     discover,
     draft,
     evidence_file,
@@ -69,9 +68,9 @@ class WhereFilesLive(unittest.TestCase):
             self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path.home() / ".local/state")
 
     def test_each_file_goes_to_its_kind_of_folder(self) -> None:
-        self.assertEqual(common.saved("companies.json"), saved_files.DATA / "companies.json")
-        self.assertEqual(common.saved("seen.json"), saved_files.STATE / "seen.json")
-        self.assertEqual(common.saved("registry.json"), saved_files.CACHE / "registry.json")
+        self.assertEqual(saved_files.saved("companies.json"), saved_files.DATA / "companies.json")
+        self.assertEqual(saved_files.saved("seen.json"), saved_files.STATE / "seen.json")
+        self.assertEqual(saved_files.saved("registry.json"), saved_files.CACHE / "registry.json")
         for folder in (saved_files.DATA, saved_files.STATE, saved_files.CACHE):
             self.assertFalse(folder.is_relative_to(saved_files.ROOT), folder)  # tests use a temporary folder
 
@@ -257,7 +256,7 @@ class StandardFolders(unittest.TestCase):
                 self.assertEqual([files.app_dir(k) for k in BEFORE], [b for _, b in BEFORE.values()])
 
     def test_every_folder_the_package_keeps_is_where_it_was_on_linux_and_macos(self) -> None:
-        # In a child process, so common's folders are worked out on import, as they are for a command.
+        # In a child process, so saved_files' folders are worked out on import, as they are for a command.
         envs: list[dict[str, str]] = [{}, {"ROLECRAWL_HOME": str(TOP / "r")}, {"APPDATA": "/a", "LOCALAPPDATA": "/l"}]
         envs += [{variable: value} for variable, _ in BEFORE.values() for value in (str(TOP / "srv" / "x"), "x", "")]
         for platform in ("linux", "darwin"):
@@ -1044,11 +1043,11 @@ class ByteOrderMark(unittest.TestCase):
         self.marked("companies.json", "[]")
         with (
             mock.patch.object(files, "user_dir", return_value=self.folder),
-            mock.patch.object(common, "saved", return_value=self.folder / "companies.json"),
+            mock.patch.object(saved_files, "saved", return_value=self.folder / "companies.json"),
         ):
             self.assertEqual(files.prompt_file("review"), files.prompt_file("review", shipped=True))
             self.assertEqual(files.reference("models"), {"a": 1})
-            self.assertEqual(common.load_state("companies.json", None), [])
+            self.assertEqual(saved_files.load_state("companies.json", None), [])
 
     def test_setup_changes_such_a_file_and_never_sets_a_setting_twice(self) -> None:
         path = self.marked("config.toml", "salary_floor = 1\n")
@@ -1129,8 +1128,8 @@ class HeldFiles(unittest.TestCase):
     def test_saved_state_is_written_through_the_retrying_rename(self) -> None:
         own_state_folder(self)
         with held_files(1) as clock:
-            common.save_state("calibration.json", {"a": 1})
-        self.assertEqual(common.load_state("calibration.json", None), {"a": 1})
+            saved_files.save_state("calibration.json", {"a": 1})
+        self.assertEqual(saved_files.load_state("calibration.json", None), {"a": 1})
         self.assertEqual(clock.slept, [files.REPLACE_POLL])
 
     @windows_only("only Windows refuses a held file")
@@ -1458,7 +1457,7 @@ class Encoding(unittest.TestCase):
 
     def test_a_saved_file_is_byte_for_byte_what_it_was(self) -> None:
         state = own_state_folder(self)
-        common.save_state("seen.json", {"Zoë": ["Café – Acme"]})
+        saved_files.save_state("seen.json", {"Zoë": ["Café – Acme"]})
         self.assertEqual(
             (state / "seen.json").read_bytes(), b'{\n "Zo\xc3\xab": [\n  "Caf\xc3\xa9 \xe2\x80\x93 Acme"\n ]\n}'
         )
@@ -1482,7 +1481,7 @@ class Encoding(unittest.TestCase):
             "ai_codex.ask": "the call's own temporary folder",
             "cli.replace_missing": "nowhere: the null device",
             "ui.let_go": "nowhere: the null device",
-            "common._lock_file": "the state folder",
+            "saved_files._lock_file": "the state folder",
             "common.write_note": "the one way into the vault",
             "common._undone": "a note write_note could not write",
             "unfinished_notes._finish": "a note write_note left cut short",
@@ -1508,7 +1507,7 @@ class Encoding(unittest.TestCase):
             "render.to_pdf": "a temporary folder, then the PDF",
             "run.discover": "the logs",
             "run.collect_listings": "the cache folder",
-            "common.save_state": "the state, data and cache folders",
+            "saved_files.save_state": "the state, data and cache folders",
             "run.save_verdicts": "the data folder",
             "review.end": "the state folder",
             "review.add": "the state folder",

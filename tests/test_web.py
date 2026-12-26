@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, robots
+from rolecrawl import common, robots, saved_files
 
 from .support import PATIENCE, forget_sites, own_state_folder
 
@@ -121,9 +121,9 @@ class Robots(unittest.TestCase):
     def test_a_server_error_on_robots_txt_is_not_kept_for_the_next_run(self) -> None:
         with self.robots(status=503):
             self.assertIsNone(common.get("https://down.example/jobs"))
-        self.assertNotIn("https://down.example", common.load_state("robots.json", {}))
+        self.assertNotIn("https://down.example", saved_files.load_state("robots.json", {}))
         saved = {"https://down.example": {"text": "", "status": 503, "fetched": time.time()}}  # as an older version did
-        common.update_state("robots.json", lambda now: now | saved, {})
+        saved_files.update_state("robots.json", lambda now: now | saved, {})
         common._robots.clear()  # the next run
         with self.robots():
             self.assertEqual(common.get("https://down.example/jobs"), "page")
@@ -141,7 +141,7 @@ class Robots(unittest.TestCase):
     def test_a_robots_txt_read_from_the_file_ages_from_when_it_was_fetched(self) -> None:
         now = time.time()
         saved = {"https://file.example": {"text": "", "status": 404, "fetched": now - 20 * 3600}}
-        common.update_state("robots.json", lambda kept: kept | saved, {})
+        saved_files.update_state("robots.json", lambda kept: kept | saved, {})
         with self.robots("User-agent: *\nDisallow: /\n"), mock.patch("time.time") as clock:
             clock.return_value = now
             self.assertTrue(common.allowed("https://file.example/jobs"))
@@ -457,7 +457,7 @@ class RateLimits(unittest.TestCase):
         `kept` is what robots.json holds before.
         """
         forget_sites()
-        common.update_state("robots.json", lambda _: kept or {}, {})
+        saved_files.update_state("robots.json", lambda _: kept or {}, {})
         waiting = iter(answers)
         self.sent = []
 
@@ -493,7 +493,7 @@ class RateLimits(unittest.TestCase):
                 self.clock.now = 1000.0
                 self.assertIsNone(self.ask_robots(answers))
                 self.assertEqual(len(self.sent), len(answers))
-                self.assertNotIn("https://limited.example", common.load_state("robots.json", {}))
+                self.assertNotIn("https://limited.example", saved_files.load_state("robots.json", {}))
 
     def test_a_robots_txt_refused_after_another_threads_wait_is_a_second_refusal(self) -> None:
         self.ask(1, None, refusals=0)  # this thread's last turn, before the site refuses another one
@@ -680,12 +680,12 @@ class Feeds(unittest.TestCase):
         self.enterContext(mock.patch.object(collect, "load_companies", return_value=[]))
         names: dict[str, Any] = collections.defaultdict(lambda: None)  # this computer is offline
         before = {"read": time.time() - 7 * 3600}
-        common.save_state("feeds.json", before)
+        saved_files.save_state("feeds.json", before)
         with FakeNet(names, {}):
             forget_sites()
             _, health = collect.collect()
         self.assertFalse(any(source["ok"] for source in health.values()))
-        self.assertEqual(common.load_state("feeds.json", {}), before)
+        self.assertEqual(saved_files.load_state("feeds.json", {}), before)
         names["remoteok.com"] = [PUBLIC]  # one feed is reached, and answers with an error
         with FakeNet(names, {"remoteok.com/api": page("busy", 500)}) as net:
             forget_sites()
@@ -1125,7 +1125,7 @@ class WhyAFetchFailed(unittest.TestCase):
             self.assertEqual(common.fetch("http://jobs.example/"), common.Fetched(None, common.Refusal.NOT_PUBLIC))
         names = {"jobs.example": [PUBLIC], "inside.example": ["10.0.0.1"]}
         pages = {"jobs.example/": page("", 302, Location="http://inside.example/")}
-        with FakeNet(names, pages), mock.patch.object(common, "load_state", return_value={}):
+        with FakeNet(names, pages), mock.patch.object(saved_files, "load_state", return_value={}):
             self.assertEqual(common.fetch("http://jobs.example/").refused, common.Refusal.NOT_PUBLIC)
             self.assertEqual(common.fetch("http://inside.example/").refused, common.Refusal.NOT_PUBLIC)
 
@@ -1210,7 +1210,7 @@ class WhyAFetchFailed(unittest.TestCase):
             with (
                 self.subTest(refused),
                 FakeNet({"jobs.example": [PUBLIC], "busy.example": [PUBLIC]}, pages),
-                mock.patch.object(common, "load_state", return_value={}),
+                mock.patch.object(saved_files, "load_state", return_value={}),
             ):
                 self.assertEqual(common.fetch("http://jobs.example/1").refused, refused)
                 self.assertIn(refused, common.FOR_NOW)
@@ -1256,9 +1256,9 @@ class WhyAFetchFailed(unittest.TestCase):
             with (
                 self.subTest(rule),
                 FakeNet(names, pages) as net,
-                mock.patch.object(common, "load_state", return_value={}),
+                mock.patch.object(saved_files, "load_state", return_value={}),
             ):
-                with mock.patch.object(common, "update_state"):
+                with mock.patch.object(saved_files, "update_state"):
                     found = common.fetch("http://jobs.example/")
                 there = common.Fetched("advert", url="http://www.apply.example/1")  # where the redirect led
                 self.assertEqual(found, common.Fetched(None, refused) if refused else there)
@@ -1277,7 +1277,10 @@ class WhyAFetchFailed(unittest.TestCase):
             "new.example/robots.txt": page("", 302, Location="http://127.0.0.1/robots.txt"),
             "new.example/": page("advert"),
         }
-        with FakeNet({"new.example": [PUBLIC]}, pages) as net, mock.patch.object(common, "load_state", return_value={}):
+        with (
+            FakeNet({"new.example": [PUBLIC]}, pages) as net,
+            mock.patch.object(saved_files, "load_state", return_value={}),
+        ):
             self.assertEqual(common.fetch("http://new.example/").refused, common.Refusal.NO_RULES)
         self.assertEqual(net.connected, [PUBLIC])
 
@@ -1297,8 +1300,8 @@ class WhyAFetchFailed(unittest.TestCase):
         common._robots["http://api.example"] = (None, 0.0)
         with (
             FakeNet(names, pages),
-            mock.patch.object(common, "load_state", return_value={}),
-            mock.patch.object(common, "update_state"),
+            mock.patch.object(saved_files, "load_state", return_value={}),
+            mock.patch.object(saved_files, "update_state"),
             mock.patch.dict(common._HOSTS, {"documented_apis": api}),
         ):
             self.assertEqual(common.get("http://new.example/jobs"), "jobs")

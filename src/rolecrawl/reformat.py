@@ -45,6 +45,7 @@ from . import (
     research,
     review,
     roles,
+    saved_files,
     website,
 )
 from .common import Config
@@ -132,7 +133,7 @@ def waiting(cfg: Config) -> tuple[list[Path], list[Path]]:
 
 def calls(folders: Iterable[Path]) -> int:
     """How many of these roles the AI has still to be asked about."""
-    kept, n = common.load_state(ANSWERS, {}), 0
+    kept, n = saved_files.load_state(ANSWERS, {}), 0
     for folder in folders:
         with contextlib.suppress(LeftError):  # one that cannot be read, which move() will say
             n += _kept_answer(kept, Old.read(folder)) is None
@@ -459,7 +460,7 @@ def _kept_answer(kept: Any, old: Old) -> dict[str, Any] | None:
 def _keep_answer(old: Old, answer: dict[str, Any] | None) -> None:
     """Keep an answer until the notes have it, or forget it with None."""
     entry = {old.name: {"of": _code(old), "answer": answer}} if answer is not None else {}
-    common.update_state(ANSWERS, lambda kept: {k: v for k, v in kept.items() if k != old.name} | entry, {})
+    saved_files.update_state(ANSWERS, lambda kept: {k: v for k, v in kept.items() if k != old.name} | entry, {})
 
 
 # ---------- the new notes ----------
@@ -964,7 +965,7 @@ def move(cfg: Config, folder: Path, with_ai: bool = True) -> None:
         _move(cfg, folder, with_ai)
     except common.NoteChangedError as e:
         raise LeftError("one of its notes was changed at that moment") from e
-    except (binned.BinError, files.PathTooLong, common.StateBusyError) as e:
+    except (binned.BinError, files.PathTooLong, saved_files.StateBusyError) as e:
         raise LeftError(str(e).rstrip(".")) from e
     except roles.VaultAwayError:
         raise
@@ -979,11 +980,12 @@ def _move(cfg: Config, folder: Path, with_ai: bool) -> None:
     binned.stop_if_refused(cfg, folder, to_bin=True, to_keep=False)  # before a call to the AI is paid for
     answer: dict[str, Any] = {}
     if with_ai:
-        answer = _kept_answer(common.load_state(ANSWERS, {}), old) or {}
+        answer = _kept_answer(saved_files.load_state(ANSWERS, {}), old) or {}
         if not answer:
             answer = ask(cfg, old)
             _keep_answer(old, answer)
-    with common.locked():  # from reading the notes to writing them: the AI takes a minute, and you can have changed one
+    # from reading the notes to writing them: the AI takes a minute, and you can have changed one
+    with saved_files.locked():
         now = Old.read(folder)
         if with_ai and given(now) != given(old):
             raise LeftError("its notes changed while the AI wrote them again")

@@ -865,7 +865,7 @@ class ProgramRules:
     def test_an_answer_comes_through_to_the_review_and_is_counted_at_no_cost(self: Any) -> None:
         with mock.patch.object(llm, "calls_limit", return_value=9):  # the settings are out of reach in here
             self.assertTrue(self.ask(through=llm._ask))
-        counted = common.load_state("usage.json", {})[llm.month()]
+        counted = saved_files.load_state("usage.json", {})[llm.month()]
         self.assertEqual((counted["calls"], counted["usd"]), (1, 0.0))
 
     def test_nothing_of_yours_is_in_an_argument_an_error_or_the_log(self: Any) -> None:
@@ -1092,7 +1092,7 @@ def nothing_slow_under_the_lock() -> Iterator[list[str]]:
 
     def refuse(name: str) -> Callable[..., Any]:
         def slow(*_args: Any, **_kwargs: Any) -> Any:
-            if common.holding_lock():
+            if saved_files.holding_lock():
                 tried.append(name)
             raise OSError(f"{name} is refused in tests")
 
@@ -1101,7 +1101,7 @@ def nothing_slow_under_the_lock() -> Iterator[list[str]]:
     real_sleep = time.sleep
 
     def sleep(seconds: float) -> None:
-        if common.holding_lock():
+        if saved_files.holding_lock():
             tried.append("time.sleep")
         real_sleep(seconds)
 
@@ -1614,7 +1614,7 @@ class StubBoard(unittest.TestCase):
             "draft_workers": 1,
         }
         self.t = 1000.0  # the watcher's own clock, faked: no test waits for real time
-        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)  # it knows each link that was added
+        self.addCleanup(saved_files.saved("watch.json").unlink, missing_ok=True)  # it knows each link that was added
         self.send = self.enter(mock.patch.object(notify, "send"))
         claude_answers(self)
         no_wait_for_the_disk(self)

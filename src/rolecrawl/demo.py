@@ -249,7 +249,7 @@ def run_it(cfg: dict[str, Any], adverts: list[dict[str, Any]]) -> None:
 
 def report(cfg: dict[str, Any], adverts: list[dict[str, Any]]) -> None:
     """What the run did, read from what it saved: the adverts read, left out, rated and put on the board."""
-    from . import common, publish, saved_files
+    from . import publish, saved_files
 
     by_link = {a["url"]: a for a in adverts}
     dropped = [
@@ -257,7 +257,7 @@ def report(cfg: dict[str, Any], adverts: list[dict[str, Any]]) -> None:
         for f in saved_files.LISTINGS.glob("*_discards.jsonl")
         for x in f.read_text(encoding="utf-8").splitlines()
     ]
-    rated = [job for f in saved_files.REVIEWS.glob("*_reviewed.json") for job in common.read_reviews(f)]
+    rated = [job for f in saved_files.REVIEWS.glob("*_reviewed.json") for job in saved_files.read_reviews(f)]
     on_board = {role.value("advert") for role in publish.tracked_roles(cfg)}
     told("1. Read", f"{len(adverts)} adverts from {len({a['src'] for a in adverts})} job boards")
     told("2. Filter", f"{len(dropped)} break a rule Robin set, so no AI reads them")

@@ -32,6 +32,7 @@ from rolecrawl import (
     review,
     roles,
     run,
+    saved_files,
     spent,
     undo,
     unfinished_notes,
@@ -394,7 +395,7 @@ class ASavedFileThatIsDamaged(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
-        patch = mock.patch.object(common, "saved", side_effect=lambda name: self.folder / name)
+        patch = mock.patch.object(saved_files, "saved", side_effect=lambda name: self.folder / name)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -409,17 +410,17 @@ class ASavedFileThatIsDamaged(unittest.TestCase):
         ):
             with self.subTest(name, text=text[:20]):
                 (self.folder / name).write_text(text, encoding="utf-8")
-                with self.assertRaises(common.DamagedError) as stop:
-                    common.load_state(name, default)
+                with self.assertRaises(saved_files.DamagedError) as stop:
+                    saved_files.load_state(name, default)
                 said = str(stop.exception)
                 self.assertIn(f"{name} is damaged and cannot be read, so this stopped. Put back a copy of it", said)
                 self.assertIn(costs, said)
                 self.assertNotIn(str(self.folder), stop.exception.summary)  # it goes in an alert
 
     def test_a_whole_file_or_none_is_read_as_before(self) -> None:
-        self.assertEqual(common.load_state("seen.json", ["none"]), ["none"])
+        self.assertEqual(saved_files.load_state("seen.json", ["none"]), ["none"])
         (self.folder / "seen.json").write_text('["a"]', encoding="utf-8")
-        self.assertEqual(common.load_state("seen.json", []), ["a"])
+        self.assertEqual(saved_files.load_state("seen.json", []), ["a"])
 
     def test_the_text_is_on_the_disk_before_the_file_takes_its_name(self) -> None:
         # Without it, a computer that loses its power can keep the new name and not the text: an empty file.
@@ -428,7 +429,7 @@ class ASavedFileThatIsDamaged(unittest.TestCase):
             mock.patch.object(files, "to_disk", side_effect=lambda f: steps.append(f"disk {Path(f.name).name}")),
             mock.patch.object(files, "replace", side_effect=lambda _, dst: steps.append(f"name {dst.name}")),
         ):
-            common.save_state("seen.json", ["a"])
+            saved_files.save_state("seen.json", ["a"])
         self.assertEqual(steps, ["disk .seen.json.tmp", "name seen.json"])
 
 

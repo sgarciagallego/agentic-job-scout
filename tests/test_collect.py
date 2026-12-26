@@ -15,7 +15,7 @@ from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
-from rolecrawl import changes, collect, common, discover, figures, gate, listings, places, roles
+from rolecrawl import changes, collect, common, discover, figures, gate, listings, places, roles, saved_files
 from rolecrawl.listings import Job
 
 from .support import CFG, GOLDEN, one_day, own_state_folder, seconds, wait_for
@@ -1955,7 +1955,7 @@ class SecondTry(unittest.TestCase):
             "lever:gone": {"count": 0, "ok": False, "why": "not there"},
             "lever:old": {"count": 0, "ok": False},  # from a version that kept no reason
         }
-        common.save_state("source_health.json", missed)
+        saved_files.save_state("source_health.json", missed)
         with mock.patch.object(collect, "ThreadPoolExecutor", lambda _: ThreadPoolExecutor(1)):
             self.collected({"lever:gone": [1], "lever:old": [1], "lever:late": [1]})
         self.assertEqual(self.asked[:3], ["lever:late", "lever:gone", "lever:old"])

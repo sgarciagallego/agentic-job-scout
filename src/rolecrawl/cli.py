@@ -257,7 +257,7 @@ def carry_out(args: list[str]) -> None:
     except Exception as e:  # a bug: a short message for the person, the whole traceback for whoever fixes it
         # Here: loaded by then, as the command that raised it read the state.
         from . import files
-        from .common import DamagedError, StateBusyError
+        from .saved_files import DamagedError, StateBusyError
 
         if isinstance(e, (StateBusyError, DamagedError)):  # not a bug, and it says what to do
             ui.error(str(e))

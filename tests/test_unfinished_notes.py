@@ -12,7 +12,7 @@ import unittest
 from collections.abc import Callable
 from unittest import mock
 
-from rolecrawl import common, files, names, saved_files, ui, unfinished_notes
+from rolecrawl import files, names, saved_files, ui, unfinished_notes
 
 from .support import only_in_cloud, posix_only
 from .test_common import FULL, NEW, OLD, VaultWrites
@@ -78,7 +78,7 @@ class CutNotesAreFinished(VaultWrites):
 
     def test_a_note_waits_while_only_the_mount_point_of_its_drive_is_there(self) -> None:
         (self.vault / "Job search" / "Roles").mkdir(parents=True)
-        common.save_state("seen.json", ["https://example.com/1"])  # a run has been in this vault
+        saved_files.save_state("seen.json", ["https://example.com/1"])  # a run has been in this vault
         self.cut(NEW.encode()[:9])
         drive = self.vault.rename(self.tmp / "drive")
         self.vault.mkdir()
@@ -262,7 +262,7 @@ class CutNotesAreFinished(VaultWrites):
 
     def test_a_write_another_program_is_in_the_middle_of_is_left_to_it(self) -> None:
         self.cut()
-        with mock.patch.object(common, "_take_os_lock", side_effect=OSError(errno.EAGAIN, "held")):
+        with mock.patch.object(saved_files, "_take_os_lock", side_effect=OSError(errno.EAGAIN, "held")):
             unfinished_notes.finish_writes()
         self.assertEqual((self.text(), len(self.saved())), ("", 1))
 

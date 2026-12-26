@@ -9,7 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import cards, common, watch
+from rolecrawl import cards, saved_files, watch
 
 from .support import LINK, NEW, own_state_folder
 
@@ -60,7 +60,7 @@ class WhatIsKnownOfACard(unittest.TestCase):
 
     def test_so_is_what_claude_answered_for_them_saved_or_not(self) -> None:
         cards.answered("Acme", {"research": NEW})
-        with mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device")):
+        with mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left on device")):
             cards.answered("Bolt", {"research": NEW})
         cards.answered("Core", {"research": NEW})
         for name in ("Acme", "Bolt", "Core"):
@@ -96,7 +96,7 @@ class WhatIsKnownOfACard(unittest.TestCase):
     def test_an_answer_the_notes_have_is_not_waiting_again_when_a_role_cannot_be_forgotten(self) -> None:
         cards.told("Acme", "Shortlisted", "")
         cards.answered("Acme", {"research": NEW})
-        with mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device")):
+        with mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left on device")):
             cards.ended("Acme")
             cards.forget_all_but({"Another"})
             self.assertEqual(cards.again("Acme"), (False, None))
@@ -110,7 +110,7 @@ class WhatIsKnownOfACard(unittest.TestCase):
 
     def test_what_claude_answered_goes_with_a_renamed_role_saved_or_not(self) -> None:
         cards.answered("Acme", {"research": NEW})
-        with mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device")):
+        with mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left on device")):
             cards.carry("Acme", "Bolt")
             self.assertEqual(cards.again("Bolt")[1], {"research": NEW})
         cards.carry("Bolt", "Core")
@@ -123,7 +123,7 @@ class WhatIsKnownOfACard(unittest.TestCase):
             with self.subTest(came=came):
                 cards.told("Acme", "Adding", f'---\nadvert: "{LINK}"\n---\n')
                 self.assertTrue(cards.ask("Acme"))
-                with mock.patch.object(common, "update_state", side_effect=full):
+                with mock.patch.object(saved_files, "update_state", side_effect=full):
                     cards.answered("Acme", {"research": NEW})
                     cards.carry("Acme", "Bolt")
                     if came is None:

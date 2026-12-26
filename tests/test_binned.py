@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, common, files, restore, roles, settings, ui
+from rolecrawl import binned, files, restore, roles, saved_files, settings, ui
 
 from .support import (
     CFG,
@@ -455,7 +455,7 @@ class Emptying(BinCase):
                 self.look_twice()
                 self.assertEqual(item.exists(), not goes)
                 shutil.rmtree(self.bin, ignore_errors=True)
-                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                saved_files.saved(binned.LOOKS).unlink(missing_ok=True)
 
     def test_a_number_of_days_that_is_none_deletes_nothing(self) -> None:
         item = self.put()
@@ -519,10 +519,10 @@ class Emptying(BinCase):
     def test_a_busy_lock_or_a_full_disk_deletes_nothing_and_never_stops_the_caller(self) -> None:
         item = self.put()
         self.look("2027-06-01")
-        for e in (common.StateBusyError("busy"), OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))):
+        for e in (saved_files.StateBusyError("busy"), OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))):
             with (
                 self.subTest(e),
-                mock.patch.object(common, "update_state", side_effect=e),
+                mock.patch.object(saved_files, "update_state", side_effect=e),
                 self.assertLogs("bin", "WARNING"),
             ):
                 self.look("2027-06-02")
@@ -568,7 +568,7 @@ class NeverDeleted(BinCase):
             with self.subTest(name):
                 self.clock = datetime.fromisoformat(BINNED)
                 shutil.rmtree(self.bin)
-                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                saved_files.saved(binned.LOOKS).unlink(missing_ok=True)
                 item = self.put("a.html")
                 (item / binned.ABOUT).write_bytes(text)
                 self.assert_kept(item / "a.html")
@@ -583,7 +583,7 @@ class NeverDeleted(BinCase):
         for name in new_names:
             with self.subTest(name):
                 self.clock = datetime.fromisoformat(BINNED)
-                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                saved_files.saved(binned.LOOKS).unlink(missing_ok=True)
                 target = self.bin / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 self.put("a.html").rename(target)
@@ -628,7 +628,7 @@ class NeverDeleted(BinCase):
         for swap in (".bin", ROLE, ITEM, "a.html", binned.ABOUT):
             with self.subTest(swap):
                 self.clock = datetime.fromisoformat(BINNED)
-                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                saved_files.saved(binned.LOOKS).unlink(missing_ok=True)
                 item = self.put("a.html")
                 place = next(p for p in (item / "a.html", item / binned.ABOUT, item, *item.parents) if p.name == swap)
                 place.rename(real)
@@ -651,7 +651,7 @@ class NeverDeleted(BinCase):
         for swap in (".bin", ROLE, ITEM):
             with self.subTest(swap):
                 self.clock = datetime.fromisoformat(BINNED)
-                common.saved(binned.LOOKS).unlink(missing_ok=True)
+                saved_files.saved(binned.LOOKS).unlink(missing_ok=True)
                 item = self.put("a.html")
                 place = next(p for p in (item, *item.parents) if p.name == swap)
                 place.rename(real)
@@ -746,11 +746,11 @@ class TheClock(BinCase):
         item = self.put()
         for damaged in ("{", "[]", '{"looked": 5}', '{"looked": "2026-99-99"}', '"2026-12-01"', "null"):
             with self.subTest(damaged):
-                files.write_text(common.saved(binned.LOOKS), damaged)
+                files.write_text(saved_files.saved(binned.LOOKS), damaged)
                 self.look("2027-06-01")
                 self.assertTrue(item.is_dir())
-                common.saved(binned.LOOKS).unlink(missing_ok=True)
-        files.write_text(common.saved(binned.LOOKS), "{")
+                saved_files.saved(binned.LOOKS).unlink(missing_ok=True)
+        files.write_text(saved_files.saved(binned.LOOKS), "{")
         self.look("2027-06-01")
         self.look_twice("2027-06-02")
         self.assertFalse(item.exists())
@@ -824,16 +824,16 @@ class RolesYouAppliedFor(BinCase):
         return mock.patch.object(files, "write_text", write_text)
 
     def test_a_mark_the_watcher_still_owes_counts_and_a_damaged_list_of_them_stops_nothing(self) -> None:
-        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)
-        common.save_state("watch.json", {"unmarked": [ROLE, 3]})
+        self.addCleanup(saved_files.saved("watch.json").unlink, missing_ok=True)
+        saved_files.save_state("watch.json", {"unmarked": [ROLE, 3]})
         self.assertEqual(binned.unmarked(), {ROLE})
         self.assertTrue(self.sent())
         self.assertFalse(self.sent("Another"))
         for damage in ("", "{", "null", "[]", '{"unmarked": 3}', '{"unmarked": {"a": 1}}'):
-            files.write_text(common.saved("watch.json"), damage)
+            files.write_text(saved_files.saved("watch.json"), damage)
             self.assertEqual(binned.unmarked(), set(), damage)
             self.assertFalse(self.sent(), damage)
-        with mock.patch.object(common, "load_state", side_effect=PermissionError(13, "Permission denied")):
+        with mock.patch.object(saved_files, "load_state", side_effect=PermissionError(13, "Permission denied")):
             self.assertTrue(self.sent())
 
     def test_a_restored_role_is_marked_before_it_leaves_archive_or_stays_there(self) -> None:
@@ -914,10 +914,10 @@ class RolesYouAppliedFor(BinCase):
                 self.assertTrue(self.sent())
 
     def test_bin_json_holds_nothing_but_the_day(self) -> None:
-        common.save_state(binned.LOOKS, {"looked": "2026-12-22", "sent": [ROLE]})
+        saved_files.save_state(binned.LOOKS, {"looked": "2026-12-22", "sent": [ROLE]})
         self.put()
         self.look("2026-12-24")
-        self.assertEqual(common.load_state(binned.LOOKS, {}), {"looked": "2026-12-24"})
+        self.assertEqual(saved_files.load_state(binned.LOOKS, {}), {"looked": "2026-12-24"})
 
     def test_the_mark_is_never_taken_for_a_document(self) -> None:
         self.document()

@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import common, files, names, saved_files
+from . import files, names, saved_files
 
 # In STATE: one small file for each draft, and one for the watcher. Its lock says that the work is going on, and the
 # system lets go of it however the program ends. What it holds, a 1 and the program's process number, says that the
@@ -28,12 +28,12 @@ def start_work(name: str) -> int | None:
     files.make_dir(saved_files.STATE / WORKING)
     fd = os.open(_work_file(name), os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        common._take_os_lock(fd)
+        saved_files._take_os_lock(fd)
         os.ftruncate(fd, 0)  # work cut off left its number here, and it can be longer than this one
         os.write(fd, b"1%d" % os.getpid())
     except OSError as e:
         os.close(fd)
-        if e.errno in common._BUSY:
+        if e.errno in saved_files._BUSY:
             return None
         raise
     return fd
@@ -52,7 +52,7 @@ def end_work(fd: int, cut: bool = False) -> None:
     try:
         if not cut:
             os.ftruncate(fd, 0)
-        common._give_back_os_lock(fd)
+        saved_files._give_back_os_lock(fd)
     finally:
         os.close(fd)
 
@@ -64,11 +64,11 @@ def work_on(name: str) -> str:
     except FileNotFoundError:
         return ""
     try:
-        common._take_os_lock(fd)
+        saved_files._take_os_lock(fd)
         cut = os.fstat(fd).st_size > 0
-        common._give_back_os_lock(fd)
+        saved_files._give_back_os_lock(fd)
     except OSError as e:
-        if e.errno in common._BUSY:
+        if e.errno in saved_files._BUSY:
             return "going"
         raise
     finally:

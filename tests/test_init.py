@@ -2374,7 +2374,7 @@ class VaultAway(unittest.TestCase):
         self.assertEqual(self.stops(d=True), "")
 
     def test_a_vault_that_was_used_is_made_again_only_when_you_say_so(self) -> None:
-        common.save_state("seen.json", ["https://example.com/1"])
+        saved_files.save_state("seen.json", ["https://example.com/1"])
         self.assertIn("folders were not made again, so the setup stopped here. If you moved it, change ", self.stops())
         self.assertIn(f"Your vault is not at {self.vault}, and rolecrawl has used it before", self.said)
         self.assertIn(f"say yes in {files.program()} init at a terminal.", self.stops(d=True))

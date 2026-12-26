@@ -28,7 +28,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import common, index_note, names, yaml_text
+from . import index_note, names, saved_files, yaml_text
 from .names import SENT
 from .yaml_text import frontmatter
 
@@ -592,12 +592,12 @@ def _over(kept: dict[str, Any]) -> dict[str, Any]:
 
 def _table() -> dict[str, dict[str, Any]]:
     """Every role's entry in cards.json, without any that is damaged. Read again only once the file has changed."""
-    path = common.saved(CARDS)
+    path = saved_files.saved(CARDS)
     try:
         st = path.stat()
         now_is = (str(path), st.st_ino, st.st_mtime_ns, st.st_size)
         if _read.get("is") != now_is:
-            _read.update({"is": now_is, "table": _sound(common.load_state(CARDS, {}))})
+            _read.update({"is": now_is, "table": _sound(saved_files.load_state(CARDS, {}))})
     except (OSError, ValueError):
         return {}
     table: dict[str, dict[str, Any]] = _read["table"]
@@ -652,14 +652,14 @@ def _past(role: str, entry: Mapping[str, Any]) -> bool:
 def _save(change: Callable[[dict[str, dict[str, Any]]], dict[str, dict[str, Any]]]) -> bool:
     """Change cards.json, and say whether that was done. A failure is logged: it only makes the watcher uncertain."""
     try:
-        with common.locked(LOCK_WAIT):
+        with saved_files.locked(LOCK_WAIT):
             before = _table()
             try:
-                after = common.update_state(CARDS, lambda table: change(_sound(table)), {})
+                after = saved_files.update_state(CARDS, lambda table: change(_sound(table)), {})
             except ValueError:  # damaged: started again, so nothing is known of any card
-                common.saved(CARDS).unlink(missing_ok=True)
-                after = common.update_state(CARDS, lambda table: change(_sound(table)), {})
-    except (OSError, common.StateBusyError) as e:
+                saved_files.saved(CARDS).unlink(missing_ok=True)
+                after = saved_files.update_state(CARDS, lambda table: change(_sound(table)), {})
+    except (OSError, saved_files.StateBusyError) as e:
         if not _refused.is_set():  # the watcher tries again at each look, for every card
             log.info("%s could not be saved, so a card that is moved back now may keep its documents: %s", CARDS, e)
         _refused.set()

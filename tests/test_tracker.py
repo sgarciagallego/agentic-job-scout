@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files, names, roles, saved_files, tracker
+from rolecrawl import files, names, roles, saved_files, tracker
 from rolecrawl.export import COLUMNS
 from rolecrawl.index_note import PROPERTIES
 
@@ -713,7 +713,7 @@ class Command(unittest.TestCase):
 
     def test_with_the_vault_away_nothing_is_made_in_its_place(self) -> None:
         own_state_folder(self)
-        common.save_state("seen.json", ["https://example.com/1"])
+        saved_files.save_state("seen.json", ["https://example.com/1"])
         with tempfile.TemporaryDirectory() as tmp:
             away = Path(tmp, "Notes")
             cfg = CFG | {"vault": str(away), "tracker_dir": away / "Jobs", "roles_dir": away / "Jobs" / "Roles"}

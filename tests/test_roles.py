@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, files, listings, names, roles, saved_files
+from rolecrawl import cards, files, listings, names, roles, saved_files
 
 from .support import (
     CFG,
@@ -485,7 +485,7 @@ class WhetherThereIsABoard(unittest.TestCase):
 
     def has_run(self) -> None:
         """A run has remembered adverts. It wrote its note in the tracker folder then."""
-        common.save_state("seen.json", ["https://example.com/1"])
+        saved_files.save_state("seen.json", ["https://example.com/1"])
 
     def stopped(self, preview: bool = False) -> roles.VaultAwayStop:
         with self.assertRaises(roles.VaultAwayStop) as stop:

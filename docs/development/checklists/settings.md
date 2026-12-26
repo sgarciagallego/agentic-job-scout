@@ -9,7 +9,7 @@ Use this for a new or changed setting, a change to a list in `src/rolecrawl/data
 
 - [ ] **Anything specific to one person is a setting, never a value in the code.** Names, places, skills, rules and preferences all count.
   Source: project rule, AGENTS.md's Always and Never lists.
-- [ ] **A value that suits everyone is a constant in the code, not a setting.** `watch.STUB_SETTLE`, `common.LOCK_WAIT` and `common.MAX_BODY` are examples.
+- [ ] **A value that suits everyone is a constant in the code, not a setting.** `watch.STUB_SETTLE`, `saved_files.LOCK_WAIT` and `common.MAX_BODY` are examples.
   Source: project rule, so that a setting is always a choice someone has a reason to make.
 - [ ] **The setting is added to `SETTINGS` in `settings.py`,** with its type, its default (or `REQUIRED`) and a description, which becomes its comment in the template.
   Source: project rule, the docstring of `settings.py`.
@@ -48,7 +48,7 @@ Use this for a new or changed setting, a change to a list in `src/rolecrawl/data
 
 - [ ] **TOML is for files people edit and JSON for files the program writes.**
   Source: project convention, AGENTS.md; TOML "aims to be a minimal configuration file format that's easy to read" ([TOML](https://raw.githubusercontent.com/toml-lang/toml/main/toml.md)).
-- [ ] **Nothing is written into the project folder at runtime.** State goes through `common.load_state` and `common.save_state`. A state file that a run and the watcher both write (`common.SHARED_STATE`) is changed through `common.update_state` instead, or one process loses the other's entries. A test fails if `save_state` is given one. Folders go through `files.make_dir`. All of it goes into the folders described in [Where your files live](../../files.md#where-your-files-live).
+- [ ] **Nothing is written into the project folder at runtime.** State goes through `saved_files.load_state` and `saved_files.save_state`. A state file that a run and the watcher both write (`saved_files.SHARED_STATE`) is changed through `saved_files.update_state` instead, or one process loses the other's entries. A test fails if `save_state` is given one. Folders go through `files.make_dir`. All of it goes into the folders described in [Where your files live](../../files.md#where-your-files-live).
   Source: project rule, AGENTS.md; the [XDG Base Directory specification](https://specifications.freedesktop.org/basedir/latest/) defines a separate base folder for configuration, data, state and cache.
 - [ ] **Shipped prompts, lists and templates are read through `files.find()`, `files.prompt()` or `files.reference()`,** so a user's own copy in `~/.config/rolecrawl/` wins.
   Source: project rule, AGENTS.md's Always list.

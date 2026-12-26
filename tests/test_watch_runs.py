@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, notify, watch, work_marks
+from rolecrawl import notify, saved_files, watch, work_marks
 
 from .support import RoleBoard, own_state_folder
 
@@ -90,7 +90,7 @@ class RunsThatNeverEnded(RoleBoard):
     def test_a_run_that_ended_is_not_started_again(self) -> None:
         for code in (0, 1):
             with self.subTest(code):
-                common.save_state("watch.json", {})
+                saved_files.save_state("watch.json", {})
                 self.popen.reset_mock()
                 self.popen.return_value.poll.return_value = code
                 w = self.watcher()
@@ -100,12 +100,12 @@ class RunsThatNeverEnded(RoleBoard):
                 self.popen.assert_called_once()
 
     def test_a_run_cut_off_on_an_earlier_day_is_not_started_again(self) -> None:
-        common.save_state("watch.json", {"last_run": self.slot, "run_started": "2026-01-02 00:00"})
+        saved_files.save_state("watch.json", {"last_run": self.slot, "run_started": "2026-01-02 00:00"})
         self.watcher().daily_run()
         self.popen.assert_not_called()
 
     def test_a_last_run_saved_while_the_clock_was_ahead_holds_up_no_run(self) -> None:
-        common.save_state("watch.json", {"last_run": "2099-01-01 00:00"})
+        saved_files.save_state("watch.json", {"last_run": "2099-01-01 00:00"})
         w = self.watcher()
         w.daily_run()
         self.popen.assert_called_once()
@@ -130,14 +130,14 @@ class RunsThatNeverEnded(RoleBoard):
     def test_new_times_met_first_by_a_watcher_that_is_started_again_start_no_run_either(self) -> None:
         self.watcher().daily_run()
         self.popen.return_value.poll.return_value = 0
-        common.save_state("watch.json", watch.watch_state() | {"run_started": ""})
+        saved_files.save_state("watch.json", watch.watch_state() | {"run_started": ""})
         self.cfg["run_times"] = ["11:00"]
         self.watcher().daily_run()
         self.popen.assert_called_once()
 
     def test_a_run_that_was_due_by_the_old_times_is_still_made_once_after_a_change(self) -> None:
         w = self.watcher()
-        common.save_state(
+        saved_files.save_state(
             "watch.json", {"plan": {"run_days": "daily", "run_times": ["00:00"], "since": "2026-12-01 09:00"}}
         )
         w.plan = watch.saved_plan()
@@ -158,7 +158,7 @@ class RunsThatNeverEnded(RoleBoard):
             {"run_days": [], "run_times": [""], "since": "2026-12-01 09:00"},
         ):
             with self.subTest(plan):
-                common.save_state("watch.json", {"plan": plan})
+                saved_files.save_state("watch.json", {"plan": plan})
                 self.assertEqual(self.watcher().plan, {})
 
     def test_a_mistake_in_the_settings_uses_up_no_run(self) -> None:

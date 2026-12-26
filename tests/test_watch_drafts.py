@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, names, notify, research, roles, saved_files, watch, work_marks, yaml_text
+from rolecrawl import draft, files, names, notify, research, roles, saved_files, watch, work_marks, yaml_text
 
 from .support import PATIENCE, RoleBoard, own_state_folder, wait_for
 
@@ -307,7 +307,7 @@ class DraftsCutOff(RoleBoard):
     def test_a_draft_that_ended_or_a_card_you_moved_has_its_second_try_again(self) -> None:
         for how in ("ended", "moved"):
             with self.subTest(how), mock.patch.object(draft, "generate", return_value=draft.Outcome()):
-                common.save_state("watch.json", {"cut_drafts": [how]})
+                saved_files.save_state("watch.json", {"cut_drafts": [how]})
                 index = self.role(how, "To draft" if how == "ended" else "Applied")
                 w = self.watcher()
                 w.look()

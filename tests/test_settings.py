@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files, settings
+from rolecrawl import common, files, saved_files, settings
 
 from .support import CFG, TEST_CONFIG, TOP, made_up_ai, own_state_folder
 
@@ -662,7 +662,7 @@ class Settings(unittest.TestCase):
     def test_a_folder_that_cannot_be_written_to_never_makes_the_question_come_back(self) -> None:
         own_state_folder(self)
         with (
-            mock.patch.object(common, "save_state", side_effect=PermissionError),
+            mock.patch.object(saved_files, "save_state", side_effect=PermissionError),
             mock.patch("sys.stderr.isatty", return_value=True, create=True),
             mock.patch("rolecrawl.ui.warn") as said,
         ):

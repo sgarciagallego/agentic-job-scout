@@ -17,7 +17,22 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, files, names, notify, restore, roles, schedule, settings, ui, watch
+from rolecrawl import (
+    binned,
+    cards,
+    common,
+    draft,
+    files,
+    names,
+    notify,
+    restore,
+    roles,
+    saved_files,
+    schedule,
+    settings,
+    ui,
+    watch,
+)
 
 from .support import ROLE, Board, RoleBoard, held_files, own_state_folder, wait_for
 
@@ -417,7 +432,7 @@ class TheLoop(Board):
             self.one_look(),
             [f"1 card in To add left alone, as one look never adds a card: Bolt. {self.KEEP_ON}"],
         )
-        common.save_state("watch.json", {"spent": {"Crux.md": {"role": ROLE, "says": "x", "since": self.now}}})
+        saved_files.save_state("watch.json", {"spent": {"Crux.md": {"role": ROLE, "says": "x", "since": self.now}}})
         self.assertEqual(
             self.one_look()[0],
             f"1 card left alone, as what comes next waits for a minute and one look does not: Crux. {self.KEEP_ON}",
@@ -615,7 +630,8 @@ class TheLoop(Board):
 
     def test_a_card_left_in_drafting_waits_for_a_roles_folder_that_comes_later(self) -> None:
         self.role("Drafting", documents=False)  # on a drive that is connected only after the watcher starts
-        common.saved(cards.CARDS).unlink()  # and a version before the watcher kept what it knows of each card left it
+        # and a version before the watcher kept what it knows of each card left it
+        saved_files.saved(cards.CARDS).unlink()
         out = self.root / "out"
         self.cfg["roles_dir"].rename(out)
         with mock.patch.object(draft, "generate", return_value=draft.Outcome()) as drafted:
@@ -698,7 +714,10 @@ class TheLoop(Board):
         self.assertNotIn("trying again", " ".join(logs.output))
 
     def test_a_status_note_that_is_busy_or_no_text_fails_no_look_either(self) -> None:
-        for error in (common.StateBusyError("another program holds it"), files.NotTextError(self.root / "Status.md")):
+        for error in (
+            saved_files.StateBusyError("another program holds it"),
+            files.NotTextError(self.root / "Status.md"),
+        ):
             with (
                 self.subTest(error),
                 mock.patch.object(watch, "write_watcher_status", side_effect=error),
@@ -821,7 +840,7 @@ class TheBin(RoleBoard):
         self.assertFalse((self.roles / "Bolt").exists())
 
     def test_a_mark_it_owes_is_kept_in_watch_json_until_it_is_written(self) -> None:
-        self.addCleanup(common.saved("watch.json").unlink, missing_ok=True)
+        self.addCleanup(saved_files.saved("watch.json").unlink, missing_ok=True)
         self.cfg["apps_dir"] = None
         index = self.role("Acme", "Applied")
         w = self.watcher()

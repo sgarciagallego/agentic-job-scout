@@ -15,7 +15,22 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, files, init, layout, llm, names, publish, reformat, roles, ui
+from rolecrawl import (
+    binned,
+    cards,
+    common,
+    draft,
+    files,
+    init,
+    layout,
+    llm,
+    names,
+    publish,
+    reformat,
+    roles,
+    saved_files,
+    ui,
+)
 from rolecrawl.index_note import Role
 
 from .support import CFG, Board, made_up_ai, one_day, only_in_cloud, own_state_folder
@@ -1118,7 +1133,7 @@ class SafeToStop(OlderRoles):
         self.move()
         self.ai.assert_called_once()
         self.assertEqual(reformat.waiting(self.cfg)[0], [])
-        self.assertEqual(common.load_state(reformat.ANSWERS, {}), {})
+        self.assertEqual(saved_files.load_state(reformat.ANSWERS, {}), {})
 
     def test_an_answer_for_notes_that_said_something_else_is_not_used(self) -> None:
         with self.failing(), self.assertRaises(reformat.FaultError):

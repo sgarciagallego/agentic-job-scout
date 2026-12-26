@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import cards, common, draft, files, watch
+from rolecrawl import cards, draft, files, saved_files, watch
 
 from .support import DRAFTED, MINUTE, ROLE, WANTED, Board
 
@@ -17,7 +17,7 @@ class WhenItIsNotCertain(Board):
 
     def before_this_version(self) -> None:
         """Nothing is known of any card, as in a home that an earlier version wrote."""
-        common.saved(cards.CARDS).unlink()
+        saved_files.saved(cards.CARDS).unlink()
 
     def test_the_first_look_after_an_update_takes_nothing_away(self) -> None:
         index = self.role("Ready to apply")
@@ -253,7 +253,7 @@ class WhenItIsNotCertain(Board):
         self.wait(6)
         for damage in ("{", '["a list"]', f'{{"{ROLE}": {{"status": 3}}}}', f'{{"{ROLE}": "Ready to apply"}}'):
             with self.subTest(damage):
-                common.saved(cards.CARDS).write_text(damage, encoding="utf-8")
+                saved_files.saved(cards.CARDS).write_text(damage, encoding="utf-8")
                 self.watcher = self.start()
                 self.drag(index, "Shortlisted")
                 self.wait(MINUTE + 10)
@@ -268,7 +268,7 @@ class WhenItIsNotCertain(Board):
                 self.drag(index, "Shortlisted")
                 self.wait(20)
                 before = self.log_of(index).count("\n")
-                with mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device")):
+                with mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left on device")):
                     self.wait(MINUTE * 3)
                 self.wait(MINUTE * 3)
                 self.assertEqual(self.documents(index), [] if taken else DRAFTED)
@@ -277,7 +277,7 @@ class WhenItIsNotCertain(Board):
     def test_a_status_it_set_and_could_not_save_is_no_move_of_yours(self) -> None:
         index = self.role("Ready to apply")
         self.wait(6)
-        with mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device")):
+        with mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left on device")):
             draft.set_status(index, "Shortlisted", only_from="Ready to apply")
             self.wait(10)
         self.wait(MINUTE * 2)
@@ -285,7 +285,7 @@ class WhenItIsNotCertain(Board):
 
     def test_a_state_folder_that_takes_no_writes_stops_no_card(self) -> None:
         index, other = self.role("Ready to apply"), self.role("Not applying", "Bolt, Engineer")
-        with mock.patch.object(common, "update_state", side_effect=common.StateBusyError("busy")):
+        with mock.patch.object(saved_files, "update_state", side_effect=saved_files.StateBusyError("busy")):
             self.wait(MINUTE + 10)
         self.assertFalse(other.exists())
         self.assert_nothing_went(index)
@@ -294,7 +294,7 @@ class WhenItIsNotCertain(Board):
     def test_a_file_that_cannot_be_saved_is_logged_once_until_it_can_be_again(self) -> None:
         cards_there = [self.role("Ready to apply", f"{name}, Engineer") for name in ("Acme", "Bolt", "Core")]
         self.wait(6)
-        full = mock.patch.object(common, "update_state", side_effect=OSError(28, "No space left on device"))
+        full = mock.patch.object(saved_files, "update_state", side_effect=OSError(28, "No space left on device"))
         for to in ("Draft failed", "Ready to apply"):  # there is room in between, so the second time is said too
             with self.subTest(to), self.assertLogs("cards", "INFO") as said:
                 with full:
@@ -311,7 +311,7 @@ class WhenItIsNotCertain(Board):
         cards.told("Acme", "Shortlisted", "")
         with self.assertLogs("cards", "INFO") as said:
             for _ in range(3):
-                with mock.patch.object(common, "save_state", side_effect=OSError(28, "No space left on device")):
+                with mock.patch.object(saved_files, "save_state", side_effect=OSError(28, "No space left on device")):
                     cards.told("Bolt", "Shortlisted", "")
                     cards.settled("Acme")
         self.assertEqual(len(said.records), 1)

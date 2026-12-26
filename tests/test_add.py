@@ -33,11 +33,11 @@ from rolecrawl import (
     research,
     roles,
     run,
+    saved_files,
     status,
 )
 from rolecrawl.collect import Advert, Outcome, Route
-from rolecrawl.common import StateBusyError
-from rolecrawl.saved_files import today
+from rolecrawl.saved_files import StateBusyError, today
 
 from .support import CFG, Trace, nothing_slow_under_the_lock, one_day, own_state_folder
 from .test_tracker import as_obsidian_saves
@@ -197,7 +197,7 @@ class Added(unittest.TestCase):
         return roles.sections(self.index_text(r))[1][layout.CHECK]
 
     def seen(self) -> list[str]:
-        return list(common.load_state("seen.json", []))
+        return list(saved_files.load_state("seen.json", []))
 
     def command(self, *argv: str, stdin: str = "") -> tuple[int, str, str]:
         """Run `add` as the command line would: its exit code, stdout and stderr."""
@@ -295,7 +295,7 @@ class TheStages(Added):
             real = getattr(target, name)
 
             def spy(*args: Any, _name: str = name, _real: Any = real, **kwargs: Any) -> Any:
-                held.append((_name, common.holding_lock()))
+                held.append((_name, saved_files.holding_lock()))
                 return _real(*args, **kwargs)
 
             patch = mock.patch.object(target, name, side_effect=spy)
@@ -430,7 +430,7 @@ class VaultAway(Added):
             "tracker_dir": self.vault / "Job search",
             "roles_dir": self.vault / "Job search" / "Roles",
         }
-        common.save_state("seen.json", ["https://example.com/old"])
+        saved_files.save_state("seen.json", ["https://example.com/old"])
 
     def test_nothing_is_read_asked_or_made(self) -> None:
         for options in ((), ("--dry-run",)):
@@ -462,7 +462,7 @@ class VaultAway(Added):
         self.assertEqual(code, 1)
         self.assertIn(f"so nothing was added for {BOARD_URL} or any link after it.", err)
         self.assertFalse(self.vault.exists())
-        self.assertEqual(common.load_state("seen.json", []), ["https://example.com/old"])
+        self.assertEqual(saved_files.load_state("seen.json", []), ["https://example.com/old"])
 
 
 class OnceAPlace(Added):
@@ -571,7 +571,7 @@ class Duplicates(Added):
         self.assertEqual((passed, dropped), ([], {"already seen": 1}))
 
     def test_an_advert_a_run_reviewed_and_left_out_is_added_again(self) -> None:
-        common.update_state("seen.json", lambda _: [BOARD_URL], [])
+        saved_files.update_state("seen.json", lambda _: [BOARD_URL], [])
         self.cfg["roles_dir"].mkdir(parents=True)
         r = self.add_advert()
         self.assertEqual(r.outcome, add.ADDED)
@@ -711,7 +711,7 @@ class Companies(Added):
     """A company is added to your list only from a job board rolecrawl reads, and only once."""
 
     def companies(self) -> list[dict[str, str]]:
-        return list(common.load_state("companies.json", []))
+        return list(saved_files.load_state("companies.json", []))
 
     def test_a_board_is_added_once_for_two_adverts_on_it(self) -> None:
         self.adverts["https://jobs.ashbyhq.com/acme/3333-4444"] = board_advert(

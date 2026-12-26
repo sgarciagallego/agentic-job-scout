@@ -86,8 +86,8 @@ paths = [
     "src/rolecrawl/data/tools.toml",
 ]
 defines = [
-    "common.load_state",
-    "common.save_state",
+    "saved_files.load_state",
+    "saved_files.save_state",
     "files.IN_EACH",
     "files.NEEDED",
     "files._in_table",
@@ -215,7 +215,7 @@ defines = [
     "common._saved*",
     "common._undone",
     "common.change_note",
-    "common.note_lock",
+    "saved_files.note_lock",
     "common.write_note",
     "common.write_together",
     "draft.set_status",

@@ -15,7 +15,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md). Research can take 25 minutes. Writing back a note read before it would undo a card moved meanwhile.
 - [ ] **A note that may be open is changed through `common.change_note`.** It reads the note, works out the new text and looks again just before it writes. A save by the user in between is read and kept.
   Source: project rule, the docstring of `change_note`. Those steps take milliseconds, and an editor that saves by itself can fall in them.
-- [ ] **Notes that make sense only together are written with `common.write_together`.** All of them have their new text or none does, whatever stops it. Hold `common.locked()` from reading them to the end of it.
+- [ ] **Notes that make sense only together are written with `common.write_together`.** All of them have their new text or none does, whatever stops it. Hold `saved_files.locked()` from reading them to the end of it.
   Source: project rule, the docstring of `write_together`.
 - [ ] **A new heading, row or limit of words goes in `layout.py`,** and every note has it, also with nothing in it. A test holds the notes of the fictional roles to all three.
   Source: project rule, [decision 0067](../decisions/0067-one-format-for-every-note.md).
@@ -62,7 +62,7 @@ Use this for any change that writes, moves or deletes a note or file in the user
   Source: project rule, [decision 0042](../decisions/0042-a-card-moved-back-undoes-the-work.md).
 - [ ] **A step of `init` that changes `Index` notes on the board does it through `headings.apply`.** That keeps a move the watcher has not seen, with its time, and then the time of the step's own write.
   Source: project rule, [decision 0044](../decisions/0044-properties-with-clear-names.md).
-- [ ] **In `draft.set_status`, nothing slow comes between reading the note and writing it,** and both stay inside `common.note_lock`. That lock holds off rolecrawl's own programs only. No lock exists that Obsidian or a sync tool would respect. So a move made after the last look, just before the write, can still be lost.
+- [ ] **In `draft.set_status`, nothing slow comes between reading the note and writing it,** and both stay inside `saved_files.note_lock`. That lock holds off rolecrawl's own programs only. No lock exists that Obsidian or a sync tool would respect. So a move made after the last look, just before the write, can still be lost.
   Source: project rule, [decision 0002](../decisions/0002-how-notes-in-the-vault-are-written.md).
 - [ ] **A note changed in the last three seconds is left for the next look** (`SETTLE` in `watch.py`), so a sync tool has finished writing it.
   Source: project rule, [The board and the watcher](../board-and-watcher.md#the-watcher).

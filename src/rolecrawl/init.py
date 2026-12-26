@@ -1198,7 +1198,7 @@ def rename_column(base: Path) -> None:
     try:
         kept = tracker_copy()
         shutil.copy2(base, kept / base.name)
-        with common.note_lock():
+        with saved_files.note_lock():
             common.write_note(base, tracker.renamed(base.read_bytes().decode("utf-8")))
     except (OSError, ValueError) as e:
         ui.warn(

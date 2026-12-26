@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, collect, common, draft, files, listings, names, roles, spent, watch
+from rolecrawl import binned, cards, collect, common, draft, files, listings, names, roles, saved_files, spent, watch
 
 from .support import StubBoard
 
@@ -52,7 +52,7 @@ class SpentBoard(StubBoard):
     def setUp(self) -> None:
         self.real_set_status = draft.set_status  # before StubBoard wraps it
         super().setUp()
-        self.addCleanup(common.saved(cards.CARDS).unlink, missing_ok=True)
+        self.addCleanup(saved_files.saved(cards.CARDS).unlink, missing_ok=True)
         self.index = self.role(ROLE)
         self.write_ad(self.index)
         self.adding = self.add_advert(index=self.index)
@@ -94,7 +94,7 @@ class SpentBoard(StubBoard):
         return roles.sections(note.read_text(encoding="utf-8"))[1].get("Log", "") if note.exists() else ""
 
     def kept(self) -> dict[str, Any]:
-        state: dict[str, Any] = common.load_state("watch.json", {})
+        state: dict[str, Any] = saved_files.load_state("watch.json", {})
         return state
 
 
@@ -568,12 +568,12 @@ class TriedAgain(SpentBoard):
         stub = self.stub(status='"Added"')
         for entry in damaged:
             with self.subTest(entry):
-                common.save_state("watch.json", {"spent": {"Acme.md": entry}, "added": {LINK: 3}})
+                saved_files.save_state("watch.json", {"spent": {"Acme.md": entry}, "added": {LINK: 3}})
                 w = self.watcher()
                 self.assertEqual((w.spent, w.added), ({}, {}))
                 self.later(w)
                 self.assertTrue(stub.exists())
-        common.saved("watch.json").write_text(json.dumps({"spent": [1], "added": None}), encoding="utf-8")
+        saved_files.saved("watch.json").write_text(json.dumps({"spent": [1], "added": None}), encoding="utf-8")
         self.assertEqual(self.watcher().spent, {})
 
 

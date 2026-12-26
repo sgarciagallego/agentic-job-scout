@@ -426,7 +426,7 @@ class Teller:
     def __init__(self, cfg: Config, days: Days) -> None:
         self.cfg, self.days, self.rules = cfg, days, gate.Rules(cfg)
         self.config = ui.short(common.config_path())
-        self.seen = set(common.load_state("seen.json", []))
+        self.seen = set(saved_files.load_state("seen.json", []))
         self.prints = changes.load()
 
     def fate(self, s: Saved) -> Fate:
@@ -812,7 +812,7 @@ def said_of_boards(boards: list[dict[str, str]], saved: bool) -> str:
     if len(boards) > 1:
         return f"Runs read {len(boards)} job boards with a name like it, such as {shown}."
     said = f"Every run reads the job board {shown}."
-    last = common.load_state("source_health.json", {}).get(f"{board['ats']}:{board['slug']}")
+    last = saved_files.load_state("source_health.json", {}).get(f"{board['ats']}:{board['slug']}")
     if last and not last["ok"]:
         return f"{said} It did not answer in the last run."
     if last and (saved or not last["count"]):

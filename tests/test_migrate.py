@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import changes, common, files, migrate
+from rolecrawl import changes, files, migrate, saved_files
 from tests.support import CFG, own_state_folder
 
 
@@ -69,7 +69,7 @@ class Command(unittest.TestCase):
 
     def test_a_vault_that_is_away_never_passes_for_one_with_nothing_to_move(self) -> None:
         own_state_folder(self)
-        common.save_state("seen.json", ["https://example.com/1"])
+        saved_files.save_state("seen.json", ["https://example.com/1"])
         away = Path(self.enterContext(tempfile.TemporaryDirectory())) / "Notes"
         cfg = CFG | {"vault": str(away), "tracker_dir": away / "Jobs", "roles_dir": away / "Jobs" / "Roles"}
         for argv in (["migrate"], ["migrate", "--apply"]):

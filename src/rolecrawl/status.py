@@ -33,6 +33,7 @@ from . import (
     names,
     publish,
     roles,
+    saved_files,
     schedule,
     settings,
     systems,
@@ -41,8 +42,8 @@ from . import (
     work_marks,
 )
 from . import notify as alerts
-from .common import Config, locked
-from .saved_files import CACHE, LOGS, STATE
+from .common import Config
+from .saved_files import CACHE, LOGS, STATE, locked
 from .yaml_text import frontmatter
 
 log = logging.getLogger(__name__)
@@ -359,7 +360,7 @@ def tell_hung_run(cfg: Config, when: str) -> bool:
         alerts.heartbeat(cfg, ok=False, detail=why)
         try:
             write_status(cfg, when, problem=why)
-        except (OSError, ValueError, common.StateBusyError):
+        except (OSError, ValueError, saved_files.StateBusyError):
             # publish.log, as this function was there: a line in the log keeps the name it had
             publish.log.exception("could not write in the status note that a run goes on for too long")
     return bool(why)
@@ -384,13 +385,15 @@ def tell_mistaken_lists(cfg: Config, mistakes: dict[str, str], until: str) -> No
             starts.setdefault(name, 1 if before != why else count and min(count + 1, TRIES[-1] + 1))
         return notices | {"lists": told | {name: [why, starts[name]] for name, why in mistakes.items()}}
 
-    common.update_state("notices.json", keep, {})  # first: an alert that nothing remembers would come back for ever
+    saved_files.update_state(
+        "notices.json", keep, {}
+    )  # first: an alert that nothing remembers would come back for ever
     if due := [name for name, count in starts.items() if count in TRIES]:
         log.error("%s", " ".join(mistakes[name] for name in due))
         alert = names.ALERT + names.LISTS_WRONG, correct_lists(due, until)
         if alerts.wanted(cfg, names.PROBLEMS) and any([alerts.post(cfg, *alert), alerts.desktop(*alert)]):
             starts |= dict.fromkeys(due, 0)
-            common.update_state("notices.json", keep, {})
+            saved_files.update_state("notices.json", keep, {})
     if not any(starts.values()):
         alerts.leave_word()
 
@@ -403,11 +406,13 @@ def correct_lists(wrong: Iterable[str], until: str) -> str:
 
 def forget_right_lists() -> None:
     """Forget what was told of each list that is right by now, so that a mistake which comes back is told again."""
-    with suppress(OSError, ValueError, TypeError, AttributeError, common.StateBusyError):  # at the next write, then
-        if told := common.load_state("notices.json", {}).get("lists"):
+    with suppress(
+        OSError, ValueError, TypeError, AttributeError, saved_files.StateBusyError
+    ):  # at the next write, then
+        if told := saved_files.load_state("notices.json", {}).get("lists"):
             wrong = {name for name in told if files.list_problems(name)}
             if wrong != told.keys():
-                common.update_state("notices.json", lambda n: n | {"lists": {w: n["lists"][w] for w in wrong}}, {})
+                saved_files.update_state("notices.json", lambda n: n | {"lists": {w: n["lists"][w] for w in wrong}}, {})
 
 
 def write_standing(cfg: Config) -> Path:
@@ -447,7 +452,7 @@ def write_watcher_status(
         lines[SETTINGS] = settings_wrong
         written = save_status(cfg, lines, system, watched=True, runs=runs)
         with suppress(OSError):  # only to tell it from the watcher of another computer later
-            common.save_state("status.json", {"watcher": when})
+            saved_files.save_state("status.json", {"watcher": when})
         return written
 
 
@@ -844,7 +849,7 @@ def at_work(name: str) -> bool | None:
 def of_this_computer(said: datetime, beat: datetime | None) -> bool:
     """Whether the watcher of this computer wrote the Watcher line that gives this time, by its own word in status.json."""
     with suppress(OSError, ValueError, AttributeError):
-        if wrote := when_said(str(common.load_state("status.json", {}).get("watcher"))):
+        if wrote := when_said(str(saved_files.load_state("status.json", {}).get("watcher"))):
             return said <= wrote
     return beat is not None and said - beat <= timedelta(minutes=1)
 
@@ -946,7 +951,7 @@ BY_TIMER, BY_WATCHER, BY_CRON = "the timer", "the watcher", "cron"
 def planned_since() -> datetime | None:
     """When the watcher met the run_days and run_times that it has now, by watch.json."""
     with suppress(OSError, ValueError, TypeError, AttributeError):
-        return when_said(str(common.load_state("watch.json", {}).get("plan", {}).get("since")))
+        return when_said(str(saved_files.load_state("watch.json", {}).get("plan", {}).get("since")))
     return None
 
 
@@ -984,7 +989,7 @@ def calls(cfg: Config) -> tuple[int | None, int | None]:
     """The calls to the AI today, or None when their count cannot be read, and the most a day may have, if any."""
     limit = int(cfg.get("max_calls_per_day") or 0) or None
     with suppress(OSError, ValueError, TypeError, AttributeError):  # a usage.json that is not as it was written
-        return llm.calls_on(common.load_state("usage.json", {}), llm.today()), limit
+        return llm.calls_on(saved_files.load_state("usage.json", {}), llm.today()), limit
     return None, limit
 
 

@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from . import answers, asking, calibrate, common, files, places, questions, saved_files, settings
+from . import answers, asking, calibrate, files, places, questions, saved_files, settings
 from .questions import COMMAS, Setup, Step
 from .verify_claims import TOOLS, tool_re
 
@@ -62,7 +62,7 @@ def add_to(s: Setup, setting: str, question: str, hint: str, read: Callable[[str
 def verdicts() -> Iterator[dict[str, Any]]:
     """Every advert that was rated here, apart from those you added yourself."""
     for file in sorted(saved_files.REVIEWS.glob("*_reviewed.json")):
-        yield from (job for job in common.read_reviews(file) if not job.get("by_hand"))
+        yield from (job for job in saved_files.read_reviews(file) if not job.get("by_hand"))
 
 
 # ---------- jobs ----------

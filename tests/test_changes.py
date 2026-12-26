@@ -49,7 +49,7 @@ class SavingFingerprints(unittest.TestCase):
     def test_saving_applies_only_this_runs_changes_to_the_file_as_it_is_now(self) -> None:
         import copy
 
-        from rolecrawl.common import load_state, update_state
+        from rolecrawl.saved_files import load_state, update_state
 
         own_state_folder(self)
         update_state("fingerprints.json", lambda _: {"a": {"fp": "1"}, "tracked:Old": {"fp": "g"}}, {})

@@ -174,10 +174,39 @@ class AFeedAtTheEmployersLink(unittest.TestCase):
     def test_a_feed_that_changes_its_own_words_is_still_an_edit(self) -> None:
         self.assertEqual(self.after([self.feed(text="The feed's new copy.")]), [True])
 
-    def test_a_fingerprint_without_the_mark_is_compared_as_before(self) -> None:
+    def test_a_feed_is_compared_with_its_own_copies_and_never_with_those_of_another_feed(self) -> None:
+        other = self.feed(src="himalayas", text="Another feed's copy.")
+        edited = self.feed(text="The feed's new copy.")
+        self.assertEqual(self.after([self.feed(), other], [other], [self.feed()]), [False] * 3)
+        self.assertEqual(self.after([other, edited], [other, edited]), [True, False])
+
+    def test_a_fingerprint_without_the_mark_gets_it_from_the_copy_that_it_matches(self) -> None:
         both = [self.feed(), self.own()]
-        self.assertEqual(self.after(both, [self.own()], [self.own()], marked=False), [False, True, False])
+        self.assertEqual(self.after(both, [self.own()], marked=False), [False, False])
+        self.assertEqual(self.after(both, [self.feed()], first=self.own(), marked=False), [False, False])
+        # Nothing says whose it is when no copy matches, so it is an edit as before
         self.assertEqual(self.after([self.feed()], first=self.own(), marked=False), [True])
+        self.assertEqual(self.after([self.own()], marked=False), [True])
+
+    def test_the_employers_fingerprint_stays_when_a_feed_has_the_very_address_that_the_advert_moves_to(self) -> None:
+        for link, kept in ((self.URL, {self.URL: "employer"}), ("u", {self.URL: "employer", "u": "remotive"})):
+            fps: dict[str, Any] = {}
+            moved = {"via": "remotive", "via_url": link, "via_fingerprint": listings.fingerprint(self.feed())}
+            changes.remember([self.own() | moved | {"verdict": {"decision": "include"}}], fps)
+            with self.subTest(link):
+                self.assertEqual({url: fp["of"] for url, fp in fps.items()}, kept)
+                self.assertEqual(fps[self.URL]["fp"], listings.fingerprint(self.own()))
+
+    def test_a_role_tracked_at_a_feeds_link_is_compared_with_the_employers_copy_of_the_same_job(self) -> None:
+        address = "https://jobs.example.com/acme/1234567"
+        link = f"{address}?utm_source=remotive"
+        fps: dict[str, Any] = {}
+        at_the_link, theirs = self.feed(url=link), self.own(url=address)
+        another = self.own(url="https://careers.example.org/1234567", text="Another job with the same number.")
+        self.assertEqual(tracked([at_the_link, another], link, fps), [])
+        self.assertEqual(fps["tracked:Acme"]["of"], "remotive")
+        self.assertEqual(tracked([at_the_link, theirs], link, fps), [])
+        self.assertEqual(tracked([at_the_link, theirs | {"pay": "£70,000"}], link, fps), ["Acme"])
 
 
 class SavingFingerprints(unittest.TestCase):

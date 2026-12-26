@@ -8,6 +8,8 @@ sent back to Claude; a tracked role whose advert changes gets an `advert_changed
 
 from __future__ import annotations
 
+import urllib.parse as up
+
 from . import names, roles
 from .job_boards import job_ids
 from .listings import FEEDS, Job, fingerprint
@@ -17,6 +19,7 @@ from .vault_files import change_field
 from .yaml_text import frontmatter
 
 SKIP_STATUS = (names.REJECTED, names.NOT_APPLYING)
+EMPLOYER = "employer"  # whose words an advert on their own job board is in
 
 
 def load() -> dict[str, dict[str, str]]:
@@ -63,27 +66,40 @@ def flag_edited(jobs: list[Job], seen: set[str], fps: dict[str, dict[str, str]])
     return edited
 
 
+def whose(job: Job) -> str:
+    """Whose words an advert is in: the job feed's, by its name, or the employer's."""
+    return str(job["src"]) if job["src"] in FEEDS else EMPLOYER
+
+
 def stored(job: Job) -> dict[str, str]:
     """An advert's fingerprint as it is kept, with whose words it is of."""
-    return {"fp": fingerprint(job), "date": today(), "of": "feed" if job["src"] in FEEDS else "employer"}
+    return {"fp": fingerprint(job), "date": today(), "of": whose(job)}
 
 
 def compared(old: dict[str, str] | None, copies: list[Job]) -> tuple[dict[str, str], bool]:
     """What to keep of an advert that is there today, and whether it was edited since `old` was kept.
 
-    A job feed can link to the employer's own address, in words of its own. So a fingerprint of theirs is compared with
-    their copies alone, and one of a feed's gives way to the first copy of theirs. Up to 5.17.5 none said whose it was.
+    A job feed can link to the employer's own address, in words of its own. So a fingerprint is compared with the
+    copies of the one whose words it is of, and a feed's gives way to the first copy of the employer's. Up to 5.17.5
+    none said whose it was: a copy that matches does.
 
     One run can list the same advert more than once with slightly different text, so it only counts as edited when no
     copy matches. One that a reader now gives in another way is the same (read_before).
     """
-    theirs = [j for j in copies if j["src"] not in FEEDS]
-    now = stored((theirs or copies)[0])
-    of = old.get("of") if old else None
-    if old is None or read_before(old, copies) or (of == "feed" and theirs):
-        return now, False
-    beside = theirs if of == "employer" else copies
-    return (now, True) if beside and old["fp"] not in {fingerprint(j) for j in beside} else (old, False)
+    theirs = [j for j in copies if whose(j) == EMPLOYER]
+    if old is None:
+        return stored((theirs or copies)[0]), False
+    matching = (whose(j) for j in (*theirs, *copies) if old["fp"] in (fingerprint(j), j.get("fingerprint_before")))
+    of = old.get("of") or next(matching, "")
+    if theirs and of not in ("", EMPLOYER):
+        return stored(theirs[0]), False
+    beside = [j for j in copies if whose(j) == of] if of else theirs or copies
+    if not beside:
+        return old, False
+    if read_before(old, beside):
+        return stored(beside[0]), False
+    same = old["fp"] in {fingerprint(j) for j in beside}
+    return (old | {"of": of}, False) if same else (stored(beside[0]), True)
 
 
 def read_before(old: dict[str, str], copies: list[Job]) -> bool:
@@ -104,8 +120,9 @@ def remember(batch: list[Job], fps: dict[str, dict[str, str]]) -> None:
     for j in batch:
         if (j["verdict"].get("decision") != "error" or set_aside(j)) and j.get("text"):
             fps[j["url"]] = stored(j)
-            if at_the_feed := j.get("via_fingerprint"):  # the next run finds the feed's own copy at its link
-                fps[j["via_url"]] = {"fp": at_the_feed, "date": today(), "of": "feed"}
+            # The next run finds the feed's own copy at its link, unless that is the employer's address
+            if (at_the_feed := j.get("via_fingerprint")) and j["via_url"] != j["url"]:
+                fps[j["via_url"]] = {"fp": at_the_feed, "date": today(), "of": j["via"]}
 
 
 def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -> list[str]:
@@ -122,7 +139,10 @@ def mark_tracked(cfg: Config, jobs: list[Job], fps: dict[str, dict[str, str]]) -
         if frontmatter(text, "status") in SKIP_STATUS:
             continue
         url = frontmatter(text, names.ADVERT.key)
-        copies = by_url.get(url) or next((by_id[i] for i in job_ids(url) if i in by_id), [])
+        copies, site = by_url.get(url, []), up.urlsplit(url).netloc
+        # A feed's link to the employer's address can have more behind it. A number can be another job's on another site
+        same_id = [j for i in sorted(job_ids(url)) for j in by_id.get(i, [])]
+        copies = [*copies, *(j for j in same_id if not copies or up.urlsplit(j["url"]).netloc == site)]
         if not copies:
             continue
         slot = f"tracked:{roles.name_of(p)}"

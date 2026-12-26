@@ -122,6 +122,16 @@ class PublicAddressesOnly(unittest.TestCase):
                 self.assertIsNone(web.get("http://jobs.example/"))
                 self.assertEqual(net.connected, [PUBLIC])
 
+    def test_a_port_that_browsers_refuse_is_never_connected_to(self) -> None:
+        for port, reached in ((22, False), (25, False), (6667, False), (10080, False), (80, True), (8443, True)):
+            site = f"jobs.example:{port}"
+            web._robots[f"http://{site}"] = (None, 0.0)
+            pages = {"jobs.example/": page("", 302, Location=f"http://{site}/next"), f"{site}/next": page("next")}
+            for url, connected in ((f"http://{site}/next", [PUBLIC]), ("http://jobs.example/", [PUBLIC, PUBLIC])):
+                with self.subTest(url, port=port), FakeNet({"jobs.example": [PUBLIC]}, pages) as net:
+                    self.assertEqual(web.get(url), "next" if reached else None)
+                    self.assertEqual(net.connected, connected if reached else connected[1:])
+
     def test_a_redirect_to_a_scheme_other_than_http_or_https_is_refused(self) -> None:
         for target in ("file:///etc/passwd", "ftp://jobs.example/jobs", "data:text/plain,hello", "gopher://x/"):
             pages = {"jobs.example/": page("", 302, Location=target)}

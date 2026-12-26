@@ -205,6 +205,7 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 |---|---|
 | Only http and https are fetched | `sites.is_web`, in `web.get` and `direct.status` |
 | Only public addresses are connected to. Refused are private, loopback, link-local, shared (`100.64.0.0/10`), multicast, unspecified and reserved addresses. So are NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) and 6to4 (`2002::/16`), which can stand for a private one | `connections.is_public` (`TRANSLATED`) |
+| The ports of other services, such as 22 for SSH and 25 for email, are never connected to. Browsers refuse the same ones ([Fetch](https://fetch.spec.whatwg.org/#port-blocking)) | `connections.REFUSED_PORTS`, in `connections.connect_public` |
 | An IPv4 address written as IPv6 is checked as IPv4. OWASP: "Unmap or canonicalize an address to its native IPv4 form" ([cheat sheet](https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md)) | `connections.is_public` |
 | Every address a host resolves to is checked, and one that is not public refuses the whole fetch. The socket connects to an address from that same answer, so a second lookup cannot change it | `connections.connect_public`, through `GuardedHTTPConnection` and `GuardedHTTPSConnection` |
 | HTTPS still checks the certificate against the host's name, not the address | `connections.GuardedHTTPSConnection` |

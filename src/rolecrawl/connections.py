@@ -23,6 +23,14 @@ READ_CHUNK = 64 * 1024  # bytes read at a time, so a body is cut off within one 
 # Named because Python judges them differently from version to version: NAT64 and 6to4 reach IPv4 hosts,
 # a private one included, through a gateway (OWASP's SSRF cheat sheet lists NAT64).
 TRANSLATED = tuple(ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16"))
+# The ports of other services, such as 22 for SSH and 25 for email, where no browser sends a request either: a page could
+# speak to one through it. The list is https://fetch.spec.whatwg.org/#port-blocking.
+REFUSED_PORTS = frozenset({
+    1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110,
+    111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532,
+    540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061,
+    6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+})  # fmt: skip
 
 
 class NotPublicError(OSError):
@@ -74,6 +82,9 @@ def connect_public(
     is for these two steps alone: a site that resets or stalls what follows, such as the TLS handshake, was reached.
     """
     host, port = address
+    if port in REFUSED_PORTS:
+        _log.warning("Refused to connect to %s: port %d is for another service than the web", host, port)
+        raise OSError(f"port {port} of {host} is for another service than the web")
     try:
         answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     except OSError as e:

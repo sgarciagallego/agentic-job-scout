@@ -72,6 +72,21 @@ class CompanyLists(unittest.TestCase):
             self.assertEqual(json.loads(shipped.read_text(encoding="utf-8")), [{"ats": "ashby", "slug": "Acme"}])
             self.assertEqual(json.loads(mine.read_text(encoding="utf-8")), [{"ats": "lever", "slug": "beta"}])
 
+    def test_a_board_found_twice_is_added_once_and_one_in_both_lists_is_read_once(self) -> None:
+        beta, gamma = {"ats": "lever", "slug": "beta"}, {"ats": "lever", "slug": "gamma"}
+        with tempfile.TemporaryDirectory() as tmp:
+            shipped, mine = Path(tmp) / "data.json", Path(tmp) / "data" / "companies.json"
+            shipped.write_text("[]", encoding="utf-8")
+            with (
+                mock.patch.object(common, "COMPANIES", shipped),
+                mock.patch.object(common, "MY_COMPANIES", mine),
+                mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
+            ):
+                self.assertEqual(common.load_companies(), [])
+                self.assertEqual(common.add_companies([beta, beta | {"slug": "Beta"}, gamma]), [beta, gamma])
+                shipped.write_text(json.dumps([beta]), encoding="utf-8")  # as when a later version ships it too
+                self.assertEqual(common.load_companies(), [beta, gamma])
+
 
 BAD_SLUGS = {
     # Each would take its board's address to another host, or to another path on the same host
@@ -96,6 +111,23 @@ class BoardSlugs(unittest.TestCase):
     def test_a_slug_that_would_change_the_host_or_path_is_refused(self) -> None:
         for ats, slugs in BAD_SLUGS.items():
             for slug in slugs:
+                with self.subTest(ats=ats, slug=slug):
+                    self.assertFalse(common.slug_ok({"ats": ats, "slug": slug}))
+
+    def test_no_ats_takes_a_slug_that_holds_more_than_its_place_in_the_address(self) -> None:
+        anywhere = ["", "..", "../x", "a/b", "a?b", "a#b", "a@x.example", "a b", "acme\r\nX-Other: 1", "x.example/?"]
+        in_the_host = ("recruitee", "pinpoint", "personio", "hibob", "teamtailor", "breezy")
+        in_the_path = ("greenhouse", "ashby", "lever", "workable", "smartrecruiters")
+        for ats in common.SLUGS:
+            bad = list(anywhere)
+            if ats in in_the_host:  # one label: a dot would name another host, and no label is over 63 long
+                bad += ["x.example", "acme_labs", "-acme", "acme-", "a" * 64]
+            elif ats in in_the_path:
+                bad += [".hidden", "a" * 101]
+            else:
+                self.assertEqual(ats, "workday")
+                bad += ["acme", "x.example/wd1/site", "acme/wd1/" + "a" * 101, "acme/wd1/site?x"]
+            for slug in bad:
                 with self.subTest(ats=ats, slug=slug):
                     self.assertFalse(common.slug_ok({"ats": ats, "slug": slug}))
 

@@ -953,6 +953,48 @@ class YourOwnList(unittest.TestCase):
                 elif pattern != "KSh)|(":  # which goes in, and changes what the rest of it finds
                     self.assertRaises((re.error, OverflowError), figures._pattern, {code: pattern})
 
+    def test_a_number_that_is_none_and_an_entry_that_lacks_a_line_are_named(self) -> None:
+        hosts, pay_of = (
+            (files.SHIPPED / f"data/{name}.toml").read_text(encoding="utf-8") for name in ("hosts", "market-pay")
+        )
+        for name, text, old, new, wrong in (
+            ("hosts", hosts, "default_gap = 0.25", 'default_gap = "a quarter"', "default_gap that is no number"),
+            ("hosts", hosts, "max_gap = 10", "max_gap = -1", "max_gap that is no number"),
+            ("hosts", hosts, "discover_gap = 1.0", "discover_gap = inf", "discover_gap that is no number"),
+            ("hosts", hosts, "min_hours = 6", 'min_hours = "six"', "feeds.min_hours that is no number"),
+            ("hosts", hosts, '"api.lever.co" = 1.0', '"api.lever.co" = "x"', 'gaps."api.lever.co" that is no number'),
+            (
+                "hosts",
+                hosts,
+                'path = "/api/remote-jobs"',
+                "",
+                "no right line for path in an entry of [[documented_apis]]",
+            ),
+            ("market-pay", pay_of, "min_salaries = 20", 'min_salaries = "x"', "min_salaries that is no number"),
+            ("market-pay", pay_of, 'page = "react developer"', "", "no right line for page in an entry of [[pages]]"),
+            (
+                "market-pay",
+                pay_of,
+                'titles = ["full stack"]',
+                "titles = 3",
+                "no right line for titles in an entry of [[pages]]",
+            ),
+            (
+                "hosts",
+                hosts,
+                "default_gap = 0.25",
+                'default_gap = "0.5"',
+                "",
+            ),  # a text that holds one is read, as before
+            ("market-pay", pay_of, "min_salaries = 20", 'min_salaries = "5"', ""),
+            ("hosts", hosts, 'terms = "https://himalayas.app/api"', "", ""),  # it is there for people alone
+        ):
+            self.assertIn(old, text)
+            with self.subTest(new or old), mock.patch.object(files, "user_dir", return_value=self.folder):
+                mine = self.copy(name, text.replace(old, new, 1))
+                (said,) = files.list_problems(name) or [""]
+                self.assertTrue(said.startswith(f"{mine} has {wrong}. Write it as in ") if wrong else not said, said)
+
     def test_a_language_that_no_date_can_be_written_in_is_named(self) -> None:
         """By the same verdict as places.long_date gives, where it would stop a letter that is paid for."""
         months = [f"month {n}" for n in range(1, 13)]
@@ -999,8 +1041,8 @@ class YourOwnList(unittest.TestCase):
             shipped = files.read_toml(files.SHIPPED / f"data/{name}.toml")
             with self.subTest(name):
                 self.assertLessEqual(set(parts), shipped.keys())
-            for part in files.IN_EACH.keys() & set(parts):
-                for entry in shipped[part].values():
+            for part in files.IN_EACH.keys() & shipped.keys():
+                for entry in shipped[part].values() if isinstance(shipped[part], dict) else shipped[part]:
                     self.assertLessEqual(set(files.IN_EACH[part]), entry.keys())
 
     def test_a_part_with_nothing_in_it_is_enough_and_an_older_copy_is_still_read(self) -> None:

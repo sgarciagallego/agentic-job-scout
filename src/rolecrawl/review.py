@@ -1,6 +1,6 @@
-"""Stage 3, review: the AI reads each advert against Evidence.md and decides if it fits.
+"""Stage 3, review: Claude reads each advert against Evidence.md and decides if it fits.
 
-The AI gets no tools, and the advert is treated as data. The call goes through
+Claude gets no tools, and the advert is treated as data. The call goes through
 `llm.verdict`, to the AI and the model that the settings name for reviews. Only
 listings that passed the gate are sent, up to `max_reviews_per_run`.
 """
@@ -118,7 +118,7 @@ def employment_terms(cfg: Config) -> str:
 
 
 def advert_block(job: Job) -> str:
-    """The advert as the AI sees it: the board's fields, any doubt the gate raised about the place, then the text.
+    """The advert as Claude sees it: the board's fields, any doubt the gate raised about the place, then the text.
 
     It's built with `files.as_data`, as research's is, so the advert can't close its own block.
     """
@@ -235,7 +235,7 @@ class Kept:
 
 
 def review_one(job: Job, cfg: Config, evidence: str, kept: Kept | None = None) -> dict[str, Any]:
-    """The AI's verdict on one advert, or {"decision": "error", ...} if the call fails. One in `kept` is not asked again.
+    """Claude's verdict on one advert, or {"decision": "error", ...} if the call fails. One in `kept` is not asked again.
 
     That one has the `fault`, which publish.review_failure explains, and in `reason` what the AI said of it, which only
     the day's file may show.
@@ -293,7 +293,7 @@ def review_one(job: Job, cfg: Config, evidence: str, kept: Kept | None = None) -
 def review(jobs: list[Job], cfg: Config, workers: int = 3, kept: Kept | None = None) -> list[Job]:
     """Add a `verdict` to each listing, reviewing a few at a time.
 
-    Once the AI is out of reach no other call is started, and that error is raised when those under way have ended.
+    Once Claude is out of reach no other call is started, and that error is raised when those under way have ended.
     Each listing reviewed by then has its verdict, as it is paid for, and the others have none. Beside it is `by`, the
     AI and the model that gave it: a listing saved without one is from before that was kept. `kept` has the ratings of
     a run that was stopped, and gets those of this one.

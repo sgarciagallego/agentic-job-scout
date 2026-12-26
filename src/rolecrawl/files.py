@@ -24,6 +24,7 @@ import glob
 import importlib
 import importlib.resources
 import json
+import math
 import os
 import re
 import shutil
@@ -919,6 +920,8 @@ LISTS = (*NEEDED, "models")
 IN_EACH = {
     "countries": ("code", "places", "region", "short"),
     "currencies": ("pattern", "symbol", "usd"),
+    "documented_apis": ("host", "path"),
+    "pages": ("page", "titles"),
 }
 
 
@@ -929,6 +932,10 @@ def _in_table(part: str, mine: dict[str, Any], shipped: dict[str, Any]) -> Itera
     right = next(iter(shipped.values())) if needed else {}
     for name, entry in mine.items():
         at = f"{part}.{toml_key(name)}"
+        if isinstance(entry, str | int | float) and any(isinstance(e, int | float) for e in shipped.values()):
+            if not _a_number(entry):
+                yield f"{at} that is no number"
+            continue
         if part == "gaps" and isinstance(entry, str):  # a gap label's words can be one text, as in your settings
             continue
         if forms and _form(entry) not in forms:
@@ -955,6 +962,14 @@ def _alike(mine: object, theirs: object) -> bool:
     if isinstance(theirs, list):
         return isinstance(mine, list) and all(_alike(one, theirs[0] if theirs else "") for one in mine)
     return isinstance(mine, type(theirs)) if isinstance(theirs, str | dict) else type(mine) in (int, float)
+
+
+def _a_number(value: Any) -> bool:
+    """Whether rolecrawl can count with this: a number from 0, or a text that holds one."""
+    try:
+        return 0 <= float(value) < math.inf
+    except (TypeError, ValueError):
+        return False
 
 
 def _fits_a_figure(code: str, pattern: str) -> bool:
@@ -1006,6 +1021,12 @@ def reference(name: str) -> dict[str, Any]:
             wrong.append(f"{_form(yours)} in place of {form}".format(part, part))
         elif isinstance(theirs, list) and not _alike(yours, theirs):
             wrong.append(f"{part} that is no {_KINDS[list]}")
+        elif isinstance(theirs, int | float) and not _a_number(yours):
+            wrong.append(f"{part} that is no number")
+        elif isinstance(theirs, list):
+            lines = IN_EACH.get(part, ())
+            if odd := [n for n in lines if not all(_alike(one.get(n), theirs[0][n]) for one in yours or ())]:
+                wrong.append(f"no right line for {ui.joined(odd)} in an entry of [[{part}]]")
         elif isinstance(theirs, dict) and part != "prices":  # llm.prices checks those of the AI in use alone
             wrong += _in_table(part, mine[part], theirs)
     if wrong:

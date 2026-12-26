@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from typing import Any, ClassVar
+from unittest import mock
 
 from rolecrawl import figures, places
 from rolecrawl.gate import Rules, drop_reason
@@ -234,10 +235,15 @@ class MarketPay(unittest.TestCase):
             self.assertEqual(p["pay_max"], 80000)
 
     def test_a_senior_page_with_too_few_salaries_falls_back_to_the_role_at_any_level(self) -> None:
-        with self.figures(senior_ios_developer=self.page(90000, n=17), ios_developer=self.page(80000, n=44)):
-            p = pay(listing(title="Senior iOS Developer", text="Swift."), [], None)
-        self.assertEqual(self.asked, ["senior ios developer", "ios developer"])
-        self.assertEqual(p["pay_max"], 90000)
+        for least in (20, "20"):  # as a number or a text, in your own copy of the list
+            with (
+                self.subTest(least),
+                mock.patch.dict("rolecrawl.pay._MARKET", min_salaries=least),
+                self.figures(senior_ios_developer=self.page(90000, n=17), ios_developer=self.page(80000, n=44)),
+            ):
+                p = pay(listing(title="Senior iOS Developer", text="Swift."), [], None)
+                self.assertEqual(self.asked, ["senior ios developer", "ios developer"])
+                self.assertEqual(p["pay_max"], 90000)
 
     def test_the_table_has_the_rounded_rate_with_its_credit_and_the_fold_the_exact_figures(self) -> None:
         page = self.page(74999, n=1454) | {"title": "ios developer", "period": "6 months to 22 Dec 2026"}

@@ -131,8 +131,8 @@ def connect_public(
     """
     host, port = address
     if port in REFUSED_PORTS or not 0 < port < 65536:  # a system can keep the low 16 bits, which make 65558 port 22
-        _log.warning("Refused to connect to %s: port %d is for another service than the web", host, port)
-        raise OSError(f"port {port} of {host} is for another service than the web")
+        _log.warning("Refused to connect to %s: port %d belongs to a service other than the web", host, port)
+        raise OSError(f"port {port} of {host} belongs to a service other than the web")
     try:
         answers = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
     except OSError as e:

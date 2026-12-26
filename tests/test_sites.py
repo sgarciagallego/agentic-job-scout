@@ -136,7 +136,13 @@ class OwnPort(unittest.TestCase):
         from rolecrawl import sites
 
         odd = "%3A443 :+443 :4_43 :08080 :\uff14\uff14\uff13 %2e"
-        for host in ("%61cme.example", "acme.example: 443", *(f"acme.example{end}" for end in odd.split())):
+        for host in (
+            "%61cme.example",
+            "acme.example: 443",
+            *(f"acme.example{end}" for end in odd.split()),
+            "[::1]%3A443",
+            "[::1]:+443",
+        ):
             with self.subTest(host):
                 self.assertFalse(sites.is_web(f"https://{host}/jobs"))
         for url in (
@@ -145,7 +151,8 @@ class OwnPort(unittest.TestCase):
             "https://[2606:2800:21f:cb07::1]/",
             "https://[2606:2800:21f:cb07::1]:8443/",
             "https://caf%C3%A9.example?at=%3A443",
-            "http://[fe80::1%25eth0]:8080/",  # your own, for notify_url
+            "http://[fe80::1%eth0]:8080/",  # your own, for notify_url
+            "http://[fe80::1%25eth0]:8080/",
         ):
             with self.subTest(url):
                 self.assertTrue(sites.is_web(url))

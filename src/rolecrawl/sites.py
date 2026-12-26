@@ -8,13 +8,16 @@ import urllib.parse
 
 # A host that hides its port or a letter. Python reads %3A443, :+443, :4_43 and :0443 as port 443, so each would pass for
 # one more site. An escape may stand for a letter outside English (RFC 3986, 3.2.2), and urllib writes one in a redirect.
-# %25 comes before the network card in your own IPv6 address, and connections.connect_public refuses anyone else's.
-_ODD_HOST = re.compile(r"(?i)%(?!25|[89a-f][0-9a-f])|:(?!(?:[1-9][0-9]*)?$)[^\[\]:]*$")
+_ODD_HOST = re.compile(r"(?i)%(?![89a-f][0-9a-f])|:(?!(?:[1-9][0-9]*)?$)[^:]*$")
 
 
 def is_web(url: str) -> bool:
-    """Whether a URL is http or https, the only schemes the pipeline fetches, with a host that is written plainly."""
-    m = re.match(r"(?i)https?://([^/?#]*)", url)
+    """Whether a URL is http or https, the only schemes the pipeline fetches, with a host that is written plainly.
+
+    An IPv6 address in its brackets is, whatever stands there. Your own can name a network card, as in [fe80::1%eth0],
+    and connections.connect_public refuses anyone else's.
+    """
+    m = re.match(r"(?i)https?://(?:\[[^\[\]/?#]*\])?([^/?#]*)", url)
     return bool(m and not _ODD_HOST.search(m[1]))
 
 

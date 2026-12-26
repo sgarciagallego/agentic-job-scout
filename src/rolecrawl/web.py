@@ -199,6 +199,9 @@ def _fetch_robots(origin: str) -> tuple[str, int]:
         if pace.note_refusal(req.full_url, e):
             _robots_until[origin] = time.time() + (pace.retry_after(e) or 0.0)
         return "", e.code
+    except RobotsRefusedError as e:  # it redirects to a site that is left alone, so this one waits for that too
+        pace.note_refused_by(str(e).lower())
+        return "", 429
     except urllib.error.URLError as e:
         # The site itself, not one its robots.txt redirects to: that site answered, with no robots.txt to read.
         if (

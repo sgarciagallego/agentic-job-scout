@@ -401,6 +401,7 @@ class WhyAFetchFailed(unittest.TestCase):
                 self.assertEqual(web.get("http://new.example/jobs"), None if left_alone else "jobs")
                 self.assertEqual(len(net.connected), 1 if left_alone else 3)
                 self.assertEqual("www.example" in pace._next_slot, not left_alone)
+                self.assertEqual(pace.refused_by(), {"www.example"} if left_alone else set())  # so a run waits for it
 
     def test_robots_txt_saying_no_is_its_own_reason(self) -> None:
         rules = robots.Robots("User-agent: *\nDisallow: /", "rolecrawl")

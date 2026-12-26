@@ -32,9 +32,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import IO, Any, ClassVar, Literal, LiteralString
+from typing import IO, Any, ClassVar
 
-from . import files, names, robots, settings, ui
+from . import files, names, robots, settings, sites, systems, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
@@ -71,28 +71,6 @@ ROBOTS_OLDEST = 30  # days: how old a copy may stand in while the site cannot gi
 # plus whatever later stages add (score, verdict, pay_info and so on).
 Job = dict[str, Any]
 Config = dict[str, Any]
-
-
-class Plain(names.Reason):
-    """A check's failure built only from fixed text and numbers, by `plain`: safe for a log or an alert.
-
-    It quotes nothing from your letter, CV, evidence or settings, so a draft alert can show it.
-    """
-
-
-def plain(
-    label: Literal["CV", "Cover letter"], template: LiteralString, *numbers: int, short: LiteralString = ""
-) -> Plain:
-    """A failure such as "CV: 3 pages, expected at most 2". The templates must be literals, and only numbers fill them.
-
-    `short` is what the alert of a failed draft says of it, and is needed only for what can fail one: "the CV has 3
-    pages, and may have 2".
-    """
-    if not all(type(n) is int for n in numbers):
-        raise TypeError("only whole numbers can fill a plain failure")
-    what = "the CV" if label == "CV" else "the cover letter"
-    told = f"{short.format(*numbers, what=what)}. Its Application note says what to fix." if short else ""
-    return Plain(f"{label}: " + template.format(*numbers), told)
 
 
 def config_path() -> Path:
@@ -218,14 +196,13 @@ def say_one_day(cfg: Config, chosen: bool = False) -> None:
         return
     if not (chosen or ui.watched(sys.stderr)):
         return
-    from . import schedule  # here: schedule imports this module
 
     with contextlib.suppress(OSError, ValueError):  # where it cannot be noted that this was said, it is not said
         if load_state("notices.json", {}).get("one_run_day"):
             return
         save_state("notices.json", {"one_run_day": True})
         if not chosen:
-            restart = "docker compose restart rolecrawl" if schedule.in_image() else f"{files.program()} schedule"
+            restart = "docker compose restart rolecrawl" if systems.in_image() else f"{files.program()} schedule"
             ui.warn(
                 f"Runs start on {days[0]} only",
                 'if you chose that, there is nothing to do, and this is said once. Setup used to read "Monday to Friday" '
@@ -266,7 +243,7 @@ class LogFormatter(logging.Formatter):
     """Says in a line that the disk is full. A traceback would hide the one thing to do, and is no sign of a bug."""
 
     def formatException(self, ei: Any) -> str:  # noqa: N802 - the name logging calls it by
-        return "The disk is full." if disk_full(ei[1]) else super().formatException(ei)
+        return "The disk is full." if files.disk_full(ei[1]) else super().formatException(ei)
 
 
 class TerminalFormatter(LogFormatter):
@@ -298,7 +275,7 @@ class LogFile(logging.FileHandler):
     """A log that says nothing of a full disk: Python's own would print a traceback for each line, over the message."""
 
     def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - the name logging calls it by
-        if not disk_full(sys.exc_info()[1]):
+        if not files.disk_full(sys.exc_info()[1]):
             super().handleError(record)
 
 
@@ -334,66 +311,6 @@ def same_file(stream: IO[str] | None, path: Path) -> bool:
         return os.path.samestat(os.fstat(stream.fileno()), path.stat())
     except (AttributeError, OSError, ValueError):  # no fileno, a stream with no file or a closed one, no file yet
         return False
-
-
-def is_web(url: str) -> bool:
-    """Whether a URL is http or https, the only schemes the pipeline fetches."""
-    return url.lower().startswith(("https://", "http://"))
-
-
-# Sites whose terms ban automated collection, never read by rolecrawl and blocked from the AI's research (ai_*.py).
-# A project rule, not a preference, so it lives here: a user's copy of data/hosts.toml replaces the shipped one whole,
-# and a copy made to tune pacing would drop it. Each name covers its subdomains too. never_read and Claude Code know a
-# country site by its name (NEVER_READ_NAMES). The block lists of the APIs take no wildcard, so they block those named here.
-NEVER_READ = (
-    "linkedin.com",
-    "lnkd.in",  # LinkedIn's own short links
-    "indeed.com",
-    "indeed.co.uk",
-    "glassdoor.com",
-    "glassdoor.co.uk",
-    "glassdoor.ca",
-    "glassdoor.com.au",
-    "glassdoor.de",
-    "glassdoor.es",
-    "glassdoor.fr",
-    "glassdoor.ie",
-    "glassdoor.at",
-    "glassdoor.be",
-    "glassdoor.ch",
-    "glassdoor.co.in",
-    "glassdoor.co.nz",
-    "glassdoor.co.za",
-    "glassdoor.com.ar",
-    "glassdoor.com.br",
-    "glassdoor.com.hk",
-    "glassdoor.com.mx",
-    "glassdoor.it",
-    "glassdoor.nl",
-    "glassdoor.pl",
-    "glassdoor.pt",
-    "glassdoor.se",
-    "glassdoor.sg",
-    "levels.fyi",
-)
-# Names that belong to one of those sites under any country's ending: .nl, .co.nz or .com.br. Two letters are always
-# a country, so no list of them grows old. Levels.fyi has one address, and "levels" is anyone's word.
-NEVER_READ_NAMES = ("linkedin", "indeed", "glassdoor")
-_COUNTRY_SITE = re.compile(rf"(?:^|\.)(?:{'|'.join(NEVER_READ_NAMES)})\.(?:com?\.)?[a-z]{{2}}$")
-
-
-def never_read(url: str) -> bool:
-    """Whether an address is on a site in NEVER_READ, on its site for a country, or on a subdomain of either."""
-    try:
-        # As urllib connects: escapes in the host are undone first, so %6c is l and %3A443 is a port.
-        netloc = urllib.parse.unquote(urllib.parse.urlsplit(url.strip()).netloc)
-        host = urllib.parse.urlsplit(f"//{netloc}").hostname or ""
-    except ValueError:  # no address at all, such as http://[: nothing can fetch it
-        return False
-    with contextlib.suppress(UnicodeError):  # as the name is looked up: wide letters and other full stops are plain
-        host = host.encode("idna").decode("ascii").lower()
-    host = host.rstrip(".")
-    return any(host == site or host.endswith("." + site) for site in NEVER_READ) or bool(_COUNTRY_SITE.search(host))
 
 
 def version() -> str:
@@ -571,12 +488,12 @@ class _WebRedirects(urllib.request.HTTPRedirectHandler):
         headers: http.client.HTTPMessage,
         newurl: str,
     ) -> urllib.request.Request | None:
-        if not is_web(newurl):
+        if not sites.is_web(newurl):
             _log.warning("Refused a redirect from %s to an address that is not http or https", req.host)
             raise urllib.error.HTTPError(
                 req.full_url, code, "redirect to a scheme other than http or https", headers, fp
             )
-        if never_read(newurl):  # a short link or a closed advert can lead to a site whose terms ban bots
+        if sites.never_read(newurl):  # a short link or a closed advert can lead to a site whose terms ban bots
             _log.warning("Refused a redirect from %s to a site rolecrawl never reads", req.host)
             raise urllib.error.HTTPError(req.full_url, code, "redirect to a site rolecrawl never reads", headers, fp)
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
@@ -657,7 +574,7 @@ def read_capped(r: http.client.HTTPResponse, url: str) -> bytes | None:
     return b"".join(pieces)
 
 
-_HOSTS = files.reference("hosts", "default_gap", "max_gap", "gaps", "feeds")
+_HOSTS = files.reference("hosts")
 # Your own copy of hosts.toml can be older than an entry here, so the shipped ones are always read too.
 _SHIPPED_HOSTS = files.read_toml(files.SHIPPED / "data/hosts.toml")
 _SHIPPED_APIS = _SHIPPED_HOSTS["documented_apis"]
@@ -1226,7 +1143,7 @@ def _fetch(
     notify_url, often on your home network: those use the system's opener. A body over MAX_BODY is
     no answer either way.
     """
-    if not is_web(url):
+    if not sites.is_web(url):
         return Fetched(None, Refusal.NOT_WEB)
     if polite:
         if not allowed(url):
@@ -1284,17 +1201,6 @@ def get_json(url: str, **kw: Any) -> Any:
         return json.loads(body) if body else None
     except ValueError:
         return None
-
-
-DISK_FULL = names.Reason(
-    "The disk is full, so this stopped. Free some space, then run it again.",
-    "The disk is full. Free some space, and the next run catches up.",
-)
-
-
-def disk_full(e: BaseException | None) -> bool:
-    """Whether an error is the system refusing a write for want of room: a full disk, or your quota on it."""
-    return isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
 
 
 MAX_ADVERT = 200_000  # characters kept of one advert's text: Claude is shown the first 14,000, or 16,000 in research

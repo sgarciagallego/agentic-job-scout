@@ -23,9 +23,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import ai, common, files, llm, names, roles, schedule, settings, ui
+from . import ai, common, files, llm, names, roles, schedule, settings, systems, ui
 from .common import CACHE, LOGS, STATE, Config
-from .liveness import frontmatter
+from .yaml_text import frontmatter
 
 log = logging.getLogger(__name__)
 
@@ -133,7 +133,7 @@ class Steps(NamedTuple):
 
 def steps() -> Steps:
     me = files.program()
-    if schedule.in_image():
+    if systems.in_image():
         up = "docker compose up -d, outside the container"
         return Steps(
             "Run docker compose restart, outside the container.",
@@ -671,7 +671,7 @@ def watcher(cards: Board, lines: dict[str, str], system: System, now: datetime) 
             UNKNOWN, "not known, as " + ("its lock cannot be opened" if going is None else "the system did not answer")
         )
     if system.watcher:
-        if schedule.in_image() and not (beat or said):  # a new container, set up and not started yet
+        if systems.in_image() and not (beat or said):  # a new container, set up and not started yet
             what = "The watcher has not been started yet, so nothing acts on the cards you move."
             return Watching(STOPPED, NOT_STARTED, Problem("The watcher", what, steps().watcher))
         what = f"The watcher has stopped, so nothing acts on the cards you move.{looked}"

@@ -1260,7 +1260,8 @@ class Links:
         if opener is None or robots_opener is None:
             sys.path.insert(0, str(ROOT / "src"))
             # The project's own guarded openers (fetching checklist): public addresses only, no proxy.
-            from rolecrawl.common import NO_REDIRECT_OPENER, OPENER, never_read
+            from rolecrawl.common import NO_REDIRECT_OPENER, OPENER
+            from rolecrawl.sites import never_read
 
             opener = opener or (lambda r, t: NO_REDIRECT_OPENER.open(r, timeout=t))
             robots_opener = robots_opener or (lambda r, t: OPENER.open(r, timeout=t))

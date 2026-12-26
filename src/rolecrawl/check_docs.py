@@ -31,12 +31,13 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from . import ai_program, binned, check_look, files, layout, names, render, roles, scratch, theme, ui
-from .common import Config, config, plain
-from .liveness import frontmatter
+from . import ai_program, binned, check_look, files, layout, names, render, roles, scratch, systems, theme, ui
+from .common import Config, config
+from .names import plain
 from .settings import rule_regex
 from .verify_claims import check_folder, check_roles
 from .verify_claims import load_settings as load_claim_settings
+from .yaml_text import frontmatter
 
 # Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
 _cfg: dict[str, Any]
@@ -283,13 +284,11 @@ def without_opening(text: str, page: Path) -> str:
 
 def from_html_warning() -> str:
     """The warning for a check that read the documents' HTML because pdftotext is missing."""
-    from .init import hint  # init imports most modules, this one among them, so only when needed
-
     return (
         "pdftotext (poppler) is missing or failed, so doc_bans, the letter's logistics questions and right_to_work "
         "were checked against the HTML. That includes any text a style hides, marked (in the HTML) when it "
         "fails, and leaves out what secrets_file fills in. Whether a program would read the PDFs as they are written "
-        f"was not checked. For both, install poppler ({hint('poppler')}) and check again."
+        f"was not checked. For both, install poppler ({systems.hint('poppler')}) and check again."
     )
 
 
@@ -423,12 +422,10 @@ PROSE_TIMEOUT = 60  # seconds: it reads one letter, so an answer later than this
 def prose_check(paras: list[str]) -> str:
     """The prose check's report on a cover letter's paragraphs."""
     _load()
-    from .init import hint  # init imports most modules, this one among them, so only when needed
-
     missing = (
         "The cover letter's prose check needs Node.js, which is missing or cannot start where rolecrawl runs. "
         f"{files.cmd_only('node', ai_program.ENV['PATH'])}"
-        f"Install it ({hint('node')}) and check again."
+        f"Install it ({systems.hint('node')}) and check again."
     )
     # On the PATH the check runs with: a scheduled run's own is bare, and ai_program.ENV adds the Node that nvm installed.
     node = files.program_path("node", ai_program.ENV["PATH"])
@@ -556,7 +553,7 @@ def check(folder: Path, only: Sequence[Path] | None = None, printed: bool = True
             early_warn.append(plain(label, "not printed to PDF, so its pages were not counted"))
             bad += placeholder_fails(label, source_html, None)
         elif not p.exists():
-            # These are plain: fixed text and numbers only, so a draft alert can show them (common.plain).
+            # These are plain: fixed text and numbers only, so a draft alert can show them (names.plain).
             bad.append(plain(label, "no PDF next to the HTML (export or print it to PDF)", short="{what} has no PDF"))
             continue
         else:

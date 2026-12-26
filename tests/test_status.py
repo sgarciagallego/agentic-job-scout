@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, cli, common, files, gate, llm, names, publish, relocate, schedule, status, ui
+from rolecrawl import cards, cli, common, files, gate, llm, names, publish, relocate, schedule, status, systems, ui
 
 from . import ASK_SYSTEM
 from .support import CFG, NOTHING_SET_UP, in_the_container, only_in_cloud, own_state_folder, posix_only, wait_for
@@ -250,7 +250,7 @@ class WhatNeedsYou(Fixture):
         self.assertEqual(self.standing().problems, [])
 
     def test_a_full_disk_is_named_before_all_else(self) -> None:
-        self.lines[status.LAST_ATTEMPT] = f"2026-12-24 07:01, stopped: {common.DISK_FULL}"
+        self.lines[status.LAST_ATTEMPT] = f"2026-12-24 07:01, stopped: {files.DISK_FULL}"
         with mock.patch("shutil.disk_usage", return_value=mock.Mock(total=9, free=3_000_000)):
             first, *others = self.standing().problems
         self.assertEqual(first.what, "The disk with the adverts that a run saves has 3 MB left, and it needs 400 MB.")
@@ -401,7 +401,7 @@ class TheWatcher(Fixture):
         ):
             with (
                 self.subTest(says),
-                mock.patch.object(schedule, "in_image", return_value=image),
+                mock.patch.object(systems, "in_image", return_value=image),
                 mock.patch.object(schedule, "can_install", return_value=systemd),
             ):
                 self.assertIn(says, self.problem().fix)

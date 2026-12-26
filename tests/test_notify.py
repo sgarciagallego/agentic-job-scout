@@ -929,7 +929,7 @@ class EveryAlert(unittest.TestCase):
         self.watcher.cut_drafts.add(ROLE)
         self.watcher.draft_again(self.role("Drafting"))
 
-    def plain_failures(self) -> Iterator[common.Plain]:
+    def plain_failures(self) -> Iterator[names.Plain]:
         """Each failure of a draft's checks that its alert can name."""
         page = self.tmp / "CV.html"
         files.write_text(page, "<p>words</p>")
@@ -942,7 +942,7 @@ class EveryAlert(unittest.TestCase):
         for label, pages in product(labels, (None, 12)):
             with mock.patch.object(check_docs, "pdf", return_value=(pages, "")):
                 found += check_docs.check_pdf(pdf, page, 2, label)[1]
-        yield from (each for each in found if isinstance(each, common.Plain))
+        yield from (each for each in found if isinstance(each, names.Plain))
 
     def failed_drafts(self) -> None:
         plain = list(self.plain_failures())

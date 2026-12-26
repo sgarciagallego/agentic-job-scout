@@ -828,13 +828,22 @@ class YourOwnList(unittest.TestCase):
                 self.assertNotIn("a bug", done.stderr)
 
     def test_a_part_in_another_form_is_named_with_the_form_it_needs(self) -> None:
+        pay = 'country = "GB"\ncurrency = "GBP"\nmin_salaries = 9\n'
         with mock.patch.object(files, "user_dir", return_value=self.folder):
             for name, text, says in (
                 ("gap-labels", 'gaps = ["senior*"]\n[same_tool]\n', "gaps as a list in place of [gaps]"),
                 ("gap-labels", "gaps = []\n[same_tool]\n", "gaps as a list in place of [gaps]"),
-                ("market-pay", '[pages]\npage = "nurse"\n', "[pages] in place of [[pages]]"),
-                ("market-pay", 'country = ["GB"]\n', "country as a list in place of country as one value"),
-                ("places", 'languages = ["en-ZA"]\n', "languages as a list in place of [languages]"),
+                ("market-pay", f'{pay}[pages]\npage = "nurse"\n', "[pages] in place of [[pages]]"),
+                (
+                    "market-pay",
+                    pay.replace('"GB"', '["GB"]') + "pages = []\n",
+                    "country as a list in place of country as one value",
+                ),
+                (
+                    "places",
+                    'languages = ["en-ZA"]\nanywhere = []\n[regions]\n[currencies]\n[countries]\n',
+                    "languages as a list in place of [languages]",
+                ),
                 ("tools", 'tools = "Rust"\n', "tools as one value in place of tools as a list"),
             ):
                 mine = self.copy(name, text)
@@ -846,12 +855,17 @@ class YourOwnList(unittest.TestCase):
                     "your copy to use that file instead.",
                 )
 
+    def test_every_part_that_is_needed_is_in_the_list_that_ships(self) -> None:
+        for name, parts in files.NEEDED.items():
+            with self.subTest(name):
+                self.assertLessEqual(set(parts), files.read_toml(files.SHIPPED / f"data/{name}.toml").keys())
+
     def test_a_part_with_nothing_in_it_is_enough_and_an_older_copy_is_still_read(self) -> None:
         with mock.patch.object(files, "user_dir", return_value=self.folder):
             self.copy("gap-labels", "[gaps]\n[same_tool]\n")
-            self.assertEqual(files.reference("gap-labels", "gaps", "same_tool"), {"gaps": {}, "same_tool": {}})
+            self.assertEqual(files.reference("gap-labels"), {"gaps": {}, "same_tool": {}})
             self.copy("tools", "tools = []\n")  # from before also_words
-            self.assertEqual(files.reference("tools", "tools"), {"tools": []})
+            self.assertEqual(files.reference("tools"), {"tools": []})
             self.copy("models", "[models]\n")  # from when only Claude had prices
             self.assertEqual(files.reference("models"), {"models": {}})
 

@@ -33,11 +33,10 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from urllib.parse import unquote
 
-from . import files, pictures, safe_html, scratch, ui
+from . import files, pictures, safe_html, scratch, systems, ui
 from .common import Config
 
 logger = logging.getLogger(__name__)
@@ -82,19 +81,14 @@ class SlowError(RenderError):
     """The browser was stopped, as it took too long."""
 
 
-def system() -> str:
-    """sys.platform as one of "linux", "darwin" and "win32": any other Unix is searched as Linux is."""
-    return sys.platform if sys.platform in ("darwin", "win32") else "linux"
-
-
 def playwright_caches() -> list[Path]:
     """The folders Playwright keeps its browsers in: PLAYWRIGHT_BROWSERS_PATH when set, else the system's own."""
     if given := os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
         return [Path(given)]
     home = Path.home()
-    if system() == "darwin":
+    if systems.system() == "darwin":
         return [home / "Library" / "Caches" / "ms-playwright"]
-    if system() == "win32":
+    if systems.system() == "win32":
         return [Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / "ms-playwright"]
     xdg = os.environ.get("XDG_CACHE_HOME", "")
     caches = [Path(xdg) / "ms-playwright"] if Path(xdg).is_absolute() else []
@@ -103,9 +97,9 @@ def playwright_caches() -> list[Path]:
 
 def installed() -> list[Path]:
     """Where Chrome, Chromium and Edge's installers put them on this system, Chrome first. None on Linux."""
-    if system() == "darwin":
+    if systems.system() == "darwin":
         return [Path(app) for app in MAC_APPS]
-    if system() == "win32":
+    if systems.system() == "win32":
         roots = [Path(root) for name in WINDOWS_ROOTS if (root := os.environ.get(name))]
         return [root / app for app in WINDOWS_APPS for root in roots]
     return []
@@ -122,7 +116,7 @@ def browser() -> str:
         if Path(given).is_file():
             return given
         raise RenderError(f"CHROME_PATH is {given}, which is not a file: point it at the browser, or unset it")
-    if system() != "win32":
+    if systems.system() != "win32":
         for name in BROWSERS:
             if found := shutil.which(name):
                 return found
@@ -130,12 +124,10 @@ def browser() -> str:
         if path.is_file():
             return str(path)
     for cache in playwright_caches():
-        if cached := sorted(cache.glob(PLAYWRIGHT[system()])):
+        if cached := sorted(cache.glob(PLAYWRIGHT[systems.system()])):
             return str(cached[-1])
-    from .init import hint  # init imports this module, so only when it is needed
-
-    names = "Chromium or Chrome" if system() == "linux" else "Chrome, Chromium or Edge"
-    raise RenderError(f"no {names} found to make PDFs: install one ({hint('browser')})")
+    names = "Chromium or Chrome" if systems.system() == "linux" else "Chrome, Chromium or Edge"
+    raise RenderError(f"no {names} found to make PDFs: install one ({systems.hint('browser')})")
 
 
 def secrets(cfg: Config) -> dict[str, str]:

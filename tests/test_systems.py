@@ -374,7 +374,7 @@ def browser(platform: str) -> str:
                 stages.append("`PATH`")
         with searching(platform, home, **roots):
             installed, cache = render.installed(), render.playwright_caches()[-1]
-            pattern = render.PLAYWRIGHT[render.system()]
+            pattern = render.PLAYWRIGHT[systems.system()]
         words = installed_words(home, installed)
         if installed and words and all(finds(p) for p in installed):
             stages.append(words)
@@ -385,7 +385,7 @@ def browser(platform: str) -> str:
 
 def pdf_text(platform: str) -> str:
     """pdftotext's text when it is found, and else none, which check answers by reading the HTML."""
-    from rolecrawl import check_docs, init
+    from rolecrawl import check_docs, systems
 
     pdf = str(ROOT / "tests" / "pdfs" / "chromium-twelve-pages.pdf")
     done = subprocess.CompletedProcess([], 0, "text", "")
@@ -394,7 +394,7 @@ def pdf_text(platform: str) -> str:
             given = check_docs.pdf(pdf)[1]
         with mock.patch("shutil.which", return_value=None):
             missing = check_docs.pdf(pdf)[1]
-        hint = init.hint("poppler")
+        hint = systems.hint("poppler")
     if (given, missing) != ("text", None):
         return "something else"
     if "poppler-utils" in hint:

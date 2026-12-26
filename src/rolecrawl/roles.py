@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-from . import files, names, ui
+from . import files, names, ui, yaml_text
 from .common import Config, Job, config_path, saved, today
 
 INDEX, AD, COMPANY, APPLICATION, PREPARATION = "Index", "Ad", "Company", "Application", "Preparation"
@@ -538,7 +538,6 @@ def restore(cfg: Config, name: str) -> Path:
     """Bring an archived role back to the board, as Shortlisted. `name` is, or uniquely contains, its folder's name."""
     from . import binned, cards  # here: they import this module
     from .draft import set_status
-    from .liveness import frontmatter
 
     hits = [d for d in sorted(archive_dir(cfg).glob("*")) if d.is_dir() and name.lower() in d.name.lower()]
     exact = [d for d in hits if d.name.lower() == name.lower()]
@@ -553,7 +552,7 @@ def restore(cfg: Config, name: str) -> Path:
         )
     index = folder / f"{INDEX}.md"
     text = files.note_text(index)
-    was = frontmatter(text, "status")
+    was = yaml_text.frontmatter(text, "status")
     try:  # out of Archive, nothing else says that you may have applied for it
         binned.mark_restored(cfg, folder)
     except OSError as e:
@@ -638,18 +637,14 @@ UNTITLED = re.compile(r"Untitled(?: \d+)?")  # the names Obsidian gives a new no
 
 def is_stub(text: str) -> bool:
     """Whether a note is a card you add: one whose status is To add, Adding, Add failed or Added."""
-    from .liveness import frontmatter  # here: liveness imports this module
-
-    return text.startswith("---\n") and frontmatter(text, "status") in STUB_STATUSES
+    return text.startswith("---\n") and yaml_text.frontmatter(text, "status") in STUB_STATUSES
 
 
 def is_slip(text: str) -> bool:
     """Whether a note is a card you add whose status is none of the board's, such as "To ad"."""
-    from .liveness import frontmatter  # here: liveness imports this module
-
-    status = frontmatter(text, "status")
+    status = yaml_text.frontmatter(text, "status")
     known = names.current(status) in (*names.STATUSES, *STUB_STATUSES)
-    return bool(text.startswith("---\n") and status and not known and frontmatter(text, names.ADVERT.key))
+    return bool(text.startswith("---\n") and status and not known and yaml_text.frontmatter(text, names.ADVERT.key))
 
 
 def stubs(cfg: Config, cloud: list[Path] | None = None, slips: list[Path] | None = None) -> list[Path]:

@@ -25,7 +25,23 @@ from pathlib import Path
 from typing import Any
 from urllib import parse
 
-from . import binned, changes, collect, common, files, gate, liveness, names, publish, reasons, roles, status, ui
+from . import (
+    binned,
+    changes,
+    collect,
+    common,
+    files,
+    gate,
+    liveness,
+    names,
+    publish,
+    reasons,
+    roles,
+    sites,
+    status,
+    ui,
+    yaml_text,
+)
 from .common import LISTINGS, REVIEWS, Config, Job, key
 from .run import FIT_RANK, watchlist_boards
 from .settings import SETTINGS
@@ -75,7 +91,7 @@ class Asked:
     def __init__(self, text: str) -> None:
         self.text = " ".join(text.split())
         bare = re.fullmatch(r"[\w-]+(\.[\w-]+)+/\S*", self.text)
-        self.link = f"https://{self.text}" if bare else self.text if common.is_web(self.text) else ""
+        self.link = f"https://{self.text}" if bare else self.text if sites.is_web(self.text) else ""
 
     def fits(self, company: str, title: str = "", links: tuple[str, ...] = ()) -> int:
         """How well an advert fits: BY_LINK, BY_COMPANY or BY_WORDS of its company and title, or 0 for not at all.
@@ -231,7 +247,7 @@ def in_tracker(cfg: Config, asked: Asked) -> Iterator[Tracked]:
     cards = roles.stubs(cfg, cloud, slips)
     for card in [*cards, *slips]:
         text = readable(card) or ""
-        advert = liveness.frontmatter(text, names.ADVERT.key)
+        advert = yaml_text.frontmatter(text, names.ADVERT.key)
         yield Tracked(card_fate(card, text), (advert,), set(), asked.fits(card.stem, links=(advert,)))
     for card in cloud:
         yield unread(card, card.stem, asked)
@@ -272,7 +288,7 @@ def role_fate(role: publish.Role) -> Fate:
 
 def card_fate(card: Path, text: str) -> Fate:
     """What to say of a card you added that is no role yet."""
-    at, failed = liveness.frontmatter(text, "status"), liveness.frontmatter(text, names.WHY_FAILED.key)
+    at, failed = yaml_text.frontmatter(text, "status"), yaml_text.frontmatter(text, names.WHY_FAILED.key)
     where = f"a card of yours, at {at}" if at in roles.STUB_STATUSES else "a card of yours, on no column"
     said = [] if at in roles.STUB_STATUSES else [off_the_board(at)]
     if at == names.ADD_FAILED and failed:
@@ -425,7 +441,7 @@ class Teller:
             return f
         else:
             self.dropped(f, s, s.drop)
-        if common.is_web(j["url"]) and not common.never_read(j["url"]):
+        if sites.is_web(j["url"]) and not sites.never_read(j["url"]):
             f.after.append(f"To add this one alone: {files.program()} add {typed(j['url'])}")
         return f
 
@@ -745,7 +761,7 @@ def never_seen(cfg: Config, asked: Asked, days: Days) -> str:
     said = f"Nothing is known of {reasons.quoted(asked.text)}: it is not in {', '.join(places)} or {since if first else 'any saved advert'}.\n"
     said += f"A run saves the adverts it collects for {cfg['keep_run_files_days']} days (keep_run_files_days)"
     said += ". " if first else ", and none are saved now. "
-    if asked.link and common.never_read(asked.link):
+    if asked.link and sites.never_read(asked.link):
         return (
             f"{said}rolecrawl never reads that site. To add this one, give its link on the employer's own site: "
             f"{me} add <link>"

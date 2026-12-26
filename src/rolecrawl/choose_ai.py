@@ -9,7 +9,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from . import ai, answers, asking, common, files, llm, settings, ui
+from . import ai, answers, asking, common, files, llm, settings, systems, ui
 
 # The ways to have an AI, as a person thinks of them, and the rows that are each.
 GROUPS: tuple[tuple[str, Callable[[ai.Provider], bool]], ...] = (
@@ -47,7 +47,7 @@ def not_ready(row: ai.Provider) -> tuple[str, str]:
             if ai.signed_out(row):
                 return f"{title(row)} is signed out", f"to fix it, {ai.sign_in(row)}"
         except ai.Failed as e:
-            here = "cannot be used in the container" if files.in_image() else "is not on this computer"
+            here = "cannot be used in the container" if systems.in_image() else "is not on this computer"
             lacks = here if e.fault is ai.Fault.MISSING else "cannot be used yet"
             return f"{title(row)} {lacks}", e.detail
     elif needs_key(row) and not has_key(row):
@@ -158,7 +158,7 @@ SERVER = "host.docker.internal"  # the name compose.yaml gives the server, insid
 def address(typed: str) -> str:
     """Where a server of your own answers, whole."""
     if not typed.lower().startswith(("http://", "https://")):
-        host = SERVER if files.in_image() else "localhost"
+        host = SERVER if systems.in_image() else "localhost"
         raise ValueError(f"Give the whole address, such as http://{host}:11434/v1.")
     if settings.in_the_clear(typed):
         raise ValueError("Use https:// there, or your evidence would cross the internet unencrypted.")
@@ -171,7 +171,7 @@ def ask_server(have: dict[str, Any], row: ai.Provider, same: bool) -> None:
     `same` says that it did the work before, so the settings hold its own address and model.
     """
     now, usual, hint = have.get("ai_url") if same else "", row.url, ""
-    if files.in_image():
+    if systems.in_image():
         usual = usual.replace("localhost", SERVER)
         hint = (
             f"In a container, localhost is the container itself. {SERVER} is this server, and the AI on it has to "

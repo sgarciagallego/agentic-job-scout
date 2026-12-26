@@ -28,7 +28,6 @@ from rolecrawl import (
     doctor,
     draft,
     files,
-    init,
     names,
     render,
     research,
@@ -37,6 +36,7 @@ from rolecrawl import (
     schedule,
     settings,
     status,
+    systems,
     tracker,
     ui,
 )
@@ -83,7 +83,7 @@ class Fixture(Standing):
             (render, "browser", lambda: "/usr/bin/chromium"),
             (ai_program, "check_version", lambda _: None),
             (render, "to_pdf", lambda source, _cfg, **_: source),
-            (init, "linux", lambda: {"ID": "fedora", "NAME": "Fedora Linux", "VERSION_ID": "45"}),
+            (systems, "linux", lambda: {"ID": "fedora", "NAME": "Fedora Linux", "VERSION_ID": "45"}),
         ):
             self.enterContext(mock.patch.object(target, attribute, value))
         self.enterContext(mock.patch("shutil.which", side_effect=self.which))
@@ -444,6 +444,7 @@ class RateThem(Fixture):
             for name, text, said in (
                 ("models.toml", '{"', "models.toml has a mistake on line 1"),
                 ("models.toml", 'prices = ["a"]', "prices as a list in place of [prices]"),
+                ("gap-labels.toml", "[gaps]\n", "gap-labels.toml has no [same_tool]"),
                 ("companies.json", '{"', "line 1"),
             ):
                 files.write_text(mine / "data" / name, text)
@@ -611,7 +612,7 @@ class EveryDay(Fixture):
         self.not_scheduled()
         self.system = NOTHING_SET_UP._replace(watcher=True)  # as compose.yaml starts it
         with (
-            mock.patch.object(schedule, "in_image", return_value=True),
+            mock.patch.object(systems, "in_image", return_value=True),
             mock.patch.object(render, "browser", side_effect=render.RenderError("none")),
             mock.patch.object(schedule, "cron_runs", side_effect=AssertionError),
         ):
@@ -849,7 +850,7 @@ class AtTheEndOfSetup(Fixture):
         self.not_scheduled()
         self.system = NOTHING_SET_UP._replace(watcher=True)
         with (
-            mock.patch.object(schedule, "in_image", return_value=True),
+            mock.patch.object(systems, "in_image", return_value=True),
             contextlib.redirect_stderr(io.StringIO()) as out,
         ):
             self.assertEqual(doctor.at_the_end_of_init(self.cfg), [])

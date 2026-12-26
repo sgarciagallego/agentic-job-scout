@@ -322,7 +322,7 @@ The deep research reads the duties and the team's problem as well as the require
 
 Light research is sent the advert's link, the job title, the employer's name and the first 1,000 characters of the advert. When you pasted the advert's text, only its first line is sent, as the job title. The rest can hold more than the advert. Of you, it is sent three things: your `country`, your `personal_values` and the language your `locale` names. Its prompt says "a candidate" where it would name you.
 
-Light research, and the web step of deep research below, get web search and page fetching only. They have no files, commands or MCP servers, and treat web pages as data. LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked, because their terms ban bots. rolecrawl never reads them either. The list is in the code (`NEVER_READ` in `common.py`), so a copy of `data/hosts.toml` cannot drop it:
+Light research, and the web step of deep research below, get web search and page fetching only. They have no files, commands or MCP servers, and treat web pages as data. LinkedIn, Indeed, Glassdoor and Levels.fyi are blocked, because their terms ban bots. rolecrawl never reads them either. The list is in the code (`NEVER_READ` in `sites.py`), so a copy of `data/hosts.toml` cannot drop it:
 
 - On the API, both tools refuse them. Its list takes no wildcard, so a country site that the code does not name could still be read.
 - In Claude Code, page fetching refuses them, their subdomains and their sites for any country. Its search has no filter, so one may appear in results, but it cannot be read.
@@ -416,11 +416,12 @@ rolecrawl/                 a clone of the repository
     website.py        the company's own website, from an advert's links or the research
     layout.py         the one format of every note: its headings, rows and limits of words
     roles.py          a role's folder, and the layout of roles from before that format
-    yaml_text.py      reads a property you typed, in each form YAML allows
+    yaml_text.py      reads or sets one property of a note, in each form YAML allows you to type
     restructure.py    brings role folders from before version 4 to the layout after it
     reformat.py       init's offer to give older roles the format of today
     faithful.py       whether what the AI wrote again says what the older notes say
     places.py         countries, regions and currencies, from data/places.toml
+    sites.py          which addresses rolecrawl may read, and the sites that it never does
     files.py          the editable files: your copies, prompts, and writing config.toml
     liveness.py       the closed-role check
     calibrate.py      the calibration report
@@ -429,7 +430,7 @@ rolecrawl/                 a clone of the repository
     export.py         the CSV export of every role
     tracker.py        the Obsidian tracker (.base), its CSS snippet and property types
     names.py          each name you meet in more than one place: statuses, card fields, result words, alerts
-    systems.py        what differs between Linux, macOS and Windows, for the table above
+    systems.py        the system it runs on: what differs on each, whether it is the container, installing a program
     watch.py          acts when you move a card on the board
     undo.py           what moving a card back takes away; cards.py knows where each card was
     spent.py          takes a card you added to the bin, once its role is there

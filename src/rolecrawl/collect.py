@@ -3,7 +3,7 @@
 Every listing comes out in the same shape:
   {src, co, title, loc, date, url, pay, employment, text}
 
-Sources are public APIs and feeds. The sites in common.NEVER_READ, such as LinkedIn and Indeed,
+Sources are public APIs and feeds. The sites in sites.NEVER_READ, such as LinkedIn and Indeed,
 are left out on purpose: their terms ban automated collection. `advert` reads one advert you
 give it by its address.
 """
@@ -52,10 +52,8 @@ from .common import (
     get,
     get_json,
     got_through,
-    is_web,
     load_companies,
     load_state,
-    never_read,
     save_state,
     setup_logging,
     slug_ok,
@@ -63,6 +61,7 @@ from .common import (
 )
 from .liveness import ID, board_of
 from .settings import matcher, title_matcher
+from .sites import is_web, never_read
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
@@ -974,7 +973,7 @@ class Outcome(StrEnum):
 
     FOUND = "found"
     BAD_ADDRESS = "bad address"  # not an http or https address
-    NEVER_READ = "never read"  # a site in common.NEVER_READ
+    NEVER_READ = "never read"  # a site in sites.NEVER_READ
     ROBOTS = "robots"  # the page's robots.txt turns rolecrawl away
     TOO_LONG = "too long"  # the link is too long to compare with its site's robots.txt
     NOT_PUBLIC = "not public"  # the address resolves to a private or local address
@@ -1238,7 +1237,7 @@ REFUSED = {
 def advert(url: str, text: str = "", company: str = "") -> Advert:
     """One advert from its address, or from text you pasted, in the shared listing shape, tried in this order:
 
-    1. A site in common.NEVER_READ is never fetched: its text has to be pasted.
+    1. A site in sites.NEVER_READ is never fetched: its text has to be pasted.
     2. Pasted text is used as it is, and nothing is fetched.
     3. On a job board rolecrawl reads, its reader reads the board and the posting is picked out, so the
        listing keeps the address a later run's crawl gives it.

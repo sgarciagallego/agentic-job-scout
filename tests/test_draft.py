@@ -522,7 +522,7 @@ class WholeDraft(DraftCase):
 
     def test_a_pdf_whose_pages_cannot_be_counted_fails_the_draft_without_writing_it_again(self) -> None:
         from rolecrawl import check_docs
-        from rolecrawl.common import plain
+        from rolecrawl.names import plain
 
         uncounted = plain("CV", check_docs.UNCOUNTED)
         out = self.run_draft([([uncounted], [])])

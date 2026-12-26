@@ -40,10 +40,11 @@ from . import (
 from . import notify as alerts
 from .changes import set_aside
 from .common import Config, Job, key, locked, note_lock, today
-from .liveness import EMPLOYER_PAGE, FOUND_ON, employer_page, frontmatter
+from .liveness import EMPLOYER_PAGE, FOUND_ON, employer_page
 from .notify import desktop
 from .settings import matcher, title_matcher
 from .status import save_status, status_lines
+from .yaml_text import frontmatter
 
 log = logging.getLogger(__name__)
 
@@ -103,7 +104,7 @@ class Role:
         return roles.name_of(self.index)
 
     def get(self, key: str) -> str:
-        """One property as the pipeline reads it (liveness.frontmatter): the text after `key: `.
+        """One property as the pipeline reads it (yaml_text.frontmatter): the text after `key: `.
 
         One optional double quote is dropped at each end. Single quotes and JSON escapes are kept as written.
         A `status` that Obsidian saved as a list of one is read from the line below, as that status.
@@ -143,7 +144,7 @@ def tracked_roles(
     `on_error` passed to it and skipped. So a note never counts as empty, and a role is never tracked twice.
     Only the export passes `on_error`.
 
-    Two readers keep to liveness.frontmatter: liveness.py, which this module imports, so the reverse would be a
+    Two readers keep to yaml_text.frontmatter: liveness.py, which this module imports, so the reverse would be a
     cycle, and changes.mark_tracked, which reads a note and writes it in one step.
     """
     archive = roles.archive_dir(cfg)

@@ -42,6 +42,7 @@ from . import (
     scratch,
     settings,
     status,
+    systems,
     ui,
 )
 from .common import Config
@@ -121,7 +122,7 @@ LACKS = {
 
 def no_word(by: llm.Chosen) -> Check:
     name, fix = choose_ai.title(by.provider), f"Run {by.provider.program} to see."
-    if schedule.in_image():  # where nobody can start it by hand
+    if systems.in_image():  # where nobody can start it by hand
         fix = f"To be sure, {ai.sign_in(by.provider)}."
     return Check(LOOK, f"{name} did not say whether you are signed in", fix)
 
@@ -175,7 +176,7 @@ def pdf_printer(cfg: Config) -> Check:
         fix = to_install("browser")
         if given := os.environ.get("CHROME_PATH"):
             fix = f"{str(e)[0].upper()}{str(e)[1:]}."
-            if schedule.in_image():
+            if systems.in_image():
                 fix = f"CHROME_PATH is {given}, which is not a file in the container. {OUT_OF_ENV}"
         return Check(WRONG, "there is no browser to make PDFs with", fix)
     try:
@@ -187,7 +188,7 @@ def pdf_printer(cfg: Config) -> Check:
         return NO_PDF_YET
     except (OSError, render.RenderError) as e:
         last = str(e).partition("Try again. ")[2] or f"It failed with: {e}"
-        other = to_install("browser") if schedule.in_image() else "To use another browser, put its path in CHROME_PATH."
+        other = to_install("browser") if systems.in_image() else "To use another browser, put its path in CHROME_PATH."
         fix = f"{last.rstrip('.')}. {other}"
         return Check(WRONG, "the browser makes no PDF", fix, f"{ui.short(program)} makes no PDF")
     return Check(FINE, "the browser makes PDFs", said=f"{Path(program).stem} makes PDFs")
@@ -195,11 +196,9 @@ def pdf_printer(cfg: Config) -> Check:
 
 def to_install(program: str) -> str:
     """How to install a program, as a sentence. The container has each of them in its image."""
-    from .init import hint  # here: init imports this module
-
-    if schedule.in_image():
+    if systems.in_image():
         return "The image has it: build or download the image again, outside the container."
-    return f"To install it: {hint(program)}."
+    return f"To install it: {systems.hint(program)}."
 
 
 # ---------- each group, by what you can do with it ----------
@@ -231,7 +230,7 @@ def own_files(vault: Path | None = None) -> list[Check]:
     if locked := [name for name, folder in folders.items() if not can_write(folder)]:
         where = ui.joined([ui.short(folders[name]) for name in locked])
         fix = f"Let your account write to {where}, and check that the disk is not read-only."
-        if schedule.in_image():
+        if systems.in_image():
             fix = f"On the server, give the data folder to the container's user. See {ui.page('deployment.md#cannot-be-written-to')}"
         text = f"rolecrawl cannot write to its {ui.joined(locked)} folder{'s' if locked[1:] else ''}"
         checks.append(Check(WRONG, text, fix))
@@ -436,12 +435,12 @@ def every_day(cfg: Config, vault: status.Vault, system: status.System, twice: bo
         text = "the watcher was not started yet" if watching.words == status.NOT_STARTED else text
         mark = LOOK if watching.state == status.NOT_SET_UP else WRONG
         # In the container, `docker compose up -d` comes after init, whose next steps say so
-        checks.append(Check(mark, text, watching.problem.fix, mid(watching.problem.what), later=schedule.in_image()))
+        checks.append(Check(mark, text, watching.problem.fix, mid(watching.problem.what), later=systems.in_image()))
     elif watching.state == status.RUNNING:
         checks.append(Check(FINE, "the board is watched"))
     elif watching.state == status.NOT_SET_UP and (plan.at or system.cron):
         checks.append(Check(ASIDE, "nothing watches the board, so the cards you move wait", status.steps().watcher))
-    if render.system() == "linux" and at_a_desktop() and not shutil.which("notify-send"):
+    if systems.system() == "linux" and at_a_desktop() and not shutil.which("notify-send"):
         fix = "To get them, install libnotify, or name an address in notify_url."
         checks.append(Check(ASIDE, "notify-send is not here, so you get no alerts on your desktop", fix))
     return checks
@@ -474,7 +473,7 @@ def scheduled_copy(system: status.System) -> Check | None:
 def runs_twice() -> bool:
     """Whether your crontab starts the runs beside a timer or a watcher that does."""
     others = schedule.timer_installed() or schedule.watcher_runs()
-    return bool(others and not schedule.in_image() and schedule.cron_runs(schedule.ASK_WITHIN))
+    return bool(others and not systems.in_image() and schedule.cron_runs(schedule.ASK_WITHIN))
 
 
 # ---------- the command ----------
@@ -522,14 +521,10 @@ def asking(by: llm.Chosen) -> Callable[[], Check]:
 def about() -> str:
     """This rolecrawl and what it runs on, as a bug report needs it."""
     from .cli import version  # here: it starts this module
-    from .init import linux  # and init imports it
 
-    if schedule.in_image():
-        kind = "the container"
-    else:
-        kind = "a clone" if (files.ROOT / "rolecrawl").is_file() else "installed"
+    kind = "the container" if systems.in_image() else "a clone" if (files.ROOT / "rolecrawl").is_file() else "installed"
     system = {"darwin": f"macOS {platform.mac_ver()[0]}", "win32": f"Windows {platform.version()}"}.get(sys.platform)
-    here = linux()
+    here = systems.linux()
     system = system or " ".join(filter(None, (here.get("NAME", platform.system()), here.get("VERSION_ID"))))
     return f"rolecrawl {version()} ({kind}), {system}, Python {platform.python_version()}"
 
@@ -571,9 +566,7 @@ def at_the_end_of_init(cfg: Config) -> list[str]:
     ui.heading("Your setup")
     ui.hint(TRYING)
     end = time.monotonic() + A_MOMENT
-    while (
-        not schedule.in_image() and schedule.watcher_installed() and not schedule.at_work() and time.monotonic() < end
-    ):
+    while not systems.in_image() and schedule.watcher_installed() and not schedule.at_work() and time.monotonic() < end:
         time.sleep(0.1)
     groups = [(title, [c for c in checks if not c.later]) for title, checks in look(cfg, [])]
     show(groups)

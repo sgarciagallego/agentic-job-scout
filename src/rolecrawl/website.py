@@ -16,12 +16,13 @@ from contextlib import suppress
 from urllib.parse import urlsplit
 
 from . import common, names, yaml_text
-from .liveness import set_field
 from .settings import OWN_NETWORK
+from .sites import never_read
+from .yaml_text import set_field
 
 # Sites that hold a page about a company, or its adverts. Each covers its subdomains. A company with the name of one
 # gets no website, as "Medium" may be another company than the one at medium.com.
-# common.NEVER_READ and the job sites of data/hosts.toml (common.site_of) count as well.
+# sites.NEVER_READ and the job sites of data/hosts.toml (common.site_of) count as well.
 NOT_THEIRS = (
     # Hiring platforms
     "applytojob.com", "ashbyhq.com", "avature.net", "bamboohr.com", "comeet.com", "eightfold.ai", "factorialhr.com",
@@ -161,7 +162,7 @@ def _is_another_s(host: str) -> bool:
     """Whether a host is one for a company's adverts, or a job board, a directory or a site where anyone has a page."""
     return bool(
         _CAREERS.search(host)
-        or common.never_read(f"https://{host}")
+        or never_read(f"https://{host}")
         or common.site_of(below := f"x.{host}") != below  # so the job site's own address too
         or any(host == site or host.endswith(f".{site}") for site in NOT_THEIRS)
     )

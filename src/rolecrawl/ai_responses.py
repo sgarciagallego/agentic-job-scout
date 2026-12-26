@@ -8,7 +8,7 @@ The rules and your evidence come first, in one message that the AI keeps for the
 when the AI says it is `completed`. A refusal and an answer that was cut short both come with HTTP 200, so the status of
 the request says nothing about either.
 
-For research, the AI is told which sites to leave alone (`common.NEVER_READ`). Then every address it reports is checked
+For research, the AI is told which sites to leave alone (`sites.NEVER_READ`). Then every address it reports is checked
 against that list, as is every one it wrote, a bare "example.com" included. An answer that has one, or that came without
 a search, is thrown away.
 
@@ -35,7 +35,7 @@ from . import ai_http
 from .ai import PROVIDERS, Answer, Ask, Failed, Fault, Provider, Signs, Usage
 from .ai_anthropic import strict
 from .ai_http import dict_in, number, rows
-from .common import NEVER_READ, never_read
+from .sites import NEVER_READ, never_read
 
 # The models that take a mark where the part to keep ends: GPT-5.6 and later. The ones before it refuse the request
 # (https://developers.openai.com/api/docs/guides/prompt-caching). One that is not known here is asked without the mark,

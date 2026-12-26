@@ -19,7 +19,7 @@ from typing import Any
 
 from .ai import PROVIDERS, Answer, Ask, Failed, Fault, Provider, Signs, Usage, fault_in, key
 from .ai_program import switched_off
-from .common import NEVER_READ
+from .sites import NEVER_READ
 
 # The short names that `review_model` and the other model settings take, as the API's own model IDs.
 ALIASES = {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}

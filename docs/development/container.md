@@ -31,7 +31,7 @@ Try it on a setup from an older version as well, as most people who meet a chang
 | A command that cannot be typed as it is printed | `files.program()` gives it, never a literal |
 | A file or folder that goes when the container does | `files.shared_with_server()` says which stay |
 | A path that means nothing on the server | `files.on_server()` says where it is there |
-| A step only a desktop has, such as dragging a file, signing in or installing | `files.in_image()` tells the two apart |
+| A step only a desktop has, such as dragging a file, signing in or installing | `systems.in_image()` tells the two apart |
 
 In a test, `support.in_the_container()` stands in for all of this.
 

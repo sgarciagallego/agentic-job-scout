@@ -651,7 +651,7 @@ class Settings(unittest.TestCase):
             own_state_folder(self)
             with (
                 self.subTest(in_the_container=here),
-                mock.patch("rolecrawl.schedule.in_image", return_value=here),
+                mock.patch("rolecrawl.systems.in_image", return_value=here),
                 mock.patch("sys.stderr.isatty", return_value=True, create=True),
                 mock.patch("rolecrawl.ui.warn") as said,
             ):

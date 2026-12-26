@@ -61,10 +61,11 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import Config, NoteChangedError, change_note, config, disk_full, end_work, keeps_settings, start_work
-from .liveness import frontmatter, set_field
+from .common import Config, NoteChangedError, change_note, config, end_work, keeps_settings, start_work
+from .files import disk_full
 from .publish import Role
 from .verify_claims import names_a_tool, sources, text_of, years_to_mend
+from .yaml_text import frontmatter, set_field
 
 logger = logging.getLogger("draft")
 ATTEMPTS = 3  # the first draft, then up to two more with the failed checks listed

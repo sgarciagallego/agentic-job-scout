@@ -14,7 +14,7 @@ your settings folder (app_dir("config"): ~/.config/rolecrawl/ on Linux and macOS
 used instead of the shipped file, and updating the code never overwrites it. Your settings,
 config.toml, live in that folder too.
 
-This module imports only ui.py from the package, for how a path is shown in a message, so any module can use it.
+This module imports only ai.py, names.py, systems.py and ui.py from the package, so nearly any module can use it.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from datetime import date
 from pathlib import Path
 from typing import IO, Any
 
-from . import ai, names, ui
+from . import ai, names, systems, ui
 
 # The files that ship with the code: prompts/, data/, templates/, systemd/, images/ and the settings
 # template and schema, inside the package so a wheel carries them (the PyPA's advice for package data).
@@ -82,15 +82,6 @@ def cmd_only(name: str, path: str | None = None) -> str:
     return ""
 
 
-def in_image() -> bool:
-    """Whether this is rolecrawl's own container, where watch --runs starts the runs and nothing can be installed.
-
-    Told by the state folder the Dockerfile sets, together with the file Docker or Podman leaves in a container.
-    """
-    marked = any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
-    return marked and os.environ.get("XDG_STATE_HOME") == "/data/state"
-
-
 IN_IMAGE = "docker compose run --rm rolecrawl"  # what you type on the server, beside compose.yaml
 # The folders of the container, as compose.yaml mounts them, and where each one is on the server.
 ON_SERVER = {
@@ -105,7 +96,7 @@ ON_SERVER = {
 def on_server(path: Path) -> str:
     """Where a file of the container is on the server, as a sentence. "" anywhere else, where its path says it."""
     top = "/".join(path.parts[:2]).replace("//", "/")
-    if not (in_image() and top in ON_SERVER and shared_with_server(path)):
+    if not (systems.in_image() and top in ON_SERVER and shared_with_server(path)):
         return ""
     return f"On the server, {top} is {ON_SERVER[top]}."
 
@@ -135,12 +126,12 @@ ROLES_CSV = "~/Documents/roles.csv"  # what the help gives as the file of `expor
 
 def roles_csv() -> str:
     """A file to give export's --output. In the container, one in a folder of the server's."""
-    return "/documents/roles.csv" if in_image() else ROLES_CSV
+    return "/documents/roles.csv" if systems.in_image() else ROLES_CSV
 
 
 def keep_watching() -> str:
     """What keeps the board watched, as a command to type. In the container, compose.yaml starts the watcher."""
-    return "docker compose up -d" if in_image() else f"{program()} watch"
+    return "docker compose up -d" if systems.in_image() else f"{program()} watch"
 
 
 def program() -> str:
@@ -155,7 +146,7 @@ def program() -> str:
     """
     if known := os.environ.get("ROLECRAWL_PROGRAM"):  # worked out when the command started (see cli.run)
         return known
-    if in_image():
+    if systems.in_image():
         return IN_IMAGE
     started, launcher = Path(sys.argv[0]), ROOT / "rolecrawl"
     if started.name == "rolecrawl" and started.resolve() != launcher.resolve():
@@ -539,6 +530,17 @@ def write_whole(path: Path, text: str, private: bool = False) -> None:
     replace(tmp, path)  # waits a moment if another program has the file open, as Windows refuses then
 
 
+DISK_FULL = names.Reason(
+    "The disk is full, so this stopped. Free some space, then run it again.",
+    "The disk is full. Free some space, and the next run catches up.",
+)
+
+
+def disk_full(e: BaseException | None) -> bool:
+    """Whether an error is the system refusing a write for want of room: a full disk, or your quota on it."""
+    return isinstance(e, OSError) and e.errno in (errno.ENOSPC, errno.EDQUOT)
+
+
 def held_here() -> bool:
     """Whether a PermissionError from a rename can mean another program holds the file: on Windows only."""
     return sys.platform == "win32"
@@ -872,11 +874,19 @@ def _form(part: object) -> str:
     return "{} as one value"
 
 
-def reference(name: str, *needed: str) -> dict[str, Any]:
-    """data/<name>.toml, or your copy of it. A stop names what a copy lacks of `needed`, and what has another form there.
+# The parts that rolecrawl cannot do without in each list of data/. Only those that a list has had from its first
+# version, as your copy can be older than the others.
+NEEDED = {
+    "gap-labels": ("gaps", "same_tool"),
+    "hosts": ("default_gap", "max_gap", "gaps", "feeds"),
+    "market-pay": ("country", "currency", "min_salaries", "pages"),
+    "places": ("anywhere", "regions", "currencies", "countries"),
+    "tools": ("tools",),
+}
 
-    Ask only for parts that the list has had from its first version, as a copy can be older than the others.
-    """
+
+def reference(name: str) -> dict[str, Any]:
+    """data/<name>.toml, or your copy of it. A stop names what a copy lacks of NEEDED, and what has another form there."""
     path, original = find(f"data/{name}.toml"), SHIPPED / f"data/{name}.toml"
     mine = read_toml(path)
     if path == original:
@@ -886,7 +896,7 @@ def reference(name: str, *needed: str) -> dict[str, Any]:
     for part, theirs in shipped.items():
         form, yours = _form(theirs), mine.get(part)
         if part not in mine:
-            if part in needed:
+            if part in NEEDED.get(name, ()):
                 wrong.append(f"no {form if form.startswith('[') else 'line for {}'}".format(part))
         elif _form(yours) != form and not (yours == [] and isinstance(theirs, list)):  # a list can be empty
             wrong.append(f"{_form(yours)} in place of {form}".format(part, part))

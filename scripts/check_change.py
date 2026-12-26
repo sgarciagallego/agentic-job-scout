@@ -89,8 +89,8 @@ ASK_PATHS = (
     "tests/test_code_health.py",
     "tests/test_audit.py",  # the scheduled audits' rules (decision 0015)
 )
-# A feat touching one of these is Ask tier: it fetches from the network, or asks the user something.
-FETCHING = ("common.py", "collect.py", "direct.py", "discover.py", "liveness.py")
+# A feat touching one of these is Ask tier: it fetches from the network, says what may be fetched, or asks the user.
+FETCHING = ("common.py", "collect.py", "direct.py", "discover.py", "liveness.py", "sites.py")
 ASKS_THE_USER = ("init.py",)
 # The schemas the AI answers in: a change to one is Ask tier, as a prompt is.
 SCHEMAS = (
@@ -323,7 +323,7 @@ def tier(change: Change) -> tuple[str, list[str]]:
         if len(modules) > 1:
             reasons.append(f"a feat across {len(modules)} modules")
         reasons += [
-            f"a feat in {p}, which fetches from the network" for p in change.paths if p.removeprefix(SRC) in FETCHING
+            f"a feat in {p}, which fetches or says what may be" for p in change.paths if p.removeprefix(SRC) in FETCHING
         ]
         reasons += [f"a feat in {p}, which asks the user" for p in change.paths if p.removeprefix(SRC) in ASKS_THE_USER]
     if reasons:

@@ -36,9 +36,8 @@ from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import ai, common, files, names, ui
+from . import ai, common, files, names, systems, ui
 from .common import LOGS, ROOT, Config, config
-from .files import in_image as in_image
 
 UNITS = files.SHIPPED / "systemd"
 # Where systemd looks, whatever XDG_CONFIG_HOME your shell has: systemd may not have the same value.
@@ -511,8 +510,8 @@ def timer_off() -> bool:
 
 def watcher_installed() -> bool | None:
     """Whether the watcher starts by itself here: at login, or with the container. None when the system did not say."""
-    if in_image() or not watcher_is_scheduler():
-        return in_image() or switched_on(WATCHER, "default.target")
+    if systems.in_image() or not watcher_is_scheduler():
+        return systems.in_image() or switched_on(WATCHER, "default.target")
     if sys.platform == "darwin" and not agent_file().is_file():
         return False
     ask = (
@@ -689,7 +688,7 @@ def main() -> None:
     ap.add_argument("--off", action="store_true", help="stop the scheduled runs")
     args = ap.parse_args()
     cfg = config()
-    if in_image():
+    if systems.in_image():
         in_container(cfg, args.show)
         return
     if watcher_is_scheduler():

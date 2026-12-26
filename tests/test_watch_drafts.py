@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, liveness, names, notify, research, roles, watch
+from rolecrawl import common, draft, files, names, notify, research, roles, watch, yaml_text
 
 from .support import PATIENCE, RoleBoard, own_state_folder, wait_for
 
@@ -73,7 +73,7 @@ class DraftsReady(RoleBoard):
     def test_one_that_failed_among_three_has_its_own_alert_and_the_others_make_one(self) -> None:
         for name in self.ends:
             self.role(name, "To draft")
-        self.outcomes["Bolt"] = draft.Outcome(bad=[common.Plain("CV: 3 pages, expected at most 2")])
+        self.outcomes["Bolt"] = draft.Outcome(bad=[names.Plain("CV: 3 pages, expected at most 2")])
         w = self.watcher()
         w.look()
         self.end(w, "Acme", "Bolt", "Crux")
@@ -194,7 +194,7 @@ class DraftsCutOff(RoleBoard):
         return p
 
     def status(self, index: Path) -> str:
-        return liveness.frontmatter(index.read_text(encoding="utf-8"), "status")
+        return yaml_text.frontmatter(index.read_text(encoding="utf-8"), "status")
 
     def test_a_draft_that_is_killed_is_queued_again_and_one_still_going_is_left_alone(self) -> None:
         index = self.role("Acme", "Drafting")

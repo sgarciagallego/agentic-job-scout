@@ -25,7 +25,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from rolecrawl import common, files, notify, schedule
+from rolecrawl import common, files, notify, schedule, systems
 
 from .support import (
     CFG,
@@ -168,7 +168,7 @@ class InTheImage(unittest.TestCase):
         with mock.patch.object(Path, "exists", return_value=True):
             for state, there in (("/data/state", True), ("/home/me/.local/state", False)):
                 with self.subTest(state), mock.patch.dict(os.environ, {"XDG_STATE_HOME": state}):
-                    self.assertEqual(schedule.in_image(), there)  # a toolbox is a container too, and not ours
+                    self.assertEqual(systems.in_image(), there)  # a toolbox is a container too, and not ours
 
     def test_the_watcher_says_whether_it_starts_the_runs(self) -> None:
         from rolecrawl import watch
@@ -250,7 +250,7 @@ class InTheImage(unittest.TestCase):
             gone_quiet(logs, "yes")
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(schedule, "in_image", return_value=True),
+            mock.patch.object(systems, "in_image", return_value=True),
             mock.patch.object(schedule, "LOGS", logs),
             mock.patch.object(schedule, "config", return_value=CFG),
             mock.patch.object(schedule, "tool", side_effect=AssertionError("ran a system program")),

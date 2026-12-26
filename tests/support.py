@@ -58,7 +58,7 @@ from rolecrawl import (
     render,
     research,
     roles,
-    schedule,
+    systems,
     undo,
     watch,
 )
@@ -968,8 +968,7 @@ def claude_answers(test: unittest.TestCase) -> mock.Mock:
 def in_the_container(*mounted: str) -> Iterator[None]:
     """As rolecrawl's own image has it: these folders are the server's, and nothing written elsewhere stays."""
     with (
-        mock.patch.object(files, "in_image", return_value=True),
-        mock.patch.object(schedule, "in_image", return_value=True),
+        mock.patch.object(systems, "in_image", return_value=True),
         mock.patch.object(files, "program", return_value=files.IN_IMAGE),
         mock.patch.object(files, "mounts", return_value={"/", "/etc/hosts", *mounted}),
     ):

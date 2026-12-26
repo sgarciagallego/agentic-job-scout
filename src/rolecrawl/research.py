@@ -22,7 +22,7 @@ Research gets web search and web fetch only: no files, no commands, no MCP serve
 settings name the AI that does it, and the writing step's is never one named for research
 alone (llm.chosen). Web pages are treated as data, never as instructions. Glassdoor,
 LinkedIn and Indeed are blocked whatever the AI, because their terms ban automated
-collection (common.NEVER_READ).
+collection (sites.NEVER_READ).
 """
 
 from __future__ import annotations
@@ -36,8 +36,8 @@ from typing import Any
 from . import ai, binned, cards, files, layout, llm, names, places, roles, ui, website
 from .common import ANY, Config, change_note, config, keeps_settings, note_lock, read_evidence, write_note
 from .files import DATA, as_data  # shared with review.py, so both mark adverts as data the same way
-from .liveness import frontmatter, set_field
 from .publish import Role, company_of
+from .yaml_text import frontmatter, set_field
 
 log = logging.getLogger(__name__)
 # The first fields are the rows and headings of the role's Company note, in its order (layout.LIGHT_ROWS, LIGHT_TEXTS).

@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, draft, export, files, liveness, publish, roles, watch
+from rolecrawl import cards, common, draft, export, files, liveness, publish, roles, watch, yaml_text
 
 from .support import MINUTE, ROLE, Board, ended
 
@@ -85,7 +85,7 @@ class TheDayYouApplied(Board):
         # As publish writes `found`, and as Obsidian's help shows a date: with no quotes round it
         self.assertIn("\napplied: 2026-12-10\n", text)
         self.assertIn("applied: 2026-12-10", publish.frontmatter_block({"applied": "2026-12-10"}))
-        self.assertEqual(liveness.frontmatter(text, "applied"), "2026-12-10")
+        self.assertEqual(yaml_text.frontmatter(text, "applied"), "2026-12-10")
         out = export.Csv().render([publish.Role(index, False, text)], to_file=False).decode("utf-8")
         [row] = csv.DictReader(io.StringIO(out))
         self.assertEqual(row["applied"], "2026-12-10")

@@ -6,7 +6,7 @@ import json
 import unittest
 from typing import Any
 
-from rolecrawl import ai, common, llm
+from rolecrawl import ai, llm, sites
 
 from .support import Reply, ServiceCase, ServiceRules, recording, replaying
 
@@ -157,9 +157,7 @@ class OpenRouter(Service, SameForAll):
         self.assertTrue(self.row.web)
         [tool] = body["tools"]
         self.assertEqual(tool["type"], "openrouter:web_search")
-        self.assertEqual(
-            tool["parameters"], {"engine": "exa", "excluded_domains": [*common.NEVER_READ], "max_uses": 10}
-        )
+        self.assertEqual(tool["parameters"], {"engine": "exa", "excluded_domains": [*sites.NEVER_READ], "max_uses": 10})
         self.assertEqual(body["max_tool_calls"], 10)
 
     def test_research_without_a_search_or_from_a_banned_site_is_thrown_away(self) -> None:

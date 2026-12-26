@@ -30,7 +30,7 @@ from typing import Any
 
 from . import common, names, roles, yaml_text
 from .binned import SENT
-from .liveness import frontmatter
+from .yaml_text import frontmatter
 
 log = logging.getLogger("cards")
 CARDS = "cards.json"  # in the state folder

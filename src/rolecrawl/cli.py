@@ -18,7 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
-from . import names, ui
+from . import names, systems, ui
 
 if TYPE_CHECKING:
     from .common import Config  # never at the start, so --help never reads the settings
@@ -246,18 +246,15 @@ def main(argv: list[str] | None = None) -> None:
         ui.error("Stopped.")
         raise SystemExit(130) from None
     except Exception as e:  # a bug: a short message for the person, the whole traceback for whoever fixes it
-        from .common import (  # here: loaded by then, as the command that raised it read the state
-            DISK_FULL,
-            DamagedError,
-            StateBusyError,
-            disk_full,
-        )
+        # Here: loaded by then, as the command that raised it read the state.
+        from . import files
+        from .common import DamagedError, StateBusyError
 
         if isinstance(e, (StateBusyError, DamagedError)):  # not a bug, and it says what to do
             ui.error(str(e))
             raise SystemExit(1) from None
-        if disk_full(e):  # not a bug either
-            ui.error(DISK_FULL)
+        if files.disk_full(e):  # not a bug either
+            ui.error(files.DISK_FULL)
             raise SystemExit(1) from None
         if os.environ.get("ROLECRAWL_DEBUG"):
             raise
@@ -378,9 +375,9 @@ def answer(word: str) -> str:
     """What to say to a command typed by guess, with the paths and the steps of this computer, or nothing."""
     if word.startswith(("http://", "https://")):
         return f'To add an advert, run {program()} add "<link>", with its link between the quotes.'
-    from . import common, schedule
+    from . import common
 
-    tables = (GUESSES_IN_IMAGE, GUESSES) if schedule.in_image() else (GUESSES,)
+    tables = (GUESSES_IN_IMAGE, GUESSES) if systems.in_image() else (GUESSES,)
     said = next((said for table in tables for words, said in table.items() if word in words), "")
     held = [field for _, field, _, _ in string.Formatter().parse(said) if field]
     path = common.config_path()

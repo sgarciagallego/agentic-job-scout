@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import difflib
 from dataclasses import dataclass
-from typing import Self
+from typing import Literal, LiteralString, Self
 
 
 @dataclass(frozen=True)
@@ -223,6 +223,28 @@ class Reason(str):
 def short(why: object, otherwise: str = "") -> str:
     """What an alert says of a reason or an error: its short form, or `otherwise`, or, with neither, its own text."""
     return str(getattr(why, "short", "") or otherwise or why)
+
+
+class Plain(Reason):
+    """A check's failure built only from fixed text and numbers, by `plain`: safe for a log or an alert.
+
+    It quotes nothing from your letter, CV, evidence or settings, so a draft alert can show it.
+    """
+
+
+def plain(
+    label: Literal["CV", "Cover letter"], template: LiteralString, *numbers: int, short: LiteralString = ""
+) -> Plain:
+    """A failure such as "CV: 3 pages, expected at most 2". The templates must be literals, and only numbers fill them.
+
+    `short` is what the alert of a failed draft says of it, and is needed only for what can fail one: "the CV has 3
+    pages, and may have 2".
+    """
+    if not all(type(n) is int for n in numbers):
+        raise TypeError("only whole numbers can fill a plain failure")
+    what = "the CV" if label == "CV" else "the cover letter"
+    told = f"{short.format(*numbers, what=what)}. Its Application note says what to fix." if short else ""
+    return Plain(f"{label}: " + template.format(*numbers), told)
 
 
 # ---------- The Names section of docs/commands.md ----------

@@ -9,8 +9,9 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-from rolecrawl import liveness
-from rolecrawl.liveness import BOARD, board_of, set_field, slug_of
+from rolecrawl import liveness, yaml_text
+from rolecrawl.liveness import BOARD, board_of, slug_of
+from rolecrawl.yaml_text import set_field
 
 from .support import CFG, only_in_cloud
 
@@ -19,9 +20,9 @@ class Notes(unittest.TestCase):
     def test_setting_a_property_leaves_a_wrapped_one_whole_and_replaces_all_of_its_own_old_value(self) -> None:
         mine = "motivation: >-\n  status: is what\n\n  --- I wrote"
         text = f'---\n{mine}\nstatus: "Shortlisted"\n---\nBody\n'
-        self.assertEqual(liveness.set_field(text, "status", "To draft"), text.replace("Shortlisted", "To draft"))
+        self.assertEqual(yaml_text.set_field(text, "status", "To draft"), text.replace("Shortlisted", "To draft"))
         self.assertEqual(
-            liveness.set_field(text, "motivation", "Short"),
+            yaml_text.set_field(text, "motivation", "Short"),
             '---\nmotivation: "Short"\nstatus: "Shortlisted"\n---\nBody\n',
         )
 
@@ -46,10 +47,10 @@ class Notes(unittest.TestCase):
             for after in ("", "\nadvert:"):
                 with self.subTest(lines, after=after):
                     text = f"---\ncompany: Acme\n{lines}{after}\n---\n\n- Offer\n"
-                    self.assertEqual(liveness.frontmatter(text, "status"), status)
-        self.assertEqual(liveness.frontmatter("---\ntags:\n  - job-role\n---\n", "tags"), "")
+                    self.assertEqual(yaml_text.frontmatter(text, "status"), status)
+        self.assertEqual(yaml_text.frontmatter("---\ntags:\n  - job-role\n---\n", "tags"), "")
         note = "---\nstatus:\n  - To draft\nadvert:\n---\n"
-        self.assertEqual(liveness.set_field(note, "status", "Drafting"), '---\nstatus: "Drafting"\nadvert:\n---\n')
+        self.assertEqual(yaml_text.set_field(note, "status", "Drafting"), '---\nstatus: "Drafting"\nadvert:\n---\n')
 
     def test_set_field_quotes_text_and_writes_booleans_bare(self) -> None:
         note = '---\nstatus: "Shortlisted"\n---\n\n# Role\n'

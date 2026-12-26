@@ -293,6 +293,8 @@ class SettingsThatChange(Board):
         self.role(names.TO_DRAFT, "Acme", documents=False)
         self.generate.side_effect = not_in_the_plan
         self.looks()
+        wait(self.watcher.drafting.values(), timeout=PATIENCE)  # the draft ends in a thread of its own, and then pauses
+        self.looks()
         self.assertGreater(self.watcher.waits[watch.DRAFTS].until, self.now)
         self.generate.side_effect = None
         self.change('review_model = "review-2"\ndraft_model = "draft-2"\nresearch_model = "research-2"')

@@ -91,6 +91,7 @@ defines = [
     "files.NEEDED",
     "files._in_table",
     "files.app_dir",
+    "files.keep_copy",
     "files.reference",
     "files.set_toml",
     "files.windows_dir",

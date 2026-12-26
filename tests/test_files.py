@@ -1225,6 +1225,7 @@ WRITES = {
     "copy2",
     "copyfile",
     "copytree",
+    "keep_copy",
     "fdopen",
 }
 
@@ -1419,6 +1420,7 @@ class Encoding(unittest.TestCase):
             "watch.daily_run": "the logs",
             "headings.rewrite": "the backups folder",
             "init.backup": "a copy of config.toml",
+            "init.settings_file": "a copy of config.json, from an older version",
             "init.save": "config.toml",
             "init.rewrite": "config.toml",
             "init.copy_templates": "a new Evidence.md and master CV",

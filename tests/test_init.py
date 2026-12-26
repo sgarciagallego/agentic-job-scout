@@ -645,19 +645,21 @@ class Setup(unittest.TestCase):
             )
             self.assertIn("tracked:Acme, Engineer - UK", saved.call_args.args[0])
 
-    def test_config_backups_on_the_same_day_are_all_kept(self) -> None:
+    def test_every_backup_of_your_settings_is_kept_even_those_of_the_same_second(self) -> None:
         from rolecrawl import init
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch("builtins.print"):
-            path = Path(tmp) / "config.toml"
-            path.write_text("v = 1\n", encoding="utf-8")
-            init.backup(path)
-            path.write_text("v = 2\n", encoding="utf-8")
-            with mock.patch.object(init, "datetime") as clock:
-                clock.now.return_value = __import__("datetime").datetime(2099, 1, 1, 9, 0, 1)
-                init.backup(path)
-            backups = sorted(p.read_text(encoding="utf-8") for p in Path(tmp).glob("config.toml.*.bak"))
-        self.assertEqual(backups, ["v = 1\n", "v = 2\n"])
+            path, texts = Path(tmp) / "config.toml", [f"v = {n}\n" for n in range(4)]
+            now = datetime(2099, 1, 1, 9, 0, 1)
+            with mock.patch.object(files, "datetime", mock.Mock(now=lambda: now)):
+                for text in texts:
+                    path.write_text(text, encoding="utf-8")
+                    path.chmod(0o600)
+                    init.backup(path)
+            kept = {p.name: p for p in Path(tmp).glob("*.bak")}
+            named = [f"config.toml.2099-01-01-090001{again}.bak" for again in ("", "-2", "-3", "-4")]
+            self.assertEqual([kept[name].read_text(encoding="utf-8") for name in named], texts)
+            self.assertEqual({p.stat().st_mode for p in kept.values()}, {path.stat().st_mode})  # as private as it was
 
     def test_removed_characters_leave_no_double_spaces(self) -> None:
         from rolecrawl import roles

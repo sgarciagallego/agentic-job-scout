@@ -32,7 +32,7 @@ import time
 import tomllib
 from collections.abc import Callable, Iterator
 from contextlib import suppress
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import IO, Any
 
@@ -469,6 +469,20 @@ def put_back(path: Path, before: bytes) -> bool:
         return path.read_bytes() == before
     except OSError:
         return False
+
+
+def keep_copy(path: Path) -> Path:
+    """Copy a file under a dated name beside it, before it changes. Never over an earlier copy, even of the same second."""
+    stamp, n = f"{path.name}.{datetime.now():%Y-%m-%d-%H%M%S}", 1
+    while True:
+        kept = path.with_name(f"{stamp}-{n}.bak" if n > 1 else f"{stamp}.bak")
+        try:
+            kept.touch(mode=0o600, exist_ok=False)  # the name is taken from here on, by this copy alone
+        except FileExistsError:
+            n += 1
+            continue
+        shutil.copy(path, kept)
+        return kept
 
 
 def make_dir(path: Path) -> Path:

@@ -18,11 +18,11 @@ from rolecrawl import (
     ai_program,
     check_docs,
     collect,
-    common,
     draft,
     files,
     names,
     roles,
+    settings_file,
     verify_claims,
     watch,
 )
@@ -37,17 +37,17 @@ class SettingsThatChange(Board):
         super().setUp()
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.file, self.key_file = home / "config.toml", home / "env"
-        self.shipped = common.config_path().read_text(encoding="utf-8")  # the tests' own
+        self.shipped = settings_file.config_path().read_text(encoding="utf-8")  # the tests' own
         self.change("")
         clean = {k: v for k, v in os.environ.items() if k not in files.ENV_NAMES}
         self.enterContext(mock.patch.dict(os.environ, clean | {"ROLECRAWL_CONFIG": str(self.file)}, clear=True))
         self.enterContext(mock.patch.object(files, "env_file", return_value=self.key_file))
         for module in (collect, check_docs, verify_claims):
             self.addCleanup(module.forget_settings)
-        self.addCleanup(common.keep_settings, None)
+        self.addCleanup(settings_file.keep_settings, None)
         self.generate = self.stand_in(draft, "generate", return_value=draft.Outcome())
         self.watcher = self.start()
-        common.keep_settings(self.cfg)
+        settings_file.keep_settings(self.cfg)
 
     def write(self, path: Path, text: str) -> None:
         """Save a file as an editor does, with a time of its own."""
@@ -119,7 +119,7 @@ class SettingsThatChange(Board):
                 self.looks(60)
             self.assertEqual(len(logs.output), 1)
         self.assertEqual(self.watcher.cfg["draft_workers"], 2)
-        self.assertEqual(common.config()["draft_workers"], 2)  # what a draft reads for itself
+        self.assertEqual(settings_file.config()["draft_workers"], 2)  # what a draft reads for itself
         (said,) = self.told(names.SETTINGS_WRONG)
         self.assertEqual(
             said,
@@ -193,7 +193,7 @@ class SettingsThatChange(Board):
             for _ in range(3):
                 wait_for(go)
                 go.clear()
-                cfg = common.config()
+                cfg = settings_file.config()
                 read.append((cfg["draft_model"], cfg["max_calls_per_day"], cfg["monthly_budget"]))
                 done.set()
             return draft.Outcome()
@@ -216,7 +216,7 @@ class SettingsThatChange(Board):
         self.assertEqual(read, [("draft-1", 5, 2), ("draft-1", 60, 9), ("draft-1", 7, 3)])
         wait(self.watcher.drafting.values(), timeout=PATIENCE)
         self.looks()
-        self.assertEqual(common.config()["draft_model"], "draft-4")
+        self.assertEqual(settings_file.config()["draft_model"], "draft-4")
 
     def test_a_change_holds_for_the_cards_that_wait_for_a_draft_worker(self) -> None:
         for name in ("Acme", "Bolt", "Core"):
@@ -247,7 +247,7 @@ class SettingsThatChange(Board):
 
     def test_a_change_made_while_the_watcher_starts_is_seen(self) -> None:
         read = watch.SettingsFiles()
-        cfg = common.read_config()
+        cfg = settings_file.read_config()
         self.change("keep_binned_days = 7")  # after config.toml was read, and before the first look
         self.watcher = watch.Watcher(cfg, read=read)
         self.watcher.clock = lambda: self.now
@@ -305,7 +305,7 @@ class SettingsThatChange(Board):
         self.assertEqual(
             (used["review_model"], used["draft_model"], used["research_model"]), ("review-2", "draft-2", "research-2")
         )
-        self.assertEqual(common.config()["research_model"], "research-2")  # what research reads for itself
+        self.assertEqual(settings_file.config()["research_model"], "research-2")  # what research reads for itself
 
     def test_other_days_or_times_say_that_the_timer_needs_schedule(self) -> None:
         self.change('run_times = ["09:15"]')

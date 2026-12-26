@@ -21,10 +21,11 @@ from datetime import datetime
 from pathlib import Path
 
 from . import binned, cards, files, names, roles
-from .common import Config, NoteChangedError, write_note
+from .common import NoteChangedError, write_note
 from .draft import work_name
 from .index_note import Role
 from .saved_files import BACKUPS, StateBusyError, locked
+from .settings_file import Config
 from .watch import SETTLE, last_look
 from .work_marks import work_on
 

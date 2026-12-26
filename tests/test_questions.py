@@ -41,7 +41,7 @@ class Session(unittest.TestCase):
         self.enterContext(
             mock.patch.dict(saved_files.SAVED_IN, {questions.STOPPED_FILE: self.root, "cv.json": self.root})
         )
-        self.enterContext(mock.patch("rolecrawl.common.config_path", return_value=self.path))
+        self.enterContext(mock.patch("rolecrawl.settings_file.config_path", return_value=self.path))
         self.enterContext(own_home(self.root / "home"))  # the page to check looks at the evidence file
         # Never the name on the account that runs the tests, the country its clock is set to, or its own vaults.
         self.account = self.enterContext(mock.patch.object(questions, "account_name", return_value="Sam Lee"))

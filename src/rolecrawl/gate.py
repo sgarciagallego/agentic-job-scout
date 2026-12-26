@@ -16,9 +16,9 @@ from itertools import islice
 from typing import Any
 
 from . import figures, places
-from .common import Config
 from .listings import Job, key
 from .settings import NEVER, each_regex, kinds_named, matcher, plain, title_matcher, words_regex
+from .settings_file import Config
 
 # Full-time in plain() words. "Full or part time" is both.
 FULL_TIME = re.compile(r"\bfull(?: ?time| (?:or |and |\| )?part ?time)\b|\btemps (?:plein|complet)\b")

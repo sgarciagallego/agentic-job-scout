@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import files, names, ui
-from .common import Config
+from .settings_file import Config
 
 
 def unfilled_evidence(cfg: Config) -> list[str]:

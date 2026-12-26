@@ -105,6 +105,7 @@ modules = [
     "schedule",
     "scratch",
     "settings",
+    "settings_file",
     "work_marks",
 ]
 

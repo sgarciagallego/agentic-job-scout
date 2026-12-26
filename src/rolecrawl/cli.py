@@ -280,7 +280,7 @@ def carry_out(args: list[str]) -> None:
 
 def outside_fault(e: Exception) -> str:
     """What to say of an error that the disk gave, or that a note gave by moving or refusing a write. "" for any other."""
-    from . import common, files
+    from . import files, settings_file
 
     if not isinstance(e, OSError) or not e.filename:
         return ""
@@ -295,7 +295,7 @@ def outside_fault(e: Exception) -> str:
             f"The disk gave an error at {ui.short(path)}, so this stopped. Check that disk or drive, then run it again."
         )
     try:
-        vault = Path(str(files.read_toml(common.config_path()).get("vault") or "")).expanduser()
+        vault = Path(str(files.read_toml(settings_file.config_path()).get("vault") or "")).expanduser()
     except (OSError, SystemExit, RuntimeError):
         return ""
     if not vault.is_absolute() or vault not in path.parents:
@@ -357,22 +357,22 @@ def take_global_options(args: list[str]) -> list[str]:
 
 def places() -> dict[str, Callable[[], str]]:
     """What the names in an answer stand for on this computer, each worked out only when an answer holds it."""
-    from . import common, files, saved_files, settings, tracker
+    from . import files, saved_files, settings, settings_file, tracker
 
     def update() -> str:
         # The whole path in quotes, as ~ is no home folder there. PowerShell runs a path in quotes only after an &.
         python = f'{"& " if sys.platform == "win32" else ""}"{sys.executable}"'
         return UPDATES[files.installed_with()].format(root=ui.short(files.ROOT), python=python)
 
-    def cfg() -> common.Config:
-        path = common.config_path()  # not config(), which also warns about settings that disagree
+    def cfg() -> settings_file.Config:
+        path = settings_file.config_path()  # not config(), which also warns about settings that disagree
         return settings.load(files.read_toml(path), str(path))
 
     return {
         "me": program,
         "docs": lambda: files.page(""),
         "update": update,
-        "settings": lambda: ui.short(common.config_path()),
+        "settings": lambda: ui.short(settings_file.config_path()),
         "tracker": lambda: ui.short(tracker.base_path(cfg())),
         "logs": lambda: ui.short(saved_files.LOGS),
         # In the container, a folder of the server: a file written anywhere else goes with the container.
@@ -384,12 +384,12 @@ def answer(word: str) -> str:
     """What to say to a command typed by guess, with the paths and the steps of this computer, or nothing."""
     if word.startswith(("http://", "https://")):
         return f'To add an advert, run {program()} add "<link>", with its link between the quotes.'
-    from . import common
+    from . import settings_file
 
     tables = (GUESSES_IN_IMAGE, GUESSES) if systems.in_image() else (GUESSES,)
     said = next((said for table in tables for words, said in table.items() if word in words), "")
     held = [field for _, field, _, _ in string.Formatter().parse(said) if field]
-    path = common.config_path()
+    path = settings_file.config_path()
     if not path.is_file() and {"settings", "tracker"}.intersection(held):
         return f"rolecrawl is not set up here yet. {program()} init does that."
     this = places()

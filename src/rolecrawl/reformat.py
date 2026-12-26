@@ -48,8 +48,8 @@ from . import (
     saved_files,
     website,
 )
-from .common import Config
 from .index_note import Role
+from .settings_file import Config
 from .watch import SETTLE
 
 PROMPT = "older-notes"

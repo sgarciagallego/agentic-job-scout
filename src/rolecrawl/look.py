@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 from . import files, master_cv, pdf_pages, render, scratch, theme
-from .common import Config
+from .settings_file import Config
 
 FITTED = re.compile(r"\n/\* Fitted to (\d+) pages? with ([a-z ]+)\. \*/\n.*?(?=</style)", re.DOTALL)
 # What sets a page in the shipped styles tighter, first tried first. Body text is never under 10 points.

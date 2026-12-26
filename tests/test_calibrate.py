@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 from unittest import mock
 
 from rolecrawl import calibrate, saved_files
-from rolecrawl.common import Config
+from rolecrawl.settings_file import Config
 
 from .support import CFG, fixture_vault, one_day, own_state_folder
 

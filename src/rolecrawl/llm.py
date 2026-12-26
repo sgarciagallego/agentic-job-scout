@@ -40,9 +40,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from . import ai, ai_anthropic, ai_claude_code, ai_program, files, names, saved_files, systems, ui
-from .common import Config, config
 from .saved_files import StateBusyError, load_state, update_state
 from .settings import SETTINGS
+from .settings_file import Config, config
 
 MOST_REQUESTS = 12  # in one research call: each time the AI pauses and goes on, and one reminder to hand its answer in
 

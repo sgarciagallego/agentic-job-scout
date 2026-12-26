@@ -214,7 +214,7 @@ def robins_settings(folder: Path) -> str:
 
 def set_up(folder: Path) -> dict[str, Any]:
     """Robin's settings, evidence and master CV, the board, and the note to start from. Returns the settings."""
-    from . import common, saved_files, tracker
+    from . import common, saved_files, settings_file, tracker
 
     about = folder / ABOUT
     about.mkdir()
@@ -226,7 +226,7 @@ def set_up(folder: Path) -> dict[str, Any]:
     for name in ("Evidence.md", "Master CV.html"):
         common.write_note(about / name, shipped(name))
     common.write_note(folder / START, shipped(START))
-    cfg = common.config()
+    cfg = settings_file.config()
     tracker.write(cfg)
     snippet = tracker.CSS.removesuffix(".css")
     common.write_note(folder / ".obsidian" / "appearance.json", json.dumps({"enabledCssSnippets": [snippet]}))

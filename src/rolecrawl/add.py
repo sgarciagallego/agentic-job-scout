@@ -46,13 +46,14 @@ from . import (
     ui,
 )
 from .collect import Outcome, Route
-from .common import MAX_BODY, Config, config, keeps_settings
+from .common import MAX_BODY
 from .listings import Job, key
 from .log_lines import setup_logging
 from .names import Reason
 from .pay import pay
 from .review import review
 from .saved_files import REVIEWS, StateBusyError, locked, update_state
+from .settings_file import Config, config, keeps_settings
 
 log = logging.getLogger(__name__)
 

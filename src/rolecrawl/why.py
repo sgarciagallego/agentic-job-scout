@@ -40,16 +40,17 @@ from . import (
     reasons,
     roles,
     saved_files,
+    settings_file,
     sites,
     status,
     ui,
     yaml_text,
 )
-from .common import Config
 from .listings import Job, key
 from .run import FIT_RANK, watchlist_boards
 from .saved_files import LISTINGS, REVIEWS
 from .settings import SETTINGS
+from .settings_file import Config
 
 WHOLE = 5  # adverts told of in full; with more, each gets one line
 LISTED = 25  # those lines at a terminal: a longer list is not read. A pipe gets them all, to search
@@ -425,7 +426,7 @@ class Teller:
 
     def __init__(self, cfg: Config, days: Days) -> None:
         self.cfg, self.days, self.rules = cfg, days, gate.Rules(cfg)
-        self.config = ui.short(common.config_path())
+        self.config = ui.short(settings_file.config_path())
         self.seen = set(saved_files.load_state("seen.json", []))
         self.prints = changes.load()
 
@@ -615,7 +616,7 @@ def main() -> None:
     )
     ap.add_argument("advert", nargs="+", metavar="<company or link>", help="a company, words of a title too, or a link")
     args = ap.parse_args()
-    asked, cfg = Asked(" ".join(args.advert)), common.config()
+    asked, cfg = Asked(" ".join(args.advert)), settings_file.config()
     if not squashed(asked.text):
         ap.error("give a company's name or an advert's link")
     roles.stop_without_vault(cfg, preview=True, so="your board could not be looked at")

@@ -9,7 +9,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from . import ai, answers, asking, common, files, llm, settings, systems, ui
+from . import ai, answers, asking, files, llm, settings, settings_file, systems, ui
 
 # The ways to have an AI, as a person thinks of them, and the rows that are each.
 GROUPS: tuple[tuple[str, Callable[[ai.Provider], bool]], ...] = (
@@ -263,8 +263,8 @@ def keep_key(row: ai.Provider, key: str) -> None:
 def try_out(raw: dict[str, Any]) -> llm.ClaudeError | None:
     """What is wrong when the AI in these settings, which may not be written yet, is asked one short question."""
     cfg = settings.load(raw)
-    common.keep_settings(cfg)
+    settings_file.keep_settings(cfg)
     try:
         return llm.first_question(cfg)
     finally:
-        common.keep_settings(None)
+        settings_file.keep_settings(None)

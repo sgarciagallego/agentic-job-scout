@@ -33,24 +33,13 @@ from typing import Any
 from xml.etree import ElementTree
 
 from . import changes, common, files, listings, names, places, ui, work_marks
-from .common import (
-    Config,
-    Refusal,
-    allowed,
-    config,
-    feed_hours,
-    fetch,
-    get,
-    get_json,
-    got_through,
-    load_companies,
-    slug_ok,
-)
+from .common import Refusal, allowed, feed_hours, fetch, get, get_json, got_through, load_companies, slug_ok
 from .listings import Job, clean
 from .liveness import ID, board_of
 from .log_lines import setup_logging
 from .saved_files import load_state, save_state
 from .settings import matcher, title_matcher
+from .settings_file import Config, config
 from .sites import is_web, never_read
 
 log = logging.getLogger("rolecrawl.collect")

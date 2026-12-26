@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 
 from . import files, relocate, rename, restructure
-from .common import Config
+from .settings_file import Config
 
 
 # Each step gives what is in the way, and what to run. A command stops for it.

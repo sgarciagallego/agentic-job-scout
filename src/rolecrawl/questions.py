@@ -19,7 +19,20 @@ from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import answers, asking, choose_ai, common, cv, draft, files, places, saved_files, settings, systems, ui
+from . import (
+    answers,
+    asking,
+    choose_ai,
+    cv,
+    draft,
+    files,
+    places,
+    saved_files,
+    settings,
+    settings_file,
+    systems,
+    ui,
+)
 from .verify_claims import TOOLS, tool_re
 
 COMMAS = "Separate several with commas."
@@ -617,7 +630,7 @@ def fill_gaps(s: Setup) -> None:
 def again(s: Setup) -> None:
     """The page to check, for someone who is set up already."""
     more = f"{files.program()} init --only jobs asks about pay and what to leave out, --only skills about your skills"
-    check(s, PAGE, f"The other settings are in {ui.short(common.config_path())}. {more}.")
+    check(s, PAGE, f"The other settings are in {ui.short(settings_file.config_path())}. {more}.")
 
 
 # ---------- what follows from the answers ----------
@@ -738,7 +751,7 @@ def filled_in(raw: dict[str, Any]) -> dict[str, Any]:
         if not raw.get("home"):
             sys.exit(
                 f"{' and '.join(sorted(office)).capitalize()} roles need a place you could get to. Add commutable to "
-                f'{ui.short(common.config_path())}, such as commutable = ["Leeds"], or run {files.program()} init '
+                f'{ui.short(settings_file.config_path())}, such as commutable = ["Leeds"], or run {files.program()} init '
                 "without --defaults to be asked."
             )
         out["commutable"] = answers.towns(answers.nearby(raw["home"]))

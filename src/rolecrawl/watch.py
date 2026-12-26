@@ -87,11 +87,12 @@ from . import (
     yaml_text,
 )
 from .collect import Outcome, text_helps
-from .common import Config, change_note, config, config_path, forget_closed_sites, keep_settings, read_config
+from .common import change_note, forget_closed_sites
 from .log_lines import setup_logging
 from .names import Plain, Reason, short
 from .saved_files import LOGS, DamagedError, StateBusyError, load_state, note_lock, save_state
 from .schedule import day_list, slots
+from .settings_file import Config, config, config_path, keep_settings, read_config
 from .status import (
     no_column_why,
     tell_hung_run,

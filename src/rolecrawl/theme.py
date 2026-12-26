@@ -25,8 +25,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import files, fonts, master_cv, places, typefaces, ui
-from .common import Config
 from .safe_html import VOID
+from .settings_file import Config
 
 # A comment or a style block, whichever starts first: Word writes a page's styles inside a comment in the block.
 STYLE = re.compile(r"(?is)<!--.*?-->|<style\b[^>]*>(.*?)</style\s*>")

@@ -36,14 +36,15 @@ from . import (
     saved_files,
     schedule,
     settings,
+    settings_file,
     systems,
     tracker,
     ui,
     work_marks,
 )
 from . import notify as alerts
-from .common import Config
 from .saved_files import CACHE, LOGS, STATE, locked
+from .settings_file import Config
 from .yaml_text import frontmatter
 
 log = logging.getLogger(__name__)
@@ -333,7 +334,7 @@ def write_status(
     """
     system, settings_right = ask_system(), False
     with suppress(OSError, ValueError, SystemExit):
-        settings_right = bool(common.read_config())
+        settings_right = bool(settings_file.read_config())
     with locked():  # from reading its lines to writing them, so the watcher's lines are never lost
         lines = status_lines(status_file(cfg))
         if settings_right:  # what the watcher said of them is over
@@ -958,7 +959,7 @@ def planned_since() -> datetime | None:
 def settings_saved() -> datetime | None:
     """When config.toml was last saved. No crontab says when it got its lines, and init prints them once it has saved it."""
     with suppress(OSError):
-        return datetime.fromtimestamp(common.config_path().stat().st_mtime)
+        return datetime.fromtimestamp(settings_file.config_path().stat().st_mtime)
     return None
 
 
@@ -1037,7 +1038,7 @@ def ai_words(cfg: Config) -> str:
 
 def trouble() -> tuple[Config | None, list[Problem]]:
     """Your settings, or None and why there are none to work with, and whether init has a move left to make."""
-    path, me, step = common.config_path(), files.program(), []
+    path, me, step = settings_file.config_path(), files.program(), []
     with suppress(OSError):
         step = [Problem("Setup", *said)] if (said := after_update.to_move()) else []
     if not path.is_file():
@@ -1058,7 +1059,7 @@ def trouble() -> tuple[Config | None, list[Problem]]:
         return None, [*step, Problem(SETTINGS, what, fix or "The runs stop until you correct it there.")]
 
 
-@common.keeps_settings
+@settings_file.keeps_settings
 def main() -> None:
     ap = ui.parser(
         "Say how things stand: what needs you, the last and next run, the watcher, the board and the AI",
@@ -1067,7 +1068,7 @@ def main() -> None:
     ap.add_argument("--json", action="store_true", help="print it as JSON, for a program to read")
     args = ap.parse_args()
     cfg, problems = trouble()
-    common.keep_settings(cfg)  # a second reading of config.toml would judge what trouble() leaves unjudged
+    settings_file.keep_settings(cfg)  # a second reading of config.toml would judge what trouble() leaves unjudged
     s, tracker = None, None
     if cfg:
         signed = beside(lambda: no_ai(cfg))  # its program can take a second to answer
@@ -1126,7 +1127,7 @@ def show(tracker: Path | None, s: Standing | None, problems: list[Problem]) -> N
     rows = [("Last run", last_run_words(s)), ("Next run", next_run_words(s))] if s else []
     if s:
         rows += [("Watcher", s.watching.words), ("Cards", card_words(s)), ("AI", s.ai)]
-    rows.append(("Settings", ui.short(common.config_path())))
+    rows.append(("Settings", ui.short(settings_file.config_path())))
     if tracker:
         rows.append(("Tracker file", ui.short(tracker)))
     rows.append(("Logs", ui.short(LOGS)))

@@ -22,7 +22,6 @@ from rolecrawl import (
     ai_program,
     cards,
     cli,
-    common,
     files,
     gate,
     llm,
@@ -31,6 +30,7 @@ from rolecrawl import (
     relocate,
     saved_files,
     schedule,
+    settings_file,
     status,
     systems,
     ui,
@@ -697,7 +697,7 @@ class TheNote(Fixture):
         wrong = "Your last change is not in use. Put salary right."
         status.write_watcher_status(self.cfg, "2026-12-24 16:40", [], settings_wrong=wrong)
         self.assertIn("Put salary right", self.written())
-        with mock.patch.object(common, "read_config", side_effect=SystemExit("still wrong")):
+        with mock.patch.object(settings_file, "read_config", side_effect=SystemExit("still wrong")):
             status.write_status(self.cfg, "2026-12-24 16:45", 4)
             self.assertIn("Put salary right", self.written())
         status.write_status(self.cfg, "2026-12-24 16:50", 4)
@@ -1014,7 +1014,7 @@ class YourOwnLists(Fixture):
         with (
             ai_allowed(),
             mock.patch.object(ai_program, "find", side_effect=ai.Failed(ai.Fault.MISSING)),
-            mock.patch.object(common, "read_config", side_effect=SystemExit("a second reading")),
+            mock.patch.object(settings_file, "read_config", side_effect=SystemExit("a second reading")),
         ):
             said = " ".join(self.screen().split())
         self.assertIn("2 things need you", said)
@@ -1108,7 +1108,7 @@ class TheCommand(Fixture):
         for columns in (80, 50):
             with self.subTest(columns=columns):
                 said = self.screen(columns=columns, terminal=True)
-                paths = (ui.short(self.vault), ui.short(self.logs), ui.short(common.config_path()))
+                paths = (ui.short(self.vault), ui.short(self.logs), ui.short(settings_file.config_path()))
                 long = [x for x in said.splitlines() if len(x) > columns and not any(p in x for p in paths)]
                 self.assertEqual(long, [])
 

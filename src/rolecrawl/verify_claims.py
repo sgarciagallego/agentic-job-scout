@@ -49,10 +49,10 @@ from pathlib import Path
 from typing import Any
 
 from . import files, page_text, roles
-from .common import config
 from .evidence_file import read_evidence
 from .index_note import Role
 from .settings import rule_regex
+from .settings_file import config
 
 # Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
 _cfg: dict[str, Any]

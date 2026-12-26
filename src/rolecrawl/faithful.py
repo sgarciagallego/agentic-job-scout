@@ -225,11 +225,16 @@ def _still_there(older: str, new: Iterable[str], words: re.Pattern[str]) -> bool
     return any(words.search(said) and len(about & _about(said)) >= ENOUGH * len(about) for said in new)
 
 
-_NO_SUCH = re.compile(r"\W*(?:no|not)\b(?P<thing>.*)", re.I | re.S)
-_NOT_SHOWN = re.compile(
-    r"(?P<thing>.+?)\W+(?:(?:is|are) )?not (?:yet )?(?:evidenced|mentioned|shown)\b(?P<rest>.*)", re.I | re.S
+_NO_SUCH = re.compile(r"\W*(?:no|not)\b(?: (?:direct )?evidence (?:of|for|that))?(?P<thing>.*)", re.I | re.S)
+_NOT_SHOWN = re.compile(  # "GraphQL, not yet evidenced", "Databases (no code of their own)" and "Rust: none"
+    r"(?P<thing>.+?)(?:\W+(?:(?:is|are) )?not (?:yet )?(?:evidenced|mentioned|shown)|\s*[(:]\s*(?:no|none))\b(?P<rest>.*)",
+    re.I | re.S,
 )
-_HAS_SOME = re.compile(r"\b(?:although|beyond|but|closest|however|nearest|only|related|some|though|while|yet)\b", re.I)
+_HAS_SOME = re.compile(
+    r"\b(?:although|beyond|but|clos(?:e|er|est)|however|nearest|only|partly|related|some|thin|thinly|though|while|yet)\b"
+    r"|\b(?:he|she|they|you)(?:'ve| (?:built|did|have|know|led|took|used|worked|wrote))\b(?! (?:no|not)\b)",
+    re.I,
+)
 
 
 def says_you_have(said: str, older: str) -> bool:

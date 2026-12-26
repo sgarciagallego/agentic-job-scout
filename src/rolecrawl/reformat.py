@@ -336,7 +336,8 @@ def faults(answer: Mapping[str, Any], given: str) -> list[tuple[str, str]]:
             )
         )
     entries = _real(answer.get("has_in_part"))
-    if gap := next((gap for gap in gaps if any(faithful.says_you_have(entry, gap) for entry in entries)), ""):
+    each = [sentence for gap in gaps for sentence in faithful.sentences(gap)]
+    if gap := next((gap for gap in each if any(faithful.says_you_have(entry, gap) for entry in entries)), ""):
         found.append(
             (
                 f'that you have in part what its notes say you lack: "{gap}"',
@@ -386,11 +387,16 @@ def _empty(value: Any) -> bool:
     return all(layout.nothing(str(v)) for v in value) if isinstance(value, list) else layout.nothing(str(value or ""))
 
 
-_NO_GAP = re.compile(r"\s*(?:nothing|none|no gaps?|n/a)\b(?! (?:of|beyond|but|except|more than|other than)\b)", re.I)
+_NO_GAP = re.compile(  # "nothing else", but not "nothing formal in teaching", which names one
+    r"\s*(?:(?:nothing|none)(?: (?:else|found|given|here|lacking|major|missing|more|named|noted|significant|stated"
+    r"|(?:that )?the (?:advert|job|notes?|review|role))\b.*)?|no (?:\w+ )?gaps?\b.*|n/a\b.*)\W*",
+    re.I | re.S,
+)
 # A whole sentence that denies every gap. "Nothing in your evidence shows Dutch" names one
 _LACKS_NOTHING = re.compile(
     r"\s*(?:nothing|none|no gaps?|n/a)\W*"
-    r"|.*\b(?:lack|lacks|lacking|miss|misses|missing) nothing\b(?! (?:but|except|more than|other than)\b).*"
+    r"|[^,;]*\b(?:lack|lacks|lacking|miss|misses|missing) nothing\b(?! (?:but|except|more than|other than)\b)[^,;]*"
+    r"|nothing\b[^,;]*\b(?:lacking|missing)\W*"
     r"|(?:there (?:is|are) |you have )?no gaps?\b[^,;]*",
     re.I | re.S,
 )
@@ -398,7 +404,7 @@ _LACKS_NOTHING = re.compile(
 
 def _real(gaps: Any) -> list[str]:
     """The gaps in a list of an answer, without an entry that only says that there is none."""
-    return [str(gap) for gap in gaps or [] if not layout.nothing(str(gap)) and not _NO_GAP.match(str(gap))]
+    return [str(gap) for gap in gaps or [] if not layout.nothing(str(gap)) and not _NO_GAP.fullmatch(str(gap))]
 
 
 ASKED_AGAIN = "Your last answer cannot be used. {} Write all of it again."
@@ -648,9 +654,9 @@ def _top(cfg: Config, old: Old, above: str, says: str) -> tuple[str, str]:
 
 
 # "It" and "Its site" in the sentence after one of these are the other company's too
-_OF_THE_SAME = re.compile(r"(?:He|It|Its|She|That|Their|They|This)\b")
+_OF_THE_SAME = re.compile(r"(?:He|It|Its|She|That|Their|They)\b")
 _ANOTHER = re.compile(
-    r"\b(?:another|a different) (?:company|business|firm|organi[sz]ation)\b|\bnot to be confused\b|\bnot related\b"
+    r"\b(?:another|a different) (?:\w+ )?(?:company|business|firm|organi[sz]ation)\b|\bnot to be confused\b|\bnot related\b"
     r"|\bno relation\b|\bnamesake\b|\bunrelated\b",
     re.I,
 )
@@ -665,13 +671,18 @@ def _website(old: Old) -> str:
     with contextlib.suppress(OSError, files.NotTextError):  # the move needs nothing of the advert
         said += [] if files.in_cloud(ad) else [files.note_text(ad)]
     text, company = "\n".join(said), old.role.value("company")
-    of_its_name = re.compile(rf"\b(?:another|a different|the other) {re.escape(company)}\b", re.I)
-    another, theirs = set[str](), False
-    for sentence in faithful.sentences(text):
-        theirs = bool(
-            _ANOTHER.search(sentence) or of_its_name.search(sentence) or (theirs and _OF_THE_SAME.match(sentence))
-        )
-        another |= {_host(site) for site in website.sites(sentence)} if theirs else set()
+    of_its_name = re.compile(  # "Another Acme role" is a role at this one
+        rf"\b(?:another|a different|the other) {re.escape(company)}\b(?! (?:advert|job|office|page|post|role|team|vacancy)\b)",
+        re.I,
+    )
+    another = set[str]()
+    for line in text.splitlines():
+        theirs = False
+        for said_of in faithful.sentences(line):
+            theirs = bool(
+                _ANOTHER.search(said_of) or of_its_name.search(said_of) or (theirs and _OF_THE_SAME.match(said_of))
+            )
+            another |= {_host(site) for site in website.sites(said_of)} if theirs else set()
     links = [site for site in website.sites(text) if _host(site) not in another]
     return website.from_links(company, old.role.get(names.ADVERT.key), links)
 

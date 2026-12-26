@@ -379,12 +379,18 @@ class WhatAMoveKeeps(OlderRoles):
             f"There is another company of that name, at {home}.",
             f"There is another company of that name. Its site is {home}.",
             f"Another Fennelbridge, at {home}, sells tea.",
+            f"Another UK company called Fennelbridge is at {home}.",
         ):
             with self.subTest(said):  # then none of the links to that one counts, wherever it is
                 red = both.replace("None found.", f"Nothing is wrong. {said} They answer fast.")
                 self.assertEqual(moved(elsewhere, red), "https://fennelbridge.org")
-        no_other = COMPANY.replace("None found.", "None found. Nobody found another company there.")
-        self.assertEqual(moved(elsewhere, no_other), home)
+        for no_other in (
+            "None found. Nobody found another company there.",
+            f"Another Fennelbridge role is open at {home}/careers.",
+            f"- Not to be confused with Fennelbridge Ltd.\n- It has 48 people ([people]({home}/people)).",
+        ):
+            with self.subTest(no_other):
+                self.assertEqual(moved(elsewhere, COMPANY.replace("None found.", no_other)), home)
         yours = elsewhere.replace("\ntags:", "\nwebsite: they have none\ntags:")
         self.assertEqual(moved(yours, COMPANY), "they have none")
 
@@ -787,11 +793,18 @@ class AGapThatTheOlderNotesName(OlderRoles):
             ("Public speaking, not yet evidenced", "public speaking", True),
             ("Public speaking (not evidenced)", "public speaking", True),
             ("Public speaking not evidenced, though you taught a course", "public speaking", False),
+            ("No evidence of event planning", "event planning", True),
+            ("Databases (no database code of your own)", "databases", True),
+            ("Rust (none, though the advert accepts curiosity)", "Rust", False),
+            ("Teaching is thin. Public speaking is not evidenced", "public speaking", True),
+            ("5 years of teaching, not evidenced; you have 3", "5 years of teaching", False),
+            ("Public speaking not evidenced directly (close to your teaching)", "public speaking", False),
         ):
             with self.subTest(gap, entry=entry):
                 given = f"- **Gap:** {gap}\n- **Gap:** Dutch: only a course in 2021"
                 wrong_with = [told for _, told in reformat.faults(self.NONE | {"has_in_part": [entry]}, given)]
-                self.assertEqual([gap in told for told in wrong_with], [True] if wrong else [])
+                named = gap.rpartition(". ")[2]  # the sentence that it is about
+                self.assertEqual([f'"{named}"' in told for told in wrong_with], [True] if wrong else [])
 
     def test_the_new_note_never_says_that_you_lack_nothing(self) -> None:
         for answer, said in (
@@ -803,6 +816,10 @@ class AGapThatTheOlderNotesName(OlderRoles):
             ),
             (
                 {"nice_to_have": ["Dutch"], "falls_short": "You lack nothing that the advert asks for"},
+                "- **Asked for, and you lack:** none noted\n",
+            ),
+            (
+                {"nice_to_have": ["Dutch"], "falls_short": "Nothing that the advert asks for is missing."},
                 "- **Asked for, and you lack:** none noted\n",
             ),
             ({"nice_to_have": ["work in social care"]}, "**Asked for, and you lack:** none noted\n"),
@@ -822,13 +839,18 @@ class AGapThatTheOlderNotesName(OlderRoles):
 
     def test_a_gap_that_begins_with_nothing_is_one(self) -> None:
         self.ai.return_value = ANSWER | {
-            "falls_short": "Nothing in your evidence shows Dutch",
-            "lacks": ["nothing beyond a course in Dutch"],
+            "falls_short": "You lack nothing technical, but you have no Dutch",
+            "lacks": ["nothing beyond a course in Dutch", "nothing formal in teaching"],
         }
         self.move()
         short = self.body(roles.INDEX)[layout.SHORT]
-        self.assertIn("Nothing in your evidence shows Dutch.\n\n", short)
-        self.assertIn("**Asked for, and you lack:** nothing beyond a course in Dutch\n", short)
+        self.assertIn("You lack nothing technical, but you have no Dutch.\n\n", short)
+        self.assertIn("nothing beyond a course in Dutch and nothing formal in teaching\n", short)
+        self.ai.return_value = ANSWER | {"falls_short": "Nothing in your evidence shows Dutch"}
+        shutil.rmtree(self.folder)
+        self.role()
+        self.move()
+        self.assertIn("Nothing in your evidence shows Dutch.\n\n", self.body(roles.INDEX)[layout.SHORT])
 
 
 class ADayThatDoesNotExist(OlderRoles):

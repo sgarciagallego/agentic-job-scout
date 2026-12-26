@@ -149,6 +149,7 @@ class WhereThePayStarts(unittest.TestCase):
             ("from £50,000 to £60,000", 60000),
             ("min £50,000, max £60,000", 60000),
             ("from £50,000 a year, up to £60,000", 60000),
+            ("from £50,000 rising to £60,000", 60000),
             ("£50k - £60k+", None),
             ("£50,000 in Leeds; from £60,000 in London", None),
             ("from £50,000 in Leeds; up to £60,000 in London", None),
@@ -156,6 +157,27 @@ class WhereThePayStarts(unittest.TestCase):
             with self.subTest(pay):
                 said = read(pay, "GBP")
                 self.assertEqual((said.yearly, said.most), ((50000, 60000), most))
+
+    def test_a_sum_behind_it_that_is_no_other_end_of_the_pay_leaves_it_open(self) -> None:
+        for pay, text, high in (
+            ("from £50,000 plus up to £10,000 bonus", "", None),
+            ("from £50,000 (max £2,000 relocation)", "", None),
+            ("", "Salary from £50,000 plus up to £10,000 bonus", None),
+            ("", "Salary from £50,000, up to £60,000", None),
+            ("from £25 per hour, up to £35", "", None),
+            ("40000 GBP", "Salary from £50,000, up to £80,000 for the right person", 50000),
+            ("from £50,000 in London, up to £40,000 in Leeds", "", 50000),
+        ):
+            with self.subTest(pay or text):
+                said = read(pay, "GBP", text)
+                self.assertEqual((said.high, said.most), (high, None))
+
+    def test_a_range_in_the_pay_field_stays_sure_when_the_text_says_only_where_it_starts(self) -> None:
+        said = read("40000-50000 GBP", "GBP", "Salary from £40,000")
+        self.assertEqual((said.yearly, said.most), ((40000, 50000), 50000))
+        self.assertEqual(read("40000 GBP", "GBP", "Salary from £40,000").yearly, (40000, None))
+        places = "Salary from £40,000 in Leeds and £50,000 - £55,000 in London"
+        self.assertEqual(read("60000 USD", "GBP", places).most, None)  # the field is not what is read there
 
     def test_a_rate_that_the_pay_starts_from_has_no_high_end_either(self) -> None:
         for pay, low, per in (("from 25 per hour (GBP)", 25, "hour"), ("£400+ per day", 400, "day")):
@@ -195,6 +217,8 @@ class SalariesInTheText(unittest.TestCase):
             "We also pay a £20,000 sign-on bonus.",
             "We will pay you a referral bonus of £20,000",
             "We'll pay £20,000 to help you with your relocation",
+            "We pay up to £20,000 (towards relocation)",
+            "We pay £20,000 - sign-on bonus",
         ):
             with self.subTest(text):
                 self.assertEqual(read("", "GBP", text), figures.Reading())

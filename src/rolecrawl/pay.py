@@ -202,12 +202,10 @@ def pay(job: Job, all_jobs: list[Job], cfg: Config | None = None) -> dict[str, A
             doubts.append(dollar_note(j, rules).replace("The advert gives", "Another advert of theirs gives"))
     if same:
         lows = [r[0] or r[1] or 0 for _, _, r in same]
-        highs = [r[1] or 0 for _, _, r in same]
-        starts = [r[0] or 0 for _, _, r in same if not r[1]]  # those that only say where their pay starts
         detail = f"{ungiven}. The same company's other adverts: {'; '.join(f'{t}: {p}' for t, p, _ in same)}"
         return {
             "pay_min": min(lows),
-            "pay_max": None if max(starts, default=0) >= max(highs) else max(highs),
+            "pay_max": max(r[1] or r[0] or 0 for _, _, r in same),  # the highest that they name: this is an estimate
             "pay_basis": COMPANY,
             "pay_advertised": advertised,
             "detail": detail,

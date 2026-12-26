@@ -102,9 +102,9 @@ class PayFields(unittest.TestCase):
     def test_another_advert_of_the_company_that_only_says_where_its_pay_starts_is_used_too(self) -> None:
         field, text = {"pay": "from 60000 GBP"}, {"text": "React. Salary: from £60,000."}
         for others, low, high, said in (
-            ([field], 60000, None, "Lead: from 60000 GBP"),
-            ([text], 60000, None, "Lead: from £60,000"),
-            ([field, {"pay": "50000-55000 GBP"}], 50000, None, "Lead: 50000-55000 GBP"),
+            ([field], 60000, 60000, "Lead: from 60000 GBP"),
+            ([text], 60000, 60000, "Lead: from £60,000"),
+            ([field, {"pay": "50000-55000 GBP"}], 50000, 60000, "Lead: 50000-55000 GBP"),
             ([field, {"pay": "70000 GBP"}], 60000, 70000, "Lead: 70000 GBP"),
         ):
             with self.subTest(others):

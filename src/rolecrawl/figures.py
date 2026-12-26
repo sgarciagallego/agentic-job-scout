@@ -7,7 +7,8 @@ country, and so your own dollar, is the caller's to say.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from itertools import zip_longest
 from typing import Any
 
 from . import places
@@ -70,9 +71,11 @@ _STARTS = re.compile(
     r"\s?:?\s?(?:(?:around|about|approx\.?|circa|ca?\.)\s)?$",
     re.I,
 )
-# Words that say a figure is the most, so that the one before it is only the least: "min £50,000, max £60,000".
+# Words close behind a figure that say the next one is the most: "min £50,000, max £60,000".
 _AT_MOST = re.compile(
-    r"^[^.;\n]{0,20}\b(?:max(?:imum|imaal|imal|\.)?|up to|tot|bis(?: zu)?|jusqu['\u2019]\u00e0)\s?:?\s?$", re.I
+    r"^[^.;\n]{0,20}\b(?:max(?:imum|imaal|imal|\.)?|up to|(?:rising|increasing) to|tot|bis(?: zu)?|jusqu['\u2019]\u00e0)"
+    r"\s?:?\s?$",
+    re.I,
 )
 _OR_MORE = re.compile(
     r"\+(?!\w)|\.?\s?\(?(?:or (?:more|above|over|higher|up(?:wards?)?)|and (?:above|up(?:wards?)?)|upwards?|onwards?|"
@@ -80,13 +83,14 @@ _OR_MORE = re.compile(
     re.I,
 )
 # "We pay up to £20,000 towards relocation": there "pay" is what the company does, and the figure is no salary. The
-# words for what it is stand between the two, or behind the figure with nothing that parts them. So "we pay £70,000
-# (relocation included)" is one.
+# words for what it is stand between the two, or behind the figure with nothing that parts them but in "£20,000
+# (towards relocation)". So "we pay £70,000 (relocation included)" is one.
 _WE_PAY = re.compile(
     r"\b(?:we|will|can|also|to|['\u2019]ll) (?:\w+ )?pay\b(?:(?!salary|compensation|remuneration|rate)[^.;,]){0,60}$",
     re.I,
 )
 _ASIDE = re.compile(r"[,(:]|\s[-\u2013\u2014]\s")
+_TOWARDS = re.compile(r"\s?[,(:\u2013\u2014-]\s?(?:for|towards?|as|(?:an? )?(?:sign(?:ing|[- ]?on)|referral))\b", re.I)
 # Where the words beside a figure go on to something else: "£900 per month and a learning budget", but not
 # "£1,000 a year learning and development budget", nor at the full stop of "approx. £1,000".
 _AND = r"(?:,|\b(?:and|plus|with|including|excluding|und|mit|en|inclusief|exclusief|et|avec)\b)"
@@ -136,7 +140,8 @@ class Figure:
 
     `about_pay` says that it may be pay, as one "a year" may, and `aside` that its own words give it another purpose.
     `spent` says that the company pays it for that purpose, so that it is no salary in any case.
-    `open` says that the pay can be more than its last end, as "from £50,000" and "£50k+" do.
+    `open` says that the pay can be more than its last end, as "from £50,000" and "£50k+" do. `caps` says that this
+    one is the most, and the one before it the least.
     """
 
     ends: tuple[tuple[float, str], ...]
@@ -146,6 +151,7 @@ class Figure:
     aside: bool
     spent: bool
     open: bool
+    caps: bool
 
 
 @dataclass(frozen=True)
@@ -219,13 +225,12 @@ def figures(text: str, dollar: str = "USD") -> list[Figure]:
         words = f"{starts[0] if starts else ''}{text[m.start() : max(end, more.end() if more else 0)]}".strip()
         spent = False
         if aside and (paid := _WE_PAY.search(before)):
-            spent = bool(
-                _NOT_PAY_BEFORE.search(paid[0]) or _NOT_PAY_AFTER.search(_ASIDE.split(_PART.split(behind)[0])[0])
-            )
-        if found and found[-1].open and _AT_MOST.search(text[last : m.start()]):
-            found[-1] = replace(found[-1], open=False)
+            part = _PART.split(behind)[0]
+            near = part if _TOWARDS.match(part) else _ASIDE.split(part)[0]
+            spent = bool(_NOT_PAY_BEFORE.search(paid[0]) or _NOT_PAY_AFTER.search(near))
+        caps = bool(found and _AT_MOST.search(text[last : m.start()]))
         last = end
-        found.append(Figure(tuple(ends), per, words, about, aside, spent, bool(starts or more)))
+        found.append(Figure(tuple(ends), per, words, about, aside, spent, bool(starts or more), caps))
     return found
 
 
@@ -261,6 +266,15 @@ def _rate(f: Figure, usd: dict[str, float]) -> list[tuple[float, str]]:
     ]
 
 
+def _starts(said: list[Figure], pay: list[tuple[float, str]]) -> list[Figure]:
+    """The figures that only say where the pay starts: not one that the next figure caps with a higher sum of that pay."""
+    return [
+        f
+        for f, then in zip_longest(said, said[1:])
+        if f.open and not f.spent and not (then and then.caps and any(e in pay and e > f.ends[-1] for e in then.ends))
+    ]
+
+
 def field_dollar(field: str) -> str:
     """The currency of a plain "$" in a pay field: the one dollar it names, so "$80,000 - $100,000 CAD" is all Canadian."""
     named = [code for code in ("USD", *places.OTHER_DOLLARS) if re.search(rf"(?<![A-Za-z]){code}(?![A-Za-z])", field)]
@@ -291,7 +305,10 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
     def reading(found: list[tuple[float, str]], per: str, words: str, sure: bool) -> Reading:
         ends = sorted({places.convert(n, code, currency, usd) for n, code in found})
         converted = any(code != currency for _, code in found)
-        starts = [f for f in (*in_field, *in_text) if f.open and any(end in found for end in f.ends)]
+        starts = [f for f in _starts(in_field, found) if f.ends[-1] in found]
+        # One in the text says nothing of a range in the field that already goes higher
+        of_field = any(end in found for f in in_field for end in f.ends)
+        starts += [f for f in _starts(in_text, found) if f.ends[-1] in ([max(found)] if of_field else found)]
         if starts and len(ends) == 1:
             return Reading(ends[0], None, per, words or starts[0].words, converted, sure)
         return Reading(ends[0] if len(ends) > 1 else None, ends[-1], per, words, converted, sure and not starts)

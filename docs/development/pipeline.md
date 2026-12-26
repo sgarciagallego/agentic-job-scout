@@ -258,7 +258,7 @@ A failed review among others is only counted there, as in "4 roles added, 1 revi
 Pay comes from the first of these that gives a figure:
 
 1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A range on HiBob, Lever, Pinpoint or Recruitee keeps the time that it names, such as "40000-60000 USD per year". Hourly and monthly ranges are read as rates. When a range names no time, none is added. A lower end with no higher one reads as "from 40000".
-2. The same company's other adverts that state pay.
+2. The same company's other adverts that state pay. `pay_min` and `pay_max` are then the lowest and the highest figure named there.
 3. The market rate for that kind of role, where published salary data covers your country and currency. That is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 
 `data/market-pay.toml` lists which ITJobsWatch page fits which titles, for some twenty kinds of role. You can add your own (see [Customising](../customising.md)). A page built from fewer than 20 salaries is left out. Anywhere else, a role with no pay data stays "Unknown".

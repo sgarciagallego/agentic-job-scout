@@ -257,7 +257,7 @@ A failed review among others is only counted there, as in "4 roles added, 1 revi
 
 Pay comes from the first of these that gives a figure:
 
-1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A range on HiBob, Lever, Pinpoint, Recruitee or a careers page keeps the time that it names, such as "40000-60000 USD per year". Hourly and monthly ranges are read as rates. When a range names no time, none is added. A lower end with no higher one reads as "from 40000".
+1. The advertised pay. That's the job board's pay range where it gives one, or the pay the advert states. A range on HiBob, Lever, Pinpoint, Recruitee or a careers page keeps the time that it names, such as "3000-4000 per month (GBP)". A year on HiBob or a careers page is left out, as an employer can say it beside a month's pay. Hourly and monthly ranges are read as rates. When a range names no time, none is added. A lower end with no higher one reads as "from 40000".
 2. The same company's other adverts that state pay. `pay_min` and `pay_max` are then the lowest and the highest figure named there.
 3. The market rate for that kind of role, where published salary data covers your country and currency. That is the UK in pounds, from ITJobsWatch: permanent adverts, last six months, by the title and its seniority.
 
@@ -265,7 +265,7 @@ Pay comes from the first of these that gives a figure:
 
 Adverts write pay in many ways, and these are read: "€40,000 - €50,000", "40.000 € - 50.000 €", "EUR 45k", "₹6-9 lakhs", "8 LPA". The words beside a figure, such as "per month" or "salary", are read in English, German, French and Dutch.
 
-A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A sum that is too low for a salary is quoted, except beside a word such as "budget", "allowance" or "towards". A sum that the company pays towards something else, such as relocation, is no salary, however high. A budget in other words can still be quoted as the pay. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
+A figure in the text counts only when words beside it say it is pay, such as "salary" or "a year". So "$50,000 life insurance" is no salary. Insurance written as "₹5 lakh per annum" can still be read as one. A sum that is too low for a salary is quoted, except beside a word such as "budget", "allowance" or "towards". A sum that the company pays towards something else, such as relocation, is no salary, however high. When that purpose stands in brackets or behind a comma, the sum may be the salary all the same. So it counts when no other pay is as high, and never puts an advert under the floor. A budget in other words can still be quoted as the pay. A figure from the text alone never puts an advert under the floor while the text holds a higher one.
 
 | The advert gives | The note says |
 |---|---|

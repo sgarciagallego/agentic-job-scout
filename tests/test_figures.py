@@ -217,8 +217,6 @@ class SalariesInTheText(unittest.TestCase):
             "We also pay a £20,000 sign-on bonus.",
             "We will pay you a referral bonus of £20,000",
             "We'll pay £20,000 to help you with your relocation",
-            "We pay up to £20,000 (towards relocation)",
-            "We pay £20,000 - sign-on bonus",
         ):
             with self.subTest(text):
                 self.assertEqual(read("", "GBP", text), figures.Reading())
@@ -227,15 +225,31 @@ class SalariesInTheText(unittest.TestCase):
             "Salary: £50,000 (relocation support available)",
             "We pay a salary of £50,000 (plus a learning budget)",
             "We pay £50,000 a year plus relocation",
-            "We pay £50,000 (relocation included)",
-            "We can pay up to £50,000 for the right person, relocation available",
-            "We pay £50,000 depending on experience, free lunch",
-            "We pay £50,000 - relocation included",
             "As well as relocation we pay £50,000",
         ):
             with self.subTest(text):
                 self.assertEqual(read("", "GBP", text).most, 50000)
                 self.assertEqual(read("40000 GBP", "GBP", text).high, 50000)
+
+    def test_a_purpose_behind_a_bracket_a_comma_a_colon_or_a_dash_leaves_the_floor_unsure(self) -> None:
+        for text in (
+            "We pay up to £50,000 (towards relocation)",
+            "We pay up to £50,000 (to help with relocation)",
+            "We pay up to £50,000 (relocation allowance)",
+            "We pay £50,000 - sign-on bonus",
+            "We pay £50,000: relocation",
+            "We pay £50,000 (relocation included)",
+            "We pay £50,000 (for the right person, relocation available)",
+            "We can pay up to £50,000 for the right person, relocation available",
+            "We pay £50,000 depending on experience, free lunch",
+            "We pay £50,000 - relocation included",
+        ):
+            with self.subTest(text):
+                for said in (read("", "GBP", text), read("40000 GBP", "GBP", text)):
+                    self.assertEqual((said.high, said.most), (50000, None))
+                # Beside pay that is higher it says nothing
+                self.assertEqual(read("", "GBP", f"{text}\nSalary: £55,000").yearly, (None, 55000))
+                self.assertEqual(read("55000 GBP", "GBP", text).most, 55000)
 
     def test_a_sum_that_was_left_out_and_is_higher_than_the_pay_leaves_the_floor_unsure(self) -> None:
         said = read("50000 GBP", "GBP", "We pay up to £70,000 towards relocation.")

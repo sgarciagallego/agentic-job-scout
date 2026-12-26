@@ -83,14 +83,14 @@ _OR_MORE = re.compile(
     re.I,
 )
 # "We pay up to £20,000 towards relocation": there "pay" is what the company does, and the figure is no salary. The
-# words for what it is stand between the two, or behind the figure with nothing that parts them but in "£20,000
-# (towards relocation)". So "we pay £70,000 (relocation included)" is one.
+# words for what it is stand between the two, or behind the figure with nothing that parts them. Behind a bracket, a
+# comma, a colon or a dash they can say what the sum is for, "£20,000 (to help with relocation)", or what comes with a
+# salary, "£70,000 (relocation included)". No list of words tells the two apart.
 _WE_PAY = re.compile(
     r"\b(?:we|will|can|also|to|['\u2019]ll) (?:\w+ )?pay\b(?:(?!salary|compensation|remuneration|rate)[^.;,]){0,60}$",
     re.I,
 )
 _ASIDE = re.compile(r"[,(:]|\s[-\u2013\u2014]\s")
-_TOWARDS = re.compile(r"\s?[,(:\u2013\u2014-]\s?(?:for|towards?|as|(?:an? )?(?:sign(?:ing|[- ]?on)|referral))\b", re.I)
 # Where the words beside a figure go on to something else: "£900 per month and a learning budget", but not
 # "£1,000 a year learning and development budget", nor at the full stop of "approx. £1,000".
 _AND = r"(?:,|\b(?:and|plus|with|including|excluding|und|mit|en|inclusief|exclusief|et|avec)\b)"
@@ -139,7 +139,8 @@ class Figure:
     """One figure or range in an advert: each end with its currency, what it is for ("" when unsaid), and its words.
 
     `about_pay` says that it may be pay, as one "a year" may, and `aside` that its own words give it another purpose.
-    `spent` says that the company pays it for that purpose, so that it is no salary in any case.
+    `spent` says that the company pays it for that purpose, so that it is no salary in any case, and `doubtful` that it
+    can be a salary or not.
     `open` says that the pay can be more than its last end, as "from £50,000" and "£50k+" do. `caps` says that this
     one is the most, and the one before it the least.
     """
@@ -150,6 +151,7 @@ class Figure:
     about_pay: bool
     aside: bool
     spent: bool
+    doubtful: bool
     open: bool
     caps: bool
 
@@ -223,14 +225,14 @@ def figures(text: str, dollar: str = "USD") -> list[Figure]:
         starts = _STARTS.search(before) if second is None else None
         more = _OR_MORE.match(text, m.end()) or _OR_MORE.match(text, end)
         words = f"{starts[0] if starts else ''}{text[m.start() : max(end, more.end() if more else 0)]}".strip()
-        spent = False
+        spent = doubtful = False
         if aside and (paid := _WE_PAY.search(before)):
             part = _PART.split(behind)[0]
-            near = part if _TOWARDS.match(part) else _ASIDE.split(part)[0]
-            spent = bool(_NOT_PAY_BEFORE.search(paid[0]) or _NOT_PAY_AFTER.search(near))
+            spent = bool(_NOT_PAY_BEFORE.search(paid[0]) or _NOT_PAY_AFTER.search(_ASIDE.split(part)[0]))
+            doubtful = not spent and bool(_NOT_PAY_AFTER.search(part))
         caps = bool(found and _AT_MOST.search(text[last : m.start()]))
         last = end
-        found.append(Figure(tuple(ends), per, words, about, aside, spent, bool(starts or more), caps))
+        found.append(Figure(tuple(ends), per, words, about, aside, spent, doubtful, bool(starts or more), caps))
     return found
 
 
@@ -295,7 +297,8 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
     from the pay field alone, as adverts often quote US pay in the text, and converted at the rates in `usd`. With
     `own_dollar`, a "$" that names no dollar is yours, and otherwise it is the US one. A yearly figure comes before a
     rate, unless the rate is in the pay field and the yearly figure is not. A single figure is the high end, or the
-    low one when its words say that the pay only starts there.
+    low one when its words say that the pay only starts there. A sum in the text that may be for something else counts
+    only when no other pay is as high, and then the reading is not sure.
     """
     stated = job["pay"].strip()
     mine = own_dollar and currency in places.OTHER_DOLLARS and unnamed_dollar(job)
@@ -321,9 +324,15 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
         return []
 
     yearly = pick([e for f in in_field for e in _yearly(f, usd, in_text=False)])
-    own_text = [
-        e for f in in_text if f.about_pay and not f.spent for e in _yearly(f, usd, in_text=True) if e[1] == currency
-    ]
+
+    def of_text(doubtful: bool) -> list[tuple[float, str]]:
+        said = [f for f in in_text if f.about_pay and not f.spent and f.doubtful == doubtful]
+        return [e for f in said for e in _yearly(f, usd, in_text=True) if e[1] == currency]
+
+    own_text = of_text(doubtful=False)
+    clear = max((n for n, code in (*yearly, *own_text) if code == currency), default=0)
+    in_doubt = [e for e in of_text(doubtful=True) if e[0] > clear]
+    own_text += in_doubt
     other_sums = [n for f in in_text for n, code in _yearly(f, usd, in_text=True) if code == currency]
     rates = [(f, ends) for f in in_field if (ends := pick(_rate(f, usd)))]
     if own_text and not rates and (not yearly or yearly[0][1] == currency):
@@ -335,7 +344,7 @@ def read(job: dict[str, Any], currency: str, usd: dict[str, float], own_dollar: 
         top = max(places.convert(n, code, currency, usd) for n, code in yearly)
         # Nor is one beside a higher sum that was left out, as that can be the salary after all
         left_out = [n for f in in_text if f.spent for n, code in _yearly(f, usd, in_text=True) if code == currency]
-        sure = max(left_out if in_field else other_sums, default=0) <= top
+        sure = not in_doubt and max(left_out if in_field else other_sums, default=0) <= top
         return reading(yearly, "year", stated, sure)
     if rates:
         same = [e for f, ends in rates if f.per == rates[0][0].per for e in ends if e[1] == rates[0][1][0][1]]

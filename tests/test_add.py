@@ -36,7 +36,8 @@ from rolecrawl import (
     status,
 )
 from rolecrawl.collect import Advert, Outcome, Route
-from rolecrawl.common import StateBusyError, today
+from rolecrawl.common import StateBusyError
+from rolecrawl.saved_files import today
 
 from .support import CFG, Trace, nothing_slow_under_the_lock, one_day, own_state_folder
 from .test_tracker import as_obsidian_saves

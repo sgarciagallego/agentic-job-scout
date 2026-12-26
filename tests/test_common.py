@@ -34,6 +34,7 @@ from rolecrawl import (
     publish,
     research,
     run,
+    saved_files,
     status,
     ui,
     unfinished_notes,
@@ -62,7 +63,7 @@ class CompanyLists(unittest.TestCase):
             with (
                 mock.patch.object(common, "COMPANIES", shipped),
                 mock.patch.object(common, "MY_COMPANIES", mine),
-                mock.patch.dict(common.SAVED_IN, {"companies.json": mine.parent}),
+                mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = common.add_companies([{"ats": "ashby", "slug": "acme"}, {"ats": "lever", "slug": "beta"}])
                 self.assertEqual(added, [{"ats": "lever", "slug": "beta"}])
@@ -124,7 +125,7 @@ class BoardSlugs(unittest.TestCase):
             with (
                 mock.patch.object(common, "COMPANIES", shipped),
                 mock.patch.object(common, "MY_COMPANIES", mine),
-                mock.patch.dict(common.SAVED_IN, {"companies.json": mine.parent}),
+                mock.patch.dict(saved_files.SAVED_IN, {"companies.json": mine.parent}),
             ):
                 added = common.add_companies(
                     [{"ats": "recruitee", "slug": "x.example/?"}, {"ats": "lever", "slug": "beta"}]
@@ -149,7 +150,7 @@ class NoSettings(unittest.TestCase):
 class SavedFiles(unittest.TestCase):
     def test_every_file_with_a_folder_of_its_own_is_listed_in_files_and_folders(self) -> None:
         page = (Path(__file__).parent.parent / "docs" / "files.md").read_text(encoding="utf-8")
-        for name in common.SAVED_IN:
+        for name in saved_files.SAVED_IN:
             with self.subTest(name):
                 self.assertIn(f"| `{name}` |", page)
 
@@ -281,7 +282,7 @@ class StateLock(unittest.TestCase):
         self.state = Path(tmp.name) / "rolecrawl"
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
-        stack.enter_context(mock.patch.object(common, "STATE", self.state))
+        stack.enter_context(mock.patch.object(saved_files, "STATE", self.state))
         self.env = os.environ | {"XDG_STATE_HOME": tmp.name, "PYTHONPATH": str(SRC)}
 
     def other_process(self, code: str, *args: str) -> subprocess.Popen[str]:
@@ -708,7 +709,7 @@ class ReviewsFiles(unittest.TestCase):
         for module in (calibrate, run):
             self.enterContext(mock.patch.object(module, "REVIEWS", self.folder))
         self.enterContext(one_day())
-        self.today = self.folder / f"{common.today()}_reviewed.json"
+        self.today = self.folder / f"{saved_files.today()}_reviewed.json"
 
     def save(self, *urls: str) -> None:
         run.save_verdicts([{"url": u, "verdict": {"decision": "exclude", "gaps": "Go"}} for u in urls])
@@ -760,7 +761,7 @@ class VaultWrites(unittest.TestCase):
         files.write_text(self.note, OLD)
         self.settings(self.vault)
         self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(self.tmp / "config.toml")}))
-        self.enterContext(mock.patch.object(common, "BACKUPS", self.backups))
+        self.enterContext(mock.patch.object(saved_files, "BACKUPS", self.backups))
         self.enterContext(mock.patch.object(unfinished_notes, "_refused", {}))
         self.enterContext(mock.patch.object(common, "NOTE_LOCK_WAIT", 0.0))
         self.alert = self.enterContext(mock.patch.object(notify, "send"))
@@ -990,7 +991,7 @@ class SeveralNotesAtOnce(VaultWrites):
             "with common.locked():\n"
             "    common.write_together([(p, f'{p.stem}\\n{new}', p.read_bytes() if p.exists() else None) for p in notes])\n"
         )
-        env = os.environ | {"PYTHONPATH": str(common.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
+        env = os.environ | {"PYTHONPATH": str(saved_files.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
         for n in range(3):
             for left in (0, 9):
                 with self.subTest(n, left=left):
@@ -1003,7 +1004,7 @@ class SeveralNotesAtOnce(VaultWrites):
                     )
                     self.assertEqual(done.returncode, 9)
                     self.assertNotEqual(self.held(), self.new())
-                    with mock.patch.object(common, "STATE", self.tmp / "xdg" / "rolecrawl"):
+                    with mock.patch.object(saved_files, "STATE", self.tmp / "xdg" / "rolecrawl"):
                         unfinished_notes.finish_writes()
                         self.assertEqual((self.held(), self.saved()), (self.new(), []))
         self.alert.assert_not_called()
@@ -1076,7 +1077,7 @@ class SeveralNotesAtOnce(VaultWrites):
         self.alert.assert_called_once()
 
     def test_a_damaged_file_of_saved_texts_is_dropped(self) -> None:
-        copy = common.STATE / common.WRITING / f"x{common.TOGETHER}"
+        copy = saved_files.STATE / common.WRITING / f"x{common.TOGETHER}"
         files.make_dir(copy.parent)
         for text in ("", "{}", '{"together": [{"note": 1}]}', '{"together": 3}'):
             files.write_text(copy, text)

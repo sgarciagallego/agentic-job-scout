@@ -12,7 +12,7 @@ import unittest
 from collections.abc import Callable
 from unittest import mock
 
-from rolecrawl import common, files, names, ui, unfinished_notes
+from rolecrawl import common, files, names, saved_files, ui, unfinished_notes
 
 from .support import only_in_cloud, posix_only
 from .test_common import FULL, NEW, OLD, VaultWrites
@@ -46,10 +46,10 @@ class CutNotesAreFinished(VaultWrites):
             "def write(path, text, flush=False): path.write_bytes(text.encode()[:12]); os._exit(9)\n"
             "files.write_text = write; common.write_note(Path(sys.argv[1]), sys.stdin.buffer.read().decode())\n"
         )
-        env = os.environ | {"PYTHONPATH": str(common.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
+        env = os.environ | {"PYTHONPATH": str(saved_files.ROOT / "src"), "XDG_STATE_HOME": str(self.tmp / "xdg")}
         done = subprocess.run([sys.executable, "-c", kill, str(self.note)], input=NEW.encode(), env=env, check=False)
         self.assertEqual((done.returncode, self.note.read_bytes()), (9, NEW.encode()[:12]))
-        with mock.patch.object(common, "STATE", self.tmp / "xdg" / "rolecrawl"):
+        with mock.patch.object(saved_files, "STATE", self.tmp / "xdg" / "rolecrawl"):
             unfinished_notes.finish_writes()
         self.assertEqual(self.text(), NEW)
 

@@ -25,7 +25,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from rolecrawl import common, files, notify, schedule, systems
+from rolecrawl import files, notify, saved_files, schedule, systems
 
 from .support import (
     CFG,
@@ -275,7 +275,7 @@ class KeyFileInTheUnits(unittest.TestCase):
             for name in ("rolecrawl.service", "rolecrawl-watch.service"):
                 shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
                 self.assertIn(f"EnvironmentFile=-{schedule.DEFAULT_ENV}\n", shipped)
-                out = schedule.render_unit(shipped, common.ROOT, "python3")
+                out = schedule.render_unit(shipped, saved_files.ROOT, "python3")
                 self.assertIn("EnvironmentFile=-%h/elsewhere/rolecrawl/env\n", out)
                 self.assertNotIn(schedule.DEFAULT_ENV, out)
 
@@ -283,7 +283,9 @@ class KeyFileInTheUnits(unittest.TestCase):
     def test_a_unit_written_with_the_old_fixed_key_file_is_not_taken_for_an_edit(self) -> None:
         name = "rolecrawl.service"
         shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
-        before = schedule.render_unit(shipped, common.ROOT, sys.executable, env=Path.home() / ".config/rolecrawl/env")
+        before = schedule.render_unit(
+            shipped, saved_files.ROOT, sys.executable, env=Path.home() / ".config/rolecrawl/env"
+        )
         self.assertIn(f"EnvironmentFile=-{schedule.DEFAULT_ENV}", before)
         with mock.patch.dict(os.environ, {"ROLECRAWL_HOME": str(Path.home() / "elsewhere")}):
             self.assertIn(before, schedule.generated(name))
@@ -363,11 +365,11 @@ class EveryLineIsKept(unittest.TestCase):
     def test_the_cron_line_sends_both_streams_to_pipeline_log(self) -> None:
         for line in schedule.cron_line(CFG, "python3"):
             if " run " in f"{line} ":
-                self.assertTrue(line.endswith(f">> {common.LOGS / 'pipeline.log'} 2>&1"), line)
+                self.assertTrue(line.endswith(f">> {saved_files.LOGS / 'pipeline.log'} 2>&1"), line)
 
     def test_the_container_redirects_neither_stream(self) -> None:
         for name in ("Dockerfile", "deploy/compose.yaml"):
-            text = (common.ROOT / name).read_text(encoding="utf-8")
+            text = (saved_files.ROOT / name).read_text(encoding="utf-8")
             with self.subTest(name=name):  # docker logs shows stdout and stderr as long as neither is redirected
                 self.assertNotIn("2>", text)
                 self.assertNotIn("/dev/null", text)
@@ -392,14 +394,16 @@ class KeyFileComment(unittest.TestCase):
             before = shipped.replace(schedule.KEY_KEPT_FROM_CLAUDE_CODE, schedule.KEY_BILLED_BY_CLAUDE_CODE)
             with self.subTest(name):
                 self.assertNotEqual(before, shipped)
-                self.assertIn(schedule.render_as_before(before, common.ROOT, sys.executable), schedule.generated(name))
+                self.assertIn(
+                    schedule.render_as_before(before, saved_files.ROOT, sys.executable), schedule.generated(name)
+                )
 
     def test_a_unit_installed_with_the_old_comment_is_still_rolecrawls_own(self) -> None:
         for name, old in (
             ("rolecrawl.service", schedule.SERVICE_KEY_FOR_API_ONLY),
             ("rolecrawl-watch.service", schedule.WATCH_KEY_FOR_API_ONLY),
         ):
-            installed = schedule.render_as_before(old, common.ROOT, sys.executable)
+            installed = schedule.render_as_before(old, saved_files.ROOT, sys.executable)
             with self.subTest(name):
                 self.assertIn('Only for claude_backend "api"', installed)
                 self.assertIn(installed, schedule.generated(name))
@@ -410,7 +414,7 @@ class KeyFileComment(unittest.TestCase):
             self.assertIn(now, before)
             before = before.replace(now, was)
         self.assertIn(
-            schedule.render_unit(before, common.ROOT, sys.executable), schedule.generated("rolecrawl.service")
+            schedule.render_unit(before, saved_files.ROOT, sys.executable), schedule.generated("rolecrawl.service")
         )
 
     def test_installing_over_a_unit_with_the_old_comment_keeps_no_backup(self) -> None:
@@ -424,7 +428,7 @@ class KeyFileComment(unittest.TestCase):
                     ("rolecrawl-watch.service", schedule.WATCH_KEY_FOR_API_ONLY),
                 ):
                     (units / name).write_text(
-                        schedule.render_as_before(old, common.ROOT, "/usr/bin/python3"), encoding="utf-8"
+                        schedule.render_as_before(old, saved_files.ROOT, "/usr/bin/python3"), encoding="utf-8"
                     )
                 schedule.install(CFG, "/usr/bin/python3")
                 self.assertEqual([p.name for p in units.glob("*.bak")], [])
@@ -477,7 +481,7 @@ class OneAlertForAStoppedRun(unittest.TestCase):
                 ("rolecrawl.service", schedule.SERVICE_UNQUOTED),
                 (FAILED, schedule.PREVIOUS[FAILED][-1]),
             ):
-                installed = schedule.render_as_before(before, common.ROOT, sys.executable)
+                installed = schedule.render_as_before(before, saved_files.ROOT, sys.executable)
                 (units / name).write_text(installed, encoding="utf-8")
             schedule.install(CFG, sys.executable)
             self.assertEqual([p.name for p in units.glob("*.bak")], [])
@@ -491,7 +495,7 @@ class MarkInTheFailedRunsAlert(unittest.TestCase):
     shipped = (schedule.UNITS / FAILED).read_text(encoding="utf-8")
 
     def test_the_installed_unit_names_the_same_file_as_the_other_alerts(self) -> None:
-        said = words(schedule.render_unit(self.shipped, common.ROOT, sys.executable))
+        said = words(schedule.render_unit(self.shipped, saved_files.ROOT, sys.executable))
         self.assertEqual(said[said.index("-i") + 1], notify.ICON)
 
     @posix_only("systemd units are written with POSIX paths")
@@ -499,14 +503,14 @@ class MarkInTheFailedRunsAlert(unittest.TestCase):
         for name in ("My Apps", "Año nuevo", "100%h", 'a "b" $HOME; c'):
             with self.subTest(name):
                 code = Path("/opt") / name
-                said = words(schedule.render_unit(self.shipped, common.ROOT, sys.executable, code=code))
-                self.assertEqual(len(said), len(words(schedule.render_unit(self.shipped, common.ROOT, "python3"))))
+                said = words(schedule.render_unit(self.shipped, saved_files.ROOT, sys.executable, code=code))
+                self.assertEqual(len(said), len(words(schedule.render_unit(self.shipped, saved_files.ROOT, "python3"))))
                 self.assertIn(str(code / "rolecrawl/__main__.py"), said)
                 address = said[said.index("-i") + 1]
                 self.assertEqual(url2pathname(urlsplit(address).path), str(code / "rolecrawl/images/icon.svg"))
 
     def test_scheduling_again_gives_the_unit_from_5_12_0_the_mark_and_keeps_an_edited_one(self) -> None:
-        ours = schedule.render_as_before(FAILED_IN_5_12_0, common.ROOT, sys.executable)
+        ours = schedule.render_as_before(FAILED_IN_5_12_0, saved_files.ROOT, sys.executable)
         for installed, backups in ((ours, 0), (ours.replace("critical", "normal"), 1)):
             root = Path(self.enterContext(tempfile.TemporaryDirectory()))
             with (
@@ -524,9 +528,9 @@ class MarkInTheFailedRunsAlert(unittest.TestCase):
 
     @posix_only("systemd units are written with POSIX paths")
     def test_scheduling_after_a_move_renews_the_address_and_keeps_only_what_the_user_edited(self) -> None:
-        ours = schedule.render_unit(self.shipped, common.ROOT, sys.executable)
+        ours = schedule.render_unit(self.shipped, saved_files.ROOT, sys.executable)
         moved, from_pipx = (
-            schedule.render_unit(self.shipped, common.ROOT, sys.executable, code=Path(code))
+            schedule.render_unit(self.shipped, saved_files.ROOT, sys.executable, code=Path(code))
             for code in ("/opt/My Apps/src", "/opt/pipx/venvs/rolecrawl/lib/python3.12/site-packages")
         )
         address = words(moved)[words(moved).index("-i") + 1].replace("%", "%%")
@@ -552,7 +556,7 @@ class MarkInTheFailedRunsAlert(unittest.TestCase):
                 units.mkdir()
                 (units / FAILED).write_text(installed, encoding="utf-8")
                 schedule.install(CFG, sys.executable)
-                now = schedule.render_unit(self.shipped, common.ROOT, sys.executable)
+                now = schedule.render_unit(self.shipped, saved_files.ROOT, sys.executable)
                 self.assertEqual((units / FAILED).read_text(encoding="utf-8"), now)
                 kept = [p.read_text(encoding="utf-8") for p in units.glob("*.bak")]
                 self.assertEqual(kept, [installed] * backups)
@@ -574,7 +578,7 @@ class FoldersSystemdReads(unittest.TestCase):
                     with self.subTest(name, folder=str(top / folder)):
                         code, python = top / folder / "src", str(top / folder / ".venv/bin/python")
                         env, logs = top / folder / "env", top / folder / "logs"
-                        unit = schedule.render_unit(shipped, common.ROOT, python, logs, code, env)
+                        unit = schedule.render_unit(shipped, saved_files.ROOT, python, logs, code, env)
                         given = [line.partition("=") for line in unit.splitlines() if "=" in line and line[0] != "#"]
                         value = {k: v for k, _, v in given}
                         paths = [split(v) for k, _, v in given if k == "Environment" and "PYTHONPATH" in v]
@@ -599,7 +603,7 @@ class FoldersSystemdReads(unittest.TestCase):
             for name in schedule.SERVICES:
                 shipped = (schedule.UNITS / name).read_text(encoding="utf-8")
                 unit = schedule.render_unit(
-                    shipped, common.ROOT, str(python), home / "logs", home / "src", home / "env"
+                    shipped, saved_files.ROOT, str(python), home / "logs", home / "src", home / "env"
                 )
                 (home / name).write_text(unit, encoding="utf-8")
             for name in schedule.SERVICES:
@@ -701,7 +705,7 @@ class NoticeOfAFailedRun(unittest.TestCase):
         notify_send.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
         notify_send.chmod(0o755)
         shipped = (schedule.UNITS / FAILED).read_text(encoding="utf-8")
-        command = words(schedule.render_unit(shipped, common.ROOT, "python3", code=code))
+        command = words(schedule.render_unit(shipped, saved_files.ROOT, "python3", code=code))
         command = [word.replace("/usr/bin/notify-send", f"'{notify_send}'") for word in command]
 
         def told(status: str) -> str:
@@ -959,7 +963,7 @@ class LaunchAgent(unittest.TestCase):
                 "Label": "rolecrawl.watch",
                 "ProgramArguments": [sys.executable, "-m", "rolecrawl", "watch", "--runs"],
                 "EnvironmentVariables": {
-                    "PYTHONPATH": str(common.ROOT / "src"),
+                    "PYTHONPATH": str(saved_files.ROOT / "src"),
                     "PATH": f"/opt/homebrew/bin:/usr/local/bin:{home / '.local' / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin",
                 },
                 "WorkingDirectory": str(home),
@@ -1231,7 +1235,7 @@ class LogonTask(unittest.TestCase):
             ("Settings/RestartOnFailure/Count", "255"),
             ("Actions/Exec/Command", f'"{self.python.parent / "pythonw.exe"}"'),  # quoted: the folder has a space
             ("Actions/Exec/Arguments", "-m rolecrawl watch --runs"),
-            ("Actions/Exec/WorkingDirectory", str(common.ROOT / "src")),
+            ("Actions/Exec/WorkingDirectory", str(saved_files.ROOT / "src")),
         ):
             with self.subTest(path):
                 self.assertEqual(self.find(task, path), value)
@@ -1336,11 +1340,12 @@ class LogonTask(unittest.TestCase):
     def test_a_virtual_environment_on_windows_keeps_python_in_scripts(self) -> None:
         with mock.patch.object(sys, "platform", "win32"), mock.patch.object(Path, "exists", return_value=True):
             self.assertEqual(
-                Path(schedule.python_for({"claude_backend": "api"})), common.ROOT / ".venv" / "Scripts" / "python.exe"
+                Path(schedule.python_for({"claude_backend": "api"})),
+                saved_files.ROOT / ".venv" / "Scripts" / "python.exe",
             )
         with mock.patch.object(sys, "platform", "linux"), mock.patch.object(Path, "exists", return_value=True):
             for cfg in ({"claude_backend": "api"}, {"ai_provider": "anthropic"}, {"draft_provider": "anthropic"}):
-                self.assertEqual(Path(schedule.python_for(cfg)), common.ROOT / ".venv" / "bin" / "python")
+                self.assertEqual(Path(schedule.python_for(cfg)), saved_files.ROOT / ".venv" / "bin" / "python")
             self.assertEqual(schedule.python_for({"ai_provider": "claude-code"}), sys.executable)
 
 

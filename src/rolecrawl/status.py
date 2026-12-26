@@ -41,7 +41,8 @@ from . import (
     work_marks,
 )
 from . import notify as alerts
-from .common import CACHE, LOGS, STATE, Config, locked
+from .common import Config, locked
+from .saved_files import CACHE, LOGS, STATE
 from .yaml_text import frontmatter
 
 log = logging.getLogger(__name__)

@@ -37,6 +37,7 @@ from rolecrawl import (
     review,
     roles,
     run,
+    saved_files,
     status,
     tracker,
     yaml_text,
@@ -1241,9 +1242,9 @@ class WhatTheRunNoteSaysFirst(unittest.TestCase):
 
     def test_the_note_names_the_file_with_each_error_and_not_where_this_computer_keeps_it(self) -> None:
         elsewhere = Path(self.enterContext(tempfile.TemporaryDirectory())) / "reviews"
-        with mock.patch.object(common, "REVIEWS", elsewhere):
+        with mock.patch.object(saved_files, "REVIEWS", elsewhere):
             note = self.note(reviewed=0, failed=[not_reviewed(ai.Fault.UNREADABLE)])
-        file = f"`reviews/{common.today()}_reviewed.json`"
+        file = f"`reviews/{saved_files.today()}_reviewed.json`"
         self.assertIn(
             f"The error for each is in {file}, in rolecrawl's data folder on the computer that ran this.", note
         )

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import asking, choose_ai, common, cv, files, init, parts, questions, settings, ui
+from rolecrawl import asking, choose_ai, common, cv, files, init, parts, questions, saved_files, settings, ui
 
 from .support import TEST_CONFIG, in_the_container, own_home, posix_only
 
@@ -38,7 +38,9 @@ class Session(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = self.root / "settings" / "config.toml"
-        self.enterContext(mock.patch.dict(common.SAVED_IN, {questions.STOPPED_FILE: self.root, "cv.json": self.root}))
+        self.enterContext(
+            mock.patch.dict(saved_files.SAVED_IN, {questions.STOPPED_FILE: self.root, "cv.json": self.root})
+        )
         self.enterContext(mock.patch("rolecrawl.common.config_path", return_value=self.path))
         self.enterContext(own_home(self.root / "home"))  # the page to check looks at the evidence file
         # Never the name on the account that runs the tests, the country its clock is set to, or its own vaults.

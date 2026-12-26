@@ -33,6 +33,7 @@ from rolecrawl import (
     places,
     research,
     review,
+    saved_files,
     scratch,
     sites,
     ui,
@@ -593,7 +594,7 @@ class Budget(unittest.TestCase):
     def test_calls_stop_once_the_month_reaches_the_budget(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         answer = self.answer(input_tokens=1_000_000, output_tokens=0)
         client = mock.Mock()
@@ -603,7 +604,7 @@ class Budget(unittest.TestCase):
         with (
             mock.patch.object(llm, "config", return_value={"monthly_budget": 3}),
             mock.patch.object(ai_anthropic, "client", return_value=client),
-            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),  # a usage.json of its own
+            mock.patch.dict(saved_files.SAVED_IN, {"usage.json": Path(tmp.name)}),  # a usage.json of its own
         ):
             llm._ask(ANTHROPIC, QUESTION)  # $2
             llm._ask(ANTHROPIC, QUESTION)  # $4: over, but only known once it's answered
@@ -617,7 +618,7 @@ class Budget(unittest.TestCase):
     def test_claude_is_called_without_the_state_lock_and_its_cost_is_recorded(self) -> None:
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import common, llm, saved_files
 
         held: list[bool] = []
 
@@ -632,7 +633,7 @@ class Budget(unittest.TestCase):
         with (
             mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
             mock.patch.object(ai_anthropic, "client", return_value=client),
-            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),
+            mock.patch.dict(saved_files.SAVED_IN, {"usage.json": Path(tmp.name)}),
         ):
             llm._ask(ANTHROPIC, QUESTION)
         self.assertEqual(held, [False])
@@ -1178,7 +1179,7 @@ class WhatTheAISaid(unittest.TestCase):
 
     def test_no_message_repeats_it_and_one_file_and_the_error_keep_it(self) -> None:
         kept = own_state_folder(self) / "logs" / "ai-error.log"
-        with mock.patch.object(common, "LOGS", kept.parent):
+        with mock.patch.object(saved_files, "LOGS", kept.parent):
             for fault in ai.Fault:
                 own = fault in (ai.Fault.MISSING, ai.Fault.BLOCKED)  # those two hold rolecrawl's own words beside it
                 for provider in ai.PROVIDERS.values():
@@ -1467,7 +1468,7 @@ class WritingWithNoTools(unittest.TestCase):
         from types import SimpleNamespace
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         done = SimpleNamespace(
             stop_reason="end_turn",
@@ -1484,7 +1485,7 @@ class WritingWithNoTools(unittest.TestCase):
         with (
             mock.patch.object(llm, "config", return_value={"monthly_budget": 0}),
             mock.patch.object(ai_anthropic, "client", return_value=fake),
-            mock.patch.dict(common.SAVED_IN, {"usage.json": Path(tmp.name)}),
+            mock.patch.dict(saved_files.SAVED_IN, {"usage.json": Path(tmp.name)}),
         ):
             md = llm.writing("rules", "evidence and findings", by=ON_THE_API, effort="high")
         self.assertEqual(md, "## Gaps for the letter\n\nOne.")
@@ -2101,7 +2102,7 @@ class DailyCallLimit(unittest.TestCase):
         from datetime import date
         from unittest import mock
 
-        from rolecrawl import common, llm
+        from rolecrawl import llm, saved_files
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -2109,7 +2110,7 @@ class DailyCallLimit(unittest.TestCase):
         self.settings: dict[str, Any] = {"max_calls_per_day": 2, "monthly_budget": 0}
         self.day = date(*self.DAY)
         for patch in (
-            mock.patch.dict(common.SAVED_IN, {"usage.json": self.state}),  # a usage.json of its own
+            mock.patch.dict(saved_files.SAVED_IN, {"usage.json": self.state}),  # a usage.json of its own
             mock.patch.object(llm, "config", side_effect=lambda: self.settings),
             mock.patch.object(llm, "today", side_effect=lambda: self.day),
             mock.patch.object(llm, "month", side_effect=lambda: f"{self.day:%Y-%m}"),
@@ -2781,7 +2782,7 @@ AI_IMPORTS_OF = {  # and these, for the one module that needs it
         *("socket", "ssl", "threading"),  # a thread only to end a connection when the time is over
         *("urllib.parse", "urllib.request", "common.user_agent"),
     },
-    "ai_program.py": {"common", "subprocess"},
+    "ai_program.py": {"saved_files", "subprocess"},
     "ai_responses.py": {"hashlib"},
 }
 PROGRAMS = "|".join(re.escape(row.program) for row in ai.PROVIDERS.values() if row.program)

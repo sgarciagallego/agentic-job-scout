@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from rolecrawl import common
+from rolecrawl import saved_files
 
 
 class CommitMessages(unittest.TestCase):
@@ -13,7 +13,7 @@ class CommitMessages(unittest.TestCase):
     def problems(self, message: str) -> tuple[list[str], list[str]]:
         import importlib.util
 
-        spec = importlib.util.spec_from_file_location("check", common.ROOT / "scripts" / "check_commit_msg.py")
+        spec = importlib.util.spec_from_file_location("check", saved_files.ROOT / "scripts" / "check_commit_msg.py")
         assert spec and spec.loader
         check = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(check)

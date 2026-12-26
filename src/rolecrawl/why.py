@@ -39,14 +39,16 @@ from . import (
     publish,
     reasons,
     roles,
+    saved_files,
     sites,
     status,
     ui,
     yaml_text,
 )
-from .common import LISTINGS, REVIEWS, Config
+from .common import Config
 from .listings import Job, key
 from .run import FIT_RANK, watchlist_boards
+from .saved_files import LISTINGS, REVIEWS
 from .settings import SETTINGS
 
 WHOLE = 5  # adverts told of in full; with more, each gets one line
@@ -268,7 +270,7 @@ def unread(note: Path, name: str, asked: Asked, where: str = "") -> Tracked:
     company, _, title = name.partition(", ")
     said = f"Its note is only in the cloud or cannot be read, so no more is known: {ui.short(note)}."
     known = {job_name(company, title), job_name(company, title.rpartition(" - ")[0])}
-    fate = Fate(common.today(), name, where or "in your tracker", [said])
+    fate = Fate(saved_files.today(), name, where or "in your tracker", [said])
     return Tracked(fate, (), known, asked.fits(company, title))
 
 
@@ -296,7 +298,7 @@ def card_fate(card: Path, text: str) -> Fate:
     said = [] if at in roles.STUB_STATUSES else [off_the_board(at)]
     if at == names.ADD_FAILED and failed:
         said.append(f"It could not be added: {failed.rstrip('.')}.")
-    return Fate(common.today(), card.stem, where, [*said, f"Its card: {ui.short(card)}."])
+    return Fate(saved_files.today(), card.stem, where, [*said, f"Its card: {ui.short(card)}."])
 
 
 def off_the_board(at: str) -> str:
@@ -757,7 +759,7 @@ def never_seen(cfg: Config, asked: Asked, days: Days) -> str:
     first, me = min(days.listings, default=""), files.program()
     since = (
         "the adverts of today"
-        if first == common.today()
+        if first == saved_files.today()
         else f"the adverts since {day_words(first).removeprefix('on ')}"
     )
     places = ["your tracker", *([] if asked.link else ["the bin"]), "the AI's verdicts"]

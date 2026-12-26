@@ -404,8 +404,10 @@ class DemoFolder(unittest.TestCase):
             self.assertIn("These files go with this container, as it has no folder of yours.", self.last_words())
 
     def test_it_never_runs_once_your_own_folders_were_looked_up(self) -> None:
-        with mock.patch.dict(os.environ), self.assertRaises(RuntimeError):  # the tests have loaded common
-            demo.keep_apart(self.home / "rolecrawl-demo")
+        with mock.patch.dict(os.environ), mock.patch.dict(sys.modules):
+            sys.modules.pop("rolecrawl.common", None)  # as in a process that loaded scratch.py alone
+            with self.assertRaises(RuntimeError):
+                demo.keep_apart(self.home / "rolecrawl-demo")
 
 
 class DemoAlone(unittest.TestCase):

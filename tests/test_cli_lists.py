@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, common, files, notify, run, status, ui, watch
+from rolecrawl import cli, common, files, notify, run, saved_files, status, ui, watch
 
 from .support import LocalServer
 from .test_status import Fixture
@@ -81,7 +81,7 @@ class Lists(Fixture):
         self.enterContext(mock.patch.dict(files.left_out))
         self.saved = self.state / "rolecrawl"  # where a command started below has its own files
         self.saved.mkdir()
-        self.enterContext(mock.patch.object(common, "STATE", self.saved))
+        self.enterContext(mock.patch.object(saved_files, "STATE", self.saved))
         self.note = status.status_file(self.cfg)
 
     def save(self, name: str, text: str = BROKEN) -> Path:

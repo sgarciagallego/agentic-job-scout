@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, files, listings, names, roles
+from rolecrawl import cards, common, files, listings, names, roles, saved_files
 
 from .support import (
     CFG,
@@ -69,7 +69,7 @@ class Archive(unittest.TestCase):
         self.enterContext(one_day())
         archive = roles.archive_dir(self.cfg)
         (archive / "Acme" / "x").mkdir(parents=True)
-        (archive / f"Acme ({common.today()})" / "x").mkdir(parents=True)
+        (archive / f"Acme ({saved_files.today()})" / "x").mkdir(parents=True)
         with held_files(None) as clock, self.assertRaises(PermissionError) as stop:
             roles.archive(self.cfg, self.folder)
         self.assertNotIsInstance(stop.exception, roles.BusyError)

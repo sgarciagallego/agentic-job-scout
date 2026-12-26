@@ -39,7 +39,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import ai, ai_anthropic, ai_claude_code, ai_program, common, files, names, systems, ui
+from . import ai, ai_anthropic, ai_claude_code, ai_program, files, names, saved_files, systems, ui
 from .common import Config, StateBusyError, config, load_state, update_state
 from .settings import SETTINGS
 
@@ -249,10 +249,10 @@ def keep(provider: ai.Provider, said: str) -> Path:
 
     It can quote anything, so nothing else repeats it. It is there for an error that rolecrawl does not know.
     """
-    file = common.LOGS / "ai-error.log"
+    file = saved_files.LOGS / "ai-error.log"
     if said:
         with suppress(OSError):  # the message that this is part of matters more
-            files.make_dir(common.LOGS)
+            files.make_dir(saved_files.LOGS)
             files.write_text(file, f"{datetime.now():%Y-%m-%d %H:%M}, {provider.label} ({provider.name}):\n\n{said}\n")
     return file
 

@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 import rolecrawl
-from rolecrawl.common import ROOT
+from rolecrawl.saved_files import ROOT
 
 FIRST_READ = ("rolecrawl", "src/rolecrawl/__main__.py", "src/rolecrawl/__init__.py")
 

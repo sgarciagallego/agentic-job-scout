@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, files, names, roles, tracker
+from rolecrawl import common, files, names, roles, saved_files, tracker
 from rolecrawl.export import COLUMNS
 from rolecrawl.index_note import PROPERTIES
 
@@ -633,7 +633,7 @@ class Command(unittest.TestCase):
         """A vault whose snippet holds `text`, and a backups folder of its own, for told()."""
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.cfg = CFG | {"vault": tmp, "tracker_dir": Path(tmp, "Job search")}
-        self.enterContext(mock.patch.object(common, "BACKUPS", Path(tmp, "backups")))
+        self.enterContext(mock.patch.object(saved_files, "BACKUPS", Path(tmp, "backups")))
         css = tracker.paths(self.cfg)[1]
         css.parent.mkdir(parents=True)
         css.write_text(text, encoding="utf-8")
@@ -651,7 +651,7 @@ class Command(unittest.TestCase):
         return " ".join(shown.getvalue().split())
 
     def copies(self) -> list[str]:
-        return [p.read_text(encoding="utf-8") for p in common.BACKUPS.glob(f"*/{tracker.CSS}")]
+        return [p.read_text(encoding="utf-8") for p in saved_files.BACKUPS.glob(f"*/{tracker.CSS}")]
 
     def test_a_snippet_you_changed_stays_and_the_command_says_so(self) -> None:
         css = self.snippet(self.MINE)

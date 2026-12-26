@@ -33,6 +33,7 @@ from . import (
     places,
     read_back,
     render,
+    saved_files,
     scratch,
     settings,
     theme,
@@ -40,7 +41,7 @@ from . import (
 )
 from .common import Config
 
-FOLDER = common.CACHE / "preview"
+FOLDER = saved_files.CACHE / "preview"
 SAMPLE_CV = files.SHIPPED / "templates" / "sample-cv.html"
 SAMPLE_LETTER = files.SHIPPED / "data" / "sample-letter.toml"
 SAMPLE_PERSON = {"applicant_name": "Noor Haddad-Lane", "first_name": "Noor"}

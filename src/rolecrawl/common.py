@@ -1,4 +1,4 @@
-"""Shared helpers for the job pipeline: settings, paths, HTTP and state."""
+"""Shared helpers for the job pipeline: settings, HTTP and state."""
 
 from __future__ import annotations
 
@@ -27,40 +27,18 @@ import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import IO, Any
 
-from . import files, listings, robots, settings, sites, systems, ui
+from . import files, listings, robots, saved_files, settings, sites, systems, ui
 
-# The project folder holds only the code and the files that ship with it. Everything the pipeline
-# writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
-# macOS, Microsoft's known folders on Windows. So deleting or updating the project never touches it
-# (see docs/files.md, "Where your files live"). On Linux and macOS:
-#   files.user_dir()  ~/.config/rolecrawl       your settings and your copies of shipped files
-#   DATA              ~/.local/share/rolecrawl  what's worth backing up: your boards, the AI's verdicts
-#   STATE             ~/.local/state/rolecrawl  history between runs: seen adverts, fingerprints, logs
-#   CACHE             ~/.cache/rolecrawl        anything a run can fetch again: listings, the registry
-ROOT = files.ROOT
-LEGACY_CONFIG = ROOT / "config.json"  # where settings lived before config.toml
-DATA = files.app_dir("data")
-STATE = files.app_dir("state")
-CACHE = files.app_dir("cache")
-REVIEWS = DATA / "reviews"  # <date>_reviewed.json: the AI's verdicts, kept for calibration
-BACKUPS = DATA / "backups"
-LOGS = STATE / "logs"  # pipeline.log and discover.log
-LISTINGS = CACHE / "listings"  # <date>_listings.json and _discards.jsonl, deleted after keep_run_files_days
+LEGACY_CONFIG = saved_files.ROOT / "config.json"  # where settings lived before config.toml
 # The company job boards each run reads in full: a shared starting list that ships with the code,
 # plus the boards your own runs found, because they follow your job titles.
 COMPANIES = files.SHIPPED / "data" / "companies.json"
-MY_COMPANIES = DATA / "companies.json"
-# Which folder each saved file belongs in; anything not named here is state.
-SAVED_IN = {
-    "companies.json": DATA,
-    "market_pay.json": DATA,
-    "registry.json": CACHE,  # the career-ops registry, downloaded again weekly
-}
+MY_COMPANIES = saved_files.DATA / "companies.json"
 PROJECT_URL = "https://github.com/sgarciagallego/rolecrawl"
 ROBOTS_DAYS = 1  # RFC 9309: a cached robots.txt should not be used for more than 24 hours
 ROBOTS_OLDEST = 30  # days: how old a copy may stand in while the site cannot give a new one, as Google's crawler has it
@@ -652,7 +630,7 @@ def _new_robots(origin: str, before: dict[str, Any] | None) -> dict[str, Any]:
 def _robots_on_disk() -> dict[str, Any]:
     """robots.json, read again only when it has changed: it holds thousands of sites once companies were looked for."""
     global _robots_file  # noqa: PLW0603 - one copy for the process
-    path = STATE / "robots.json"
+    path = saved_files.STATE / "robots.json"
     with _robots_file_lock:
         try:
             now = (path, path.stat().st_mtime_ns)
@@ -1118,7 +1096,7 @@ def get_json(url: str, **kw: Any) -> Any:
 
 def saved(name: str) -> Path:
     """Where a saved file lives: DATA, STATE or CACHE, as SAVED_IN says."""
-    return SAVED_IN.get(name, STATE) / name
+    return saved_files.SAVED_IN.get(name, saved_files.STATE) / name
 
 
 class DamagedError(ValueError):
@@ -1255,8 +1233,10 @@ def busy() -> StateBusyError:
 
 def _lock_file(deadline: float) -> int:
     """Open and lock STATE/state.lock, trying every LOCK_POLL seconds until `deadline`. Returns the open file."""
-    files.make_dir(STATE)
-    fd = os.open(STATE / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)  # not inherited by a child process (PEP 446)
+    files.make_dir(saved_files.STATE)
+    fd = os.open(
+        saved_files.STATE / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600
+    )  # not inherited by a child process (PEP 446)
     while True:
         try:
             _take_os_lock(fd)
@@ -1375,7 +1355,7 @@ class _Saved:
 
 def _saved_text(note: Path) -> Path:
     """Where the text of a note is saved while the note is written."""
-    return STATE / WRITING / f"{hashlib.sha256(os.fsencode(note.absolute())).hexdigest()[:32]}.json"
+    return saved_files.STATE / WRITING / f"{hashlib.sha256(os.fsencode(note.absolute())).hexdigest()[:32]}.json"
 
 
 TOGETHER = ".together.json"  # what the file with the texts of several notes ends in
@@ -1595,8 +1575,3 @@ def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     update_state("companies.json", add, [])
     return new
-
-
-def today() -> str:
-    """Today's date as YYYY-MM-DD."""
-    return date.today().isoformat()

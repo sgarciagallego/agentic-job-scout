@@ -12,9 +12,10 @@ import hashlib
 import re
 
 from . import names, roles
-from .common import Config, load_state, today, update_state
+from .common import Config, load_state, update_state
 from .listings import Job
 from .liveness import change_field, job_ids
+from .saved_files import today
 from .yaml_text import frontmatter
 
 SKIP_STATUS = (names.REJECTED, names.NOT_APPLYING)

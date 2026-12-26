@@ -252,7 +252,7 @@ def windows_dir(kind: str, xdg_variable: str) -> Path:
 
     When the variable is unset or relative, the profile's AppData\\Roaming or AppData\\Local stands in, as
     Windows sets them. Without a profile either, it stops, so nothing lands under the current folder. Each kind
-    has a folder of its own, because common.SAVED_IN sends files of different kinds to different places.
+    has a folder of its own, because saved_files.SAVED_IN sends files of different kinds to different places.
     """
     roaming = kind == "config"
     variable = "APPDATA" if roaming else "LOCALAPPDATA"

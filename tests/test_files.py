@@ -35,6 +35,7 @@ from rolecrawl import (
     notify,
     places,
     roles,
+    saved_files,
     ui,
 )
 
@@ -68,11 +69,11 @@ class WhereFilesLive(unittest.TestCase):
             self.assertEqual(files.xdg("XDG_STATE_HOME", "~/.local/state"), Path.home() / ".local/state")
 
     def test_each_file_goes_to_its_kind_of_folder(self) -> None:
-        self.assertEqual(common.saved("companies.json"), common.DATA / "companies.json")
-        self.assertEqual(common.saved("seen.json"), common.STATE / "seen.json")
-        self.assertEqual(common.saved("registry.json"), common.CACHE / "registry.json")
-        for folder in (common.DATA, common.STATE, common.CACHE):
-            self.assertFalse(folder.is_relative_to(common.ROOT), folder)  # tests use a temporary folder
+        self.assertEqual(common.saved("companies.json"), saved_files.DATA / "companies.json")
+        self.assertEqual(common.saved("seen.json"), saved_files.STATE / "seen.json")
+        self.assertEqual(common.saved("registry.json"), saved_files.CACHE / "registry.json")
+        for folder in (saved_files.DATA, saved_files.STATE, saved_files.CACHE):
+            self.assertFalse(folder.is_relative_to(saved_files.ROOT), folder)  # tests use a temporary folder
 
     def test_the_cache_alone_is_tagged(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"XDG_CACHE_HOME": tmp}):
@@ -127,8 +128,8 @@ class WhereFilesLive(unittest.TestCase):
                 mock.patch.object(relocate, "LISTINGS", cache / "listings"),
                 mock.patch.object(relocate, "LOGS", state / "logs"),
                 mock.patch.object(relocate, "BACKUPS", data / "backups"),
-                mock.patch.dict(common.SAVED_IN, {"companies.json": data, "registry.json": cache}),
-                mock.patch.object(common, "STATE", state),
+                mock.patch.dict(saved_files.SAVED_IN, {"companies.json": data, "registry.json": cache}),
+                mock.patch.object(saved_files, "STATE", state),
                 mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(root / "xdg-cache")}),
             ):
                 moved, clashes = relocate.move()
@@ -219,15 +220,15 @@ BEFORE = {
 # What a child process prints: each folder the package works out as it is imported, for one environment.
 FOLDERS_IN_A_CHILD = """
 import importlib, json, os, sys
-from rolecrawl import common, files
+from rolecrawl import files, saved_files
 sys.platform = sys.argv[1]  # after the imports, which may look at the real one
 out = []
 for env in json.loads(sys.argv[2]):
     for name in json.loads(sys.argv[3]):
         os.environ.pop(name, None)
     os.environ.update(env)
-    importlib.reload(common)
-    out.append([str(p) for p in (files.user_dir(), common.DATA, common.STATE, common.CACHE, common.LOGS)])
+    importlib.reload(saved_files)
+    out.append([str(p) for p in (files.user_dir(), saved_files.DATA, saved_files.STATE, saved_files.CACHE, saved_files.LOGS)])
 print(json.dumps(out))
 """
 
@@ -355,8 +356,8 @@ class StandardFolders(unittest.TestCase):
                 self.assertNotRegex(text, r"app_dir\([^)]*\)\s*/\s*(files\.)?APP\b")
                 if path.name not in ("files.py", "relocate.py", "schedule.py"):
                     self.assertNotIn("xdg(", text)
-        self.assertEqual(common.DATA, files.app_dir("data"))
-        self.assertEqual((common.STATE, common.CACHE), (files.app_dir("state"), files.app_dir("cache")))
+        self.assertEqual(saved_files.DATA, files.app_dir("data"))
+        self.assertEqual((saved_files.STATE, saved_files.CACHE), (files.app_dir("state"), files.app_dir("cache")))
 
 
 class LongPaths(unittest.TestCase):
@@ -1464,14 +1465,14 @@ class Encoding(unittest.TestCase):
 
     def test_nothing_in_the_package_writes_text_but_files_write_text(self) -> None:
         found = []
-        for path in sorted((common.ROOT / "src" / "rolecrawl").rglob("*.py")):
+        for path in sorted((saved_files.ROOT / "src" / "rolecrawl").rglob("*.py")):
             if path.name == "files.py":
                 continue
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 if not isinstance(node, ast.Call) or not isinstance(f := node.func, ast.Attribute):
                     continue
                 if f.attr == "write_text" and not _is_files(f.value):
-                    found.append(f"{path.relative_to(common.ROOT)}:{node.lineno}")
+                    found.append(f"{path.relative_to(saved_files.ROOT)}:{node.lineno}")
         self.assertEqual(found, [], "write these with files.write_text, which writes UTF-8 with LF everywhere")
 
     def test_nothing_writes_in_the_vault_but_common_write_note(self) -> None:
@@ -1536,7 +1537,7 @@ class Encoding(unittest.TestCase):
         }
         found: list[str] = []
         used: set[str] = set()
-        for path in sorted((common.ROOT / "src" / "rolecrawl").glob("*.py")):
+        for path in sorted((saved_files.ROOT / "src" / "rolecrawl").glob("*.py")):
             if path.name == "files.py":
                 continue
             for where, line in file_writes(path.read_text(encoding="utf-8")):
@@ -1576,8 +1577,8 @@ class Encoding(unittest.TestCase):
     def test_every_text_read_and_write_names_utf8(self) -> None:
         found = []
         for top in CHECKED:
-            for path in sorted((common.ROOT / top).rglob("*.py")):
-                where = path.relative_to(common.ROOT).as_posix()
+            for path in sorted((saved_files.ROOT / top).rglob("*.py")):
+                where = path.relative_to(saved_files.ROOT).as_posix()
                 found += [
                     f"{where}:{line} ({kind})" for line, kind in unnamed_encodings(path.read_text(encoding="utf-8"))
                 ]
@@ -1640,7 +1641,7 @@ class PagesNamed(unittest.TestCase):
         self.assertLessEqual({("ui.py", "troubleshooting.md", ""), ("cli.py", "deployment.md", "folders")}, named)
         for where, page, section in sorted(named):
             with self.subTest(where, page=page, section=section):
-                doc = common.ROOT / "docs" / page
+                doc = saved_files.ROOT / "docs" / page
                 self.assertTrue(doc.is_file())
                 if section:
                     self.assertIn(section, anchors(doc.read_text(encoding="utf-8")))
@@ -1648,7 +1649,7 @@ class PagesNamed(unittest.TestCase):
     def test_the_page_named_for_the_alert_recipes_has_them(self) -> None:
         named = re.search(r"docs/([\w-]+\.md) has the recipes", notify.__doc__ or "")
         assert named is not None
-        self.assertIn("https://ntfy.sh/", (common.ROOT / "docs" / named[1]).read_text(encoding="utf-8"))
+        self.assertIn("https://ntfy.sh/", (saved_files.ROOT / "docs" / named[1]).read_text(encoding="utf-8"))
 
 
 def bare_starts(source: str) -> list[int]:
@@ -1697,7 +1698,7 @@ class Programs(unittest.TestCase):
 
     def test_nothing_in_the_package_starts_a_program_by_its_bare_name(self) -> None:
         found = []
-        for path in sorted((common.ROOT / "src" / "rolecrawl").rglob("*.py")):
+        for path in sorted((saved_files.ROOT / "src" / "rolecrawl").rglob("*.py")):
             found += [f"{path.name}:{line}" for line in bare_starts(path.read_text(encoding="utf-8"))]
         self.assertEqual(found, [], "find it with files.program_path first")
         self.assertEqual(

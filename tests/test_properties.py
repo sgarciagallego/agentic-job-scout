@@ -29,6 +29,7 @@ from rolecrawl import (
     rename,
     restructure,
     roles,
+    saved_files,
     tracker,
 )
 
@@ -282,7 +283,7 @@ class OlderVault(unittest.TestCase):
             "runs_dir": self.tracker / "Runs",
         }
         self.backups = self.root / "backups"
-        for module in (headings, common):
+        for module in (headings, saved_files):
             self.enterContext(mock.patch.object(module, "BACKUPS", self.backups))
         self.acme = self.role("Roles/Acme, Engineer - UK")
         self.bolt = self.role("Archive/Bolt, Engineer - UK")

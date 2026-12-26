@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, draft, files, layout, listings, llm, research, roles
+from rolecrawl import cards, draft, files, layout, listings, llm, research, roles, saved_files
 
 from .support import CFG, imported, made_up_ai, one_day, origin, own_state_folder
 
@@ -423,7 +423,7 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
         quick, full = roles.RESEARCHED["light"], roles.RESEARCHED["deep"]
         self.edit(self.company, ("---\n\n", "rating: 4\n---\n\n"), (quick, f"{quick}\n\nAsk Sam."))
         top, _, _ = self.research()
-        self.assertEqual(top, f"---\nresearched: {common.today()}\nrating: 4\n---\n\n{full}\n\nAsk Sam.\n\n")
+        self.assertEqual(top, f"---\nresearched: {saved_files.today()}\nrating: 4\n---\n\n{full}\n\nAsk Sam.\n\n")
 
     def test_a_note_from_before_says_full_research_and_loses_a_depth_that_is_no_longer_true(self) -> None:
         self.enterContext(one_day())
@@ -433,7 +433,7 @@ class DeepResearchKeepsWhatYouTyped(RoleFolder):
         )
         top, _, _ = self.research()
         self.assertEqual(
-            top, f"---\nresearched: {common.today()}\ntags:\n  - mine\n---\n\n{roles.RESEARCHED['deep']}\n\n"
+            top, f"---\nresearched: {saved_files.today()}\ntags:\n  - mine\n---\n\n{roles.RESEARCHED['deep']}\n\n"
         )
 
     def test_an_edit_inside_a_researched_section_is_kept_under_earlier_research(self) -> None:

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect, common, discover, files, work_marks
+from rolecrawl import collect, common, discover, files, saved_files, work_marks
 from rolecrawl.collect import SourceDownError
 from rolecrawl.common import Refusal
 from tests.support import CFG, PATIENCE, forget_sites, own_state_folder, wait_for
@@ -320,7 +320,7 @@ class Sweeps(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "Another search"):
                 discover.main()
             work_marks.end_work(work)
-            (common.STATE / "robots.json").write_text("{", encoding="utf-8")
+            (saved_files.STATE / "robots.json").write_text("{", encoding="utf-8")
             with self.assertRaises(common.DamagedError):
                 discover.main()
         read.assert_not_called()

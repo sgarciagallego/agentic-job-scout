@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, names, notify, research, roles, watch, work_marks, yaml_text
+from rolecrawl import common, draft, files, names, notify, research, roles, saved_files, watch, work_marks, yaml_text
 
 from .support import PATIENCE, RoleBoard, own_state_folder, wait_for
 
@@ -174,7 +174,7 @@ class DraftsCutOff(RoleBoard):
     """A draft stopped by Ctrl+C or killed, and one still going, beside a watcher."""
 
     HOLD = (
-        "import pathlib, sys, time; from rolecrawl import common, work_marks; common.STATE = pathlib.Path(sys.argv[2]); "
+        "import pathlib, sys, time; from rolecrawl import saved_files, work_marks; saved_files.STATE = pathlib.Path(sys.argv[2]); "
         "assert work_marks.start_work(sys.argv[1]) is not None; print('at work', flush=True); time.sleep(60)"
     )
 
@@ -185,7 +185,7 @@ class DraftsCutOff(RoleBoard):
     def another_program(self, name: str) -> subprocess.Popen[str]:
         """A real process at work on `name`, as ./rolecrawl draft or another watcher is."""
         env = os.environ | {"PYTHONPATH": str(Path(watch.__file__).parents[1])}
-        cmd = [sys.executable, "-c", self.HOLD, name, str(common.STATE)]
+        cmd = [sys.executable, "-c", self.HOLD, name, str(saved_files.STATE)]
         p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         self.addCleanup(p.communicate)
         self.addCleanup(p.kill)

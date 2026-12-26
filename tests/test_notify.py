@@ -40,6 +40,7 @@ from rolecrawl import (
     review,
     roles,
     run,
+    saved_files,
     schedule,
     settings,
     status,
@@ -886,7 +887,7 @@ class EveryAlert(unittest.TestCase):
         for now in ("has changed since", "is not in your vault now", "is not there now"):
             with (
                 mock.patch.object(Path, "home", return_value=self.tmp),
-                mock.patch.object(common, "BACKUPS", self.tmp / ".local/share/rolecrawl/backups"),
+                mock.patch.object(saved_files, "BACKUPS", self.tmp / ".local/share/rolecrawl/backups"),
                 mock.patch.object(unfinished_notes, "_saved_texts", return_value=[self.tmp / "copy"]),
                 mock.patch.object(
                     unfinished_notes,

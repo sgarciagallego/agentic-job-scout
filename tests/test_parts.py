@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import calibrate, choose_ai, common, files, init, parts, questions, settings
+from rolecrawl import calibrate, choose_ai, files, init, parts, questions, saved_files, settings
 
 from .support import TEST_CONFIG
 
@@ -29,9 +29,9 @@ class Parts(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = self.root / "config.toml"
-        self.enterContext(mock.patch.dict(common.SAVED_IN, {questions.STOPPED_FILE: self.root}))
+        self.enterContext(mock.patch.dict(saved_files.SAVED_IN, {questions.STOPPED_FILE: self.root}))
         self.enterContext(mock.patch("rolecrawl.common.config_path", return_value=self.path))
-        self.enterContext(mock.patch.object(common, "REVIEWS", self.root))
+        self.enterContext(mock.patch.object(saved_files, "REVIEWS", self.root))
         self.old = files.read_toml(TEST_CONFIG) | {"country": "Germany", "currency": "", "salary_floor": 0}
         self.old |= {"title_exclude": [], "never": [], "employment": "", "work_setup": ["remote"]}
         self.old |= {"watchlist": [{"name": "Bolt", "careers_url": "https://bolt.com/jobs"}], "claim_rules": []}

@@ -28,6 +28,7 @@ from rolecrawl import (
     names,
     rename,
     roles,
+    saved_files,
     ui,
     unfinished_notes,
     why,
@@ -57,7 +58,7 @@ class Fixture(unittest.TestCase):
         for patch in (
             mock.patch.object(why, "LISTINGS", self.listings),
             mock.patch.object(why, "REVIEWS", self.reviews),
-            mock.patch.object(common, "today", return_value=TODAY),
+            mock.patch.object(saved_files, "today", return_value=TODAY),
             mock.patch.object(why, "date", mock.Mock(wraps=date, today=lambda: date.fromisoformat(TODAY))),
             mock.patch.object(
                 common, "load_state", side_effect=lambda name, default: self.seen if name == "seen.json" else default

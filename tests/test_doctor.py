@@ -34,6 +34,7 @@ from rolecrawl import (
     research,
     roles,
     run,
+    saved_files,
     schedule,
     settings,
     status,
@@ -298,7 +299,7 @@ class FindJobs(Fixture):
         self.assertEqual(apart, ["the disk with rolecrawl's files is full", "the disk with your vault is full"])
 
     def test_folders_that_cannot_be_written_to_are_named_in_one_line(self) -> None:
-        with mock.patch.object(doctor, "can_write", side_effect=lambda folder: folder != common.CACHE):
+        with mock.patch.object(doctor, "can_write", side_effect=lambda folder: folder != saved_files.CACHE):
             self.assertEqual(self.the_one(WRONG).text, "rolecrawl cannot write to its cache folder")
         with mock.patch.object(doctor, "can_write", return_value=False):
             self.assertEqual(self.the_one(WRONG).text, "rolecrawl cannot write to its data, state and cache folders")

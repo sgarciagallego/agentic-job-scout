@@ -10,7 +10,7 @@ from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
-from . import common, files, names, notify, roles, settings, ui
+from . import common, files, names, notify, roles, saved_files, settings, ui
 
 RETRY_AFTER = 60.0  # seconds before a note the disk refused is tried again: each try is a revision for a sync tool
 _refused: dict[str, float] = {}  # saved texts that could not be dealt with, by file name, and when
@@ -44,7 +44,7 @@ def finish_writes() -> None:
 
 
 def _saved_texts() -> list[Path]:
-    return sorted((common.STATE / common.WRITING).glob("*.json"))
+    return sorted((saved_files.STATE / common.WRITING).glob("*.json"))
 
 
 def _tell(show: Callable[[str], object], level: int, text: str) -> None:
@@ -145,7 +145,9 @@ def _keep(copy: Path, saved: common._Saved, now: str, so: str = "") -> names.Rea
     note, stamp = saved.note, f"{datetime.now():%Y-%m-%d-%H%M%S}"
     name, n = f"{note.parent.name}, {note.stem}"[:90], 0
     while (
-        kept := common.BACKUPS / "unfinished-notes" / files.safe_name(f"{name} {stamp}{n or ''}", suffix=note.suffix)
+        kept := saved_files.BACKUPS
+        / "unfinished-notes"
+        / files.safe_name(f"{name} {stamp}{n or ''}", suffix=note.suffix)
     ).exists():
         n -= 1
     files.write_private(kept, saved.new.decode("utf-8"))

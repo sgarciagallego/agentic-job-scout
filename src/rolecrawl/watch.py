@@ -88,7 +88,6 @@ from . import (
 )
 from .collect import Outcome, text_helps
 from .common import (
-    LOGS,
     Config,
     DamagedError,
     StateBusyError,
@@ -104,6 +103,7 @@ from .common import (
 )
 from .log_lines import setup_logging
 from .names import Plain, Reason, short
+from .saved_files import LOGS
 from .schedule import day_list, slots
 from .status import (
     no_column_why,

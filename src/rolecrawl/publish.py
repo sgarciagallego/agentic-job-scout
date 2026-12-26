@@ -32,15 +32,17 @@ from . import (
     places,
     reasons,
     roles,
+    saved_files,
     settings,
     website,
 )
 from . import notify as alerts
 from .changes import set_aside
-from .common import Config, locked, note_lock, today
+from .common import Config, locked, note_lock
 from .listings import Job, key
 from .liveness import EMPLOYER_PAGE, FOUND_ON, employer_page
 from .notify import desktop
+from .saved_files import today
 from .settings import matcher, title_matcher
 from .yaml_text import frontmatter
 
@@ -659,7 +661,8 @@ def not_reviewed_list(stats: dict[str, Any]) -> str:
     failed = stats.get("failed") or []
     if not failed:
         return ""
-    errors = f"`{common.REVIEWS.name}/{today()}_reviewed.json`"  # by its name: a full path would go to every device
+    # by its name: a full path would go to every device
+    errors = f"`{saved_files.REVIEWS.name}/{today()}_reviewed.json`"
     where = f"The error for each is in {errors}, in rolecrawl's data folder on the computer that ran this."
     return f"{listed(first_of([f'{advert_link(j)}: {review_failure(j).why}' for j in failed]))}\n\n{where}"
 

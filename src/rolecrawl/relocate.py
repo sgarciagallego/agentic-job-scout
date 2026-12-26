@@ -8,7 +8,7 @@ For the XDG folders: a folder with no new one yet is renamed whole. Otherwise it
 by one, and a file the new folder already has stays where it is and is listed.
 
 For state/ and runs/: Each file goes where a current run would write it
-(common.SAVED_IN, REVIEWS, LISTINGS, LOGS, BACKUPS). A file is never written over: when the new
+(saved_files.SAVED_IN, REVIEWS, LISTINGS, LOGS, BACKUPS). A file is never written over: when the new
 place already has one, the old file stays where it is and is listed, to sort out by hand. The old
 folders are removed only once they're empty, so running it again does nothing.
 """
@@ -19,7 +19,8 @@ import shutil
 from pathlib import Path
 
 from . import files
-from .common import BACKUPS, LISTINGS, LOGS, REVIEWS, ROOT, STATE, saved
+from .common import saved
+from .saved_files import BACKUPS, LISTINGS, LOGS, REVIEWS, ROOT, STATE
 
 OLD_STATE = ROOT / "state"
 OLD_RUNS = ROOT / "runs"

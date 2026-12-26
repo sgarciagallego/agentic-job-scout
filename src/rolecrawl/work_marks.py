@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import common, files, names
+from . import common, files, names, saved_files
 
 # In STATE: one small file for each draft, and one for the watcher. Its lock says that the work is going on, and the
 # system lets go of it however the program ends. What it holds, a 1 and the program's process number, says that the
@@ -18,12 +18,14 @@ WORKING = "working"
 
 
 def _work_file(name: str) -> Path:
-    return common.STATE / WORKING / f"{hashlib.sha256(name.encode('utf-8', 'surrogateescape')).hexdigest()[:32]}.lock"
+    return (
+        saved_files.STATE / WORKING / f"{hashlib.sha256(name.encode('utf-8', 'surrogateescape')).hexdigest()[:32]}.lock"
+    )
 
 
 def start_work(name: str) -> int | None:
     """Say that this program is at work on `name`, until end_work. None when it, or another program, already is."""
-    files.make_dir(common.STATE / WORKING)
+    files.make_dir(saved_files.STATE / WORKING)
     fd = os.open(_work_file(name), os.O_RDWR | os.O_CREAT, 0o600)
     try:
         common._take_os_lock(fd)

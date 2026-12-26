@@ -32,6 +32,7 @@ from rolecrawl import (
     migrate,
     questions,
     roles,
+    saved_files,
     settings,
     systems,
     ui,
@@ -419,10 +420,10 @@ class Setup(unittest.TestCase):
         from rolecrawl import schedule
 
         unit = "StandardOutput=append:%h/.local/state/rolecrawl/logs/pipeline.log"
-        out = schedule.render_unit(unit, common.ROOT, "python3", Path.home() / "state" / "logs")
+        out = schedule.render_unit(unit, saved_files.ROOT, "python3", Path.home() / "state" / "logs")
         self.assertEqual(out, "StandardOutput=append:%h/state/logs/pipeline.log")
         cron = schedule.cron_line({"run_days": "daily", "run_times": ["07:00"]}, "python3")
-        self.assertIn(f">> {common.LOGS / 'pipeline.log'} 2>&1", cron[0])
+        self.assertIn(f">> {saved_files.LOGS / 'pipeline.log'} 2>&1", cron[0])
         shipped = (schedule.UNITS / "rolecrawl.service").read_text(encoding="utf-8")
         self.assertIn(schedule.DEFAULT_LOGS, shipped)
         self.assertNotIn("runs/", shipped)
@@ -431,7 +432,7 @@ class Setup(unittest.TestCase):
         from rolecrawl import schedule
 
         name = "agentic-job-scout.service"
-        old = schedule.render_as_before(schedule.PREVIOUS[name][0], common.ROOT, sys.executable, schedule.OLD_LOGS)
+        old = schedule.render_as_before(schedule.PREVIOUS[name][0], saved_files.ROOT, sys.executable, schedule.OLD_LOGS)
         self.assertIn(old, schedule.generated(name, schedule.OLD_LOGS))
 
     @posix_only("systemd units are written with POSIX paths")
@@ -452,7 +453,9 @@ class Setup(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(schedule, "USER_UNITS", Path(tmp)):
             units = Path(tmp)
-            generated = schedule.render_as_before(schedule.OLD_FAILED, common.ROOT, sys.executable, schedule.OLD_LOGS)
+            generated = schedule.render_as_before(
+                schedule.OLD_FAILED, saved_files.ROOT, sys.executable, schedule.OLD_LOGS
+            )
             (units / "agentic-job-scout-failed.service").write_text(generated, encoding="utf-8")
             (units / "agentic-job-scout.service").write_text("[Service]\nExecStart=/my/own/thing\n", encoding="utf-8")
             (units / "agentic-job-scout.timer").write_text("[Timer]\n", encoding="utf-8")
@@ -546,7 +549,7 @@ class Setup(unittest.TestCase):
 
         shipped = (schedule.UNITS / "rolecrawl.service").read_text(encoding="utf-8")
         installed = Path("/opt/venv/lib/python3.12/site-packages")
-        unit = schedule.render_unit(shipped, common.ROOT, "/opt/venv/bin/python", code=installed)
+        unit = schedule.render_unit(shipped, saved_files.ROOT, "/opt/venv/bin/python", code=installed)
         self.assertIn('ExecStart="/opt/venv/bin/python" -m rolecrawl run', unit)
         self.assertIn(f'Environment="PYTHONPATH={installed}"', unit)
         self.assertNotIn("scout run", unit.replace("rolecrawl run", ""))
@@ -870,7 +873,7 @@ class SetupHarness:
             for name, (module, fake) in fakes.items():
                 stack.enter_context(mock.patch.object(module, name, fake))
             for name, folder in folders.items():
-                stack.enter_context(mock.patch.object(common, name, folder))
+                stack.enter_context(mock.patch.object(saved_files, name, folder))
             stack.enter_context(mock.patch("subprocess.run", side_effect=run_command))
             stack.enter_context(mock.patch.object(init, "_said", set()))  # each run of init is a process of its own
             stack.enter_context(mock.patch("shutil.which", return_value="/bin/x" if self.systemctl else None))
@@ -1874,7 +1877,7 @@ class OutOfDateTrackerViews(unittest.TestCase):
         self.base = self.cfg["tracker_dir"] / tracker.BASE
         self.backups = self.root / "backups"
         for patch in (
-            mock.patch.object(common, "BACKUPS", self.backups),
+            mock.patch.object(saved_files, "BACKUPS", self.backups),
             mock.patch("rolecrawl.init.write_tracker_views"),
             mock.patch("rolecrawl.init._said", set[str]()),
             mock.patch("rolecrawl.init.ui.say"),

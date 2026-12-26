@@ -147,7 +147,7 @@ None of these needs you. Never delete `state.lock` or `working/`, and the others
 | `rests.json` | The sites that asked rolecrawl to wait, and until when |
 | `feeds.json` | When the job feeds were last read. A run reads them at most every six hours |
 | `bin.json` | When [the bin](undo.md#the-bin) was last emptied of what is old |
-| `status.json` | What this computer last wrote in `Status.md`, as another one can write there too |
+| `status.json` | What tells this computer's lines in `Status.md` from those of another one that writes there too |
 | `notices.json` | The messages that you need to read only once, such as one about a mistake in a list |
 | `cv.json` | Where the CV is that you gave `./rolecrawl init` |
 | `init_answers.json` | Your answers in a setup that has not finished, without any key. It goes once your settings are written |

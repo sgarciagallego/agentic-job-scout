@@ -151,6 +151,7 @@ RARE: dict[str, tuple[Any, dict[str, Any]]] = {
     ),
 }
 # The least that an advert has on each platform.
+TEAMTAILOR = "https://acme.teamtailor.com/jobs.rss"
 BARE: dict[str, dict[str, Any]] = {
     "greenhouse": {"title": "Dev", "absolute_url": "u"},
     "ashby": {"title": "Dev", "jobUrl": "u"},
@@ -203,13 +204,26 @@ class BoardReaders(unittest.TestCase):
         ):
             with self.subTest(ats):
                 [found], _ = board(ats, {url: feed})
-                self.assertEqual({k for k in found if found[k]}, {"src", "co", "title"})
+                self.assertEqual({k for k in found if found[k]} - {"fingerprint_before"}, {"src", "co", "title"})
 
     def test_a_smartrecruiters_advert_without_a_page_of_its_own_gets_the_one_that_its_id_makes(self) -> None:
         sections = {"a": {"text": "First"}, "b": {"text": "Second"}, "c": "no section", "d": None}
         answer = {"content": [{"name": "Web Developer", "id": "2"}], "jobAd": {"sections": sections}}
         [found] = read("smartrecruiters", answer)
         self.assertEqual((found["url"], found["text"]), ("https://jobs.smartrecruiters.com/acme/2", "First Second"))
+
+    def test_a_role_that_teamtailor_calls_fully_is_remote_and_one_that_it_calls_temporary_is_not(self) -> None:
+        for word, loc, passes in (
+            ("none", "Leeds, United Kingdom", False),
+            ("temporary", "Leeds, United Kingdom (temporary)", False),  # remote for a time only
+            ("fully", "Leeds, United Kingdom (Fully remote)", True),
+        ):
+            with self.subTest(word):
+                place = f"<city>Leeds</city><country>United Kingdom</country><remoteStatus>{word}</remoteStatus>"
+                item = f"<title>Frontend Engineer</title><description>React.</description><link>u</link>{place}"
+                found, _ = board("teamtailor", {TEAMTAILOR: f"<rss><item>{item}</item></rss>"})
+                self.assertEqual([j["loc"] for j in found], [loc])
+                self.assertEqual(bool(gate.gate(found, CFG, set(), set())[0]), passes)
 
     def test_an_advert_that_ashby_does_not_list_is_left_out(self) -> None:
         self.assertEqual(read("ashby", {"jobs": [BARE["ashby"] | {"isListed": False}]}), [])

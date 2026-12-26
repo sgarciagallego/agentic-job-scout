@@ -252,15 +252,14 @@ file = "adverts.xml"
 
 [[teamtailor.adverts]]
 title = "Office Manager - Fixed Term Contract"
-loc = "onsite London United Kingdom"
+loc = "London, United Kingdom (onsite)"
 date = "2026-12-14"
 url = "https://rixo.teamtailor.com/jobs/8885305-office-manager-fixed-term-contract"
 says = ["KEY RESPONSIBILITIES\nWe’re looking for a highly organised"]
 
-# #542: three branches in London, and "none" is the word for a role that is not remote
 [[teamtailor.adverts]]
 title = "Retail Sales Assistant"
-loc = "none London United Kingdom London United Kingdom London United Kingdom"
+loc = "London, United Kingdom"
 date = "2024-07-26"
 url = "https://rixo.teamtailor.com/jobs/4776387-retail-sales-assistant"
 says = ["As a Sales Assistant at RIXO, you will be the face of our brand"]

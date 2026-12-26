@@ -230,11 +230,11 @@ The other steps are those of your system.
 
 ### From a clone
 
-This stands in for uv and `uv tool install`. Take the other steps for your system first, up to the setup. Any folder will do:
+This stands in for uv and `uv tool install`. Take the other steps for your system first, up to the setup. This makes a folder, `rolecrawl`, where your terminal is:
 
 ```sh
-git clone https://github.com/sgarciagallego/rolecrawl.git ~/Projects/rolecrawl
-cd ~/Projects/rolecrawl
+git clone https://github.com/sgarciagallego/rolecrawl.git
+cd rolecrawl
 ./rolecrawl init
 ```
 

@@ -30,7 +30,7 @@ search_terms = ["learning designer", "instructional designer"]
 | You want | Change |
 |---|---|
 | More jobs, or other ones | `job_titles`. A title has to contain one of these |
-| Job feeds to be asked for them as well | `search_terms`, in plain words. `rolecrawl init` keeps it in step with your titles, and an edit by hand does not |
+| Job feeds to be asked for them as well | `search_terms`, in plain words. `rolecrawl init` keeps it in step with your titles until you edit either by hand |
 | To lose a kind of title, such as "junior" | `title_exclude` |
 | To keep a title of yours that such a word drops | `core_titles`, for the titles that plainly name your work |
 | Only adverts that name a skill of yours | `advert_must_mention` |

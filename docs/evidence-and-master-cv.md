@@ -51,7 +51,7 @@ These lines are from the demo, whose person is made up:
 `###` starts a heading, and `-` a new point. Keep what belongs to one piece of work together, under its own heading. Each kind of line helps a draft in its own way:
 
 - **What was done, and with what,** is what the AI holds against an advert.
-- **A number with its source** can go in a letter. One that is in neither file fails the draft.
+- **A number with its source** can go in a letter. Most that are in neither file fail the draft, but check counts under 100 yourself.
 - **What limits it,** such as "two of the three", keeps a draft from claiming too much. Best of all, put it in the same point.
 - **Who else took part** does the same.
 

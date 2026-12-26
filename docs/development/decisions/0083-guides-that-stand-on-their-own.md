@@ -11,7 +11,7 @@ Accepted, 2026-12-26.
 
 - **Places.** Five of the ten how-to guides that name `config.toml` never said where it is. Eight of the eleven that name the evidence or the master CV gave no folder. No page listed the files that belong to the reader.
 - **Links.** The 19 how-to guides had 253 links to other pages, and 26 of their 206 numbered steps sent the reader away.
-- **Commands.** Fifteen of them typed `./rolecrawl`, which works only in a clone. The README installs rolecrawl with uv, so a copied command failed.
+- **Commands.** Fourteen of them typed `./rolecrawl`, which works only in a clone. The README installs rolecrawl with uv, so a copied command failed.
 - **Steps that nobody had written.** No page said how to open or fill in the master CV, an HTML file that every draft starts from.
 
 Two rules caused most of it. "State each fact once" sent a fact to the page for its area, and the limit of 1,200 words kept it there.

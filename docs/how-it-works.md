@@ -120,7 +120,7 @@ Nothing happens to it until you move a card into **To draft**. This then takes 5
 
 An AI can make things up, so a draft is not trusted:
 
-- **Numbers and tools** must be in `Evidence.md` or in your master CV. A program compares them, without an AI.
+- **Numbers and tools** must be in `Evidence.md` or in your master CV. A program compares them, but lets [plain counts under 100](checks.md#the-claim-check) pass.
 - **The limits you gave** are held against both documents, by a second reading that had no part in writing them.
 - **What you lack** is left out of the letter, unless the advert asks. The role's notes tell you, with an answer to have ready.
 

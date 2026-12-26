@@ -392,6 +392,16 @@ def pay_for(low: Any, high: Any, currency: Any, per: str, text: Callable[..., st
     return text(low, high, per, f"({currency})" if currency else "")
 
 
+def pay_named(low: Any, high: Any, currency: Any, word: str, known: dict[str, str]) -> str:
+    """`pay_for` where a source has words of its own for the time, each with ours in `known`.
+
+    A word that is not there stays behind the currency, as the figures say by themselves whether they are a year's.
+    """
+    if word and word not in known:
+        return pay_text(low, high, currency, word)
+    return pay_for(low, high, currency, known.get(word, ""))
+
+
 def figure(n: Any) -> str:
     """A figure of pay without decimals that say nothing: "80000" for "80000.00" or 80000.0."""
     return re.sub(r"\.0+$", "", str(n or ""))

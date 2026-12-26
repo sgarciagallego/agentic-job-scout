@@ -316,7 +316,8 @@ What other tools call an action or a thing. clig.dev and GOV.UK's A to Z style g
 | Lever, developer documentation (stages, archiving) | Not looked for: the ordinary page was read | <https://hire.lever.co/developer/documentation> | 2026-12-21 |
 | Workable, pipeline stages | None found: HTML only | <https://help.workable.com/hc/en-us/articles/115011967408-Customizing-the-recruiting-pipeline> | 2026-12-21 |
 | schema.org, JobPosting | None found: HTML only | <https://schema.org/JobPosting> | 2026-12-21 |
-| Google Search, job posting structured data | None found: HTML only | <https://developers.google.com/search/docs/appearance/structured-data/job-posting> | 2026-12-21 |
+| schema.org, QuantitativeValue and `unitText`, which names no fixed words | None found: HTML only | <https://schema.org/QuantitativeValue>, <https://schema.org/unitText> | 2026-12-26 |
+| Google Search, job posting structured data, with the words of `unitText` (HOUR, DAY, WEEK, MONTH, YEAR) | None found: HTML only | <https://developers.google.com/search/docs/appearance/structured-data/job-posting> | 2026-12-26 |
 | GOV.UK, managing vacancies and applicants; advertise a job | None found: HTML only | <https://www.gov.uk/guidance/managing-vacancies-and-applicants>, <https://www.gov.uk/advertise-job> | 2026-12-21 |
 | Reed and Totaljobs, recruiter pages | None found: HTML only | <https://www.reed.co.uk/recruiter>, <https://www.totaljobs.com/recruiters/> | 2026-12-21 |
 | GOV.UK Design System, button, checkboxes, tag, task list, complete multiple tasks | <https://raw.githubusercontent.com/alphagov/govuk-design-system/main/src/components/tag/index.md>, and `components/button`, `components/checkboxes`, `components/task-list`, `patterns/complete-multiple-tasks` | <https://design-system.service.gov.uk/components/tag/> | 2026-12-21 |

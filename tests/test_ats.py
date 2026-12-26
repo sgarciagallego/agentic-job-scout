@@ -498,6 +498,27 @@ class PayInTwoFigures(unittest.TestCase):
                 )
                 self.assertEqual(dropped, [] if passes else ["pay under floor"])
 
+    def test_pay_on_a_careers_page_is_for_the_time_that_its_markup_names(self) -> None:
+        for unit, low, high, currency, pay, passes in (
+            ("MONTH", 15000, 18000, "CHF", "15000-18000 per month (CHF)", True),
+            ("MONTH", 3000, 4200, "GBP", "3000-4200 per month (GBP)", False),  # £58,800 in 14 months
+            ("HOUR", 25.0, 28.85, "GBP", "25-28.85 per hour (GBP)", True),
+            ("HOUR", 25.0, 28.5, "GBP", "25-28.5 per hour (GBP)", False),
+            ("Day", 200, 230, "GBP", "200-230 per day (GBP)", False),
+            ("WEEK", 800, 900, "GBP", "800-900 per week (GBP)", True),  # not read, so it drops nothing
+            ("YEAR", 50000, 59000, "GBP", "50000-59000 GBP per year", False),
+            ("YEAR", 50000, None, "GBP", "from 50000 GBP per year", True),
+            ("per annum", 50000, 59000, "GBP", "50000-59000 GBP per annum", False),
+            ("fixed", 15000, 18000, "CHF", "15000-18000 CHF fixed", False),  # as when nothing is named
+            (None, 50000, 59000, "GBP", "50000-59000 GBP", False),
+        ):
+            with self.subTest(unit, pay=pay):
+                salary = {"currency": currency, "value": {"minValue": low, "maxValue": high, "unitText": unit}}
+                found = careers_pages.posting_job({"title": "Dev", "baseSalary": salary}, "https://acme.test/1", "Acme")
+                self.assertEqual((found["pay"], self.under_the_floor(found) == []), (pay, passes))
+                before = f"{low}-{high} {currency}" if high else f"{low} {currency}"
+                self.assertEqual(found["fingerprint_before"], listings.fingerprint(found | {"pay": before}))
+
     def test_pay_on_hibob_for_a_time_that_we_do_not_know_keeps_its_currency_beside_the_figures(self) -> None:
         pay = RARE["hibob"][0]
         found = one_advert("hibob", pay | {"payTransparencySalaryPayPeriod": "annual"})

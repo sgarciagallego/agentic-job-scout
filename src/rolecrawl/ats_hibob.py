@@ -29,11 +29,7 @@ def read(s: str) -> list[Job]:
             j.get(f"payTransparency{part}") or ""
             for part in ("MinSalary", "MaxSalary", "SalaryCurrency", "SalaryPayPeriod")
         )
-        ends = listings.figure(lo), listings.figure(hi)
-        per = PERIODS.get(period, "")
-        pay = listings.pay_for(*ends, currency, per)
-        if period and not per:  # a word that we do not know: the figures say by themselves whether they are a year's
-            pay = listings.pay_text(*ends, currency, period)
+        pay = listings.pay_named(listings.figure(lo), listings.figure(hi), currency, period, PERIODS)
         before = f"{lo}-{hi} {currency}".strip() if lo and hi else ""
         text = "\n".join(j.get(k) or "" for k in ("description", "responsibilities", "requirements", "benefits"))
         listing = listings.job(

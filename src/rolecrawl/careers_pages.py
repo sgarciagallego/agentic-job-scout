@@ -60,6 +60,10 @@ def job_postings(html: str) -> list[dict[str, Any]]:
     return found
 
 
+# What Google's page on job postings allows as `unitText`, the time that a salary is for
+PERIODS = {word: f"per {word.lower()}" for word in ("HOUR", "DAY", "WEEK", "MONTH", "YEAR")}
+
+
 def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
     """One JobPosting as a listing."""
     org = p.get("hiringOrganization")
@@ -81,7 +85,10 @@ def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
     pay = before = ""
     if isinstance(value, dict) and (value.get("minValue") or value.get("value")):
         low, high, exact = (value.get(part) for part in ("minValue", "maxValue", "value"))
-        pay = listings.pay_text(low or exact, high or ("" if low else exact), salary.get("currency"))
+        ends = listings.figure(low or exact), listings.figure(high or ("" if low else exact))
+        unit = str(value.get("unitText") or "").strip()
+        unit = unit.upper() if unit.upper() in PERIODS else unit
+        pay = listings.pay_named(*ends, salary.get("currency"), unit, PERIODS)
         before = listings.pay_before(low or exact, high or "", salary.get("currency"))
     kind = p.get("employmentType")
     listing = listings.job(

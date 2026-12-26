@@ -24,8 +24,9 @@ import urllib.parse as up
 from typing import Any
 
 from . import figures, files, places, settings
-from .common import Config, Job, StateBusyError, get, load_state, update_state
+from .common import Config, StateBusyError, get, load_state, update_state
 from .gate import Rules, advert_pay, in_your_country
+from .listings import Job
 from .settings import matcher
 
 # data/market-pay.toml: where the salary source applies, and which of its pages fits a title.

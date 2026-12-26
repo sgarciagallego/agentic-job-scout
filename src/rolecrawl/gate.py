@@ -16,7 +16,8 @@ from itertools import islice
 from typing import Any
 
 from . import figures, places
-from .common import Config, Job, key
+from .common import Config
+from .listings import Job, key
 from .settings import NEVER, each_regex, kinds_named, matcher, plain, title_matcher, words_regex
 
 # Full-time in plain() words. "Full or part time" is both.

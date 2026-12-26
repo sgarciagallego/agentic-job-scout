@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, common, files, names, roles
+from rolecrawl import cards, common, files, listings, names, roles
 
 from .support import (
     CFG,
@@ -156,12 +156,12 @@ class StubsBesideRoleFolders(unittest.TestCase):
 
     def test_the_commands_that_walk_role_notes_never_read_or_write_a_stub(self) -> None:
         self.enterContext(one_day())
-        from rolecrawl import calibrate, changes, common, liveness, publish
+        from rolecrawl import calibrate, changes, liveness, publish
 
         before = [p.read_text(encoding="utf-8") for p in self.stubs]
         self.assertEqual(roles.index_notes(self.cfg), [self.roles / "Acme, Engineer" / "Index.md"])
         self.assertEqual(
-            publish.known_roles(self.cfg), {"https://a/1", common.key({"co": "Acme", "title": "Engineer"})}
+            publish.known_roles(self.cfg), {"https://a/1", listings.key({"co": "Acme", "title": "Engineer"})}
         )
         self.assertIsNone(publish.tracked_as(self.cfg, {"url": "https://jobs.example.com/a/0", "co": "", "title": "x"}))
         liveness.check(self.cfg, [], {})

@@ -27,6 +27,7 @@ from . import (
     gate,
     index_note,
     layout,
+    listings,
     names,
     places,
     reasons,
@@ -36,7 +37,8 @@ from . import (
 )
 from . import notify as alerts
 from .changes import set_aside
-from .common import Config, Job, key, locked, note_lock, today
+from .common import Config, locked, note_lock, today
+from .listings import Job, key
 from .liveness import EMPLOYER_PAGE, FOUND_ON, employer_page
 from .notify import desktop
 from .settings import matcher, title_matcher
@@ -153,7 +155,7 @@ def company_of(job: Job) -> str:
 def website_of(job: Job) -> str:
     """The company's own home page: from the advert, else as the research answered it, or "" when nobody is sure."""
     company, advert = company_of(job), str(job["url"])
-    links = [str(job.get("employer_page") or ""), *(job.get("links") or []), *website.sites(job.get("text") or "")]
+    links = [str(job.get("employer_page") or ""), *(job.get("links") or []), *listings.sites(job.get("text") or "")]
     answer = (job.get("research") or {}).get(names.WEBSITE.key)
     return website.from_links(company, advert, links) or website.from_answer(company, advert, answer)
 

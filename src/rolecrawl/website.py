@@ -59,18 +59,12 @@ _CAREERS = re.compile(
 )
 # A name on the internet, in the ASCII letters it is looked up with. Its last part is never a number, as an address's is.
 _HOST = re.compile(r"(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})")
-_SITE = re.compile(r"https?://[^\s<>\"'`\\/?#()\[\]{}|]+", re.I)  # the start of an address, up to its page
 _ADDRESS = re.compile(r"https?://[^\s<>\"'`()\[\]{}|\\]+", re.I)
 _LINKED = re.compile(r"\[[^\]\[]*\]\(<?(https?://[^)>\s]+)>?\)", re.I)
 _LANGUAGE = re.compile(r"/?|/[a-z]{2}(?:[-_][a-z]{2})?/?", re.I)  # the path of a home page: none, or its language
 # What comes before a country's ending, as in acme.co.uk
 _SECOND = {"ac", "co", "com", "edu", "gov", "net", "or", "org"}
 _LEGAL = {"gmbh", "inc", "limited", "llc", "ltd", "plc"}
-
-
-def sites(text: str) -> list[str]:
-    """Each site that a text has an address on, once, as its scheme and host. The HTML of a page is read as text too."""
-    return list(dict.fromkeys(m[0].rstrip(".,;:!?*_").lower() for m in _SITE.finditer(text)))
 
 
 def from_links(company: str, advert: str, links: Iterable[str]) -> str:

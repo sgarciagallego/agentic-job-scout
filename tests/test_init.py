@@ -763,7 +763,7 @@ class PlugAndPlay(unittest.TestCase):
         self.assertEqual([f for f in fails if "1.000" in f], [])
 
     def test_the_same_role_in_another_country_or_region_is_one_role(self) -> None:
-        from rolecrawl.common import key
+        from rolecrawl.listings import key
 
         base = key({"co": "Acme", "title": "Frontend Engineer"})
         for title in ("Frontend Engineer - Germany", "Frontend Engineer (Remote, APAC)", "Frontend Engineer, Canada"):

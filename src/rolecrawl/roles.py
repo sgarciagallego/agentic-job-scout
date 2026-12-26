@@ -31,7 +31,8 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 from . import cards, files, names, ui, yaml_text
-from .common import Config, Job, config_path, saved, today
+from .common import Config, config_path, saved, today
+from .listings import Job
 
 INDEX, AD, COMPANY, APPLICATION, PREPARATION = "Index", "Ad", "Company", "Application", "Preparation"
 NOTES = (INDEX, AD, COMPANY, APPLICATION, PREPARATION)
@@ -685,7 +686,7 @@ def ad_note_again(note: str, text: str) -> str:
 
 
 def shaped(job: Job) -> str:
-    """An advert's text with its headings and lists in Markdown (collect.shape), as a person reads it."""
+    """An advert's text with its headings and lists in Markdown (listings.shape), as a person reads it."""
     text = str(job.get("text") or "").strip()
     lines, shape = text.split("\n"), str(job.get("shape") or "")
     if len(shape) != len(lines):

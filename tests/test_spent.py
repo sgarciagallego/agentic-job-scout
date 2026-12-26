@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, collect, common, draft, files, names, roles, spent, watch
+from rolecrawl import binned, cards, collect, common, draft, files, listings, names, roles, spent, watch
 
 from .support import StubBoard
 
@@ -259,7 +259,7 @@ class Stays(SpentBoard):
                 "<span style='display:none'>Sam knows them</span>",
                 "Pay < 50 and > 40",
                 "```Sam knows them\nx = 1\n```",
-                "word " * (common.MAX_ADVERT // 5) + "Sam knows them",
+                "word " * (listings.MAX_ADVERT // 5) + "Sam knows them",
             )
         ):
             with self.subTest(more[:40]):

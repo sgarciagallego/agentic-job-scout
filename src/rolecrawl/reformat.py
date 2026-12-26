@@ -34,6 +34,7 @@ from . import (
     files,
     headings,
     layout,
+    listings,
     liveness,
     llm,
     names,
@@ -682,8 +683,8 @@ def _website(old: Old) -> str:
             theirs = bool(
                 _ANOTHER.search(said_of) or of_its_name.search(said_of) or (theirs and _OF_THE_SAME.match(said_of))
             )
-            another |= {_host(site) for site in website.sites(said_of)} if theirs else set()
-    links = [site for site in website.sites(text) if _host(site) not in another]
+            another |= {_host(site) for site in listings.sites(said_of)} if theirs else set()
+    links = [site for site in listings.sites(text) if _host(site) not in another]
     return website.from_links(company, old.role.get(names.ADVERT.key), links)
 
 

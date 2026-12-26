@@ -36,16 +36,15 @@ from . import changes
 from .collect import KEEPS_LINK, board
 from .common import (
     NO_REDIRECT_OPENER,
-    Job,
     add_companies,
     allowed,
-    key,
     load_state,
     note_refusal,
     save_state,
     user_agent,
     wait_turn,
 )
+from .listings import Job, key
 from .liveness import board_of
 from .sites import is_web
 

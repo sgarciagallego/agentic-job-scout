@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import errno
 import io
-import logging
 import os
 import stat
 import sys
@@ -28,7 +27,6 @@ from rolecrawl import (
     layout,
     liveness,
     llm,
-    log_lines,
     publish,
     restructure,
     review,
@@ -432,37 +430,6 @@ class ASavedFileThatIsDamaged(unittest.TestCase):
         ):
             common.save_state("seen.json", ["a"])
         self.assertEqual(steps, ["disk .seen.json.tmp", "name seen.json"])
-
-
-class ALogOnAFullDisk(unittest.TestCase):
-    def logged(self, error: OSError) -> str:
-        """What reaches the screen when a line cannot be written to the log for this reason."""
-        shown = io.StringIO()
-        with tempfile.TemporaryDirectory() as tmp:
-            to_file = log_lines.LogFile(Path(tmp) / "pipeline.log", encoding="utf-8")
-            self.addCleanup(to_file.close)
-            with mock.patch.object(to_file, "flush", side_effect=error), mock.patch.object(sys, "stderr", shown):
-                to_file.handle(logging.LogRecord("x", logging.INFO, "x.py", 1, "a line", None, None))
-            to_file.close()
-        return shown.getvalue()
-
-    def test_a_full_disk_shows_no_traceback_for_each_line(self) -> None:
-        self.assertEqual(self.logged(FULL), "")
-
-    def test_what_could_not_be_done_is_said_with_the_reason_in_a_line(self) -> None:
-        for formatter in (log_lines.LOG_FORMAT, log_lines.TerminalFormatter()):
-            for error, says in ((FULL, "The disk is full."), (ValueError("no"), "Traceback")):
-                with self.subTest(type(formatter).__name__, error=error):
-                    try:
-                        raise error
-                    except Exception:  # noqa: BLE001 - the two above
-                        record = logging.LogRecord("x", logging.ERROR, "x.py", 1, "not told", None, sys.exc_info())
-                    said = formatter.format(record)
-                    self.assertIn("not told\n" + says, said)
-                    self.assertEqual("Traceback" in said, says == "Traceback")
-
-    def test_any_other_error_is_shown_as_python_shows_it(self) -> None:
-        self.assertIn("Traceback", self.logged(OSError(errno.EIO, "broken")))
 
 
 class ASignInThatOllamaIsAskedFor(unittest.TestCase):

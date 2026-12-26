@@ -464,7 +464,8 @@ rolecrawl/                 a clone of the repository
     ui.py             what the commands print: headings, prompts and colour
     log_lines.py      how a log line is written, for a person at a terminal and in a log file
     work_marks.py     which work is going on, or was cut off: a run, the watcher, each draft
-    common.py         paths, HTTP, text cleaning and state helpers
+    listings.py       one advert in the shape every stage passes on: each part cleaned and cut, its key, and the sites it links to
+    common.py         paths, HTTP and state helpers
   scripts/            developer tooling: the commit-message check, build_reference.py and more
   tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)
 ```

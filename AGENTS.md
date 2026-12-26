@@ -108,7 +108,7 @@ floor = cfg["salary_floor"]
 floor = 60000
 ```
 
-- Type settings and adverts with the `Config` and `Job` aliases from `common.py`.
+- Type settings with the `Config` alias from `common.py`, and adverts with `Job` from `listings.py`.
 - Name settings as `snake_case` nouns, with the unit when there is one: `office_days_max`, `keep_run_files_days`.
 - Name environment variables `ROLECRAWL_` and then upper case letters, digits and underscores.
 - Name files and folders in lowercase with hyphens (`gap-labels.toml`), apart from Python modules and the conventional uppercase root files.

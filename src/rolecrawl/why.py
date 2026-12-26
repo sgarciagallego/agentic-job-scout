@@ -33,6 +33,7 @@ from . import (
     files,
     gate,
     index_note,
+    listings,
     liveness,
     names,
     publish,
@@ -43,7 +44,8 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import LISTINGS, REVIEWS, Config, Job, key
+from .common import LISTINGS, REVIEWS, Config
+from .listings import Job, key
 from .run import FIT_RANK, watchlist_boards
 from .settings import SETTINGS
 
@@ -619,7 +621,7 @@ def main() -> None:
     days = Days()
     fates = found_for(cfg, asked, days)
     if not fates:
-        sys.exit(collect.printable(never_seen(cfg, asked, days)))
+        sys.exit(listings.printable(never_seen(cfg, asked, days)))
     with ui.result():
         show(asked, fates)
 
@@ -670,7 +672,7 @@ def several(best: int, tracked: list[Tracked], adverts: list[tuple[int, Saved]])
 
 def clean(text: str) -> str:
     """A line without what a stranger's words could do to it: control characters, line breaks and marks of direction."""
-    return files.UNSEEN.sub("", collect.printable(" ".join(text.splitlines())))
+    return files.UNSEEN.sub("", listings.printable(" ".join(text.splitlines())))
 
 
 def say(text: str, indent: str = "") -> None:

@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from . import names, roles, yaml_text
-from .common import Config, Job, change_note, load_state, save_state
+from .common import Config, change_note, load_state, save_state
+from .listings import Job
 
 # Every status before you apply: these are the roles worth knowing have closed.
 CHECKED = (names.SHORTLISTED, names.TO_DRAFT, names.DRAFTING, names.DRAFT_FAILED, names.READY_TO_APPLY)

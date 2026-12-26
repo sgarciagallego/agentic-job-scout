@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import cards, collect, common, draft, files, layout, llm, research, roles
+from rolecrawl import cards, common, draft, files, layout, listings, llm, research, roles
 
 from .support import CFG, imported, made_up_ai, one_day, origin, own_state_folder
 
@@ -353,7 +353,7 @@ class CallsWithWebTools(unittest.TestCase):
             self.assertNotIn("Plumtree", sent)
 
     def test_text_you_pasted_is_not_sent_to_light_research(self) -> None:
-        job = collect.job(
+        job = listings.job(
             "pasted", "Acme", "Engineer", "", "", "https://example.com/1", text="Hi Alex, I saw your work."
         )
         job["verdict"] = {"company_name": "Acme"}

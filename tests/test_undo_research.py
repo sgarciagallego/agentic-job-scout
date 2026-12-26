@@ -14,7 +14,6 @@ from unittest import mock
 from rolecrawl import (
     binned,
     cards,
-    collect,
     draft,
     evidence_file,
     files,
@@ -23,6 +22,7 @@ from rolecrawl import (
     layout,
     llm,
     names,
+    one_advert,
     research,
     restore,
     roles,
@@ -59,18 +59,18 @@ class ResearchedAgain(Board):
     def test_an_advert_that_is_gone_or_cannot_be_read_keeps_the_old_research_and_says_why(self) -> None:
         gone, unread = "its advert may have closed.", "its advert's page could not be read."
         for outcome, said, told in (
-            (collect.Outcome.NO_POSTING, "no advert on it matched the link", gone),
-            (collect.Outcome.NO_ANSWER, "gave no answer, or an error", gone),
-            (collect.Outcome.NEVER_READ, "its terms ban automated reading", unread),
+            (one_advert.Outcome.NO_POSTING, "no advert on it matched the link", gone),
+            (one_advert.Outcome.NO_ANSWER, "gave no answer, or an error", gone),
+            (one_advert.Outcome.NEVER_READ, "its terms ban automated reading", unread),
             (
-                collect.Outcome.UNREACHED,
+                one_advert.Outcome.UNREACHED,
                 "could not be reached. Check your internet connection and the link. Move the card into To add to try again.",
                 unread,
             ),
         ):
             with self.subTest(outcome):
                 self.alert.reset_mock()
-                self.web.return_value = collect.Advert(outcome)
+                self.web.return_value = one_advert.Advert(outcome)
                 index = self.role("Shortlisted", f"Acme, {outcome}", documents=False)
                 before = self.note(index, roles.COMPANY)
                 self.moved_back(index, "To add")
@@ -855,7 +855,7 @@ class ResearchedAgain(Board):
             self.assertEqual(self.status(index), "Shortlisted")
 
     def test_why_it_was_not_researched_is_said_once_while_its_card_cannot_be_moved_on(self) -> None:
-        self.web.return_value = collect.Advert(collect.Outcome.NO_POSTING)
+        self.web.return_value = one_advert.Advert(one_advert.Outcome.NO_POSTING)
         set_status = draft.set_status
         for error in (PermissionError(13, "used by another process"), TypeError("no reason to be known")):
             with self.subTest(type(error).__name__):

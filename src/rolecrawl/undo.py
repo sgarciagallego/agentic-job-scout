@@ -30,13 +30,13 @@ from . import (
     ai,
     binned,
     cards,
-    collect,
     draft,
     files,
     index_note,
     layout,
     llm,
     names,
+    one_advert,
     places,
     publish,
     research,
@@ -45,10 +45,10 @@ from . import (
     website,
 )
 from .add import READ_PROBLEMS
-from .collect import Outcome
 from .listings import Job
 from .liveness import employer_page
 from .names import Reason
+from .one_advert import Outcome
 from .saved_files import note_lock
 from .settings_file import Config
 from .yaml_text import frontmatter
@@ -397,7 +397,7 @@ def _advert(folder: Path, index: str) -> tuple[Job | None, str]:
         return job | {"src": PASTED, "text": roles.ad_text(note)}, ""
     if not (page := employer_page(index) or link):
         return None, NO_ADVERT
-    found = collect.advert(page, company=job["co"])
+    found = one_advert.advert(page, company=job["co"])
     if found.outcome != Outcome.FOUND or found.job is None:
         gone = found.outcome in (Outcome.NO_POSTING, Outcome.NO_ANSWER)
         again = f" {ONCE_MORE}" if found.outcome == Outcome.UNREACHED else ""

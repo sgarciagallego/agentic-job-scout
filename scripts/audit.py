@@ -1568,19 +1568,19 @@ def read_for_real(ctx: Context) -> Reading:
         )
         os.environ.update({"ROLECRAWL_CONFIG": str(ctx.root / "tests" / "config.toml"), "ROLECRAWL_NO_AI": "1"})
         sys.path.insert(0, str(ctx.root / "src"))
-        from rolecrawl import collect, web
+        from rolecrawl import ats, collect, job_feeds, web
 
         log = logging.StreamHandler()
         log.setFormatter(OneLine())
         logging.getLogger().addHandler(log)
         listed, failed = known_boards()
-        boards = boards_to_ask(listed, collect.READERS, ctx.now.strftime("%Y-%m-%d"))
+        boards = boards_to_ask(listed, ats.READERS, ctx.now.strftime("%Y-%m-%d"))
         with mock.patch.object(collect, "load_companies", return_value=boards):
             adverts, health = collect.collect()
         web.save_robots()  # now, while its folder is there
         if offline := collect.network_fault(adverts, health):
             raise AuditError(str(offline))
-        return Reading(adverts, health, tuple(collect.READERS), collect.JOB_FEEDS, failed)
+        return Reading(adverts, health, tuple(ats.READERS), job_feeds.JOB_FEEDS, failed)
 
 
 def check_platforms(ctx: Context) -> list[Finding]:
@@ -1603,13 +1603,13 @@ def check_platforms(ctx: Context) -> list[Finding]:
         total = {"left_out": lost, "usable": sum(map(whole, parts.values()))}
         ctx.said.append(f"{feed}: {whole(total):,} adverts ({in_counts(parts)})")
         if mostly_left_out(total):
-            found.append(left_out_finding("feed-left-out", feed, parts, code("src/rolecrawl/collect.py")))
+            found.append(left_out_finding("feed-left-out", feed, parts, code("src/rolecrawl/job_feeds.py")))
         elif not whole(total):
             found.append(
                 Finding(
                     key("feed", feed),
                     f"The job feed {code(feed)} gave no advert: {in_counts(parts)}. Compare its answer with its reader "
-                    "in `src/rolecrawl/collect.py`, and its terms with `docs/data-sources.md`.",
+                    "in `src/rolecrawl/job_feeds.py`, and its terms with `docs/data-sources.md`.",
                 )
             )
     return found

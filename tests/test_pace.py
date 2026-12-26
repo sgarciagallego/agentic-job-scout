@@ -189,7 +189,8 @@ class OneSite(unittest.TestCase):
         self.assertEqual(pace._refused_in_a_row, {})
 
     def test_every_platform_with_an_address_for_each_company_is_one_site(self) -> None:
-        from rolecrawl import collect, sources
+        from rolecrawl import ats as platforms
+        from rolecrawl import sources
 
         asked: list[str] = []
 
@@ -197,7 +198,7 @@ class OneSite(unittest.TestCase):
             asked.append(req.host)
             return answer("")
 
-        for ats, read in collect.READERS.items():
+        for ats, read in platforms.READERS.items():
             slugs = ("acme/wd1/Jobs", "bolt/wd5/Jobs") if ats == "workday" else ("acme", "bolt")
             asked.clear()
             forget_sites()

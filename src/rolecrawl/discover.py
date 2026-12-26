@@ -33,9 +33,10 @@ from pathlib import Path
 from typing import Any
 
 from . import files, pace, systems, ui, web, work_marks
+from .ats import board
 from .ats_personio import personio_feed
 from .ats_workday import workday_search
-from .collect import READING, board
+from .collect import READING
 from .gate import Rules
 from .job_boards import add_companies, load_companies, slug_ok
 from .listings import job

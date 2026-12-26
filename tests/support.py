@@ -46,26 +46,29 @@ from rolecrawl import (
     ai,
     ai_http,
     ai_program,
+    ats_workday,
     binned,
     cards,
-    collect,
     draft,
     files,
     layout,
     llm,
     notify,
+    one_advert,
     pace,
     publish,
     render,
     research,
     roles,
     saved_files,
+    sources,
     systems,
     undo,
     watch,
     web,
     work_marks,
 )
+from rolecrawl import ats as platforms
 from rolecrawl.index_note import Role
 from rolecrawl.settings_file import config
 from rolecrawl.status import System, status_lines, waits
@@ -1329,10 +1332,10 @@ NEW: dict[str, Any] = {
 MINUTE = undo.UNDO_AFTER
 
 
-def posting(text: str = ADVERT, **more: Any) -> collect.Advert:
+def posting(text: str = ADVERT, **more: Any) -> one_advert.Advert:
     """The advert as collect reads it from its page."""
     job = {"src": "careers", "co": "acme-board-id", "title": "Engineer", "url": LINK, "text": text} | more
-    return collect.Advert(collect.Outcome.FOUND, job, collect.Route.CAREERS)
+    return one_advert.Advert(one_advert.Outcome.FOUND, job, one_advert.Route.CAREERS)
 
 
 def ended(ends: threading.Event) -> Callable[..., draft.Outcome]:
@@ -1370,7 +1373,7 @@ class Board(unittest.TestCase):
         }
         self.now = time.time()
         self.claude = self.stand_in(research, "light", return_value=dict(NEW))
-        self.web = self.stand_in(collect, "advert", return_value=posting())
+        self.web = self.stand_in(one_advert, "advert", return_value=posting())
         self.alert = self.stand_in(notify, "send")
         claude_answers(self)
         self.stand_in(time, "time", side_effect=lambda: self.now)
@@ -1599,7 +1602,7 @@ class StubBoard(unittest.TestCase):
 
     def setUp(self) -> None:
         from rolecrawl import add
-        from rolecrawl.collect import Outcome
+        from rolecrawl.one_advert import Outcome
 
         self.add, self.Outcome = add, Outcome
         self.tmp = tempfile.TemporaryDirectory()
@@ -1833,3 +1836,54 @@ PUBLIC = "93.184.215.14"
 
 def page(body: str = "page", status: int = 200, **headers: str) -> tuple[int, dict[str, str], bytes]:
     return status, headers, body.encode()
+
+
+def read(ats: str, payload: Any) -> list[dict[str, Any]]:
+    """The listings a board reader makes from one saved API answer."""
+    with (
+        mock.patch.object(sources, "must_json", return_value=payload),
+        mock.patch.object(web, "get_json", return_value=payload),
+    ):
+        return platforms.board({"ats": ats, "slug": "acme"})
+
+
+# What Workday's search finds: only titles that could pass the gate are read in full.
+WORKDAY_FOUND = [
+    {"title": "Frontend Engineer", "externalPath": "/job/Frontend-Engineer_1", "postedOn": None},
+    {"title": "Sales Manager", "externalPath": "/job/Sales_2"},
+    {"title": "Web Developer", "externalPath": "/job/Web_3", "locationsText": "2 Locations", "timeType": "Part time"},
+]
+
+
+def answered(pages: dict[str, Any]) -> tuple[list[tuple[str, dict[str, Any]]], Any]:
+    """A stand-in for web.get that answers from `pages`, and the list of what it was asked."""
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    def get(url: str, **kw: Any) -> str | None:
+        asked.append((url, kw))
+        page = pages.get(url)
+        return page if page is None or isinstance(page, str) else json.dumps(page)
+
+    return asked, get
+
+
+def board(
+    ats: str, pages: dict[str, Any], slug: str = "acme", why: web.Refusal = web.Refusal.GONE, **entry: str
+) -> tuple[list[Any], list[Any]]:
+    """The listings `ats.board` makes from `pages`, and every request it made, in order."""
+    asked, get = answered(pages)
+    with (
+        mock.patch.object(web, "get", side_effect=get),
+        mock.patch.object(ats_workday, "workday_search", return_value=WORKDAY_FOUND),
+        mock.patch.object(web, "why_no_answer", return_value=why),  # for a page not in `pages`
+    ):
+        jobs = platforms.board({"ats": ats, "slug": slug, **entry})
+    return jobs, [url for url, _ in asked]
+
+
+def ld_json(*postings: dict[str, Any]) -> str:
+    """A page carrying schema.org JobPosting markup for each posting."""
+    blocks = "".join(
+        f'<script type="application/ld+json">{json.dumps(p | {"@type": "JobPosting"})}</script>' for p in postings
+    )
+    return f"<html><head>{blocks}</head><body>Jobs</body></html>"

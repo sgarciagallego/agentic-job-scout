@@ -32,7 +32,7 @@ from types import ModuleType
 from typing import Any
 from unittest import mock
 
-from rolecrawl import connections, files, job_boards, web
+from rolecrawl import connections, files, job_boards, job_feeds, web
 
 from .support import section
 
@@ -1568,11 +1568,12 @@ class PlatformsAudit(unittest.TestCase):
         self.assertIn("1 of 1 `not there`", found["platform:ashby"])
         self.assertIn("6 of 6 `answered with no advert`", found["platform:lever"])
         self.assertIn("its reader in `src/rolecrawl/ats_lever.py`", found["platform:lever"])
+        self.assertIn(f"`src/rolecrawl/{Path(job_feeds.__file__).name}`", found["feed:remotive"])
 
     def test_a_finding_names_a_file_that_reads_the_platform(self) -> None:
-        from rolecrawl import collect
+        from rolecrawl import ats
 
-        for platform in collect.READERS:
+        for platform in ats.READERS:
             with self.subTest(platform):
                 self.assertTrue((files.ROOT / audit.reader(platform).strip("`")).is_file())
 
@@ -1598,7 +1599,7 @@ class PlatformsAudit(unittest.TestCase):
 
     def test_what_each_reader_gives_today_is_no_finding(self) -> None:
         """Else a part that a platform never gave would be a finding every day."""
-        from tests.test_collect import BOARD_LISTINGS
+        from tests.test_ats import BOARD_LISTINGS
 
         for platform, listings in BOARD_LISTINGS.items():
             boards = [f"b{n}" for n in range(3)]
@@ -1617,6 +1618,7 @@ class PlatformsAudit(unittest.TestCase):
         found = self.found([], {"ashby:a": lost, "ashby:b": lost, "remotive": lost})
         self.assertEqual(sorted(found), ["feed-left-out:remotive", "platform-left-out:ashby"])
         self.assertIn("2 of 2 `answered with adverts it could not read`", found["platform-left-out:ashby"])
+        self.assertIn(f"`src/rolecrawl/{Path(job_feeds.__file__).name}`", found["feed-left-out:remotive"])
         self.assertIn("remotive: 0 adverts", self.ctx.said[-1])
         some = {"count": 66, "ok": True, "left_out": 34, "usable": 66}
         health = {"ashby:a": some, "ashby:b": lost, "ashby:c": some, "ashby:d": lost, "ashby:e": some}
@@ -1670,11 +1672,11 @@ class PlatformsAudit(unittest.TestCase):
         self.assertEqual(asked, {"ashby": 6, "pinpoint": 15, "hibob": 2})
 
     def test_every_platform_has_a_job_board_to_ask_when_the_registry_is_read(self) -> None:
-        from rolecrawl import collect, discover
+        from rolecrawl import ats, discover
 
         listed = {*discover.TYPES, *audit.MORE_BOARDS}
-        self.assertEqual(set(collect.READERS) - listed, set())
-        self.assertLessEqual({*audit.CLOSED, *audit.REFUSES_GITHUB, *audit.MORE_A_DAY}, set(collect.READERS))
+        self.assertEqual(set(ats.READERS) - listed, set())
+        self.assertLessEqual({*audit.CLOSED, *audit.REFUSES_GITHUB, *audit.MORE_A_DAY}, set(ats.READERS))
 
     def test_a_reading_leaves_the_persons_own_folders_and_settings_alone(self) -> None:
         """It runs in a process of its own, as the job does, with no name that resolves and no git."""

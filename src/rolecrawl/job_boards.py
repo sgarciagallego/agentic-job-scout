@@ -74,7 +74,7 @@ def add_companies(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 # Each job board's address, from its host on. A change here reaches board_of, and through it liveness.tracked_boards,
-# liveness.check, direct.resolve, run.watchlist_boards, how collect.advert reads one address, and the name that init
+# liveness.check, direct.resolve, run.watchlist_boards, how one_advert.advert reads one address, and the name that init
 # finds in one.
 BOARD = [
     (r"jobs\.ashbyhq\.com/([^/?#]+)", "ashby"),

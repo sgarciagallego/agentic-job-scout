@@ -103,7 +103,7 @@ No crawler sees every job, so the run note measures the gap instead of hiding it
 
 - **On the employer's own job board:** of the roles that passed the rules, how many were on an employer's job board the pipeline reads. They were either found there, or found on a job board and then matched. The rest were only on job boards. A falling share means employers are posting where the pipeline cannot look.
 - **Only seen on job boards (last 30 days):** each company seen only there, with its latest role and the days it's been seen (`board_only.json`). These are the employers to look up by hand: add a careers page to `watchlist`, or note the platform they use.
-- **Platforms the pipeline cannot read yet:** each new company seen only on job boards is checked against Join and Jobvite. Both can be asked whether a company has an account. A platform that keeps coming up is the next reader to write. These checks follow robots.txt, are spaced out and wait out a "too many requests" answer, like every other request ([How it reads a site](../data-sources.md#how-it-reads-a-site)). Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they cannot be detected this way.
+- **Platforms the pipeline cannot read yet:** each new company seen only on job boards is checked against Join and Jobvite. Both can be asked whether a company has an account. A platform that keeps coming up is the next reader to write ([what it needs](#when-a-platform-changes-or-a-new-one-comes)). These checks follow robots.txt, are spaced out and wait out a "too many requests" answer, like every other request ([How it reads a site](../data-sources.md#how-it-reads-a-site)). Rippling blocks scripts, and BambooHR, Homerun and Factorial answer the same for any company name, so they cannot be detected this way.
 - **Check by hand:** the careers pages in `manual_check` in `config.toml`, for sites no reader can handle. One kind is a page that shows its jobs only after a script has run.
 
 A part a source leaves out, such as a city, a work setup or a currency, is left out of the advert's location and pay. So a remote role with no city reads "(Remote)".
@@ -408,7 +408,10 @@ rolecrawl/                 a clone of the repository
     discover.py       company discovery, started by run.py after a run when due
     wanted_jobs.py    what your settings ask the job boards for: search words, titles and your country
     sources.py        what a source answered: its adverts, and whether it is down or has none
-    ats_*.py          reads the job boards of one platform each, such as ats_ashby.py
+    ats.py            the platforms whose job boards rolecrawl reads; ats_*.py reads one each, such as ats_ashby.py
+    careers_pages.py  reads an employer's own careers page, from its schema.org markup
+    job_feeds.py      reads the job feeds and search sites, and says when they may be read again
+    one_advert.py     reads one advert, from its address or from text you pasted
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
     figures.py        how adverts write pay, read for gate.py and pay.py
     reasons.py        why your rules left an advert out, in words
@@ -478,3 +481,32 @@ rolecrawl/                 a clone of the repository
   scripts/            developer tooling: the commit-message check, build_reference.py and more
   tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)
 ```
+
+### When a platform changes, or a new one comes
+
+Each platform is read by one file, `ats_<platform>.py` ([decision 0078](decisions/0078-a-file-for-each-job-board-platform.md)). Its `read` takes a slug and gives the adverts. The daily check of the job boards names that file in its finding ([Scheduled audits](releases-and-ci.md#scheduled-audits)).
+
+**When a platform answers in a new form,** change its file and its tests (`tests/test_ats.py`). For Greenhouse, Personio and Workday, look at `light` in `discover.py` too. The search for new companies reads the titles and places of those three there.
+
+**A new platform** is such a file, and a line in each list that applies to it:
+
+| List | What it says of the platform | When |
+|---|---|---|
+| `READERS` in `ats.py` | Which file reads it | Always |
+| `scripts/layers.toml` | The layer of its file | Always |
+| `SLUGS` in `job_boards.py` | What a slug may hold, so that it never leads to another host | Always |
+| `BOARD` in `job_boards.py` | How a link to one of its job boards looks | Always |
+| `PLATFORMS` in `names.py` | Its name in a sentence | Always |
+| `TYPES` in `discover.py`, or `MORE_BOARDS` in `scripts/audit.py` | Where to find job boards on it | Always. The first is for one that the registry lists |
+| `PARTIAL` in `job_boards.py`, and `ONE_POSTING` in `ats.py` | That a role missing from it can still be open, and what reads one advert alone | Its `read` gives only some of a company's jobs |
+| `ID` in `job_boards.py` | How the id in an advert's link looks | Its links hold neither a UUID nor a number of six digits or more |
+| `one_site` in `data/hosts.toml` | The address that its companies share | Each company has an address of its own under it |
+| `NOT_THEIRS` in `website.py` | That its address is no company's own website | All companies share one address |
+| `PROBE_ATS` in `direct.py` | That an employer's own advert is looked for there | A slug can be guessed from a company's name |
+| `CLOSED` and the lists beside it in `scripts/audit.py` | What the daily check expects of it | It turns readers away, or never gives a part of an advert |
+
+`PARTIAL` matters most. Without it, an open role that the reader leaves out on two runs is marked Closed.
+
+These pages name each platform too: [Data sources and terms](../data-sources.md#what-it-reads), [Add a job board by its name](../what-it-looks-for.md#add-a-job-board-by-its-name), and this one.
+
+Tests ask for some of these lines and not for others, so go through the whole table. Before you add a platform, go through the [fetching checklist](checklists/fetching.md).

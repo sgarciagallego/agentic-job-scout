@@ -28,7 +28,6 @@ from urllib import parse
 from . import (
     binned,
     changes,
-    collect,
     files,
     gate,
     index_note,
@@ -36,6 +35,7 @@ from . import (
     listings,
     liveness,
     names,
+    one_advert,
     publish,
     reasons,
     roles,
@@ -131,7 +131,7 @@ def address(link: str) -> tuple[str, str]:
     """A link's page and its query, without what only says where you came from. The query can be what names the job."""
     try:
         query = [(k, v) for k, v in parse.parse_qsl(parse.urlsplit(link.strip()).query) if not k.startswith("utm_")]
-        page = collect.normalised(link).partition("?")[0]
+        page = one_advert.normalised(link).partition("?")[0]
     except ValueError:  # no address at all, such as http://[
         return link, ""
     return page.partition("://")[2], parse.urlencode(sorted(query))
@@ -147,7 +147,7 @@ def same_page(one: str, other: str) -> int:
     if (page, query) == (other_page, other_query):
         return BY_LINK
     try:
-        ids, other_ids = collect.posting_ids(one), collect.posting_ids(other)
+        ids, other_ids = one_advert.posting_ids(one), one_advert.posting_ids(other)
     except ValueError:
         return 0
     if ids and other_ids:

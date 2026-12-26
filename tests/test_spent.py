@@ -16,11 +16,11 @@ from unittest import mock
 from rolecrawl import (
     binned,
     cards,
-    collect,
     draft,
     files,
     listings,
     names,
+    one_advert,
     roles,
     saved_files,
     spent,
@@ -72,7 +72,7 @@ class SpentBoard(StubBoard):
 
     def write_ad(self, index: Path, text: str = ADVERT) -> None:
         """The role's Ad note, as an add writes it from this pasted text."""
-        job = collect.advert(LINK, text).job
+        job = one_advert.advert(LINK, text).job
         assert job is not None
         index.with_name("Ad.md").write_text(roles.ad_note(job), encoding="utf-8")
 

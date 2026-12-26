@@ -1,8 +1,7 @@
-"""Tests for web.py: who rolecrawl says it is, what robots.txt allows, and why a fetch gave nothing. Also the job feeds."""
+"""Tests for web.py: who rolecrawl says it is, what robots.txt allows, and why a fetch gave nothing."""
 
 from __future__ import annotations
 
-import collections
 import contextlib
 import io
 import socket
@@ -182,64 +181,6 @@ class SlowSites(unittest.TestCase):
             other_read.set()
             self.assertEqual([f.result(PATIENCE) for f in slow], ["page", "page"])
         self.assertEqual(asked.count("https://slow.example/robots.txt"), 1)
-
-
-class Feeds(unittest.TestCase):
-    def test_job_feeds_are_read_at_most_every_six_hours(self) -> None:
-        from rolecrawl import collect
-
-        saved: dict[str, Any] = {}
-        with (
-            mock.patch.object(collect, "load_state", side_effect=saved.get),
-            mock.patch.object(collect, "save_state", side_effect=saved.__setitem__),
-        ):
-            self.assertTrue(collect.feeds_due())
-            self.assertFalse(collect.feeds_due())
-            saved["feeds.json"] = {"read": time.time() - 5 * 3600}
-            self.assertFalse(collect.feeds_due())
-            saved["feeds.json"] = {"read": time.time() - 7 * 3600}
-            self.assertTrue(collect.feeds_due())
-            saved["feeds.json"] = {"read": time.time() + 9 * 24 * 3600}  # saved while the clock was ahead
-            self.assertTrue(collect.feeds_due())
-            self.assertFalse(collect.feeds_due())
-
-    def test_a_record_that_also_lists_other_readings_does_no_harm(self) -> None:
-        from rolecrawl import collect
-
-        now = time.time()
-        saved: dict[str, Any] = {"feeds.json": {"read": now - 7 * 3600, "reads": [now - n for n in range(9)]}}
-        with (
-            mock.patch.object(collect, "load_state", side_effect=saved.get),
-            mock.patch.object(collect, "save_state", side_effect=saved.__setitem__),
-        ):
-            self.assertTrue(collect.feeds_due())
-            self.assertFalse(collect.feeds_due())
-        self.assertEqual(list(saved["feeds.json"]), ["read"])
-
-    def test_feeds_that_no_connection_was_made_to_are_read_by_the_next_run(self) -> None:
-        from rolecrawl import collect
-
-        own_state_folder(self)
-        self.addCleanup(forget_sites)
-        self.enterContext(mock.patch.object(web._log, "disabled", True))
-        self.enterContext(mock.patch.object(web, "wait_turn", return_value=True))
-        self.enterContext(mock.patch.object(connections, "_connected", set()))
-        self.enterContext(mock.patch.object(collect, "load_companies", return_value=[]))
-        names: dict[str, Any] = collections.defaultdict(lambda: None)  # this computer is offline
-        before = {"read": time.time() - 7 * 3600}
-        saved_files.save_state("feeds.json", before)
-        with FakeNet(names, {}):
-            forget_sites()
-            _, health = collect.collect()
-        self.assertFalse(any(source["ok"] for source in health.values()))
-        self.assertEqual(saved_files.load_state("feeds.json", {}), before)
-        names["remoteok.com"] = [PUBLIC]  # one feed is reached, and answers with an error
-        with FakeNet(names, {"remoteok.com/api": page("busy", 500)}) as net:
-            forget_sites()
-            _, health = collect.collect()
-        self.assertFalse(any(source["ok"] for source in health.values()))
-        self.assertIn(PUBLIC, net.connected)
-        self.assertFalse(collect.feeds_due())
 
 
 class WhyAFetchFailed(unittest.TestCase):

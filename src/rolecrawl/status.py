@@ -38,6 +38,7 @@ from . import (
     systems,
     tracker,
     ui,
+    work_marks,
 )
 from . import notify as alerts
 from .common import CACHE, LOGS, STATE, Config, locked
@@ -350,7 +351,7 @@ def write_status(
 
 def tell_hung_run(cfg: Config, when: str) -> bool:
     """Say in Status.md, and once in an alert, that a run has gone on for too long. Whether one has."""
-    why, first = common.hung_run()
+    why, first = work_marks.hung_run()
     if first:
         alerts.send(cfg, names.ALERT + names.RUN_STOPPED, names.short(why))
         alerts.heartbeat(cfg, ok=False, detail=why)
@@ -588,11 +589,11 @@ def over(lines: dict[str, str], watching: Watching, now: datetime) -> bool:
 def long_run(now: datetime) -> Problem | None:
     """A run that has gone on for longer than a run may."""
     with suppress(OSError):
-        if found := common.long_run():
+        if found := work_marks.long_run():
             began, number = found
             return Problem(
                 "The run",
-                f"The run that began {on(datetime.fromtimestamp(began), now)} {common.STILL_GOING}.",
+                f"The run that began {on(datetime.fromtimestamp(began), now)} {work_marks.STILL_GOING}.",
                 f"If it hangs, end process {number}, or restart the computer. The next run then starts as usual.",
             )
     return None
@@ -601,7 +602,7 @@ def long_run(now: datetime) -> Problem | None:
 def goes_away(why: str) -> bool:
     """Whether what stopped a run or the AI ends by itself, such as a plan's limit, by the words that llm.py and run.py use."""
     signs = ("Calls will work again when", "Calls start again at", "That is over in")
-    return any(sign in why for sign in (*signs, common.ALREADY_GOING, common.STILL_GOING))
+    return any(sign in why for sign in (*signs, work_marks.ALREADY_GOING, work_marks.STILL_GOING))
 
 
 def stopped_run(lines: dict[str, str], now: datetime) -> Problem | None:
@@ -765,7 +766,7 @@ def last_beat(now: datetime) -> datetime | None:
 def at_work(name: str) -> bool | None:
     """Whether a program on this computer is at work on `name`, or None when its lock cannot be opened."""
     with suppress(OSError):
-        return common.work_on(name) == "going"
+        return work_marks.work_on(name) == "going"
     return None
 
 
@@ -819,7 +820,7 @@ def watcher(cards: Board, lines: dict[str, str], system: System, now: datetime) 
 def stuck(beat: datetime | None, now: datetime, log: str) -> Watching:
     """A watcher that is at work, and has not read the whole board for longer than it may take."""
     with suppress(OSError):
-        began = common.work_began("watcher")
+        began = work_marks.work_began("watcher")
         if now - max(began, beat or began) < timedelta(seconds=2 * schedule.ALIVE_WITHIN):
             return Watching(RUNNING, "just started")
     since = f"since {on(beat, now)}" if beat else "yet"
@@ -904,7 +905,7 @@ def missed(cfg: Config, lines: dict[str, str] | None, by: str, since: datetime |
 def run_began() -> datetime | None:
     """When the run that is going on now began, if one is."""
     with suppress(OSError):
-        return common.work_began("run") if common.work_on("run") == "going" else None
+        return work_marks.work_began("run") if work_marks.work_on("run") == "going" else None
     return None
 
 

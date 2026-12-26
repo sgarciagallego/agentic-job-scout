@@ -35,6 +35,7 @@ from rolecrawl import (
     roles,
     run,
     ui,
+    work_marks,
 )
 
 from .support import CFG, Trace, fixture_vault, listing, own_state_folder, second_writer_after, vault_hashes
@@ -612,7 +613,7 @@ class PipelineSteps(unittest.TestCase):
         going: list[str] = []
 
         def look() -> None:
-            going.append(common.work_on("run"))
+            going.append(work_marks.work_on("run"))
             raise KeyboardInterrupt
 
         with (
@@ -1128,37 +1129,37 @@ class OneRunAtATime(unittest.TestCase):
         self.assertFalse(away.exists())
 
     def test_an_unattended_run_that_stops_for_another_says_so_without_an_alert(self) -> None:
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
-        self.addCleanup(common.end_work, work)
+        self.addCleanup(work_marks.end_work, work)
         self.assertIn("A run is already going", self.stopped())
         self.alert.assert_not_called()
 
     def test_a_run_that_hangs_is_told_of_once_with_what_to_do(self) -> None:
         for told in (1, 2):  # a second run that hangs is told of too
-            work = common.start_work("run")
+            work = work_marks.start_work("run")
             assert work is not None
-            began = time.time() - common.HUNG_AFTER - told
-            os.utime(common._work_file("run"), (began, began))
+            began = time.time() - work_marks.HUNG_AFTER - told
+            os.utime(work_marks._work_file("run"), (began, began))
             for _ in range(3):
                 self.assertIn(f"end process {os.getpid()}", self.stopped())
             self.assertEqual(self.alert.call_count, told)
-            common.end_work(work)
+            work_marks.end_work(work)
 
     def test_the_process_named_is_right_after_a_run_with_a_longer_number_was_cut_off(self) -> None:
-        common._work_file("run").parent.mkdir(parents=True, exist_ok=True)
-        common._work_file("run").write_bytes(b"1812345")
+        work_marks._work_file("run").parent.mkdir(parents=True, exist_ok=True)
+        work_marks._work_file("run").write_bytes(b"1812345")
         with mock.patch.object(os, "getpid", return_value=3121):
-            work = common.start_work("run")
+            work = work_marks.start_work("run")
         assert work is not None
-        self.addCleanup(common.end_work, work)
-        began = time.time() - common.HUNG_AFTER - 1
-        os.utime(common._work_file("run"), (began, began))
-        self.assertIn("end process 3121,", common.hung_run()[0])
+        self.addCleanup(work_marks.end_work, work)
+        began = time.time() - work_marks.HUNG_AFTER - 1
+        os.utime(work_marks._work_file("run"), (began, began))
+        self.assertIn("end process 3121,", work_marks.hung_run()[0])
 
     def test_a_preview_without_reviews_holds_up_no_run(self) -> None:
         def another(_: object) -> None:
-            self.assertEqual(common.work_on("run"), "")
+            self.assertEqual(work_marks.work_on("run"), "")
 
         with mock.patch("sys.argv", ["run", "--no-review"]), mock.patch.object(run, "whole_run", side_effect=another):
             run.main()
@@ -1179,7 +1180,7 @@ class OneRunAtATime(unittest.TestCase):
         with (
             mock.patch("sys.argv", ["run"]),
             mock.patch("time.sleep"),
-            mock.patch.object(common, "start_work", side_effect=[None, 7]),
+            mock.patch.object(work_marks, "start_work", side_effect=[None, 7]),
             mock.patch.object(run, "end_work"),
             mock.patch.object(run, "whole_run") as whole,
         ):
@@ -1187,7 +1188,7 @@ class OneRunAtATime(unittest.TestCase):
         whole.assert_called_once()
 
     def test_a_second_run_stops_with_a_message(self) -> None:
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
         with (
             mock.patch("sys.argv", ["run"]),
@@ -1199,7 +1200,7 @@ class OneRunAtATime(unittest.TestCase):
                 run.main()
             whole.assert_not_called()
             report.assert_not_called()
-            common.end_work(work)
+            work_marks.end_work(work)
             run.main()
             run.main()  # a run that ended leaves nothing in the way
         self.assertEqual(whole.call_count, 2)

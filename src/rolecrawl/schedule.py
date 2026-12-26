@@ -36,7 +36,7 @@ from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import ai, common, files, names, systems, ui
+from . import ai, files, names, systems, ui, work_marks
 from .common import LOGS, ROOT, Config, config
 
 UNITS = files.SHIPPED / "systemd"
@@ -940,7 +940,7 @@ def at_work() -> bool:
     It can go on for hours with an old watch.alive: when a card cannot be read, or the disk is full.
     """
     try:
-        return common.work_on("watcher") == "going"
+        return work_marks.work_on("watcher") == "going"
     except OSError:
         return False
 

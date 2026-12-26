@@ -46,6 +46,7 @@ from rolecrawl import (
     undo,
     unfinished_notes,
     watch,
+    work_marks,
 )
 from rolecrawl.common import Config
 from rolecrawl.names import Reason, short
@@ -468,7 +469,7 @@ class StoppedRuns(unittest.TestCase):
             mock.patch.object(run, "run", side_effect=stop),
             mock.patch.object(run, "attended", return_value=False),
             mock.patch.object(notify, "desktop", return_value=shown),
-            mock.patch("rolecrawl.common.hung_run", return_value=("", False)),
+            mock.patch("rolecrawl.work_marks.hung_run", return_value=("", False)),
             mock.patch("sys.argv", ["rolecrawl run"]),
             self.assertRaises(type(stop)),
         ):
@@ -904,10 +905,10 @@ class EveryAlert(unittest.TestCase):
             publish.notify(self.cfg, added[:n], stats)
 
     def hung(self) -> None:
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
-        self.addCleanup(common.end_work, work)
-        os.utime(common._work_file("run"), (time.time() - common.HUNG_AFTER - 1,) * 2)
+        self.addCleanup(work_marks.end_work, work)
+        os.utime(work_marks._work_file("run"), (time.time() - work_marks.HUNG_AFTER - 1,) * 2)
         status.tell_hung_run(self.cfg, "2026-12-21 10:00")
 
     def stops(self) -> None:

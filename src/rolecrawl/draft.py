@@ -63,11 +63,12 @@ from . import (
     ui,
     yaml_text,
 )
-from .common import Config, NoteChangedError, change_note, config, end_work, keeps_settings, start_work
+from .common import Config, NoteChangedError, change_note, config, keeps_settings
 from .files import disk_full
 from .index_note import Role
 from .page_text import text_of
 from .verify_claims import names_a_tool, sources, years_to_mend
+from .work_marks import end_work, start_work
 from .yaml_text import frontmatter, set_field
 
 logger = logging.getLogger("draft")
@@ -1245,7 +1246,7 @@ def generate(cfg: Config, folder: Path, printed: bool = True) -> Outcome:
 
 
 def work_name(folder: Path) -> str:
-    """What the draft of a role is called in common.start_work, for the command and the watcher alike."""
+    """What the draft of a role is called in work_marks.start_work, for the command and the watcher alike."""
     return f"draft {folder.name}"
 
 

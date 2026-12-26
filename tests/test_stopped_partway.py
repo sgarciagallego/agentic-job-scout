@@ -28,6 +28,7 @@ from rolecrawl import (
     layout,
     liveness,
     llm,
+    log_lines,
     publish,
     restructure,
     review,
@@ -438,7 +439,7 @@ class ALogOnAFullDisk(unittest.TestCase):
         """What reaches the screen when a line cannot be written to the log for this reason."""
         shown = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp:
-            to_file = common.LogFile(Path(tmp) / "pipeline.log", encoding="utf-8")
+            to_file = log_lines.LogFile(Path(tmp) / "pipeline.log", encoding="utf-8")
             self.addCleanup(to_file.close)
             with mock.patch.object(to_file, "flush", side_effect=error), mock.patch.object(sys, "stderr", shown):
                 to_file.handle(logging.LogRecord("x", logging.INFO, "x.py", 1, "a line", None, None))
@@ -449,7 +450,7 @@ class ALogOnAFullDisk(unittest.TestCase):
         self.assertEqual(self.logged(FULL), "")
 
     def test_what_could_not_be_done_is_said_with_the_reason_in_a_line(self) -> None:
-        for formatter in (common.LOG_FORMAT, common.TerminalFormatter()):
+        for formatter in (log_lines.LOG_FORMAT, log_lines.TerminalFormatter()):
             for error, says in ((FULL, "The disk is full."), (ValueError("no"), "Traceback")):
                 with self.subTest(type(formatter).__name__, error=error):
                     try:

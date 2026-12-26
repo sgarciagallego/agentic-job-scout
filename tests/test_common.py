@@ -30,6 +30,7 @@ from rolecrawl import (
     files,
     layout,
     liveness,
+    log_lines,
     names,
     notify,
     publish,
@@ -686,8 +687,8 @@ class NeverRead(unittest.TestCase):
 LOGS_ONE_LINE = """
 import logging, sys
 from pathlib import Path
-from rolecrawl import common
-common.setup_logging(Path(sys.argv[1]))
+from rolecrawl import log_lines
+log_lines.setup_logging(Path(sys.argv[1]))
 logging.getLogger("rolecrawl.test").info("one line")
 """
 
@@ -742,15 +743,15 @@ class LogFiles(unittest.TestCase):
 
     def test_with_no_stderr_at_all_the_log_file_is_still_written(self) -> None:
         with mock.patch.object(sys, "stderr", None):
-            self.assertFalse(common.same_file(sys.stderr, self.log))
+            self.assertFalse(log_lines.same_file(sys.stderr, self.log))
         with Path(os.devnull).open("w", encoding="utf-8") as nowhere, mock.patch.object(sys, "stderr", nowhere):
-            common.setup_logging(self.log)
+            log_lines.setup_logging(self.log)
             logging.getLogger("rolecrawl.test").info("one line")
         self.assertIn("one line", self.log.read_text(encoding="utf-8"))
 
     def test_without_a_log_file_only_stderr_is_written(self) -> None:
         with mock.patch.object(sys, "stderr", io.StringIO()):
-            common.setup_logging()
+            log_lines.setup_logging()
         self.assertEqual([type(h) for h in logging.root.handlers], [logging.StreamHandler])
 
     def test_run_keeps_pipeline_log_and_the_watcher_watch_log(self) -> None:

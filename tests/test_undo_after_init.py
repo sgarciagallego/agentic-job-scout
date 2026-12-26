@@ -12,7 +12,20 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, files, headings, layout, properties, roles, watch, yaml_text
+from rolecrawl import (
+    binned,
+    cards,
+    common,
+    draft,
+    files,
+    headings,
+    layout,
+    properties,
+    roles,
+    watch,
+    work_marks,
+    yaml_text,
+)
 
 from .support import DRAFTED, LINK, MINUTE, NEW, ROLE, Board
 
@@ -277,10 +290,10 @@ class AfterNotesGetTheirNewNames(Board):
         self.drag(renamed, "Applied")  # with the watcher off for the update
         day = date.fromtimestamp(self.now).isoformat()
         self.now += 3 * 24 * 3600
-        work = common.start_work(draft.work_name(index.parent))
+        work = work_marks.start_work(draft.work_name(index.parent))
         assert work is not None
         self.init(renamed)  # a draft that began under the old name is still at work
-        common.end_work(work)
+        work_marks.end_work(work)
         self.init()
         self.assertIsNone(cards.known(ROLE))
         self.watcher = self.start()
@@ -289,12 +302,12 @@ class AfterNotesGetTheirNewNames(Board):
 
     def test_a_role_that_is_being_drafted_by_the_command_waits_wherever_its_card_is(self) -> None:
         index = self.older("Ready to apply")
-        work = common.start_work(draft.work_name(index.parent))
+        work = work_marks.start_work(draft.work_name(index.parent))
         assert work is not None
         before = {p: p.read_bytes() for p in index.parent.glob("*.md")}
         self.init(*(index.with_name(f"{note}.md") for note in (roles.INDEX, roles.COMPANY)))
         self.assertEqual({p: p.read_bytes() for p in before}, before)
-        common.end_work(work)
+        work_marks.end_work(work)
         self.init()
 
     def test_when_nobody_moved_a_card_nothing_is_done_in_any_column(self) -> None:

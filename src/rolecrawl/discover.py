@@ -32,20 +32,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import common, files, systems, ui
+from . import common, files, systems, ui, work_marks
 from .collect import READING, SourceDownError, board, job, must_list, personio_feed, read_each, title_ok, workday_search
-from .common import (
-    Config,
-    Refusal,
-    add_companies,
-    config,
-    load_companies,
-    load_state,
-    save_state,
-    setup_logging,
-    slug_ok,
-)
+from .common import Config, Refusal, add_companies, config, load_companies, load_state, save_state, slug_ok
 from .gate import Rules
+from .log_lines import setup_logging
 
 RETRY_DOWN_DAYS = 7  # a board that didn't answer is tried again after this
 REFRESH_REGISTRY_DAYS = 7
@@ -61,7 +52,7 @@ LOOK_FOR_A_RUN = 5  # seconds between two looks for a run that has started
 
 def run_going() -> bool:
     """Whether a run is going on, or another command that reads the job boards, such as a preview of a run."""
-    return any(common.work_on(name) == "going" for name in ("run", READING))
+    return any(work_marks.work_on(name) == "going" for name in ("run", READING))
 
 
 GIT_SECONDS = 10 * 60  # for each git step of the registry download
@@ -298,12 +289,12 @@ def main() -> None:
     dry = parser.parse_args().dry_run
     if run_going():
         sys.exit("A run is going on, and it reads the same job boards. Look for new companies when it has ended.")
-    if (work := common.start_work_soon("discover")) is None:
+    if (work := work_marks.start_work_soon("discover")) is None:
         sys.exit("Another search for new companies is going on. Wait until it has ended.")
     try:
         search(dry)
     finally:
-        common.end_work(work)
+        work_marks.end_work(work)
 
 
 def search(dry: bool) -> None:

@@ -86,7 +86,6 @@ from . import (
 )
 from .collect import Outcome, text_helps
 from .common import (
-    HUNG_AFTER,
     LOGS,
     Config,
     DamagedError,
@@ -94,23 +93,19 @@ from .common import (
     change_note,
     config,
     config_path,
-    end_work,
     forget_closed_sites,
-    forget_work,
     keep_settings,
     load_state,
     note_lock,
     read_config,
     save_state,
-    setup_logging,
-    start_work,
-    start_work_soon,
-    work_on,
 )
+from .log_lines import setup_logging
 from .names import Plain, Reason, short
 from .schedule import day_list, slots
 from .status import no_column_why, tell_hung_run, write_status, write_watcher_status
 from .unfinished_notes import finish_writes
+from .work_marks import HUNG_AFTER, end_work, forget_work, start_work, start_work_soon, work_on
 from .yaml_text import frontmatter, set_field
 
 log = logging.getLogger("watch")

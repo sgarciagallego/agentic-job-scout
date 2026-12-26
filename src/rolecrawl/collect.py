@@ -34,7 +34,7 @@ from typing import Any
 # ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import changes, common, files, names, places, ui, website
+from . import changes, common, files, names, places, ui, website, work_marks
 from .common import (
     BOLD,
     BOLD_ENDS,
@@ -55,11 +55,11 @@ from .common import (
     load_companies,
     load_state,
     save_state,
-    setup_logging,
     slug_ok,
     with_marks,
 )
 from .liveness import ID, board_of
+from .log_lines import setup_logging
 from .settings import matcher, title_matcher
 from .sites import is_web, never_read
 
@@ -1529,7 +1529,7 @@ def feeds_due() -> bool:
     return True
 
 
-READING = "read"  # the mark of a program that is reading the job boards (common.start_work)
+READING = "read"  # the mark of a program that is reading the job boards (work_marks.start_work)
 
 
 def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[list[Job], dict[str, dict[str, Any]]]:
@@ -1538,12 +1538,12 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
     `feeds` is off for the `collect` command: a feed allows only a few readings a day, and they are kept for the runs.
     A search for new companies gives way to it, also when it is not for a run (discover.py).
     """
-    work = common.start_work_soon(READING)  # None beside another reading, whose mark does for both
+    work = work_marks.start_work_soon(READING)  # None beside another reading, whose mark does for both
     try:
         return read_sources(extra, feeds)
     finally:
         if work is not None:
-            common.end_work(work)
+            work_marks.end_work(work)
 
 
 def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job], dict[str, dict[str, Any]]]:

@@ -13,7 +13,22 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, collect, common, draft, files, layout, names, restore, roles, undo, watch, website
+from rolecrawl import (
+    binned,
+    cards,
+    collect,
+    common,
+    draft,
+    files,
+    layout,
+    names,
+    restore,
+    roles,
+    undo,
+    watch,
+    website,
+    work_marks,
+)
 from rolecrawl.yaml_text import frontmatter
 
 from .support import CV, DRAFTED, LETTER, LINK, MINUTE, NEW, ROLE, WANTED, Board, ended, posting
@@ -509,12 +524,12 @@ class ACardThatMovesMeanwhile(Board):
     def test_a_card_moved_back_while_the_draft_command_is_at_work_keeps_what_it_writes(self) -> None:
         index = self.role("Drafting")
         self.wait(6)
-        work = common.start_work(draft.work_name(index.parent))
+        work = work_marks.start_work(draft.work_name(index.parent))
         assert work is not None
         for step in ("Ready to apply", "Shortlisted"):
             self.drag(index, step)
             self.wait(10)
-        common.end_work(work)
+        work_marks.end_work(work)
         self.wait(MINUTE + 10)
         self.assert_nothing_went(index)
 

@@ -1,4 +1,4 @@
-"""Shared helpers for the job pipeline: settings, paths, logging, HTTP, text cleaning and state."""
+"""Shared helpers for the job pipeline: settings, paths, HTTP, text cleaning and state."""
 
 from __future__ import annotations
 
@@ -32,9 +32,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import IO, Any, ClassVar
+from typing import IO, Any
 
-from . import files, names, robots, settings, sites, systems, ui
+from . import files, robots, settings, sites, systems, ui
 
 # The project folder holds only the code and the files that ship with it. Everything the pipeline
 # writes for you goes in the folders files.app_dir gives: the XDG Base Directory folders on Linux and
@@ -228,80 +228,6 @@ def overlap_hint(o: settings.Overlap) -> str:
         "unlisted": f"add {o.kind} to employment_types in config.toml, or change those words",
         "unset": f"run {files.program()} init, which asks for it",
     }[o.how]
-
-
-class LogFormatter(logging.Formatter):
-    """Says in a line that the disk is full. A traceback would hide the one thing to do, and is no sign of a bug."""
-
-    def formatException(self, ei: Any) -> str:  # noqa: N802 - the name logging calls it by
-        return "The disk is full." if files.disk_full(ei[1]) else super().formatException(ei)
-
-
-class TerminalFormatter(LogFormatter):
-    """Log lines for a person at a terminal: no time or level label, as clig.dev asks ("Don't treat
-    stderr like a log file"), and warnings and errors marked as ui.py marks them, ! and ✗."""
-
-    MARKS: ClassVar[dict[int, tuple[str, str, str]]] = {
-        logging.WARNING: ("!", "!", ui.YELLOW),
-        logging.ERROR: ("✗", "x", ui.RED),
-        logging.CRITICAL: ("✗", "x", ui.RED),
-    }
-
-    def format(self, record: logging.LogRecord) -> str:
-        text = record.getMessage()
-        if mark := self.MARKS.get(record.levelno):
-            fancy, plain, colour = mark
-            symbol = ui.paint(ui.symbol(fancy, plain, sys.stderr), colour, ui.BOLD, stream=sys.stderr)
-            text = f"{symbol} {text}"
-        if record.exc_info:
-            text += "\n" + self.formatException(record.exc_info)
-        return text
-
-
-# Each line in full, with the date, level and module: in a log file, and on stderr off a terminal.
-LOG_FORMAT = LogFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
-
-
-class LogFile(logging.FileHandler):
-    """A log that says nothing of a full disk: Python's own would print a traceback for each line, over the message."""
-
-    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - the name logging calls it by
-        if not files.disk_full(sys.exc_info()[1]):
-            super().handleError(record)
-
-
-def setup_logging(log: Path | None = None) -> None:
-    """Log to stderr, and append to `log` when given: `run` keeps LOGS/pipeline.log and `watch` LOGS/watch.log.
-
-    On stderr in a terminal, short and in colour, with no time or level label; elsewhere in full
-    (LOG_FORMAT), as is the file. Under --quiet, stderr shows only warnings and errors, while the file
-    keeps every line. The file is left out when stderr already goes to it, as under the systemd unit,
-    the cron line and a run the watcher starts, so no line is written twice.
-    """
-    if logging.root.handlers:  # set up already, when basicConfig would do nothing: open no file for it
-        return
-    handler = logging.StreamHandler()
-    handler.setFormatter(TerminalFormatter() if ui.styled(sys.stderr) else LOG_FORMAT)
-    to_log = log is not None and same_file(sys.stderr, log)  # stderr is the log file: keep every line in it
-    if ui.quiet() and not to_log:  # -q hides what only says how things are going (clig.dev, Output)
-        handler.setLevel(logging.WARNING)
-    handlers: list[logging.Handler] = [handler]
-    if log is not None and not to_log:
-        files.make_dir(log.parent)
-        to_file = LogFile(log, encoding="utf-8")
-        to_file.setFormatter(LOG_FORMAT)
-        handlers.append(to_file)
-    logging.basicConfig(level=logging.INFO, handlers=handlers)
-
-
-def same_file(stream: IO[str] | None, path: Path) -> bool:
-    """Whether `stream` writes to the file at `path`. Not when either is missing, or the stream has no file."""
-    if stream is None:
-        return False
-    try:
-        return os.path.samestat(os.fstat(stream.fileno()), path.stat())
-    except (AttributeError, OSError, ValueError):  # no fileno, a stream with no file or a closed one, no file yet
-        return False
 
 
 def version() -> str:
@@ -1527,130 +1453,6 @@ def note_lock() -> Iterator[None]:
         with suppress(StateBusyError):
             held.enter_context(locked(NOTE_LOCK_WAIT))
         yield
-
-
-# ---------- work that takes minutes ----------
-
-# In STATE: one small file for each draft, and one for the watcher. Its lock says that the work is going on, and the
-# system lets go of it however the program ends. What it holds, a 1 and the program's process number, says that the
-# work began and has not ended. So a card in Drafting that another computer is working on, which leaves nothing here, is
-# never taken for one left behind.
-WORKING = "working"
-
-
-def _work_file(name: str) -> Path:
-    return STATE / WORKING / f"{hashlib.sha256(name.encode('utf-8', 'surrogateescape')).hexdigest()[:32]}.lock"
-
-
-def start_work(name: str) -> int | None:
-    """Say that this program is at work on `name`, until end_work. None when it, or another program, already is."""
-    files.make_dir(STATE / WORKING)
-    fd = os.open(_work_file(name), os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        _take_os_lock(fd)
-        os.ftruncate(fd, 0)  # work cut off left its number here, and it can be longer than this one
-        os.write(fd, b"1%d" % os.getpid())
-    except OSError as e:
-        os.close(fd)
-        if e.errno in _BUSY:
-            return None
-        raise
-    return fd
-
-
-def start_work_soon(name: str) -> int | None:
-    """start_work, tried a second time after a moment, as `status` looks at a mark by taking its lock."""
-    if (work := start_work(name)) is None:
-        time.sleep(LOOK_AGAIN)
-        work = start_work(name)
-    return work
-
-
-def end_work(fd: int, cut: bool = False) -> None:
-    """Say that the work start_work gave `fd` for has ended, or with `cut` that it stopped partway (work_on)."""
-    try:
-        if not cut:
-            os.ftruncate(fd, 0)
-        _give_back_os_lock(fd)
-    finally:
-        os.close(fd)
-
-
-def work_on(name: str) -> str:
-    """ "going" while a program on this computer is at work on `name`, "cut" when one stopped partway, else ""."""
-    try:
-        fd = os.open(_work_file(name), os.O_RDWR)
-    except FileNotFoundError:
-        return ""
-    try:
-        _take_os_lock(fd)
-        cut = os.fstat(fd).st_size > 0
-        _give_back_os_lock(fd)
-    except OSError as e:
-        if e.errno in _BUSY:
-            return "going"
-        raise
-    finally:
-        os.close(fd)
-    return "cut" if cut else ""
-
-
-def work_began(name: str) -> datetime:
-    """When the program that is, or last was, at work on `name` began. Raises OSError when none has been."""
-    return datetime.fromtimestamp(_work_file(name).stat().st_mtime)
-
-
-LOOK_AGAIN = 0.5  # seconds before the second try of start_work_soon
-# Why a run stops for another one, which `status` tells from a stop that needs you
-ALREADY_GOING, STILL_GOING = "A run is already going on this computer", "is still going, so no other run can start"
-HUNG_AFTER = 150 * 60  # seconds: the same limit as watch.RUN_LIMIT and the systemd timer's
-
-
-def long_run() -> tuple[float, str] | None:
-    """When a run that is still going after HUNG_AFTER began, and the number of its process. Raises OSError."""
-    path = _work_file("run")
-    if not path.exists():
-        return None
-    began = path.stat().st_mtime
-    if time.time() - began < HUNG_AFTER or work_on("run") != "going":
-        return None
-    with path.open("rb", buffering=0) as f:
-        f.seek(1)  # Windows locks the first byte
-        return began, f.read(20).decode("ascii", "replace")
-
-
-def hung_run() -> tuple[str, bool]:
-    """What to say of a run still going after HUNG_AFTER, or "", and whether it is said for the first time.
-
-    A file beside its lock remembers which run was told of, as each later run is a program of its own.
-    """
-    try:
-        if not (found := long_run()):
-            return "", False
-        began, number = found
-        told, run = _work_file("run").with_suffix(".told"), f"{number} {began}"
-        first = not told.exists() or told.read_text(encoding="utf-8") != run
-        if first:
-            files.write_whole(told, run)
-    except OSError:
-        return "", False
-    start = datetime.fromtimestamp(began)
-    why = names.Reason(
-        f"A run started at {start:%Y-%m-%d %H:%M} {STILL_GOING}. "
-        f"If it hangs, end process {number}, or restart the computer. The next run then starts as usual.",
-        f"The run from {start:%H:%M} is still going, so no other can start. If it hangs, restart the computer.",
-    )
-    return why, first
-
-
-def forget_work(name: str) -> None:
-    """Take away the mark of work on `name` that was cut off, once nothing waits for it any more."""
-    try:
-        cut = _work_file(name).stat().st_size > 0
-    except FileNotFoundError:
-        return
-    if cut and (fd := start_work(name)) is not None:  # None: the work is going on
-        end_work(fd)
 
 
 # ---------- writing a note ----------

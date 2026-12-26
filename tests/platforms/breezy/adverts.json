@@ -1,0 +1,28 @@
+[
+ {
+  "name": "Frontend Engineer",
+  "location": {
+   "name": "Remote, UK",
+   "is_remote": true
+  },
+  "published_date": "2026-12-07T00:00:00.000Z",
+  "url": "https://acme.breezy.hr/p/1-frontend-engineer",
+  "salary": "£50k",
+  "type": {
+   "name": "Full-Time"
+  }
+ },
+ {
+  "name": "Web Developer",
+  "location": {
+   "name": "Leeds, UK",
+   "is_remote": false
+  },
+  "published_date": "2026-12-01T00:00:00.000Z",
+  "url": "https://acme.breezy.hr/p/2-web-developer",
+  "salary": "",
+  "type": {
+   "name": "Part-Time"
+  }
+ }
+]

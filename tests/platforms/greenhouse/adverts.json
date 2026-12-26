@@ -1,0 +1,124 @@
+{
+ "jobs": [
+  {
+   "absolute_url": "https://job-boards.eu.greenhouse.io/digilab/jobs/5044388101",
+   "data_compliance": [
+    {
+     "type": "gdpr",
+     "requires_consent": true,
+     "requires_processing_consent": true,
+     "requires_retention_consent": false,
+     "retention_period": 365,
+     "demographic_data_consent_applies": false
+    }
+   ],
+   "internal_job_id": 4655004101,
+   "location": {
+    "name": "Bristol, Exeter, London"
+   },
+   "metadata": null,
+   "id": 5044388101,
+   "updated_at": "2026-12-22T11:36:45-05:00",
+   "requisition_id": "25",
+   "title": "Head of Forward Deployed Engineering ",
+   "pay_input_ranges": [],
+   "company_name": "digiLab ",
+   "first_published": "2026-11-23T06:24:52-05:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "&lt;p&gt;digiLab is a formative AI company with world-leading specialists in uncertainty quantification, applied where the stakes are highest and the margin for error is smallest.&lt;/p&gt;\n&lt;p&gt;Our customers are among the largest and most advanced engineering and science-led organisations in the world, and they&#39;re using our technology to tackle some of society&#39;s biggest challenges. How do we make fusion energy a commercial reality? Can we drive down the cost of renewable energy and accelerate the transition to a sustainable future? How do we support coral reef restoration, or strengthen Britain&#39;s national security? These are just a few of the critical questions our technology is helping to answer.&amp;nbsp;&lt;/p&gt;",
+   "departments": [
+    {
+     "id": 4084827101,
+     "name": "Delivery",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "offices": [
+    {
+     "id": 4056472101,
+     "name": "Bristol",
+     "location": "Bristol, England, United Kingdom",
+     "child_ids": [],
+     "parent_id": null
+    },
+    {
+     "id": 4056471101,
+     "name": "Exeter",
+     "location": "Exeter, Devon, United Kingdom",
+     "child_ids": [],
+     "parent_id": null
+    },
+    {
+     "id": 4056473101,
+     "name": "London",
+     "location": "London, England, United Kingdom",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": "http://s101.recruiting.eu.greenhouse.io/ai_opt_out_request/job_post/5044388101/ai_opt_out"
+  },
+  {
+   "absolute_url": "https://job-boards.eu.greenhouse.io/digilab/jobs/5025655101",
+   "data_compliance": [
+    {
+     "type": "gdpr",
+     "requires_consent": true,
+     "requires_processing_consent": true,
+     "requires_retention_consent": false,
+     "retention_period": 365,
+     "demographic_data_consent_applies": false
+    }
+   ],
+   "internal_job_id": 4545762101,
+   "location": {
+    "name": "Exeter, Bristol "
+   },
+   "metadata": null,
+   "id": 5025655101,
+   "updated_at": "2026-12-22T11:36:45-05:00",
+   "requisition_id": "20",
+   "title": "Senior Software Engineer - Python ",
+   "pay_input_ranges": [],
+   "company_name": "digiLab ",
+   "first_published": "2026-11-03T12:10:18-05:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "&lt;p&gt;digiLab is a formative AI company with world-leading specialists in uncertainty quantification, applied where the stakes are highest and the margin for error is smallest.&lt;/p&gt;\n&lt;p&gt;Our customers are among the largest and most advanced engineering and science-led organisations in the world, and they&#39;re using our technology to tackle some of society&#39;s biggest challenges. How do we make fusion energy a commercial reality? Can we drive down the cost of renewable energy and accelerate the transition to a sustainable future? How do we support coral reef restoration, or strengthen Britain&#39;s national security? These are just a few of the critical questions our technology is helping to answer.&amp;nbsp;&lt;/p&gt;",
+   "departments": [
+    {
+     "id": 4084826101,
+     "name": "Product",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "offices": [
+    {
+     "id": 4056472101,
+     "name": "Bristol",
+     "location": "Bristol, England, United Kingdom",
+     "child_ids": [],
+     "parent_id": null
+    },
+    {
+     "id": 4056471101,
+     "name": "Exeter",
+     "location": "Exeter, Devon, United Kingdom",
+     "child_ids": [],
+     "parent_id": null
+    }
+   ],
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": "http://s101.recruiting.eu.greenhouse.io/ai_opt_out_request/job_post/5025655101/ai_opt_out"
+  }
+ ],
+ "meta": {
+  "total": 2
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "data": [
+  {
+   "id": "633046",
+   "benefits": "<div><!--block-->The base salary range for this role is <strong>$100,000 – $120,000 </strong>&nbsp;per year. We share this range in line with New York State's pay transparency law (NY Labor Law § 194-b). It reflects what we in good faith expect to pay at the time of posting, and final pay depends on factors like experience, skills and location.</div>",
+   "benefits_header": "Compensation",
+   "compensation": "$100,000 - $120,000 / year",
+   "compensation_minimum": 100000.0,
+   "compensation_maximum": 120000.0,
+   "compensation_currency": "USD",
+   "compensation_frequency": "year",
+   "compensation_visible": true,
+   "deadline_at": null,
+   "description": "<h2><!--block-->About the role</h2><div><!--block-->As our Campaign Marketing Manager on the Demand Gen team, you'll turn buyer interest into qualified demos and new customers by planning and running multi-channel campaigns across paid, email, web and content syndication. You'll work closely with Content, Product Marketing, RevOps, Partnerships, Sales and our paid media contractor to connect every campaign to pipeline growth and corporate card adoption. This is a great fit for a hands-on operator who reads the data behind every touchpoint, from first ad click to closed deal, and uses it to decide where our growth budget goes.</div>",
+   "employment_type": "full_time",
+   "employment_type_text": "Full Time",
+   "key_responsibilities": "<ul><li><!--block-->Plan and run integrated acquisition campaigns across paid, email and web, built around each quarter's research and product launches</li><li><!--block-->Partner with Content to turn each research study into launch emails, ads, landing pages, gated assets and follow-up nurtures</li></ul>",
+   "key_responsibilities_header": "What you'll own",
+   "reporting_to": "",
+   "skills_knowledge_expertise": "<ul><li><!--block-->4+ years of B2B or B2C campaign or demand gen experience</li><li><!--block-->Hands-on experience launching multi-channel campaigns end to end, including paid search, paid social and content syndication programs, and managing a contractor or agency</li></ul>",
+   "skills_knowledge_expertise_header": "What you bring",
+   "title": "Campaigns Manager",
+   "url": "https://pexcard.pinpointhq.com/en/postings/1a3b7fd0-b88a-469a-8051-08efb1dd6d3f",
+   "path": "/en/postings/1a3b7fd0-b88a-469a-8051-08efb1dd6d3f",
+   "workplace_type": "remote",
+   "workplace_type_text": "Fully remote",
+   "job": {
+    "id": "629941",
+    "requisition_id": "",
+    "department": {
+     "id": "49364",
+     "name": "Marketing"
+    },
+    "division": null,
+    "structure_custom_group_one": null
+   },
+   "location": {
+    "id": "44006",
+    "city": "New York",
+    "name": "PEX HQ",
+    "postal_code": "10018",
+    "province": "New York",
+    "street_address": "462 Seventh Avenue"
+   }
+  },
+  {
+   "id": "644475",
+   "benefits": "<div><!--block-->Our benefits are robust, and reflect a part of our total compensation package. To make it sweeter, they start on your first day!</div><ul><li><!--block--><strong>Health coverage:</strong> medical, dental and vision insurance</li><li><!--block--><strong>Flexible spending account (FSA)</strong> for eligible health costs</li></ul>",
+   "benefits_header": "Benefits",
+   "compensation": "$75,000 - $80,000 / year",
+   "compensation_minimum": 75000.0,
+   "compensation_maximum": 80000.0,
+   "compensation_currency": "USD",
+   "compensation_frequency": "year",
+   "compensation_visible": true,
+   "deadline_at": null,
+   "description": "<div><!--block-->-</div>",
+   "employment_type": "full_time",
+   "employment_type_text": "Full Time",
+   "key_responsibilities": "<div><!--block-->As our Mid-Market Account Executive, you'll win new mid-market customers in the U.S., with a focus on our core markets: nonprofit, construction, government, education and industrial manufacturing. You'll work closely with Partnerships, Marketing, Customer Success, Product and RevOps to turn outbound prospecting, inbound demo requests and partner-sourced deals into signed contracts. This is a great fit for someone who doesn't wait for the phone to ring, builds most of their own pipeline and can hold a sharp conversation with a controller, an AP manager or a CFO.</div>",
+   "key_responsibilities_header": "About the Role",
+   "reporting_to": "",
+   "skills_knowledge_expertise": "<ul><li><!--block-->3 to 5 years in B2B sales, with at least 2 years in a closing role selling SaaS or fintech to SMB or mid-market companies</li><li><!--block-->A record of hitting or beating quota, with numbers you can share, and experience running full-cycle deals: discovery, demo, business case, negotiation and close</li></ul>",
+   "skills_knowledge_expertise_header": "What you bring",
+   "title": "Account Executive (Mid-Market) ",
+   "url": "https://pexcard.pinpointhq.com/en/postings/f3614109-955a-4600-9f89-c95912210867",
+   "path": "/en/postings/f3614109-955a-4600-9f89-c95912210867",
+   "workplace_type": "remote",
+   "workplace_type_text": "Fully remote",
+   "job": {
+    "id": "640757",
+    "requisition_id": "",
+    "department": {
+     "id": "49365",
+     "name": "Sales & Partnerships"
+    },
+    "division": null,
+    "structure_custom_group_one": null
+   },
+   "location": {
+    "id": "44006",
+    "city": "New York",
+    "name": "PEX HQ",
+    "postal_code": "10018",
+    "province": "New York",
+    "street_address": "462 Seventh Avenue"
+   }
+  }
+ ]
+}

@@ -29,6 +29,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import traceback
 import unittest
 import urllib.parse
@@ -49,6 +50,7 @@ from rolecrawl import (
     ats_workday,
     binned,
     cards,
+    connections,
     draft,
     files,
     layout,
@@ -70,6 +72,7 @@ from rolecrawl import (
 )
 from rolecrawl import ats as platforms
 from rolecrawl.index_note import Role
+from rolecrawl.listings import Job
 from rolecrawl.settings_file import config
 from rolecrawl.status import System, status_lines, waits
 
@@ -1907,6 +1910,54 @@ def board(
     ):
         jobs = platforms.board({"ats": ats, "slug": slug, **entry})
     return jobs, [url for url, _ in asked]
+
+
+PLATFORMS = Path(__file__).parent / "platforms"
+SAVED: dict[str, dict[str, Any]] = tomllib.loads((PLATFORMS / "answers.toml").read_text(encoding="utf-8"))
+
+type Request = dict[str, Any]  # a request: its address, its headers and what it sent
+type Answers = Callable[[Request], tuple[int, str, str]]  # for a request: a status, where it leads, and a body
+
+
+def platform_board(name: str, answers: Answers) -> tuple[list[Job] | sources.SourceDownError, list[Request]]:
+    """What a platform's reader gives for the company in answers.toml, or the reason it gives none, and each request.
+
+    The answers come in where a connection would be, so everything above it runs: statuses, redirects and pace.
+    """
+    asked: list[Request] = []
+
+    def opened(_handler: Any, req: Any) -> http.client.HTTPResponse:
+        status, leads_to, body = 404, "", ""  # as for a site with no robots.txt
+        if not req.full_url.endswith("/robots.txt"):
+            headers = {k.lower(): v for k, v in req.header_items() if k not in ("User-agent", "Host", "Content-length")}
+            asked.append({"url": req.full_url, "headers": headers, "sent": (req.data or b"").decode()})
+            status, leads_to, body = answers(asked[-1])
+        head = f"HTTP/1.1 {status} X\r\n" + (f"Location: {leads_to}\r\n" if leads_to else "") + "\r\n"
+        sent = io.BytesIO(head.encode() + body.encode())
+        found = http.client.HTTPResponse(mock.Mock(makefile=lambda *_: sent))
+        found.begin()
+        found.url = req.full_url
+        found.msg = found.reason  # type: ignore[assignment]  # urllib puts the reason there
+        return found
+
+    forget_sites()
+    with (
+        mock.patch.object(connections._GuardedHTTPSHandler, "https_open", opened),
+        mock.patch.object(ats_workday, "date", mock.Mock(today=lambda: SAVED[name].get("fetched"))),
+        mock.patch.object(web, "_keep_robots"),
+        mock.patch("time.sleep"),
+        mock.patch.object(pace, "_log"),
+    ):
+        try:
+            return platforms.board({"ats": name, "slug": SAVED[name]["company"]}), asked
+        except sources.SourceDownError as e:
+            return e, asked
+
+
+def saved_answers(name: str) -> Answers:
+    """A platform's answers as they were saved, each to the request that it was the answer to."""
+    saved = {(a["url"], a.get("sent", "")): PLATFORMS / name / a["file"] for a in SAVED[name]["asked"]}
+    return lambda asked: (200, "", saved[asked["url"], asked["sent"]].read_text(encoding="utf-8"))
 
 
 def ld_json(*postings: dict[str, Any]) -> str:

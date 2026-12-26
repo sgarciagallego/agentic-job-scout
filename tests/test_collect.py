@@ -37,7 +37,6 @@ from .support import (
     seconds,
     wait_for,
 )
-from .test_ats import BOARDS
 
 
 class SettingsFirst(unittest.TestCase):
@@ -355,6 +354,9 @@ class SecondTry(unittest.TestCase):
         self.assertEqual((len(down.exception.jobs), down.exception.why), (1, web.Refusal.BUSY))
 
 
+GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true&pay_transparency=true"
+
+
 class OddAdverts(unittest.TestCase):
     """One advert that cannot be read costs neither the others nor the run, and a warning names its source."""
 
@@ -373,7 +375,6 @@ class OddAdverts(unittest.TestCase):
 
     def test_an_advert_with_a_part_that_is_not_text_is_left_out_and_the_rest_are_kept(self) -> None:
         good = {"title": "Dev", "absolute_url": "https://a.example/1", "content": "<p>Build.</p>"}
-        url = next(iter(BOARDS["greenhouse"]))
         odd: tuple[Any, ...] = (
             good | {"absolute_url": ["https://a.example/2"]},
             good | {"absolute_url": {"@id": "x"}},
@@ -389,7 +390,7 @@ class OddAdverts(unittest.TestCase):
         )
         for advert in odd:
             with self.subTest(advert=advert):
-                jobs, health, said = self.collected("greenhouse", {url: {"jobs": [good, advert]}})
+                jobs, health, said = self.collected("greenhouse", {GREENHOUSE: {"jobs": [good, advert]}})
                 self.assertEqual([j["url"] for j in jobs], ["https://a.example/1"])
                 self.assertTrue(health["ok"])
                 self.assertEqual(health["left_out"], 1)
@@ -412,14 +413,12 @@ class OddAdverts(unittest.TestCase):
         self.assertIn("left out 4 adverts from workday:acme/wd5/Careers: ", logged.records[0].getMessage())
 
     def test_a_board_with_no_advert_that_can_be_read_counts_as_down(self) -> None:
-        url = next(iter(BOARDS["greenhouse"]))
-        jobs, health, said = self.collected("greenhouse", {url: {"jobs": [{"name": "Dev"}, {"name": "Ops"}]}})
+        jobs, health, said = self.collected("greenhouse", {GREENHOUSE: {"jobs": [{"name": "Dev"}, {"name": "Ops"}]}})
         self.assertEqual((jobs, health["ok"]), ([], False))
         self.assertTrue(said[0].startswith("left out 2 adverts from greenhouse:acme: "), said)
 
     def test_an_answer_in_an_unknown_form_names_its_board(self) -> None:
-        url = next(iter(BOARDS["greenhouse"]))
-        jobs, health, said = self.collected("greenhouse", {url: [1, 2]})
+        jobs, health, said = self.collected("greenhouse", {GREENHOUSE: [1, 2]})
         self.assertEqual((jobs, health), ([], {"count": 0, "ok": False, "why": web.Refusal.ODD}))
         self.assertEqual(said, ["could not read greenhouse:acme: its answer was in a form rolecrawl does not know"])
 

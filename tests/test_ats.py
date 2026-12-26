@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import threading
 import unittest
 from typing import Any
 from unittest import mock
 
 from rolecrawl import ats as platforms
 from rolecrawl import (
-    ats_workday,
     careers_pages,
     figures,
     job_boards,
@@ -20,8 +18,6 @@ from rolecrawl import (
 )
 
 from .support import (
-    WORKDAY_FOUND,
-    answered,
     board,
     read,
 )
@@ -79,306 +75,136 @@ class EmployerPlace(unittest.TestCase):
         self.assertEqual(read("ashby", {"jobs": [posting]})[0]["based"], "")
 
 
-# What each job board answers, by the URL rolecrawl asks for. Every reader is fed through the real
-# must, must_json and get_json, so these tests pin the URLs and headers too.
-BOARDS: dict[str, dict[str, Any]] = {
-    "greenhouse": {
-        "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true&pay_transparency=true": {
-            "jobs": [
-                {
-                    "title": " Frontend Engineer ",
-                    "location": {"name": "London"},
-                    "first_published": "2026-12-01T09:00:00Z",
-                    "absolute_url": "https://example.com/gh/1",
-                    "content": "<p>Build &amp; ship</p>",
-                    "pay_input_ranges": [
-                        {"min_cents": 6000000, "max_cents": 8000000, "currency_type": "GBP", "title": "UK"},
-                        {"min_cents": 0, "max_cents": 1},
-                        {"min_cents": 100, "max_cents": 200},
-                    ],
-                    "offices": [{"location": "London, UK"}, {"location": None}, {}],
-                },
-                {"title": "Web Developer", "absolute_url": "https://example.com/gh/2"},
-            ]
-        }
-    },
-    "ashby": {
-        "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true": {
-            "jobs": [
-                {"title": "Hidden", "jobUrl": "https://example.com/a/0", "isListed": False},
-                {
-                    "title": "Frontend Engineer",
-                    "location": "Berlin",
-                    "secondaryLocations": [
-                        {"location": "Paris", "address": {"postalAddress": {"addressCountry": "France"}}},
-                        {},
-                    ],
-                    "workplaceType": "Hybrid",
-                    "publishedAt": "2026-11-30T10:00:00.000+00:00",
-                    "jobUrl": "https://example.com/a/1",
-                    "compensation": {"compensationTierSummary": "€70K – €90K"},
-                    "employmentType": "FullTime",
-                    "descriptionPlain": "Plain text",
-                    "descriptionHtml": "<p><a href='https://acme.example/about'>Plain</a> text</p>",
-                    "address": {"postalAddress": {"addressCountry": "Germany"}},
-                    "isListed": True,
-                },
-            ]
-        }
-    },
-    "lever": {
-        "https://api.eu.lever.co/v0/postings/acme?mode=json": [
-            {
-                "text": "Frontend Engineer",
-                "categories": {"allLocations": ["Dublin", "Cork"], "commitment": "Full-time", "department": "Web"},
-                "workplaceType": "remote",
-                "createdAt": 1764547200000,
-                "hostedUrl": "https://example.com/l/1",
-                "salaryRange": {"min": 1},
-                "descriptionPlain": "About us",
-                "description": '<div>About <a href="https://acme.example">us</a></div>',
-                "lists": [{"text": "You", "content": "<li>Care</li>"}, {}],
-                "country": "IE",
-            },
-            {"text": "Web Developer", "hostedUrl": "https://example.com/l/2"},
-        ]
-    },
-    "workable": {
-        "https://apply.workable.com/api/v1/widget/accounts/acme?details=true": {
-            "jobs": [
-                {
-                    "title": "Frontend Engineer",
-                    "city": "Leeds",
-                    "country": "United Kingdom",
-                    "telecommuting": True,
-                    "published_on": "2026-12-02",
-                    "url": "https://example.com/w/1",
-                    "employment_type": "Full-time",
-                    "description": "Words",
-                },
-                {"title": "Web Developer", "url": "https://example.com/w/2"},
-            ]
-        }
-    },
-    "recruitee": {
-        "https://acme.recruitee.com/api/offers/": {
-            "offers": [
-                {
-                    "title": "Frontend Engineer",
-                    "locations": [{"city": "Porto", "country": "Portugal"}, {"city": "Porto", "country": "Portugal"}],
-                    "published_at": "2026-12-03 08:00:00 UTC",
-                    "careers_url": "https://example.com/r/1",
-                    "employment_type_code": "fulltime",
-                    "description": "Do things. ",
-                    "requirements": "Know things.",
-                }
-            ]
-        }
-    },
-    "pinpoint": {
-        "https://acme.pinpointhq.com/postings.json": {
-            "data": [
-                {
-                    "title": "Frontend Engineer",
-                    "compensation_minimum": 50000,
-                    "compensation_maximum": 60000,
-                    "compensation_currency": "GBP",
-                    "location": {"name": "Bristol"},
-                    "workplace_type": "hybrid",
-                    "url": "https://example.com/p/1",
-                    "employment_type": "full_time",
-                    "description": "A",
-                    "key_responsibilities": "B",
-                    "skills_knowledge_expertise": "C",
-                },
-                {"title": "Web Developer", "url": "https://example.com/p/2"},
-            ]
-        }
-    },
-    "smartrecruiters": {
-        "https://api.smartrecruiters.com/v1/companies/acme/postings?limit=100": {
-            "content": [
-                {"name": "Sales Manager", "ref": "https://api.smartrecruiters.com/postings/0"},
-                {
-                    "name": "Frontend Engineer",
-                    "id": "1",
-                    "ref": "https://api.smartrecruiters.com/postings/1",
-                    "location": {"city": "Madrid", "country": "es", "remote": True},
-                    "releasedDate": "2026-12-04T00:00:00.000Z",
-                    "typeOfEmployment": {"label": "Full-time"},
-                },
-                {"name": "Web Developer", "id": "2", "ref": "https://api.smartrecruiters.com/postings/2"},
-            ]
+# What the saved answers leave empty (tests/platforms): the parts that an advert can have too, and what becomes of them.
+RARE: dict[str, tuple[Any, dict[str, Any]]] = {
+    "greenhouse": (
+        {
+            "pay_input_ranges": [
+                {"min_cents": 6000000, "max_cents": 8000000, "currency_type": "GBP", "title": "UK"},
+                {"min_cents": 0, "max_cents": 1},
+                {"min_cents": 100, "max_cents": 200},
+            ],
+            "offices": [{"location": "London, UK"}, {"location": None}, {}],
         },
-        "https://api.smartrecruiters.com/postings/1": {
-            "postingUrl": "https://jobs.example.com/1",
-            "jobAd": {"sections": {"a": {"text": "First"}, "b": {"text": "Second"}, "c": "not a section", "d": None}},
+        {"pay": "60000-80000 GBP (UK); 1-2", "based": "London, UK"},
+    ),
+    "ashby": (
+        {
+            "location": "Berlin",
+            "secondaryLocations": [
+                {"location": "Paris", "address": {"postalAddress": {"addressCountry": "France"}}},
+                {},
+            ],
+            "workplaceType": "Hybrid",
+            "compensation": {"compensationTierSummary": "€70K – €90K"},
+            "address": {"postalAddress": {"addressCountry": "Germany"}},
+            "descriptionPlain": "Plain text",
+            "descriptionHtml": "<p><a href='https://acme.example/about'>Plain</a> text</p>",
         },
-    },
-    "workday": {
-        "https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/Careers/job/Frontend-Engineer_1": {
-            "jobPostingInfo": {
-                "location": "London",
-                "remoteType": "Hybrid",
-                "externalUrl": "https://acme.example.com/job/1",
-                "timeType": "Full time",
-                "jobDescription": "<p>Hello</p>",
-            }
+        {
+            "loc": "Berlin; Paris (Hybrid)",
+            "pay": "€70K – €90K",
+            "based": "Germany; France",
+            "text": "Plain text",
+            "links": ["https://acme.example"],
         },
-    },
-    "teamtailor": {
-        "https://acme.teamtailor.com/jobs.rss": (
-            '<rss xmlns:tt="https://teamtailor.com/locations"><channel>'
-            "<item><title>Frontend Engineer</title><pubDate>Fri, 04 Dec 2026 10:00:00 +0100</pubDate>"
-            "<link>https://example.com/t/1</link><description>Words</description>"
-            "<tt:locations><tt:location><tt:city>Oslo</tt:city><tt:country>Norway</tt:country></tt:location>"
-            "</tt:locations><remoteStatus>hybrid</remoteStatus></item>"
-            "<item><title>Web Developer</title></item>"
-            "</channel></rss>"
-        )
-    },
-    "personio": {
-        "https://acme.jobs.personio.de/xml?language=en": (
-            "<workzag-jobs>"
-            "<position><id>1</id><office>Munich</office><name>Frontend Engineer</name>"
-            "<employmentType>permanent</employmentType><schedule>full-time</schedule>"
-            "<createdAt>2026-12-05T10:00:00+00:00</createdAt><yearsOfExperience>3-5</yearsOfExperience>"
-            "<jobDescriptions><jobDescription><name>Role</name><value>Build</value></jobDescription>"
-            "<jobDescription><name>You</name><value>Care</value></jobDescription></jobDescriptions></position>"
-            "<position><id>2</id><name>Web Developer</name>"
-            "<jobDescriptionCombined>All <b>in</b> one</jobDescriptionCombined></position>"
-            "</workzag-jobs>"
-        )
-    },
-    "hibob": {
-        "https://acme.careers.hibob.com/api/job-ad": {
-            "jobAdDetails": [
-                {
-                    "id": "1",
-                    "title": "Frontend Engineer",
-                    "site": "London",
-                    "workspaceType": "Hybrid",
-                    "country": "United Kingdom",
-                    "publishedAt": "2026-12-06",
-                    "payTransparencyMinSalary": 50000,
-                    "payTransparencyMaxSalary": 70000,
-                    "payTransparencySalaryCurrency": "GBP",
-                    "employmentType": "Full time",
-                    "description": "D",
-                    "responsibilities": "R",
-                    "benefits": "B",
-                },
-                {"id": "2", "title": "Web Developer", "payTransparencyMinSalary": 1},
-            ]
-        }
-    },
-    "breezy": {
-        "https://acme.breezy.hr/json": [
-            {
-                "name": "Frontend Engineer",
-                "location": {"name": "Remote, UK", "is_remote": True},
-                "published_date": "2026-12-07T00:00:00.000Z",
-                "url": "https://example.com/b/1",
-                "salary": "£50k",
-                "type": {"name": "Full-Time"},
-            },
-            {"name": "Web Developer", "url": "https://example.com/b/2"},
-        ]
-    },
+    ),
+    "lever": (
+        {
+            "descriptionPlain": "About us",
+            "description": '<div>About <a href="https://acme.example">us</a></div>',
+            "lists": [{"text": "You", "content": "<li>Care</li>"}, {}],
+        },
+        {"text": "About us\nYou Care", "links": ["https://acme.example"]},
+    ),
+    "recruitee": (
+        {"locations": [{"city": "Porto", "country": "Portugal"}, {"city": "Porto", "country": "Portugal"}]},
+        {"loc": "Porto, Portugal"},
+    ),
+    "hibob": (
+        {
+            "payTransparencyMinSalary": 50000,
+            "payTransparencyMaxSalary": 70000,
+            "payTransparencySalaryCurrency": "GBP",
+        },
+        {"pay": "50000-70000 GBP"},
+    ),
+}
+# The least that an advert has on each platform.
+BARE: dict[str, dict[str, Any]] = {
+    "greenhouse": {"title": "Dev", "absolute_url": "u"},
+    "ashby": {"title": "Dev", "jobUrl": "u"},
+    "lever": {"text": "Dev", "hostedUrl": "u"},
+    "workable": {"title": "Dev", "url": "u"},
+    "recruitee": {"title": "Dev", "careers_url": "u"},
+    "pinpoint": {"title": "Dev", "url": "u"},
+    "hibob": {"title": "Dev"},
+    "breezy": {"name": "Dev", "url": "u"},
+}
+LISTED = {
+    **{"greenhouse": "jobs", "ashby": "jobs", "workable": "jobs", "recruitee": "offers"},
+    **{"pinpoint": "data", "hibob": "jobAdDetails"},
 }
 
 
+def one_advert(ats: str, more: dict[str, Any]) -> dict[str, Any]:
+    """The listing of a job board's only advert, which has the least one has, and `more`."""
+    adverts = [BARE[ats] | more]
+    [found] = read(ats, {LISTED[ats]: adverts} if ats in LISTED else adverts)
+    return found
+
+
 class BoardReaders(unittest.TestCase):
-    """What each job board reader makes of a board's answer: the listings and the requests, in order."""
+    """What each job board reader makes of adverts that the saved answers have none of (tests/test_ats_answers.py)."""
 
     maxDiff = None
 
-    def test_each_board_reader_makes_the_same_listings_from_the_same_answer(self) -> None:
-        self.assertEqual(set(BOARDS), set(platforms.READERS))
-        for ats, pages in BOARDS.items():
+    def test_a_part_that_few_adverts_have_reaches_the_listing(self) -> None:
+        for ats, (more, expected) in RARE.items():
             with self.subTest(ats):
-                jobs, _ = board(ats, pages, slug="acme/wd3/Careers" if ats == "workday" else "acme")
-                self.assertEqual(jobs, BOARD_LISTINGS[ats])
+                found = one_advert(ats, more)
+                self.assertEqual({k: found.get(k) for k in expected}, expected)
 
-    def test_each_board_reader_asks_for_the_same_addresses_in_the_same_order(self) -> None:
-        expected = {
-            "greenhouse": list(BOARDS["greenhouse"]),
-            "ashby": list(BOARDS["ashby"]),
-            "lever": ["https://api.lever.co/v0/postings/acme?mode=json", *BOARDS["lever"]],
-            "workable": list(BOARDS["workable"]),
-            "recruitee": list(BOARDS["recruitee"]),
-            "pinpoint": list(BOARDS["pinpoint"]),
-            "smartrecruiters": [*BOARDS["smartrecruiters"], "https://api.smartrecruiters.com/postings/2"],
-            "teamtailor": list(BOARDS["teamtailor"]),
-            "personio": list(BOARDS["personio"]),
-            "hibob": list(BOARDS["hibob"]),
-            "breezy": list(BOARDS["breezy"]),
-        }
-        for ats, urls in expected.items():
+    def test_an_advert_with_the_least_that_one_has_is_read_with_the_rest_empty(self) -> None:
+        rest = ("loc", "date", "pay", "employment", "text", "based")
+        for ats in BARE:
             with self.subTest(ats):
-                self.assertEqual(board(ats, BOARDS[ats])[1], urls)
+                found = one_advert(ats, {})
+                self.assertEqual({k: found[k] for k in rest}, dict.fromkeys(rest, ""))
 
-    def test_hibob_and_workday_send_the_same_headers(self) -> None:
-        asked, get = answered(BOARDS["hibob"])
-        with mock.patch("rolecrawl.web.get", side_effect=get):
-            platforms.board({"ats": "hibob", "slug": "acme"})
-        self.assertEqual(asked[0][1], {"headers": {"companyIdentifier": "acme"}})
-        asked, get = answered(BOARDS["workday"])
-        with (
-            mock.patch("rolecrawl.web.get", side_effect=get),
-            mock.patch.object(web, "why_no_answer", return_value=web.Refusal.GONE),
-            mock.patch.object(ats_workday, "workday_search", return_value=WORKDAY_FOUND) as search,
+    def test_an_advert_with_a_title_alone_in_a_feed_is_read_with_the_rest_empty(self) -> None:
+        for ats, url, feed in (
+            ("teamtailor", "https://acme.teamtailor.com/jobs.rss", "<rss><item><title>Dev</title></item></rss>"),
+            (
+                "personio",
+                "https://acme.jobs.personio.de/xml?language=en",
+                "<workzag-jobs><position><name>Dev</name></position></workzag-jobs>",
+            ),
         ):
-            platforms.board({"ats": "workday", "slug": "acme/wd3/Careers"})
-        search.assert_called_once_with("acme/wd3/Careers")
-        accept = {"headers": {"Accept": "application/json"}}
+            with self.subTest(ats):
+                [found], _ = board(ats, {url: feed})
+                self.assertEqual({k for k in found if found[k]}, {"src", "co", "title"})
+
+    def test_a_smartrecruiters_advert_without_a_page_of_its_own_gets_the_one_that_its_id_makes(self) -> None:
+        sections = {"a": {"text": "First"}, "b": {"text": "Second"}, "c": "no section", "d": None}
+        answer = {"content": [{"name": "Web Developer", "id": "2"}], "jobAd": {"sections": sections}}
+        [found] = read("smartrecruiters", answer)
+        self.assertEqual((found["url"], found["text"]), ("https://jobs.smartrecruiters.com/acme/2", "First Second"))
+
+    def test_an_advert_that_ashby_does_not_list_is_left_out(self) -> None:
+        self.assertEqual(read("ashby", {"jobs": [BARE["ashby"] | {"isListed": False}]}), [])
+
+    def test_what_workdays_details_leave_out_is_what_its_search_said(self) -> None:
+        details = {"location": "London", "externalUrl": "https://acme.example/job/1"}
+        address = "https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/Careers/job/Frontend-Engineer_1"
+        found, _ = board("workday", {address: {"jobPostingInfo": details}}, slug="acme/wd3/Careers")
         self.assertEqual(
-            asked,
+            [(j["loc"], j["url"], j["employment"]) for j in found],
             [
-                ("https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/Careers/job/Frontend-Engineer_1", accept),
-                ("https://acme.wd3.myworkdayjobs.com/wday/cxs/acme/Careers/job/Web_3", accept),
+                ("London", "https://acme.example/job/1", ""),
+                ("2 Locations", "https://acme.wd3.myworkdayjobs.com/Careers/job/Web_3", "Part time"),
             ],
         )
-
-    def test_a_board_that_gives_no_answer_is_reported_down_with_its_address(self) -> None:
-        for ats, first in [
-            ("greenhouse", "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true&pay_transparency=true"),
-            ("ashby", "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true"),
-            ("lever", "https://api.eu.lever.co/v0/postings/acme?mode=json"),
-            ("workable", "https://apply.workable.com/api/v1/widget/accounts/acme?details=true"),
-            ("recruitee", "https://acme.recruitee.com/api/offers/"),
-            ("pinpoint", "https://acme.pinpointhq.com/postings.json"),
-            ("smartrecruiters", "https://api.smartrecruiters.com/v1/companies/acme/postings?limit=100"),
-            ("teamtailor", "https://acme.teamtailor.com/jobs.rss"),
-            ("personio", "https://acme.jobs.personio.de/xml?language=en"),
-            ("hibob", "https://acme.careers.hibob.com"),
-            ("breezy", "https://acme.breezy.hr/json"),
-        ]:
-            with self.subTest(ats), self.assertRaises(sources.SourceDownError) as down:
-                board(ats, {})
-            self.assertEqual(down.exception.args, (first,))
-
-    def test_an_answer_in_an_unexpected_shape_is_never_an_empty_board(self) -> None:
-        """Else a maintenance page, two runs in a row, would close the roles you track there."""
-        cases: dict[str, dict[str, Any]] = {
-            "lever": {"https://api.lever.co/v0/postings/acme?mode=json": {"not": "a list"}},
-            "breezy": {"https://acme.breezy.hr/json": {"not": "a list"}},
-            "teamtailor": {"https://acme.teamtailor.com/jobs.rss": "<rss><unclosed>"},
-            "personio": {"https://acme.jobs.personio.de/xml?language=en": "<html><body>Back soon</body></html>"},
-            "hibob": {"https://acme.careers.hibob.com/api/job-ad": {"error": "busy"}},
-            **{
-                ats: {next(iter(BOARDS[ats])): {}}
-                for ats in ("greenhouse", "ashby", "workable", "recruitee", "pinpoint", "smartrecruiters")
-            },
-        }
-        self.assertEqual({*cases, "workday"}, set(platforms.READERS))
-        for ats, pages in cases.items():
-            with self.subTest(ats), self.assertRaises(sources.SourceDownError):
-                board(ats, pages)
-        with mock.patch.object(web, "get_json", return_value={}), self.assertRaises(sources.SourceDownError):
-            platforms.board({"ats": "workday", "slug": "acme/wd5/Careers"})
-        with mock.patch.object(web, "_last_fetch", threading.local()):
-            self.assertEqual(web.why_no_answer(), web.Refusal.ODD)  # the site answered, so the reason is that
 
     def test_an_advert_with_no_text_or_id_is_never_given_ones_of_our_own(self) -> None:
         """Else nothing could tell that Personio or HiBob had renamed them."""
@@ -422,22 +248,6 @@ class BoardReaders(unittest.TestCase):
             board("personio", {english: pages[english], own: "<html>Back soon</html>"}, why=web.Refusal.ODD)
         self.assertEqual([j["url"][-1] for j in down.exception.jobs], ["1"])  # the board is asked again for the rest
 
-    def test_a_company_with_no_open_jobs_is_an_empty_board(self) -> None:
-        """As each platform answers for one, checked against real job boards in December 2026."""
-        cases: dict[str, tuple[str, Any]] = {
-            "greenhouse": (next(iter(BOARDS["greenhouse"])), {"jobs": [], "meta": {"total": 0}}),
-            "ashby": (next(iter(BOARDS["ashby"])), {"jobs": [], "apiVersion": "1"}),
-            "lever": ("https://api.lever.co/v0/postings/acme?mode=json", []),
-            "workable": (next(iter(BOARDS["workable"])), {"name": "Acme", "jobs": []}),
-            "recruitee": (next(iter(BOARDS["recruitee"])), {"offers": []}),
-            "teamtailor": ("https://acme.teamtailor.com/jobs.rss", "<rss><channel><title>Acme</title></channel></rss>"),
-            "personio": ("https://acme.jobs.personio.de/xml?language=en", "<workzag-jobs/>"),
-            "hibob": ("https://acme.careers.hibob.com/api/job-ad", {"jobAdDetails": None}),
-        }
-        for ats, (url, page) in cases.items():
-            with self.subTest(ats):
-                self.assertEqual(board(ats, {url: page})[0], [])
-
     def test_a_platform_gives_a_companys_whole_board_or_is_known_to_give_a_part(self) -> None:
         """Else an open role that its reader leaves out would be marked Closed."""
         whole = {
@@ -461,301 +271,6 @@ class BoardReaders(unittest.TestCase):
         self.assertEqual(
             page.call_args_list, [mock.call("https://acme.test/jobs", "Acme"), mock.call("https://bolt.test/jobs", "")]
         )
-
-
-# What each reader makes of BOARDS: the listings every reader gives, pinned when board() was split.
-BOARD_LISTINGS: dict[str, list[dict[str, Any]]] = {
-    "greenhouse": [
-        {
-            "src": "greenhouse",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "London",
-            "date": "2026-12-01",
-            "url": "https://example.com/gh/1",
-            "pay": "60000-80000 GBP (UK); 1-2",
-            "employment": "",
-            "text": "Build & ship",
-            "based": "London, UK",
-        },
-        {
-            "src": "greenhouse",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "https://example.com/gh/2",
-            "pay": "",
-            "employment": "",
-            "text": "",
-            "based": "",
-        },
-    ],
-    "ashby": [
-        {
-            "src": "ashby",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Berlin; Paris (Hybrid)",
-            "date": "2026-11-30",
-            "url": "https://example.com/a/1",
-            "pay": "€70K – €90K",
-            "employment": "FullTime",
-            "text": "Plain text",
-            "based": "Germany; France",
-            "links": ["https://acme.example"],
-        }
-    ],
-    "lever": [
-        {
-            "src": "lever",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Dublin, Cork (remote)",
-            "date": "2025-12-01",
-            "url": "https://example.com/l/1",
-            "pay": "1",
-            "employment": "Full-time",
-            "text": "About us\nYou Care",
-            "based": "Ireland; Web",
-            "links": ["https://acme.example"],
-        },
-        {
-            "src": "lever",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "https://example.com/l/2",
-            "pay": "",
-            "employment": "",
-            "text": "",
-            "based": "",
-        },
-    ],
-    "workable": [
-        {
-            "src": "workable",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Leeds, United Kingdom (Remote)",
-            "date": "2026-12-02",
-            "url": "https://example.com/w/1",
-            "pay": "",
-            "employment": "Full-time",
-            "text": "Words",
-            "based": "",
-        },
-        {
-            "src": "workable",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "https://example.com/w/2",
-            "pay": "",
-            "employment": "",
-            "text": "",
-            "based": "",
-        },
-    ],
-    "recruitee": [
-        {
-            "src": "recruitee",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Porto, Portugal",
-            "date": "2026-12-03",
-            "url": "https://example.com/r/1",
-            "pay": "",
-            "employment": "fulltime",
-            "text": "Do things. Know things.",
-            "based": "",
-        }
-    ],
-    "pinpoint": [
-        {
-            "src": "pinpoint",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Bristol (hybrid)",
-            "date": "",
-            "url": "https://example.com/p/1",
-            "pay": "50000-60000 GBP",
-            "employment": "full_time",
-            "text": "ABC",
-            "based": "",
-        },
-        {
-            "src": "pinpoint",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "https://example.com/p/2",
-            "pay": "",
-            "employment": "",
-            "text": "",
-            "based": "",
-        },
-    ],
-    "smartrecruiters": [
-        {
-            "src": "smartrecruiters",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Madrid, es (Remote)",
-            "date": "2026-12-04",
-            "url": "https://jobs.example.com/1",
-            "pay": "",
-            "employment": "Full-time",
-            "text": "First Second",
-            "based": "",
-        },
-        {
-            "src": "smartrecruiters",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "https://jobs.smartrecruiters.com/acme/2",
-            "pay": "",
-            "employment": "",
-            "text": "",
-            "based": "",
-        },
-    ],
-    "workday": [
-        {
-            "src": "workday",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "London (Hybrid)",
-            "date": "",
-            "url": "https://acme.example.com/job/1",
-            "pay": "",
-            "employment": "Full time",
-            "text": "Hello",
-            "based": "",
-        },
-        {
-            "src": "workday",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "2 Locations",
-            "date": "",
-            "url": "https://acme.wd3.myworkdayjobs.com/Careers/job/Web_3",
-            "pay": "",
-            "employment": "Part time",
-            "text": "",
-            "based": "",
-        },
-    ],
-    "teamtailor": [
-        {
-            "src": "teamtailor",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Oslo Norway hybrid",
-            "date": "2026-12-04",
-            "url": "https://example.com/t/1",
-            "pay": "",
-            "employment": "",
-            "text": "Words",
-            "based": "",
-        },
-        {
-            "src": "teamtailor",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "",
-            "pay": "",
-            "employment": "",
-            "text": "",
-            "based": "",
-        },
-    ],
-    "personio": [
-        {
-            "src": "personio",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Munich",
-            "date": "2026-12-05",
-            "url": "https://acme.jobs.personio.de/job/1",
-            "pay": "",
-            "employment": "permanent full-time",
-            "text": "Build Care\nYears of experience: 3-5",
-            "based": "",
-        },
-        {
-            "src": "personio",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "https://acme.jobs.personio.de/job/2",
-            "pay": "",
-            "employment": "",
-            "text": "All  in  one\nYears of experience:",
-            "based": "",
-        },
-    ],
-    "hibob": [
-        {
-            "src": "hibob",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "London Hybrid United Kingdom",
-            "date": "2026-12-06",
-            "url": "https://acme.careers.hibob.com/jobs/1",
-            "pay": "50000-70000 GBP",
-            "employment": "Full time",
-            "text": "D\nR\nB",
-            "based": "",
-        },
-        {
-            "src": "hibob",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "https://acme.careers.hibob.com/jobs/2",
-            "pay": "",
-            "employment": "",
-            "text": "",
-            "based": "",
-        },
-    ],
-    "breezy": [
-        {
-            "src": "breezy",
-            "co": "acme",
-            "title": "Frontend Engineer",
-            "loc": "Remote, UK (Remote)",
-            "date": "2026-12-07",
-            "url": "https://example.com/b/1",
-            "pay": "£50k",
-            "employment": "Full-Time",
-            "text": "",
-            "based": "",
-        },
-        {
-            "src": "breezy",
-            "co": "acme",
-            "title": "Web Developer",
-            "loc": "",
-            "date": "",
-            "url": "https://example.com/b/2",
-            "pay": "",
-            "employment": "",
-            "text": "",
-            "based": "",
-        },
-    ],
-}
 
 
 class LeverPay(unittest.TestCase):
@@ -796,13 +311,11 @@ class MissingParts(unittest.TestCase):
 
     def test_board_readers_leave_a_missing_place_or_setup_out_of_the_location(self) -> None:
         cases: list[tuple[str, Any, str]] = [
-            ("workable", {"jobs": [{"title": "Dev", "url": "u"}]}, ""),
             (
                 "workable",
                 {"jobs": [{"title": "Dev", "url": "u", "country": "Spain", "telecommuting": True}]},
                 "Spain (Remote)",
             ),
-            ("lever", [{"text": "Dev", "hostedUrl": "u"}], ""),
             ("lever", [{"text": "Dev", "hostedUrl": "u", "workplaceType": "remote"}], "(remote)"),
             ("pinpoint", {"data": [{"title": "Dev", "url": "u", "location": {"name": None}}]}, ""),
             (

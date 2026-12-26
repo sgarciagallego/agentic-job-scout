@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<workzag-jobs>
+
+<position>
+    <id>2545562</id>
+    <subcompany>deltaVision GmbH</subcompany>
+    <office>München</office>
+    <department>mValves &amp; ePumps</department>
+    <recruitingCategory>Festanstellung / Permanent Jobs</recruitingCategory>
+    <name>Aerospace Pump &amp; Compressor Development Engineer (m/f/d)</name>
+    <jobDescriptions>
+        <jobDescription>
+            <name>Your mission</name>
+            <value>
+                <![CDATA[As a member of our experienced team in Munich/Germany, you will act as a "Full-Stack" Hardware Development Engineer dedicated to our rotating machinery and fluid transfer portfolio. You will be at the forefront of researching and developing novel technologies for various aerospace pump types (ePumps) and high-performance gas compressors designed for mission-critical applications.]]>
+            </value>
+        </jobDescription>
+        <jobDescription>
+            <name>Your profile</name>
+            <value>
+                <![CDATA[<ul><li><span style="font-size:inherit;">Motivated, pragmatic, and self-organized personality. You prefer "done" over "perfect on paper."</span></li><li><span style="font-size:inherit;">Eager to take responsibility and shape our products, services, and company culture.</span></li></ul>]]>
+            </value>
+        </jobDescription>
+    </jobDescriptions>
+    <jobDescriptionCombined>
+        <![CDATA[<h1>Your mission</h1>As a member of our experienced team in Munich/Germany, you will act as a "Full-Stack" Hardware Development Engineer dedicated to our rotating machinery and fluid transfer portfolio. You will be at the forefront of researching and developing novel technologies for various aerospace pump types (ePumps) and high-performance gas compressors designed for mission-critical applications.]]>
+    </jobDescriptionCombined>
+    <employmentType>permanent</employmentType>
+    <seniority>experienced</seniority>
+    <schedule>full-time</schedule>
+    <occupation>aeronautic_and_avionic_engineering</occupation>
+    <occupationCategory>engineering</occupationCategory>
+    <createdAt>2026-02-25T23:47:57+00:00</createdAt>
+    <applyUrl>https://deltavision.jobs.personio.de/job/2545562</applyUrl>
+</position>
+
+<position>
+    <id>2735389</id>
+    <subcompany>deltaVision GmbH</subcompany>
+    <office>München</office>
+    <department>Development Center</department>
+    <recruitingCategory>Festanstellung / Permanent Jobs</recruitingCategory>
+    <name>Fertigungshelfer / Produktionshelfer (m/w/d)</name>
+    <jobDescriptions></jobDescriptions>
+    <employmentType>permanent</employmentType>
+    <seniority>entry-level</seniority>
+    <schedule>full-or-part-time</schedule>
+    <yearsOfExperience>1-2</yearsOfExperience>
+    <occupation>general_and_other_installation_and_maintenance_and_repair</occupation>
+    <occupationCategory>installation_and_maintenance_repair</occupationCategory>
+    <createdAt>2026-07-30T14:03:07+00:00</createdAt>
+    <applyUrl>https://deltavision.jobs.personio.de/job/2735389</applyUrl>
+</position>
+
+</workzag-jobs>

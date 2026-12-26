@@ -1,0 +1,76 @@
+{
+ "id": "1",
+ "uuid": "00000000-0000-4000-8000-000000000001",
+ "name": "Frontend Engineer",
+ "jobAdId": "00000000-0000-4000-9000-000000000001",
+ "defaultJobAd": true,
+ "refNumber": "REF1",
+ "company": {
+  "identifier": "acme",
+  "name": "Acme"
+ },
+ "releasedDate": "2026-12-04T00:00:00.000Z",
+ "location": {
+  "city": "Madrid",
+  "region": "",
+  "country": "es",
+  "remote": true,
+  "latitude": "",
+  "longitude": ""
+ },
+ "industry": {
+  "id": "internet",
+  "label": "Internet"
+ },
+ "department": {
+  "id": "1",
+  "label": "Engineering",
+  "description": "Engineering"
+ },
+ "function": {
+  "id": "engineering",
+  "label": "Engineering"
+ },
+ "typeOfEmployment": {
+  "label": "Full-time"
+ },
+ "experienceLevel": {
+  "id": "mid_senior_level",
+  "label": "Mid-Senior Level"
+ },
+ "customField": [],
+ "creator": {
+  "name": "Alex Example"
+ },
+ "jobId": "00000000-0000-4000-a000-000000000001",
+ "postingUrl": "https://jobs.smartrecruiters.com/acme/1-frontend-engineer",
+ "applyUrl": "https://jobs.smartrecruiters.com/acme/1-frontend-engineer?oga=true",
+ "referralUrl": "https://jobs.smartrecruiters.com/external-referrals/company/acme/publication/1",
+ "jobAd": {
+  "sections": {
+   "companyDescription": {
+    "title": "Company Description",
+    "text": "<p>We make maps.</p>"
+   },
+   "jobDescription": {
+    "title": "Job Description",
+    "text": "<p>Build what people see &amp; use.</p>"
+   },
+   "qualifications": {
+    "title": "Qualifications",
+    "text": "<ul><li>Care</li></ul>"
+   },
+   "additionalInformation": {
+    "title": "Additional Information",
+    "text": "<p>A day a week in Madrid.</p>"
+   },
+   "videos": {
+    "title": "Videos",
+    "urls": [
+     "https://www.youtube.com/watch?v=1"
+    ]
+   }
+  }
+ },
+ "active": true
+}

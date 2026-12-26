@@ -479,14 +479,14 @@ rolecrawl/                 a clone of the repository
     pace.py           the pace of each site: when it may be asked next, and when it is left alone because it refused
     web.py            fetching from the web: pages and JSON, each site's robots.txt, and why there was no answer
   scripts/            developer tooling: the commit-message check, build_reference.py and more
-  tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)
+  tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md), and answers of each AI (ai/) and each job board platform (platforms/)
 ```
 
 ### When a platform changes, or a new one comes
 
 Each platform is read by one file, `ats_<platform>.py` ([decision 0078](decisions/0078-a-file-for-each-job-board-platform.md)). Its `read` takes a slug and gives the adverts. The daily check of the job boards names that file in its finding ([Scheduled audits](releases-and-ci.md#scheduled-audits)).
 
-**When a platform answers in a new form,** change its file and its tests (`tests/test_ats.py`). For Greenhouse, Personio and Workday, look at `light` in `discover.py` too. The search for new companies reads the titles and places of those three there.
+**When a platform answers in a new form,** [save its answer](#save-an-answer-of-a-platform), then change its file. For Greenhouse, Personio and Workday, look at `light` in `discover.py` too. The search for new companies reads the titles and places of those three there.
 
 **A new platform** is such a file, and a line in each list that applies to it:
 
@@ -497,6 +497,7 @@ Each platform is read by one file, `ats_<platform>.py` ([decision 0078](decision
 | `SLUGS` in `job_boards.py` | What a slug may hold, so that it never leads to another host | Always |
 | `BOARD` in `job_boards.py` | How a link to one of its job boards looks | Always |
 | `PLATFORMS` in `names.py` | Its name in a sentence | Always |
+| `tests/platforms/` | What it really answers, and what its reader makes of that | Always |
 | `TYPES` in `discover.py`, or `MORE_BOARDS` in `scripts/audit.py` | Where to find job boards on it | Always. The first is for one that the registry lists |
 | `PARTIAL` in `job_boards.py`, and `ONE_POSTING` in `ats.py` | That a role missing from it can still be open, and what reads one advert alone | Its `read` gives only some of a company's jobs |
 | `ID` in `job_boards.py` | How the id in an advert's link looks | Its links hold neither a UUID nor a number of six digits or more |
@@ -510,3 +511,13 @@ Each platform is read by one file, `ats_<platform>.py` ([decision 0078](decision
 These pages name each platform too: [Data sources and terms](../data-sources.md#what-it-reads), [Add a job board by its name](../what-it-looks-for.md#add-a-job-board-by-its-name), and this one.
 
 Tests ask for some of these lines and not for others, so go through the whole table. Before you add a platform, go through the [fetching checklist](checklists/fetching.md).
+
+### Save an answer of a platform
+
+`tests/platforms/<platform>/` has a real answer of each platform ([decision 0080](decisions/0080-a-real-answer-of-each-platform.md)). `answers.toml`, in the folder above, says how it was asked and what its reader makes of it. `tests/test_ats_answers.py` gives each reader its own answer. Then it gives every reader an empty job board, a refusal, a redirect and a page for people.
+
+1. **Ask the platform as rolecrawl asks,** with the same address and headers. When its robots.txt or its site refuses, stop there. Write the answer by hand, from the maker's documentation where there is some, and give the reason in `by_hand`.
+2. **Keep two or three adverts,** each with every field, also those that rolecrawl does not read. Shorten a long text to a few sentences of its own HTML.
+3. **Replace the names, email addresses and phone numbers of people.** Look in every field, as a recruiter can have one of their own. Give an address the ending `.example`. A test looks for addresses and phone numbers, and only you can find the names.
+4. **Save the answer once more without its adverts,** as `empty`.
+5. **Write what the reader has to give in `answers.toml`.** Take it from the answer, and never from what the reader printed.

@@ -1,0 +1,52 @@
+{
+ "jobPostingInfo": {
+  "id": "c5d8d38d9c9510015d8ac41f3ea80000",
+  "title": "Manufacturing Associate 1 (Front End Days)",
+  "jobDescription": "<p><b>The Company </b></p><p>Dexcom Corporation (NASDAQ DXCM) is a pioneer and global leader in continuous glucose monitoring (CGM). Dexcom began as a small company with a big dream: To forever change how diabetes is managed. To unlock information and insights that drive better health outcomes. Here we are 25 years later, having pioneered an industry. And we&#39;re just getting started. We are broadening our vision beyond diabetes to empower people to take control of health. That means personalized, actionable insights aimed at solving important health challenges. To continue what we&#39;ve started: Improving human health. </p>",
+  "location": "Athenry, Ireland",
+  "postedOn": "Posted 9 Days Ago",
+  "startDate": "2026-12-17",
+  "timeType": "Full time",
+  "jobReqId": "JR122454",
+  "jobPostingId": "Manufacturing-Associate-1--Front-End-Days-_JR122454",
+  "jobPostingSiteId": "Dexcom",
+  "country": {
+   "descriptor": "Ireland",
+   "id": "04a05835925f45b3a59406a2a6b72c8a"
+  },
+  "logoImage": {
+   "src": "/wday/cxs/dexcom/Dexcom/sidebarimage/abc2eeade5631001aa6d169451d50004",
+   "alt": "Green Logo No Background"
+  },
+  "canApply": true,
+  "posted": true,
+  "includeResumeParsing": true,
+  "jobRequisitionLocation": {
+   "descriptor": "Athenry",
+   "country": {
+    "descriptor": "Ireland",
+    "id": "04a05835925f45b3a59406a2a6b72c8a",
+    "alpha2Code": "IE"
+   }
+  },
+  "remoteType": "Non-Desk",
+  "externalUrl": "https://dexcom.wd1.myworkdayjobs.com/Dexcom/job/Athenry-Ireland/Manufacturing-Associate-1--Front-End-Days-_JR122454",
+  "questionnaireId": "f31fb7313b401001a24fa29805810000"
+ },
+ "hiringOrganization": {
+  "name": "36 Dexcom International Limited",
+  "url": ""
+ },
+ "similarJobs": [
+  {
+   "title": "Manufacturing Associate 1 (Front End Night Shift)",
+   "externalPath": "/job/Athenry-Ireland/Manufacturing-Associate-1--Front-End-Night-Shift-_JR122446",
+   "timeType": "Full time",
+   "locationsText": "Athenry, Ireland",
+   "postedOn": "Posted 9 Days Ago",
+   "startDate": "2026-12-17",
+   "remoteType": "Non-Desk"
+  }
+ ],
+ "userAuthenticated": false
+}

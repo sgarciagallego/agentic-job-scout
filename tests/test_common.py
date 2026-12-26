@@ -150,6 +150,21 @@ class NoSettings(unittest.TestCase):
             "before, put your backup of them there instead: your roles and history are kept.",
         )
 
+    def test_settings_still_in_the_config_json_of_an_older_version_are_named_with_what_moves_them(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            new, old = Path(tmp) / "config.toml", Path(tmp) / "config.json"
+            files.write_text(old, "{}")
+            with (
+                mock.patch.object(settings_file, "config_path", return_value=new),
+                mock.patch.object(settings_file, "LEGACY_CONFIG", old),
+                self.assertRaises(SystemExit) as stop,
+            ):
+                settings_file.config()
+        self.assertEqual(
+            str(stop.exception.code),
+            f"Your settings are still in {ui.short(old)}: run {files.program()} init to move them to {ui.short(new)}",
+        )
+
 
 class SavedFiles(unittest.TestCase):
     def test_every_file_with_a_folder_of_its_own_is_listed_in_files_and_folders(self) -> None:

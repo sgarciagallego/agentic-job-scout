@@ -47,7 +47,7 @@ def read(s: str) -> list[Job]:
             "recruitee",
             s,
             j["title"],
-            listings.where([where], recruitee_setup(j)),
+            listings.where([where.replace(" ,", ",")], recruitee_setup(j)),  # a city can end with a space
             j.get("published_at"),
             j.get("careers_url"),
             recruitee_pay(j),

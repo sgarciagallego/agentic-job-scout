@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import codecs
 import csv
-import errno
 import io
 import os
 import re
@@ -178,9 +177,10 @@ def export(cfg: Config, output: Path | None) -> Written:
     found = list(tracked_roles(cfg, on_error=lambda p, _e: skipped.append(p.parent.name)))
     data = FORMATS["csv"].render(found, to_file=target is not None)
     if target is None:
-        sys.stdout.flush()
-        sys.stdout.buffer.write(data)
-        sys.stdout.buffer.flush()
+        with ui.writing():
+            sys.stdout.flush()
+            sys.stdout.buffer.write(data)
+            sys.stdout.buffer.flush()
         return Written(None, len(found), True, skipped)
     return Written(target, len(found), write(target, data), skipped)
 
@@ -203,13 +203,6 @@ def main() -> None:
         done = export(cfg, output)
     except ExportError as e:
         sys.exit(str(e))
-    except OSError as e:
-        # stdout closed early, as by head: stop quietly (Python's note on SIGPIPE). Windows says EINVAL for it.
-        if not (isinstance(e, BrokenPipeError) or (sys.platform == "win32" and e.errno == errno.EINVAL)):
-            raise
-        devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, sys.stdout.fileno())
-        sys.exit(1)
     for folder in done.skipped:
         ui.warn(f"Left out {folder}: its Index note could not be read")
     if done.path is None:

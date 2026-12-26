@@ -327,7 +327,8 @@ def main() -> None:
             while looked_at(cfg) == before:
                 time.sleep(WATCH)
         except KeyboardInterrupt:
-            print(file=sys.stderr)
+            with ui.writing():
+                print(file=sys.stderr)
             return
         ui.say()
 

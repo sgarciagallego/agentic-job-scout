@@ -63,7 +63,7 @@ A crash is a fault in rolecrawl. Its traceback goes to a file, which the message
 | Code | Means |
 |---|---|
 | 0 | Done |
-| 1 | Stopped with a message. When the program that reads a result closes it early, as `head` does, `export` stops with 1 and no message |
+| 1 | Stopped with a message. With no message when the program that reads the output closes it early, as `head` does (`ui.writing`) |
 | 2 | The command line was wrong, such as an unknown command (as argparse does) |
 | 130 | Stopped with Ctrl+C or Ctrl+D, with no traceback (128 plus SIGINT's number, as shells report it) |
 

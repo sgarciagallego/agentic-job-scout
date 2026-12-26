@@ -294,7 +294,7 @@ A command's result goes to standard output (stdout). Everything else goes to sta
 | 2 | The command line was wrong, such as an option that does not exist |
 | 130 | Stopped with Ctrl+C |
 
-`export` also gives 1, with no message, when the program that reads its result closes it early, as `head` does. [Fixing problems](troubleshooting.md) has the messages that need more than they say.
+A command also gives 1, with no message, when the program that reads its output closes it early, as `head` does. A run and the watcher go on with their work, which their log keeps. [Fixing problems](troubleshooting.md) has the messages that need more than they say.
 
 ### What each command gives on stdout
 

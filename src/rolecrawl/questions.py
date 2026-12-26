@@ -113,7 +113,8 @@ class Setup:
         try:
             yield
         except BaseException:  # Ctrl+C, a folder that cannot be written to, or a fault in setup itself
-            print(file=sys.stderr)
+            with contextlib.suppress(OSError):  # Ctrl+C stops a program that reads this too, and the answers are kept
+                print(file=sys.stderr)
             if self.have == self.before:
                 ui.say("Nothing was changed.")
             elif why := self.keep():  # once more: a disk that was full at an answer may have room now

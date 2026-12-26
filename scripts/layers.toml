@@ -51,6 +51,18 @@ modules = [
 name = "steps"
 what = "Does one step for an advert or a role: finds, filters or reviews it, writes its notes, drafts or checks its CV."
 modules = [
+    "ats_ashby",
+    "ats_breezy",
+    "ats_greenhouse",
+    "ats_hibob",
+    "ats_lever",
+    "ats_personio",
+    "ats_pinpoint",
+    "ats_recruitee",
+    "ats_smartrecruiters",
+    "ats_teamtailor",
+    "ats_workable",
+    "ats_workday",
     "check_docs",
     "check_look",
     "collect",
@@ -68,6 +80,7 @@ modules = [
     "render",
     "research",
     "review",
+    "sources",
     "theme",
     "verify_claims",
 ]
@@ -109,6 +122,7 @@ modules = [
     "settings",
     "settings_file",
     "vault_files",
+    "wanted_jobs",
     "web",
     "work_marks",
 ]

@@ -32,7 +32,7 @@ A change is Ask tier when:
 - it adds, removes or changes an entry in `COMMANDS` (`cli.py`), `SETTINGS` (`settings.py`), `STATUSES` (`names.py`) or `PROPERTIES` (`index_note.py`); a reworded description does not count
 - it changes anything in `pyproject.toml` but the version. That's the `[project]` table, which holds the dependencies, and `[build-system]`. It's also a `[tool.*]` table, which holds the checks' settings and the coverage floor
 - it is a `feat` that touches more than one module in `src/rolecrawl/`, or `init.py`, which asks the user
-- it is a `feat` that touches a module that fetches from the network: `collect.py`, `connections.py`, `direct.py`, `discover.py`, `liveness.py` or `web.py`. `job_boards.py`, `pace.py` and `sites.py` count too, as they say what may be fetched, and when
+- it is a `feat` that touches a module that fetches from the network: `ats*.py`, `collect.py`, `connections.py`, `direct.py`, `discover.py`, `liveness.py`, `sources.py` or `web.py`. `job_boards.py`, `pace.py`, `sites.py` and `wanted_jobs.py` count too, as they say what may be fetched, and when
 
 Why those tests: `test_check_change.py`, `test_documentation.py`, `test_agent_setup.py` and `test_code_health.py` check the checks themselves. `test_audit.py` checks the scheduled audits' rules. `tests/__init__.py` keeps every test away from your own folders, the network and alerts, and `tests/no_network.py` is its guard for the network. So weakening one loosens a rule for every later change. Other tests change alongside the code they test in almost every fix. So changing one is not Ask tier, or every fix would be. Deleting one takes a check away, so that is.
 

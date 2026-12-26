@@ -102,7 +102,7 @@ ignore = [
 # coverage floor only goes up: lower one when a refactor brings the worst case under it. The monthly
 # ratchets audit reports one that can come down (docs/development/decisions/0015-scheduled-audits.md).
 # The worst now: settings.upgrade (complexity 14), publish.write_run_note (13 branches),
-# watch.add_card (10 returns), collect.job (10 arguments), draft.draft (52 statements).
+# watch.add_card (10 returns), listings.job (10 arguments), draft.draft (52 statements).
 [tool.ruff.lint.mccabe]
 max-complexity = 14
 

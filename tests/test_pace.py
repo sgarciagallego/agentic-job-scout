@@ -189,7 +189,7 @@ class OneSite(unittest.TestCase):
         self.assertEqual(pace._refused_in_a_row, {})
 
     def test_every_platform_with_an_address_for_each_company_is_one_site(self) -> None:
-        from rolecrawl import collect
+        from rolecrawl import collect, sources
 
         asked: list[str] = []
 
@@ -208,7 +208,7 @@ class OneSite(unittest.TestCase):
             ):
                 sites = []  # Lever has two, one of them in the EU
                 for slug in slugs:
-                    with contextlib.suppress(collect.SourceDownError):
+                    with contextlib.suppress(sources.SourceDownError):
                         read(slug)
                     sites.append({pace.site_of(host) for host in asked})
                 self.assertEqual(sites[0], sites[1])

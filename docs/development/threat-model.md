@@ -117,7 +117,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Standard library only, with `anthropic` optional | `pyproject.toml` |
 | Every Python package CI and the image install is pinned and hashed | `requirements/`, [decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) |
 | A change to the checks is judged by the base branch's copy of them | `scripts/check_change.py`, [Workflow](workflow.md) |
-| Feeds are parsed by an expat that refuses entity bombs | The comment on the `ElementTree` import in `collect.py` |
+| Feeds are parsed by an expat that refuses entity bombs | The comment on the `ElementTree` import in `sources.py` |
 | A job board's slug is used only if its applicant tracking system (ATS) could have it, so its address stays on that ATS's host. A registry row, a found job board and a watchlist page are each checked | `job_boards.slug_ok` (`SLUGS`), in `discover.registry`, `job_boards.add_companies`, `collect.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
 | `discover` clones one fixed repository, without submodules, and checks out some of its files. It commits nothing, merges nothing and applies no patch. It runs no `git fast-import`, no `git fast-export` and no Perl. The scan before a release passes a vulnerability that Debian has not fixed. Debian lists those for [git](https://security-tracker.debian.org/tracker/source-package/git) and [perl](https://security-tracker.debian.org/tracker/source-package/perl) | `discover.registry` (`REPO`) |
 | The image's own packages, git and Perl among them, follow Debian's security updates. A weekly audit reports a critical or high vulnerability that has a fix, and the image is rebuilt | `Dockerfile`, `.github/workflows/audit.yml`, [What a release publishes](releases-and-ci.md#what-a-release-publishes) |
@@ -190,7 +190,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Requests to a site are paced, and all the addresses of one job site count as one site | `web.wait_turn`, `pace.site_of`, `data/hosts.toml` |
 | A body is read at most 64 KB at a time, and one over 50 MB is no answer | `connections.read_capped` (`MAX_BODY`), in `web.get` |
 | A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it, and the lines around the parts of a body sent in chunks, have only the limit on each read. The 150 minutes that a run started by the watcher may take cover them | `connections.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
-| One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `collect.read_each`, `run.publish_each` |
+| One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `sources.read_each`, `run.publish_each` |
 | A CV file is read up to a limit: 50 MB, 40 pages and 10,000 words. Each part of a Word file is unpacked up to 20 MB. XML that declares a document type is refused, so no entity can grow or name another file. What kind of file it is comes from what it holds | `cv.read`, `cv._part`, `cv._Tree` |
 | An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `listings.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
 | A redirect's own body is closed unread | `web._WebRedirects` |

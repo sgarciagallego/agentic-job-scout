@@ -16,618 +16,71 @@ import logging
 import math
 import re
 import sys
-import threading
 import time
 import urllib.parse as up
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
-from datetime import date, timedelta
 from enum import StrEnum
 from functools import partial
 from typing import Any
-
-# Feeds are untrusted XML: the expat bundled with Python 3.12+ refuses entity-expansion bombs, and
-# ElementTree never fetches external entities, so the S314 warnings on its parse calls are waived.
 from xml.etree import ElementTree
 
-from . import changes, files, listings, names, pace, places, ui, web, work_marks
+from . import (
+    ats_ashby,
+    ats_breezy,
+    ats_greenhouse,
+    ats_hibob,
+    ats_lever,
+    ats_personio,
+    ats_pinpoint,
+    ats_recruitee,
+    ats_smartrecruiters,
+    ats_teamtailor,
+    ats_workable,
+    ats_workday,
+    changes,
+    files,
+    listings,
+    names,
+    pace,
+    sources,
+    ui,
+    wanted_jobs,
+    web,
+    work_marks,
+)
 from .connections import got_through
 from .job_boards import ID, board_of, load_companies, slug_ok
 from .listings import Job, clean
 from .log_lines import setup_logging
 from .pace import feed_hours
 from .saved_files import load_state, save_state
-from .settings import matcher, title_matcher
-from .settings_file import Config, config
 from .sites import is_web, never_read
-from .web import Refusal, allowed, fetch, get, get_json
+from .web import Refusal
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
-# Read from the settings when first needed, not on import, so --help works whatever config.toml holds.
-_cfg: Config
-_home: dict[str, Any]
-_inc: re.Pattern[str]
-_exc: re.Pattern[str]
-_core: re.Pattern[str]
-_core_exc: re.Pattern[str]
-# What job feeds and search sites are asked for (config "search_terms").
-QUERIES: list[str]
-SETTINGS_NAMES = ("_cfg", "_home", "_inc", "_exc", "_core", "_core_exc", "QUERIES")
-_LOADING, _LOADED = threading.Lock(), threading.Event()
-
-
-def _load() -> None:
-    """Read the settings this module needs, the first time any of them is needed."""
-    global _cfg, _home, _inc, _exc, _core, _core_exc, QUERIES  # noqa: PLW0603 - set once, here, not on import
-    with _LOADING:  # board readers run in threads: one reads the settings, the others wait
-        if _LOADED.is_set():
-            return
-        _cfg = config()
-        _home = places.country(_cfg)
-        _inc, _exc = title_matcher(_cfg["job_titles"]), matcher(_cfg["title_exclude"])
-        _core, _core_exc = matcher(_cfg["core_titles"]), matcher(_cfg["core_title_exclude"])
-        QUERIES = list(_cfg["search_terms"])
-        _LOADED.set()
-
-
-def forget_settings() -> None:
-    """Read these settings again at their next use. The watcher asks for it once your settings have changed."""
-    with _LOADING:
-        _LOADED.clear()
-        for name in SETTINGS_NAMES:
-            globals().pop(name, None)
-
-
-def __getattr__(name: str) -> Any:
-    """A setting read by name from outside, such as collect.QUERIES, read from config.toml on first use."""
-    if name in SETTINGS_NAMES:
-        _load()
-        if name in globals():  # unittest.mock deletes a patched name, then asks for it, on its way out
-            return globals()[name]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def title_ok(title: str) -> bool:
-    """Whether a title could pass the gate; used to skip per-job detail calls for the rest."""
-    _load()
-    return bool(_inc.search(title)) and not (_core_exc if _core.search(title) else _exc).search(title)
-
-
-_unread = threading.local()  # `count`: adverts this thread's source gave that could not be read
-
-
-def read_each(adverts: Iterable[Any], read: Callable[[Any], Job | None]) -> list[Job]:
-    """The listing `read` makes of each advert a source gave, without those it returns None for.
-
-    One it cannot read is counted for `collect`, which names the source, and never costs the others.
-    """
-    out = []
-    for advert in adverts:
-        try:
-            listing = read(advert)
-        except Exception:  # noqa: BLE001 - a board's answer is untrusted: any part can be missing or odd
-            _unread.count = getattr(_unread, "count", 0) + 1
-            continue
-        if listing:
-            out.append(listing)
-    return out
-
-
-def ashby_country(posting: dict[str, Any]) -> str:
-    """The country in an Ashby posting's address, or ''."""
-    return str(((posting.get("address") or {}).get("postalAddress") or {}).get("addressCountry") or "")
-
-
-def recruitee_location(offer: dict[str, Any]) -> str:
-    """Where a Recruitee offer is: its cities and countries, which `location` often leaves out ("Remote job")."""
-    spots = offer.get("locations") or [offer]
-    named = [", ".join(x for x in (s.get("city"), s.get("country")) if x) for s in spots if isinstance(s, dict)]
-    where = "; ".join(dict.fromkeys(n for n in named if n)) or str(offer.get("location") or "")
-    return f"{where} {'(Remote)' if offer.get('remote') else ''}".strip()
-
-
-def lever_pay(posting: dict[str, Any]) -> str:
-    """A Lever posting's pay: its salaryRange (min, max, currency, interval), else its salaryDescription.
-
-    The interval is kept in words ("per-hour-wage" as "per hour"). Only a yearly range keeps its currency
-    beside the figures, where the pay stage reads it: any other is written "30-45 per hour (USD)", which it
-    leaves alone, so an hourly or monthly rate is never read as a year's pay.
-    """
-    salary = posting.get("salaryRange")
-    if isinstance(salary, dict):
-        interval = re.sub(r"-(salary|wage)$", "", str(salary.get("interval") or "")).replace("-", " ")
-        currency = salary.get("currency")
-        if interval in ("", "per year"):
-            found = listings.pay_text(salary.get("min"), salary.get("max"), currency, interval)
-        else:
-            found = listings.pay_text(
-                salary.get("min"), salary.get("max"), interval, f"({currency})" if currency else ""
-            )
-        if found:
-            return found
-    return str(posting.get("salaryDescription") or "")
 
 
 # ---------- company job boards ----------
 
 
-class SourceDownError(Exception):
-    """A source didn't answer, as opposed to answering with no jobs. `jobs` is what it gave before it stopped.
-
-    `why` is the reason for the last request of this thread, unless another is given.
-    """
-
-    def __init__(self, url: str, jobs: list[Job] | None = None, why: Refusal | None = None) -> None:
-        super().__init__(url)
-        self.jobs = jobs or []
-        self.why = why or web.why_no_answer()
-
-
-def must(url: str) -> str:
-    body = get(url)
-    if body is None:
-        raise SourceDownError(url)
-    return body
-
-
-def must_json(url: str) -> Any:
-    d = get_json(url)
-    if d is None:
-        raise SourceDownError(url)
-    return d
-
-
-def detail(url: str, key: str, headers: dict[str, str] | None = None) -> dict[str, Any]:
-    """The details of one posting, which hold an object under `key`, or {} when the source has none for it.
-
-    Raises SourceDownError when they could not be read for a reason that passes. Without its text an advert would be
-    reviewed on its title alone, and then remembered as reviewed.
-    """
-    d = get_json(url, headers=headers)
-    if isinstance(d, dict) and isinstance(d.get(key), dict):
-        return d
-    if web.why_no_answer() in web.FOR_NOW:  # an answer without them too: ODD
-        raise SourceDownError(url)
-    return {}
-
-
-def read_with_details(found: list[Any], read: Callable[[Any], Job | None]) -> list[Job]:
-    """`read_each` for a board whose adverts each take a request more (`detail`).
-
-    Raises SourceDownError with the whole ones when any could not be read, so the board is asked again.
-    """
-    lost: list[SourceDownError] = []
-
-    def one(advert: Any) -> Job | None:
-        try:
-            return read(advert)
-        except SourceDownError as e:
-            lost.append(e)
-            return None
-
-    jobs = read_each(found, one)
-    if lost:
-        raise SourceDownError(str(lost[0]), jobs, lost[0].why)
-    return jobs
-
-
-def must_list(url: str, key: str) -> dict[str, Any]:
-    """An answer that holds a list under `key`, empty or not. Anything else is an error page, or a new form.
-
-    Taken for a job board with no adverts, such a page would have the roles you track there closed (liveness.check).
-    """
-    d = must_json(url)
-    if not isinstance(d, dict) or not isinstance(d.get(key), list):
-        raise SourceDownError(url)
-    return d
-
-
-def workday_search(slug: str, queries: tuple[str, ...] | list[str] | None = None) -> list[dict[str, Any]]:
-    """Workday career sites have no full list endpoint for us, so search them for your search_terms.
-    slug is tenant/wdN/site, as in the career-ops registry. Raises SourceDownError if a search fails, with the
-    postings that the others found."""
-    _load()
-    tenant, wd, site = slug.split("/")
-    url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs"
-    found: dict[str, dict[str, Any]] = {}
-    failed: Refusal | None = None
-    for q in queries or QUERIES[:4]:
-        body = json.dumps({"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q}).encode()
-        d = get_json(url, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"})
-        if not isinstance(d, dict) or not isinstance(d.get("jobPostings"), list):
-            failed = web.why_no_answer()
-            continue
-        for j in d["jobPostings"]:  # one search can give a posting another gave; an odd one is kept to count
-            path = j.get("externalPath") if isinstance(j, dict) else None
-            found.setdefault(path if isinstance(path, str) else repr(j), j)
-    if failed:
-        raise SourceDownError(url, list(found.values()), failed)
-    return list(found.values())
-
-
-def workday_date(posted: str | None) -> str:
-    """'Posted Today', 'Posted 3 Days Ago', 'Posted 30+ Days Ago' to an ISO date."""
-    s = (posted or "").lower()
-    if "today" in s:
-        return date.today().isoformat()
-    if "yesterday" in s:
-        return (date.today() - timedelta(days=1)).isoformat()
-    m = re.search(r"(\d+)", s)
-    return (date.today() - timedelta(days=int(m.group(1)))).isoformat() if m else ""
-
-
-def _greenhouse(s: str) -> list[Job]:
-    """Greenhouse's job board API, with pay ranges where the board gives them."""
-    d = must_list(f"https://boards-api.greenhouse.io/v1/boards/{s}/jobs?content=true&pay_transparency=true", "jobs")
-
-    def one(j: dict[str, Any]) -> Job:
-        pay = "; ".join(
-            listings.pay_text(
-                r["min_cents"] // 100,
-                r["max_cents"] // 100 if r.get("max_cents") else None,
-                r.get("currency_type"),
-                f"({r['title']})" if r.get("title") else "",
-            )
-            for r in j.get("pay_input_ranges") or []
-            if r.get("min_cents")
-        )
-        return listings.job(
-            "greenhouse",
-            s,
-            j["title"],
-            (j.get("location") or {}).get("name"),
-            j.get("first_published"),
-            j["absolute_url"],
-            pay,
-            text=j.get("content"),
-            based=[o.get("location") or "" for o in j.get("offices") or []],
-        )
-
-    return read_each(d.get("jobs", []), one)
-
-
-def _ashby(s: str) -> list[Job]:
-    """Ashby's posting API, leaving out postings it marks as unlisted."""
-    d = must_list(f"https://api.ashbyhq.com/posting-api/job-board/{s}?includeCompensation=true", "jobs")
-
-    def one(j: dict[str, Any]) -> Job | None:
-        if j.get("isListed") is False:
-            return None
-        locs = [j.get("location") or ""] + [x.get("location") or "" for x in j.get("secondaryLocations") or []]
-        listing = listings.job(
-            "ashby",
-            s,
-            j["title"],
-            listings.where(locs, j.get("workplaceType"), "; "),
-            j.get("publishedAt"),
-            j["jobUrl"],
-            (j.get("compensation") or {}).get("compensationTierSummary") or "",
-            j.get("employmentType"),
-            j.get("descriptionPlain"),
-            based=[ashby_country(j), *(ashby_country(x) for x in j.get("secondaryLocations") or [])],
-        )
-        return listings.with_links(listing, j.get("descriptionHtml"))
-
-    return read_each(d.get("jobs", []), one)
-
-
-def _lever(s: str) -> list[Job]:
-    """Lever's postings API, or its EU instance for a company that the global one does not have."""
-    d = get_json(url := f"https://api.lever.co/v0/postings/{s}?mode=json")
-    if d is None and web.why_no_answer() != Refusal.GONE:  # a refusal is no reason to ask elsewhere
-        raise SourceDownError(url)
-    if d is None:
-        d = must_json(url := f"https://api.eu.lever.co/v0/postings/{s}?mode=json")
-    if not isinstance(d, list):
-        raise SourceDownError(url)
-
-    def one(j: dict[str, Any]) -> Job:
-        c = j.get("categories") or {}
-        lists = " ".join(x.get("text", "") + " " + x.get("content", "") for x in j.get("lists") or [])
-        listing = listings.job(
-            "lever",
-            s,
-            j["text"],
-            listings.where(c.get("allLocations") or [c.get("location")], j.get("workplaceType")),
-            listings.epoch(j["createdAt"] // 1000) if isinstance(j.get("createdAt"), int) else "",
-            j["hostedUrl"],
-            lever_pay(j),
-            c.get("commitment"),
-            (j.get("descriptionPlain") or "") + "\n" + lists,
-            based=[j.get("country") or "", c.get("department") or ""],
-        )
-        return listings.with_links(listing, j.get("description"))
-
-    return read_each(d, one)
-
-
-def _workable(s: str) -> list[Job]:
-    """A Workable account's widget API."""
-    d = must_list(f"https://apply.workable.com/api/v1/widget/accounts/{s}?details=true", "jobs")
-
-    def one(j: dict[str, Any]) -> Job:
-        return listings.job(
-            "workable",
-            s,
-            j["title"],
-            listings.where([j.get("city"), j.get("country")], "Remote" if j.get("telecommuting") else ""),
-            j.get("published_on"),
-            j.get("url"),
-            employment=j.get("employment_type"),
-            text=j.get("description"),
-        )
-
-    return read_each(d.get("jobs", []), one)
-
-
-def _recruitee(s: str) -> list[Job]:
-    """A Recruitee careers site's offers API."""
-    d = must_list(f"https://{s}.recruitee.com/api/offers/", "offers")
-
-    def one(j: dict[str, Any]) -> Job:
-        return listings.job(
-            "recruitee",
-            s,
-            j["title"],
-            recruitee_location(j),
-            j.get("published_at"),
-            j.get("careers_url"),
-            employment=j.get("employment_type_code"),
-            text=(j.get("description") or "") + (j.get("requirements") or ""),
-        )
-
-    return read_each(d.get("offers", []), one)
-
-
-def _pinpoint(s: str) -> list[Job]:
-    """A Pinpoint careers site's postings feed."""
-    d = must_list(f"https://{s}.pinpointhq.com/postings.json", "data")
-
-    def one(j: dict[str, Any]) -> Job:
-        comp = ""
-        if j.get("compensation_minimum"):
-            comp = listings.pay_text(
-                j["compensation_minimum"], j.get("compensation_maximum"), j.get("compensation_currency")
-            )
-        return listings.job(
-            "pinpoint",
-            s,
-            j.get("title"),
-            listings.where([(j.get("location") or {}).get("name")], j.get("workplace_type")),
-            "",  # the feed has a closing date (deadline_at) but no posting date
-            j.get("url"),
-            comp,
-            j.get("employment_type"),
-            (j.get("description") or "")
-            + (j.get("key_responsibilities") or "")
-            + (j.get("skills_knowledge_expertise") or ""),
-        )
-
-    return read_each(d.get("data", []), one)
-
-
-def _smartrecruiters(s: str) -> list[Job]:
-    """SmartRecruiters' postings API, reading the advert only for titles that could pass the gate."""
-    d = must_list(f"https://api.smartrecruiters.com/v1/companies/{s}/postings?limit=100", "content")
-
-    def one(j: dict[str, Any]) -> Job | None:
-        if not title_ok(j.get("name") or ""):
-            return None  # the advert text needs a call per job, so only fetch titles that could pass the gate
-        return _smartrecruiters_job(s, j, detail(j.get("ref") or "", "jobAd"))
-
-    return read_with_details(d.get("content", []), one)
-
-
-def _smartrecruiters_job(s: str, j: dict[str, Any], detail: dict[str, Any]) -> Job:
-    """One SmartRecruiters posting as a listing, from its summary and its details (one answer can be both)."""
-    loc = j.get("location") or {}
-    sections = (detail.get("jobAd") or {}).get("sections") or {}
-    text = " ".join((v or {}).get("text", "") for v in sections.values() if isinstance(v, dict))
-    return listings.job(
-        "smartrecruiters",
-        s,
-        j.get("name"),
-        listings.where([loc.get("city"), loc.get("country")], "Remote" if loc.get("remote") else ""),
-        j.get("releasedDate"),
-        detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{s}/{j.get('id')}",
-        employment=(j.get("typeOfEmployment") or {}).get("label"),
-        text=text,
-    )
-
-
-def _workday(s: str) -> list[Job]:
-    """A Workday career site, searched for your search_terms, with details only for titles that could pass."""
-
-    def one(j: dict[str, Any]) -> Job | None:
-        if not title_ok(j["title"]):
-            return None  # details need a call per job, so only fetch titles that could pass the gate
-        if not isinstance(j["externalPath"], str):
-            raise TypeError("a posting's path is not text")
-        return _workday_job(s, j, _workday_detail(s, j["externalPath"]))
-
-    failed: SourceDownError | None = None
-    try:
-        found = workday_search(s)
-    except SourceDownError as e:
-        found, failed = e.jobs, e
-    try:
-        jobs = read_with_details(found, one)
-    except SourceDownError as e:
-        jobs, failed = e.jobs, failed or e
-    if failed:
-        raise SourceDownError(str(failed), jobs, failed.why)
-    return jobs
-
-
-def _workday_detail(s: str, path: str) -> dict[str, Any]:
-    """One Workday posting's details (jobPostingInfo), from its path on the site, such as /job/London/Title_R-1.
-
-    Raises SourceDownError for a reason that passes, as `detail` does.
-    """
-    tenant, wd, site = s.split("/")
-    url = f"https://{tenant}.{wd}.myworkdayjobs.com/wday/cxs/{tenant}/{site}{path}"
-    info: dict[str, Any] = detail(url, "jobPostingInfo", {"Accept": "application/json"}).get("jobPostingInfo", {})
-    return info
-
-
-def _workday_job(s: str, j: dict[str, Any], d: dict[str, Any]) -> Job:
-    """One Workday posting as a listing, from what the search found (`j`) and its details (`d`)."""
-    tenant, wd, site = s.split("/")
-    return listings.job(
-        "workday",
-        tenant,
-        j["title"],
-        listings.where([d.get("location") or j.get("locationsText")], d.get("remoteType")),
-        workday_date(j.get("postedOn")),
-        d.get("externalUrl") or f"https://{tenant}.{wd}.myworkdayjobs.com/{site}{j['externalPath']}",
-        employment=d.get("timeType") or j.get("timeType"),
-        text=d.get("jobDescription"),
-    )
-
-
-def must_xml(url: str, root: str) -> ElementTree.Element:
-    """An answer that is XML under `root`. Anything else is unread, as for `must_list`."""
-    try:
-        found = ElementTree.fromstring(must(url))  # noqa: S314 - see the import
-    except ElementTree.ParseError as e:
-        raise SourceDownError(url) from e
-    if found.tag != root:
-        raise SourceDownError(url)
-    return found
-
-
-def _teamtailor(s: str) -> list[Job]:
-    """A Teamtailor careers site's RSS feed."""
-    out = []
-    for it in must_xml(f"https://{s}.teamtailor.com/jobs.rss", "rss").iter("item"):
-        parts = [x.text for x in it.iter() if x.tag.endswith(("city", "country", "remoteStatus"))]
-        loc = " ".join(p.strip() for p in parts if p and p.strip())
-        out.append(
-            listings.job(
-                "teamtailor",
-                s,
-                it.findtext("title"),
-                loc,
-                it.findtext("pubDate"),
-                it.findtext("link"),
-                text=it.findtext("description"),
-            )
-        )
-    return out
-
-
-def personio_text(position: ElementTree.Element) -> str:
-    """The words of one Personio advert, or "" when it has none in the language the feed was asked for."""
-    combined = position.find("jobDescriptionCombined")
-    parts = combined.itertext() if combined is not None else (t for d in position.iter("value") for t in d.itertext())
-    if not (text := " ".join(parts).strip()):  # a line of ours would pass for the advert's own words
-        return ""
-    return f"{text}\nYears of experience: {position.findtext('yearsOfExperience') or ''}"
-
-
-def personio_feed(s: str, language: str = "") -> list[ElementTree.Element]:
-    """Each position in a Personio careers site's XML feed, with its words in `language`, or in the company's own."""
-    asked = f"?language={language}" if language else ""
-    return list(must_xml(f"https://{s}.jobs.personio.de/xml{asked}", "workzag-jobs").iter("position"))
-
-
-def _personio(s: str) -> list[Job]:
-    """A Personio careers site, read in English, and in the company's own language when an advert has no English words.
-
-    Raises SourceDownError with the adverts that have their words when the second answer fails for a reason that passes.
-    """
-    positions, own = personio_feed(s, "en"), {}
-    failed: SourceDownError | None = None
-    if not all(map(personio_text, positions)):
-        try:
-            own = {p.findtext("id"): personio_text(p) for p in personio_feed(s)}
-        except SourceDownError as e:
-            failed = e
-    out = []
-    for p in positions:
-        number = p.findtext("id")
-        out.append(
-            listings.job(
-                "personio",
-                s,
-                p.findtext("name"),
-                p.findtext("office"),
-                p.findtext("createdAt"),
-                f"https://{s}.jobs.personio.de/job/{number}" if number else "",
-                employment=f"{p.findtext('employmentType') or ''} {p.findtext('schedule') or ''}".strip(),
-                text=personio_text(p) or own.get(number, ""),
-            )
-        )
-    if failed and failed.why in web.FOR_NOW:
-        raise SourceDownError(str(failed), [j for j in out if j["text"]], failed.why)
-    return out
-
-
-def _hibob(s: str) -> list[Job]:
-    """A HiBob careers site, from the endpoint its pages load their jobs from."""
-    # HiBob careers sites (slug.careers.hibob.com) load their jobs from this endpoint.
-    d = get_json(f"https://{s}.careers.hibob.com/api/job-ad", headers={"companyIdentifier": s})
-    if not isinstance(d, dict) or "jobAdDetails" not in d:  # it can be null for a company with no open jobs
-        raise SourceDownError(f"https://{s}.careers.hibob.com")
-
-    def one(j: dict[str, Any]) -> Job:
-        lo, hi = j.get("payTransparencyMinSalary"), j.get("payTransparencyMaxSalary")
-        pay = f"{lo}-{hi} {j.get('payTransparencySalaryCurrency') or ''}".strip() if lo and hi else ""
-        text = "\n".join(j.get(k) or "" for k in ("description", "responsibilities", "requirements", "benefits"))
-        return listings.job(
-            "hibob",
-            s,
-            j.get("title"),
-            f"{j.get('site') or ''} {j.get('workspaceType') or ''} {j.get('country') or ''}".strip(),
-            j.get("publishedAt"),
-            f"https://{s}.careers.hibob.com/jobs/{j['id']}" if j.get("id") else "",
-            pay=pay,
-            employment=j.get("employmentType") or "",
-            text=text,
-        )
-
-    return read_each(d.get("jobAdDetails") or [], one)
-
-
-def _breezy(s: str) -> list[Job]:
-    """A Breezy HR careers site's JSON feed."""
-    d = must_json(url := f"https://{s}.breezy.hr/json")
-    if not isinstance(d, list):
-        raise SourceDownError(url)
-
-    def one(j: dict[str, Any]) -> Job:
-        loc = j.get("location") or {}
-        return listings.job(
-            "breezy",
-            s,
-            j.get("name"),
-            listings.where([loc.get("name")], "Remote" if loc.get("is_remote") else ""),
-            j.get("published_date"),
-            j.get("url"),
-            (j.get("salary") or ""),
-            (j.get("type") or {}).get("name", ""),
-        )
-
-    return read_each(d, one)
-
-
 # The reader for each ATS a company board can be on; careers pages are read by careers_page.
 READERS: dict[str, Callable[[str], list[Job]]] = {
-    "greenhouse": _greenhouse,
-    "ashby": _ashby,
-    "lever": _lever,
-    "workable": _workable,
-    "recruitee": _recruitee,
-    "pinpoint": _pinpoint,
-    "smartrecruiters": _smartrecruiters,
-    "workday": _workday,
-    "teamtailor": _teamtailor,
-    "personio": _personio,
-    "hibob": _hibob,
-    "breezy": _breezy,
+    "greenhouse": ats_greenhouse.read,
+    "ashby": ats_ashby.read,
+    "lever": ats_lever.read,
+    "workable": ats_workable.read,
+    "recruitee": ats_recruitee.read,
+    "pinpoint": ats_pinpoint.read,
+    "smartrecruiters": ats_smartrecruiters.read,
+    "workday": ats_workday.read,
+    "teamtailor": ats_teamtailor.read,
+    "personio": ats_personio.read,
+    "hibob": ats_hibob.read,
+    "breezy": ats_breezy.read,
 }
 
 
@@ -739,9 +192,9 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
     """
     if never_read(url):  # run.watchlist_boards leaves one out; a row in companies.json reaches here
         log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
-        raise SourceDownError(url, why=Refusal.ROBOTS)
-    html = must(url)
-    jobs = read_each(job_postings(html), lambda p: posting_job(p, url, company))
+        raise sources.SourceDownError(url, why=Refusal.ROBOTS)
+    html = sources.must(url)
+    jobs = sources.read_each(job_postings(html), lambda p: posting_job(p, url, company))
     if jobs:
         return jobs
     host = up.urlsplit(url).netloc
@@ -752,15 +205,15 @@ def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
             links.append(link)
     closed: Refusal | None = None
     for link in links[:max_pages]:
-        if not allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
+        if not web.allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
             continue
-        found = fetch(link)
+        found = web.fetch(link)
         # One that passes is worth a second try, whatever the others say
         if found.refused in {Refusal.ROBOTS, *web.FOR_NOW} and closed not in web.FOR_NOW:
             closed = found.refused
-        jobs += read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
+        jobs += sources.read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
     if closed:
-        raise SourceDownError(url, jobs, closed)
+        raise sources.SourceDownError(url, jobs, closed)
     return jobs
 
 
@@ -771,11 +224,9 @@ TITLE_MAX = 120  # characters of pasted text's first line kept as the title
 # does not hold the token. Greenhouse does not
 # document this address, so reading a board from it is a best effort.
 GREENHOUSE_EMBED = re.compile(r"greenhouse\.io/embed/job_(?:board|app)(?:/js)?\?(?:[^\"'<>\s?]*&)?for=([A-Za-z0-9_-]+)")
-WORKDAY_PATH = re.compile(r"/job/[^/?#]+/[^/?#]+")  # a posting's path on a Workday site, as its externalPath
 WORKABLE_SHORT = re.compile(r"https?://apply\.workable\.com/j/", re.I)  # the link its list gives: no company
 # The code in either of its links, with the /j/ that posting_ids keeps before it
 WORKABLE_CODE = re.compile(r"https?://apply\.workable\.com(?:/[^/?#]+)?(/j/[^/?#]+)", re.I)
-SMARTRECRUITERS_ID = re.compile(r"^/[^/]+/(\d+)(?=[-/]|$)")  # /<company>/<posting id>-<title>
 
 
 class Outcome(StrEnum):
@@ -902,26 +353,7 @@ def pick(url: str, jobs: list[Job], slug: str = "") -> Job | None:
     return under[0] if len(under) == 1 else None
 
 
-def _workday_posting(slug: str, url: str) -> Job | None:
-    """The Workday posting at `url`. The reader only searches, so the details address is built from the advert's
-    path, as `_workday` builds it from a search result's externalPath."""
-    m = WORKDAY_PATH.search(up.urlsplit(url).path)
-    if not m:
-        return None
-    d = _workday_detail(slug, m.group(0))
-    found = {"title": d.get("title"), "externalPath": m.group(0), "postedOn": d.get("postedOn")}
-    return _workday_job(slug, found, d) if d.get("title") else None
-
-
-def _smartrecruiters_posting(slug: str, url: str) -> Job | None:
-    """The SmartRecruiters posting at `url`, read from its own API address, as the reader skips titles outside your
-    job_titles."""
-    m = SMARTRECRUITERS_ID.search(up.urlsplit(url).path)
-    d = get_json(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{m.group(1)}") if m else None
-    return _smartrecruiters_job(slug, d, d) if isinstance(d, dict) and d.get("name") else None
-
-
-ONE_POSTING = {"workday": _workday_posting, "smartrecruiters": _smartrecruiters_posting}
+ONE_POSTING = {"workday": ats_workday.posting, "smartrecruiters": ats_smartrecruiters.posting}
 
 
 def _from_board(entry: dict[str, str], url: str) -> Advert | None:
@@ -1012,7 +444,7 @@ def _from_page(url: str, company: str) -> Advert:
             return None
         return posting_job(p, url, company)
 
-    jobs = read_each(job_postings(page.body), one)
+    jobs = sources.read_each(job_postings(page.body), one)
     chosen = jobs[0] if len(jobs) == 1 else pick(url, jobs)
     if not chosen or not chosen["title"]:
         return Advert(Outcome.NO_POSTING)
@@ -1079,8 +511,10 @@ KEEPS_LINK = {"himalayas": "himalayas.app"}
 
 
 def himalayas(q: str, page: int) -> list[Job]:
-    _load()
-    d = must_list(f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country={_home['code']}&page={page}", "jobs")
+    wanted_jobs.load()
+    d = sources.must_list(
+        f"https://himalayas.app/jobs/api/search?q={up.quote(q)}&country={wanted_jobs.home['code']}&page={page}", "jobs"
+    )
 
     def one(j: dict[str, Any]) -> Job:
         return listings.job(
@@ -1095,13 +529,13 @@ def himalayas(q: str, page: int) -> list[Job]:
             j.get("description"),
         )
 
-    return read_each(d.get("jobs", []), one)
+    return sources.read_each(d.get("jobs", []), one)
 
 
 def jobicy(tag: str) -> list[Job]:
-    _load()
-    geo = f"&geo={_home['jobicy']}" if _home["jobicy"] else ""
-    d = must_list(
+    wanted_jobs.load()
+    geo = f"&geo={wanted_jobs.home['jobicy']}" if wanted_jobs.home["jobicy"] else ""
+    d = sources.must_list(
         "https://jobicy.com/api/v2/remote-jobs?count=100" + geo + (f"&tag={up.quote(tag)}" if tag else ""), "jobs"
     )
 
@@ -1120,12 +554,12 @@ def jobicy(tag: str) -> list[Job]:
             j.get("jobDescription"),
         )
 
-    return read_each(d.get("jobs", []), one)
+    return sources.read_each(d.get("jobs", []), one)
 
 
 def remotive(_: object) -> list[Job]:
     """Every active job on Remotive, whatever its category: the gate keeps the titles you want."""
-    d = must_list("https://remotive.com/api/remote-jobs", "jobs")
+    d = sources.must_list("https://remotive.com/api/remote-jobs", "jobs")
 
     def one(j: dict[str, Any]) -> Job:
         return listings.job(
@@ -1140,7 +574,7 @@ def remotive(_: object) -> list[Job]:
             j.get("description"),
         )
 
-    return read_each(d.get("jobs", []), one)
+    return sources.read_each(d.get("jobs", []), one)
 
 
 # We Work Remotely's feeds for software jobs, by the name each has in its address. Its "All Programming" feed is
@@ -1156,9 +590,9 @@ def wwr(feed: str) -> list[Job]:
     url = f"https://weworkremotely.com/categories/remote-{feed}-jobs.rss"
     out = []
     try:
-        root = ElementTree.fromstring(get(url) or "")  # noqa: S314 - see the import
+        root = ElementTree.fromstring(web.get(url) or "")  # noqa: S314 - see the import in sources.py
         if root.find("channel") is None:
-            raise SourceDownError(url)
+            raise sources.SourceDownError(url)
         for it in root.iter("item"):
             t = it.findtext("title") or ""
             co, _, title = t.partition(": ")
@@ -1175,7 +609,7 @@ def wwr(feed: str) -> list[Job]:
                 )
             )
     except ElementTree.ParseError as e:
-        raise SourceDownError(url) from e
+        raise sources.SourceDownError(url) from e
     return out
 
 
@@ -1198,9 +632,9 @@ def each_once(jobs: list[Job]) -> list[Job]:
 
 
 def remoteok(_: object) -> list[Job]:
-    d = must_json("https://remoteok.com/api")
+    d = sources.must_json("https://remoteok.com/api")
     if not isinstance(d, list):
-        raise SourceDownError("https://remoteok.com/api")
+        raise sources.SourceDownError("https://remoteok.com/api")
 
     def one(j: dict[str, Any]) -> Job | None:
         if "position" not in j:  # the first is their terms, not an advert
@@ -1217,7 +651,7 @@ def remoteok(_: object) -> list[Job]:
             (j.get("description") or "") + " " + " ".join(j.get("tags") or []),
         )
 
-    return read_each(d, one)
+    return sources.read_each(d, one)
 
 
 def arbeitnow(_: object) -> list[Job]:
@@ -1238,16 +672,16 @@ def arbeitnow(_: object) -> list[Job]:
     out: list[Job] = []
     for page in (1, 2, 3):
         try:
-            d = must_list(f"https://www.arbeitnow.com/api/job-board-api?page={page}", "data")
-        except SourceDownError as e:
-            raise SourceDownError(str(e), out, e.why) from e
-        out += read_each(d.get("data", []), one)
+            d = sources.must_list(f"https://www.arbeitnow.com/api/job-board-api?page={page}", "data")
+        except sources.SourceDownError as e:
+            raise sources.SourceDownError(str(e), out, e.why) from e
+        out += sources.read_each(d.get("data", []), one)
     return out
 
 
 def hn_hiring(_: object) -> list[Job]:
     """The latest Hacker News "Who is hiring?" thread, via the Algolia HN API."""
-    s = must_list(
+    s = sources.must_list(
         "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=who%20is%20hiring", "hits"
     )
     story = next((h for h in s.get("hits", []) if "who is hiring" in (h.get("title") or "").lower()), None)
@@ -1275,20 +709,20 @@ def hn_hiring(_: object) -> list[Job]:
     out: list[Job] = []
     for page in range(5):
         try:
-            d = must_list(
+            d = sources.must_list(
                 f"https://hn.algolia.com/api/v1/search?tags=comment,story_{story['objectID']}&hitsPerPage=1000&page={page}",
                 "hits",
             )
-        except SourceDownError as e:
-            raise SourceDownError(str(e), out, e.why) from e
-        out += read_each(d.get("hits", []), one)
+        except sources.SourceDownError as e:
+            raise sources.SourceDownError(str(e), out, e.why) from e
+        out += sources.read_each(d.get("hits", []), one)
         if page + 1 >= d.get("nbPages", 0):
             break
     return out
 
 
 def workable_search(q: str) -> list[Job]:
-    _load()
+    wanted_jobs.load()
 
     def one(j: dict[str, Any]) -> Job:
         return listings.job(
@@ -1309,14 +743,15 @@ def workable_search(q: str) -> list[Job]:
     out: list[Job] = []
     tok = None
     for _ in range(4):
-        u = f"https://jobs.workable.com/api/v1/jobs?query={up.quote(q)}&location={up.quote(_home['name'])}" + (
-            f"&pageToken={up.quote(tok)}" if tok else ""
+        u = (
+            f"https://jobs.workable.com/api/v1/jobs?query={up.quote(q)}&location={up.quote(wanted_jobs.home['name'])}"
+            + (f"&pageToken={up.quote(tok)}" if tok else "")
         )
         try:
-            d = must_list(u, "jobs")
-        except SourceDownError as e:
-            raise SourceDownError(str(e), out, e.why) from e
-        out += read_each(d.get("jobs", []), one)
+            d = sources.must_list(u, "jobs")
+        except sources.SourceDownError as e:
+            raise sources.SourceDownError(str(e), out, e.why) from e
+        out += sources.read_each(d.get("jobs", []), one)
         tok = d.get("nextPageToken")
         if not tok:
             break
@@ -1362,7 +797,7 @@ def collect(extra: Iterable[dict[str, str]] = (), feeds: bool = True) -> tuple[l
 
 def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job], dict[str, dict[str, Any]]]:
     """What `collect` gives."""
-    _load()
+    wanted_jobs.load()
     companies = load_companies()
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
@@ -1371,11 +806,11 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
     with_feeds = feeds and feeds_due()
     if with_feeds:
         # Job feeds publish how often they may be read (data/hosts.toml), so a second run the same day leaves them out.
-        tasks += [(lambda a: himalayas(*a), (q, p)) for q in QUERIES for p in (1, 2, 3)]
-        tasks += [(jobicy, t) for t in ("", *QUERIES[:5])]
+        tasks += [(lambda a: himalayas(*a), (q, p)) for q in wanted_jobs.QUERIES for p in (1, 2, 3)]
+        tasks += [(jobicy, t) for t in ("", *wanted_jobs.QUERIES[:5])]
         tasks += [(remotive, None), (remoteok, None), (arbeitnow, None), (hn_hiring, None)]
         tasks += [(wwr, feed) for feed in WWR_FEEDS]
-        tasks += [(workable_search, q) for q in QUERIES[:7]]
+        tasks += [(workable_search, q) for q in wanted_jobs.QUERIES[:7]]
 
     def name(t: Task) -> str:
         a = t[1]
@@ -1387,12 +822,12 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
     refused_by: dict[str, set[str]] = {}  # the hosts that could have refused, for each source that failed
 
     def run(t: Task) -> Read:
-        _unread.count = 0
+        sources.unread.count = 0
         pace.refused_by(), pace.had_no_turn()  # what an earlier source on this thread left there
         ok, why = True, ""
         try:
             out = t[0](t[1])
-        except SourceDownError as e:
+        except sources.SourceDownError as e:
             out, ok, why = e.jobs, False, str(e.why)  # the pages read before it stopped are kept
             if e.why == Refusal.ODD:
                 log.warning("could not read %s: its answer was in a form rolecrawl does not know", name(t))
@@ -1406,7 +841,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
         found = {"count": len(out), "ok": ok} | ({"why": why} if why else {})
         if pace.had_no_turn():
             found["cut"] = True  # by the end of the second try (ask_again)
-        if left_out := _unread.count + len(out) - len(whole):
+        if left_out := sources.unread.count + len(out) - len(whole):
             log.warning(
                 "left out %d advert%s from %s: the title, the link or another part was missing or in an odd form",
                 left_out,
@@ -1537,7 +972,7 @@ def main() -> None:
         "The job feeds are left for the runs, as a feed allows only a few readings a day.",
         [f"{files.program()} collect"],
     ).parse_args()
-    _load()  # a mistake in config.toml stops it before anything is printed
+    wanted_jobs.load()  # a mistake in config.toml stops it before anything is printed
     setup_logging()
     ui.say("Reading every job board. This takes a few minutes.")
     ui.say("The job feeds are not read: a feed allows only a few readings a day, and they are kept for the runs.")

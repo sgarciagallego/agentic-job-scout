@@ -132,6 +132,7 @@ class Tiers(unittest.TestCase):
     def test_a_feat_across_two_modules_or_in_a_fetching_module_is_ask(self) -> None:
         self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/gate.py", "src/rolecrawl/pay.py")), "Ask")
         self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/collect.py")), "Ask")
+        self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/ats_ashby.py")), "Ask")
         self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/connections.py")), "Ask")
         self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/job_boards.py")), "Ask")
         self.assertEqual(tier_of(change("feat: x", "src/rolecrawl/pace.py")), "Ask")

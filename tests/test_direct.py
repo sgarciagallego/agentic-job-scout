@@ -85,7 +85,7 @@ class DirectPostings(unittest.TestCase):
     def test_hibob_board_reads_the_job_ad_feed(self) -> None:
         from unittest import mock
 
-        from rolecrawl import collect
+        from rolecrawl import collect, web
 
         feed = {
             "jobAdDetails": [
@@ -101,7 +101,7 @@ class DirectPostings(unittest.TestCase):
                 }
             ]
         }
-        with mock.patch.object(collect, "get_json", return_value=feed) as get:
+        with mock.patch.object(web, "get_json", return_value=feed) as get:
             (j,) = collect.board({"ats": "hibob", "slug": "acme"})
         self.assertEqual(get.call_args.kwargs["headers"], {"companyIdentifier": "acme"})
         self.assertEqual(j["url"], "https://acme.careers.hibob.com/jobs/e404548d-07b8-4d81-80d3-52f5f6686ba2")
@@ -127,7 +127,7 @@ class DirectPostings(unittest.TestCase):
     def test_a_careers_page_jobposting_becomes_a_listing(self) -> None:
         from unittest import mock
 
-        from rolecrawl import collect
+        from rolecrawl import collect, web
 
         page = """<html><script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
             {"@type": "JobPosting", "title": "Frontend Engineer", "datePosted": "2026-12-10",
@@ -136,7 +136,7 @@ class DirectPostings(unittest.TestCase):
              "employmentType": "FULL_TIME", "url": "https://acme.test/jobs/1",
              "baseSalary": {"@type": "MonetaryAmount", "currency": "GBP", "value": {"minValue": 65000, "maxValue": 80000}},
              "description": "<p>React and TypeScript.</p>"}]}</script></html>"""
-        with mock.patch.object(collect, "get", return_value=page):
+        with mock.patch.object(web, "get", return_value=page):
             jobs = collect.careers_page("https://acme.test/careers")
         self.assertEqual(len(jobs), 1)
         j = jobs[0]
@@ -160,9 +160,9 @@ class DirectPostings(unittest.TestCase):
         job_page = '<script type="application/ld+json">{"@type": "JobPosting", "title": "Frontend Engineer"}</script>'
         pages = {"https://acme.test/careers": listing_page, "https://acme.test/jobs/frontend-engineer": job_page}
         with (
-            mock.patch.object(collect, "get", side_effect=pages.get),
-            mock.patch.object(collect, "allowed", return_value=True),
-            mock.patch.object(collect, "fetch", side_effect=lambda u: web.Fetched(pages.get(u))),
+            mock.patch.object(web, "get", side_effect=pages.get),
+            mock.patch.object(web, "allowed", return_value=True),
+            mock.patch.object(web, "fetch", side_effect=lambda u: web.Fetched(pages.get(u))),
         ):
             jobs = collect.careers_page("https://acme.test/careers", "Acme")
         self.assertEqual([(j["co"], j["url"]) for j in jobs], [("Acme", "https://acme.test/jobs/frontend-engineer")])
@@ -170,7 +170,7 @@ class DirectPostings(unittest.TestCase):
     def test_a_job_link_that_leads_to_a_closed_site_keeps_the_others_and_reports_the_page_down(self) -> None:
         from unittest import mock
 
-        from rolecrawl import collect, web
+        from rolecrawl import collect, sources, web
 
         page = "".join(f'<a href="/jobs/{n}">{n}</a>' for n in ("engineer-1", "engineer-2", "apply-3"))
         job_page = '<script type="application/ld+json">{"@type": "JobPosting", "title": "Frontend Engineer"}</script>'
@@ -179,13 +179,13 @@ class DirectPostings(unittest.TestCase):
             "https://acme.test/jobs/engineer-2": web.Fetched(None, web.Refusal.ROBOTS),
         }
         with (
-            mock.patch.object(collect, "get", return_value=page),
-            mock.patch.object(collect, "allowed", side_effect=lambda u: "apply" not in u),
-            mock.patch.object(collect, "fetch", side_effect=found.__getitem__),
+            mock.patch.object(web, "get", return_value=page),
+            mock.patch.object(web, "allowed", side_effect=lambda u: "apply" not in u),
+            mock.patch.object(web, "fetch", side_effect=found.__getitem__),
         ):
             for refused in (web.Refusal.ROBOTS, *web.FOR_NOW):
                 found["https://acme.test/jobs/engineer-2"] = web.Fetched(None, refused)
-                with self.subTest(refused), self.assertRaises(collect.SourceDownError) as down:
+                with self.subTest(refused), self.assertRaises(sources.SourceDownError) as down:
                     collect.careers_page("https://acme.test/careers", "Acme")
                 self.assertEqual([j["url"] for j in down.exception.jobs], ["https://acme.test/jobs/engineer-1"])
             found["https://acme.test/jobs/engineer-2"] = web.Fetched(None, web.Refusal.GONE)

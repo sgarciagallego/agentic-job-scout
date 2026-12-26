@@ -621,20 +621,22 @@ class HelpBeforeSetup(unittest.TestCase):
         import sys
 
         import rolecrawl
-        from rolecrawl import collect
+        from rolecrawl import wanted_jobs
 
         with (
             mock.patch.dict(sys.modules),
-            mock.patch.object(rolecrawl, "collect", collect),  # the package keeps the module every other test uses
+            mock.patch.object(
+                rolecrawl, "wanted_jobs", wanted_jobs
+            ),  # the package keeps the module every other test uses
             mock.patch("rolecrawl.settings_file.config", return_value=CFG) as config,
         ):
-            sys.modules.pop("rolecrawl.collect")
-            fresh = importlib.import_module("rolecrawl.collect")
+            sys.modules.pop("rolecrawl.wanted_jobs")
+            fresh = importlib.import_module("rolecrawl.wanted_jobs")
             config.assert_not_called()
             self.assertEqual(fresh.QUERIES, list(CFG["search_terms"]))
             self.assertTrue(fresh.title_ok("Frontend Engineer"))
             config.assert_called_once()
-        self.assertIs(sys.modules["rolecrawl.collect"], collect)
+        self.assertIs(sys.modules["rolecrawl.wanted_jobs"], wanted_jobs)
 
 
 class SettingsReadOnce(unittest.TestCase):
@@ -645,33 +647,39 @@ class SettingsReadOnce(unittest.TestCase):
         import time
 
         import rolecrawl
-        from rolecrawl import check_docs, collect, verify_claims  # loaded, so each can be put back
+        from rolecrawl import check_docs, verify_claims, wanted_jobs  # loaded, so each can be put back
 
         def slow(*_: object) -> dict[str, object]:
             time.sleep(0.05)  # long enough for every thread to arrive while the first is reading
             return CFG
 
-        assert check_docs and collect and verify_claims
-        for name, needed in (("collect", "QUERIES"), ("verify_claims", "NAME"), ("check_docs", "PROSE")):
+        assert check_docs and verify_claims and wanted_jobs
+        for name, load, needed in (
+            ("wanted_jobs", "load", "QUERIES"),
+            ("verify_claims", "_load", "NAME"),
+            ("check_docs", "_load", "PROSE"),
+        ):
             with (
                 self.subTest(name),
                 mock.patch.dict(sys.modules),
                 mock.patch.object(rolecrawl, name, getattr(rolecrawl, name)),
                 mock.patch.object(rolecrawl, "verify_claims", verify_claims),
-                mock.patch.object(rolecrawl, "collect", collect),
+                mock.patch.object(rolecrawl, "wanted_jobs", wanted_jobs),
                 mock.patch.object(rolecrawl, "check_docs", check_docs),
                 mock.patch("rolecrawl.settings_file.config", side_effect=slow) as config,
             ):
-                for m in ("rolecrawl.check_docs", "rolecrawl.verify_claims", "rolecrawl.collect"):
+                for m in ("rolecrawl.check_docs", "rolecrawl.verify_claims", "rolecrawl.wanted_jobs"):
                     sys.modules.pop(m, None)
                 fresh = importlib.import_module(f"rolecrawl.{name}")
                 seen: list[object] = []
 
-                def use(module: Any, attribute: str, into: list[object]) -> None:
-                    module._load()
+                def use(read: Any, module: Any, attribute: str, into: list[object]) -> None:
+                    read()
                     into.append(vars(module).get(attribute))
 
-                threads = [threading.Thread(target=use, args=(fresh, needed, seen)) for _ in range(4)]
+                threads = [
+                    threading.Thread(target=use, args=(getattr(fresh, load), fresh, needed, seen)) for _ in range(4)
+                ]
                 for t in threads:
                     t.start()
                 for t in threads:

@@ -102,7 +102,7 @@ from .status import (
     tell_hung_run,
     tell_mistaken_lists,
     trouble,
-    write_standing,
+    write_no_start,
     write_status,
     write_watcher_status,
 )
@@ -2143,7 +2143,7 @@ def cannot_start(mistakes: dict[str, str]) -> None:
     if cfg := trouble()[0]:
         until = f"Nothing acts on your cards{', and no run starts,' if args.runs else ''} until then."
         alert = partial(tell_mistaken_lists, cfg, mistakes, until)
-        run.each_way({"an alert": alert, "Status.md": partial(write_standing, cfg)})
+        run.each_way({"an alert": alert, "Status.md": partial(write_no_start, cfg, mistakes)})
 
 
 def main() -> None:

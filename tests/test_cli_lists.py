@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-from rolecrawl import cli, files, notify, run, saved_files, settings_file, status, ui, watch
+from rolecrawl import cli, files, notify, run, saved_files, settings_file, status, ui, vault_files, watch
 
 from .support import LocalServer
 from .test_status import Fixture
@@ -574,10 +574,84 @@ class TheMemoryOfIt(Lists):
             status.write_status(self.cfg, f"{self.now + timedelta(minutes=2):{status.WRITTEN}}", 2)
         self.assertNotIn(status.LAST_ATTEMPT, self.note.read_text(encoding="utf-8"))
 
+    def watcher_elsewhere(self, /, **mistakes: str) -> None:
+        """A watcher on another computer of this vault that cannot start for its lists, which are right here."""
+        there = mock.patch.object(saved_files, "STATE", self.root / "another")
+        with there, mock.patch.object(status, "last_beat", return_value=None):
+            self.start("watch", **mistakes)
+        for name in mistakes:
+            self.save(name, (files.SHIPPED / "data" / f"{name}.toml").read_text(encoding="utf-8"))
+
+    def look(self) -> str:
+        """The note after a look of the watcher here."""
+        status.write_watcher_status(self.cfg, f"{self.now:{status.WRITTEN}}", [])
+        return self.note.read_text(encoding="utf-8")
+
+    def test_a_watcher_that_cannot_start_on_another_computer_is_said_until_it_starts_there(self) -> None:
+        self.assertTrue(self.look().startswith("Nothing needs you."))
+        self.watcher_elsewhere(hosts="no gaps", tools="no tools")
+        for _ in range(2):  # a look here, then a run that ends well here and a look after it
+            self.assertRegex(
+                self.look(),
+                r"\A\*\*Needs you:\*\* 1 thing\.\n\n- \*\*A watcher cannot start:\*\* it stopped at .* for hosts\.toml and "
+                r"tools\.toml\. Correct them on the computer where .*rolecrawl status names them\. %%computer \w{6}%%\n\n",
+            )
+            s = status.standing(self.cfg, status.Vault(self.cfg).read(status.status_lines(self.note)), self.system)
+            self.assertNotIn("%", f"{s.problems} {status.as_json(self.cfg, s, s.problems)}")
+            status.write_status(self.cfg, f"{self.now:{status.WRITTEN}}", 2)
+        with mock.patch.object(saved_files, "STATE", self.root / "another"):
+            self.assertEqual(self.needed(), [])  # as its lists are right now
+            self.assertTrue(self.look().startswith("Nothing needs you."))
+        self.assertNotIn(status.NO_START, self.look())
+
+    def test_a_watcher_that_is_tried_every_half_minute_writes_its_line_again_for_another_list_or_a_day_later(
+        self,
+    ) -> None:
+        began = self.now
+        self.look()
+        for after, name, writes in (
+            (timedelta(), "hosts", 1),
+            (timedelta(minutes=1), "hosts", 0),
+            (timedelta(minutes=2), "tools", 1),
+            (timedelta(days=1), "tools", 0),
+            (timedelta(days=1, minutes=3), "tools", 1),
+        ):
+            self.now = began + after
+            self.look()  # by which the note is as this computer sees it
+            with (
+                self.subTest(after),
+                mock.patch.object(vault_files, "write_note", wraps=vault_files.write_note) as write,
+            ):
+                for _ in range(3):
+                    self.watcher_elsewhere(**{name: "no gaps"})
+                self.assertEqual(write.call_count, writes)
+
+    def test_the_line_of_a_computer_that_is_gone_is_left_out_after_two_days(self) -> None:
+        self.watcher_elsewhere(hosts="no gaps")
+        began, self.now = self.now, self.now + timedelta(days=2)
+        self.assertIn(status.NO_START, note := self.look())
+        for time in (f"{began - timedelta(minutes=2):{status.WRITTEN}}", "some time ago"):
+            files.write_text(
+                self.note, note.replace(f"it stopped at {began:{status.WRITTEN}}", f"it stopped at {time}")
+            )
+            self.assertNotIn(status.NO_START, self.look(), time)
+
+    def test_a_watcher_that_cannot_start_still_says_that_the_other_one_has_stopped(self) -> None:
+        self.look()
+        self.watcher_elsewhere(hosts="no gaps")
+        self.now += status.STALE + timedelta(minutes=1)
+        self.watcher_elsewhere(hosts="no gaps")
+        self.assertIn("The watcher on another computer last looked", self.note.read_text(encoding="utf-8"))
+
+    def test_two_computers_whose_watchers_cannot_start_leave_each_other_be(self) -> None:
+        self.watcher_elsewhere(hosts="no gaps")
+        self.start("watch", tools="no tools")
+        self.assertRegex(self.look(), rf"{status.NO_START}:\*\* it stopped at .* for hosts\.toml\. ")
+
     def test_only_a_stop_for_files_of_its_own_says_which_computer_it_was(self) -> None:
         for why in ("Claude is signed out.", f"{files.DISK_FULL}", "50%% of it. %%computer 123456%%"):
             status.write_status(self.cfg, "2026-12-24 18:00", problem=why)
-            self.assertNotIn(status.COMPUTER, status.status_lines(self.note))
+            self.assertNotIn(status.whose(status.LAST_ATTEMPT), status.status_lines(self.note))
             self.assertNotIn(" %%", self.note.read_text(encoding="utf-8"))
         self.assertNotIn(status.COMPUTER, status.own_words())
 

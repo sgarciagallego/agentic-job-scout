@@ -1,5 +1,5 @@
 <!-- Diátaxis: explanation -->
-# 0081. A hidden code says which computer a run stopped on
+# 0081. A hidden code says which computer a stop is of
 
 ## 🚦 Status
 
@@ -7,12 +7,13 @@ Proposed
 
 ## 🧩 Context
 
-Two computers can share a vault through a sync tool, and both write in the one `Status.md` beside the tracker. When a run stops for a list of yours with a mistake, its "Last attempt" line says so. Once the list is right, the stop is over. Only the computer that it stopped on can tell.
+Two computers can share a vault through a sync tool, and both write in the one `Status.md` beside the tracker. A run or a watcher stops when a list of yours on its computer has a mistake. The other computer can have that list right. So only the one that it stopped on can tell when the stop is over.
 
-Until now a computer took the line for its own when it had the same words as the last one that it wrote. Trials with two made-up homes showed two faults:
+Until now a computer took a stop for its own when it had the same words as the last one that it wrote. Trials with two made-up homes showed three faults:
 
-- **Two that stop in the same minute, for the same list, write the same words.** The one whose list is right then calls the other's stop over, and the note says that nothing needs you.
-- **A run that ends well takes the line away,** whoever wrote it.
+- **Two runs that stop in the same minute, for the same list, write the same words.** The computer whose list is right then calls the other's stop over, and the note says that nothing needs you.
+- **A run that ends well takes the last stop away,** whoever wrote it.
+- **A watcher that cannot start has no line of its own.** The other computer's watcher writes "Nothing needs you" over what it said.
 
 How established tools do it:
 
@@ -21,23 +22,24 @@ How established tools do it:
 
 ## 🎯 Decision
 
-**We will end that line with a hidden comment, such as `%%computer 1f3a9c%%`.** Every reader in rolecrawl takes it off first, so no command, alert or report shows it.
+**We will end the line of such a stop with a hidden comment, such as `%%computer 1f3a9c%%`.** Every reader in rolecrawl takes it off first, so no command, alert or report shows it.
 
 **The code is random, and never the computer's name.** A vault can be shared with somebody, and a name can say whose computer it is. rolecrawl makes the code once, and keeps it in `status.json` in its state folder.
 
-**Only a stop for files of that computer's own has one:** a list of yours, or a saved file that is damaged. Any other reason, such as no network, is not over by a look at a file.
+**Two lines have one, and only their own computer takes them away:**
 
-**A line with another computer's code stays when a run ends well here.** That computer's next run takes it away. Until then `./rolecrawl status` says "on another computer", and where to look.
+- **"Last attempt",** for a run that stopped for a list of yours or a damaged saved file. That computer's next run that ends well takes it away. Any other reason, such as no network, has no code, as no look at a file can tell that it is over.
+- **"A watcher cannot start",** for a list of yours. It goes when that computer's watcher starts, or once it is two days old. The watcher is tried again every half minute, and each write is a revision for a sync tool. So it writes this line once a day, and leaves the note alone while another computer's watcher keeps it.
 
 We rejected:
 
-- **A line for each computer.** One that you no longer use would leave its line for good, and the note would grow.
+- **Both lines once for each computer.** The note would grow, for two that are seldom wrong at the same time.
 - **Seconds in the time.** Two runs that a timer starts can still stop in the same one.
 - **The system's own ID.** It is confidential, and each system keeps it in another place.
 
 ## 📈 Consequences
 
 - Nothing is breaking. A line without a code is read as before.
-- An earlier version on the other computer shows the comment as text at the end of the reason.
-- A computer that you no longer use can leave its last stop in the note. `status` says to delete the line.
-- Only the last stop is kept. When both computers stop, the first one's shows again at its next run.
+- An earlier version on the other computer shows the comment as text, and drops the line about the watcher.
+- A computer that you no longer use can leave its last run's stop in the note. `status` says to delete the line.
+- Only the last stop of each kind is kept. When two computers stop, the first one's shows again once the second one's is over, at its next run or start.

@@ -333,7 +333,6 @@ def board(
     asked, get = answered(pages)
     with (
         mock.patch.object(web, "get", side_effect=get),
-        mock.patch("rolecrawl.web.get", side_effect=get),
         mock.patch.object(ats_workday, "workday_search", return_value=WORKDAY_FOUND),
         mock.patch.object(web, "why_no_answer", return_value=why),  # for a page not in `pages`
     ):
@@ -1320,7 +1319,6 @@ def read_advert(url: str, pages: dict[str, Any], page: Any = None, **kw: str) ->
     )
     with (
         mock.patch.object(web, "get", side_effect=get),
-        mock.patch("rolecrawl.web.get", side_effect=get),
         mock.patch("rolecrawl.web.fetch", return_value=fetched) as fetch,
     ):
         found = collect.advert(url, **kw)
@@ -1533,7 +1531,6 @@ class OneAdvertFromABoard(unittest.TestCase):
         _, get = answered({"https://api.smartrecruiters.com/v1/companies/Acme/postings?limit=100": listed, api: detail})
         with (
             mock.patch.object(web, "get", side_effect=get),
-            mock.patch("rolecrawl.web.get", side_effect=get),
             mock.patch.object(wanted_jobs, "title_ok", return_value=True),
         ):
             self.assertEqual(collect.board({"ats": "smartrecruiters", "slug": "Acme"}), [found.job])
@@ -2014,7 +2011,6 @@ class OddAdverts(unittest.TestCase):
         _, get = answered(pages)
         with (
             mock.patch.object(web, "get", side_effect=get),
-            mock.patch("rolecrawl.web.get", side_effect=get),
             mock.patch.object(collect, "load_companies", return_value=[{"ats": ats, "slug": slug}]),
             mock.patch.object(collect, "feeds_due", return_value=False),
             self.assertLogs("rolecrawl", "WARNING") as logged,

@@ -211,7 +211,7 @@ calls = [
     "shutil.move",
 ]
 defines = [
-    "vault_files._Saved",
+    "vault_files.Saved",
     "vault_files._saved*",
     "vault_files._undone",
     "vault_files.change_note",

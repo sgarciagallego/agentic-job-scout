@@ -23,7 +23,7 @@ WRITING = "writing"
 
 
 @dataclass
-class _Saved:
+class Saved:
     """A note's saved text: where the note is, the text it had (None for a new note), and the text it is to have."""
 
     note: Path
@@ -36,7 +36,7 @@ class _Saved:
         return {"note": str(self.note), "old": old, "new": self.new.decode("utf-8")}
 
     @classmethod
-    def read(cls, path: Path) -> _Saved | None:
+    def read(cls, path: Path) -> Saved | None:
         """The saved text in `path`, or None when it is damaged."""
         try:
             return cls._of(json.loads(path.read_bytes()))
@@ -44,7 +44,7 @@ class _Saved:
             return None
 
     @classmethod
-    def read_together(cls, path: Path) -> list[_Saved]:
+    def read_together(cls, path: Path) -> list[Saved]:
         """The saved texts that write_together put in `path`, or none when it is damaged."""
         try:
             found = [cls._of(saved) for saved in json.loads(path.read_bytes())["together"]]
@@ -54,7 +54,7 @@ class _Saved:
         return whole if len(whole) == len(found) else []
 
     @classmethod
-    def _of(cls, saved: Any) -> _Saved | None:
+    def _of(cls, saved: Any) -> Saved | None:
         try:
             note, old, new = Path(saved["note"]), saved["old"], saved["new"].encode("utf-8")
             old = None if old is None else old.encode("utf-8", "surrogateescape")
@@ -93,12 +93,12 @@ def write_note(path: Path, text: str, was: bytes | None = ANY) -> None:
     with saved_files.note_lock():
         old = path.read_bytes() if path.exists() else None
         copy = _saved_text(path)
-        if copy.exists() and (left := _Saved.read(copy)) and old not in (left.old, left.new):
+        if copy.exists() and (left := Saved.read(copy)) and old not in (left.old, left.new):
             # The caller read a note that was cut off, so its text lacks what the saved one has.
             raise OSError(
                 errno.EBUSY, "an earlier write of this note was cut off, and has to be finished first", str(path)
             )
-        files.write_private(copy, json.dumps(_Saved(path.absolute(), old, new).kept()))
+        files.write_private(copy, json.dumps(Saved(path.absolute(), old, new).kept()))
         # As late as can be: saving the copy takes milliseconds, and a save by you or a sync tool fits in them.
         if was is not ANY and (path.read_bytes() if path.exists() else None) != was:
             _forget(copy)
@@ -126,19 +126,19 @@ def write_together(notes: Sequence[tuple[Path, str, bytes | None]]) -> None:
     You can save one of them while the others are written. So each is compared once more just before its own write,
     and before it is put back: one that you saved keeps what you wrote, and the others go back as after a failed write.
     """
-    all_of = [_Saved(path.absolute(), was, text.encode("utf-8")) for path, text, was in notes]
+    all_of = [Saved(path.absolute(), was, text.encode("utf-8")) for path, text, was in notes]
     copy = _saved_text(notes[0][0]).with_suffix(TOGETHER)
     files.write_private(copy, json.dumps({"together": [saved.kept() for saved in all_of]}))
     try:  # as late as can be, as in write_note
-        if changed := [saved.note for saved in all_of if _held(saved.note) != saved.old]:
+        if changed := [saved.note for saved in all_of if held(saved.note) != saved.old]:
             raise NoteChangedError(changed[0])
     except OSError:
         _forget(copy)
         raise
-    touched: list[_Saved] = []
+    touched: list[Saved] = []
     try:
         for saved in all_of:
-            if _held(saved.note) != saved.old:
+            if held(saved.note) != saved.old:
                 raise NoteChangedError(saved.note)
             touched.append(saved)
             files.write_text(saved.note, saved.new.decode("utf-8"), flush=True)
@@ -154,10 +154,10 @@ def write_together(notes: Sequence[tuple[Path, str, bytes | None]]) -> None:
     _forget(copy)
 
 
-def _taken_back(saved: _Saved) -> bool:
+def _taken_back(saved: Saved) -> bool:
     """Leave a note as it was before write_together, unless you saved it since. Whether it needs nothing more."""
     try:
-        now = _held(saved.note)
+        now = held(saved.note)
     except OSError:
         return False
     if now in (saved.old, saved.new) or (now is not None and saved.cut(now)):
@@ -166,7 +166,7 @@ def _taken_back(saved: _Saved) -> bool:
     return True
 
 
-def _held(note: Path) -> bytes | None:
+def held(note: Path) -> bytes | None:
     return note.read_bytes() if note.exists() else None
 
 

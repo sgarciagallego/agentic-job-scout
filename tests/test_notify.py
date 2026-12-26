@@ -883,7 +883,7 @@ class EveryAlert(unittest.TestCase):
         }
 
     def cut_notes(self) -> None:
-        saved = vault_files._Saved(self.role().with_name("Application.md"), None, b"words")
+        saved = vault_files.Saved(self.role().with_name("Application.md"), None, b"words")
         for now in ("has changed since", "is not in your vault now", "is not there now"):
             with (
                 mock.patch.object(Path, "home", return_value=self.tmp),

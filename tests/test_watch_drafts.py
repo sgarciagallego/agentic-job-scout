@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, draft, files, names, notify, research, roles, watch, yaml_text
+from rolecrawl import common, draft, files, names, notify, research, roles, watch, work_marks, yaml_text
 
 from .support import PATIENCE, RoleBoard, own_state_folder, wait_for
 
@@ -174,8 +174,8 @@ class DraftsCutOff(RoleBoard):
     """A draft stopped by Ctrl+C or killed, and one still going, beside a watcher."""
 
     HOLD = (
-        "import pathlib, sys, time; from rolecrawl import common; common.STATE = pathlib.Path(sys.argv[2]); "
-        "assert common.start_work(sys.argv[1]) is not None; print('at work', flush=True); time.sleep(60)"
+        "import pathlib, sys, time; from rolecrawl import common, work_marks; common.STATE = pathlib.Path(sys.argv[2]); "
+        "assert work_marks.start_work(sys.argv[1]) is not None; print('at work', flush=True); time.sleep(60)"
     )
 
     def setUp(self) -> None:
@@ -343,7 +343,7 @@ class DraftsCutOff(RoleBoard):
             w = self.watcher()
             w.look()
             w.pool.shutdown(wait=True)
-        self.assertEqual(common.work_on("draft Acme"), "")
+        self.assertEqual(work_marks.work_on("draft Acme"), "")
 
     def test_a_draft_that_ends_without_a_result_goes_to_draft_failed(self) -> None:
         index = self.role("Acme", "To draft")
@@ -376,7 +376,7 @@ class DraftsCutOff(RoleBoard):
                 with mock.patch.object(research, "find_role", return_value=index.parent):
                     self.assertRaises(KeyboardInterrupt, self.draft_command, side_effect=KeyboardInterrupt)
                 self.assertEqual(self.status(index), back)
-                self.assertEqual(common.work_on(f"draft Acme{n}"), "")
+                self.assertEqual(work_marks.work_on(f"draft Acme{n}"), "")
                 log = (index.parent / "Application.md").read_text(encoding="utf-8")
                 self.assertIn("the draft was stopped before it finished.", log)
 
@@ -396,7 +396,7 @@ class DraftsCutOff(RoleBoard):
             mock.patch.object(watch, "config", return_value=self.cfg),
             mock.patch.object(watch, "setup_logging"),
             mock.patch("time.sleep"),
-            mock.patch.object(common, "start_work", side_effect=[None, 7]),
+            mock.patch.object(work_marks, "start_work", side_effect=[None, 7]),
             mock.patch.object(watch, "end_work"),
             mock.patch.object(watch, "watch") as look,
         ):

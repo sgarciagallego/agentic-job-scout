@@ -40,6 +40,7 @@ from rolecrawl import (
     systems,
     tracker,
     ui,
+    work_marks,
 )
 from rolecrawl.doctor import ASIDE, FINE, LOOK, WRONG
 
@@ -771,7 +772,7 @@ class ForABugReport(Fixture):
             mock.patch.object(files, "read_env", return_value=({"ANTHROPIC_API_KEY": "fake-key-corvette"}, [])),
             mock.patch.object(schedule, "cron_runs", return_value=[f"0 7 * * * {self.home}/rolecrawl run"]),
             mock.patch.object(doctor, "can_write", return_value=False),
-            mock.patch.object(common, "long_run", return_value=(NOW.timestamp() - 90_000, 4711)),
+            mock.patch.object(work_marks, "long_run", return_value=(NOW.timestamp() - 90_000, 4711)),
         ):
             for groups in ((self.cfg, [problem]), (self.cfg, [])):
                 said = self.report(groups)
@@ -847,7 +848,7 @@ class AtTheEndOfSetup(Fixture):
 
         def begin() -> bool:
             if going := next(begins, True):
-                self.work = self.work or common.start_work("watcher")
+                self.work = self.work or work_marks.start_work("watcher")
             return going
 
         with (

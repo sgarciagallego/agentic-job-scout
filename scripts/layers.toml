@@ -104,6 +104,7 @@ modules = [
     "schedule",
     "scratch",
     "settings",
+    "work_marks",
 ]
 
 [[layer]]

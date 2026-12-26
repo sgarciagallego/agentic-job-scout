@@ -34,6 +34,7 @@ from rolecrawl import (
     systems,
     ui,
     unfinished_notes,
+    work_marks,
 )
 
 from . import ASK_SYSTEM
@@ -87,7 +88,7 @@ class Fixture(unittest.TestCase):
         self.enterContext(mock.patch.dict(os.environ, {"ROLECRAWL_CONFIG": str(self.config)}))
         self.write_timer()
         self.beat(NOW - timedelta(seconds=20))
-        self.work = common.start_work("watcher")
+        self.work = work_marks.start_work("watcher")
         self.addCleanup(self.stop_watcher)
         self.lines = {status.LAST_RUN: "2026-12-24 07:04, 4 roles added"}
         self.said: str | None = None  # what Status.md holds, when that is not self.lines
@@ -109,7 +110,7 @@ class Fixture(unittest.TestCase):
     def stop_watcher(self, last_look: datetime | None = None) -> None:
         """End the watcher, which last read the whole board then."""
         if self.work is not None:
-            common.end_work(self.work)
+            work_marks.end_work(self.work)
         self.work = None
         if last_look:
             self.beat(last_look)
@@ -364,10 +365,10 @@ class WhatNeedsYou(Fixture):
                 self.assertIsNone(self.fields()["last_run"])
 
     def test_a_run_that_goes_on_for_too_long_is_said_with_its_process(self) -> None:
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
-        self.addCleanup(common.end_work, work)
-        self.dated(common._work_file("run"), NOW - timedelta(hours=3))
+        self.addCleanup(work_marks.end_work, work)
+        self.dated(work_marks._work_file("run"), NOW - timedelta(hours=3))
         p = self.problem()
         self.assertEqual(p.what, "The run that began today at 13:50 is still going, so no other run can start.")
         self.assertIn(f"end process {os.getpid()},", p.fix)
@@ -375,8 +376,8 @@ class WhatNeedsYou(Fixture):
 
     def test_a_stop_for_another_run_needs_nobody(self) -> None:
         for why in (
-            f"{common.ALREADY_GOING}, so this one stopped.",
-            f"A run started at 2026-12-24 01:00 {common.STILL_GOING}.",
+            f"{work_marks.ALREADY_GOING}, so this one stopped.",
+            f"A run started at 2026-12-24 01:00 {work_marks.STILL_GOING}.",
         ):
             with self.subTest(why):
                 self.lines[status.LAST_ATTEMPT] = f"2026-12-24 07:00, stopped: {why}"
@@ -456,7 +457,7 @@ class TheWatcher(Fixture):
 
     def test_a_lock_that_cannot_be_opened_is_no_stopped_watcher(self) -> None:
         self.system = status.System(watcher=True, cron=[])
-        with mock.patch.object(common, "work_on", side_effect=PermissionError):
+        with mock.patch.object(work_marks, "work_on", side_effect=PermissionError):
             self.assertEqual(self.standing().watching.state, "running")  # it wrote a moment ago
             self.beat(NOW - timedelta(hours=3))
             s = self.standing()
@@ -471,7 +472,7 @@ class TheWatcher(Fixture):
 
     def test_one_that_does_not_read_the_whole_board_is_said_with_its_log_and_the_restart(self) -> None:
         for began, problems in ((NOW, 0), (NOW - timedelta(hours=1), 1)):
-            self.dated(common._work_file("watcher"), began)
+            self.dated(work_marks._work_file("watcher"), began)
             self.beat(NOW - timedelta(hours=1))
             with self.subTest(began=began):
                 s = self.standing()
@@ -607,10 +608,10 @@ class TheNextRun(Fixture):
 
     def test_a_run_going_on_is_said_and_is_not_missed(self) -> None:
         self.lines[status.LAST_RUN] = "2026-12-23 07:04, 4 roles added"
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
-        self.addCleanup(common.end_work, work)
-        self.dated(common._work_file("run"), datetime(2026, 12, 24, 16, 40))
+        self.addCleanup(work_marks.end_work, work)
+        self.dated(work_marks._work_file("run"), datetime(2026, 12, 24, 16, 40))
         self.assertIn("one is going on, since today at 16:40. The last to end was yesterday at 07:04", self.screen())
 
 
@@ -1163,7 +1164,7 @@ class TheCommand(Fixture):
         with mock.patch.object(unfinished_notes, "finish_writes") as finish:
             self.screen()
         self.assertEqual({p: p.read_bytes() for p in self.root.rglob("*") if p.is_file() and p != note}, before)
-        self.assertEqual([p for p in self.state.rglob("*") if p.is_file()], [common._work_file("watcher")])
+        self.assertEqual([p for p in self.state.rglob("*") if p.is_file()], [work_marks._work_file("watcher")])
         finish.assert_not_called()
 
     def test_a_count_of_calls_that_cannot_be_read_is_said(self) -> None:

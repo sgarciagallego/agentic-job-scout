@@ -61,6 +61,7 @@ from rolecrawl import (
     systems,
     undo,
     watch,
+    work_marks,
 )
 from rolecrawl.common import config
 from rolecrawl.index_note import Role
@@ -1281,14 +1282,13 @@ def scheduling_on(
 @contextlib.contextmanager
 def watcher_at_work() -> Iterator[None]:
     """Hold the watcher's lock, as a live one does."""
-    from rolecrawl import common
 
-    work = common.start_work("watcher")
+    work = work_marks.start_work("watcher")
     assert work is not None
     try:
         yield
     finally:
-        common.end_work(work)
+        work_marks.end_work(work)
 
 
 def section(markdown: str, words: str) -> str:

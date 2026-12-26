@@ -37,8 +37,6 @@ from . import notify as alerts
 from .changes import set_aside
 from .collect import JOB_FEEDS, collect, network_fault
 from .common import (
-    ALREADY_GOING,
-    HUNG_AFTER,
     LISTINGS,
     LOGS,
     REVIEWS,
@@ -47,7 +45,6 @@ from .common import (
     Job,
     StateBusyError,
     config,
-    end_work,
     keeps_settings,
     key,
     load_state,
@@ -56,7 +53,6 @@ from .common import (
     save_state,
     saved,
     slug_ok,
-    start_work_soon,
     today,
     update_state,
 )
@@ -81,6 +77,7 @@ from .review import KEPT, Kept, review
 from .settings import ConfigError
 from .sites import never_read
 from .status import tell_hung_run, write_status
+from .work_marks import ALREADY_GOING, HUNG_AFTER, end_work, start_work_soon
 
 log = logging.getLogger(__name__)
 

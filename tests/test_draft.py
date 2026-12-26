@@ -39,6 +39,7 @@ from rolecrawl import (
     ui,
     verify_claims,
     watch,
+    work_marks,
 )
 
 from .support import CFG, held_files, made_up_ai, own_state_folder
@@ -231,7 +232,7 @@ class TheCommandStops(DraftCase):
         )
         self.assertNotIn("Drafting Acme", said)
         self.assertEqual({p: p.read_bytes() for p in self.folder.iterdir()}, before)
-        self.assertEqual(common.work_on(draft.work_name(self.folder)), "")  # nothing for the watcher to take up
+        self.assertEqual(work_marks.work_on(draft.work_name(self.folder)), "")  # nothing for the watcher to take up
 
     def test_a_master_cv_that_is_not_where_it_is_said_to_be_is_named(self) -> None:
         gone = Path(self.tmp.name) / "Gone.html"

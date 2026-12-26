@@ -463,6 +463,7 @@ rolecrawl/                 a clone of the repository
     ai_http.py        sends one request to an AI reached over a network; ai_responses.py speaks OpenAI's protocol, for every AI that takes it, and ai_gemini.py Google's
     ui.py             what the commands print: headings, prompts and colour
     log_lines.py      how a log line is written, for a person at a terminal and in a log file
+    work_marks.py     which work is going on, or was cut off: a run, the watcher, each draft
     common.py         paths, HTTP, text cleaning and state helpers
   scripts/            developer tooling: the commit-message check, build_reference.py and more
   tests/              unittest suite, the golden adverts (golden.json), the test settings (config.toml), the test user's evidence (evidence.md) and answers of each AI (ai/)

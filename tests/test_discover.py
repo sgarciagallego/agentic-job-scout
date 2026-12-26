@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import collect, common, discover, files
+from rolecrawl import collect, common, discover, files, work_marks
 from rolecrawl.collect import SourceDownError
 from rolecrawl.common import Refusal
 from tests.support import CFG, PATIENCE, forget_sites, own_state_folder, wait_for
@@ -273,9 +273,9 @@ class Sweeps(unittest.TestCase):
             return []
 
         rows = [{"ats": "ashby", "slug": str(n)} for n in range(10_000)]
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
-        self.addCleanup(common.end_work, work)
+        self.addCleanup(work_marks.end_work, work)
         with (
             mock.patch.object(discover, "light", light),
             mock.patch.object(discover, "LOOK_FOR_A_RUN", 0),
@@ -315,16 +315,16 @@ class Sweeps(unittest.TestCase):
             mock.patch.object(discover, "cached_registry") as read,
             mock.patch("sys.argv", ["discover"]),
         ):
-            work = common.start_work("discover")
+            work = work_marks.start_work("discover")
             assert work is not None
             with self.assertRaisesRegex(SystemExit, "Another search"):
                 discover.main()
-            common.end_work(work)
+            work_marks.end_work(work)
             (common.STATE / "robots.json").write_text("{", encoding="utf-8")
             with self.assertRaises(common.DamagedError):
                 discover.main()
         read.assert_not_called()
-        self.assertEqual(common.work_on("discover"), "")
+        self.assertEqual(work_marks.work_on("discover"), "")
 
     def test_a_lost_network_never_marks_the_registry_as_down(self) -> None:
         for why in (Refusal.UNREACHED, Refusal.NO_ANSWER, Refusal.NO_RULES):

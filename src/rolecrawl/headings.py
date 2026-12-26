@@ -21,10 +21,11 @@ from datetime import datetime
 from pathlib import Path
 
 from . import binned, cards, files, names, roles
-from .common import BACKUPS, Config, NoteChangedError, StateBusyError, locked, work_on, write_note
+from .common import BACKUPS, Config, NoteChangedError, StateBusyError, locked, write_note
 from .draft import work_name
 from .index_note import Role
 from .watch import SETTLE, last_look
+from .work_marks import work_on
 
 Change = Callable[[Config, Path, str], str]  # a note's text as one of init's changes leaves it
 

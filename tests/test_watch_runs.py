@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import common, notify, watch
+from rolecrawl import common, notify, watch, work_marks
 
 from .support import RoleBoard, own_state_folder
 
@@ -29,10 +29,10 @@ class RunsThatNeverEnded(RoleBoard):
         self.popen.return_value.poll.return_value = None
 
     def test_a_run_cut_off_with_the_watcher_is_started_again_once_that_day(self) -> None:
-        common._work_file("run").parent.mkdir()
+        work_marks._work_file("run").parent.mkdir()
         for started in (1, 2, 2, 2):  # each watcher is stopped during its run, which leaves its mark
             w = self.watcher()
-            common._work_file("run").write_bytes(b"1")
+            work_marks._work_file("run").write_bytes(b"1")
             w.daily_run()
             w.daily_run()
             self.assertEqual(self.popen.call_count, started)
@@ -51,27 +51,27 @@ class RunsThatNeverEnded(RoleBoard):
     def test_a_run_that_outlived_its_watcher_is_waited_for_and_not_started_again(self) -> None:
         self.watcher().daily_run()
         w = self.watcher()
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
         w.daily_run()
-        common.end_work(work)
+        work_marks.end_work(work)
         w.daily_run()
         self.popen.assert_called_once()
 
     def test_a_run_that_outlived_its_watcher_and_ended_while_none_ran_is_not_started_again(self) -> None:
         self.watcher().daily_run()
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
-        common.end_work(work)
+        work_marks.end_work(work)
         self.watcher().daily_run()
         self.popen.assert_called_once()
 
     def test_a_run_that_outlived_its_watcher_and_hangs_is_told_of_once(self) -> None:
-        work = common.start_work("run")
+        work = work_marks.start_work("run")
         assert work is not None
-        self.addCleanup(common.end_work, work)
+        self.addCleanup(work_marks.end_work, work)
         began = time.time() - watch.RUN_LIMIT - 1
-        os.utime(common._work_file("run"), (began, began))
+        os.utime(work_marks._work_file("run"), (began, began))
         with mock.patch.object(notify, "send") as send, mock.patch.object(notify, "heartbeat"):
             for w in (self.watcher(), self.watcher()):
                 w.daily_run()

@@ -92,6 +92,7 @@ ASK_PATHS = (
 # A feat touching one of these is Ask tier: it fetches from the network, says what may be fetched, or asks the user.
 FETCHING = (
     "ats*.py",
+    "careers_pages.py",
     "connections.py",
     "collect.py",
     "direct.py",

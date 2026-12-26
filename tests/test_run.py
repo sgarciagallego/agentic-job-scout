@@ -1610,9 +1610,9 @@ class SourceHealth(unittest.TestCase):
                 self.assertNotIn("not read.**", note)
 
     def test_every_reason_and_every_platform_has_its_words(self) -> None:
-        from rolecrawl import collect, names
+        from rolecrawl import ats, names
 
         never = {web.Refusal.NONE, web.Refusal.NOT_WEB, web.Refusal.NOT_PUBLIC, web.Refusal.TOO_LONG}
         self.assertEqual(set(publish.NOT_READ), set(web.Refusal) - never)
         self.assertEqual(set(publish.BOARDS_DID), {str(why) for why in web.FOR_NOW})
-        self.assertEqual(set(names.PLATFORMS), {*collect.READERS, "careers"})
+        self.assertEqual(set(names.PLATFORMS), {*ats.READERS, "careers"})

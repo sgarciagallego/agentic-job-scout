@@ -106,6 +106,7 @@ touches = "A job source, any outbound request"
 standards = "[RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html) for robots.txt, [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html), OWASP on [server-side request forgery](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)"
 paths = [
     "src/rolecrawl/ats*.py",
+    "src/rolecrawl/careers_pages.py",
     "src/rolecrawl/collect.py",
     "src/rolecrawl/connections.py",
     "src/rolecrawl/direct.py",

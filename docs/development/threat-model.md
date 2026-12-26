@@ -118,7 +118,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Every Python package CI and the image install is pinned and hashed | `requirements/`, [decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) |
 | A change to the checks is judged by the base branch's copy of them | `scripts/check_change.py`, [Workflow](workflow.md) |
 | Feeds are parsed by an expat that refuses entity bombs | The comment on the `ElementTree` import in `sources.py` |
-| A job board's slug is used only if its applicant tracking system (ATS) could have it, so its address stays on that ATS's host. A registry row, a found job board and a watchlist page are each checked | `job_boards.slug_ok` (`SLUGS`), in `discover.registry`, `job_boards.add_companies`, `collect.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
+| A job board's slug is used only if its applicant tracking system (ATS) could have it, so its address stays on that ATS's host. A registry row, a found job board and a watchlist page are each checked | `job_boards.slug_ok` (`SLUGS`), in `discover.registry`, `job_boards.add_companies`, `ats.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
 | `discover` clones one fixed repository, without submodules, and checks out some of its files. It commits nothing, merges nothing and applies no patch. It runs no `git fast-import`, no `git fast-export` and no Perl. The scan before a release passes a vulnerability that Debian has not fixed. Debian lists those for [git](https://security-tracker.debian.org/tracker/source-package/git) and [perl](https://security-tracker.debian.org/tracker/source-package/perl) | `discover.registry` (`REPO`) |
 | The image's own packages, git and Perl among them, follow Debian's security updates. A weekly audit reports a critical or high vulnerability that has a fix, and the image is rebuilt | `Dockerfile`, `.github/workflows/audit.yml`, [What a release publishes](releases-and-ci.md#what-a-release-publishes) |
 
@@ -192,7 +192,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | A body that takes over 120 seconds is no answer, a robots.txt included. The headers before it, and the lines around the parts of a body sent in chunks, have only the limit on each read. The 150 minutes that a run started by the watcher may take cover them | `connections.in_time` (`ANSWER_SECONDS`), [decision 0028](decisions/0028-limits-on-what-a-site-sends.md) |
 | One advert that cannot be read, or one role that cannot be written, never stops the others. The log names its source | `sources.read_each`, `run.publish_each` |
 | A CV file is read up to a limit: 50 MB, 40 pages and 10,000 words. Each part of a Word file is unpacked up to 20 MB. XML that declares a document type is refused, so no entity can grow or name another file. What kind of file it is comes from what it holds | `cv.read`, `cv._part`, `cv._Tree` |
-| An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `listings.clean` (`MAX_ADVERT`), `collect.ld_json`, `collect.job_links` |
+| An advert's markup is read in one pass, and the first 200,000 characters of its text are kept. A page written to be slow to read costs no more than any other of its size | `listings.clean` (`MAX_ADVERT`), `careers_pages.ld_json`, `careers_pages.job_links` |
 | A redirect's own body is closed unread | `web._WebRedirects` |
 
 OWASP asks for a limit on "the number of requests a single source entity can make", and to "Set timeouts and throttle processing" ([LLM10](https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/main/2_0_vulns/LLM10_UnboundedConsumption.md)). There is one daily count for everything, and none for each source ([Known gaps](#known-gaps)).
@@ -215,7 +215,7 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 | No proxy from the environment, and no FTP, file or data handler | `web.OPENER` and `connections.NO_REDIRECT_OPENER`, built without `build_opener` |
 | robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `web.allowed`, `web.wait_turn`, `web._WebRedirects`; `documented_apis` in `data/hosts.toml` |
 | An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `sites.NEVER_READ`, in `collect.advert`, `web._WebRedirects`, `ai_claude_code.CC_BLOCKED`, `ai_anthropic.web_tools` and `ai_responses.request` |
-| `careers_page` follows links on the same host only | `collect.careers_page` |
+| A careers page's links are followed on the same host only | `careers_pages.careers_page` |
 
 Outside the public-address rule, on purpose:
 

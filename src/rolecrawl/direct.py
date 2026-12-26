@@ -5,7 +5,7 @@ job feed's listing that passes the gate, look for it on the employer's job board
 tracking system, ATS):
 
 1. If the board's link is already the employer's ATS, keep it and remember that board.
-2. Otherwise look for the company's board on the ATS types `collect.board` reads, by
+2. Otherwise look for the company's board on the ATS types `ats.board` reads, by
    guessing slugs from the company name, and swap in the matching posting if one exists.
    A feed in `collect.KEEPS_LINK` keeps its own link as the one to apply with: only the
    posting's text and facts are used, and its address is kept as `employer_page`.
@@ -33,7 +33,8 @@ from datetime import date, timedelta
 from typing import Any
 
 from . import changes
-from .collect import KEEPS_LINK, board
+from .ats import board
+from .collect import KEEPS_LINK
 from .connections import NO_REDIRECT_OPENER
 from .job_boards import add_companies, board_of
 from .listings import Job, key

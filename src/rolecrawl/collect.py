@@ -11,7 +11,6 @@ give it by its address.
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
 import math
 import re
@@ -19,27 +18,16 @@ import sys
 import time
 import urllib.parse as up
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from enum import StrEnum
-from functools import partial
 from typing import Any
 from xml.etree import ElementTree
 
 from . import (
-    ats_ashby,
-    ats_breezy,
-    ats_greenhouse,
-    ats_hibob,
-    ats_lever,
-    ats_personio,
-    ats_pinpoint,
-    ats_recruitee,
-    ats_smartrecruiters,
-    ats_teamtailor,
-    ats_workable,
-    ats_workday,
+    ats,
+    careers_pages,
     changes,
     files,
     listings,
@@ -62,159 +50,6 @@ from .web import Refusal
 
 log = logging.getLogger("rolecrawl.collect")
 PROGRESS_EVERY = 15  # seconds between progress lines while reading
-
-
-# ---------- company job boards ----------
-
-
-# The reader for each ATS a company board can be on; careers pages are read by careers_page.
-READERS: dict[str, Callable[[str], list[Job]]] = {
-    "greenhouse": ats_greenhouse.read,
-    "ashby": ats_ashby.read,
-    "lever": ats_lever.read,
-    "workable": ats_workable.read,
-    "recruitee": ats_recruitee.read,
-    "pinpoint": ats_pinpoint.read,
-    "smartrecruiters": ats_smartrecruiters.read,
-    "workday": ats_workday.read,
-    "teamtailor": ats_teamtailor.read,
-    "personio": ats_personio.read,
-    "hibob": ats_hibob.read,
-    "breezy": ats_breezy.read,
-}
-
-
-def board(entry: dict[str, str]) -> list[Job]:
-    """Every listing on one company's job board, read by the reader for its ATS ([] for an unknown one).
-
-    Raises SourceDownError when the board gives no answer, and ValueError when its slug is one its ATS could never
-    have (`job_boards.slug_ok`): the slug becomes part of the address, and could otherwise point it at another host.
-    """
-    ats, s = entry["ats"], entry["slug"]
-    if ats == "careers":
-        return careers_page(s, entry.get("name", ""))
-    if ats in READERS and not slug_ok(entry):
-        log.warning("skipped the %s job board %r: its name holds characters no %s address can", ats, s, ats)
-        raise ValueError(f"{ats} job board {s!r} has a name its ATS could never have")
-    read = READERS.get(ats)
-    return read(s) if read else []
-
-
-# ---------- careers pages on no supported ATS: schema.org JobPosting ----------
-
-SCRIPT = re.compile(r"(?i)<script([^>]*)>")
-LD_JSON = re.compile(r'(?is).type=["\']application/ld\+json["\']')
-HREF = re.compile(r'(?i)href=["\']([^"\'#]*)["\']')
-JOB_PATH = re.compile(r"(?is)/(?:jobs?|careers?|positions?|roles?|vacanc(?:y|ies)|openings?)/.")
-
-
-def ld_json(html: str) -> Iterator[str]:
-    """What each JSON-LD script in a page holds, going over the page once, however many scripts it opens."""
-    for part in re.split(r"(?i)</script>", html)[:-1]:  # what follows the last closing tag closes no script
-        tags = part.rfind(">") + 1  # an opening tag past here never ends
-        if opened := next((m for m in SCRIPT.finditer(part, 0, tags) if LD_JSON.search(m[1])), None):
-            yield part[opened.end() :]
-
-
-def job_links(html: str) -> list[str]:
-    """The address of each link in a page whose path looks like a job's."""
-    return [href for href in HREF.findall(html) if JOB_PATH.search(href)]
-
-
-def job_postings(html: str) -> list[dict[str, Any]]:
-    """Every schema.org JobPosting in a page's JSON-LD, including inside lists and @graph."""
-    found: list[dict[str, Any]] = []
-
-    def walk(node: object) -> None:
-        if isinstance(node, list):
-            for n in node:
-                walk(n)
-        elif isinstance(node, dict):
-            kind = node.get("@type")
-            if kind == "JobPosting" or (isinstance(kind, list) and "JobPosting" in kind):
-                found.append(node)
-            for v in node.values():
-                if isinstance(v, (list, dict)):
-                    walk(v)
-
-    for block in ld_json(html or ""):
-        try:
-            walk(json.loads(block.strip()))
-        except ValueError:
-            continue
-    return found
-
-
-def posting_job(p: dict[str, Any], page_url: str, company: str) -> Job:
-    """One JobPosting as a listing."""
-    org = p.get("hiringOrganization")
-    co = (org.get("name") if isinstance(org, dict) else org) or company
-    places = []
-    for loc in p.get("jobLocation") or []:
-        addr = (loc or {}).get("address") if isinstance(loc, dict) else None
-        if isinstance(addr, dict):
-            places.append(", ".join(str(addr.get(k)) for k in ("addressLocality", "addressCountry") if addr.get(k)))
-        elif isinstance(addr, str):
-            places.append(addr)
-    for req in p.get("applicantLocationRequirements") or []:
-        if isinstance(req, dict) and req.get("name"):
-            places.append(f"Remote ({req['name']})")
-    if p.get("jobLocationType") == "TELECOMMUTE" and not any("Remote" in x for x in places):
-        places.append("Remote")
-    salary = p.get("baseSalary") or {}
-    value = salary.get("value") if isinstance(salary, dict) else None
-    pay = ""
-    if isinstance(value, dict) and (value.get("minValue") or value.get("value")):
-        lo, hi = value.get("minValue") or value.get("value"), value.get("maxValue") or ""
-        pay = listings.pay_text(lo, hi, salary.get("currency"))
-    kind = p.get("employmentType")
-    listing = listings.job(
-        "careers",
-        co,
-        p.get("title"),
-        "; ".join(places),
-        p.get("datePosted"),
-        p.get("url") or page_url,
-        pay,
-        ", ".join(kind) if isinstance(kind, list) else kind,
-        p.get("description"),
-    )
-    return listings.with_links(listing, *(str(org.get(k)) for k in ("sameAs", "url") if isinstance(org, dict)))
-
-
-def careers_page(url: str, company: str = "", max_pages: int = 30) -> list[Job]:
-    """Listings from a careers page that marks its jobs up with schema.org JobPosting.
-
-    Reads the page itself, then up to `max_pages` job links on the same site, since many
-    careers pages only put the markup on each job's own page. When robots.txt closes the site a job link
-    redirects to, or that site cannot be reached, SourceDownError carries the jobs that were read: the source answered
-    only in part, so no role of it is taken for closed.
-    """
-    if never_read(url):  # run.watchlist_boards leaves one out; a row in companies.json reaches here
-        log.warning("Skipped the careers page of %s: it is on a site rolecrawl never reads", company or "a company")
-        raise sources.SourceDownError(url, why=Refusal.ROBOTS)
-    html = sources.must(url)
-    jobs = sources.read_each(job_postings(html), lambda p: posting_job(p, url, company))
-    if jobs:
-        return jobs
-    host = up.urlsplit(url).netloc
-    links = []
-    for href in job_links(html):
-        link = up.urljoin(url, href)
-        if up.urlsplit(link).netloc == host and link.rstrip("/") != url.rstrip("/") and link not in links:
-            links.append(link)
-    closed: Refusal | None = None
-    for link in links[:max_pages]:
-        if not web.allowed(link):  # the page's own robots.txt leaves this one out, such as a form to apply
-            continue
-        found = web.fetch(link)
-        # One that passes is worth a second try, whatever the others say
-        if found.refused in {Refusal.ROBOTS, *web.FOR_NOW} and closed not in web.FOR_NOW:
-            closed = found.refused
-        jobs += sources.read_each(job_postings(found.body or ""), partial(posting_job, page_url=link, company=company))
-    if closed:
-        raise sources.SourceDownError(url, jobs, closed)
-    return jobs
 
 
 # ---------- one advert from its address (docs/development/decisions/0008-add-an-advert-by-hand.md) ----------
@@ -353,9 +188,6 @@ def pick(url: str, jobs: list[Job], slug: str = "") -> Job | None:
     return under[0] if len(under) == 1 else None
 
 
-ONE_POSTING = {"workday": ats_workday.posting, "smartrecruiters": ats_smartrecruiters.posting}
-
-
 def _from_board(entry: dict[str, str], url: str) -> Advert | None:
     """The advert at `url` read through its board's own reader, or None to try the page itself next.
 
@@ -365,10 +197,10 @@ def _from_board(entry: dict[str, str], url: str) -> Advert | None:
         return None
     others: list[Job] = []
     try:
-        if read_one := ONE_POSTING.get(entry["ats"]):
+        if read_one := ats.ONE_POSTING.get(entry["ats"]):
             found = read_one(entry["slug"], url)
         else:
-            others = board(entry)
+            others = ats.board(entry)
             found = pick(url, others, entry["slug"])
     except Exception:  # noqa: BLE001 - a board's answer is untrusted, and a bad one only means trying the page
         return None
@@ -442,9 +274,9 @@ def _from_page(url: str, company: str) -> Advert:
     def one(p: dict[str, Any]) -> Job | None:
         if code and code[1].lower() not in posting_ids(p.get("url") or ""):
             return None
-        return posting_job(p, url, company)
+        return careers_pages.posting_job(p, url, company)
 
-    jobs = sources.read_each(job_postings(page.body), one)
+    jobs = sources.read_each(careers_pages.job_postings(page.body), one)
     chosen = jobs[0] if len(jobs) == 1 else pick(url, jobs)
     if not chosen or not chosen["title"]:
         return Advert(Outcome.NO_POSTING)
@@ -801,7 +633,7 @@ def read_sources(extra: Iterable[dict[str, str]], feeds: bool) -> tuple[list[Job
     companies = load_companies()
     have = {(c["ats"], c["slug"].lower()) for c in companies}
     companies += [c for c in extra if (c["ats"], c["slug"].lower()) not in have]
-    tasks: list[Task] = [(board, c) for c in companies]
+    tasks: list[Task] = [(ats.board, c) for c in companies]
     last_read = load_state("feeds.json", {}) if feeds else {}
     with_feeds = feeds and feeds_due()
     if with_feeds:

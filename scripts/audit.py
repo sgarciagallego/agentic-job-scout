@@ -1568,19 +1568,19 @@ def read_for_real(ctx: Context) -> Reading:
         )
         os.environ.update({"ROLECRAWL_CONFIG": str(ctx.root / "tests" / "config.toml"), "ROLECRAWL_NO_AI": "1"})
         sys.path.insert(0, str(ctx.root / "src"))
-        from rolecrawl import collect, web
+        from rolecrawl import ats, collect, web
 
         log = logging.StreamHandler()
         log.setFormatter(OneLine())
         logging.getLogger().addHandler(log)
         listed, failed = known_boards()
-        boards = boards_to_ask(listed, collect.READERS, ctx.now.strftime("%Y-%m-%d"))
+        boards = boards_to_ask(listed, ats.READERS, ctx.now.strftime("%Y-%m-%d"))
         with mock.patch.object(collect, "load_companies", return_value=boards):
             adverts, health = collect.collect()
         web.save_robots()  # now, while its folder is there
         if offline := collect.network_fault(adverts, health):
             raise AuditError(str(offline))
-        return Reading(adverts, health, tuple(collect.READERS), collect.JOB_FEEDS, failed)
+        return Reading(adverts, health, tuple(ats.READERS), collect.JOB_FEEDS, failed)
 
 
 def check_platforms(ctx: Context) -> list[Finding]:

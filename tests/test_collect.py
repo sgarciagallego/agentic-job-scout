@@ -15,8 +15,10 @@ from typing import Any
 from unittest import mock
 from urllib.parse import urlsplit
 
+from rolecrawl import ats as platforms
 from rolecrawl import (
     ats_workday,
+    careers_pages,
     changes,
     collect,
     discover,
@@ -42,7 +44,7 @@ def read(ats: str, payload: Any) -> list[dict[str, Any]]:
         mock.patch.object(sources, "must_json", return_value=payload),
         mock.patch.object(web, "get_json", return_value=payload),
     ):
-        return collect.board({"ats": ats, "slug": "acme"})
+        return platforms.board({"ats": ats, "slug": "acme"})
 
 
 class EmployerPlace(unittest.TestCase):
@@ -329,14 +331,14 @@ def answered(pages: dict[str, Any]) -> tuple[list[tuple[str, dict[str, Any]]], A
 def board(
     ats: str, pages: dict[str, Any], slug: str = "acme", why: web.Refusal = web.Refusal.GONE, **entry: str
 ) -> tuple[list[Any], list[Any]]:
-    """The listings `collect.board` makes from `pages`, and every request it made, in order."""
+    """The listings `ats.board` makes from `pages`, and every request it made, in order."""
     asked, get = answered(pages)
     with (
         mock.patch.object(web, "get", side_effect=get),
         mock.patch.object(ats_workday, "workday_search", return_value=WORKDAY_FOUND),
         mock.patch.object(web, "why_no_answer", return_value=why),  # for a page not in `pages`
     ):
-        jobs = collect.board({"ats": ats, "slug": slug, **entry})
+        jobs = platforms.board({"ats": ats, "slug": slug, **entry})
     return jobs, [url for url, _ in asked]
 
 
@@ -372,7 +374,7 @@ class BoardReaders(unittest.TestCase):
     def test_hibob_and_workday_send_the_same_headers(self) -> None:
         asked, get = answered(BOARDS["hibob"])
         with mock.patch("rolecrawl.web.get", side_effect=get):
-            collect.board({"ats": "hibob", "slug": "acme"})
+            platforms.board({"ats": "hibob", "slug": "acme"})
         self.assertEqual(asked[0][1], {"headers": {"companyIdentifier": "acme"}})
         asked, get = answered(BOARDS["workday"])
         with (
@@ -380,7 +382,7 @@ class BoardReaders(unittest.TestCase):
             mock.patch.object(web, "why_no_answer", return_value=web.Refusal.GONE),
             mock.patch.object(ats_workday, "workday_search", return_value=WORKDAY_FOUND) as search,
         ):
-            collect.board({"ats": "workday", "slug": "acme/wd3/Careers"})
+            platforms.board({"ats": "workday", "slug": "acme/wd3/Careers"})
         search.assert_called_once_with("acme/wd3/Careers")
         accept = {"headers": {"Accept": "application/json"}}
         self.assertEqual(
@@ -422,12 +424,12 @@ class BoardReaders(unittest.TestCase):
                 for ats in ("greenhouse", "ashby", "workable", "recruitee", "pinpoint", "smartrecruiters")
             },
         }
-        self.assertEqual({*cases, "workday"}, set(collect.READERS))
+        self.assertEqual({*cases, "workday"}, set(platforms.READERS))
         for ats, pages in cases.items():
             with self.subTest(ats), self.assertRaises(sources.SourceDownError):
                 board(ats, pages)
         with mock.patch.object(web, "get_json", return_value={}), self.assertRaises(sources.SourceDownError):
-            collect.board({"ats": "workday", "slug": "acme/wd5/Careers"})
+            platforms.board({"ats": "workday", "slug": "acme/wd5/Careers"})
         with mock.patch.object(web, "_last_fetch", threading.local()):
             self.assertEqual(web.why_no_answer(), web.Refusal.ODD)  # the site answered, so the reason is that
 
@@ -494,9 +496,11 @@ class BoardReaders(unittest.TestCase):
 
     def test_a_careers_page_is_read_by_careers_page_with_the_company_name(self) -> None:
         listing = [{"title": "Frontend Engineer"}]
-        with mock.patch.object(collect, "careers_page", return_value=listing) as page:
-            self.assertIs(collect.board({"ats": "careers", "slug": "https://acme.test/jobs", "name": "Acme"}), listing)
-            collect.board({"ats": "careers", "slug": "https://bolt.test/jobs"})
+        with mock.patch.object(careers_pages, "careers_page", return_value=listing) as page:
+            self.assertIs(
+                platforms.board({"ats": "careers", "slug": "https://acme.test/jobs", "name": "Acme"}), listing
+            )
+            platforms.board({"ats": "careers", "slug": "https://bolt.test/jobs"})
         self.assertEqual(
             page.call_args_list, [mock.call("https://acme.test/jobs", "Acme"), mock.call("https://bolt.test/jobs", "")]
         )
@@ -1089,7 +1093,7 @@ class MissingParts(unittest.TestCase):
 
     def test_a_careers_page_salary_with_no_currency_leaves_it_out(self) -> None:
         posting = {"title": "Dev", "baseSalary": {"currency": None, "value": {"minValue": 50000, "maxValue": 60000}}}
-        self.assertEqual(collect.posting_job(posting, "https://acme.test/jobs", "Acme")["pay"], "50000-60000")
+        self.assertEqual(careers_pages.posting_job(posting, "https://acme.test/jobs", "Acme")["pay"], "50000-60000")
 
 
 class FeedsThatGiveNoAnswer(unittest.TestCase):
@@ -1330,7 +1334,7 @@ class BoardSlugsChecked(unittest.TestCase):
 
     def test_a_board_with_a_bad_slug_is_skipped_without_a_request(self) -> None:
         for ats, slug in (("recruitee", "x.example/?"), ("ashby", "../x"), ("workday", "x.example/wd1/s")):
-            with self.subTest(ats), self.assertRaises(ValueError), self.assertLogs("rolecrawl.collect", "WARNING"):
+            with self.subTest(ats), self.assertRaises(ValueError), self.assertLogs("rolecrawl.ats", "WARNING"):
                 board(ats, {}, slug=slug)
 
     def test_an_advert_address_with_an_odd_slug_tries_the_page_and_never_the_board(self) -> None:
@@ -1499,7 +1503,7 @@ class OneAdvertFromABoard(unittest.TestCase):
             mock.patch.object(ats_workday, "workday_search", return_value=search),
             mock.patch.object(wanted_jobs, "title_ok", return_value=True),
         ):
-            self.assertEqual(collect.board({"ats": "workday", "slug": "acme/wd3/Careers"}), [found.job])
+            self.assertEqual(platforms.board({"ats": "workday", "slug": "acme/wd3/Careers"}), [found.job])
         self.assertEqual(found.job["url"], detail["externalUrl"])
 
     def test_a_workday_advert_without_a_posting_path_or_details_tries_the_page_itself(self) -> None:
@@ -1533,7 +1537,7 @@ class OneAdvertFromABoard(unittest.TestCase):
             mock.patch.object(web, "get", side_effect=get),
             mock.patch.object(wanted_jobs, "title_ok", return_value=True),
         ):
-            self.assertEqual(collect.board({"ats": "smartrecruiters", "slug": "Acme"}), [found.job])
+            self.assertEqual(platforms.board({"ats": "smartrecruiters", "slug": "Acme"}), [found.job])
 
 
 SHORT, FULL = GIVEN["workable"][1], GIVEN["workable"][0]  # Workable's two links to one advert
@@ -1734,7 +1738,7 @@ class SecondTry(unittest.TestCase):
 
         companies = [dict(zip(("ats", "slug"), name.split(":", 1), strict=True)) for name in left]
         with (
-            mock.patch.object(collect, "board", board),
+            mock.patch.object(platforms, "board", board),
             mock.patch.object(collect, "load_companies", return_value=companies),
             mock.patch.object(collect, "feeds_due", return_value=False),
             mock.patch.object(pace, "rest_left", return_value=rest) as rested,
@@ -1750,7 +1754,7 @@ class SecondTry(unittest.TestCase):
 
     def test_a_board_on_any_platform_is_read_on_the_second_try(self) -> None:
         passing = sorted(web.FOR_NOW)
-        for ats in [*collect.READERS, "careers"]:
+        for ats in [*platforms.READERS, "careers"]:
             for why in passing:
                 with self.subTest(ats, why=why):
                     jobs, health, slept = self.collected({f"{ats}:acme": [why, 2]}, rest=120)
@@ -1836,7 +1840,7 @@ class SecondTry(unittest.TestCase):
             raise sources.SourceDownError("https://acme.example", why=why.pop(0))
 
         with (
-            mock.patch.object(collect, "board", board),
+            mock.patch.object(platforms, "board", board),
             mock.patch.object(collect, "load_companies", return_value=[{"ats": "ashby", "slug": "acme"}]),
             mock.patch.object(collect, "to_ask_again", side_effect=lambda boards, *_: boards),
         ):
@@ -1852,7 +1856,7 @@ class SecondTry(unittest.TestCase):
             return []
 
         with (
-            mock.patch.object(collect, "board", board),
+            mock.patch.object(platforms, "board", board),
             mock.patch.object(collect, "load_companies", return_value=[{"ats": "ashby", "slug": "acme"}]),
         ):
             collect.collect(feeds=False)
@@ -1878,7 +1882,7 @@ class SecondTry(unittest.TestCase):
                 mock.patch.object(web, "why_no_answer", return_value=why),
                 self.assertRaises(sources.SourceDownError) as down,
             ):
-                collect.board({"ats": "lever", "slug": "acme"})
+                platforms.board({"ats": "lever", "slug": "acme"})
             self.assertEqual((got.call_count, down.exception.why), (asked, why))
 
     def test_an_advert_whose_text_was_refused_is_left_for_the_second_try_and_never_kept_without_it(self) -> None:
@@ -1896,7 +1900,7 @@ class SecondTry(unittest.TestCase):
                 mock.patch.object(web, "why_no_answer", return_value=why),
             ):
                 try:
-                    return collect.board({"ats": "workday", "slug": "acme/wd5/Careers"}), None
+                    return platforms.board({"ats": "workday", "slug": "acme/wd5/Careers"}), None
                 except sources.SourceDownError as e:
                     return e.jobs, e.why
 
@@ -1920,7 +1924,7 @@ class SecondTry(unittest.TestCase):
             mock.patch.object(web, "why_no_answer", return_value=web.Refusal.BUSY),
             self.assertRaises(sources.SourceDownError) as down,
         ):
-            collect.board({"ats": "smartrecruiters", "slug": "acme"})
+            platforms.board({"ats": "smartrecruiters", "slug": "acme"})
         self.assertEqual(["Build it." in j["text"] for j in down.exception.jobs], [True])
 
     def test_a_posting_that_answers_without_its_details_is_left_for_the_second_try_too(self) -> None:
@@ -1941,7 +1945,7 @@ class SecondTry(unittest.TestCase):
                     mock.patch.object(web, "_last_fetch", threading.local()),
                     self.assertRaises(sources.SourceDownError) as down,
                 ):
-                    collect.board({"ats": ats, "slug": slug})
+                    platforms.board({"ats": ats, "slug": slug})
                 self.assertEqual((down.exception.jobs, down.exception.why), ([], web.Refusal.ODD))
 
     def test_a_careers_page_gives_the_reason_that_a_second_try_can_help(self) -> None:
@@ -1949,15 +1953,15 @@ class SecondTry(unittest.TestCase):
         said = [web.Refusal.ROBOTS, web.Refusal.BUSY, web.Refusal.ROBOTS]
         with (
             mock.patch.object(sources, "must", return_value=page),
-            mock.patch.object(collect, "job_links", return_value=[f"/jobs/{n}" for n in range(3)]),
+            mock.patch.object(careers_pages, "job_links", return_value=[f"/jobs/{n}" for n in range(3)]),
             mock.patch.object(web, "allowed", return_value=True),
             mock.patch.object(web, "fetch", side_effect=[web.Fetched(None, why) for why in said]),
             self.assertRaises(sources.SourceDownError) as down,
         ):
-            collect.careers_page("https://acme.example/careers")
+            careers_pages.careers_page("https://acme.example/careers")
         self.assertEqual(down.exception.why, web.Refusal.BUSY)
-        with self.assertLogs("rolecrawl.collect", "WARNING"), self.assertRaises(sources.SourceDownError) as down:
-            collect.careers_page("https://www.linkedin.com/company/acme/jobs")
+        with self.assertLogs("rolecrawl.careers_pages", "WARNING"), self.assertRaises(sources.SourceDownError) as down:
+            careers_pages.careers_page("https://www.linkedin.com/company/acme/jobs")
         self.assertEqual(down.exception.why, web.Refusal.ROBOTS)
 
     def test_with_most_boards_silent_the_network_is_the_cause_and_nothing_is_asked_twice(self) -> None:
@@ -1985,7 +1989,7 @@ class SecondTry(unittest.TestCase):
                 stack.enter_context(mock.patch.object(collect, name, fake))
             boards = [{"ats": "ashby", "slug": str(n)} for n in range(9)]
             stack.enter_context(mock.patch.object(collect, "load_companies", return_value=boards))
-            stack.enter_context(mock.patch.object(collect, "board", return_value=[]))
+            stack.enter_context(mock.patch.object(platforms, "board", return_value=[]))
             stack.enter_context(mock.patch.object(collect, "feeds_due", return_value=True))
             collect.collect()
         feed.assert_called_once()
@@ -1999,7 +2003,7 @@ class SecondTry(unittest.TestCase):
             mock.patch.object(web, "why_no_answer", return_value=web.Refusal.BUSY),
             self.assertRaises(sources.SourceDownError) as down,
         ):
-            collect.board({"ats": "workday", "slug": "acme/wd5/Careers"})
+            platforms.board({"ats": "workday", "slug": "acme/wd5/Careers"})
         self.assertEqual((len(down.exception.jobs), down.exception.why), (1, web.Refusal.BUSY))
 
 
@@ -2204,15 +2208,16 @@ class HostilePages(unittest.TestCase):
         <script <script type="application/ld+json">[{"@type": "JobPosting", "title": "B"}]</script>
         <a href="/jobs/1">A</a><a href='/about'>B</a><a href="/careers/">C</a><a href="/x/roles/2#apply">D</a>
         <script type="application/ld+json">{"@type": "JobPosting", "title": "never closed"}"""
-        self.assertEqual([p["title"] for p in collect.job_postings(page)], ["A", "B"])
-        self.assertEqual(collect.job_links(page), ["/jobs/1"])
+        self.assertEqual([p["title"] for p in careers_pages.job_postings(page)], ["A", "B"])
+        self.assertEqual(careers_pages.job_links(page), ["/jobs/1"])
 
     def test_a_page_written_to_be_slow_takes_under_a_second(self) -> None:
         for unit in ('<script type="application/ld+json">', "<script ", "<script", '<a href="/jobs/', "/jobs/", "<a "):
             for start in ("", 'href="'):
                 page = start + unit * (200_000 // len(unit))
                 with self.subTest(unit=unit, start=start):
-                    self.assertLess(seconds(lambda: (collect.job_postings(page), collect.job_links(page))), 1)  # noqa: B023 - called at once
+                    took = seconds(lambda: (careers_pages.job_postings(page), careers_pages.job_links(page)))  # noqa: B023 - called at once
+                    self.assertLess(took, 1)
 
     def test_an_employers_page_full_of_greenhouse_addresses_takes_under_a_second(self) -> None:
         page = "greenhouse.io/embed/job_board?" * 7_000
@@ -2346,7 +2351,7 @@ class OneAdvertNeverFetched(unittest.TestCase):
     def test_a_careers_page_on_a_never_read_site_is_never_fetched(self) -> None:
         entry = {"ats": "careers", "slug": "https://www.glassdoor.co.uk/Jobs/acme", "name": "Acme"}
         with mock.patch.object(web, "get") as fetch, self.assertRaises(sources.SourceDownError):
-            collect.board(entry)
+            platforms.board(entry)
         fetch.assert_not_called()
 
     def test_a_site_whose_name_only_ends_like_a_never_read_one_is_read(self) -> None:

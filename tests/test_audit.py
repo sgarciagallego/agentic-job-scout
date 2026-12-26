@@ -1570,9 +1570,9 @@ class PlatformsAudit(unittest.TestCase):
         self.assertIn("its reader in `src/rolecrawl/ats_lever.py`", found["platform:lever"])
 
     def test_a_finding_names_a_file_that_reads_the_platform(self) -> None:
-        from rolecrawl import collect
+        from rolecrawl import ats
 
-        for platform in collect.READERS:
+        for platform in ats.READERS:
             with self.subTest(platform):
                 self.assertTrue((files.ROOT / audit.reader(platform).strip("`")).is_file())
 
@@ -1670,11 +1670,11 @@ class PlatformsAudit(unittest.TestCase):
         self.assertEqual(asked, {"ashby": 6, "pinpoint": 15, "hibob": 2})
 
     def test_every_platform_has_a_job_board_to_ask_when_the_registry_is_read(self) -> None:
-        from rolecrawl import collect, discover
+        from rolecrawl import ats, discover
 
         listed = {*discover.TYPES, *audit.MORE_BOARDS}
-        self.assertEqual(set(collect.READERS) - listed, set())
-        self.assertLessEqual({*audit.CLOSED, *audit.REFUSES_GITHUB, *audit.MORE_A_DAY}, set(collect.READERS))
+        self.assertEqual(set(ats.READERS) - listed, set())
+        self.assertLessEqual({*audit.CLOSED, *audit.REFUSES_GITHUB, *audit.MORE_A_DAY}, set(ats.READERS))
 
     def test_a_reading_leaves_the_persons_own_folders_and_settings_alone(self) -> None:
         """It runs in a process of its own, as the job does, with no name that resolves and no git."""

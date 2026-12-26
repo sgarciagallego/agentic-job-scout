@@ -243,6 +243,10 @@ class OneSite(unittest.TestCase):
                 self.ask("slow.example", "slow.example")
                 self.assertEqual(self.sent[1][1] - self.sent[0][1], kept)
                 self.clock.now += 60
+        with mock.patch.dict(pace.HOSTS, max_gap=20):  # as the watcher does when you save your own hosts.toml
+            self.sent.clear()
+            self.ask("slow.example", "slow.example")
+            self.assertEqual(self.sent[1][1] - self.sent[0][1], 20)
 
     def test_the_search_for_new_companies_goes_slower_whatever_the_settings_say(self) -> None:
         pace.unhurried(pace.discover_gap())

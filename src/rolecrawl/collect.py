@@ -267,15 +267,21 @@ def network_fault(jobs: list[Job], health: dict[str, dict[str, Any]]) -> str:
 
 def none_came_in(health: dict[str, dict[str, Any]]) -> names.Reason:
     """What to say when no advert came in, and the network is not the cause (network_fault)."""
-    resting = {name: h for name, h in health.items() if h.get("why") == Refusal.BUSY}
-    if not resting:
+    refused, resting = (
+        {source_of(name) for name, h in health.items() if h.get("why") == why}
+        for why in (Refusal.REFUSED, Refusal.BUSY)
+    )
+    silent, _ = sources_down(health, network=True)
+    if not (refused or resting or silent):
         return names.Reason(
             "No advert came in, though the job boards and feeds were reached. Nothing was changed. Try again later.",
             "No job board gave an advert, which is unusual. The next run tries again.",
         )
-    so_many, of = (len(set(map(source_of, names_of))) for names_of in (resting, health))
-    asked = f"{so_many:,} of {of:,} job boards and feeds asked rolecrawl to wait"
-    until = max(h.get("until", 0.0) for h in resting.values())
+    did = {"refused to answer": len(refused), "gave no answer": silent, "asked rolecrawl to wait": len(resting)}
+    (what, n), *more = [(what, n) for what, n in did.items() if n]
+    of = f"{n:,} of {len(set(map(source_of, health))):,} job boards and feeds {what}"
+    asked = ui.joined([of, *(f"{n:,} {what}" for what, n in more)])
+    until = max((h.get("until", 0.0) for h in health.values() if h.get("why") == Refusal.BUSY), default=0.0)
     by = f", the longest until {pace.in_words(until)}" if until else ""
     return names.Reason(
         f"No advert came in: {asked}{by}. Nothing was changed. Run this again {'then' if until else 'later'}.",

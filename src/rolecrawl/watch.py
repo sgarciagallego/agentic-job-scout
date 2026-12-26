@@ -562,7 +562,8 @@ class Watcher:
         if saved or self.settings.wrong != said:
             log.warning("%s", self.settings.wrong)
         if first:
-            file = next((f"{name}.toml" for name in LISTS if f"{name}.toml" in why), "config.toml")
+            folder = "the data folder" if f"{ui.short(files.user_dir() / 'data')} cannot" in why else "config.toml"
+            file = next((f"{name}.toml" for name in LISTS if f"{name}.toml" in why), folder)
             other = f"Your last change to {file} cannot be used. No run starts until it is right. Status.md says why."
             notify.send(self.cfg, names.ALERT + names.SETTINGS_WRONG, short(why, other))
 
@@ -2164,6 +2165,7 @@ def main() -> None:
     args = options()
     setup_logging(LOGS / "watch.log")
     read = SettingsFiles()
+    read.read = []  # your LISTS were read while the modules loaded, so the first look reads all of them again
     cfg = config()
     if (work := start_work_soon("watcher")) is None:
         sys.exit(

@@ -462,6 +462,9 @@ class WatcherWaits(Vault):
             mock.patch.object(watch, "config", return_value=self.cfg),
             mock.patch.object(watch, "setup_logging"),
             mock.patch.object(watch.Watcher, "show"),
+            mock.patch.object(
+                watch.Watcher, "new_settings"
+            ),  # else the first look takes the vault of tests/config.toml
             self.assertRaises(SystemExit) as stop,
         ):
             watch.main()

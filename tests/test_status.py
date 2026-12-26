@@ -1154,6 +1154,12 @@ class DamagedFiles(Fixture):
                 files.write_text(saved_files.saved(name), held)
             self.assertEqual({p.label for p in self.standing().problems}, every)
 
+    def test_a_file_there_that_rolecrawl_did_not_save_is_none_of_its_business(self) -> None:
+        for name in ("seen copy.json", "mine.json"):
+            for folder in (saved_files.STATE, saved_files.saved("companies.json").parent):
+                files.write_text(folder / name, '["half')
+        self.assertEqual(self.standing().problems, [])
+
     def test_they_are_named_while_the_settings_have_a_mistake(self) -> None:
         self.save_config("office_days_max = 9")
         files.write_text(saved_files.saved("seen.json"), "[")

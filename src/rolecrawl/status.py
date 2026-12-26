@@ -691,9 +691,10 @@ def mistaken_lists() -> list[Problem]:
 def damaged_files() -> list[Problem]:
     """Each saved file that is damaged, as most of them stop a run, and the job boards of your own that no run can read."""
     found, mine = [], saved_files.saved("companies.json")
-    there = {*saved_files.STATE.glob("*.json"), *mine.parent.glob("*.json")}
-    for path in sorted(path for path in there if path.name not in saved_files.FETCHED_AGAIN):
+    for path in sorted(map(saved_files.saved, saved_files.OURS - saved_files.FETCHED_AGAIN)):
         with suppress(OSError):  # one that is gone since, or that your account cannot open
+            if not path.exists():
+                continue
             try:
                 saved_files.load_state(path.name, [] if path.name in (mine.name, "seen.json") else {})
                 if path == mine and (names_of := job_boards.never_read()):

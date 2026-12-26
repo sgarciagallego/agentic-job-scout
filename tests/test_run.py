@@ -21,6 +21,7 @@ from unittest import mock
 from rolecrawl import (
     binned,
     changes,
+    collect,
     direct,
     evidence_file,
     export,
@@ -1521,6 +1522,36 @@ class LostNetwork(unittest.TestCase):
             "Only 1 advert came in: 6 of 6 job boards and feeds gave no answer. "
             "Check your internet connection, then run this again. Nothing was changed.",
         )
+
+    def test_with_no_advert_it_is_said_how_many_refused_and_how_many_gave_no_answer(self) -> None:
+        until = datetime(2026, 12, 26, 18, 44, 30).timestamp()
+        refused: dict[str, Any] = {"ok": False, "why": web.Refusal.REFUSED}
+        away: dict[str, Any] = {"ok": False, "why": web.Refusal.UNREACHED}
+        busy: dict[str, Any] = {"ok": False, "why": web.Refusal.BUSY, "until": until}
+        for each, said in (
+            (
+                [refused] * 5,
+                "5 of 5 job boards and feeds refused to answer. Nothing was changed. Run this again later.",
+            ),
+            (
+                [refused] * 3 + [away] * 7,
+                (
+                    "3 of 10 job boards and feeds refused to answer and 7 gave no answer. Nothing was changed. "
+                    "Run this again later."
+                ),
+            ),
+            (
+                [refused, away, busy, {"ok": True}],
+                (
+                    "1 of 4 job boards and feeds refused to answer, 1 gave no answer and 1 asked rolecrawl to wait, the "
+                    "longest until 18:45 on 26 December. Nothing was changed. Run this again then."
+                ),
+            ),
+        ):
+            health: dict[str, dict[str, Any]] = {f"ashby:{n}": h for n, h in enumerate(each)}
+            with self.subTest(said):
+                self.assertEqual(collect.network_fault([], health), "")
+                self.assertEqual(collect.none_came_in(health), f"No advert came in: {said}")
 
     def test_a_day_with_no_advert_anywhere_is_not_called_a_lost_network(self) -> None:
         busy = {"ok": False, "why": web.Refusal.BUSY}

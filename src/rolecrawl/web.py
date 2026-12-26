@@ -297,7 +297,7 @@ def _rules(origin: str, found: dict[str, Any]) -> tuple[robots.Robots | None, fl
     if not 200 <= status < 300 or not text.strip():
         return None, 0.0
     rules = robots.Robots(text, "rolecrawl")
-    return rules, min(rules.delay, float(pace.HOSTS["max_gap"]))
+    return rules, rules.delay
 
 
 def _keep_robots(origin: str, found: dict[str, Any]) -> None:
@@ -413,7 +413,7 @@ def wait_turn(url: str) -> bool:
     parts = urllib.parse.urlsplit(url)
     host = parts.netloc.lower()
     _, delay = _robots_for(f"{parts.scheme}://{parts.netloc}")
-    return pace.take_turn(host, pace.gap_of(host, delay))
+    return pace.take_turn(host, pace.gap_of(host, min(delay, float(pace.HOSTS["max_gap"]))))
 
 
 class Refusal(StrEnum):

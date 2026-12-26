@@ -76,7 +76,8 @@ LOST_WITHOUT = {
     "companies.json": "the job boards that your runs found are then looked for again",
 }
 
-FETCHED_AGAIN = frozenset({"market_pay.json", "registry.json", "robots.json"})  # copies of what a site said
+# What a site said, and says again when it is asked
+FETCHED_AGAIN = frozenset({"market_pay.json", "registry.json", "rests.json", "robots.json"})
 
 
 def load_state(name: str, default: Any) -> Any:
@@ -103,7 +104,7 @@ def load_state(name: str, default: Any) -> Any:
         return found
     if name not in FETCHED_AGAIN:  # in another form than rolecrawl's, such as null, from another tool
         raise DamagedError(p)
-    _log.warning("%s is damaged, so what it held is fetched again", name)
+    _log.warning("%s is damaged, so it is started again", name)
     return default
 
 
@@ -155,6 +156,25 @@ SHARED_STATE = frozenset(
         "bin.json",
         "cards.json",
         "notices.json",
+    }
+)
+# Every file that rolecrawl saves in those folders. Any other there is yours, such as a copy that you made of one.
+OURS = frozenset(
+    {
+        *SHARED_STATE,
+        *SAVED_IN,
+        "board_only.json",
+        "cv.json",
+        "direct_misses.json",
+        "discover_last.json",
+        "feeds.json",
+        "init_answers.json",
+        "missing.json",
+        "older-notes.json",
+        "registry_status.json",
+        "source_health.json",
+        "status.json",
+        "watch.json",
     }
 )
 

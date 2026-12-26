@@ -497,7 +497,7 @@ def write_watcher_status(
         )
         lines[SETTINGS] = settings_wrong
         written = save_status(cfg, lines, system, watched=True, runs=runs)
-        keep_own(watcher=when)
+        keep_own(watcher=when, no_start="")  # so that a mistake which comes back is written again
         return written
 
 
@@ -522,7 +522,7 @@ def keep_own(**wrote: str) -> None:
             kept = dict(saved_files.load_state("status.json", {}))
         except (ValueError, TypeError):
             kept = {}
-        saved_files.save_state("status.json", kept | wrote)
+        saved_files.save_state("status.json", {k: v for k, v in (kept | wrote).items() if v != ""})
 
 
 # ---------- the vault, which can be on a drive that hangs ----------

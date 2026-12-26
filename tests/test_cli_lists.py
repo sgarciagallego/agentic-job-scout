@@ -662,6 +662,13 @@ class TheMemoryOfIt(Lists):
                 self.assertEqual(write.call_count, 2)
             self.now = began + timedelta(days=5)
 
+    def test_the_same_mistake_that_comes_back_the_same_day_is_written_in_the_note_again(self) -> None:
+        for _ in range(2):
+            self.start("watch", hosts="no gaps")
+            self.assertIn(status.NO_START, self.note.read_text(encoding="utf-8"))
+            self.save("hosts", (files.SHIPPED / "data" / "hosts.toml").read_text(encoding="utf-8"))
+            self.assertNotIn(status.NO_START, self.look())  # a watcher at work, as the list is right
+
     def test_a_list_that_is_half_mended_is_written_in_the_note_again(self) -> None:
         for why in ("no gaps", "no feeds"):
             self.save("hosts")

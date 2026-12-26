@@ -41,7 +41,7 @@ from .gate import Rules
 from .job_boards import add_companies, load_companies, slug_ok
 from .listings import job
 from .log_lines import setup_logging
-from .saved_files import load_state, save_state
+from .saved_files import load_state, save_state, saved
 from .settings_file import Config, config
 from .sources import SourceDownError, must_list, read_each
 from .wanted_jobs import title_ok
@@ -180,6 +180,18 @@ def name_of(r: Row) -> str:
 def place(r: Row) -> str:
     """The platform of a board, with the data centre for Workday: "workday wd5"."""
     return f"{r['ats']} {r['slug'].split('/')[1]}" if r["ats"] == "workday" else r["ats"]
+
+
+def had_enough() -> set[str]:
+    """The places where a run in the last day left REFUSED_IN_A_ROW job boards or more, as they asked for fewer requests."""
+    path = saved("source_health.json")
+    if not path.exists() or time.time() - path.stat().st_mtime > 86400:
+        return set()
+    busy = (
+        name.partition(":") for name, h in load_state("source_health.json", {}).items() if h.get("why") == Refusal.BUSY
+    )
+    at = Counter(place({"ats": ats, "slug": slug}) for ats, _, slug in busy)
+    return {where for where, n in at.items() if n >= REFUSED_IN_A_ROW}
 
 
 class Sweep:
@@ -321,7 +333,13 @@ def search(dry: bool) -> None:
         return bool(s) and s["s"] == "down" and now - s["t"] < RETRY_DOWN_DAYS * 86400
 
     every = [r for r in cached_registry() if (r["ats"], r["slug"].lower()) not in have]
-    rows = [r for r in every if not fresh_down(r)]
+    enough = had_enough() & set(map(place, every))
+    rows = [r for r in every if not fresh_down(r) and place(r) not in enough]
+    if enough:
+        log.warning(
+            "%s asked the last run for fewer requests, so the job boards there wait for the next search",
+            ui.joined(sorted(enough)),
+        )
     # Never-checked boards first, then those checked longest ago, so a sweep cut short by the
     # time limit picks up where it stopped tomorrow instead of rechecking the same boards.
     rows.sort(key=lambda r: (status.get(name_of(r)) or {"t": 0})["t"])
@@ -329,7 +347,7 @@ def search(dry: bool) -> None:
         "%d registry job boards not in companies.json; checking %d (skipping %d that gave no answer this week) (%.0fs)",
         len(every),
         len(rows),
-        len(every) - len(rows),
+        sum(map(fresh_down, every)),
         time.time() - t0,
     )
     sweep = Sweep(cfg, status, t0 + TIME_LIMIT, dry)

@@ -133,7 +133,7 @@ The message starts "No network", "No advert came in" or "Only … adverts came i
 2. If it does load, a firewall, a VPN or a DNS filter may block the job boards. Turn it off, or try another network.
 3. Run it again, or leave it to the next run.
 
-Your network works when the message says that they were reached, refused to answer or asked rolecrawl to wait. Try again later, or at the time that it names. You can also look for more companies with `./rolecrawl discover`.
+When the message says that the job boards and feeds were reached, refused to answer or asked rolecrawl to wait, your network is fine. Try again later, or at the time that it names. You can also look for more companies with `./rolecrawl discover`.
 
 ### A run added no roles, or not the one you expected
 

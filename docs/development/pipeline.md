@@ -37,6 +37,7 @@ Its log is `discover.log` in the logs folder: `~/.local/state/rolecrawl/logs/` o
 
 - Each platform is asked for one job board at a time, at most one request a second (`discover_gap` in `data/hosts.toml`). Workday is asked so at each of its data centres, within that one pace.
 - A platform that asks for fewer requests at three job boards in a row is left until the next sweep. So is one that refuses or gives no answer at 25 in a row. The others go on. Only job boards that were asked are written down.
+- A platform that asked a run in the last day for fewer requests, at three job boards or more, is left out of the sweep. For Workday, that is one data centre.
 - It stops after 40 minutes, without waiting for a job board that has yet to answer. It saves what it found every minute, so Ctrl+C or a restart loses little.
 - Job boards never checked go first, then those checked longest ago, so a sweep cut short carries on the next day.
 - Job boards that give no answer are skipped for a week (`registry_status.json`, in your state folder). One that was never asked, or whose platform refused, is not.

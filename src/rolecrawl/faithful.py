@@ -59,7 +59,7 @@ _CURRENCIES = {
 }
 _MONEY = re.compile(
     rf"(?:(?P<sign>[£$€])|\b(?P<code>GBP|USD|EUR) ?)?\b(?P<n>\d+(?:[.,]\d+)*)(?P<unit>{_UNIT})?"
-    r"(?: ?(?P<word>GBP|USD|EUR|pounds?|dollars?|euros?)\b)?",
+    r"(?: ?(?P<word>(?:GBP|USD|EUR|pounds?|dollars?|euros?)\b|[£$€](?!\d)))?",
     re.I,
 )
 
@@ -134,7 +134,10 @@ _DOUBT = re.compile(
     rf"|could(?:n't| not)|cannot be|no source|partial|disagree|conflict|differ\b|{_MAYBE.pattern}",
     re.I,
 )
-_DENIES = re.compile(r"\b(?:not|no|never|without|nobody|none|nothing|cannot)\b|n't\b", re.I)
+# "Not only" denies nothing, nor do the names "not-for-profit" and "no-code". "No-one" does
+_DENIES = re.compile(
+    r"\b(?:not(?! only\b|[- ]for[- ]profit\b)|no(?!-(?!one\b))|never|without|nobody|none|nothing|cannot)\b|n't\b", re.I
+)
 # In an answer these deny as well. "You have only a course in it" is "No certificate" in other words
 _DENIES_TOO = re.compile(
     rf"{_DENIES.pattern}|\b(?:beyond|few|lacks?|lacking|little|missing|neither|nor|only|outside|unable)\b", re.I
@@ -213,18 +216,37 @@ def _leaves_out(said: str, older: str, words: re.Pattern[str]) -> bool:
     return False
 
 
-def _still_there(older: str, texts: Iterable[str], words: re.Pattern[str]) -> bool:
-    """Whether one of these texts has most of an older sentence and a doubt, or a "not", as a red flag on it has."""
+def _still_there(older: str, new: Iterable[str], words: re.Pattern[str]) -> bool:
+    """Whether one of these new sentences has most of an older one and a doubt, or a "not", as a red flag on it has.
+
+    One sentence, and not a whole text: the "No" of "They sponsor visas. No pay is given" says nothing of visas.
+    """
     about = _about(older)
-    return any(words.search(text) and len(about & _about(text)) >= ENOUGH * len(about) for text in texts)
+    return any(words.search(said) and len(about & _about(said)) >= ENOUGH * len(about) for said in new)
+
+
+_NO_SUCH = re.compile(r"\W*(?:no|not)\b(?P<thing>.*)", re.I | re.S)
+_NOT_SHOWN = re.compile(
+    r"(?P<thing>.+?)\W+(?:(?:is|are) )?not (?:yet )?(?:evidenced|mentioned|shown)\b(?P<rest>.*)", re.I | re.S
+)
+_HAS_SOME = re.compile(r"\b(?:although|beyond|but|closest|however|nearest|only|related|some|though|while|yet)\b", re.I)
 
 
 def says_you_have(said: str, older: str) -> bool:
-    """Whether a few words are the very thing that an older line denies and says no more of: "a certificate" for "No certificate"."""
-    m = re.match(r"\W*(?:no|not)\b", older, re.I)
-    if not m or _DENIES_TOO.search(said) or re.search(r"\w", "".join(_CLAUSE_ENDS.split(older[m.end() :])[1:])):
+    """Whether a few words are the very thing that an older line denies: "a certificate" for "No certificate, which they want".
+
+    So are they for "A certificate, not yet evidenced". A line that goes on to say what you have of it is another matter.
+    """
+    if _DENIES_TOO.search(said) or not (about := _about(said)):
         return False
-    return bool(_about(said)) and _about(said) == _about(older)
+    if m := _NOT_SHOWN.match(older):
+        thing, after = m["thing"], m["rest"]
+    elif m := _NO_SUCH.match(older):
+        thing = _CLAUSE_ENDS.split(m["thing"])[0]
+        after = m["thing"][len(thing) :]
+    else:
+        return False
+    return about == _about(thing) and not _HAS_SOME.search(after)
 
 
 def about_the_same(one: str, other: str) -> bool:
@@ -245,16 +267,17 @@ def turned_round(texts: Iterable[str], given: str) -> tuple[str, str]:
 
     Each sentence of the texts is held against those that share the most words with it. When one of these has no doubt
     or no "not" either, it is taken to be the source. So this finds a word that was left out, as in "They sponsor visas".
-    A question, or what to ask for, says nothing that could be wrong. A doubt that another of the texts has is not missing.
+    A question, or what to ask for, says nothing that could be wrong. A doubt that another sentence has is not missing.
     """
-    texts, older = list(texts), [(sentence, _about(sentence)) for sentence in sentences(given)]
+    new = [sentence for text in texts for sentence in sentences(text)]
+    older = [(sentence, _about(sentence)) for sentence in sentences(given)]
     missing = {_DOUBT: "", _DENIES: ""}
-    for said in (sentence for text in texts for sentence in sentences(text) if not _ASKS.search(sentence)):
+    for said in (sentence for sentence in new if not _ASKS.search(sentence)):
         near = _nearest(said, older)
         for words, in_new in ((_DOUBT, _DOUBT), (_DENIES, _DENIES_TOO)):
             if missing[words] or not near or in_new.search(said):
                 continue
-            if all(_leaves_out(said, its, words) and not _still_there(its, texts, in_new) for its in near):
+            if all(_leaves_out(said, its, words) and not _still_there(its, new, in_new) for its in near):
                 missing[words] = near[0]
                 break
     return missing[_DOUBT], missing[_DENIES]

@@ -1346,8 +1346,8 @@ def offer_one_format(cfg: dict[str, Any], d: bool) -> None:
     )
     ui.item(
         f"{llm.chosen(cfg, 'review').provider.label} is sent what the two say of the job, your fit and the employer. "
-        "With it go the company, the job title, your first name and the candidate line of your settings. Lines with a "
-        "tick box are left out, and so are those that rolecrawl knows you typed."
+        "With it go the company, the job title, your first name, and your language and candidate line from the settings. "
+        "Lines with a tick box are left out, and so are those that rolecrawl knows you typed."
     )
     ui.item(
         "What you wrote, set and ticked stays as it is, and so do your documents. The Log's long entries get short."
@@ -1391,8 +1391,11 @@ def move_to_one_format(cfg: dict[str, Any], older: list[Path], with_ai: bool) ->
                 reformat.move(cfg, folder, with_ai)
             except reformat.LeftError as e:
                 ui.warn(f"Left {folder.name} as it was", str(e))
-                faults = faults + 1 if isinstance(e, reformat.FaultError) else faults
-                refused += [folder] if isinstance(e, reformat.RefusedError) else []
+                if isinstance(e, reformat.FaultError):
+                    faults += 1
+                elif isinstance(e, reformat.RefusedError):  # it answered, so nothing is wrong with the AI or the disk
+                    faults = 0
+                    refused.append(folder)
                 if faults == GIVE_UP_AFTER:
                     stop = f"{GIVE_UP_AFTER} roles in a row failed, so the others were not tried."
                     break

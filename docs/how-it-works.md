@@ -134,7 +134,7 @@ A claim in plain words can still get through, so read both before you send them.
 |---|---|
 | Rating an advert | The advert, `Evidence.md` and what your settings say about you |
 | Looking up a company | The advert, your country, your values and your language. Never your name or your experience |
-| Writing an [older role's](older-roles.md#what-the-ai-gets) notes again | The company, the job title and two of its notes, your first name and your `candidate` line |
+| Writing an [older role's](older-roles.md#what-the-ai-gets) notes again | The company, the job title and two of its notes, your first name, your language and your `candidate` line |
 | Writing a draft | All of the first row, with your master CV, your name and your own notes |
 
 A web page could try to trick the AI into passing on what it knows. So the request that reads the web knows almost nothing about you. Only Claude Code adds something: [your account's email address](ais.md#what-the-programs-are-given), when you signed in at claude.ai.

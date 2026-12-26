@@ -58,6 +58,8 @@ class Facts(unittest.TestCase):
             ("Raised $20 million", "Raised 20 million dollars", []),
             ("Raised 20 million", "Raised £20 million", []),
             ("Pays £46,000, which is €54,000 or USD 54,000", "Pays $54,000", []),
+            ("Pays 54.000 € a year", "Pays £54,000", ["£54000"]),
+            ("Pays 54.000 € a year", "Pays €54,000", []),
         ):
             with self.subTest(given, said=said):
                 self.assertEqual(faithful.invented(said, given), new)
@@ -185,6 +187,22 @@ class TurnedRound(unittest.TestCase):
                 said = given.removeprefix("Figures differ: ").replace(" not", "")
                 self.assertNotEqual(faithful.turned_round([said], given), ("", ""))
                 self.assertEqual(faithful.turned_round([said, other], given), ("", ""))
+
+    def test_the_no_of_another_sentence_in_the_same_text_makes_up_for_nothing(self) -> None:
+        given = "They do not sponsor visas for this role.\nNo pay is given."
+        self.assertEqual(self.found("They sponsor visas for this role. No pay is given.", given), (False, True))
+        given = "It has 48 people, by one estimate.\nThe pay is unclear."
+        self.assertEqual(self.found("It has 48 people. The pay is unclear.", given), (True, False))
+
+    def test_not_only_and_the_name_of_a_kind_of_firm_deny_nothing(self) -> None:
+        for given, said in (
+            ("A not-for-profit that trains 300 carers.", "A charity that trains 300 carers"),
+            ("They not only build ships but also mend them.", "They build ships and mend them"),
+            ("They sell no-code tools to hospitals.", "They sell tools to hospitals"),
+        ):
+            with self.subTest(given):
+                self.assertEqual(self.found(said, given), (False, False))
+        self.assertEqual(self.found("They answered the candidates", "No-one answered the candidates."), (False, True))
 
     def test_a_fact_told_wrongly_in_other_words_is_not_found(self) -> None:
         # What it cannot do, as decision 0067 says: it compares words, not what they mean

@@ -377,6 +377,8 @@ class WhatAMoveKeeps(OlderRoles):
             f"Not to be confused with [Fennelbridge]({home}/tea), which sells tea.",
             f"[This Fennelbridge]({home}) is unrelated.",
             f"There is another company of that name, at {home}.",
+            f"There is another company of that name. Its site is {home}.",
+            f"Another Fennelbridge, at {home}, sells tea.",
         ):
             with self.subTest(said):  # then none of the links to that one counts, wherever it is
                 red = both.replace("None found.", f"Nothing is wrong. {said} They answer fast.")
@@ -780,6 +782,11 @@ class AGapThatTheOlderNotesName(OlderRoles):
             ("No certificate in nursing", "only a course in nursing", False),
             ("No formal teaching, although you mentored juniors", "formal teaching", False),
             ("Certificate in nursing, not in teaching", "certificate in nursing", False),
+            ("No certificate in nursing, which the advert asks for", "certificate in nursing", True),
+            ("No certificate in nursing, only a course", "certificate in nursing", False),
+            ("Public speaking, not yet evidenced", "public speaking", True),
+            ("Public speaking (not evidenced)", "public speaking", True),
+            ("Public speaking not evidenced, though you taught a course", "public speaking", False),
         ):
             with self.subTest(gap, entry=entry):
                 given = f"- **Gap:** {gap}\n- **Gap:** Dutch: only a course in 2021"
@@ -790,6 +797,14 @@ class AGapThatTheOlderNotesName(OlderRoles):
         for answer, said in (
             ({"to_check": ["Is a course in Dutch enough?"]}, "- No work in health or social care, which"),
             ({"to_check": ["Is a course in Dutch enough?"], "lacks": ["nothing"]}, "- Dutch: only a course in 2021"),
+            (
+                {"to_check": ["Is a course in Dutch enough?"], "falls_short": "None."},
+                "The review names these gaps.\n\n- No work in health",
+            ),
+            (
+                {"nice_to_have": ["Dutch"], "falls_short": "You lack nothing that the advert asks for"},
+                "- **Asked for, and you lack:** none noted\n",
+            ),
             ({"nice_to_have": ["work in social care"]}, "**Asked for, and you lack:** none noted\n"),
             (
                 {"nice_to_have": ["work in social care"], "lacks": ["nothing else"]},
@@ -804,6 +819,16 @@ class AGapThatTheOlderNotesName(OlderRoles):
                 short = self.body(roles.INDEX)[layout.SHORT]
                 self.assertIn(said, short)
                 self.assertNotRegex(short, "(?i)nothing")
+
+    def test_a_gap_that_begins_with_nothing_is_one(self) -> None:
+        self.ai.return_value = ANSWER | {
+            "falls_short": "Nothing in your evidence shows Dutch",
+            "lacks": ["nothing beyond a course in Dutch"],
+        }
+        self.move()
+        short = self.body(roles.INDEX)[layout.SHORT]
+        self.assertIn("Nothing in your evidence shows Dutch.\n\n", short)
+        self.assertIn("**Asked for, and you lack:** nothing beyond a course in Dutch\n", short)
 
 
 class ADayThatDoesNotExist(OlderRoles):
@@ -1334,10 +1359,19 @@ class TheStepOfInit(OlderRoles):
         self.assertIn("3 roles in a row failed, so the others were not tried.", said)
         self.assertEqual(self.ai.call_count, 3)
 
+    def test_a_refused_answer_between_two_failures_shows_that_the_ai_answers(self) -> None:
+        for n in range(4):
+            self.role(f"Acme {n}, Writer - UK")
+        refused, failed = ANSWER | {"why_it_fits": "You did it in 77 days"}, llm.ClaudeError("no JSON in the answer")
+        self.ai.side_effect = [failed, refused, refused, failed, refused, refused, failed]
+        said = self.offer(True, False)
+        self.assertNotIn("in a row", said)
+        self.assertEqual(self.ai.call_count, 7)
+
     def test_before_it_asks_it_names_the_ai_and_what_that_is_sent(self) -> None:
         said = self.offer(False, False)
         self.assertRegex(said, r"\S+ is sent what the two say of the job, your fit and the employer\. With it go")
-        self.assertIn("the company, the job title, your first name and the candidate line of your settings", said)
+        self.assertIn("the company, the job title, your first name, and your language and candidate line from", said)
         self.assertIn('The whole older text stays in each note, folded under "Earlier research".', said)
 
     def test_roles_whose_answers_were_refused_are_counted_and_can_be_moved_without_the_ai(self) -> None:

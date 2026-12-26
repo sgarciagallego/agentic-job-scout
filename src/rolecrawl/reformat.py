@@ -386,7 +386,14 @@ def _empty(value: Any) -> bool:
     return all(layout.nothing(str(v)) for v in value) if isinstance(value, list) else layout.nothing(str(value or ""))
 
 
-_NO_GAP = re.compile(r"\s*(?:nothing|none|no gaps?|n/a)\b(?! of\b)", re.I)
+_NO_GAP = re.compile(r"\s*(?:nothing|none|no gaps?|n/a)\b(?! (?:of|beyond|but|except|more than|other than)\b)", re.I)
+# A whole sentence that denies every gap. "Nothing in your evidence shows Dutch" names one
+_LACKS_NOTHING = re.compile(
+    r"\s*(?:nothing|none|no gaps?|n/a)\W*"
+    r"|.*\b(?:lack|lacks|lacking|miss|misses|missing) nothing\b(?! (?:but|except|more than|other than)\b).*"
+    r"|(?:there (?:is|are) |you have )?no gaps?\b[^,;]*",
+    re.I | re.S,
+)
 
 
 def _real(gaps: Any) -> list[str]:
@@ -575,7 +582,7 @@ def _index(cfg: Config, old: Old, answer: Mapping[str, Any]) -> str:
     if any(answer.get(name) for name in GAP_LISTS):  # "none noted", as nobody read the advert again
         short = roles.inert(publish.where_you_fall_short({"verdict": answer}, "none noted", "none noted"))
     else:
-        main = layout.sentence(roles.inline(str(answer.get("falls_short") or "")))
+        main = layout.sentence(roles.inline(answer.get("falls_short") or ""))
         gaps = f"{main or 'The review names these gaps.'}\n\n{publish.listed(said.gaps)}" if said.gaps else main
         short = gaps or "No gap was written down."
     link = roles.link(cfg, old.name, roles.APPLICATION, roles.APPLICATION)
@@ -602,13 +609,17 @@ def _a_day(m: re.Match[str]) -> str:
 def _with_what_it_lacks(answer: Mapping[str, Any], said: Said) -> Mapping[str, Any]:
     """An answer with the older words for each sentence it has nothing for, so no new note denies what is known.
 
-    Its lists of gaps have only gaps, and not "nothing".
+    Its lists of gaps have only gaps, and not "nothing". It says of no known gap that there is none.
     """
     if not answer:
         return answer
     older = {"hiring_for": said.job, "why_it_fits": said.skills, "values_why": said.values}
     older = {name: text for name, text in older.items() if _empty(answer.get(name))}
-    return {**answer, **older, **{name: _real(answer.get(name)) for name in GAP_LISTS}}
+    gaps: dict[str, Any] = {name: _real(answer.get(name)) for name in GAP_LISTS}
+    if said.gaps or any(gaps.values()):
+        main = str(answer.get("falls_short") or "")
+        gaps["falls_short"] = "" if _LACKS_NOTHING.fullmatch(main) else main
+    return {**answer, **older, **gaps}
 
 
 _LINKS = re.compile(
@@ -636,6 +647,8 @@ def _top(cfg: Config, old: Old, above: str, says: str) -> tuple[str, str]:
     return "\n\n".join([head.rstrip("\n"), *filter(None, parts)]) + "\n", links
 
 
+# "It" and "Its site" in the sentence after one of these are the other company's too
+_OF_THE_SAME = re.compile(r"(?:He|It|Its|She|That|Their|They|This)\b")
 _ANOTHER = re.compile(
     r"\b(?:another|a different) (?:company|business|firm|organi[sz]ation)\b|\bnot to be confused\b|\bnot related\b"
     r"|\bno relation\b|\bnamesake\b|\bunrelated\b",
@@ -651,12 +664,16 @@ def _website(old: Old) -> str:
     said, ad = [*old.text.values()], old.folder / f"{roles.AD}.md"
     with contextlib.suppress(OSError, files.NotTextError):  # the move needs nothing of the advert
         said += [] if files.in_cloud(ad) else [files.note_text(ad)]
-    text = "\n".join(said)
-    another = {
-        _host(s) for said_of in faithful.sentences(text) if _ANOTHER.search(said_of) for s in website.sites(said_of)
-    }
+    text, company = "\n".join(said), old.role.value("company")
+    of_its_name = re.compile(rf"\b(?:another|a different|the other) {re.escape(company)}\b", re.I)
+    another, theirs = set[str](), False
+    for sentence in faithful.sentences(text):
+        theirs = bool(
+            _ANOTHER.search(sentence) or of_its_name.search(sentence) or (theirs and _OF_THE_SAME.match(sentence))
+        )
+        another |= {_host(site) for site in website.sites(sentence)} if theirs else set()
     links = [site for site in website.sites(text) if _host(site) not in another]
-    return website.from_links(old.role.value("company"), old.role.get(names.ADVERT.key), links)
+    return website.from_links(company, old.role.get(names.ADVERT.key), links)
 
 
 def _host(site: str) -> str:

@@ -23,7 +23,23 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import add, ai, cli, draft, files, llm, names, notify, publish, run, settings, tracker, ui, watch
+from rolecrawl import (
+    add,
+    ai,
+    cli,
+    draft,
+    files,
+    llm,
+    names,
+    notify,
+    publish,
+    restore,
+    run,
+    settings,
+    tracker,
+    ui,
+    watch,
+)
 from rolecrawl.names import plain
 
 from .support import CFG
@@ -64,7 +80,7 @@ def helps() -> dict[str, Any]:
     return {
         "add": parser_of(add.options, "rolecrawl add"),
         "watch": parser_of(watch.main, "rolecrawl watch"),
-        "restore": parser_of(watch.restore, "rolecrawl restore"),
+        "restore": parser_of(restore.main, "rolecrawl restore"),
     }
 
 

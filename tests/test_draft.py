@@ -34,6 +34,7 @@ from rolecrawl import (
     read_back,
     render,
     research,
+    restore,
     roles,
     ui,
     verify_claims,
@@ -412,7 +413,7 @@ class TheVaultGoes(DraftCase):
 
     def test_the_commands_stop_before_anything_when_the_vault_is_away(self) -> None:
         self.goes()
-        for module, command in ((draft, draft.main), (research, research.main), (watch, watch.restore)):
+        for module, command in ((draft, draft.main), (research, research.main), (restore, restore.main)):
             with (
                 self.subTest(module.__name__),
                 mock.patch.object(module, "config", return_value=self.cfg),
@@ -1174,7 +1175,7 @@ class DocumentsAlreadySent(DraftCase):
                 self.sent()
                 self.card("Not applying")
                 roles.archive(self.cfg, self.folder)
-                roles.restore(self.cfg, self.folder.name)
+                restore.restore(self.cfg, self.folder.name)
                 self.redrafted()
                 shutil.rmtree(self.docs / "Earlier documents")
                 (self.docs / ".applied").unlink()

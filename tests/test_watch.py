@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, common, draft, files, names, notify, roles, schedule, settings, ui, watch
+from rolecrawl import binned, cards, common, draft, files, names, notify, restore, roles, schedule, settings, ui, watch
 
 from .support import CFG, ROLE, Board, RoleBoard, held_files, own_state_folder, wait_for
 
@@ -189,12 +189,10 @@ class MovedCards(RoleBoard):
         send.assert_called_once()
 
     def test_an_archived_role_can_be_restored_and_is_not_archived_again(self) -> None:
-        from rolecrawl import roles
-
         self.role("Acme", '"Not applying"')
         w = self.watcher()
         w.look()
-        back = roles.restore(self.cfg, "acme")
+        back = restore.restore(self.cfg, "acme")
         self.assertEqual(back, self.roles / "Acme")
         self.assertIn('status: "Shortlisted"', (back / "Index.md").read_text(encoding="utf-8"))
         long_ago = time.time() - 60
@@ -950,17 +948,15 @@ class Restore(unittest.TestCase):
     def test_restore_says_what_it_did_on_stderr_and_prints_nothing_on_stdout(self) -> None:
         import io
 
-        from rolecrawl import roles
-
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(watch, "config", return_value=CFG),
-            mock.patch.object(roles, "restore", return_value=Path("Roles/Acme, Engineer")),
+            mock.patch.object(restore, "config", return_value=CFG),
+            mock.patch.object(restore, "restore", return_value=Path("Roles/Acme, Engineer")),
             mock.patch("sys.argv", ["restore", "Acme"]),
             mock.patch.dict(os.environ, {"NO_COLOR": "1"}),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            watch.restore()
+            restore.main()
         self.assertEqual(out.getvalue(), "")
         self.assertIn("Restored Acme, Engineer", err.getvalue())

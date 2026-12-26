@@ -24,6 +24,7 @@ from rolecrawl import (
     llm,
     names,
     research,
+    restore,
     roles,
     run,
     undo,
@@ -253,7 +254,7 @@ class ResearchedAgain(Board):
         self.wait(MINUTE)
         self.claude.assert_called_once()
         self.assertFalse(index.exists())  # archived, as you asked meanwhile
-        roles.restore(self.cfg, ROLE)
+        restore.restore(self.cfg, ROLE)
         self.wait(MINUTE + 10)
         self.claude.assert_called_once()
         self.assertEqual(self.status(index), "Shortlisted")

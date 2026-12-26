@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, cards, collect, common, draft, files, layout, names, roles, undo, watch, website
+from rolecrawl import binned, cards, collect, common, draft, files, layout, names, restore, roles, undo, watch, website
 from rolecrawl.yaml_text import frontmatter
 
 from .support import CV, DRAFTED, LETTER, LINK, MINUTE, NEW, ROLE, WANTED, Board, ended, posting
@@ -318,7 +318,7 @@ class MovesRolecrawlMakesItself(Board):
         self.drag(index, "Not applying")
         self.wait(MINUTE + 10)
         self.assertFalse(index.exists())
-        roles.restore(self.cfg, ROLE)
+        restore.restore(self.cfg, ROLE)
         self.wait(MINUTE + 10)
         self.assertEqual(self.status(index), "Shortlisted")
         self.assert_nothing_went(index)

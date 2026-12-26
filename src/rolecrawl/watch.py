@@ -2062,20 +2062,6 @@ def back_to_to_add(stub: Path, ended: str, why: str) -> AddEnded:
     return AddEnded(ended, why)
 
 
-def restore() -> None:
-    """./rolecrawl restore "<Company>": bring a role back from Archive/ to the board, as Shortlisted."""
-    ap = ui.parser(
-        f"Bring a role you moved to {NOT_APPLYING} back to the board, as {names.SHORTLISTED}.",
-        [f'{files.program()} restore "Acme"'],
-    )
-    ap.add_argument("role", help="a company's name, or any unique part of the archived role's folder name")
-    args = ap.parse_args()
-    cfg = config()
-    roles.stop_without_vault(cfg)
-    target = roles.restore(cfg, args.role)
-    ui.ok(f"Restored {target.name}", f"it's back on the board under {names.SHORTLISTED}")
-
-
 def beat(runs: bool, looked: float = 0.0) -> None:
     """Record that the watcher is alive, for a container's health check, and whether it starts the runs (`runs`).
 

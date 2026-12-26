@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from rolecrawl import binned, common, files, roles, settings, ui
+from rolecrawl import binned, common, files, restore, roles, settings, ui
 
 from .support import (
     CFG,
@@ -841,11 +841,11 @@ class RolesYouAppliedFor(BinCase):
         archived = roles.archive(self.cfg, self.docs)
         before = (archived / "Index.md").read_bytes()
         with self.refusing(archived), self.assertRaises(SystemExit) as stop:
-            roles.restore(self.cfg, ROLE)
+            restore.restore(self.cfg, ROLE)
         self.assertIn(f"Archive/{ROLE}/.applied could not be written: Permission denied.", str(stop.exception))
         self.assertIn("so the role was not restored", str(stop.exception))
         self.assertEqual((archived / "Index.md").read_bytes(), before)
-        roles.restore(self.cfg, ROLE)
+        restore.restore(self.cfg, ROLE)
         self.assertTrue(self.sent())
 
     def test_a_second_role_of_a_name_leaves_archive_with_the_documents_of_the_first_marked(self) -> None:
@@ -856,7 +856,7 @@ class RolesYouAppliedFor(BinCase):
         archived = self.root / "Archive" / f"{ROLE} (2026-11-02)"
         archived.mkdir(parents=True)
         files.write_text(archived / "Index.md", index_note(heading="x", status=' "Not applying"'))
-        roles.restore(self.cfg, archived.name)
+        restore.restore(self.cfg, archived.name)
         self.assertTrue(self.sent())
         self.assertTrue(self.sent(archived.name))
 
@@ -864,7 +864,7 @@ class RolesYouAppliedFor(BinCase):
         archived = self.root / "Archive" / f"{ROLE} (2026-11-02)"
         archived.mkdir(parents=True)
         files.write_text(archived / "Index.md", index_note(heading="x", status=' "Not applying"'))
-        roles.restore(self.cfg, archived.name)
+        restore.restore(self.cfg, archived.name)
         self.assertTrue(self.sent(archived.name))
         self.assertFalse(self.sent())
 
@@ -877,7 +877,7 @@ class RolesYouAppliedFor(BinCase):
         archived = roles.archive(self.cfg, self.docs)
         self.assertTrue((archived / ".applied").exists())
         self.assertFalse(self.docs.exists())
-        roles.restore(self.cfg, ROLE)
+        restore.restore(self.cfg, ROLE)
         self.assertTrue(self.sent())
 
     def test_the_mark_from_before_documents_dir_was_set_still_counts(self) -> None:

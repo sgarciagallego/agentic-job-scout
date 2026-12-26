@@ -435,6 +435,7 @@ rolecrawl/                 a clone of the repository
     systems.py        the system it runs on: what differs on each, whether it is the container, installing a program
     watch.py          acts when you move a card on the board
     undo.py           what moving a card back takes away; cards.py knows where each card was
+    restore.py        brings an archived role back to the board
     spent.py          takes a card you added to the bin, once its role is there
     draft.py          stage 7: the CV and cover letter; render.py prints them to PDF
     binned.py         the bin: where what is taken away waits, and what empties it

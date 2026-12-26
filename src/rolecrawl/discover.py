@@ -32,7 +32,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from . import common, files, systems, ui, work_marks
+from . import common, files, pace, systems, ui, work_marks
 from .collect import READING, SourceDownError, board, must_list, personio_feed, read_each, title_ok, workday_search
 from .common import Refusal
 from .gate import Rules
@@ -180,7 +180,7 @@ def place(r: Row) -> str:
 class Sweep:
     """One look through the registry, with a thread for each platform, so each is asked at its own pace.
 
-    Workday has one for each of its data centres, as one can refuse while the others answer (common.place_of).
+    Workday has one for each of its data centres, as one can refuse while the others answer (pace.place_of).
 
     `status` has what each board said and when: "ok", "down" for one that is left for a week, or "busy" for one whose
     platform had enough for the day. A board that was not asked gets no entry, so the next sweep begins with it.
@@ -305,7 +305,7 @@ def search(dry: bool) -> None:
     """Look through the registry for TIME_LIMIT seconds, and add the companies with a role for you."""
     cfg, t0 = config(), time.time()
     log.info("looking for new companies; this stops itself after %d minutes", TIME_LIMIT // 60)
-    common.unhurried(common.discover_gap())
+    pace.unhurried(pace.discover_gap())
     have = {(c["ats"], c["slug"].lower()) for c in load_companies()}
     status = load_state("registry_status.json", {})
     load_state("robots.json", {})  # a damaged file stops the search here, or every board would look like a fault

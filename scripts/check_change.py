@@ -98,6 +98,7 @@ FETCHING = (
     "discover.py",
     "job_boards.py",
     "liveness.py",
+    "pace.py",
     "sites.py",
 )
 ASKS_THE_USER = ("init.py",)

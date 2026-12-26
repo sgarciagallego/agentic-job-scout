@@ -444,6 +444,11 @@ class RateThem(Fixture):
             for name, text, said in (
                 ("models.toml", '{"', "models.toml has a mistake on line 1"),
                 ("models.toml", 'prices = ["a"]', "prices as a list in place of [prices]"),
+                (
+                    "models.toml",
+                    '[prices.openai]\n"a-model" = { input = "2.0" }',
+                    "is not a number, for a-model of openai",
+                ),
                 ("gap-labels.toml", "[gaps]\n", "gap-labels.toml has no [same_tool]"),
                 ("companies.json", '{"', "line 1"),
             ):

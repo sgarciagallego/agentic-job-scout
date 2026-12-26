@@ -267,18 +267,44 @@ def spent(when: str | None = None) -> float:
     return float(log.get(when or month(), {}).get("usd", 0.0))
 
 
+EACH = ("input", "output", "cache_write", "cache_read")  # the four prices of a model
+COUNTED = (*EACH, "over", "times", "web_search")  # every number in data/models.toml that a cost is made of
+
+
 def prices(name: str) -> dict[str, Any]:
     """What one AI costs, by model, in US dollars for a million tokens, and `web_search` for a search (data/models.toml).
 
     Your own copy of the file is laid over the shipped one, so a model that was added since keeps its price. A line of
     yours that gives a model one number in place of its four prices is passed over, so no mistake there makes a paid AI free.
+    A price that is no number, such as one in quotes, stops with the model it is for: nothing could be counted with it.
     """
+    path, original = (ui.short(at / "data/models.toml") for at in (files.user_dir(), files.SHIPPED))
     shipped = files.read_toml(files.SHIPPED / "data/models.toml")["prices"].get(name, {})
     mine = files.reference("models")
     own = mine.get("prices", {}).get(name, {})
+    if not isinstance(own, dict):
+        raise SystemExit(
+            f"{path} has no table of prices for {name}. Start it with [prices.{name}], as in {original}, "
+            "or delete your copy to use that file instead."
+        )
     if name == "anthropic" and "models" in mine:  # a copy from when only Claude had prices here
         own = mine["models"] | ({"web_search": mine["web_search"]} if "web_search" in mine else {}) | own
+    for key, price in own.items():
+        one = {key: price} if key == "web_search" else price if isinstance(price, dict) else {}
+        if any(type(n) not in (int, float) for line, n in one.items() if line in COUNTED):
+            raise SystemExit(
+                f"{path} has a price that is not a number, for {key} of {name}. Write it as a number, without quotes."
+            )
     return dict(shipped | {key: price for key, price in own.items() if isinstance(price, dict) or key == "web_search"})
+
+
+def stop_without_prices(name: str) -> None:
+    """Refuse to ask an AI while your own copy of the prices has a mistake: its answer would be paid for, then lost."""
+    try:
+        prices(name)
+    except (OSError, SystemExit) as e:
+        short = f"Your own copy of the prices has a mistake. {files.program()} doctor names it."
+        raise UnavailableError(names.Reason(f"{e}", short)) from None
 
 
 DATED = re.compile(r"-\d{4}-?\d\d-?\d\d$")  # the day of a version, at the end of a model's name
@@ -298,7 +324,9 @@ def cost(usage: ai.Usage, name: str) -> float:
     models = {model: price for model, price in table.items() if isinstance(price, dict)}
     if not models:
         return also
-    dearest = max(models.values(), key=lambda price: float(price.get("output", 0)))
+    dear_first = sorted(models.values(), key=lambda price: float(price.get("output", 0)), reverse=True)
+    whole = [*(price for price in dear_first if price.keys() >= set(EACH)), dict.fromkeys(EACH, 0.0)]
+    dearest = whole[0] | dear_first[0]  # one of yours may leave some of the four out
     price = models.get(usage.model) or models.get(DATED.sub("", usage.model))
     price = price or models.get("default")  # `default` is in copies of the older file alone
     if not price and usage.model not in _no_price:
@@ -663,6 +691,7 @@ def _ask(provider: ai.Provider, question: ai.Ask) -> Any:
         return usable(saved(question), question.schema)
     if question.searches and not provider.web:
         raise explained(provider, ai.Failed(Fault.BLOCKED, ai.NO_WEB.format(provider.label)), question)
+    stop_without_prices(provider.name)
     asked = question
     for _ in range(MOST_REQUESTS):
         size = len(f"{asked.rules}{asked.context}{asked.prompt}".encode())
@@ -797,11 +826,15 @@ def signed_in(by: Chosen, wait: float = 20) -> bool | None:
 
 
 def signed_out(cfg: Config, steps: Iterable[str]) -> UnavailableError | None:
-    """Why these steps cannot be done, when an AI they need has no program, package, key or sign-in. It makes no call."""
+    """Why these steps cannot be done, when an AI they need has no program, package, key or sign-in. It makes no call.
+
+    So it is with a mistake in your own copy of the prices, as no answer could be counted.
+    """
     if saved:  # the demo's saved answers need no AI
         return None
     for by in asked_in(cfg, steps):
         try:
+            stop_without_prices(by.provider.name)
             signed_in(by)
         except ClaudeError as why:
             return why if isinstance(why, UnavailableError) else None

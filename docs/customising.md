@@ -143,6 +143,8 @@ Your copy of `data/models.toml` needs only what differs. This is a whole file, f
 
 Some models cost more for a long question. Theirs also need `over`, the tokens from which it counts as long, and `times`, how much more it then costs. Without them, long questions count as short ones.
 
+Write each price as a number, without quotes. With a mistake in your copy, rolecrawl asks the AI nothing until you correct it, as it could not count what an answer cost.
+
 <a id="check-a-change"></a>
 
 ## ✅ Check a change

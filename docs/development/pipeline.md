@@ -411,6 +411,7 @@ rolecrawl/                 a clone of the repository
     ats.py            the platforms whose job boards rolecrawl reads; ats_*.py reads one each, such as ats_ashby.py
     careers_pages.py  reads an employer's own careers page, from its schema.org markup
     job_feeds.py      reads the job feeds and search sites, and says when they may be read again
+    one_advert.py     reads one advert, from its address or from text you pasted
     collect.py, gate.py, review.py, pay.py, publish.py   one module per stage
     figures.py        how adverts write pay, read for gate.py and pay.py
     reasons.py        why your rules left an advert out, in words

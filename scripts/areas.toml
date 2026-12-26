@@ -115,6 +115,7 @@ paths = [
     "src/rolecrawl/job_feeds.py",
     "src/rolecrawl/listings.py",
     "src/rolecrawl/liveness.py",
+    "src/rolecrawl/one_advert.py",
     "src/rolecrawl/pace.py",
     "src/rolecrawl/robots.py",
     "src/rolecrawl/sites.py",

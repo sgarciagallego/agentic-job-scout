@@ -48,12 +48,12 @@ from rolecrawl import (
     ai_program,
     binned,
     cards,
-    collect,
     draft,
     files,
     layout,
     llm,
     notify,
+    one_advert,
     pace,
     publish,
     render,
@@ -1329,10 +1329,10 @@ NEW: dict[str, Any] = {
 MINUTE = undo.UNDO_AFTER
 
 
-def posting(text: str = ADVERT, **more: Any) -> collect.Advert:
+def posting(text: str = ADVERT, **more: Any) -> one_advert.Advert:
     """The advert as collect reads it from its page."""
     job = {"src": "careers", "co": "acme-board-id", "title": "Engineer", "url": LINK, "text": text} | more
-    return collect.Advert(collect.Outcome.FOUND, job, collect.Route.CAREERS)
+    return one_advert.Advert(one_advert.Outcome.FOUND, job, one_advert.Route.CAREERS)
 
 
 def ended(ends: threading.Event) -> Callable[..., draft.Outcome]:
@@ -1370,7 +1370,7 @@ class Board(unittest.TestCase):
         }
         self.now = time.time()
         self.claude = self.stand_in(research, "light", return_value=dict(NEW))
-        self.web = self.stand_in(collect, "advert", return_value=posting())
+        self.web = self.stand_in(one_advert, "advert", return_value=posting())
         self.alert = self.stand_in(notify, "send")
         claude_answers(self)
         self.stand_in(time, "time", side_effect=lambda: self.now)
@@ -1599,7 +1599,7 @@ class StubBoard(unittest.TestCase):
 
     def setUp(self) -> None:
         from rolecrawl import add
-        from rolecrawl.collect import Outcome
+        from rolecrawl.one_advert import Outcome
 
         self.add, self.Outcome = add, Outcome
         self.tmp = tempfile.TemporaryDirectory()

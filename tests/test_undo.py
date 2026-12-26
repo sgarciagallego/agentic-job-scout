@@ -16,11 +16,11 @@ from unittest import mock
 from rolecrawl import (
     binned,
     cards,
-    collect,
     draft,
     files,
     layout,
     names,
+    one_advert,
     restore,
     roles,
     undo,
@@ -585,7 +585,7 @@ class ACardThatMovesMeanwhile(Board):
     def test_one_moved_before_claude_is_asked_costs_nothing(self) -> None:
         index = self.role("Shortlisted", documents=False)
 
-        def read(*_: Any, **__: Any) -> collect.Advert:
+        def read(*_: Any, **__: Any) -> one_advert.Advert:
             self.drag(index, "Shortlisted")
             return posting()
 

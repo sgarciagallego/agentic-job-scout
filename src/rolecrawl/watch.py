@@ -86,9 +86,9 @@ from . import (
     wanted_jobs,
     yaml_text,
 )
-from .collect import Outcome, text_helps
 from .log_lines import setup_logging
 from .names import Plain, Reason, short
+from .one_advert import Outcome, text_helps
 from .saved_files import LOGS, DamagedError, StateBusyError, load_state, note_lock, save_state
 from .schedule import day_list, slots
 from .settings_file import Config, config, config_path, keep_settings, read_config

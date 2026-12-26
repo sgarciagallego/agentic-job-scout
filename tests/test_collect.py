@@ -26,6 +26,7 @@ from rolecrawl import (
     gate,
     job_feeds,
     listings,
+    one_advert,
     pace,
     places,
     roles,
@@ -1190,7 +1191,7 @@ class FeedsThatGiveNoAnswer(unittest.TestCase):
             self.assertTrue(all(f.called for f in fakes))
 
 
-# ---------- one advert from its address (collect.advert) ----------
+# ---------- one advert from its address (one_advert.advert) ----------
 
 UUID_A, UUID_B = "0b6e3a2c-1111-4c3d-9e8f-123456789abc", "0b6e3a2c-1111-4c3d-9e8f-123456789abd"
 
@@ -1309,8 +1310,10 @@ GIVEN: dict[str, tuple[str, str, str]] = {
 }
 
 
-def read_advert(url: str, pages: dict[str, Any], page: Any = None, **kw: str) -> tuple[collect.Advert, list[str], Any]:
-    """What collect.advert makes of `url`, with boards answering from `pages` and the page itself from `page`.
+def read_advert(
+    url: str, pages: dict[str, Any], page: Any = None, **kw: str
+) -> tuple[one_advert.Advert, list[str], Any]:
+    """What one_advert.advert makes of `url`, with boards answering from `pages` and the page itself from `page`.
 
     Returns the advert, every board address asked for, and the stand-in for web.fetch.
     """
@@ -1326,7 +1329,7 @@ def read_advert(url: str, pages: dict[str, Any], page: Any = None, **kw: str) ->
         mock.patch.object(web, "get", side_effect=get),
         mock.patch("rolecrawl.web.fetch", return_value=fetched) as fetch,
     ):
-        found = collect.advert(url, **kw)
+        found = one_advert.advert(url, **kw)
     return found, [u for u, _ in asked], fetch
 
 
@@ -1349,7 +1352,7 @@ class BoardSlugsChecked(unittest.TestCase):
                 found, asked, fetch = read_advert(url, {})
                 self.assertEqual(asked, [])
                 fetch.assert_called_once()
-                self.assertNotEqual(found.route, collect.Route.BOARD)
+                self.assertNotEqual(found.route, one_advert.Route.BOARD)
 
 
 class OneAdvertFromABoard(unittest.TestCase):
@@ -1359,8 +1362,8 @@ class OneAdvertFromABoard(unittest.TestCase):
         for ats, (given, mine, other) in GIVEN.items():
             with self.subTest(ats):
                 found, _, fetch = read_advert(given, two_postings(ats, mine, other))
-                self.assertEqual(found.outcome, collect.Outcome.FOUND)
-                self.assertEqual(found.route, collect.Route.BOARD)
+                self.assertEqual(found.outcome, one_advert.Outcome.FOUND)
+                self.assertEqual(found.route, one_advert.Route.BOARD)
                 assert found.job is not None
                 self.assertEqual(found.job["title"], "Frontend Engineer")
                 self.assertEqual(found.board, {"ats": ats, "slug": "acme"})
@@ -1389,7 +1392,7 @@ class OneAdvertFromABoard(unittest.TestCase):
         for ats, (given, other) in cases.items():
             with self.subTest(ats):
                 found, _, fetch = read_advert(given, two_postings(ats, other, other + "-2"))
-                self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)  # the page itself was tried next
+                self.assertEqual(found.outcome, one_advert.Outcome.NO_ANSWER)  # the page itself was tried next
                 self.assertIsNone(found.job)
                 fetch.assert_called_once_with(given)
 
@@ -1409,7 +1412,7 @@ class OneAdvertFromABoard(unittest.TestCase):
             }
         }
         found, _, _ = read_advert("https://job-boards.greenhouse.io/acme2024123456/jobs/7654321", pages)
-        self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)
+        self.assertEqual(found.outcome, one_advert.Outcome.NO_ANSWER)
 
     def test_digits_in_the_boards_own_name_never_match_its_only_posting(self) -> None:
         pages = {
@@ -1420,7 +1423,7 @@ class OneAdvertFromABoard(unittest.TestCase):
             }
         }
         found, _, _ = read_advert("https://job-boards.greenhouse.io/acme2024123456/jobs/7654321", pages)
-        self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_ANSWER, None))
+        self.assertEqual((found.outcome, found.job), (one_advert.Outcome.NO_ANSWER, None))
 
     def test_an_apply_page_under_a_postings_address_picks_that_posting(self) -> None:
         cases = {
@@ -1439,7 +1442,7 @@ class OneAdvertFromABoard(unittest.TestCase):
             with self.subTest(ats):
                 found, _, fetch = read_advert(given, two_postings(ats, mine, other))
                 assert found.job is not None
-                self.assertEqual((found.job["url"], found.route), (mine, collect.Route.BOARD))
+                self.assertEqual((found.job["url"], found.route), (mine, one_advert.Route.BOARD))
                 fetch.assert_not_called()
         # Only at a "/": frontend-engineer-2's apply page is never frontend-engineer's
         given = "https://acme.recruitee.com/o/frontend-engineer-2/c/new"
@@ -1454,7 +1457,7 @@ class OneAdvertFromABoard(unittest.TestCase):
             "https://boards.greenhouse.io/acme/jobs/4012345", two_postings("greenhouse", page, page)
         )
         self.assertIsNone(found.job)
-        self.assertIsNone(collect.pick(page, [{"url": page}, {"url": page + "/"}]))
+        self.assertIsNone(one_advert.pick(page, [{"url": page}, {"url": page + "/"}]))
 
     def test_a_board_that_gives_no_answer_or_a_broken_one_tries_the_page_itself(self) -> None:
         given = GIVEN["lever"][0]
@@ -1462,7 +1465,7 @@ class OneAdvertFromABoard(unittest.TestCase):
             with self.subTest(pages=pages):
                 found, _, fetch = read_advert(given, pages)
                 fetch.assert_called_once_with(given)
-                self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)
+                self.assertEqual(found.outcome, one_advert.Outcome.NO_ANSWER)
 
     def test_a_board_address_whose_reader_misses_still_names_its_board_when_the_page_is_read(self) -> None:
         given = GIVEN["lever"][0]
@@ -1470,7 +1473,7 @@ class OneAdvertFromABoard(unittest.TestCase):
         fetch.assert_called_once_with(given)
         self.assertEqual(
             (found.outcome, found.route, found.board),
-            (collect.Outcome.FOUND, collect.Route.CAREERS, {"ats": "lever", "slug": "acme"}),
+            (one_advert.Outcome.FOUND, one_advert.Route.CAREERS, {"ats": "lever", "slug": "acme"}),
         )
 
     def test_a_workday_advert_is_read_from_the_details_address_built_from_its_path(self) -> None:
@@ -1487,7 +1490,7 @@ class OneAdvertFromABoard(unittest.TestCase):
         self.assertEqual(asked, [api])  # no search: the reader would skip a title outside your job_titles
         self.assertEqual(
             (found.outcome, found.route, found.board),
-            (collect.Outcome.FOUND, collect.Route.BOARD, {"ats": "workday", "slug": "acme/wd3/Careers"}),
+            (one_advert.Outcome.FOUND, one_advert.Route.BOARD, {"ats": "workday", "slug": "acme/wd3/Careers"}),
         )
         assert found.job is not None
         # A run's crawl of the same board makes the same listing
@@ -1515,7 +1518,7 @@ class OneAdvertFromABoard(unittest.TestCase):
             with self.subTest(given):
                 found, _, fetch = read_advert(given, {})
                 fetch.assert_called_once_with(given)
-                self.assertEqual(found.outcome, collect.Outcome.NO_ANSWER)
+                self.assertEqual(found.outcome, one_advert.Outcome.NO_ANSWER)
 
     def test_a_smartrecruiters_advert_is_read_from_its_own_api_address(self) -> None:
         detail = {
@@ -1530,7 +1533,9 @@ class OneAdvertFromABoard(unittest.TestCase):
         found, asked, _ = read_advert(given, {api: detail})
         self.assertEqual(asked, [api])
         assert found.job is not None
-        self.assertEqual((found.route, found.board), (collect.Route.BOARD, {"ats": "smartrecruiters", "slug": "Acme"}))
+        self.assertEqual(
+            (found.route, found.board), (one_advert.Route.BOARD, {"ats": "smartrecruiters", "slug": "Acme"})
+        )
         # A run's crawl makes the same listing from the same details
         listed = {"content": [detail | {"ref": api}]}
         _, get = answered({"https://api.smartrecruiters.com/v1/companies/Acme/postings?limit=100": listed, api: detail})
@@ -1571,7 +1576,7 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
         for given in (FULL, SHORT, SHORT + "/?utm_source=x"):
             with self.subTest(given):
                 found, asked, fetch = read_advert(given, pages, drawn_by_script(FULL))
-                self.assertEqual((found.outcome, found.route), (collect.Outcome.FOUND, collect.Route.BOARD))
+                self.assertEqual((found.outcome, found.route), (one_advert.Outcome.FOUND, one_advert.Route.BOARD))
                 assert found.job is not None
                 self.assertEqual((found.job["title"], found.job["text"]), ("Frontend Engineer", "Fully remote."))
                 self.assertEqual(found.job["url"], SHORT)  # as a run's crawl names it
@@ -1592,7 +1597,7 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
             for given in (FULL, SHORT):
                 with self.subTest(what, given=given):
                     found, _, _ = read_advert(given, listed_once_a_place(*over), drawn_by_script(FULL))
-                    self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
+                    self.assertEqual((found.outcome, found.job), (one_advert.Outcome.NO_POSTING, None))
 
     def test_one_that_is_no_longer_listed_still_gives_none(self) -> None:
         gone = "3F4A5B6C70"
@@ -1601,7 +1606,7 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
                 url, full = given.replace("3F4A5B6C7D", gone), FULL.replace("3F4A5B6C7D", gone)
                 pages = listed_once_a_place()
                 found, asked, _ = read_advert(url, pages, drawn_by_script(full))
-                self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
+                self.assertEqual((found.outcome, found.job), (one_advert.Outcome.NO_POSTING, None))
                 self.assertEqual(asked, list(pages))  # its list is read once, not again for the page
 
     def test_markup_on_a_workable_page_is_taken_only_when_its_own_address_holds_the_code_of_the_link(self) -> None:
@@ -1617,13 +1622,13 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
                 with self.subTest(given, markup=markup):
                     page = web.Fetched(ld_json(markup), url=FULL)
                     found, _, _ = read_advert(given, pages, page)
-                    self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
+                    self.assertEqual((found.outcome, found.job), (one_advert.Outcome.NO_POSTING, None))
             for mine in (FULL, SHORT):
                 with self.subTest(given, mine=mine):
                     right = {"title": "Frontend Engineer", "url": mine}
                     page = web.Fetched(ld_json(another, right), url=FULL)
                     found, _, _ = read_advert(given, pages, page)
-                    self.assertEqual((found.outcome, found.route), (collect.Outcome.FOUND, collect.Route.CAREERS))
+                    self.assertEqual((found.outcome, found.route), (one_advert.Outcome.FOUND, one_advert.Route.CAREERS))
                     assert found.job is not None
                     self.assertEqual((found.job["title"], found.job["url"]), ("Frontend Engineer", mine))
                     self.assertEqual(found.board, {"ats": "workable", "slug": "acme"})
@@ -1638,7 +1643,7 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
         ):
             with self.subTest(leads_to):
                 found, asked, _ = read_advert(SHORT, listed_once_a_place(), drawn_by_script(leads_to))
-                self.assertEqual((found.outcome, asked), (collect.Outcome.NO_POSTING, []))
+                self.assertEqual((found.outcome, asked), (one_advert.Outcome.NO_POSTING, []))
 
     def test_pasted_text_for_a_short_link_names_no_board_and_keeps_the_address_a_run_gives_it(self) -> None:
         found, asked, fetch = read_advert(SHORT + "/?utm_source=x", {}, text="Frontend Engineer")
@@ -1690,7 +1695,9 @@ class OneAdvertListedOnceAPlace(unittest.TestCase):
         relative = [posting(country, "GBP", 80000) | {"url": "/jobs/123456"} for country in ("France", "Spain")]
         odd, _, _ = read_advert("https://acme.example/jobs/123456", {}, ld_json(*relative))
         assert odd.job is not None
-        self.assertEqual(collect.entries_of(odd.job, odd.others), odd.others)  # each is still known as one of its own
+        self.assertEqual(
+            one_advert.entries_of(odd.job, odd.others), odd.others
+        )  # each is still known as one of its own
         self.assertEqual({j["url"] for j in odd.others}, {"https://acme.example/jobs/123456"})
         self.assertEqual(found.job["loc"], "United States; United Kingdom")
         self.assertEqual(found.job["pay"], "70000-90000 USD; 70000-80000 GBP")
@@ -2222,8 +2229,8 @@ class HostilePages(unittest.TestCase):
 
     def test_an_employers_page_full_of_greenhouse_addresses_takes_under_a_second(self) -> None:
         page = "greenhouse.io/embed/job_board?" * 7_000
-        self.assertLess(seconds(lambda: collect.GREENHOUSE_EMBED.search(page)), 1)
-        self.assertEqual(collect.GREENHOUSE_EMBED.findall("greenhouse.io/embed/job_app?a=1&for=acme"), ["acme"])
+        self.assertLess(seconds(lambda: one_advert.GREENHOUSE_EMBED.search(page)), 1)
+        self.assertEqual(one_advert.GREENHOUSE_EMBED.findall("greenhouse.io/embed/job_app?a=1&for=acme"), ["acme"])
 
 
 class OneAdvertFromItsPage(unittest.TestCase):
@@ -2240,7 +2247,7 @@ class OneAdvertFromItsPage(unittest.TestCase):
         found, _, fetch = read_advert("https://acme.example/jobs/frontend?ref=x", {}, page)
         fetch.assert_called_once_with("https://acme.example/jobs/frontend?ref=x")
         self.assertEqual(
-            (found.outcome, found.route, found.board), (collect.Outcome.FOUND, collect.Route.CAREERS, None)
+            (found.outcome, found.route, found.board), (one_advert.Outcome.FOUND, one_advert.Route.CAREERS, None)
         )
         assert found.job is not None
         self.assertEqual(
@@ -2257,11 +2264,11 @@ class OneAdvertFromItsPage(unittest.TestCase):
         assert found.job is not None
         self.assertEqual(found.job["title"], "Frontend Engineer")
         found, _, _ = read_advert("https://acme.example/jobs", {}, page)
-        self.assertEqual((found.outcome, found.job), (collect.Outcome.NO_POSTING, None))
+        self.assertEqual((found.outcome, found.job), (one_advert.Outcome.NO_POSTING, None))
 
     def test_a_page_with_no_posting_asks_for_the_text(self) -> None:
         found, _, _ = read_advert("https://acme.example/jobs/frontend", {}, "<html>Apply now</html>")
-        self.assertEqual(found.outcome, collect.Outcome.NO_POSTING)
+        self.assertEqual(found.outcome, one_advert.Outcome.NO_POSTING)
 
     def test_a_posting_whose_own_address_is_not_http_keeps_the_address_given(self) -> None:
         for odd in ("javascript:alert(1)", "/jobs/frontend", ""):
@@ -2284,7 +2291,7 @@ class OneAdvertFromItsPage(unittest.TestCase):
         found, _, _ = read_advert(
             given, two_postings("greenhouse", canonical, "https://acme.example/careers?gh_jid=4012346"), page
         )
-        self.assertEqual((found.route, found.board), (collect.Route.BOARD, {"ats": "greenhouse", "slug": "acme"}))
+        self.assertEqual((found.route, found.board), (one_advert.Route.BOARD, {"ats": "greenhouse", "slug": "acme"}))
         assert found.job is not None
         self.assertEqual(found.job["url"], canonical)
 
@@ -2302,7 +2309,7 @@ class OneAdvertFromItsPage(unittest.TestCase):
             ),
             page,
         )
-        self.assertEqual(found.route, collect.Route.CAREERS)
+        self.assertEqual(found.route, one_advert.Route.CAREERS)
         assert found.job is not None
         self.assertEqual(found.job["url"], given)
 
@@ -2310,21 +2317,21 @@ class OneAdvertFromItsPage(unittest.TestCase):
         from rolecrawl import web
 
         cases = {
-            web.Refusal.ROBOTS: collect.Outcome.ROBOTS,
-            web.Refusal.NO_RULES: collect.Outcome.ROBOTS,
-            web.Refusal.BUSY: collect.Outcome.NO_ANSWER,
-            web.Refusal.GONE: collect.Outcome.NO_ANSWER,
-            web.Refusal.TOO_LONG: collect.Outcome.TOO_LONG,
-            web.Refusal.NOT_PUBLIC: collect.Outcome.NOT_PUBLIC,
-            web.Refusal.UNREACHED: collect.Outcome.UNREACHED,
-            web.Refusal.NO_ANSWER: collect.Outcome.NO_ANSWER,
-            web.Refusal.NOT_WEB: collect.Outcome.BAD_ADDRESS,
+            web.Refusal.ROBOTS: one_advert.Outcome.ROBOTS,
+            web.Refusal.NO_RULES: one_advert.Outcome.ROBOTS,
+            web.Refusal.BUSY: one_advert.Outcome.NO_ANSWER,
+            web.Refusal.GONE: one_advert.Outcome.NO_ANSWER,
+            web.Refusal.TOO_LONG: one_advert.Outcome.TOO_LONG,
+            web.Refusal.NOT_PUBLIC: one_advert.Outcome.NOT_PUBLIC,
+            web.Refusal.UNREACHED: one_advert.Outcome.UNREACHED,
+            web.Refusal.NO_ANSWER: one_advert.Outcome.NO_ANSWER,
+            web.Refusal.NOT_WEB: one_advert.Outcome.BAD_ADDRESS,
         }
         for refused, outcome in cases.items():
             with self.subTest(refused):
                 found, _, _ = read_advert("https://acme.example/jobs/1", {}, web.Fetched(None, refused))
                 self.assertEqual((found.outcome, found.job, found.route), (outcome, None, None))
-        self.assertEqual(set(collect.REFUSED), set(web.Refusal))
+        self.assertEqual(set(one_advert.REFUSED), set(web.Refusal))
 
 
 PASTED_FROM = "https://acme.example/jobs/1"
@@ -2345,7 +2352,7 @@ class OneAdvertNeverFetched(unittest.TestCase):
         ):
             with self.subTest(url):
                 found, asked, fetch = read_advert(url, {})
-                self.assertEqual((found.outcome, found.job), (collect.Outcome.NEVER_READ, None))
+                self.assertEqual((found.outcome, found.job), (one_advert.Outcome.NEVER_READ, None))
                 self.assertEqual(asked, [])
                 fetch.assert_not_called()
 
@@ -2358,7 +2365,7 @@ class OneAdvertNeverFetched(unittest.TestCase):
     def test_a_site_whose_name_only_ends_like_a_never_read_one_is_read(self) -> None:
         found, _, fetch = read_advert("https://notlinkedin.com/jobs/1", {}, ld_json({"title": "Frontend Engineer"}))
         fetch.assert_called_once()
-        self.assertEqual(found.outcome, collect.Outcome.FOUND)
+        self.assertEqual(found.outcome, one_advert.Outcome.FOUND)
 
     def test_pasted_text_is_used_as_given_with_its_first_line_as_the_title(self) -> None:
         text = "\n\n  Senior Frontend Engineer  \nWe use React.\n<script>hidden()</script>Remote in the UK."
@@ -2367,7 +2374,7 @@ class OneAdvertNeverFetched(unittest.TestCase):
         fetch.assert_not_called()
         self.assertEqual(
             (found.outcome, found.route, found.board, found.others),
-            (collect.Outcome.FOUND, collect.Route.PASTED, None, []),
+            (one_advert.Outcome.FOUND, one_advert.Route.PASTED, None, []),
         )
         assert found.job is not None
         self.assertEqual(found.job["title"], "Senior Frontend Engineer")
@@ -2381,7 +2388,7 @@ class OneAdvertNeverFetched(unittest.TestCase):
         found, asked, fetch = read_advert(
             GIVEN["lever"][0], two_postings("lever", *GIVEN["lever"][1:]), text="Frontend Engineer"
         )
-        self.assertEqual((asked, found.route), ([], collect.Route.PASTED))
+        self.assertEqual((asked, found.route), ([], one_advert.Route.PASTED))
         fetch.assert_not_called()
 
     def test_pasted_text_on_a_board_address_is_named_as_a_crawl_of_that_board_names_it(self) -> None:
@@ -2412,12 +2419,12 @@ class OneAdvertNeverFetched(unittest.TestCase):
         ):
             with self.subTest(given):
                 found, _, _ = read_advert(given, {}, text="Frontend Engineer")
-                self.assertEqual((found.route, found.board), (collect.Route.PASTED, board))
+                self.assertEqual((found.route, found.board), (one_advert.Route.PASTED, board))
 
     def test_a_pasted_title_is_cut_to_120_characters(self) -> None:
         found, _, _ = read_advert("https://acme.example/1", {}, text="x" * 300)
         assert found.job is not None
-        self.assertEqual(len(found.job["title"]), collect.TITLE_MAX)
+        self.assertEqual(len(found.job["title"]), one_advert.TITLE_MAX)
 
     def test_a_pasted_title_and_the_first_line_of_the_advert_lose_the_markdown_round_them(self) -> None:
         for first, title in (
@@ -2461,7 +2468,7 @@ class OneAdvertNeverFetched(unittest.TestCase):
                 found, _, _ = read_advert(PASTED_FROM, {}, text=f"{above}\n## Engineer\n***\nWe use React.")
                 assert found.job is not None
                 self.assertEqual((found.job["title"], found.job["text"]), ("Engineer", "Engineer\n***\nWe use React."))
-                self.assertEqual(read_advert(PASTED_FROM, {}, text=above)[0].outcome, collect.Outcome.EMPTY_TEXT)
+                self.assertEqual(read_advert(PASTED_FROM, {}, text=above)[0].outcome, one_advert.Outcome.EMPTY_TEXT)
 
     def test_a_pasted_title_in_any_script_has_words(self) -> None:
         for title in ("工程师", "Инженер", "مهندس", "٣", "7"):
@@ -2481,13 +2488,13 @@ class OneAdvertNeverFetched(unittest.TestCase):
     def test_a_long_pasted_title_loses_its_marks_before_it_is_cut_and_is_whole_in_the_advert(self) -> None:
         found, _, _ = read_advert(PASTED_FROM, {}, text=f"## **{'x' * 300}**\nWe use React.")
         assert found.job is not None
-        self.assertEqual(found.job["title"], "x" * collect.TITLE_MAX)
+        self.assertEqual(found.job["title"], "x" * one_advert.TITLE_MAX)
         self.assertEqual(found.job["text"], f"{'x' * 300}\nWe use React.")
 
     def test_a_pasted_first_line_made_of_marks_is_read_at_once(self) -> None:
         for line in ("# " * 90_000, "#" + " " * 150_000 + "x", "*_" * 90_000, "#" * 150_000, "# x" + " #" * 90_000):
             with self.subTest(line[:10]):
-                self.assertLess(seconds(lambda: collect.plain_title(line)), 1)  # noqa: B023 - called at once
+                self.assertLess(seconds(lambda: one_advert.plain_title(line)), 1)  # noqa: B023 - called at once
 
     def test_the_company_of_pasted_text_is_the_one_given_else_the_host_without_www(self) -> None:
         for company, url, expected in (
@@ -2502,13 +2509,13 @@ class OneAdvertNeverFetched(unittest.TestCase):
 
     def test_pasted_text_with_no_words_left_once_cleaned_is_its_own_outcome(self) -> None:
         found, _, _ = read_advert("https://acme.example/1", {}, text="<script>x()</script>\u200b")
-        self.assertEqual((found.outcome, found.job), (collect.Outcome.EMPTY_TEXT, None))
+        self.assertEqual((found.outcome, found.job), (one_advert.Outcome.EMPTY_TEXT, None))
 
     def test_an_address_that_is_not_http_or_https_is_its_own_outcome(self) -> None:
         for url in ("ftp://acme.example/jobs", "file:///etc/passwd", "acme.example/jobs", ""):
             with self.subTest(url):
                 found, asked, fetch = read_advert(url, {}, text="Frontend Engineer")
-                self.assertEqual((found.outcome, asked), (collect.Outcome.BAD_ADDRESS, []))
+                self.assertEqual((found.outcome, asked), (one_advert.Outcome.BAD_ADDRESS, []))
                 fetch.assert_not_called()
 
 

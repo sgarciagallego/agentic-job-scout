@@ -75,6 +75,7 @@ modules = [
     "job_feeds",
     "liveness",
     "look",
+    "one_advert",
     "page_text",
     "pay",
     "pdf_properties",

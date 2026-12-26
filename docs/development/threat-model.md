@@ -118,7 +118,7 @@ The switches keep your own instructions out of a call. That is checked by hand o
 | Every Python package CI and the image install is pinned and hashed | `requirements/`, [decision 0004](decisions/0004-pinned-and-hashed-supply-chain.md) |
 | A change to the checks is judged by the base branch's copy of them | `scripts/check_change.py`, [Workflow](workflow.md) |
 | Feeds are parsed by an expat that refuses entity bombs | The comment on the `ElementTree` import in `sources.py` |
-| A job board's slug is used only if its applicant tracking system (ATS) could have it, so its address stays on that ATS's host. A registry row, a found job board and a watchlist page are each checked | `job_boards.slug_ok` (`SLUGS`), in `discover.registry`, `job_boards.add_companies`, `ats.board`, `collect._from_board`, `discover.light` and `run.watchlist_boards` |
+| A job board's slug is used only if its applicant tracking system (ATS) could have it, so its address stays on that ATS's host. A registry row, a found job board and a watchlist page are each checked | `job_boards.slug_ok` (`SLUGS`), in `discover.registry`, `job_boards.add_companies`, `ats.board`, `one_advert._from_board`, `discover.light` and `run.watchlist_boards` |
 | `discover` clones one fixed repository, without submodules, and checks out some of its files. It commits nothing, merges nothing and applies no patch. It runs no `git fast-import`, no `git fast-export` and no Perl. The scan before a release passes a vulnerability that Debian has not fixed. Debian lists those for [git](https://security-tracker.debian.org/tracker/source-package/git) and [perl](https://security-tracker.debian.org/tracker/source-package/perl) | `discover.registry` (`REPO`) |
 | The image's own packages, git and Perl among them, follow Debian's security updates. A weekly audit reports a critical or high vulnerability that has a fix, and the image is rebuilt | `Dockerfile`, `.github/workflows/audit.yml`, [What a release publishes](releases-and-ci.md#what-a-release-publishes) |
 
@@ -214,7 +214,7 @@ rolecrawl often runs on a home network. A fetch to an address a site chose can r
 | robots.txt is itself read under these rules. An older copy stands in for up to 30 days when the site cannot give one, and never for a private address | `web._robots_for` and `web._new_robots`, through `OPENER` |
 | No proxy from the environment, and no FTP, file or data handler | `web.OPENER` and `connections.NO_REDIRECT_OPENER`, built without `build_opener` |
 | robots.txt is followed for the address a fetch is given and for each one it redirects to, and requests to both are paced. A public API whose operator publishes it for others is read under its own terms instead, redirects included | `web.allowed`, `web.wait_turn`, `web._WebRedirects`; `documented_apis` in `data/hosts.toml` |
-| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `sites.NEVER_READ`, in `collect.advert`, `web._WebRedirects`, `ai_claude_code.CC_BLOCKED`, `ai_anthropic.web_tools` and `ai_responses.request` |
+| An advert's link to LinkedIn, Indeed, Glassdoor or Levels.fyi is not opened, nor is a redirect to one. Research is blocked from reading them | `sites.NEVER_READ`, in `one_advert.advert`, `web._WebRedirects`, `ai_claude_code.CC_BLOCKED`, `ai_anthropic.web_tools` and `ai_responses.request` |
 | A careers page's links are followed on the same host only | `careers_pages.careers_page` |
 
 Outside the public-address rule, on purpose:
@@ -238,7 +238,7 @@ Moving a card into To draft starts a draft, and to Not applying moves a folder. 
 | A card you add is acted on only once it has been unchanged for 30 seconds, by the watcher's own clock | `STUB_SETTLE`, `watch.Watcher.stub_card` (in the code, `stub`) |
 | One card is added at a time, in its own thread, and adding pauses when the AI is out of reach | `watch.Watcher.add_pool`, `watch.Watcher.wait_for_claude` |
 | A card that meets a busy lock or a stop three times in a row fails, so its review is never repeated without end | `watch.BUSY_LIMIT`, `watch.Watcher.busy` |
-| A card's advert link goes through the public-address rule and robots.txt like any fetch. Text pasted into it reaches the AI only as advert text | `add.add_advert`, `collect.advert`, `files.as_data` |
+| A card's advert link goes through the public-address rule and robots.txt like any fetch. Text pasted into it reaches the AI only as advert text | `add.add_advert`, `one_advert.advert`, `files.as_data` |
 | Only a card that the watcher wrote down as added goes to the bin, unchanged since it was taken and with its role there. The role has to have all that was typed in it. So a note that something else sets to Added stays | `spent.take`, `watch.Watcher.spend` |
 | A card that a sync tool brings back is not added, and paid for, again. Its link is known, and when its role is gone the card asks you first | `add.added_before`, `added` in `watch.json` ([decision 0048](decisions/0048-a-spent-card-goes-to-the-bin.md)) |
 | An added advert puts a job board on the list that later runs read only if the board is on a supported ATS | `job_boards.add_companies` |

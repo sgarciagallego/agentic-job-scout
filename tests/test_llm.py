@@ -512,6 +512,49 @@ class Budget(unittest.TestCase):
                 self.assertEqual((counted["calls"], counted["input_tokens"]), (1, 1_000_000))
                 self.assertEqual(counted["usd"] > 0, provider.billed)
 
+    def test_a_mistake_in_your_own_prices_stops_before_the_ai_is_asked_and_not_after_it_is_paid(self) -> None:
+        own_state_folder(self)
+        for text, says in (
+            ('[prices.anthropic]\n"claude-sonnet-5-5" = { input = 2.0', "has a mistake on line 2"),
+            ('[prices]\nanthropic = ["claude-sonnet-5-5"]\n', "has no table of prices for anthropic"),
+            ('[prices.anthropic]\n"claude-sonnet-5-5" = { input = "2.0" }\n', "for claude-sonnet-5-5 of anthropic"),
+            ('[prices.anthropic]\nweb_search = "0.01"\n', "for web_search of anthropic"),
+            ("[prices.anthropic.web_search]\ninput = 1.0\n", "for web_search of anthropic"),
+            ('[models."claude-sonnet-5-5"]\ninput = "1.0"\n', "for claude-sonnet-5-5 of anthropic"),  # an older copy
+        ):
+            self.own_prices(text)
+            with (
+                self.subTest(text),
+                mock.patch.object(llm, "config", return_value={"monthly_budget": 3}),
+                mock.patch.object(ai, "ask") as asked,
+            ):
+                with self.assertRaises(llm.UnavailableError) as stop:
+                    llm._ask(ANTHROPIC, QUESTION)
+                self.assertIn(says, str(stop.exception))
+                self.assertNotIn(says, stop.exception.why.short)
+                asked.assert_not_called()
+                self.assertEqual(common.load_state("usage.json", {}), {})
+                before = llm.signed_out(CFG | {"ai_provider": "anthropic", "claude_backend": ""}, ("review",))
+                self.assertIn(says, str(before))  # as a run asks, before it reads a job board
+
+    def test_a_mistake_that_no_answer_of_the_ai_in_use_is_counted_with_stops_nothing(self) -> None:
+        self.own_prices(
+            '[prices]\nopenai = ["gpt-6"]\n[prices.anthropic]\nread = "26 December"\n'
+            '"claude-sonnet-5-5" = { input = 1.0, output = 5.0, page = "https://example.com" }\n'
+        )
+        llm.stop_without_prices("anthropic")
+        self.assertEqual(self.million("claude-sonnet-5-5"), 1.0)
+        with self.assertRaises(llm.UnavailableError):
+            llm.stop_without_prices("openai")
+
+    def test_a_dear_model_of_yours_with_two_prices_takes_the_others_from_the_dearest_that_ships(self) -> None:
+        self.own_prices('[prices.anthropic]\n"claude-next-9" = { input = 90.0, output = 900.0 }\n')
+        self.assertEqual(self.million("claude-next-9"), 90.0)
+        self.assertEqual(self.million("claude-unknown"), 90.0)  # still the dearest there, so a budget is never late
+        self.assertEqual(llm.cost(ai.Usage(model="claude-next-9", stored=1_000_000), "anthropic"), 10.0)
+        self.own_prices('[prices.ollama]\n"a-model" = { input = 1.0 }\n')  # an AI that ships with no price at all
+        self.assertEqual(llm.cost(ai.Usage(model="a-model", sent=1_000_000, stored=1_000_000), "ollama"), 1.0)
+
     def test_a_price_of_yours_in_another_form_never_makes_a_paid_ai_free(self) -> None:
         shipped = llm.prices("deepseek")
         usage = ai.Usage(model=next(iter(shipped)), sent=1_000_000)

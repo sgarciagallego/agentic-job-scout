@@ -49,7 +49,7 @@ In `~/.config/rolecrawl/`:
 | File | What it is |
 |---|---|
 | `config.toml` | [Your settings](configuration.md) |
-| `config.toml.<date>-<time>.bak` | The settings from before `./rolecrawl init` changed them |
+| `config.toml.<date>-<time>.bak` | The settings from before `./rolecrawl init` changed them. A second copy in the same second ends in `-2.bak` |
 | `env` | [The key](#the-key-file) of your AI, if it needs one |
 | `prompts/`, `data/`, `templates/` | [Your own copies](customising.md) of shipped files, which rolecrawl uses in place of its own |
 

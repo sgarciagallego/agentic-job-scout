@@ -109,7 +109,9 @@ It is from an older version and no longer read. [Move your changes](development/
 
 ## 📇 Change a list
 
-Start from a copy of the whole file, except for the prices. A comment above each part says what its fields mean. Keep every part, even one that you leave empty: rolecrawl stops when a part that it needs is missing, and names it.
+Start from a copy of the whole file, except for the prices. A comment above each part says what its fields mean.
+
+Keep every part, even one that you leave empty, and every line of a country or a currency. When rolecrawl cannot read your copy without one, it stops and names it.
 
 ### Add a country
 
@@ -141,11 +143,13 @@ Your copy of `data/models.toml` needs only what differs. This is a whole file, f
 
 Some models cost more for a long question. Theirs also need `over`, the tokens from which it counts as long, and `times`, how much more it then costs. Without them, long questions count as short ones.
 
+Write each price as a number, without quotes. With a mistake in your copy, rolecrawl asks the AI nothing until you correct it, as it could not count what an answer cost.
+
 <a id="check-a-change"></a>
 
 ## ✅ Check a change
 
-`./rolecrawl doctor` names your copies, and finds a list it cannot read or a placeholder that nothing fills in. It cannot tell whether a new prompt gives better answers, so read the next few reviews or drafts with care.
+`./rolecrawl doctor` names your copies, and finds a list with a mistake or a placeholder that nothing fills in. It cannot tell whether a new prompt gives better answers, so read the next few reviews or drafts with care.
 
 <a id="for-contributors"></a>
 <a id="change-it-for-everyone"></a>

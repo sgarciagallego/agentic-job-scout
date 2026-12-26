@@ -309,6 +309,8 @@ def mistakes_in(rel: str) -> list[str]:
             return files.prompt_problems(Path(rel).stem)
         if mine.suffix == ".toml":
             files.reference(mine.stem)
+            for name in ai.PROVIDERS if mine.stem == "models" else ():
+                llm.prices(name)
         elif mine.suffix == ".json":
             json.loads(files.own_text(mine))
     except SystemExit as e:

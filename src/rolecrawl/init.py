@@ -104,11 +104,9 @@ def say_example(raw: dict[str, Any]) -> None:
 
 
 def backup(path: Path) -> None:
-    """Copy a file aside before changing it. The time as well as the date: a second save the same day keeps the first."""
+    """Copy a file aside before changing it."""
     if path.exists():
-        kept = path.with_name(f"{path.name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
-        shutil.copy(path, kept)
-        ui.ok(f"Backed up {path.name} as {kept.name}")
+        ui.ok(f"Backed up {path.name} as {files.keep_copy(path).name}")
 
 
 def save(path: Path, cfg: dict[str, Any]) -> None:
@@ -268,8 +266,8 @@ def settings_file(d: bool, given: questions.Given | None = None) -> tuple[dict[s
     say_example(raw)
     common.say_one_day(raw)
     if legacy:
-        moved = LEGACY_CONFIG.with_name(f"config.json.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
-        LEGACY_CONFIG.rename(moved)
+        moved = files.keep_copy(LEGACY_CONFIG)
+        LEGACY_CONFIG.unlink()
         ui.ok(f"Kept {LEGACY_CONFIG.name} as {moved.name}")
     return raw, True, setup.cv if setup else given
 

@@ -559,8 +559,7 @@ def retire() -> None:
         path = USER_UNITS / name
         edited = path.is_file() and not path.is_symlink() and name in PREVIOUS
         if edited and path.read_text(encoding="utf-8") not in generated(name, OLD_LOGS) | generated(name):
-            kept = path.with_name(f"{name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
-            shutil.copy(path, kept)
+            kept = files.keep_copy(path)
             ui.warn(f"Kept your edited {name} as {kept.name}", "copy any lines you added into its new unit")
         path.unlink(missing_ok=True)
         ui.ok(f"Removed {name}", RETIRED[name])
@@ -601,8 +600,7 @@ def install(cfg: Config, python: str) -> str:
             without_folder(unit) for unit in generated(name)
         }:
             # Edited by hand: keep it under a dated name, so a later run can't overwrite the backup.
-            kept = target.with_name(f"{target.name}.{datetime.now():%Y-%m-%d-%H%M%S}.bak")
-            shutil.copy(target, kept)
+            kept = files.keep_copy(target)
             ui.warn(f"Kept your edited copy as {kept.name}", "copy back any lines you added")
         files.write_text(target, new)
         ui.ok(f"Wrote {ui.short(target)}")

@@ -22,7 +22,7 @@ from unittest import mock
 
 from rolecrawl import cli, draft, files, init, names, notify, relocate, rename, restructure, tracker, watch
 
-from .support import CFG, only_in_cloud, vault_hashes
+from .support import CFG, only_in_cloud, vault_hashes, wait_for
 
 OLD, NEW = "Generate", "To draft"
 INDEX = """---
@@ -472,8 +472,14 @@ class WatcherWaits(Vault):
         for index in self.roles.glob("*/Index.md"):
             os.utime(index, (time.time() - 60, time.time() - 60))
         gate = threading.Event()
-        self.drafted.side_effect = lambda *_: gate.wait(5) and draft.Outcome()
+
+        def drafts(*_: Any) -> draft.Outcome:
+            wait_for(gate)
+            return draft.Outcome()
+
+        self.drafted.side_effect = drafts
         w = self.watcher()
+        self.addCleanup(gate.set)
         w.look()  # drafts start for the cards at To draft, and are still going
         self.assertTrue(w.drafting)
         (self.roles / "Acme" / "Research.md").write_text("old", encoding="utf-8")  # a note restored from a backup
@@ -656,11 +662,12 @@ class StaleDevice(Vault):
 
         def slow(cfg: dict[str, Any], folder: Path) -> draft.Outcome:
             if folder.name == "Late":  # every other card ends at once
-                gate.wait(5)
+                wait_for(gate)
             return real(cfg, folder)  # its last write finds the old name, and is left out
 
         self.drafted.side_effect = slow
         w = self.watcher()
+        self.addCleanup(gate.set)
         self.look(w)  # renamed
         w.look()  # drafting starts, and is still going
         self.assertIn("Late", w.drafting)

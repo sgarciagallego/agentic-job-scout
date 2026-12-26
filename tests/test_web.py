@@ -24,7 +24,7 @@ from unittest import mock
 
 from rolecrawl import common, robots
 
-from .support import forget_sites, own_state_folder
+from .support import PATIENCE, forget_sites, own_state_folder
 
 
 def answer(body: str = "ok", status: int = 200, url: str = "https://page.example/") -> Any:
@@ -372,14 +372,14 @@ class SlowSites(unittest.TestCase):
         def opened(req: Any, **_: Any) -> Any:
             asked.append(req.full_url)
             if req.full_url == "https://slow.example/robots.txt":
-                self.assertTrue(other_read.wait(5), "the other site waited for this one")
+                self.assertTrue(other_read.wait(PATIENCE), "the other site waited for this one")
             return answer("" if req.full_url.endswith("/robots.txt") else "page")
 
         with mock.patch.object(common.OPENER, "open", side_effect=opened), ThreadPoolExecutor(3) as ex:
             slow = [ex.submit(common.get, f"https://slow.example/{n}") for n in range(2)]
-            self.assertEqual(ex.submit(common.get, "https://quick.example/jobs").result(5), "page")
+            self.assertEqual(ex.submit(common.get, "https://quick.example/jobs").result(PATIENCE), "page")
             other_read.set()
-            self.assertEqual([f.result(5) for f in slow], ["page", "page"])
+            self.assertEqual([f.result(PATIENCE) for f in slow], ["page", "page"])
         self.assertEqual(asked.count("https://slow.example/robots.txt"), 1)
 
 
